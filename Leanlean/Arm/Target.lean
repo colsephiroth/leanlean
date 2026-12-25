@@ -7,9 +7,10 @@ namespace Leanlean.Arm
 
 /-- A 64-bit Arm core, with Arm's own rules for calls (AAPCS64). Nothing in here needs an operating system.
 
-**English:** the argument is in `x0`, `x1` and so on, and so is the answer. For values of one or two numbers, that's what Arm's rules say. We
-have no longer ones. `x30` says where to go back to, so there's no slip in memory. A function leaves `x18` to `x30` alone. The code is at a
-multiple of 4, and the core didn't write it itself just before. The stack isn't described yet, so no function gets any. -/
+**English:** the argument is in `x0`, `x1` and so on, and so is the answer. For arguments of one or two numbers each,
+that's what Arm's rules say, as long as all of them fit in the first eight registers. `x30` says where to go back to, so there's no slip in memory. A function
+leaves `x18` to `x30` alone. The code is at a multiple of 4, and the core didn't write it itself just before. The stack isn't described yet, so no function gets
+any. -/
 abbrev bare : Target where
   chip := chip
   pc c := c.pc

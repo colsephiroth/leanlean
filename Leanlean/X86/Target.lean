@@ -11,14 +11,15 @@ def theirs : List Reg := [rbx, rbp, 12, 13, 14, 15]
 /-- x86_64-unknown-linux-gnu: a 64-bit Intel or AMD chip, with the rules for calls that all programs on Linux follow (the System V ABI).
 Every C compiler there follows them, and so does Lean.
 
-**English:** the argument comes in `rdi`, then `rsi`, and the answer goes back in `rax`, then `rdx`. Those rules allow up to six numbers in
-registers, but only two for a single value, and so far a function has a single argument. A call puts the address to go back to on the stack,
+**English:** the arguments come in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`, in that order, and the answer goes back in `rax`, then `rdx`. That's
+what the rules say for arguments of one or two numbers each. If there are more than six numbers in all, they put some of them on the stack, and that isn't described here. So no function
+gets more than six. A call puts the address to go back to on the stack,
 so `rsp` points at it. Those eight boxes are the slip. The stack grows down, so the next `n` boxes of it are the ones right below `rsp`. When the function is done they're off the stack: `rsp` is 8 higher. A function leaves the
 registers in `theirs` alone. The core didn't write the code itself just before. -/
 abbrev linux : Target where
   chip := chip
   pc c := c.pc
-  argument := [fun c => c.r rdi, fun c => c.r rsi]
+  argument := [fun c => c.r rdi, fun c => c.r rsi, fun c => c.r rdx, fun c => c.r rcx, fun c => c.r 8, fun c => c.r 9]
   answer := [fun c => c.r rax, fun c => c.r rdx]
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ wordAt s.2 (s.1.r rsp) = back
   slip c := row (c.r rsp) 8
@@ -27,7 +28,7 @@ abbrev linux : Target where
 
 /-! ## The real chip
 
-Our description knows nine instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
+Our description knows fifteen instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
 here is how we say what we know about it: it does what our description says wherever that says something, and anything else can be anything. -/
 
 /-- What a real chip has on top of our description. Nobody has to fill this in: a claim about a program that calls C holds for every one of these.
@@ -70,7 +71,7 @@ A function that's proved for `linux` keeps its promise here too, on every real c
 abbrev linuxOn (real : RealChip) : Target where
   chip := real.chip
   pc c := c.1.pc
-  argument := [fun c => c.1.r rdi, fun c => c.1.r rsi]
+  argument := [fun c => c.1.r rdi, fun c => c.1.r rsi, fun c => c.1.r rdx, fun c => c.1.r rcx, fun c => c.1.r 8, fun c => c.1.r 9]
   answer := [fun c => c.1.r rax, fun c => c.1.r rdx]
   called code place back s := ((∀ a, row place code.length a → s.1.1.wrote a = false) ∧ wordAt s.2 (s.1.1.r rsp) = back) ∧
     (s.1.1.r rsp).toNat % 16 = 8 ∧ real.ready s.1.2

@@ -1,5 +1,4 @@
-import Tests.X86.CallsC
-import Tests.Refused
+import Tests.X86.Choices
 import Leanlean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -141,6 +140,36 @@ run_code Flag.raise.code in "uint8_t* (*)(uint8_t*)"
   def raiseOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 1
 theorem raiseOn_right (f : Flag) : f.raise.place = f.place ∧ f.raise.value.out = 1 := ⟨rfl, Erased.out_mk _⟩
 
+/-! ## Several arguments, choices and loops
+
+`#2` is the second argument. The functions on `Nat` need numbers that fit, so here they get a `UInt64`. -/
+
+run_code larger.code in "uint64_t (*)(uint64_t, uint64_t)" "CODE(#1, #2)" def largerOf (x y : UInt64) : UInt64 := larger x y
+run_code turnsThemAround.code in "uint64_t (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t)" "CODE(#1, #2, #3, #4, #5, #6)"
+  def turnsThemAroundOf (a b c d e f : UInt64) : UInt64 := turnsThemAround a b c d e f
+run_code gcd.code in "uint64_t (*)(uint64_t, uint64_t)" "CODE(#1, #2)" def gcdOf (a b : UInt64) : UInt64 := .ofNat (Nat.gcd a.toNat b.toNat)
+run_code sumTo.code in "uint64_t (*)(uint64_t)" "CODE(#1)" def sumToOf (n : UInt64) : UInt64 := sumTo n.toNat
+/- A byte goes in as a `uint64_t`, because the claims want zeros in front of it, and the rules for calls don't promise those for a `uint8_t`. -/
+run_code isLetter.code in "uint8_t (*)(uint64_t)" "CODE(#1)" def isLetterOf (c : UInt8) : Bool := isLetter c
+
+/-- `f a x` looks at the array, and gets a number too. -/
+macro "look2 " c:ident " def " id:ident sig:Lean.Parser.Command.optDeclSig " := " v:term : command =>
+  `(run_code $c in "uint64_t (*)(struct block, uint64_t, uint64_t)"
+    "({ struct block { uint64_t size; uint8_t* address; }; struct block in = { lean_sarray_size(#1), lean_sarray_cptr(#1) }; (CODE)(in, #2, #3); })"
+    def $id $sig:optDeclSig := $v)
+
+look totalFor.code def totalOf (a : @& ByteArray) : UInt64 := a.data.foldl (· + ·.toUInt64) 0
+look2 total.code def totalFrom (a : @& ByteArray) (sum i : UInt64) : UInt64 := (a.data.extract i.toNat a.size).foldl (· + ·.toUInt64) sum
+look checksumToo.code def checksumOf (a : @& ByteArray) : UInt8 := a.data.foldl (· + ·) 0
+
+run_code equal.code in "uint8_t (*)(struct block, struct block)"
+  "({ struct block { uint64_t size; uint8_t* address; }; struct block one = { lean_sarray_size(#1), lean_sarray_cptr(#1) }, two = { lean_sarray_size(#2), lean_sarray_cptr(#2) }; (CODE)(one, two); })"
+  def equalOn (a b : @& ByteArray) : Bool := a.data == b.data
+
+run_code fillFor.code in "struct block (*)(struct block, uint64_t)"
+  "({ struct block { uint64_t size; uint8_t* address; }; lean_object* array = lean_sarray_ensure_exclusive(#1); struct block in = { lean_sarray_size(array), lean_sarray_cptr(array) }; struct block out = (CODE)(in, #2); if (out.size != in.size || out.address != in.address) lean_internal_panic(\"the code gave back another block\"); array; })"
+  def fillOn (a : ByteArray) (v : UInt8) : ByteArray := ⟨a.data.map fun _ => v⟩
+
 /-! ## The program -/
 
 /- This one lies: it says that it doubles, and it runs the bytes of `plusTen`. Lean believes it. The program checks that the answers are wrong,
@@ -198,6 +227,27 @@ def main : IO Unit := do
       check "lengthOf" (sizeOf a == .ofNat a.size)
       check "isRaised" (isRaisedOn a (by omega) == a.data[0]!)
   IO.println "first, sumOfThree, lengthOf, isRaised: right for 1000 arrays"
+  for i in [0:100000] do
+    let x ← number
+    let y ← if i % 5 = 0 then pure x else number
+    check "larger" (largerOf x y == if x.toNat < y.toNat then y else x)
+    check "turnsThemAround" (turnsThemAroundOf x y 3 x 5 y == y - 5 + x - 3 + y)
+    check "isLetter" (isLetterOf x.toUInt8 == (Char.ofNat x.toUInt8.toNat).isAlpha)
+  for _ in [0:1000] do
+    let a ← IO.rand 0 5000
+    let b ← IO.rand 0 5000
+    check "gcd" (gcdOf (.ofNat a) (.ofNat b) == .ofNat (Nat.gcd a b))
+    check "sumTo" (sumToOf (.ofNat a) == .ofNat (a * (a + 1) / 2))
+    let one ← bytes 0
+    let other ← bytes 0
+    let from_ ← IO.rand 0 50
+    let sum := (one.data.toList.map (·.toNat)).sum
+    check "totalFor" (totalOf one == .ofNat sum)
+    check "total" (totalFrom one 9 (.ofNat from_) == .ofNat (9 + ((one.data.toList.drop from_).map (·.toNat)).sum))
+    check "checksumToo" (checksumOf one == .ofNat sum)
+    check "equal" (equalOn one other == (one.data.toList == other.data.toList) && equalOn one ⟨one.data.map id⟩)
+  IO.println "larger, turnsThemAround, isLetter: right for 100000 numbers"
+  IO.println "gcd, sumTo, totalFor, total, checksumToo, equal: right 1000 times"
   changes "good" 0 goodOn fun a i => if i = 0 then 7 else a.data[i]!
   changes "four" 5000 fourOn (tries := 100) fun a i => if i = 0 then 7 else if i = 1 then 8 else if i = 4095 then 9 else if i = 5000 then 10 else a.data[i]!
   changes "same" 0 (fun a _ => sameOn a) fun a i => a.data[i]!
@@ -207,6 +257,7 @@ def main : IO Unit := do
   changes "lendsInBetween" 1 lendsInBetweenOn fun a i => if i = 0 then 7 else if i = 1 then a.data[0]! + 7 else a.data[i]!
   changes "stamp" 0 stampOn fun a i => if i = 0 then a.data.foldl (· + ·) 0 else a.data[i]!
   changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
+  changes "fillFor" 0 (fun a _ => fillOn a 5) fun _ _ => 5
 
 end Tests.X86
 

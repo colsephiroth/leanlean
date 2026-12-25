@@ -46,11 +46,11 @@ theorem put_other (m : Mem) {a : Word} {ws : List Store} (h : ∀ w ∈ ws, w.1 
 /-! ## The account -/
 
 /-- Something that a function does with memory: it got this byte from there, it put this byte there, or it called another function. That one got
-`gave` to keep and `lent` to look at, and gave `back` back. -/
+`gave` to keep and each piece in `lent` to look at, and gave `back` back. -/
 inductive Act where
   | got (a : Word) (v : Byte)
   | put (a : Word) (v : Byte)
-  | called (gave lent back : Piece)
+  | called (gave : Piece) (lent : List Piece) (back : Piece)
 
 /-- **Math:** a relation between the memory m before and the memory m' after.
 - got: m' = m
@@ -68,7 +68,7 @@ def Act.Does (m : Mem) : Act → Mem → Prop
 def Act.Right (m : Mem) : Act → Prop
   | .got a v => m a = v
   | .put _ _ => True
-  | .called gave lent _ => gave.In m ∧ lent.In m
+  | .called gave lent _ => gave.In m ∧ ∀ l ∈ lent, l.In m
 
 /-- **English:** do all that, one after the other, and memory can be `m'` in the end. -/
 def After (m : Mem) : List Act → Mem → Prop
@@ -98,15 +98,18 @@ theorem allTrue_append {m : Mem} {as bs : List Act} : AllTrue m (as ++ bs) ↔ A
 theorem after_one {m m' : Mem} {a : Act} : After m [a] m' ↔ a.Does m m' := by
   simp only [After]; exact ⟨fun ⟨_, h, e⟩ => e ▸ h, fun h => ⟨_, h, rfl⟩⟩
 
+/-- **English:** this box is in one of the pieces. -/
+def Among (ls : List Piece) (a : Word) : Prop := ∃ l ∈ ls, l.Has a
+
 /-- **English:** an act keeps to these pieces. It changes only what's in `start`, and looks only at that and at `lent`. What another function gives
 back is part of what it got, and nobody hands over the same box twice. -/
-def Act.Within (start lent : Piece) : Act → Prop
-  | .got a _ => start.Has a ∨ lent.Has a
+def Act.Within (start : Piece) (lent : List Piece) : Act → Prop
+  | .got a _ => start.Has a ∨ Among lent a
   | .put a _ => start.Has a
-  | .called gave look back => (∀ a, gave.Has a → start.Has a) ∧ (∀ a, look.Has a → start.Has a ∨ lent.Has a) ∧
-      (∀ a, back.Has a → gave.Has a) ∧ gave.Apart look
+  | .called gave look back => (∀ a, gave.Has a → start.Has a) ∧ (∀ a, Among look a → start.Has a ∨ Among lent a) ∧
+      (∀ a, back.Has a → gave.Has a) ∧ ∀ a, gave.Has a → ¬ Among look a
 
-theorem after_rest {start lent : Piece} {as : List Act} (h : ∀ a ∈ as, a.Within start lent) {m m' : Mem} (after : After m as m') (b : Word)
+theorem after_rest {start : Piece} {lent : List Piece} {as : List Act} (h : ∀ a ∈ as, a.Within start lent) {m m' : Mem} (after : After m as m') (b : Word)
     (hb : ¬ start.Has b) : m' b = m b := by
   induction as generalizing m with
   | nil => rw [show m' = m from after]
@@ -154,11 +157,17 @@ theorem after_stored {as : List Act} (h : ∀ a ∈ as, ¬ a.IsCall) (m : Mem) :
     | put a v => exact ⟨_, rfl, ih _⟩
     | called => exact (h _ (.head _) trivial).elim
 
-/-- **Math:** Account(c₀, l, as, [c₁, c₂, …]): start with the piece c₀ to keep and the piece l on loan, and do as. Then every cᵢ that isn't
+/-- Something that a function can lend to another one: something that it was lent itself, or what's in a line of the account.
+
+**Math:** l ∈ loans, or l = cᵢ for an i that isn't crossed off -/
+def CanLend (loans : List Piece) (held : List (Option (Erased Piece))) (l : Piece) : Prop :=
+  l ∈ loans ∨ ∃ (i : Nat) (c : Erased Piece), held[i]? = some (some c) ∧ l = c.out
+
+/-- **Math:** Account(c₀, ls, as, [c₁, c₂, …]): start with the piece c₀ to keep and the pieces ls on loan, and do as. Then every cᵢ that isn't
 crossed off is in memory, and no two of them share a box.
 
 **English:** `as` is what has been done, and `held` is which permissions there are. `none` stands for one that's used up. -/
-inductive Account (start lent : Piece) : List Act → List (Option (Erased Piece)) → Prop where
+inductive Account (start : Piece) (lent : List Piece) : List Act → List (Option (Erased Piece)) → Prop where
   /-- It starts with one permission, for all the memory that came with the argument. -/
   | begin : Account start lent [] [some (.mk start)]
   | cut {ws held} (h : Account start lent ws held) (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c))
@@ -175,18 +184,16 @@ inductive Account (start lent : Piece) : List Act → List (Option (Erased Piece
   /-- Look at a part of what you have. You still have it. -/
   | look {ws held} (h : Account start lent ws held) (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) (p : Ptr UInt8)
       (x : Erased UInt8) (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.got p.addr x.out.toBitVec]) held
-  /-- Look at a part of what you were lent. There's no rule for doing anything else with it. -/
-  | lookLent {ws held} (h : Account start lent ws held) {c : Erased Piece} (all : c.out = lent) (p : Ptr UInt8) (x : Erased UInt8)
+  /-- Look at a part of something that you were lent. There's no rule for doing anything else with it, apart from lending it on. -/
+  | lookLent {ws held} (h : Account start lent ws held) {c : Erased Piece} (loan : c.out ∈ lent) (p : Ptr UInt8) (x : Erased UInt8)
       (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.got p.addr x.out.toBitVec]) held
-  /-- Call a function that gets no memory to keep. It may be lent nothing, all that's in one line of the account, or what the function itself was
-  lent. The loan is over when it comes back, so nothing is crossed off. -/
-  | call {ws held} (h : Account start lent ws held) (look : Piece)
-      (may : look = .empty ∨ look = lent ∨ ∃ (i : Nat) (c : Erased Piece), held[i]? = some (some c) ∧ look = c.out) :
-      Account start lent (ws ++ [.called .empty look .empty]) held
-  /-- Call a function and hand it a permission to keep. What comes back is a new line. -/
+  /-- Call a function that gets no memory to keep. It may be lent things. The loans are over when it comes back, so nothing is crossed off. -/
+  | call {ws held} (h : Account start lent ws held) (looks : List Piece) (can : ∀ l ∈ looks, CanLend lent held l) :
+      Account start lent (ws ++ [.called .empty looks .empty]) held
+  /-- Call a function and hand it a permission to keep. What comes back is a new line. It may be lent other things at the same time. -/
   | give {ws held} (h : Account start lent ws held) (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) (gave back : Piece)
-      (is : gave = c.out) (part : ∀ a, back.Has a → gave.Has a) :
-      Account start lent (ws ++ [.called gave .empty back]) (held.set i none ++ [some (.mk back)])
+      (is : gave = c.out) (part : ∀ a, back.Has a → gave.Has a) (looks : List Piece) (can : ∀ l ∈ looks, CanLend lent (held.set i none) l) :
+      Account start lent (ws ++ [.called gave looks back]) (held.set i none ++ [some (.mk back)])
 
 namespace Account
 
@@ -213,11 +220,11 @@ theorem lookup {held : List (Option (Erased Piece))} {i j : Nat} {more : List (O
     exact .inr ⟨by omega, by simpa using h⟩
 
 /-- What `right` says about an account. -/
-structure Right (start lent : Piece) (ws : List Act) (held : List (Option (Erased Piece))) : Prop where
-  /-- It changed only what was there at the start, and looked only at that and at what's on loan. -/
-  within : ∀ w ∈ ws, w.Within start lent
-  /-- What it got is what was in memory at that moment, if nothing on loan is also the function's own. -/
-  gets : (∀ a, start.Has a → ¬ lent.Has a) → ∀ m, start.In m → lent.In m → AllTrue m ws
+structure Right (start : Piece) (lent : List Piece) (ws : List Act) (held : List (Option (Erased Piece))) : Prop where
+  /-- It changed only what was there at the start, and looked only at that and at what's on loan, if nothing on loan is also the function's own. -/
+  within : (∀ a, start.Has a → ¬ Among lent a) → ∀ w ∈ ws, w.Within start lent
+  /-- What it got is what was in memory at that moment. -/
+  gets : (∀ a, start.Has a → ¬ Among lent a) → ∀ m, start.In m → (∀ l ∈ lent, l.In m) → AllTrue m ws
   /-- No permission is for a box that wasn't there at the start. -/
   part : ∀ (i : Nat) (c : Erased Piece), held[i]? = some (some c) → ∀ a, c.out.Has a → start.Has a
   /-- No two permissions share a box. -/
@@ -226,7 +233,7 @@ structure Right (start lent : Piece) (ws : List Act) (held : List (Option (Erase
   true_ : ∀ m m', start.In m → After m ws m' → ∀ (i : Nat) (c : Erased Piece), held[i]? = some (some c) → c.out.In m'
 
 /-- One line is crossed off, and new ones are added that share its boxes among them. Nothing happens to memory. -/
-theorem Right.change {start lent : Piece} {ws : List Act} {held more : List (Option (Erased Piece))} (r : Right start lent ws held)
+theorem Right.change {start : Piece} {lent : List Piece} {ws : List Act} {held more : List (Option (Erased Piece))} (r : Right start lent ws held)
     (old : Word → Prop) (gone : List Nat) (left : List (Option (Erased Piece)))
     (keep : ∀ (j : Nat) (c : Erased Piece), (left ++ more)[j]? = some (some c) →
       (j < held.length ∧ j ∉ gone ∧ held[j]? = some (some c)) ∨ (held.length ≤ j ∧ more[j - held.length]? = some (some c)))
@@ -257,7 +264,7 @@ theorem Right.change {start lent : Piece} {ws : List Act} {held more : List (Opt
     · exact r.true_ m m' hm after i c h
     · exact newTrue m m' hm after _ c h
 
-theorem Right.others {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {i : Nat}
+theorem Right.others {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {i : Nat}
     {c : Erased Piece} (hi : held[i]? = some (some c)) (j : Nat) (d : Erased Piece) (ne : j ≠ i)
     (hj : held[j]? = some (some d)) (a : Word) (ha : c.out.Has a) : ¬ d.out.Has a := by
   rcases r.apart j i d c ne hj hi a with h | h
@@ -265,15 +272,15 @@ theorem Right.others {start lent : Piece} {ws : List Act} {held : List (Option (
   · exact absurd h ha
 
 /-- What's on loan isn't ours to change, so it's still as it was. -/
-theorem Right.lent_still {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held)
-    (loan : ∀ a, start.Has a → ¬ lent.Has a) {m m' : Mem} (hl : lent.In m) (after : After m ws m') : lent.In m' := fun a v hv =>
-  (after_rest r.within after a fun h => loan a h (by rw [Piece.Has, hv]; nofun)).trans (hl a v hv)
+theorem Right.lent_still {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held)
+    (loan : ∀ a, start.Has a → ¬ Among lent a) {m m' : Mem} (hl : ∀ l ∈ lent, l.In m) (after : After m ws m') : ∀ l ∈ lent, l.In m' := fun l hl' a v hv =>
+  (after_rest (r.within loan) after a fun h => loan a h ⟨l, hl', by rw [Piece.Has, hv]; nofun⟩).trans (hl l hl' a v hv)
 
 /-- Something happens that changes no memory, like looking at a byte. -/
-theorem Right.quiet {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {w : Act}
-    (within : w.Within start lent) (same : ∀ m m', w.Does m m' → m' = m)
-    (is : (∀ a, start.Has a → ¬ lent.Has a) → ∀ m m', start.In m → lent.In m → After m ws m' → w.Right m') : Right start lent (ws ++ [w]) held where
-  within v hv := (List.mem_append.1 hv).elim (r.within v) fun h => List.mem_singleton.1 h ▸ within
+theorem Right.quiet {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {w : Act}
+    (within : (∀ a, start.Has a → ¬ Among lent a) → w.Within start lent) (same : ∀ m m', w.Does m m' → m' = m)
+    (is : (∀ a, start.Has a → ¬ Among lent a) → ∀ m m', start.In m → (∀ l ∈ lent, l.In m) → After m ws m' → w.Right m') : Right start lent (ws ++ [w]) held where
+  within loan v hv := (List.mem_append.1 hv).elim (r.within loan v) fun h => List.mem_singleton.1 h ▸ within loan
   gets loan m hm hl := allTrue_append.2 ⟨r.gets loan m hm hl, fun m' after => ⟨is loan m m' hm hl after, fun _ _ => trivial⟩⟩
   part := r.part
   apart := r.apart
@@ -282,13 +289,13 @@ theorem Right.quiet {start lent : Piece} {ws : List Act} {held : List (Option (E
     rw [same _ _ (after_one.1 one)]; exact r.true_ m u hm after i c hi
 
 /-- A permission is used up for something that changes only its own boxes, and there's a new one for some of them. -/
-theorem Right.swap {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {w : Act} {i : Nat}
-    {c d : Erased Piece} (hi : held[i]? = some (some c)) (within : w.Within start lent)
-    (is : ∀ m m', start.In m → After m ws m' → w.Right m') (part : ∀ a, d.out.Has a → c.out.Has a)
+theorem Right.swap {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (r : Right start lent ws held) {w : Act} {i : Nat}
+    {c d : Erased Piece} (hi : held[i]? = some (some c)) (within : (∀ a, start.Has a → ¬ Among lent a) → w.Within start lent)
+    (is : (∀ a, start.Has a → ¬ Among lent a) → ∀ m m', start.In m → (∀ l ∈ lent, l.In m) → After m ws m' → w.Right m') (part : ∀ a, d.out.Has a → c.out.Has a)
     (others : ∀ m m', w.Does m m' → ∀ a, ¬ c.out.Has a → m' a = m a) (now : ∀ m m', w.Does m m' → d.out.In m') :
     Right start lent (ws ++ [w]) (held.set i none ++ [some d]) where
-  within v hv := (List.mem_append.1 hv).elim (r.within v) fun h => List.mem_singleton.1 h ▸ within
-  gets loan m hm hl := allTrue_append.2 ⟨r.gets loan m hm hl, fun m' after => ⟨is m m' hm after, fun _ _ => trivial⟩⟩
+  within loan v hv := (List.mem_append.1 hv).elim (r.within loan v) fun h => List.mem_singleton.1 h ▸ within loan
+  gets loan m hm hl := allTrue_append.2 ⟨r.gets loan m hm hl, fun m' after => ⟨is loan m m' hm hl after, fun _ _ => trivial⟩⟩
   part j e hj a ha := by
     rcases lookup hj with ⟨_, _, hj⟩ | ⟨_, hj⟩
     · exact r.part j e hj a ha
@@ -323,12 +330,12 @@ end Account
 
 open Account in
 /-- **The account is right.** Whatever a function does with its permissions, this holds at every point. -/
-theorem Account.right {start lent : Piece} {ws : List Act}
+theorem Account.right {start : Piece} {lent : List Piece} {ws : List Act}
     {held : List (Option (Erased Piece))} (h : Account start lent ws held) :
     Right start lent ws held := by
   induction h with
   | begin =>
-    refine ⟨nofun, fun _ _ _ _ => trivial, ?_, ?_, ?_⟩
+    refine ⟨fun _ => nofun, fun _ _ _ _ => trivial, ?_, ?_, ?_⟩
     · intro i c hi a ha
       match i, hi with | 0, hi => cases hi; simpa using ha
     · intro i j c d ne hi hj
@@ -409,7 +416,7 @@ theorem Account.right {start lent : Piece} {ws : List Act}
   | @write ws held _ i p x hi y r =>
     have has {v : UInt8} (b : Word) : (Erased.mk (p.holds v)).out.Has b ↔ b = p.addr := by
       simp only [Erased.out_mk, Piece.Has, holds_byte]; split <;> simp [*]
-    refine r.swap hi (r.part i _ hi _ ((has _).2 rfl)) (fun _ _ _ _ => trivial) (fun a ha => (has a).2 ((has a).1 ha)) ?_ ?_
+    refine r.swap hi (fun _ => r.part i _ hi _ ((has _).2 rfl)) (fun _ _ _ _ _ _ => trivial) (fun a ha => (has a).2 ((has a).1 ha)) ?_ ?_
     · rintro m _ rfl a ha; exact ite_eq_right fun e => ha ((has a).2 e)
     · rintro m _ rfl a v hv
       have e := (has a).1 (by rw [Piece.Has, hv]; nofun)
@@ -418,39 +425,58 @@ theorem Account.right {start lent : Piece} {ws : List Act}
       exact (ite_eq_left rfl).trans hv
   | @look ws held _ i c hi p x part r =>
     have there := at_byte part
-    exact r.quiet (.inl (r.part i c hi _ (by rw [Piece.Has, there]; nofun))) (fun _ _ h => h) fun _ m m' hm _ after =>
+    exact r.quiet (fun _ => .inl (r.part i c hi _ (by rw [Piece.Has, there]; nofun))) (fun _ _ h => h) fun _ m m' hm _ after =>
       r.true_ m m' hm after i c hi _ _ there
-  | @lookLent ws held _ c all p x part r =>
-    subst all
-    have there := at_byte part
-    exact r.quiet (.inr (by rw [Piece.Has, there]; nofun)) (fun _ _ h => h) fun loan m m' _ hl after => r.lent_still loan hl after _ _ there
-  | @call ws held _ look may r =>
-    refine r.quiet ⟨fun a h => absurd rfl h, fun a ha => ?_, fun a h => absurd rfl h, fun _ => .inl rfl⟩
-      (fun m m' h => funext fun a => h.1 a fun h => h rfl) fun loan m m' hm hl after => ⟨nofun, ?_⟩
-    · rcases may with rfl | rfl | ⟨i, c, hi, rfl⟩
-      · exact absurd rfl ha
-      · exact .inr ha
+  | @lookLent ws held _ c there p x part r =>
+    have at_ := at_byte part
+    exact r.quiet (fun _ => .inr ⟨_, there, by rw [Piece.Has, at_]; nofun⟩) (fun _ _ h => h) fun loan m m' _ hl after =>
+      r.lent_still loan hl after _ there _ _ at_
+  | @call ws held _ looks can r =>
+    refine r.quiet (fun _ => ⟨fun a h => absurd rfl h, fun a ⟨l, hl, ha⟩ => ?_, fun a h => absurd rfl h, fun _ h => absurd rfl h⟩)
+      (fun m m' h => funext fun a => h.1 a fun h => h rfl) fun loan m m' hm hl after => ⟨nofun, fun l h => ?_⟩
+    · rcases can l hl with h | ⟨i, c, hi, rfl⟩
+      · exact .inr ⟨l, h, ha⟩
       · exact .inl (r.part i c hi a ha)
-    · rcases may with rfl | rfl | ⟨i, c, hi, rfl⟩
-      · nofun
-      · exact r.lent_still loan hl after
+    · rcases can l h with h | ⟨i, c, hi, rfl⟩
+      · exact r.lent_still loan hl after l h
       · exact r.true_ m m' hm after i c hi
-  | @give ws held _ i c hi gave back is part r =>
+  | @give ws held _ i c hi gave back is part looks can r =>
     subst is
-    refine r.swap hi ⟨r.part i c hi, fun a h => absurd rfl h, part, fun _ => .inr rfl⟩ (fun m m' hm after => ⟨r.true_ m m' hm after i c hi, nofun⟩)
-      (fun a ha => part a (by simpa using ha)) (fun m m' h => h.1) fun m m' h => by simpa using h.2
+    -- Whatever else gets lent isn't on the line that's handed over.
+    have other {l : Piece} (h : l ∈ looks) : l ∈ lent ∨ ∃ (j : Nat) (d : Erased Piece), j ≠ i ∧ held[j]? = some (some d) ∧ l = d.out := by
+      refine (can l h).imp id ?_
+      rintro ⟨j, d, hj, rfl⟩
+      rw [List.getElem?_set] at hj
+      split at hj
+      · split at hj <;> cases hj
+      · exact ⟨j, d, by omega, hj, rfl⟩
+    refine r.swap hi (fun loan => ⟨r.part i c hi, fun a ⟨l, hl, ha⟩ => ?_, part, fun a ha ⟨l, hl, ha'⟩ => ?_⟩)
+      (fun loan m m' hm hl after => ⟨r.true_ m m' hm after i c hi, fun l h => ?_⟩) (fun a ha => part a (by simpa using ha)) (fun m m' h => h.1)
+      fun m m' h => by simpa using h.2
+    · rcases other hl with h | ⟨j, d, -, hj, rfl⟩
+      · exact .inr ⟨l, h, ha⟩
+      · exact .inl (r.part j d hj a ha)
+    · rcases other hl with h | ⟨j, d, ne, hj, rfl⟩
+      · exact loan a (r.part i c hi a ha) ⟨l, h, ha'⟩
+      · exact r.others hi j d ne hj a ha ha'
+    · rcases other h with h | ⟨j, d, -, hj, rfl⟩
+      · exact r.lent_still loan hl after l h
+      · exact r.true_ m m' hm after j d hj
 
-/-! Three ways to call a function that gets nothing to keep, for the command in `Compile.lean`: lend it nothing, what's in line `i`, or what the
-function itself was lent. -/
+/-! Ways to say that something can be lent, for the command in `Compile.lean`. -/
 
-theorem Account.callPlain {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held) :
-    Account start lent (ws ++ [.called .empty .empty .empty]) held := h.call _ (.inl rfl)
+theorem CanLend.line {loans : List Piece} {held : List (Option (Erased Piece))} (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) (l : Piece)
+    (is : l = c.out) : CanLend loans held l := .inr ⟨i, c, hi, is⟩
 
-theorem Account.callLending {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held) (i : Nat)
-    {c : Erased Piece} (hi : held[i]? = some (some c)) (look : Piece) (is : look = c.out) : Account start lent (ws ++ [.called .empty look .empty]) held :=
-  h.call _ (.inr (.inr ⟨i, c, hi, is⟩))
+theorem CanLend.loan {loans : List Piece} {held : List (Option (Erased Piece))} (i : Nat) (l : Piece) (is : loans[i]? = some l) : CanLend loans held l :=
+  .inl (List.mem_of_getElem? is)
 
-theorem Account.callLendingOn {start lent : Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held) :
-    Account start lent (ws ++ [.called .empty lent .empty]) held := h.call _ (.inr (.inl rfl))
+theorem CanLend.none {loans : List Piece} {held : List (Option (Erased Piece))} : ∀ l ∈ ([] : List Piece), CanLend loans held l := nofun
+
+theorem CanLend.more {loans looks : List Piece} {held : List (Option (Erased Piece))} {l : Piece} (first : CanLend loans held l)
+    (rest : ∀ l ∈ looks, CanLend loans held l) : ∀ k ∈ l :: looks, CanLend loans held k := by
+  intro k hk; rcases List.mem_cons.1 hk with rfl | hk
+  · exact first
+  · exact rest k hk
 
 end Leanlean.Compile

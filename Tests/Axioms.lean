@@ -3,6 +3,7 @@ import Tests.Refused
 import Tests.Tools
 import Tests.Before
 import Tests.X86.Native
+import Tests.X86.LoopCheats
 import Tests.Arm.Lending
 import Tests.Once
 import Tests.Permissions

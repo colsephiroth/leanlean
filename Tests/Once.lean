@@ -60,8 +60,8 @@ It has to go somewhere: a `Change` may not be forgotten.
 def saveSome (c : Change) (q : Bool) : String := if q then c.save else let () := c.throwAway; ""
 
 /-- A function that calls itself. -/
-def fill (b : Buf) (v : UInt8) (i : Nat := 0) : Buf :=
-  if h : i < b.size then fill (b.set i v) v (i + 1) else b
+def fillUp (b : Buf) (v : UInt8) (i : Nat := 0) : Buf :=
+  if h : i < b.size then fillUp (b.set i v) v (i + 1) else b
 termination_by b.size - i
 decreasing_by simp; omega
 

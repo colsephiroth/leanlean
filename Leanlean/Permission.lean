@@ -31,15 +31,22 @@ instance {n : Nat} : Stored (Vector UInt8 n) where
 
 /-- What's left of a value when a program runs, and somebody hands it to a function or gets it back from one.
 
-**Math:** three maps, words : α → Word*, memory : α → Piece and lent : α → Piece
+**Math:** three maps, words : α → Word*, memory : α → Piece and lent : α → Piece*, and a condition whole on α
 
 **English:** some 64-bit numbers, which go in the first registers, and the memory that comes along with them. A number has no
 memory. A block that you own is two numbers, how long it is and where it is, and its bytes come along. `memory` comes along to keep and
-to change. `lent` is only there to look at, and nearly nothing has any of that: see `Lent`. -/
+to change. `lent` is only there to look at, one piece for each thing on loan, and nearly nothing has any of that: see `Lent`. `whole` says that nothing
+gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`. -/
 class Passed (α : Type) where
   words : α → List Word
   memory : α → Piece
-  lent : α → Piece := fun _ => .empty
+  lent : α → List Piece := fun _ => []
+  whole : α → Prop := fun _ => True
+
+/-- **Math:** a ∈ lent₁(x) ∪ lent₂(x) ∪ …
+
+**English:** this box is in something that's only lent. -/
+def Passed.Lends {α : Type} [Passed α] (x : α) (a : Word) : Prop := ∃ c ∈ Passed.lent x, c.Has a
 
 instance : Passed UInt64 where
   words x := [x.toBitVec]
@@ -50,9 +57,33 @@ instance : Passed UInt8 where
   words x := [x.toBitVec.setWidth 64]
   memory _ := .empty
 
+/-- Yes is 1 and no is 0, as in C and in Lean's own programs. -/
+instance : Passed Bool where
+  words x := [if x then 1 else 0]
+  memory _ := .empty
+
+/-- A `Nat` can be as big as you like, and a register can't. So there's a condition: it has to be below 2⁶⁴. Every claim about a function on a `Nat`
+says so in front, where everyone can see it. -/
+instance : Passed Nat where
+  words n := [BitVec.ofNat 64 n]
+  memory _ := .empty
+  whole n := n < 2 ^ 64
+
+/-- Two values, one after the other. That's how a function gets more than one argument: `f x y` gets `(x, y)`, and `f x y z` gets `(x, (y, z))`.
+
+**Math:** words(x, y) = words(x) ++ words(y), memory(x, y) = memory(x) ∪ memory(y), lent(x, y) = lent(x) ++ lent(y)
+
+**English:** first the numbers of the first one, then those of the second. All the memory comes along, and each loan stays a loan of its own. So one block
+can be lent twice in the same call. -/
+instance {α β : Type} [Passed α] [Passed β] : Passed (α × β) where
+  words x := Passed.words x.1 ++ Passed.words x.2
+  memory x := (Passed.memory x.1).join (Passed.memory x.2)
+  lent x := Passed.lent x.1 ++ Passed.lent x.2
+  whole x := Passed.whole x.1 ∧ Passed.whole x.2
+
 /-- An argument that's only lent to a function. This is what Lean's `@&` means once a program runs: `f (b : @& Buf)` gets `Lent.mk b`.
 
-**Math:** words(lent b) = words(b), memory(lent b) = ∅ and lent(lent b) = memory(b)
+**Math:** words(lent b) = words(b), memory(lent b) = ∅ and lent(lent b) = [memory(b)]
 
 **English:** you get the same numbers, and you may look at the memory, but it isn't yours. You can't change it, and you can't keep it: the loan
 is over when the function comes back. You never write this yourself. Lean programs say `@&`, and `compile_def` turns that into `Lent`. -/
@@ -62,7 +93,14 @@ structure Lent (α : Type) where
 instance {α : Type} [Passed α] : Passed (Lent α) where
   words x := Passed.words x.value
   memory _ := .empty
-  lent x := Passed.memory x.value
+  lent x := [Passed.memory x.value]
+  whole x := Passed.whole x.value
+
+/-- **English:** there's one thing on loan, and that's all of its memory. -/
+theorem Lent.lends {α : Type} [Passed α] {x : α} {a : Word} : Passed.Lends (Lent.mk x) a ↔ (Passed.memory x).Has a :=
+  ⟨fun ⟨_, h, h'⟩ => List.mem_singleton.1 h ▸ h', fun h => ⟨_, List.mem_singleton.2 rfl, h⟩⟩
+theorem Lent.in_ {α : Type} [Passed α] {x : α} {m : Mem} : (∀ c ∈ Passed.lent (Lent.mk x), c.In m) ↔ (Passed.memory x).In m :=
+  ⟨fun h => h _ (List.mem_singleton.2 rfl), fun h _ h' => List.mem_singleton.1 h' ▸ h⟩
 
 /-- **English:** just a number. It lets you do nothing by itself. -/
 structure Ptr (α : Type) where

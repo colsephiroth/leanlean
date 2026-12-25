@@ -8,6 +8,8 @@ import Tests.X86.Cheats
 import Tests.X86.Lending
 import Tests.X86.Calls
 import Tests.X86.CallsC
+import Tests.X86.Choices
+import Tests.X86.LoopCheats
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending

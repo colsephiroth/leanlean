@@ -137,11 +137,7 @@ theorem nobody_keeps_a_loan (T : Target) (code : List Byte) (b : Buf) (h : 0 < b
   rw [Piece.Has, Buf.memory_at, dite_eq_left (by rw [this]; exact h)]; nofun
 
 /-- It can't be given back as a loan either, because the loan is over by then. -/
-theorem nobody_lends_it_on (T : Target) (code : List Byte) (b : Buf) (h : 0 < b.size) : ¬ Returns T code (Lent.mk b) (Lent.mk b) := by
-  intro r
-  have : Passed.memory b b.address = none := congrFun r.over b.address
-  have e : (b.address - b.address).toNat = 0 := by simp
-  rw [Buf.memory_at, dite_eq_left (by rw [e]; exact h)] at this; cases this
+theorem nobody_lends_it_on (T : Target) (code : List Byte) (b : Buf) : ¬ Returns T code (Lent.mk b) (Lent.mk b) := fun r => nomatch r.over
 
 /-- **Math:** for every s that a call can reach, writes(s) ∩ (code ∪ lent(x) ∪ slip) = ∅
 
@@ -149,11 +145,11 @@ theorem nobody_lends_it_on (T : Target) (code : List Byte) (b : Buf) (h : 0 < b.
 place in memory that says where to go back to, not even the bytes that are there already. -/
 theorem never_writes_to_a_loan {T : Target} {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat}
     (r : Returns T code x y stack) {place back : Word} {s t : T.chip.S} (call : Call T code place back x s stack) (run : (T.until back).Reaches s t)
-    (goes : ((T.until back).step t).isSome) (a : Word) (loan : row place code.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) : ¬ T.chip.writes t a := by
+    (goes : ((T.until back).step t).isSome) (a : Word) (loan : row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) : ¬ T.chip.writes t a := by
   intro writes
   obtain ⟨own, safe⟩ := r.safe _ _ _ call
   have mine := (safe.never_writes run goes a writes).elim id False.elim
-  have : ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a ∧ ¬ T.slip s.1 a :=
+  have : ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a :=
     mine.elim (call.apart a) fun h => ⟨(call.room a h).1, (call.room a h).2.1, (call.room a h).2.2.1⟩
   exact loan.elim this.1 (·.elim this.2.1 this.2.2)
 

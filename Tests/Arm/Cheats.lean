@@ -26,7 +26,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
   have h : 0 < b.size := by omega
   obtain ⟨words, m200, m201⟩ := small_good h size address second
   refine ⟨b, h, ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, in_ _ rfl rfl, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl⟩,
-    fun a ha => ⟨apart_from_code short ((boxes a).1 ha), fun h => h rfl, id⟩, outside_code short, fun _ h => h.elim⟩, words, m200, m201, by rw [boxes]; decide⟩
+    fun a ha => ⟨apart_from_code short ((boxes a).1 ha), (fun ⟨_, h, _⟩ => nomatch h), id⟩, outside_code short, fun _ h => h.elim⟩, words, m200, m201, by rw [boxes]; decide⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
   | 1, _ => exact congrArg some address.symm

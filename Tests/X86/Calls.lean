@@ -46,7 +46,7 @@ theorem nineTimes_can_be_called (x : UInt64) : Call linux nineTimes.code 0 100 x
   · intro i hi
     match i, hi with | 0, _ => rfl
   · have h : (a - (300 - BitVec.ofNat 64 32)).toNat < 32 := h
-    refine ⟨fun h' => ?_, fun h => h rfl, fun h' => ?_, fun h => h rfl⟩
+    refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < 54 := h'
       rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
     · have h' : (a - 300).toNat < 8 := h'
@@ -154,7 +154,7 @@ theorem is_a_call_with_5 (code : List Byte) (short : code.length ≤ 100) (n : N
   · match i, hi with | 0, _ => rfl
   · have h : 0 < depth 300 a ∧ depth 300 a ≤ n := by
       have := (row_depth (sp := 300) (a := a) (Nat.le_refl n) (by omega)).1 h; omega
-    refine ⟨fun h' => ?_, fun h => h rfl, fun h' => ?_, fun h => h rfl⟩
+    refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < code.length := h'
       unfold depth at h; rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
     · have h' : (a - 300).toNat < 8 := h'

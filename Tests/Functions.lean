@@ -172,4 +172,151 @@ theorem polynomial_eq (x : UInt64) : polynomial x = x * x + 5 * x + 1 := by grin
 /-- Lend the block to C, and write down what it says. -/
 def stamp (b : Buf) (h : 0 < b.size) (small : b.size < 2 ^ 64) : Buf := let sum := checksum b small; b.set 0 sum
 
+/-! ## Several arguments -/
+
+def addThree (x y z : UInt64) : UInt64 := x + y + z
+
+/-- Two blocks and two places: that's six numbers, as many as go in registers. One block is only lent, and the other one changes. -/
+def copyByte (from_ : @& Buf) (to : Buf) (i j : Nat) (hi : i < from_.size) (hj : j < to.size) : Buf := to.set j from_[i]
+
+/-- On Arm there's room for eight. -/
+def addEight (a b c d e f g h : UInt64) : UInt64 := a + b + c + d + e + f + g + h
+/-- The byte at a place that nobody knows beforehand. -/
+def byteAt (b : @& Buf) (i : Nat) (h : i < b.size) : UInt8 := b[i]
+
+@[noinline] def sixNumbers (a b c d e f : UInt64) : UInt64 := a - b + (c - d) + (e - f)
+/-- Every number has to go in another register than the one it's in. -/
+def turnsThemAround (a b c d e f : UInt64) : UInt64 := sixNumbers f e d c b a + a
+theorem turnsThemAround_eq (a b c d e f : UInt64) : turnsThemAround a b c d e f = f - e + d - c + b := by grind [turnsThemAround, sixNumbers]
+
+/-! ## Choices -/
+
+/-- **Math:** larger(x, y) = max(x, y) -/
+@[noinline] def larger (x y : UInt64) : UInt64 := if x < y then y else x
+theorem larger_eq (x y : UInt64) : (larger x y).toNat = max x.toNat y.toNat := by unfold larger; split <;> grind
+
+/-- Two answers at once. -/
+def inOrder (x y : UInt64) : UInt64 × UInt64 := (min x y, max x y)
+
+def describe (x : UInt64) : UInt64 :=
+  match x with
+  | 0 => 10
+  | 1 => 20
+  | _ => x - 1
+
+/-- A question with several parts. The second one only gets asked if it still matters. -/
+def isLetter (c : UInt8) : Bool := 65 ≤ c && c ≤ 90 || 97 ≤ c && c ≤ 122
+
+/-- It asks if there is such a byte, and looks only then. -/
+def byteOr (b : @& Buf) (i : Nat) (other : UInt8) : UInt8 := b[i]?.getD other
+theorem byteOr_eq (b : Buf) (i : Nat) (other : UInt8) : byteOr b i other = if h : i < b.size then b[i] else other := by
+  show Option.getD (if h : i < b.size then some b[i] else none) other = _; split <;> rfl
+
+/-- On one side it changes the block, and on the other side it doesn't. -/
+def maybe (b : Buf) (h : 0 < b.size) : Buf := if b.size = 3 then b else b.set 0 7
+
+/-- The choice is made in the middle, and what comes after that is there for both sides. -/
+def chooseThenWrite (b : Buf) (x : UInt64) (h : 1 < b.size) : Buf :=
+  let v : UInt8 := if x < 10 then 1 else 2
+  let c := if x = 3 then b.set 0 v else b
+  c.set 1 v (by simp only [c]; split <;> exact h)
+
+/-! ## Functions that call themselves -/
+
+/-- The greatest number that divides both, the way Euclid did it. It calls itself in two places, and each time that's the last thing it does. -/
+def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
+termination_by a + b
+theorem gcd_eq (a b : Nat) : gcd a b = Nat.gcd a b := by
+  fun_induction gcd a b with
+  | case1 => simp
+  | case2 => simp
+  | case3 a b _ _ h ih => rw [ih, Nat.gcd_sub_self_right (by omega)]
+  | case4 a b _ _ h ih => rw [ih, Nat.gcd_sub_self_left (by omega)]
+
+/-- All the bytes, one after the other. -/
+def total (b : @& Buf) (sum : UInt64 := 0) (i : Nat := 0) : UInt64 :=
+  if h : i < b.size then total b (sum + b[i].toUInt64) (i + 1) else sum
+termination_by b.size - i
+
+def equalFrom (a b : @& Buf) (i : Nat) (same : a.size = b.size) : Bool := if h : i < a.size then a[i] == b[i] && equalFrom a b (i + 1) same else true
+termination_by a.size - i
+/-- Do two blocks have the same bytes in them? They could even be the same block. -/
+def equal (a b : @& Buf) (_small : a.size < 2 ^ 64) (_small' : b.size < 2 ^ 64) : Bool := if h : a.size = b.size then equalFrom a b 0 h else false
+
+/-- It changes the whole block, one byte each time around. -/
+def fill (b : Buf) (i : Nat) (v : UInt8) : Buf := if h : i < b.size then fill (b.set i v) (i + 1) v else b
+termination_by b.size - i
+
+/-- It counts down with a machine number. That `x - 1` is smaller takes a word of proof here, because after 0 comes the biggest number. -/
+def countDown (x steps : UInt64) : UInt64 := if x = 0 then steps else countDown (x - 1) (steps + 1)
+termination_by x.toNat
+decreasing_by grind
+
+/-- Something is left to do after it calls itself, so every call has to stay on the stack until the last one is done. -/
+@[noinline] def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => sumTo n + .ofNat (n + 1)
+theorem sumTo_eq (n : Nat) : 2 * sumTo n = .ofNat n * (.ofNat n + 1) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [sumTo, UInt64.mul_add, ih, UInt64.ofNat_add]; grind
+
+/-- It calls itself twice. -/
+def fib (n : Nat) : UInt64 := match n with | 0 => 0 | 1 => 1 | n + 2 => fib n + fib (n + 1)
+
+/-- It calls a function whose stack depends on what it gets. -/
+def sumBoth (m n : Nat) : UInt64 := larger (sumTo m) (sumTo n)
+
+/-! ## C with several arguments
+
+There's C for `product` and for `dots`. -/
+
+@[noinline] def product (x y : UInt64) : UInt64 := x * y
+def factorial (n : Nat) : UInt64 := match n with | 0 => 1 | n + 1 => product (.ofNat (n + 1)) (factorial n)
+
+/-- a[0] · b[0] + … + a[n - 1] · b[n - 1] -/
+@[noinline] def dots (a b : @& Buf) (n : Nat) (ha : n ≤ a.size) (hb : n ≤ b.size) : UInt64 := n.fold (fun i _ sum => sum + a[i].toUInt64 * b[i].toUInt64) 0
+/-- As far as both of them go. -/
+def dotted (a b : @& Buf) (_small : a.size < 2 ^ 64) (_small' : b.size < 2 ^ 64) : UInt64 :=
+  if h : a.size ≤ b.size then dots a b a.size (Nat.le_refl _) h else dots a b b.size (by omega) (Nat.le_refl _)
+
+/-! ## `for`
+
+Lean's own loops. -/
+
+def totalFor (b : @& Buf) : UInt64 := Id.run do
+  let mut sum := 0
+  for h : i in [0:b.size] do
+    sum := sum + b[i].toUInt64
+  return sum
+
+/-- `break`, `continue`, and two things that change on the way. -/
+def firstFew (n : Nat) (x : UInt64) : UInt64 := Id.run do
+  let mut sum := 0
+  let mut last := x
+  for i in 0...n do
+    if i = 7 then break
+    sum := sum + last
+    if i = 3 then continue
+    last := last + 1
+  return sum
+
+/-- How often is the first byte in there? -/
+def countFirst (b : @& Buf) (h : 0 < b.size) : UInt64 := Id.run do
+  let first := b[0]
+  let mut count := 0
+  for h : i in [0:b.size] do
+    if b[i] = first then count := count + 1
+  return count
+
+def fillFor (b : Buf) (v : UInt8) : Buf := Id.run do
+  let mut b := b
+  for i in [0:b.size] do
+    if h : i < b.size then b := b.set i v
+  return b
+
+/-! ## The checksum again, without C -/
+
+/-- The same as `checksum`. That one is there in C, and this one gets compiled from here. -/
+def checksumToo (b : @& Buf) (_small : b.size < 2 ^ 64) : UInt8 := sumFrom b 0 0
+theorem checksumToo_eq (b : Buf) (small : b.size < 2 ^ 64) : checksumToo b small = checksum b small := rfl
+
 end Tests

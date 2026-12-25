@@ -54,7 +54,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       Meta.withLocalDeclD `real (mkConst ``RealChip) fun real => do
         let conditions ← trusts.mapM fun c => do
           let some callee := callee? (← getEnv) c | throwErrorAt f "The claim trusts '{c}', and I don't know what that is."
-          return (c, ← Compile.conditionFor real c callee.stack)
+          return (c, ← Compile.Command.conditionFor real c callee.stack)
         Meta.withLocalDeclsDND conditions fun that => do Meta.mkForallFVars (#[real] ++ that) (← ends (mkApp (mkConst ``linuxOn) real))
     unless ← Meta.isDefEq claim right do throwErrorAt f "There's no proof that the code is right."
     for c in trusts do

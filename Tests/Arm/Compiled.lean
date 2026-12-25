@@ -97,4 +97,11 @@ example (b : Buf) (h : 5000 < b.size) : Returns bare four.arm.code b (four b h) 
 example (f : Flag) : Returns bare Flag.raise.arm.code f f.raise := Flag.raise.arm.compiled f
 example : same.arm.code = [0xc0, 0x03, 0x5f, 0xd6] := rfl
 
+/-! Several arguments work here too. -/
+
+compile_def addEight for arm
+compile_def byteAt for arm
+example (a b c d e f g h : UInt64) : Returns bare addEight.arm.code (a, b, c, d, e, f, g, h) (addEight a b c d e f g h) := addEight.arm.compiled a b c d e f g h
+example (b : Buf) (i : Nat) (h : i < b.size) (i_fits : i < 2 ^ 64) : Returns bare byteAt.arm.code (Lent.mk b, i) (byteAt b i h) := byteAt.arm.compiled b i h i_fits
+
 end Tests.Arm

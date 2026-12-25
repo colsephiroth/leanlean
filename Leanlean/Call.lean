@@ -43,7 +43,7 @@ numbers than registers, then no state has it. -/
 structure Holds {α : Type} [Passed α] {T : Target} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
   words  : ∀ i (h : i < (Passed.words v).length), registers[i]?.map (· s.1) = some (Passed.words v)[i]
   memory : (Passed.memory v).In s.2
-  lent   : (Passed.lent v).In s.2
+  lent   : ∀ c ∈ Passed.lent v, c.In s.2
 
 /-- Somebody calls the code, the way every program on this kind of computer calls a function.
 
@@ -57,9 +57,9 @@ structure Call (T : Target) {α : Type} [Passed α] (code : List Byte) (place ba
   begins   : T.pc s.1 = place
   argument : Holds T.argument x s
   called   : T.called code place back s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a ∧ ¬ T.slip s.1 a
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
-  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
 
 /-- **Math:** back(s) means pc(s) = back
 
@@ -74,7 +74,7 @@ abbrev Target.until (T : Target) (back : Word) : Hardware Empty := T.chip.stopAt
 /-- **Math:** let n = stack. For every start s that has x and n free boxes of stack, there's a t with s →* t and pc(t) = back that has y. For every
 address a outside memory(x) ∪ stack(s, n), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) ∪ stack(s, n) handed over, and only the code
 itself, lent(x) and the slip lent. dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅. |words(x)| ≤ |argument|. For every state u on the way
-from s to t, pc(u) is in the code. And n < 2³¹.
+from s to t, pc(u) is in the code. And n < 2³¹, whole(x) and whole(y).
 
 **English:** call this code with `x`, and it always comes back, with `y`. It changes no memory apart from what came with `x` and the free stack
 that it was handed, and it leaves alone the registers that the rules for calls tell a function to leave alone. It never writes to its own code, or
@@ -86,6 +86,9 @@ nobody could call the code, and then the rest would promise nothing. And until i
 mention it, it's 0: then the function writes nowhere but in memory that came with `x`. It's always less than 2 GB. Otherwise somebody could ask for more
 stack than there is memory, and that would be another promise that nobody can ever call on.
 
+The last line, `whole`, is about numbers without a limit. A Lean `Nat` can be as big as you like, and a register can't. So the claim is only about numbers below 2⁶⁴. A claim about any
+other `Nat` would be false, and nobody can make one by mistake.
+
 There's no way out in here, like "or it ran out of memory", because code like this never asks for any. Running out of stack isn't a way out either:
 the number is in the claim, so the caller can know beforehand. -/
 structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
@@ -94,13 +97,14 @@ structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : Li
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   safe : ∀ place back s, Call T code place back x s stack →
     ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
-      (fun a => row place code.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
+      (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
   yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
-  over : Passed.lent y = .empty
+  over : Passed.lent y = []
   fits : (Passed.words x).length ≤ T.argument.length
   stays : ∀ place back s, Call T code place back x s stack →
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
+  whole : Passed.whole x ∧ Passed.whole y
 
 /-! ## For functions that ask for new memory
 

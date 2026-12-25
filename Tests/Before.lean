@@ -1,68 +1,113 @@
 import Tests.X86.Compiled
 import Tests.Arm.Compiled
 
-/-! The promise as it was before functions could call each other, word for word, only with other names. It said nothing about the stack, because no
-function got any.
+/-! The promise as it was when functions had one argument, couldn't choose and couldn't call each other, word for word, only with other names.
 
-Every claim of today that doesn't mention the stack still says all of that. It says one thing more: the core runs only the function's own bytes. -/
+- It said nothing about the stack, because no function got any.
+- On x86-64 there were two registers for an argument, and not six. Here that's `few`.
+- There was one piece of memory on loan at most, and not a list of them. Here that's `onLoan`.
+
+Every claim of today about such a function still says all of that. It says one thing more: the core runs only the function's own bytes. -/
 
 namespace Tests.Before
 open Leanlean
 
-structure Call (T : Target) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) : Prop where
+/-- The one piece that's lent, or nothing. -/
+def onLoan {α : Type} [Passed α] (x : α) : Piece := (Passed.lent x).headD .empty
+
+structure Holds {α : Type} [Passed α] {T : Target} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words v).length), registers[i]?.map (· s.1) = some (Passed.words v)[i]
+  memory : (Passed.memory v).In s.2
+  lent   : (onLoan v).In s.2
+
+structure Call (T : Target) (few : Nat) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) : Prop where
   loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
   begins   : T.pc s.1 = place
-  argument : Holds T.argument x s
+  argument : Holds (T.argument.take few) x s
   called   : T.called code place back s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a ∧ ¬ T.slip s.1 a
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (onLoan x).Has a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
 
-structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
-  answers : ∀ place back s, Call T code place back x s →
+structure Returns (T : Target) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
+  answers : ∀ place back s, Call T few code place back x s →
     ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧ (∀ a, ¬ (Passed.memory x).Has a → t.2 a = s.2 a) ∧
       T.kept s.1 t.1
-  safe : ∀ place back s, Call T code place back x s →
-    ∃ own, Safe (T.until back) (Passed.memory x).Has (fun a => row place code.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) nothing
+  safe : ∀ place back s, Call T few code place back x s →
+    ∃ own, Safe (T.until back) (Passed.memory x).Has (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) nothing
       (T.BackAt back) s own
   yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
-  over : Passed.lent y = .empty
-  fits : (Passed.words x).length ≤ T.argument.length
+  over : onLoan y = .empty
+  fits : (Passed.words x).length ≤ (T.argument.take few).length
 
 /-- What's new: until it's back, the core is in the function's own bytes. -/
-def Stays (T : Target) {α : Type} [Passed α] (code : List Byte) (x : α) : Prop :=
-  ∀ place back s, Call T code place back x s → ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
+def Stays (T : Target) (few : Nat) {α : Type} [Passed α] (code : List Byte) (x : α) : Prop :=
+  ∀ place back s, Call T few code place back x s → ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
+
+/-- A value from before: at most one thing in it is on loan, and nothing in it gets lost in a register. -/
+structure Old {α : Type} [Passed α] (x : α) : Prop where
+  one   : (Passed.lent x).length ≤ 1
+  whole : Passed.whole x
+
+theorem lends {α : Type} [Passed α] {x : α} (one : (Passed.lent x).length ≤ 1) (a : Word) : (onLoan x).Has a ↔ Passed.Lends x a := by
+  unfold onLoan Passed.Lends
+  match Passed.lent x, one with
+  | [], _ => exact ⟨fun h => (h rfl).elim, fun ⟨_, h, _⟩ => nomatch h⟩
+  | [c], _ => exact ⟨fun h => ⟨c, .head _, h⟩, fun ⟨_, h, h'⟩ => by cases h with | head => exact h' | tail _ h => cases h⟩
+
+theorem holds {α : Type} [Passed α] {T : Target} {registers more : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} (one : (Passed.lent v).length ≤ 1)
+    (same : ∀ i < (Passed.words v).length, registers[i]? = more[i]?) : Holds registers v s ↔ Leanlean.Holds more v s := by
+  have loan : (onLoan v).In s.2 ↔ ∀ c ∈ Passed.lent v, c.In s.2 := by
+    unfold onLoan
+    match Passed.lent v, one with
+    | [], _ => exact ⟨fun _ _ h => (nomatch h), fun _ _ _ h => nomatch h⟩
+    | [c], _ =>
+      refine ⟨fun h _ h' => ?_, fun h => h c (.head _)⟩
+      cases h' with
+      | head => exact h
+      | tail _ h => cases h
+  exact ⟨fun ⟨w, m, l⟩ => ⟨fun i h => same i h ▸ w i h, m, loan.1 l⟩, fun ⟨w, m, l⟩ => ⟨fun i h => same i h ▸ w i h, m, loan.2 l⟩⟩
 
 /-- **Math:** Returns(code, x, y, 0) ⇔ the old Returns(code, x, y), and pc stays in the code
 
 **English:** nothing got weaker. -/
-theorem same_as_before {T : Target} (none_ : ∀ c a, ¬ T.stack c 0 a) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) :
-    Leanlean.Returns T code x y ↔ Returns T code x y ∧ Stays T code x := by
-  have call {place back s} : Leanlean.Call T code place back x s ↔ Call T code place back x s :=
-    ⟨fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, c, d, e, f⟩, fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f, fun a h => (none_ _ _ h).elim⟩⟩
+theorem same_as_before {T : Target} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
+    (hx : Old x) (hy : Passed.lent y = [] ∧ Passed.whole y) (short : (Passed.words x).length ≤ few) :
+    Leanlean.Returns T code x y ↔ Returns T few code x y ∧ Stays T few code x := by
+  have call {place back s} : Leanlean.Call T code place back x s ↔ Call T few code place back x s := by
+    have arg := holds (s := s) hx.one (registers := T.argument.take few) (more := T.argument) fun i h => List.getElem?_take_of_lt (by omega)
+    exact ⟨fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, arg.2 c, d, fun a h => ⟨(e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).1 h'), (e a h).2.2⟩, f⟩,
+      fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, arg.1 c, d, fun a h => ⟨(e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).2 h'), (e a h).2.2⟩, f,
+        fun a h => (none_ _ _ h).elim⟩⟩
   have mine (s : T.chip.S) : (fun a => (Passed.memory x).Has a ∨ T.stack s.1 0 a) = (Passed.memory x).Has :=
     funext fun a => propext ⟨(·.elim id fun h => (none_ _ _ h).elim), .inl⟩
+  have theirs (place : Word) (s : T.chip.S) : (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) =
+      fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a := funext fun a => by rw [propext (lends hx.one a)]
+  have answer {t} : Holds T.answer y t ↔ Leanlean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
+  have fits : (Passed.words x).length ≤ (T.argument.take few).length ↔ (Passed.words x).length ≤ T.argument.length := by rw [List.length_take]; omega
   constructor
-  · rintro ⟨answers, safe, yours, over, fits, stays, -⟩
-    refine ⟨⟨fun p b s h => ?_, fun p b s h => ?_, yours, over, fits⟩, fun p b s h => stays p b s (call.2 h)⟩
+  · rintro ⟨answers, safe, yours, -, fits', stays, -, -⟩
+    refine ⟨⟨fun p b s h => ?_, fun p b s h => ?_, yours, by rw [onLoan, hy.1]; rfl, fits.2 fits'⟩, fun p b s h => stays p b s (call.2 h)⟩
     · obtain ⟨t, r, h1, h2, h3, h4⟩ := answers p b s (call.2 h)
-      exact ⟨t, r, h1, h2, fun a ha => h3 a ha (none_ _ _), h4⟩
-    · have := safe p b s (call.2 h); rwa [mine] at this
-  · rintro ⟨⟨answers, safe, yours, over, fits⟩, stays⟩
-    refine ⟨fun p b s h => ?_, fun p b s h => ?_, yours, over, fits, fun p b s h => stays p b s (call.1 h), by decide⟩
+      exact ⟨t, r, h1, answer.2 h2, fun a ha => h3 a ha (none_ _ _), h4⟩
+    · have := safe p b s (call.2 h); rwa [mine, ← theirs] at this
+  · rintro ⟨⟨answers, safe, yours, -, fits'⟩, stays⟩
+    refine ⟨fun p b s h => ?_, fun p b s h => ?_, yours, hy.1, fits.1 fits', fun p b s h => stays p b s (call.1 h), by decide, hx.whole, hy.2⟩
     · obtain ⟨t, r, h1, h2, h3, h4⟩ := answers p b s (call.1 h)
-      exact ⟨t, r, h1, h2, fun a ha _ => h3 a ha, h4⟩
-    · rw [mine]; exact safe p b s (call.1 h)
+      exact ⟨t, r, h1, answer.1 h2, fun a ha _ => h3 a ha, h4⟩
+    · rw [mine, ← theirs]; exact safe p b s (call.1 h)
 
-theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (r : Leanlean.Returns X86.linux code x y) :
-    Returns X86.linux code x y := ((same_as_before (fun _ _ => X86.no_stack) ..).1 r).1
-theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (r : Leanlean.Returns Arm.bare code x y) :
-    Returns Arm.bare code x y := ((same_as_before (fun _ _ => Arm.no_stack) ..).1 r).1
+theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words x).length ≤ 2) (one : (Passed.lent x).length ≤ 1)
+    (r : Leanlean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
+  ((same_as_before (fun _ _ => X86.no_stack) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 r).1
+theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (one : (Passed.lent x).length ≤ 1)
+    (r : Leanlean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
+  ((same_as_before (fun _ _ => Arm.no_stack) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ r.fits).1 r).1
 
 /-! So the old claims are still there, as they were. -/
 
-example (x : UInt64) : Returns X86.linux double.code x (double x) := on_linux (X86.double_compiled x)
-example (b : Buf) (h : 0 < b.size) : Returns X86.linux good.code b (good b h) := on_linux (X86.good_compiled b h)
-example (x : UInt64) : Returns Arm.bare double.arm.code x (double x) := on_arm (Arm.double_compiled x)
-example (b : Buf) (h : 0 < b.size) : Returns Arm.bare good.arm.code b (good b h) := on_arm (Arm.good_compiled b h)
+example (x : UInt64) : Returns X86.linux 2 double.code x (double x) := on_linux (Nat.le_succ 1) (Nat.zero_le _) (X86.double_compiled x)
+example (b : Buf) (h : 0 < b.size) : Returns X86.linux 2 good.code b (good b h) := on_linux (Nat.le_refl 2) (Nat.zero_le _) (X86.good_compiled b h)
+example (x : UInt64) : Returns Arm.bare 8 double.arm.code x (double x) := on_arm (Nat.zero_le _) (Arm.double_compiled x)
+example (b : Buf) (h : 0 < b.size) : Returns Arm.bare 8 good.arm.code b (good b h) := on_arm (Nat.zero_le _) (Arm.good_compiled b h)
 
 end Tests.Before

@@ -162,9 +162,9 @@ from what's lent, then it comes back with the registers and the memory that `run
 theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is, Plain i) {place back : Word} {x : α}
     {s : Core × Mem} (call : Call bare ((is ++ [Instr.ret 30]).flatMap Instr.bytes) place back x s)
     (inside : ∀ v ∈ writes s is, (Passed.memory x).Has v.1)
-    (seen : ∀ a, Looks s is a → may (Passed.memory x).Has (Passed.lent x).Has a) :
+    (seen : ∀ a, Looks s is a → may (Passed.memory x).Has (Passed.Lends x) a) :
     Path bare (row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length) (Passed.memory x).Has
-      (fun a => row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) s
+      (fun a => row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length a ∨ Passed.Lends x a ∨ bare.slip s.1 a) s
       (run s (is ++ [.ret 30])) ∧ (run s (is ++ [.ret 30])).1.pc = back := by
   obtain ⟨loaded, begins, -, ⟨settled, aligned, comeBack⟩, apart, -⟩ := call
   let all := is ++ [Instr.ret 30]
@@ -209,10 +209,10 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
       obtain ⟨j, hj, hv⟩ := List.mem_flatMap.1 hv
       exact (apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)).1 (by rw [length]; exact ha)
   have go (k : Nat) (hk : k < all.length) (m' : Mem)
-      (same : ∀ a, may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) a →
+      (same : ∀ a, may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ Passed.Lends x a ∨ bare.slip s.1 a) a →
         m' a = put s.2 ((List.range k).flatMap w) a) :
       chip.step (core k, m') = some ((core (k + 1), put m' (w k)), []) ∧
-      (∀ a, chip.reads (core k, m') a → may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) a) ∧
+      (∀ a, chip.reads (core k, m') a → may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ Passed.Lends x a ∨ bare.slip s.1 a) a) ∧
       ∀ a, chip.writes (core k, m') a → (Passed.memory x).Has a := by
     have pc := pc_at k (by omega)
     have near (j : Nat) (hj : j < 4) : row place (4 * all.length) ((core k).pc + BitVec.ofNat 64 j) := by
@@ -228,7 +228,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
     rw [← pc] at dec
     -- What this instruction loads and stores is part of what the whole run does.
     have split : all = all.take k ++ all[k] :: all.drop (k + 1) := by simp
-    have look : ∀ a, (core k).loads all[k] a → may (Passed.memory x).Has (Passed.lent x).Has a := fun a h => seen a (by
+    have look : ∀ a, (core k).loads all[k] a → may (Passed.memory x).Has (Passed.Lends x) a := fun a h => seen a (by
       have : Looks s all a := by rw [split, looks_append]; exact .inr (.inl h)
       rcases (looks_append ..).1 this with h | h | h
       · exact h
