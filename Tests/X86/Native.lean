@@ -105,6 +105,17 @@ theorem countUpOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 0 
     SameBytes (countUp b h) (countUpOn a (same.size ▸ h)) := by
   rw [countUp, countUpOn, same.item 0]; exact same.set 0 _ _
 
+/-! A `Flag` is a single byte, and its address is all that the code gets. Here it's the first byte of an array. -/
+
+run_code Flag.isRaised.code in "uint64_t (*)(uint8_t*)" "(CODE)(lean_sarray_cptr(#1))"
+  def isRaisedOn (a : @& ByteArray) (h : 0 < a.size) : UInt8 := a[0]
+theorem isRaisedOn_right {f : Flag} {a : ByteArray} (h : 0 < a.size) (same : f.value.out = a[0]) : f.isRaised = isRaisedOn a h := same
+
+run_code Flag.raise.code in "uint8_t* (*)(uint8_t*)"
+  "({ lean_object* array = lean_sarray_ensure_exclusive(#1); if ((CODE)(lean_sarray_cptr(array)) != lean_sarray_cptr(array)) lean_internal_panic(\"the code gave back another byte\"); array; })"
+  def raiseOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 1
+theorem raiseOn_right (f : Flag) : f.raise.place = f.place ∧ f.raise.value.out = 1 := ⟨rfl, Erased.out_mk _⟩
+
 /-! ## The program -/
 
 /- This one lies: it says that it doubles, and it runs the bytes of `plusTen`. Lean believes it. The program checks that the answers are wrong,
@@ -155,12 +166,14 @@ def main : IO Unit := do
       check "first" (firstOf a (by omega) == a.data[0]!)
       check "sumOfThree" (sumOf a h == a.data[0]!.toUInt64 + a.data[1]!.toUInt64 + a.data[2]!.toUInt64)
       check "lengthOf" (sizeOf a == .ofNat a.size)
-  IO.println "first, sumOfThree, lengthOf: right for 1000 arrays"
+      check "isRaised" (isRaisedOn a (by omega) == a.data[0]!)
+  IO.println "first, sumOfThree, lengthOf, isRaised: right for 1000 arrays"
   changes "good" 0 goodOn fun a i => if i = 0 then 7 else a.data[i]!
   changes "four" 5000 fourOn (tries := 100) fun a i => if i = 0 then 7 else if i = 1 then 8 else if i = 4095 then 9 else if i = 5000 then 10 else a.data[i]!
   changes "same" 0 (fun a _ => sameOn a) fun a i => a.data[i]!
   changes "lendsThenWrites" 2 lendsThenWritesOn fun a i => if i = 0 then a.data[0]! + a.data[2]! else a.data[i]!
   changes "swapTwo" 1 swapTwoOn fun a i => if i = 0 then a.data[1]! else if i = 1 then a.data[0]! else a.data[i]!
+  changes "raise" 0 raiseOn fun a i => if i = 0 then 1 else a.data[i]!
   changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
 
 end Tests.X86
