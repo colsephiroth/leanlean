@@ -27,8 +27,8 @@ theorem double_eq (x : UInt64) : double x = 2 * x := by grind
 example (xs : Array Nat) (i : Nat) (h : i < xs.size) : xs[i]? = some xs[i] ∧ xs[i]! = xs[i] := by simp [h]
 example (xs : Array Nat) (i : Nat) (h : ¬ i < xs.size) : xs[i]? = none ∧ xs[i]! = default := by simp [h]
 
-/-- The rule for compiled code accepts a program that always says "out of memory". So a function that needs no memory, like
-`double`, should get the stronger promise, without that way out. -/
+/-- `CompiledRight` accepts a program that always says "out of memory". So a function that needs no memory, like `double`, gets
+the stronger promise, `Returns`. -/
 theorem always_giving_up_passes (f : UInt64 → UInt64) : CompiledRight (fun _ => .outOfMemory) f := fun _ => .inr rfl
 
 /-- A wrong answer never passes. -/

@@ -79,5 +79,12 @@ def LooksOnlyAt (own : Word → Prop) (s : h.S) : Prop :=
     (h.step s = none ∧ h.step s' = none) ∨
     ∃ t t' es, h.step s = some (t, es) ∧ h.step s' = some (t', es) ∧ h.LooksSame own t t'
 
+/-- **Math:** the same machine, with step(s) undefined when stop(s) holds
+
+**English:** watch the machine only until `stop`. A function is done when it's back at whoever called it. What happens after that
+is the caller's business. -/
+def stopAt (stop : h.S → Prop) [DecidablePred stop] : Hardware Event :=
+  { h with step := fun s => if stop s then none else h.step s }
+
 end Hardware
 end Leanlean

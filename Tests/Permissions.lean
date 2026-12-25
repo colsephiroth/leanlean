@@ -7,13 +7,13 @@ open Leanlean
 
 /-! ## Memory -/
 
-/-- Two neighbours are apart, and together they are the row. -/
-def row (from_ to : Nat) : Piece := fun a => if from_ ≤ a.toNat ∧ a.toNat < to then some 0 else none
+/-- Two neighbours are apart, and together they are the whole. -/
+def boxes (from_ to : Nat) : Piece := fun a => if from_ ≤ a.toNat ∧ a.toNat < to then some 0 else none
 
-example : (row 0 4).Apart (row 4 8) := by intro a; simp only [row]; grind
-example : (row 0 4).join (row 4 8) = row 0 8 := by funext a; simp only [Piece.join, row]; grind
+example : (boxes 0 4).Apart (boxes 4 8) := by intro a; simp only [boxes]; grind
+example : (boxes 0 4).join (boxes 4 8) = boxes 0 8 := by funext a; simp only [Piece.join, boxes]; grind
 /-- Pieces that overlap aren't apart. -/
-example : ¬ (row 0 5).Apart (row 4 8) := by intro h; have := h 4; simp [row] at this
+example : ¬ (boxes 0 5).Apart (boxes 4 8) := by intro h; have := h 4; simp [boxes] at this
 
 /-! ## Why a permission isn't a `Prop`
 

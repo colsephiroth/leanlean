@@ -1,4 +1,5 @@
 import Tests.Functions
+import Tests.Compiled
 import Tests.Permissions
 import Tests.Gaps
 import Lean

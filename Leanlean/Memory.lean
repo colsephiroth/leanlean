@@ -14,6 +14,11 @@ abbrev Byte := BitVec 8
 **English:** memory is a long row of numbered boxes with one byte in each. -/
 abbrev Mem := Word → Byte
 
+/-- **Math:** row(a, n) = {a, a + 1, …, a + n − 1}
+
+**English:** the `n` boxes from `a` on. -/
+def row (start : Word) (n : Nat) : Word → Prop := fun a => (a - start).toNat < n
+
 /-- **Math:** a piece is a partial function from Word to Byte.
 
 **English:** a piece is some of the boxes, and what's in them. -/

@@ -3,8 +3,19 @@
 Lean 4 with new abilities. You write real Lean functions, prove things about them the normal way, and those same functions
 become machine code that is proved to do exactly what they say.
 
-**That's the goal. So far there are only definitions.** There is no compiler and no use-it-once check yet, and nothing here
-runs on a real machine.
+**That's the goal. So far, the compiler only knows addition.** There is no use-it-once check yet, and nothing here has run on
+a real machine.
+
+```lean
+def double (x : UInt64) : UInt64 := x + x
+
+compile_def double
+
+#check double.compiled   -- (x : UInt64) : Returns double.code x (double x)
+```
+
+`double.code` is 8 bytes of Arm machine code. `double.compiled` is the proof that calling them with `x` always comes back with
+`double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`.
 
 ## What's here
 
@@ -15,14 +26,17 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
 | 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
 | 3 | `Leanlean/Hardware.lean` | what a machine is, and what it says about its own steps |
+| 3 | `Leanlean/Arm.lean` | an Arm core, with the two instructions needed so far |
 | 4 | `Leanlean/Safe.lean` | what Safe means, and two proofs of what it's worth |
 | 4 | `Leanlean/Buf.lean` | a block of memory that you own |
 | 4 | `Leanlean/Uses.lean` | how often something may be used |
-| 5 | `Leanlean/Compiler.lean` | what the compiler will have to prove for each function |
+| 5 | `Leanlean/Call.lean` | what it means that machine code computes a function |
+| 5 | `Leanlean/Compile.lean` | the compiler and its proof, which nobody has to read |
 
 `Tests/` tries the definitions out:
 
 - `Functions.lean`: `good`, `bad` and `double`, as normal Lean functions with normal proofs.
+- `Compiled.lean`: `double` as machine code, and code that can't pass: garbage, and a wrong answer.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, one program that is safe, and seven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
@@ -39,6 +53,9 @@ Two theorems in `Safe.lean` hold for every safe program, whatever its proof clai
 ## What to know before relying on it
 
 - Safe believes the description of the hardware. If that says that a step used no memory, Safe can't know better.
+- Safe takes `done`, what counts as finished, from whoever makes the claim. With "everything is finished", never getting stuck
+  means nothing. For compiled code it's fixed: the core is back at whoever called.
+- The description of Arm is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes.
 - A program that may be handed memory again later can say by itself that it got it back. `Gaps.lean` shows it. Closing this
   takes a rule about two programs together.
 - There's no way yet to be handed memory only for reading.
@@ -53,3 +70,10 @@ lake build
 ```
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. If it finishes, every proof was checked.
+
+To compare the description of Arm with programs that other people wrote, and to run `double` in an emulator:
+
+```sh
+pip install unicorn     # the emulator. LLVM's llvm-mc is needed as well
+lake env lean --run scripts/Cases.lean | scripts/compare.py
+```
