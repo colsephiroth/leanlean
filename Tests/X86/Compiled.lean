@@ -25,12 +25,13 @@ theorem double_code_doubles (x : UInt64) : Returns linux double.code x (2 * x) :
 /-- One way to call some code: it's at address 0, the caller at 100, and the slip with the 100 on it at 300. `first` and `second` are in the
 registers for the argument, and everything else holds 0. -/
 def callWith (code : List Byte) (first second : Word) : chip.S :=
-  (⟨fun q => if q = rsp then 300 else if q = rdi then first else if q = rsi then second else 0, 0, .ofAdd 0 0⟩, testMem code)
+  (⟨fun q => if q = rsp then 300 else if q = rdi then first else if q = rsi then second else 0, 0, .ofAdd 0 0, fun _ => false⟩,
+    testMem code)
 
 /-- The promise isn't empty: there is a way to call it. -/
 theorem double_can_be_called (x : UInt64) : Call linux double.code 0 100 x (callWith double.code x.toBitVec 0) := by
   refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩,
-    (by decide +kernel : wordAt (testMem double.code) 300 = 100), fun _ h => absurd rfl h, outside_code (by decide)⟩
+    ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem double.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide)⟩
   intro i hi
   match i, hi with | 0, _ => rfl
 

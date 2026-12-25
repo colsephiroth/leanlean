@@ -1,9 +1,10 @@
 import Leanlean.X86
+import Tests.X86.Lending
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
-instruction is there with every choice of registers. One case per line. -/
+instruction is there with every choice of registers. Then come the bytes of the compiled functions. One case per line. -/
 
-open Leanlean X86
+open Leanlean X86 Tests Tests.X86
 
 def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
 
@@ -57,12 +58,12 @@ def tryOne (i : Instr) : IO Unit := do
       pure (regs.set 4 a, a, (List.range 8).map fun k => back / 256 ^ k % 256)
     | _ => pure (regs, 0, [])
   let bit := return (← below 2) = 0
-  let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩⟩
+  let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
   let m : Mem := fun a =>
     if (a - pc).toNat < i.bytes.length then i.bytes[(a - pc).toNat]! else BitVec.ofNat 8 (there[(a - spot).toNat]?.getD 0xcc)
   let some ((c', m'), _) := chip.step (c, m) | throw (.userError s!"stuck: {repr i}")
   let after := (List.range there.length).map fun k => (m' (spot + BitVec.ofNat 64 k)).toNat
-  IO.println s!"{spelled i};{numbers (i.bytes.map (·.toNat))};{core c};{core c'};{spot.toNat};{numbers there};{numbers after}"
+  IO.println s!"step;{spelled i};{numbers (i.bytes.map (·.toNat))};{core c};{core c'};{spot.toNat};{numbers there};{numbers after}"
 
 def main : IO Unit := do
   IO.setRandSeed 1
@@ -81,3 +82,8 @@ def main : IO Unit := do
         tryOne (.load a b (← far))
         tryOne (.store a (← far) b)
     for _ in [0:200] do tryOne .ret
+  for (name, code) in [("double", double.code), ("quadruple", quadruple.code), ("plusTen", plusTen.code), ("plusMany", plusMany.code),
+      ("good", good.code), ("four", four.code), ("same", same.code), ("raise", Flag.raise.code), ("first", first.code),
+      ("sumOfThree", sumOfThree.code), ("lengthOf", lengthOf.code), ("lendsThenWrites", lendsThenWrites.code), ("swapTwo", swapTwo.code),
+      ("countUp", countUp.code), ("isRaised", Flag.isRaised.code)] do
+    IO.println s!"code;{name};{numbers (code.map (·.toNat))}"

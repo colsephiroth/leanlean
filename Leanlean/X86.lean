@@ -180,11 +180,17 @@ def Flags.ofAdd (a b : Word) : Flags where
   sign := (a + b).toInt < 0
   over := (a + b).toInt ≠ a.toInt + b.toInt
 
-/-- The part of the state that isn't memory: the sixteen registers, the address of the next instruction, and the flags. -/
+/-- The part of the state that isn't memory: the sixteen registers, the address of the next instruction, the flags, and which boxes this core
+has written to.
+
+No real core has a list like the last one. It's here because Intel's manual doesn't promise what happens when a core runs bytes that it has just
+written: that depends on the model, unless the program does something extra first (volume 3, "Handling self- and cross-modifying code"). That extra
+isn't described yet. Until then, running bytes that this core has written has no meaning. It's the same for Arm. -/
 structure Core where
   r     : Reg → Word
   pc    : Word
   flags : Flags
+  wrote : Word → Bool
 
 /-- **Math:** r[d ↦ v] -/
 def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if q = d then v else c.r q }
@@ -211,7 +217,7 @@ def Core.exec (c : Core) (m : Mem) (i : Instr) : Core × Mem :=
   | .num d v => (c'.set d (v.setWidth 64), m)
   | .add d s => ({ c'.set d (c.r d + c.r s) with flags := .ofAdd (c.r d) (c.r s) }, m)
   | .load d b i => (c'.set d ((m (c.r b + i.signExtend 64)).setWidth 64), m)
-  | .store b i s => (c', fun a => if a = c.r b + i.signExtend 64 then (c.r s).setWidth 8 else m a)
+  | .store b i s => ({ c' with wrote := fun a => a = c.r b + i.signExtend 64 || c.wrote a }, fun a => if a = c.r b + i.signExtend 64 then (c.r s).setWidth 8 else m a)
   | .ret => ({ c.set rsp (c.r rsp + 8) with pc := wordAt m (c.r rsp) }, m)
 
 /-- **Math:** loads(load) = {b + i}, loads(ret) = {rsp, …, rsp + 7}, and ∅ for the others
@@ -229,17 +235,23 @@ def Core.stores (c : Core) : Instr → Word → Prop
   | .store b i _, a => a = c.r b + i.signExtend 64
   | _, _ => False
 
-/-- The instruction at `pc`, if there is one. -/
-def here (c : Core) (m : Mem) : Option Instr := Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)
+/-- **English:** the core didn't write to any of the boxes that this instruction would be in. -/
+def Core.Fresh (c : Core) (i : Instr) : Prop := ∀ k < i.bytes.length, c.wrote (c.pc + BitVec.ofNat 64 k) = false
 
-/-- **Math:** step(c, m) = exec(c, m, i) if the bytes of i are at pc, and undefined if there's no such i. It reads the boxes that the
+instance (c : Core) (i : Instr) : Decidable (c.Fresh i) := by unfold Core.Fresh; infer_instance
+
+/-- The instruction at `pc`, if there is one that the core can run. -/
+def here (c : Core) (m : Mem) : Option Instr := (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).filter fun i => c.Fresh i
+
+theorem here_eq {c : Core} {m : Mem} {i : Instr} (is : Instr.decode (fun k => m (c.pc + BitVec.ofNat 64 k)) = some i)
+    (fresh : c.Fresh i) : here c m = some i := by
+  rw [here, is]; simp [fresh]
+
+/-- **Math:** step(c, m) = exec(c, m, i) if the bytes of i are at pc and the core didn't write them, and undefined if there's no such i. It reads the boxes that the
 instruction is in and whatever it loads, and writes to whatever it stores to.
 
 **English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. None of
-these instructions shows anything to the outside, so there are no events.
-
-A program that writes over its own instructions runs the new ones here. That's how these chips work: they notice it when the core itself writes to
-an address that it runs code from. Arm's don't. -/
+these instructions shows anything to the outside, so there are no events. -/
 def chip : Hardware Empty where
   Core := Core
   step := fun (c, m) => (here c m).map fun i => (c.exec m i, [])

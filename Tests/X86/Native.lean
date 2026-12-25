@@ -1,0 +1,154 @@
+import Tests.X86.Lending
+import Leanlean.X86.Native
+
+/-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
+
+For functions on numbers there's nothing in between: `use_compiled` is enough. A block needs a bit of C in between, because Lean keeps an array of
+bytes behind a header of its own, and `Buf` is only a length and an address. The C finds those two, and first makes a copy if somebody else has the
+same array. It's below, and it's trusted. So every function on arrays here says in plain Lean what it means, and there's a proof that this is what the
+function on blocks does. -/
+
+namespace Tests.X86
+open Leanlean Compile Leanlean.X86
+
+/-! ## Numbers -/
+
+use_compiled double
+use_compiled quadruple
+use_compiled plusTen
+use_compiled plusMany
+
+/-! ## Arrays of bytes
+
+Three ways to call: look at an array, change one in place, and the same for a single byte. After a change, the C stops the program if the answer
+isn't the block's length and address. -/
+
+/-- A block and an array that have the same bytes in them. -/
+def SameBytes (b : Buf) (a : ByteArray) : Prop := b.items.out.toArray = a.data
+
+theorem SameBytes.size {b : Buf} {a : ByteArray} (same : SameBytes b a) : b.size = a.size := by
+  have := congrArg Array.size same; simpa using this
+
+theorem SameBytes.item {b : Buf} {a : ByteArray} (same : SameBytes b a) (i : Nat) (h : i < b.size) : b[i] = a[i]'(same.size ▸ h) := by
+  have : b.items.out.toArray[i]'(by simpa using h) = a.data[i]'(by have := same.size; simpa using this ▸ h) := by simp only [show b.items.out.toArray = a.data from same]
+  rw [Buf.getElem_eq]; exact (Vector.getElem_toArray _).symm.trans this
+
+theorem SameBytes.set {b : Buf} {a : ByteArray} (same : SameBytes b a) (i : Nat) (v : UInt8) (h : i < b.size) :
+    SameBytes (b.set i v) (a.set i v (same.size ▸ h)) := by
+  show (b.set i v).items.out.toArray = a.data.set i v (show i < a.size from same.size ▸ h)
+  rw [Buf.items_set, Vector.toArray_set]
+  simp only [show b.items.out.toArray = a.data from same]
+
+theorem size_set (a : ByteArray) (i : Nat) (v : UInt8) (h : i < a.size) : (a.set i v h).size = a.size := Array.size_set ..
+
+/-! The C for each way to call. -/
+
+/-- `f a` looks at the array. -/
+macro "look " c:ident " def " id:ident sig:Lean.Parser.Command.optDeclSig " := " v:term : command =>
+  `(run_code $c in "uint64_t (*)(struct block)"
+    "({ struct block { uint64_t size; uint8_t* address; }; struct block in = { lean_sarray_size(#1), lean_sarray_cptr(#1) }; (CODE)(in); })"
+    def $id $sig:optDeclSig := $v)
+
+/-- `f a` changes the array. -/
+macro "change " c:ident " def " id:ident sig:Lean.Parser.Command.optDeclSig " := " v:term : command =>
+  `(run_code $c in "struct block (*)(struct block)"
+    "({ struct block { uint64_t size; uint8_t* address; }; lean_object* array = lean_sarray_ensure_exclusive(#1); struct block in = { lean_sarray_size(array), lean_sarray_cptr(array) }; struct block out = (CODE)(in); if (out.size != in.size || out.address != in.address) lean_internal_panic(\"the code gave back another block\"); array; })"
+    def $id $sig:optDeclSig := $v)
+
+look first.code def firstOf (a : @& ByteArray) (h : 0 < a.size) : UInt8 := a[0]
+theorem firstOf_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 0 < b.size) : first b h = firstOf a (same.size ▸ h) := same.item 0 h
+
+look sumOfThree.code def sumOf (a : @& ByteArray) (h : 2 < a.size) : UInt64 := a[0].toUInt64 + a[1].toUInt64 + a[2].toUInt64
+theorem sumOf_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 2 < b.size) : sumOfThree b h = sumOf a (same.size ▸ h) := by
+  rw [sumOfThree, sumOf, same.item 0, same.item 1, same.item 2]
+
+look lengthOf.code def sizeOf (a : @& ByteArray) : UInt64 := .ofNat a.size
+theorem sizeOf_right {b : Buf} {a : ByteArray} (same : SameBytes b a) : lengthOf b = sizeOf a := by rw [lengthOf, sizeOf, same.size]
+
+change good.code def goodOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 7
+theorem goodOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 0 < b.size) : SameBytes (good b h) (goodOn a (same.size ▸ h)) :=
+  same.set 0 7 h
+
+change four.code def fourOn (a : ByteArray) (h : 5000 < a.size) : ByteArray :=
+  (((a.set 0 7).set 1 8 (by simp [size_set]; omega)).set 4095 9 (by simp [size_set]; omega)).set 5000 10 (by simp [size_set]; omega)
+theorem fourOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 5000 < b.size) : SameBytes (four b h) (fourOn a (same.size ▸ h)) :=
+  (((same.set 0 7 _).set 1 8 _).set 4095 9 _).set 5000 10 _
+
+change same.code def sameOn (a : ByteArray) : ByteArray := a
+
+change lendsThenWrites.code def lendsThenWritesOn (a : ByteArray) (h : 2 < a.size) : ByteArray := a.set 0 (a[0] + a[2])
+theorem lendsThenWritesOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 2 < b.size) :
+    SameBytes (lendsThenWrites b h) (lendsThenWritesOn a (same.size ▸ h)) := by
+  rw [lendsThenWrites, lendsThenWritesOn, first, same.item 0, same.item 2]; exact same.set 0 _ _
+
+change swapTwo.code def swapTwoOn (a : ByteArray) (h : 1 < a.size) : ByteArray := (a.set 0 a[1]).set 1 a[0] (by simp [size_set]; omega)
+theorem swapTwoOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 1 < b.size) :
+    SameBytes (swapTwo b h) (swapTwoOn a (same.size ▸ h)) := by
+  rw [swapTwo, swapTwoOn, same.item 0, same.item 1]; exact (same.set 0 _ _).set 1 _ _
+
+change countUp.code def countUpOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 (a[0] + 1)
+theorem countUpOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 0 < b.size) :
+    SameBytes (countUp b h) (countUpOn a (same.size ▸ h)) := by
+  rw [countUp, countUpOn, same.item 0]; exact same.set 0 _ _
+
+/-! ## The program -/
+
+/- This one lies: it says that it doubles, and it runs the bytes of `plusTen`. Lean believes it. The program checks that the answers are wrong,
+because that shows that it's really these bytes that run, and not something that a compiler made out of the Lean code. -/
+run_code plusTen.code in "uint64_t (*)(uint64_t)" "CODE(#1)" def liar (x : UInt64) : UInt64 := x + x
+
+/-- What the function means, worked out by Lean's own compiler. `noinline` keeps the two apart. -/
+@[noinline] def twice (x : UInt64) : UInt64 := x + x
+
+def check (name : String) (right : Bool) : IO Unit := unless right do throw (.userError s!"{name} went wrong")
+
+def number : IO UInt64 := return .ofNat (← IO.rand 0 (2 ^ 64 - 1))
+def bytes (least : Nat) : IO ByteArray := do
+  let n ← IO.rand least (least + 40)
+  let mut a := ByteArray.emptyWithCapacity n
+  for _ in [0:n] do a := a.push (.ofNat (← IO.rand 0 255))
+  return a
+
+/-- Try a function that changes an array, on many of them. `want` says what each byte should be. The array that was there before is still in use, so
+that one has to stay as it was. -/
+def changes (name : String) (least : Nat) (f : (a : ByteArray) → least < a.size → ByteArray) (want : ByteArray → Nat → UInt8) (tries := 1000) :
+    IO Unit := do
+  for _ in [0:tries] do
+    let a ← bytes (least + 1)
+    let before := a.data.toList
+    if h : least < a.size then
+      let b := f a h
+      check name (b.data.toList == (List.range a.size).map (want a))
+      check s!"{name}, on an array that somebody else has too," (a.data.toList == before)
+    else throw (.userError "too short")
+  IO.println s!"{name}: right for {tries} arrays"
+
+def main : IO Unit := do
+  IO.setRandSeed 1
+  let mut lies := 0
+  for i in [0:100000] do
+    let x ← if i < 10 then pure (.ofNat i) else if i < 20 then pure (0 - .ofNat i) else number
+    check "double" (double x == twice x)
+    check "quadruple" (quadruple x == twice (twice x))
+    check "plusTen" (plusTen x == x + 10)
+    check "plusMany" (plusMany x == x + 4294967295)
+    if liar x != twice x then lies := lies + 1
+  IO.println "double, quadruple, plusTen, plusMany: right for 100000 numbers"
+  check "the test itself: the wrong bytes" (lies > 99000)
+  for _ in [0:1000] do
+    let a ← bytes 3
+    if h : 2 < a.size then
+      check "first" (firstOf a (by omega) == a.data[0]!)
+      check "sumOfThree" (sumOf a h == a.data[0]!.toUInt64 + a.data[1]!.toUInt64 + a.data[2]!.toUInt64)
+      check "lengthOf" (sizeOf a == .ofNat a.size)
+  IO.println "first, sumOfThree, lengthOf: right for 1000 arrays"
+  changes "good" 0 goodOn fun a i => if i = 0 then 7 else a.data[i]!
+  changes "four" 5000 fourOn (tries := 100) fun a i => if i = 0 then 7 else if i = 1 then 8 else if i = 4095 then 9 else if i = 5000 then 10 else a.data[i]!
+  changes "same" 0 (fun a _ => sameOn a) fun a i => a.data[i]!
+  changes "lendsThenWrites" 2 lendsThenWritesOn fun a i => if i = 0 then a.data[0]! + a.data[2]! else a.data[i]!
+  changes "swapTwo" 1 swapTwoOn fun a i => if i = 0 then a.data[1]! else if i = 1 then a.data[0]! else a.data[i]!
+  changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
+
+end Tests.X86
+
+def main : IO Unit := Tests.X86.main

@@ -22,7 +22,7 @@ theorem slip_is_right {code : List Byte} (short : code.length ≤ 100) (first se
   have far (a : Word) (h : 100 < a.toNat) (h1 : a ≠ 200) (h2 : a ≠ 201) (h3 : a ≠ 300) : testMem code a = 0 := by
     refine (ite_eq_right h1).trans ((ite_eq_right h2).trans ((ite_eq_right h3).trans ?_))
     rw [List.getElem?_eq_none (by omega)]; rfl
-  show wordAt (testMem code) 300 = 100
+  refine ⟨fun _ _ => rfl, (?_ : wordAt (testMem code) 300 = 100)⟩
   rw [wordAt, far (300 + 7), far (300 + 6), far (300 + 5), far (300 + 4), far (300 + 3), far (300 + 2), far (300 + 1),
     show testMem code 300 = 100 from rfl]
   all_goals decide
@@ -136,9 +136,10 @@ address to go back to from its own code, where somebody put it on purpose. That'
 def losesTheStack : List Byte := assemble (writesThe7 ++ [.mov rax rdi, .mov rdx rsi, .num rsp 26, .ret]) ++ [100, 0, 0, 0, 0, 0, 0, 0]
 example : (runs 9 (tryOut losesTheStack)).1.pc = 100 ∧ (runs 9 (tryOut losesTheStack)).1.r rsp = 34 := by decide +kernel
 theorem loses_the_stack : ¬ KeepsThePromise losesTheStack := caught 9 (by decide) (by decide +kernel) (by decide +kernel)
-/-- It writes over its own next instruction, with the byte that was there already. So nothing changes, but its code is only lent. -/
+/-- It writes over its own next instruction, with the byte that was there already. So nothing seems to change. But its code is only lent, and Intel
+doesn't promise which bytes run after that, the old or the new ones. So it also gets stuck there. -/
 def rewritesItself : List Byte := assemble (writesThe7 ++ [.num rcx 0x48, .num r8 32, .store r8 0 rcx] ++ goesBack)
-example : LooksRight (runs 9 (tryOut rewritesItself)) := by decide +kernel
+example : (runs 9 (tryOut rewritesItself)).1.pc = 32 ∧ (runs 9 (tryOut rewritesItself)).2 32 = 0x48 := by decide +kernel
 theorem rewrites_itself : ¬ KeepsThePromise rewritesItself :=
   caught_writing 4 (by decide) 32 (by decide) (by decide +kernel) (writes_at (.store r8 0 rcx) (by decide +kernel) (by decide +kernel))
 theorem runs_garbage : ¬ KeepsThePromise [0, 0, 0, 0] := caught 9 (by decide) (by decide +kernel) (by decide +kernel)
@@ -151,18 +152,20 @@ theorem never_comes_back : ¬ KeepsThePromise (assemble [.num rsp 400, .ret]) :=
   let s := tryOut (assemble [.num rsp 400, .ret])
   obtain ⟨b, h, call, -⟩ := is_a_call (assemble [.num rsp 400, .ret]) (by decide)
   obtain ⟨t, run, back, -⟩ := (keeps b h).answers _ _ _ call
-  have circle : (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.2 = s.2 := by
-    refine run.induct (h := linux.until 100) (motive := fun t => (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.2 = s.2) ⟨.inl rfl, rfl⟩ ?_
-    rintro ⟨⟨r, pc, flags⟩, m⟩ u es - st ⟨at_, rfl⟩
-    have go {i : Instr} (there : pc ≠ 100) (is : here ⟨r, pc, flags⟩ s.2 = some i) : u = Core.exec ⟨r, pc, flags⟩ s.2 i := by
-      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags⟩, s.2)) there).symm.trans st
-      have st : (here ⟨r, pc, flags⟩ s.2).map _ = _ := st
-      rw [is] at st; cases st; rfl
+  have circle : (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2 := by
+    refine run.induct (h := linux.until 100)
+      (motive := fun t => (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2) ⟨.inl rfl, rfl, rfl⟩ ?_
+    rintro ⟨⟨r, pc, flags, wrote⟩, m⟩ u es - st ⟨at_, rfl, rfl⟩
+    have go {i : Instr} (there : pc ≠ 100) (is : Instr.decode (fun k => s.2 (pc + BitVec.ofNat 64 k)) = some i) :
+        u = Core.exec ⟨r, pc, flags, fun _ => false⟩ s.2 i := by
+      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags, fun _ => false⟩, s.2)) there).symm.trans st
+      have st : (here ⟨r, pc, flags, fun _ => false⟩ s.2).map _ = _ := st
+      rw [here_eq (c := ⟨r, pc, flags, fun _ => false⟩) (m := s.2) is fun _ _ => rfl] at st; cases st; rfl
     rcases at_ with rfl | ⟨rfl, sp⟩
-    · rw [go (i := .num rsp 400) (by decide) (by decide +kernel : Instr.decode (fun k => s.2 (0 + BitVec.ofNat 64 k)) = _)]
-      exact ⟨.inr ⟨rfl, rfl⟩, rfl⟩
-    · rw [go (i := .ret) (by decide) (by decide +kernel : Instr.decode (fun k => s.2 (6 + BitVec.ofNat 64 k)) = _)]
-      refine ⟨.inl ?_, rfl⟩
+    · rw [go (i := .num rsp 400) (by decide) (by decide +kernel)]
+      exact ⟨.inr ⟨rfl, rfl⟩, rfl, rfl⟩
+    · rw [go (i := .ret) (by decide) (by decide +kernel)]
+      refine ⟨.inl ?_, rfl, rfl⟩
       show wordAt s.2 (r rsp) = 0
       rw [show r rsp = 400 from sp]; decide +kernel
   have back : t.1.pc = 100 := back

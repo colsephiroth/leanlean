@@ -72,6 +72,21 @@ theorem run_mem (s : Core × Mem) (is : List Instr) : (run s is).2 = put s.2 (wr
   | nil => rfl
   | cons i is ih => rw [writes, put_append]; exact ih _
 
+/-- The core remembers where it wrote, and nothing else. -/
+theorem wrote_run {s : Core × Mem} {is : List Instr} {a : Word} (h : (run s is).1.wrote a = true) :
+    s.1.wrote a = true ∨ ∃ w ∈ writes s is, w.1 = a := by
+  induction is generalizing s with
+  | nil => exact .inl h
+  | cons i is ih =>
+    rcases ih (s := run s [i]) h with h | ⟨w, hw, e⟩
+    · cases i with
+      | store b i q =>
+        rcases (Bool.or_eq_true ..).mp h with h | h
+        · exact .inr ⟨_, .head _, (of_decide_eq_true h).symm⟩
+        · exact .inl h
+      | _ => exact .inl h
+    · exact .inr ⟨w, List.mem_append_right _ hw, e⟩
+
 /-- An instruction that goes on to the next one, and leaves alone the stack pointer and the registers that belong to the caller. -/
 def Plain : Instr → Prop
   | .mov d _ | .num d _ | .add d _ | .load d _ _ => d ≠ rsp ∧ d ∉ theirs
@@ -108,10 +123,11 @@ theorem bytes_pos (i : Instr) : 0 < i.bytes.length := by cases i <;> simp [Instr
 /-- Memory that has the code in it gives back the instructions. -/
 theorem here_right {is js : List Instr} {i : Instr} {c : Core} {m : Mem} {place : Word}
     (loaded : ∀ k (h : k < (assemble (is ++ i :: js)).length), m (place + BitVec.ofNat 64 k) = (assemble (is ++ i :: js))[k])
-    (pc : c.pc = place + BitVec.ofNat 64 (assemble is).length) : here c m = some i := by
-  refine (Instr.decode_iff _ i).2 fun k hk => ?_
+    (pc : c.pc = place + BitVec.ofNat 64 (assemble is).length) (fresh : c.Fresh i) : here c m = some i := by
+  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) fresh
   have e : assemble (is ++ i :: js) = assemble is ++ (i.bytes ++ assemble js) := by simp [assemble]
   have l := loaded ((assemble is).length + k) (by rw [e]; simp only [List.length_append]; omega)
+  show m (c.pc + _) = _
   rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add, l]
   simp only [e]
   rw [List.getElem_append_right (by omega), List.getElem_append_left (by omega)]
@@ -129,7 +145,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
     ∃ own, Safe (linux.until back) (Passed.memory x).Has
       (fun a => row place (assemble (is ++ [.ret])).length a ∨ (Passed.lent x).Has a ∨ linux.slip s.1 a) nothing
       (linux.BackAt back) s own := by
-  obtain ⟨loaded, begins, -, called, apart, outside⟩ := call
+  obtain ⟨loaded, begins, -, ⟨settled, called⟩, apart, outside⟩ := call
   let all := is ++ [Instr.ret]
   let len := (assemble all).length
   let lent (a : Word) : Prop := row place len a ∨ (Passed.lent x).Has a ∨ linux.slip s.1 a
@@ -162,6 +178,13 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
     have := apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)
     rw [e] at this
     exact ha.elim this.1 this.2.2
+  have fresh (k : Nat) (hk : k ≤ all.length) (a : Word) (ha : row place len a) : (core k).wrote a = false := by
+    refine Bool.eq_false_iff.2 fun h => ?_
+    rcases wrote_run h with h | ⟨v, hv, rfl⟩
+    · rw [settled a ha] at h; cases h
+    · rw [← writes_take k hk] at hv
+      obtain ⟨j, hj, hv⟩ := List.mem_flatMap.1 hv
+      exact (apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)).1 ha
   have sp : (run s is).1.r rsp = s.1.r rsp := (run_plain plain s).2 _ (.inl rfl)
   have ends : (run s all).1.pc = back := by
     rw [run_append]
@@ -197,7 +220,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
       rw [show (core k).pc + BitVec.ofNat 64 0 = back from (BitVec.add_zero _).trans h] at this
       exact outside this
     have is : here (core k) m' = some all[k] := by
-      refine here_right (is := all.take k) (js := all.drop (k + 1)) (place := place) (fun j hj => ?_) pc
+      refine here_right (is := all.take k) (js := all.drop (k + 1)) (place := place) (fun j hj => ?_) pc fun j hj => fresh k (by omega) _ (near j hj)
       simp only [← split] at hj ⊢
       have r := in_row place len j hj
       exact ((same _ (.inr (.inl r))).trans (still k (by omega) _ (.inl r))).trans (loaded j hj)
