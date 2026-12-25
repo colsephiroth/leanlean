@@ -1,8 +1,8 @@
-import Leanlean.X86
-import Tests.X86.Lending
+import Tests.X86.CallsC
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
-instruction is there with every choice of registers. Then come the bytes of the compiled functions. One case per line. -/
+instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
+it needs, and of the C that some of them trust. One case per line. -/
 
 open Leanlean X86 Tests Tests.X86
 
@@ -42,11 +42,21 @@ def spelled : Instr → String
   | .load d b i => s!"movzx {name32 d}, {place b i}"
   | .store b i s => s!"mov {place b i}, {name8 s}"
   | .ret => "ret"
+  | .push s => s!"push {name s}"
+  | .pop d => s!"pop {name d}"
+  | .call i => s!"call {i.toInt}"
+
+open Lean Elab Term Meta in
+/-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. -/
+elab "all_claims" : term => do
+  let known := (callees.getState (← getEnv)).toList.map fun (f, c) => (f, c.stack)
+  return toExpr known
+def claims : List (Lean.Name × Nat) := all_claims
 
 def tryOne (i : Instr) : IO Unit := do
   let regs ← (List.range 16).mapM fun _ => number
   let pc ← room codePages i.bytes.length
-  -- What has to be in memory, and where: one byte for a load, eight for `ret`.
+  -- What has to be in memory, and where: one byte for a load, eight for the stack.
   let (regs, spot, there) ← match i with
     | .load _ b k | .store b k _ => do
       let a ← room dataPages 1
@@ -56,6 +66,12 @@ def tryOne (i : Instr) : IO Unit := do
       -- An address that a program may jump to.
       let back ← below (2 ^ 47)
       pure (regs.set 4 a, a, (List.range 8).map fun k => back / 256 ^ k % 256)
+    | .pop _ => do
+      let a ← room dataPages 8
+      pure (regs.set 4 a, a, ← (List.range 8).mapM fun _ => below 256)
+    | .push _ | .call _ => do
+      let a ← room dataPages 8
+      pure (regs.set 4 (a + 8), a, ← (List.range 8).mapM fun _ => below 256)
     | _ => pure (regs, 0, [])
   let bit := return (← below 2) = 0
   let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
@@ -81,9 +97,20 @@ def main : IO Unit := do
         for _ in [0:4] do tryOne (.add a b)
         tryOne (.load a b (← far))
         tryOne (.store a (← far) b)
-    for _ in [0:200] do tryOne .ret
-  for (name, code) in [("double", double.code), ("quadruple", quadruple.code), ("plusTen", plusTen.code), ("plusMany", plusMany.code),
-      ("good", good.code), ("four", four.code), ("same", same.code), ("raise", Flag.raise.code), ("first", first.code),
-      ("sumOfThree", sumOfThree.code), ("lengthOf", lengthOf.code), ("lendsThenWrites", lendsThenWrites.code), ("swapTwo", swapTwo.code),
-      ("countUp", countUp.code), ("isRaised", Flag.isRaised.code)] do
-    IO.println s!"code;{name};{numbers (code.map (·.toNat))}"
+      for _ in [0:4] do
+        tryOne (.push a)
+        tryOne (.pop a)
+    for _ in [0:200] do
+      tryOne .ret
+      tryOne (.call (← far))
+  let stack (f : Lean.Name) : IO Nat := match claims.lookup f with | some n => return n | none => throw (.userError s!"{f} has no claim")
+  for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
+      ("plusMany", ``plusMany, plusMany.code), ("good", ``good, good.code), ("four", ``four, four.code), ("same", ``same, same.code),
+      ("raise", ``Flag.raise, Flag.raise.code), ("first", ``first, first.code), ("sumOfThree", ``sumOfThree, sumOfThree.code),
+      ("lengthOf", ``lengthOf, lengthOf.code), ("lendsThenWrites", ``lendsThenWrites, lendsThenWrites.code), ("swapTwo", ``swapTwo, swapTwo.code),
+      ("countUp", ``countUp, countUp.code), ("isRaised", ``Flag.isRaised, Flag.isRaised.code), ("tripled", ``tripled, tripled.code),
+      ("nineTimes", ``nineTimes, nineTimes.code), ("thirteenTimes", ``thirteenTimes, thirteenTimes.code),
+      ("eightyOneTimes", ``eightyOneTimes, eightyOneTimes.code), ("lendsInBetween", ``lendsInBetween, lendsInBetween.code),
+      ("lendsItOn", ``lendsItOn, lendsItOn.code), ("polynomial", ``polynomial, polynomial.code), ("polynomialTwice", ``polynomialTwice, polynomialTwice.code),
+      ("stamp", ``stamp, stamp.code), ("square", ``square, square.code), ("checksum", ``checksum, checksum.code)] do
+    IO.println s!"code;{name};{← stack f};{numbers (code.map (·.toNat))}"

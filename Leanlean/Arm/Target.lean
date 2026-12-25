@@ -9,7 +9,7 @@ namespace Leanlean.Arm
 
 **English:** the argument is in `x0`, `x1` and so on, and so is the answer. For values of one or two numbers, that's what Arm's rules say. We
 have no longer ones. `x30` says where to go back to, so there's no slip in memory. A function leaves `x18` to `x30` alone. The code is at a
-multiple of 4, and the core didn't write it itself just before. -/
+multiple of 4, and the core didn't write it itself just before. The stack isn't described yet, so no function gets any. -/
 abbrev bare : Target where
   chip := chip
   pc c := c.pc
@@ -17,6 +17,7 @@ abbrev bare : Target where
   answer := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ place.toNat % 4 = 0 ∧ s.1.x 30 = back
   slip _ _ := False
+  stack _ _ _ := False
   kept c c' := ∀ r : Reg, 18 ≤ r.toNat → r.toNat ≤ 30 → c'.x r = c.x r
 
 end Leanlean.Arm

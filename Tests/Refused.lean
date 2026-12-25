@@ -176,7 +176,7 @@ def triple (x : UInt64) : UInt64 := 3 * x
 /--
 error: I can't turn this into x86-64 code yet:
   3 * x
-So far I only know the function's own argument, numbers, bytes that it loads, and +.
+So far I only know the function's own argument, numbers, bytes that it loads, what other functions answer, and +.
 -/
 #guard_msgs in
 compile_def triple

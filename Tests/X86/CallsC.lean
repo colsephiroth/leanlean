@@ -1,0 +1,323 @@
+import Tests.X86.Calls
+
+/-! Functions that call C. C comes with no proof, so what it should do is a condition of the claim. This file shows what that looks like, what gets refused,
+and what a condition is worth when it's true, false or impossible. -/
+
+namespace Tests.X86
+open Leanlean Compile Leanlean.X86
+
+/-! ## Two bits of C -/
+
+c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
+
+/-- Eight bytes: `mov rax, rdi`, `imul rax, rdi` and `ret`. Our description of the chip doesn't know `imul`. -/
+example : square.code = [0x48, 0x89, 0xf8,  0x48, 0x0f, 0xaf, 0xc7,  0xc3] := rfl
+
+/-! This one has a loop. The compiler can't make one yet. And it reads a block that's lent to it. -/
+
+c_code checksum stack 0 := "
+  uint64_t checksum(uint64_t size, const uint8_t* address) {
+    uint8_t sum = 0;
+    for (uint64_t i = 0; i < size; i++) sum += address[i];
+    return sum;
+  }"
+
+/-! ## Unproved C is refused, unless you say that you trust it -/
+
+/--
+error: 'Tests.square' is C, and nobody has proved what it does.
+To use it anyway, say so: compile_def Tests.polynomial trusting Tests.square. Then the claim gets a condition that everyone can see.
+-/
+#guard_msgs in
+compile_def polynomial
+
+compile_def polynomial trusting square
+
+/-- **Math:** (∀x, square.code comes back from x with square(x)) ⇒ (∀x, polynomial.code comes back from x with polynomial(x))
+
+**English:** if the C squares a number, as it should, then `polynomial`'s machine code does what `polynomial` does. The condition is the second line. It's about the
+eight bytes above, on any real chip that does what our description says and more. -/
+theorem polynomial_compiled (real : RealChip)
+    (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x))
+    (x : UInt64) : Returns (linuxOn real) polynomial.code x (polynomial x) 32 := polynomial.compiled real trust_square x
+
+/-- The proof still goes all the way: with the same condition, the code works out x² + 5x + 1. -/
+theorem polynomial_code (real : RealChip) (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x)) (x : UInt64) :
+    Returns (linuxOn real) polynomial.code x (x * x + 5 * x + 1) 32 := polynomial_eq x ▸ polynomial.compiled real trust_square x
+
+compile_def stamp trusting checksum
+
+/-- Here the C is lent a block that the function owns. The condition says that the C only looks, and never writes there. -/
+theorem stamp_compiled (real : RealChip)
+    (trust_checksum : ∀ (b : Buf) (small : b.size < 2 ^ 64), Returns (linuxOn real) checksum.code (Lent.mk b) (checksum b small))
+    (b : Buf) (h : 0 < b.size) (small : b.size < 2 ^ 64) : Returns (linuxOn real) stamp.code b (stamp b h small) 32 :=
+  stamp.compiled real trust_checksum b h small
+
+/-! ## Seeing it at a glance
+
+A function that's proved all the way down has a claim about `linux`, with nothing in front. One that calls C has a claim about `linuxOn real`, with a `trust_…` for
+each bit of C. `#trusts` reads the claim and says which. -/
+
+/-- info: 'Tests.polynomial' trusts this code to do what it should, without a proof: Tests.square -/
+#guard_msgs in
+#trusts polynomial
+/-- info: 'Tests.thirteenTimes' trusts no other code. It's proved all the way down. -/
+#guard_msgs in
+#trusts thirteenTimes
+/-- info: 'Tests.square' is C itself. Nobody has proved what it does. -/
+#guard_msgs in
+#trusts square
+
+/-! A condition can't hide behind another name either. -/
+
+def innocent (x : UInt64) : UInt64 := x + x
+abbrev innocent.code := plusTen.code
+def Harmless : Prop := ∀ x, Returns linux innocent.code x (innocent x)
+theorem innocent.compiled (h : Harmless) (x : UInt64) : Returns linux innocent.code x (innocent x) := h x
+/-- info: 'Tests.X86.innocent' trusts this code to do what it should, without a proof: Harmless -/
+#guard_msgs in
+#trusts innocent
+
+/-! It gets passed on. A function that calls `polynomial` rests on the same C, even if it never mentions it. -/
+
+@[noinline] def polynomialOnce (x : UInt64) : UInt64 := polynomial x
+compile_def polynomialOnce trusting square
+def polynomialTwice (x : UInt64) : UInt64 := polynomialOnce (polynomialOnce x)
+/--
+error: 'Tests.X86.polynomialOnce' calls 'Tests.square'. That's C, and nobody has proved what it does.
+To use it anyway, say so: compile_def Tests.X86.polynomialTwice trusting Tests.square. Then the claim gets a condition that everyone can see.
+-/
+#guard_msgs in
+compile_def polynomialTwice
+compile_def polynomialTwice trusting square
+/-- info: 'Tests.X86.polynomialTwice' trusts this code to do what it should, without a proof: Tests.square -/
+#guard_msgs in
+#trusts polynomialTwice
+
+/-! You can't trust more than there is. -/
+
+def plain (x : UInt64) : UInt64 := tripled x + 1
+/-- error: 'Tests.X86.plain' doesn't call 'Tests.square', so there's nothing to trust. -/
+#guard_msgs in
+compile_def plain trusting square
+/-- error: 'Tests.tripled' isn't C, so there's nothing to trust. -/
+#guard_msgs in
+compile_def plain trusting tripled
+
+/-! ## C that the condition would be false for
+
+A condition about some bytes makes sense only if the bytes are all there is. C that has a variable of its own, or that calls something else, like `malloc`, is
+more than its bytes. Nobody hands it that memory in a call, so `Returns` would be false for it. These don't get through. -/
+
+@[noinline] def nextNumber (x : UInt64) : UInt64 := x + 1
+
+/-- error: It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does. -/
+#guard_msgs in
+c_code nextNumber stack 0 := "static uint64_t last; uint64_t nextNumber(uint64_t x) { last += x; return last; }"
+/-- error: It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does. -/
+#guard_msgs in
+c_code nextNumber stack 64 := "void* malloc(uint64_t); uint64_t nextNumber(uint64_t x) { return (uint64_t)malloc(x); }"
+/-- error: There should be one function in it, called 'nextNumber', and this has 'other'. -/
+#guard_msgs in
+c_code nextNumber stack 0 := "uint64_t other(uint64_t x) { return x + 1; }"
+
+/-! That check only saves you from mistakes. What counts is the condition itself: if it's false, the claim that rests on it is empty. Two examples, with C that's
+simple enough to know what it does on every chip. -/
+
+/-- A run on our chip is a run on every real one. -/
+theorem reach_on_real (real : RealChip) (r : real.Rest) {back : Word} {s t : chip.S} (run : (linux.until back).Reaches s t) :
+    ((linuxOn real).until back).Reaches ((s.1, r), s.2) ((t.1, r), t.2) := by
+  refine run.induct (h := linux.until back) (motive := fun t => ((linuxOn real).until back).Reaches ((s.1, r), s.2) ((t.1, r), t.2)) .here ?_
+  intro u v es _ st ih
+  have away : ¬ linux.BackAt back u := fun h => by rw [show (linux.until back).step u = none from ite_eq_left (c := linux.BackAt back u) h] at st; cases st
+  rw [until_same away] at st
+  obtain ⟨i, is, e⟩ := Option.map_eq_some_iff.1 st
+  cases e
+  exact .next ih ((until_same (T := linuxOn real) (s := ((u.1, r), u.2)) away).trans (real.step_known is))
+
+/-- That's a proper call on a real chip too. The stack pointer is at 296 here, because Linux wants it at 8 more than a multiple of 16. -/
+def tryReal (code : List Byte) : chip.S := ({ (tryFive code).1 with r := fun q => if q = rsp then 296 else (tryFive code).1.r q },
+  fun a => if a = 296 then 100 else if a = 300 then 0 else testMem code a)
+
+theorem is_a_real_call (real : RealChip) (r : real.Rest) (ready : real.ready r) {code : List Byte} (short : code.length ≤ 100)
+    (loaded : ∀ i (h : i < code.length), (tryReal code).2 (0 + BitVec.ofNat 64 i) = code[i]) (slip : wordAt (tryReal code).2 296 = 100) :
+    Call (linuxOn real) code 0 100 (5 : UInt64) (((tryReal code).1, r), (tryReal code).2) := by
+  refine ⟨loaded, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨⟨fun _ _ => rfl, slip⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code short,
+    fun _ h => (Nat.not_lt_zero _ h).elim⟩
+  match i, hi with | 0, _ => rfl
+
+/-- If it comes back with something other than `y`, then no real chip makes it right. -/
+theorem wrong_on_every_chip {code : List Byte} (n : Nat) (short : code.length ≤ 100) {y : UInt64}
+    (loaded : ∀ i (h : i < code.length), (tryReal code).2 (0 + BitVec.ofNat 64 i) = code[i]) (slip : wordAt (tryReal code).2 296 = 100)
+    (home : (runs n (tryReal code)).1.pc = 100) (wrong : (runs n (tryReal code)).1.r rax ≠ y.toBitVec)
+    (real : RealChip) (r : real.Rest) (ready : real.ready r) : ¬ Returns (linuxOn real) code (5 : UInt64) y := by
+  intro keeps
+  obtain ⟨t, run, back, has, -⟩ := keeps.answers _ _ _ (is_a_real_call real r ready short loaded slip)
+  have stop {u : real.chip.S} (h : u.1.1.pc = 100) : ((linuxOn real).until 100).step u = none := ite_eq_left (c := (linuxOn real).BackAt 100 u) h
+  have ours := reach_on_real real r (runFor_reaches (h := linux.until 100) n (tryReal code))
+  have r' := one_end run (stop back) ours
+  have same : t = (((runs n (tryReal code)).1, r), (runs n (tryReal code)).2) := by
+    refine r'.induct (motive := fun u => u = (((runs n (tryReal code)).1, r), (runs n (tryReal code)).2)) rfl ?_
+    rintro v w es - st rfl
+    exact nomatch (stop (u := (((runs n (tryReal code)).1, r), (runs n (tryReal code)).2)) home).symm.trans st
+  have := Option.some.inj (has.words 0 (by decide : 0 < 1))
+  rw [same] at this; exact wrong this
+
+/-- **C that's simply wrong.** The Lean function doubles, and the C gives back the number as it is. The compiler can't know. -/
+@[noinline] def doubled (x : UInt64) : UInt64 := x + x
+c_code doubled stack 0 := "uint64_t doubled(uint64_t x) { return x; }"
+def quadrupled (x : UInt64) : UInt64 := doubled (doubled x)
+compile_def quadrupled trusting doubled
+
+/-- The claim about `quadrupled` is there, and it's proved. But its condition is false, on every real chip. So the claim says nothing: it's "if pigs could fly". Anybody
+who reads it sees which bytes should do what, and can find out. -/
+theorem doubled_is_wrong (real : RealChip) (r : real.Rest) (ready : real.ready r) :
+    ¬ ∀ x, Returns (linuxOn real) doubled.code x (doubled x) := fun trust =>
+  wrong_on_every_chip 9 (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) real r ready (trust 5)
+
+/-- **C that has a variable of its own.** Here it sits at 400, and the code writes the number there on the way. The answer is right. But nobody handed it that memory, so
+its promise is false on every real chip. That's why `c_code` lets no such C through. -/
+def keepsNotes : List Byte := assemble [.num rcx 400, .store rcx 0 rdi, .mov rax rdi, .ret]
+example : (runs 9 (tryReal keepsNotes)).1.pc = 100 ∧ (runs 9 (tryReal keepsNotes)).1.r rax = 5 := by decide +kernel
+theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : ¬ ∀ x : UInt64, Returns (linuxOn real) keepsNotes x x := by
+  intro trust
+  obtain ⟨own, safe⟩ := (trust 5).safe _ _ _ (is_a_real_call real r ready (code := keepsNotes) (by decide) (by decide +kernel) (by decide +kernel))
+  have there := reach_on_real real r (runFor_reaches (h := linux.until 100) 1 (tryReal keepsNotes))
+  have is : here (runs 1 (tryReal keepsNotes)).1 (runs 1 (tryReal keepsNotes)).2 = some (.store rcx 0 rdi) := by decide +kernel
+  have away : (runs 1 (tryReal keepsNotes)).1.pc ≠ 100 := by decide +kernel
+  have w := safe.never_writes there (by
+    refine (congrArg Option.isSome (until_same (T := linuxOn real) (back := 100) (s := (((runs 1 (tryReal keepsNotes)).1, r), (runs 1 (tryReal keepsNotes)).2)) away)).trans ?_
+    rw [real.step_known is]; rfl) 400 (by
+    show real.chip.writes (((runs 1 (tryReal keepsNotes)).1, r), (runs 1 (tryReal keepsNotes)).2) 400
+    simp only [RealChip.chip, is]
+    exact stores_of (by decide +kernel : storesAt (runs 1 (tryReal keepsNotes)).1 (.store rcx 0 rdi) 400 = true))
+  exact w.elim (·.elim (fun h => h rfl) (Nat.not_lt_zero _)) id
+
+/-! ## Why the condition is about `linuxOn real`
+
+For `linux`, our own nine instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
+notice: the C is right. -/
+
+theorem square_gets_stuck_on_ours : ¬ ∀ x, Returns linux square.code x (square x) := by
+  intro trust
+  obtain ⟨t, run, back, -⟩ := (trust 5).answers _ _ _ (is_a_call_with_5 square.code (by decide) 0 (by decide))
+  have stop : (linux.until 100).step (runs 9 (tryFive square.code)) = none := Option.isNone_iff_eq_none.1 (by decide +kernel)
+  have stop' : (linux.until 100).step t = none := ite_eq_left (c := linux.BackAt 100 t) back
+  have same : t = runs 9 (tryFive square.code) := by
+    refine ((one_end (runFor_reaches 9 _) stop run).induct (motive := fun u => u = t) rfl ?_).symm
+    rintro v w es - st rfl; rw [stop'] at st; cases st
+  have back : t.1.pc = 100 := back
+  rw [same] at back
+  exact absurd back (by decide +kernel)
+
+/-! ## The condition isn't impossible, and it can be proved
+
+A condition that no chip could meet would be as bad as a false one. Here is a chip that knows one instruction more, `imul rax, rdi`. On that chip, the C is proved right, and
+then `polynomial` needs no trust at all. That's the other way to use C: describe the instructions that it needs, and prove its machine code. -/
+
+def IsImul (c : Core) (m : Mem) : Prop := m c.pc = 0x48 ∧ m (c.pc + 1) = 0x0f ∧ m (c.pc + 2) = 0xaf ∧ m (c.pc + 3) = 0xc7
+instance (c : Core) (m : Mem) : Decidable (IsImul c m) := by unfold IsImul; infer_instance
+def imul (c : Core) : Core := { c.set rax (c.r rax * c.r rdi) with pc := c.pc + 4 }
+
+def knowsImul : RealChip where
+  Rest := Unit
+  ready _ := True
+  step := fun ((c, r), m) => if IsImul c m then some ((imul c, r), m) else none
+  reads := fun ((c, _), _) a => row c.pc 4 a
+  writes _ _ := False
+  notes := by
+    rintro ⟨⟨c, r⟩, m⟩ t a st h
+    dsimp only at st
+    split at st <;> cases st; exact .inl h
+
+private theorem high_ne : ∀ (h : BitVec 5) (l : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 → (0x0f : Byte) ≠ h ++ l := by decide +kernel
+private theorem wide_ne : ∀ r b : Reg, (0x48 : Byte) ≠ Instr.front false r b := by decide +kernel
+
+theorem imul_is_new {c : Core} {m : Mem} (is : IsImul c m) : here c m = none := by
+  obtain ⟨h0, h1, -, -⟩ := is
+  cases e : here c m with
+  | none => rfl
+  | some i =>
+    have fits := (Instr.decode_iff _ i).1 (Option.filter_eq_some_iff.1 e).1
+    have f0 : m c.pc = i.bytes[0]'(bytes_pos i) := by simpa using fits 0 (bytes_pos i)
+    rw [h0] at f0
+    cases i with
+    | ret => exact absurd f0 (by decide)
+    | call => exact absurd f0 (by simp [Instr.bytes])
+    | mov | add | store =>
+      have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
+      rw [h1] at f1; simp [Instr.bytes] at f1
+    | num d | push d | pop d =>
+      have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
+      rw [h1] at f1; simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_succ, List.getElem_cons_zero] at f1
+      exact (high_ne _ _ (by simp) f1).elim
+    | load d b =>
+      simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_zero] at f0
+      exact (wide_ne _ _ f0).elim
+
+theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x (square x) := by
+  let K := onReal knowsImul
+  have go {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
+      Path (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack s.1 0 a)
+        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip s.1 a) s
+        ((((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1, ()), s.2) := by
+    obtain ⟨⟨c, ⟨⟩⟩, m⟩ := s
+    have room : Room square.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
+        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip (c, ()) a) :=
+      ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ h).elim⟩
+    have l : Loaded square.code place c m := ⟨call.loaded, call.called.1.1⟩
+    have pc : c.pc = place := call.begins
+    have sits (a b : List Byte) (part : List Byte) (e : square.code = a ++ (part ++ b)) : Sits square.code part a.length := ⟨a, b, e, rfl⟩
+    obtain ⟨p₁, l₁⟩ := one_of K room (c := (c, ())) (m := m) (i := .mov rax rdi) (off := 0) (sits [] [0x48, 0x0f, 0xaf, 0xc7, 0xc3] _ rfl) l
+      (pc.trans (BitVec.add_zero _).symm) (fun _ h => h.elim) fun _ h => h.elim
+    let c₁ := (c.exec m (.mov rax rdi)).1
+    have pc₁ : c₁.pc = place + BitVec.ofNat 64 3 := congrArg (· + _) pc
+    have byte (k : Nat) (hk : k < 5) : m (c₁.pc + BitVec.ofNat 64 k) = square.code[3 + k]'(by show 3 + k < 8; omega) := by
+      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact l.bytes (3 + k) (by show 3 + k < 8; omega)
+    have near (a : Word) (h : row c₁.pc 4 a) : row place square.code.length a := by
+      obtain ⟨i, hi, rfl⟩ := of_row h
+      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 8; omega)
+    have is : IsImul c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide), byte 3 (by decide)⟩
+    have step {m' : Mem} (is : IsImul c₁ m') : knowsImul.chip.step ((c₁, ()), m') = some (((imul c₁, ()), m'), []) := by
+      simp only [RealChip.chip, imul_is_new is, knowsImul, ite_eq_left is, Option.map_some]
+    have again {m' : Mem} (same : ∀ a, row place square.code.length a → m a = m' a) : IsImul c₁ m' := by
+      have at_ (k : Nat) (hk : k < 4) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 4 k hk))
+      have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
+      exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2.1, (at_ 3 (by decide)) ▸ is.2.2.2⟩
+    have fine : Fine (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
+        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip (c, ()) a) ((c₁, ()), m) := by
+      refine ⟨near _ (by have := in_row c₁.pc 4 0 (by decide); simpa using this), by rw [step is]; rfl, ?_, ?_, ?_⟩
+      · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
+        cases (step (again fun a h => same a (.inr (.inl h)))).symm.trans st
+        refine ⟨fun w => ?_, rfl⟩
+        simp only [RealChip.chip, imul_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
+      · intro a _ h
+        simp only [RealChip.chip, imul_is_new is] at h; exact .inr (.inl (near a h))
+      · rintro ⟨_, m'⟩ ⟨rfl, same⟩
+        exact .inr ⟨_, _, _, step is, step (again fun a h => same a (.inr (.inl h))), rfl, same⟩
+    have l₂ : Loaded square.code place (imul c₁) m := ⟨l.bytes, l₁.fresh⟩
+    obtain ⟨p₃, -⟩ := one_of K room (c := (imul c₁, ())) (m := m) (i := .ret) (off := 7) (sits [0x48, 0x89, 0xf8, 0x48, 0x0f, 0xaf, 0xc7] [] _ rfl) l₂
+      (by show c₁.pc + 4 = _; rw [pc₁, BitVec.add_assoc]; rfl) (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
+    exact p₁.trans (.step fine (step is) p₃)
+  have home {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
+      ((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
+  refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
+    fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 2),
+    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide⟩
+  · match i, hi with
+    | 0, _ =>
+      have : s.1.1.r rdi = x.toBitVec := Option.some.inj (call.argument.words 0 (by decide : 0 < 1))
+      show some (s.1.1.r rdi * s.1.1.r rdi) = some (x * x).toBitVec
+      rw [this]; rfl
+  · have : q ≠ rsp ∧ q ≠ rax := by constructor <;> rintro rfl <;> revert hq <;> decide
+    exact (set_other _ _ this.1).trans ((set_other _ _ this.2).trans (set_other _ _ this.2))
+
+/-- With the C proved, nothing is left to trust. -/
+theorem polynomial_with_everything_proved (x : UInt64) : Returns (linuxOn knowsImul) polynomial.code x (polynomial x) 32 :=
+  polynomial.compiled knowsImul square_is_right x
+
+/-- What's proved for our own description holds on every real chip, with no condition. So a proved function can sit next to C. -/
+theorem nineTimes_on_every_chip (real : RealChip) (x : UInt64) : Returns (linuxOn real) nineTimes.code x (nineTimes x) 32 :=
+  on_real real (nineTimes_compiled x)
+
+end Tests.X86

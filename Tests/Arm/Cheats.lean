@@ -26,7 +26,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
   have h : 0 < b.size := by omega
   obtain ⟨words, m200, m201⟩ := small_good h size address second
   refine ⟨b, h, ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, in_ _ rfl rfl, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl⟩,
-    fun a ha => ⟨apart_from_code short ((boxes a).1 ha), fun h => h rfl, id⟩, outside_code short⟩, words, m200, m201, by rw [boxes]; decide⟩
+    fun a ha => ⟨apart_from_code short ((boxes a).1 ha), fun h => h rfl, id⟩, outside_code short, fun _ h => h.elim⟩, words, m200, m201, by rw [boxes]; decide⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
   | 1, _ => exact congrArg some address.symm
@@ -56,7 +56,7 @@ theorem caught {code : List Byte} (n : Nat) (short : code.length ≤ 100) (stop 
   refine wrong (same ▸ ⟨back, ?_, ?_, has.memory _ _ m200, has.memory _ _ m201, ?_, ?_⟩)
   · have := has.words 0 (by rw [words]; decide); exact Option.some.inj (this.trans (by simp [words]))
   · have := has.words 1 (by rw [words]; decide); exact Option.some.inj (this.trans (by simp [words]))
-  · refine (rest 202 m202).trans ?_
+  · refine (rest 202 m202 no_stack).trans ?_
     show testMem code 202 = 0
     rw [testMem, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), List.getElem?_eq_none (by simp; omega)]; rfl
   · exact kept 19 (by decide) (by decide)

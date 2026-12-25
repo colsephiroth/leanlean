@@ -1,4 +1,4 @@
-import Tests.X86.Lending
+import Tests.X86.CallsC
 import Tests.Refused
 import Leanlean.X86.Native
 
@@ -18,6 +18,20 @@ use_compiled double
 use_compiled quadruple
 use_compiled plusTen
 use_compiled plusMany
+
+use_compiled nineTimes
+use_compiled thirteenTimes
+use_compiled eightyOneTimes
+
+/-! `polynomial` calls C. That has to be said here once more. -/
+
+/--
+error: This is right only if the C code of 'Tests.square' does what it should, and nobody has proved that.
+To use it anyway, say so: use_compiled Tests.polynomial trusting Tests.square.
+-/
+#guard_msgs in
+use_compiled polynomial
+use_compiled polynomial trusting square
 
 /-! It wants the proof first, and the proof has to be about this very function. Here somebody passes off the bytes of `plusTen`, with their proof. -/
 
@@ -100,6 +114,17 @@ theorem swapTwoOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 1 
     SameBytes (swapTwo b h) (swapTwoOn a (same.size ▸ h)) := by
   rw [swapTwo, swapTwoOn, same.item 0, same.item 1]; exact (same.set 0 _ _).set 1 _ _
 
+change lendsInBetween.code def lendsInBetweenOn (a : ByteArray) (h : 1 < a.size) : ByteArray := (a.set 0 7).set 1 (a[0] + 7) (by simp [size_set]; omega)
+theorem lendsInBetweenOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 1 < b.size) :
+    SameBytes (lendsInBetween b h) (lendsInBetweenOn a (same.size ▸ h)) := by
+  have e : lendsInBetween b h = (b.set 0 7).set 1 (b[0] + 7) h :=
+    congrArg (fun v => (b.set 0 7).set 1 (b[0] + v) h) (Buf.getElem_set b 0 0 7 (Nat.lt_of_succ_lt h) (Nat.lt_of_succ_lt h))
+  rw [e, lendsInBetweenOn, same.item 0]; exact (same.set 0 _ _).set 1 _ _
+
+/- This one calls C, and lends it the array. What it means in plain Lean is left to the same C and the same trust: the program below compares it with a sum
+that Lean's own compiler makes. -/
+change stamp.code def stampOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 (a.data.foldl (· + ·) 0)
+
 change countUp.code def countUpOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 (a[0] + 1)
 theorem countUpOn_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 0 < b.size) :
     SameBytes (countUp b h) (countUpOn a (same.size ▸ h)) := by
@@ -157,8 +182,13 @@ def main : IO Unit := do
     check "quadruple" (quadruple x == twice (twice x))
     check "plusTen" (plusTen x == x + 10)
     check "plusMany" (plusMany x == x + 4294967295)
+    check "nineTimes" (nineTimes x == 9 * x)
+    check "thirteenTimes" (thirteenTimes x == 13 * x)
+    check "eightyOneTimes" (eightyOneTimes x == 81 * x)
+    check "polynomial" (polynomial x == x * x + 5 * x + 1)
     if liar x != twice x then lies := lies + 1
   IO.println "double, quadruple, plusTen, plusMany: right for 100000 numbers"
+  IO.println "nineTimes, thirteenTimes, eightyOneTimes, which call other functions, and polynomial, which calls C: right for 100000 numbers"
   check "the test itself: the wrong bytes" (lies > 99000)
   for _ in [0:1000] do
     let a ← bytes 3
@@ -174,6 +204,8 @@ def main : IO Unit := do
   changes "lendsThenWrites" 2 lendsThenWritesOn fun a i => if i = 0 then a.data[0]! + a.data[2]! else a.data[i]!
   changes "swapTwo" 1 swapTwoOn fun a i => if i = 0 then a.data[1]! else if i = 1 then a.data[0]! else a.data[i]!
   changes "raise" 0 raiseOn fun a i => if i = 0 then 1 else a.data[i]!
+  changes "lendsInBetween" 1 lendsInBetweenOn fun a i => if i = 0 then 7 else if i = 1 then a.data[0]! + 7 else a.data[i]!
+  changes "stamp" 0 stampOn fun a i => if i = 0 then a.data.foldl (· + ·) 0 else a.data[i]!
   changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
 
 end Tests.X86

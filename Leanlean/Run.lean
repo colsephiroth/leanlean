@@ -1,10 +1,10 @@
 import Leanlean.Call
 import Leanlean.Account
 
-/-! # Layer 5: a run whose steps are all known
+/-! # Layer 5: a run that goes well
 
-What it takes for a run to be Safe, once we know what each step does. The compiler's proof is built on this. Nobody has to read it to know
-what the compiler promises. Nothing in this file is about a particular chip.
+What it takes for a run to be Safe, once we know what each step does, and how a run goes on when it has another function's run in the middle. The
+compiler's proof is built on this. Nobody has to read it to know what the compiler promises. Nothing in this file is about a particular chip.
 -/
 
 namespace Leanlean.Compile
@@ -13,77 +13,157 @@ theorem in_row (place : Word) (n i : Nat) (h : i < n) : row place n (place + Bit
   have : place + BitVec.ofNat 64 i - place = BitVec.ofNat 64 i := by rw [BitVec.add_comm, BitVec.add_sub_cancel]
   rw [row, this, BitVec.toNat_ofNat]; exact Nat.lt_of_le_of_lt (Nat.mod_le ..) h
 
-/-- A run whose steps are all known: the cores one after the other, and what each step stores. If every store goes to `mine`, and every
-step looks only at `mine` and `lent`, and those are apart, then the run ends where the last core is, and it's Safe. -/
-theorem follow {T : Target} {back : Word} {s : T.chip.S} {mine lent : Word → Prop} (n : Nat) (core : Nat → T.chip.Core)
-    (w : Nat → List Store) (first : core 0 = s.1) (last : T.pc (core n) = back)
+/-- Every box of a row is some number of boxes after the first one. -/
+theorem of_row {place a : Word} {n : Nat} (h : row place n a) : ∃ i < n, a = place + BitVec.ofNat 64 i :=
+  ⟨_, h, by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]⟩
+
+/-- **English:** from here, the core runs an instruction of `code`, the step writes only to `mine`, and it looks only at that and at `lent`. -/
+structure Fine (T : Target) (code mine lent : Word → Prop) (s : T.chip.S) : Prop where
+  here : code (T.pc s.1)
+  goes : (T.chip.step s).isSome
+  alone : ∀ s', T.chip.LooksSame (may mine lent) s s' → T.chip.LeavesAlone mine s'
+  blind : T.chip.LooksOnlyAt (may mine lent) s
+
+/-- A step that's fine for a function is fine for its caller too, if the caller has everything that the function has. What the function owns may be
+something that the caller owns, and what it's lent may be something that the caller owns or was lent itself. -/
+theorem Fine.mono {T : Target} {code code' mine mine' lent lent' : Word → Prop} {s : T.chip.S} (f : Fine T code mine lent s)
+    (hc : ∀ a, code a → code' a) (hm : ∀ a, mine a → mine' a) (hl : ∀ a, lent a → may mine' lent' a) : Fine T code' mine' lent' s where
+  here := hc _ f.here
+  goes := f.goes
+  alone s' look t es st a ha :=
+    f.alone s' ⟨look.1, fun a h => look.2 a (h.elim (.inl ∘ hm a) (hl a))⟩ t es st a fun h => ha (hm a h)
+  blind := by
+    have wide (a : Word) (h : may mine lent a) : may mine' lent' a := h.elim (.inl ∘ hm a) (hl a)
+    refine ⟨fun a go r => wide a (f.blind.1 a go r), fun s' look => ?_⟩
+    have look₁ : T.chip.LooksSame (may mine lent) s s' := ⟨look.1, fun a h => look.2 a (wide a h)⟩
+    refine (f.blind.2 s' look₁).imp id ?_
+    rintro ⟨t, t', es, st, st', same⟩
+    refine ⟨t, t', es, st, st', same.1, fun a h => ?_⟩
+    by_cases h₁ : mine a
+    · exact same.2 a (.inl h₁)
+    · rw [(f.alone s ⟨rfl, fun _ _ => rfl⟩ t es st a h₁).2, (f.alone s' look₁ t' es st' a h₁).2]
+      exact look.2 a h
+
+/-- **English:** the machine gets from `s` to `t`, and every step on the way is fine. -/
+inductive Path (T : Target) (code mine lent : Word → Prop) : T.chip.S → T.chip.S → Prop where
+  | here {s} : Path T code mine lent s s
+  | step {s t u} (fine : Fine T code mine lent s) (st : T.chip.step s = some (t, [])) (rest : Path T code mine lent t u) : Path T code mine lent s u
+
+variable {T : Target} {code mine lent : Word → Prop}
+
+theorem Path.trans {s t u : T.chip.S} (p : Path T code mine lent s t) (q : Path T code mine lent t u) : Path T code mine lent s u := by
+  induction p with
+  | here => exact q
+  | step f st _ ih => exact .step f st (ih q)
+
+theorem Path.mono {code' mine' lent' : Word → Prop} {s t : T.chip.S} (p : Path T code mine lent s t)
+    (hc : ∀ a, code a → code' a) (hm : ∀ a, mine a → mine' a) (hl : ∀ a, lent a → may mine' lent' a) : Path T code' mine' lent' s t := by
+  induction p with
+  | here => exact .here
+  | step f st _ ih => exact .step (f.mono hc hm hl) st ih
+
+theorem no_events : ∀ es : List Empty, es = []
+  | [] => rfl
+
+theorem until_same {back : Word} {s : T.chip.S} (h : ¬ T.BackAt back s) : (T.until back).step s = T.chip.step s := ite_eq_right h
+
+/-- **English:** if a path ends at the caller, and the way back isn't in the code, then that's a whole run, and it's Safe. -/
+theorem Path.whole {back : Word} {s t : T.chip.S} (p : Path T code mine lent s t) (home : T.BackAt back t) (outside : ¬ code back) :
+    (T.until back).Reaches s t ∧ (∃ own, Safe (T.until back) mine lent nothing (T.BackAt back) s own) ∧
+      ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ code (T.pc u.1) := by
+  have away {u : T.chip.S} (f : Fine T code mine lent u) : ¬ T.BackAt back u := fun h => outside (h ▸ f.here)
+  have stop {u : T.chip.S} (h : T.BackAt back u) : (T.until back).step u = none := ite_eq_left (c := T.BackAt back u) h
+  have reach : ∀ r, (T.until back).Reaches r s → (T.until back).Reaches r t := by
+    intro r hr
+    induction p with
+    | here => exact hr
+    | step f st _ ih => exact ih home (.next hr ((until_same (away f)).trans st))
+  -- Wherever it can get from here is on the path.
+  have all : ∀ u, (T.until back).Reaches s u → Path T code mine lent u t := by
+    intro u hu
+    refine hu.induct (h := T.until back) (motive := fun u => Path T code mine lent u t) p ?_
+    rintro v w es - st pv
+    cases pv with
+    | here => rw [stop home] at st; cases st
+    | step f st' rest => rw [until_same (away f), st'] at st; cases st; exact rest
+  have each : ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ Fine T code mine lent u := by
+    intro u hu
+    cases all u hu with
+    | here => exact .inl home
+    | step f => exact .inr f
+  have same_core {u u' : T.chip.S} (h : u.1 = u'.1) : T.BackAt back u ↔ T.BackAt back u' := by unfold Target.BackAt; rw [h]
+  refine ⟨reach s .here, ⟨fun _ => mine, fun _ h => h, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun u hu => (each u hu).imp id Fine.here⟩
+  · intro u hu
+    refine (each u hu).imp id fun f => ?_
+    rw [until_same (away f)]; exact f.goes
+  · intro u hu u' look v es st
+    rcases each u hu with h | f
+    · rw [stop ((same_core look.1).1 h)] at st; cases st
+    · rw [until_same fun h => away f ((same_core look.1).2 h)] at st
+      exact f.alone u' look v es st
+  · intro u hu
+    rcases each u hu with h | f
+    · refine ⟨fun a go => ?_, fun u' look => .inl ⟨stop h, stop ((same_core look.1).1 h)⟩⟩
+      rw [stop h] at go; cases go
+    · refine ⟨fun a _ => f.blind.1 a f.goes, fun u' look => ?_⟩
+      rw [until_same (away f), until_same fun h => away f ((same_core look.1).2 h)]
+      exact f.blind.2 u' look
+  · intro u v es _ _ a h; cases no_events es; simp [Hardware.gaveAway] at h
+  · intro u v es _ _ a h; cases no_events es; exact .inl ⟨h, by simp [Hardware.gaveAway]⟩
+  · intro u v es _ _ a h; cases no_events es; simp [Hardware.given] at h
+
+/-- **English:** the other way around. Whoever calls some code needs only its promise to know that every step of it is fine. -/
+theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n)
+    {place back : Word} {s : T.chip.S} (call : Call T bytes place back x s n) :
+    ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+        (fun a => row place bytes.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 := by
+  obtain ⟨t, run, home, holds, rest, kept⟩ := r.answers _ _ _ call
+  obtain ⟨own, safe⟩ := r.safe _ _ _ call
+  refine ⟨t, ?_, home, holds, rest, kept⟩
+  refine run.induct (h := T.until back) (motive := fun u => Path T _ _ _ s u) .here ?_
+  intro u v es hu st p
+  have away : ¬ T.BackAt back u := fun h => by rw [show (T.until back).step u = none from ite_eq_left (c := T.BackAt back u) h] at st; cases st
+  have away' {u' : T.chip.S} (h : u.1 = u'.1) : ¬ T.BackAt back u' := by unfold Target.BackAt at *; rwa [← h]
+  have mine (a : Word) (h : own u a) := (safe.owns_only hu a h).elim id False.elim
+  cases no_events es
+  have f : Fine T (row place bytes.length) (own u) (fun a => row place bytes.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) u := by
+    refine ⟨(r.stays _ _ _ call u hu).resolve_left away, ?_, ?_, ?_⟩
+    · rw [← until_same away, st]; rfl
+    · intro u' look w es' st'
+      exact safe.alone u hu u' look w es' ((until_same (away' look.1)).trans st')
+    · have b := safe.blind u hu
+      refine ⟨fun a go => b.1 a (by rw [until_same away]; exact go), fun u' look => ?_⟩
+      have := b.2 u' look
+      rwa [until_same away, until_same (away' look.1)] at this
+  exact p.trans (.step (f.mono (fun _ h => h) mine fun _ h => .inr h) ((until_same away).symm.trans st) .here)
+
+/-- A path whose steps are all known: the cores one after the other, and what each step stores. Every store goes to `mine`, and every
+step looks only at `mine` and `lent`. -/
+theorem follow {s : T.chip.S} (n : Nat) (core : Nat → T.chip.Core) (w : Nat → List Store) (first : core 0 = s.1)
+    (there : ∀ k < n, code (T.pc (core k)))
     (step : ∀ k < n, ∀ m : Mem, (∀ a, may mine lent a → m a = put s.2 ((List.range k).flatMap w) a) →
-      (T.until back).step (core k, m) = some ((core (k + 1), put m (w k)), []) ∧
+      T.chip.step (core k, m) = some ((core (k + 1), put m (w k)), []) ∧
       (∀ a, T.chip.reads (core k, m) a → may mine lent a) ∧ ∀ a, T.chip.writes (core k, m) a → mine a)
     (inside : ∀ k < n, ∀ v ∈ w k, mine v.1) :
-    (T.until back).Reaches s (core n, put s.2 ((List.range n).flatMap w)) ∧
-    ∃ own, Safe (T.until back) mine lent nothing (T.BackAt back) s own := by
-  let mem (k : Nat) : Mem := put s.2 ((List.range k).flatMap w)
-  have mem_succ (k : Nat) : mem (k + 1) = put (mem k) (w k) := by
-    simp only [mem, List.range_succ, List.flatMap_append, put_append]; simp
-  have go (k : Nat) (hk : k < n) : (T.until back).step (core k, mem k) = some ((core (k + 1), mem (k + 1)), []) := by
-    rw [mem_succ]; exact (step k hk _ fun _ _ => rfl).1
-  have start : s = (core 0, mem 0) := by rw [first]; rfl
-  have reach (k : Nat) (hk : k ≤ n) : (T.until back).Reaches s (core k, mem k) := by
-    induction k with
-    | zero => exact start ▸ .here
-    | succ k ih => exact .next (ih (by omega)) (go k (by omega))
-  have stop (m : Mem) : (T.until back).step (core n, m) = none := ite_eq_left (c := T.BackAt back (core n, m)) last
-  have all : ∀ t, (T.until back).Reaches s t → ∃ k ≤ n, t = (core k, mem k) := by
-    intro t ht
-    refine ht.induct (h := T.until back) (motive := fun t => ∃ k ≤ n, t = (core k, mem k)) ⟨0, by omega, start⟩ ?_
-    rintro _ t es - st ⟨k, hk, rfl⟩
-    by_cases h : k < n
-    · cases (go k h).symm.trans st; exact ⟨k + 1, h, rfl⟩
-    · obtain rfl : k = n := by omega
-      cases (stop _).symm.trans st
-  -- Every step is one that we know, and it shows nothing.
-  have known : ∀ t u es, (T.until back).Reaches s t → (T.until back).step t = some (u, es) →
-      es = [] ∧ ∃ k < n, t = (core k, mem k) ∧ u = (core (k + 1), put (mem k) (w k)) := by
-    intro t u es ht st
-    obtain ⟨k, hk, rfl⟩ := all t ht
-    by_cases h : k < n
-    · have e := (go k h).symm.trans st
-      rw [mem_succ] at e; cases e; exact ⟨rfl, k, h, rfl, rfl⟩
-    · obtain rfl : k = n := by omega
-      cases (stop _).symm.trans st
-  refine ⟨reach n (by omega), fun _ => mine, fun _ h => h, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro t ht
-    obtain ⟨k, hk, rfl⟩ := all t ht
-    by_cases h : k < n
-    · exact .inr (Option.isSome_iff_exists.2 ⟨_, go k h⟩)
-    · obtain rfl : k = n := by omega
-      exact .inl last
-  · rintro t ht ⟨_, m'⟩ ⟨rfl, same⟩ u es st a ha
-    obtain ⟨k, hk, rfl⟩ := all t ht
-    by_cases h : k < n
-    · obtain ⟨st', -, only⟩ := step k h m' fun a ha => (same a ha).symm
+    Path T code mine lent s (core n, put s.2 ((List.range n).flatMap w)) := by
+  suffices ∀ k ≤ n, Path T code mine lent s (core k, put s.2 ((List.range k).flatMap w)) from this n (Nat.le_refl _)
+  intro k
+  induction k with
+  | zero => intro _; rw [first]; exact .here
+  | succ k ih =>
+    intro hk
+    refine (ih (by omega)).trans (.step ⟨there k hk, ?_, ?_, ?_⟩ ?_ .here)
+    · exact Option.isSome_iff_exists.2 ⟨_, (step k hk _ fun _ _ => rfl).1⟩
+    · rintro ⟨_, m'⟩ ⟨rfl, same⟩ u es st a ha
+      obtain ⟨st', -, only⟩ := step k hk m' fun a ha => (same a ha).symm
       refine ⟨fun h => ha (only a h), ?_⟩
       cases st'.symm.trans st
-      exact put_other _ fun v hv e => ha (e ▸ inside k h v hv)
-    · obtain rfl : k = n := by omega
-      cases (stop _).symm.trans st
-  · intro t ht
-    obtain ⟨k, hk, rfl⟩ := all t ht
-    by_cases h : k < n
-    · obtain ⟨st, only, -⟩ := step k h (mem k) fun _ _ => rfl
+      exact put_other _ fun v hv e => ha (e ▸ inside k hk v hv)
+    · obtain ⟨st, only, -⟩ := step k hk _ fun _ _ => rfl
       refine ⟨fun a _ => only a, ?_⟩
       rintro ⟨_, m'⟩ ⟨rfl, same⟩
-      exact .inr ⟨_, _, _, st, (step k h m' fun a ha => (same a ha).symm).1, rfl, fun a ha => put_same _ (same a ha)⟩
-    · obtain rfl : k = n := by omega
-      refine ⟨fun a go => ?_, ?_⟩
-      · cases (congrArg Option.isSome (stop _)).symm.trans go
-      · rintro ⟨_, m'⟩ ⟨rfl, -⟩; exact .inl ⟨stop _, stop _⟩
-  · intro t u es ht st a h; obtain ⟨rfl, _⟩ := known t u es ht st
-    simp [Hardware.gaveAway] at h
-  · intro t u es ht st a h; obtain ⟨rfl, _⟩ := known t u es ht st
-    exact .inl ⟨h, by simp [Hardware.gaveAway]⟩
-  · intro t u es ht st a h; obtain ⟨rfl, _⟩ := known t u es ht st
-    simp [Hardware.given] at h
+      exact .inr ⟨_, _, _, st, (step k hk m' fun a ha => (same a ha).symm).1, rfl, fun a ha => put_same _ (same a ha)⟩
+    · rw [List.range_succ, List.flatMap_append, put_append]; simpa using (step k hk _ fun _ _ => rfl).1
 
 end Leanlean.Compile

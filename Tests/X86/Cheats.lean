@@ -35,7 +35,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
   have h : 0 < b.size := by omega
   obtain ⟨words, m200, m201⟩ := small_good h size address second
   refine ⟨b, h, ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, in_ _ rfl rfl, nofun⟩, slip_is_right short 2 200, fun a ha =>
-    ⟨apart_from_code short ((boxes a).1 ha), fun h => h rfl, fun slip => ?_⟩, outside_code short⟩, words, m200, m201, boxes⟩
+    ⟨apart_from_code short ((boxes a).1 ha), fun h => h rfl, fun slip => ?_⟩, outside_code short, fun _ h => (no_stack h).elim⟩, words, m200, m201, boxes⟩
   · match i, hi with
     | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
     | 1, _ => exact congrArg some address.symm
@@ -66,7 +66,7 @@ theorem caught {code : List Byte} (n : Nat) (short : code.length ≤ 100) (stop 
   refine wrong (same ▸ ⟨back, ?_, ?_, has.memory _ _ m200, has.memory _ _ m201, ?_, kept.1, kept.2 rbx (by decide)⟩)
   · have := has.words 0 (by rw [words]; decide); exact Option.some.inj (this.trans (by simp [words]))
   · have := has.words 1 (by rw [words]; decide); exact Option.some.inj (this.trans (by simp [words]))
-  · refine (rest 202 (by rw [boxes]; decide)).trans ?_
+  · refine (rest 202 (by rw [boxes]; decide) no_stack).trans ?_
     show testMem code 202 = 0
     refine (ite_eq_right (by decide)).trans ((ite_eq_right (by decide)).trans ((ite_eq_right (by decide)).trans ?_))
     rw [List.getElem?_eq_none (by simp; omega)]; rfl
@@ -78,12 +78,17 @@ theorem caught_writing {code : List Byte} (n : Nat) (short : code.length ≤ 100
   intro keeps
   obtain ⟨b, h, call, -, -, -, boxes⟩ := is_a_call code short
   obtain ⟨own, safe⟩ := (keeps b h).safe _ _ _ call
-  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (fun h => off ((boxes a).1 h)) id
+  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => off ((boxes a).1 h)) no_stack) id
+
+instance (c : Core) (i : Instr) (a : Word) : Decidable (c.stores i a) := by
+  cases i <;> simp only [Core.stores, row] <;> infer_instance
+def storesAt (c : Core) (i : Instr) (a : Word) : Bool := c.stores i a
+
+theorem stores_of {c : Core} {i : Instr} {a : Word} (h : storesAt c i a = true) : c.stores i a := of_decide_eq_true h
 
 /-- Does the next instruction store something at `a`? -/
-theorem writes_at {s : chip.S} {a : Word} (i : Instr) (is : here s.1 s.2 = some i) (at_ : a ∈ (stores s.1 i).map (·.1)) : chip.writes s a := by
-  obtain ⟨v, hv, e⟩ := List.mem_map.1 at_
-  exact ⟨i, is, mem_stores.2 ⟨v, hv, e⟩⟩
+theorem writes_at {s : Core × Mem} {a : Word} (i : Instr) (is : here s.1 s.2 = some i) (at_ : storesAt s.1 i a = true) : chip.writes s a :=
+  ⟨i, is, of_decide_eq_true at_⟩
 
 /-- The way we try things out lets the right code through. -/
 example : LooksRight (runs 9 (tryOut good.code)) := by decide +kernel

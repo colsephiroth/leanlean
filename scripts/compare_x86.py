@@ -79,7 +79,7 @@ for line in sys.stdin:
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
     elif kind == "code":
-        codes[parts[0]] = bytes(int(n) for n in parts[1].split())
+        codes[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -132,7 +132,7 @@ for text, code, before, after, (spot,), there, then in cases:
         sys.exit(f"'{text}' changed something else.")
     kinds["load" if text.startswith("movzx") else "store" if text.startswith("mov byte") else
           "number" if text.startswith("mov ") and text[-1].isdigit() and "," in text and text.split(", ")[1].isdigit() else text.split()[0]] += 1
-if len(kinds) != 6:
+if len(kinds) != 9:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
@@ -158,10 +158,13 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-def call(name, code, first, second):
+def call(name, stack, code, first, second):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own."""
     os.pwrite(box, code.ljust(PAGE - 1, b"\xcc") + b"\xcc", FUNCTION)
-    sp = STACK + 8 * random.randrange(PAGE // 8)
+    # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
+    # stack pointer at 8 more than a multiple of 16.
+    lowest = (STACK + stack + 7) // 16 * 16 + 8
+    sp = random.choice([lowest, lowest + 16 * random.randrange((STACK + PAGE - lowest) // 16)])
     memory[STACK][sp - STACK:sp - STACK + 8] = BACK.to_bytes(8, "little")
     for place, data in memory.items():
         os.pwrite(box, data, place)
@@ -171,6 +174,8 @@ def call(name, code, first, second):
         sys.exit(f"{name} didn't come back the way it should.")
     if after["flags"] & DIRECTION != before["flags"] & DIRECTION or rest(pid) != rest_before:
         sys.exit(f"{name} changed something else.")
+    # What it left on its own part of the stack is anybody's guess. The rest is checked later.
+    memory[STACK][sp - stack - STACK:sp - STACK] = os.pread(box, stack, sp - stack)
     return after["rax"], after["rdx"]
 
 
@@ -179,20 +184,25 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-ON_NUMBERS = {"double": lambda x: 2 * x, "quadruple": lambda x: 4 * x, "plusTen": lambda x: x + 10, "plusMany": lambda x: x + 2**32 - 1}
+ON_NUMBERS = {"double": lambda x: 2 * x, "quadruple": lambda x: 4 * x, "plusTen": lambda x: x + 10, "plusMany": lambda x: x + 2**32 - 1,
+              "tripled": lambda x: 3 * x, "nineTimes": lambda x: 9 * x, "thirteenTimes": lambda x: 13 * x, "eightyOneTimes": lambda x: 81 * x,
+              "polynomial": lambda x: x * x + 5 * x + 1, "polynomialTwice": lambda x: (x * x + 5 * x + 1)**2 + 5 * (x * x + 5 * x + 1) + 1,
+              "square": lambda x: x * x}
 # For each function that changes a block: how long the block has to be, and what the bytes are afterwards.
 CHANGES = {
     "good": (1, lambda b: {0: 7}), "four": (5001, lambda b: {0: 7, 1: 8, 4095: 9, 5000: 10}), "same": (0, lambda b: {}),
-    "lendsThenWrites": (3, lambda b: {0: b[0] + b[2]}), "swapTwo": (2, lambda b: {0: b[1], 1: b[0]}), "countUp": (1, lambda b: {0: b[0] + 1})}
-LOOKS = {"first": (1, lambda b: b[0]), "sumOfThree": (3, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, len)}
+    "lendsThenWrites": (3, lambda b: {0: b[0] + b[2]}), "swapTwo": (2, lambda b: {0: b[1], 1: b[0]}), "countUp": (1, lambda b: {0: b[0] + 1}),
+    "lendsInBetween": (2, lambda b: {0: 7, 1: b[0] + 7}), "stamp": (1, lambda b: {0: sum(b)})}
+LOOKS = {"first": (1, lambda b: b[0]), "sumOfThree": (3, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, len),
+         "lendsItOn": (2, lambda b: b[0] + 3 * b[1]), "checksum": (0, lambda b: sum(b) % 256)}
 ON_A_BYTE = {"raise", "isRaised"}
 if set(codes) != set(ON_NUMBERS) | set(CHANGES) | set(LOOKS) | ON_A_BYTE:
     sys.exit("The compiled functions aren't the ones that this script knows.")
-for name, code in codes.items():
+for name, (stack, code) in codes.items():
     for _ in range(300):
         if name in ON_NUMBERS:
             x = random.choice([0, 1, 2**63 - 1, 2**63, 2**64 - 1, random.getrandbits(64), random.getrandbits(64)])
-            right = call(name, code, x, random.getrandbits(64))[0] == ON_NUMBERS[name](x) % 2**64
+            right = call(name, stack, code, x, random.getrandbits(64))[0] == ON_NUMBERS[name](x) % 2**64
         else:
             # Blocks of any size at any place, often right up against the end of memory.
             least, what = (1, None) if name in ON_A_BYTE else CHANGES.get(name) or LOOKS[name]
@@ -200,19 +210,19 @@ for name, code in codes.items():
             place = random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
             block, address = bytes(memory[BLOCKS][place:place + size]), BLOCKS + place
             if name in ON_A_BYTE:
-                answer = call(name, code, address, random.getrandbits(64))[0]
+                answer = call(name, stack, code, address, random.getrandbits(64))[0]
                 right = answer == (block[0] if name == "isRaised" else address)
                 changed = {0: 1} if name == "raise" else {}
             elif name in LOOKS:
-                right, changed = call(name, code, size, address)[0] == what(block), {}
+                right, changed = call(name, stack, code, size, address)[0] == what(block), {}
             else:
-                right, changed = call(name, code, size, address) == (size, address), what(block)
+                right, changed = call(name, stack, code, size, address) == (size, address), what(block)
             for i, v in changed.items():
                 memory[BLOCKS][place + i] = v % 256
         if not right:
             sys.exit(f"{name} gave a wrong answer.")
         same_memory(name)
-print(f"{len(codes)} compiled functions ({', '.join(f'{n} {len(c)}' for n, c in codes.items())} bytes): right 300 times each on this chip.")
+print(f"{len(codes)} compiled functions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each on this chip.")
 
 os.kill(pid, signal.SIGKILL)
 

@@ -158,15 +158,15 @@ theorem fetch_right {is : List Instr} {m : Mem} {place : Word}
 /-! ## A whole run -/
 
 /-- Straight code with a `ret` at the end, called the proper way. If it stores only in the argument's own memory, and loads only from that and
-from what's lent, then it comes back with the registers and the memory that `run` says, and it's Safe. -/
+from what's lent, then it comes back with the registers and the memory that `run` says, and every step is fine. -/
 theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is, Plain i) {place back : Word} {x : α}
     {s : Core × Mem} (call : Call bare ((is ++ [Instr.ret 30]).flatMap Instr.bytes) place back x s)
     (inside : ∀ v ∈ writes s is, (Passed.memory x).Has v.1)
     (seen : ∀ a, Looks s is a → may (Passed.memory x).Has (Passed.lent x).Has a) :
-    (bare.until back).Reaches s (run s (is ++ [.ret 30])) ∧ (run s (is ++ [.ret 30])).1.pc = back ∧
-    ∃ own, Safe (bare.until back) (Passed.memory x).Has
-      (fun a => row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) nothing (bare.BackAt back) s own := by
-  obtain ⟨loaded, begins, -, ⟨settled, aligned, comeBack⟩, apart, outside⟩ := call
+    Path bare (row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length) (Passed.memory x).Has
+      (fun a => row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) s
+      (run s (is ++ [.ret 30])) ∧ (run s (is ++ [.ret 30])).1.pc = back := by
+  obtain ⟨loaded, begins, -, ⟨settled, aligned, comeBack⟩, apart, -⟩ := call
   let all := is ++ [Instr.ret 30]
   have length : (all.flatMap Instr.bytes).length = 4 * all.length := bytes_length _
   let core (k : Nat) : Core := (run s (all.take k)).1
@@ -211,16 +211,12 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
   have go (k : Nat) (hk : k < all.length) (m' : Mem)
       (same : ∀ a, may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) a →
         m' a = put s.2 ((List.range k).flatMap w) a) :
-      (bare.until back).step (core k, m') = some ((core (k + 1), put m' (w k)), []) ∧
+      chip.step (core k, m') = some ((core (k + 1), put m' (w k)), []) ∧
       (∀ a, chip.reads (core k, m') a → may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ (Passed.lent x).Has a ∨ bare.slip s.1 a) a) ∧
       ∀ a, chip.writes (core k, m') a → (Passed.memory x).Has a := by
     have pc := pc_at k (by omega)
     have near (j : Nat) (hj : j < 4) : row place (4 * all.length) ((core k).pc + BitVec.ofNat 64 j) := by
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by omega)
-    have ne : ¬ bare.BackAt back (core k, m') := fun h => by
-      have := near 0 (by omega)
-      rw [← length, show (core k).pc + BitVec.ofNat 64 0 = back from (BitVec.add_zero _).trans h] at this
-      exact outside this
     have ready : (core k).Ready := by
       refine ⟨by rw [pc, BitVec.toNat_add, BitVec.toNat_ofNat]; omega, ?_⟩
       have f := fun j hj => fresh k (by omega) _ (near j hj)
@@ -248,7 +244,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
         simp only [next]; rw [same _ (this.imp_right fun h => .inr (.inl h))]
       | _ => rfl
     refine ⟨?_, ?_, ?_⟩
-    · refine (ite_eq_right ne).trans ((ite_eq_left ready).trans ?_)
+    · refine (ite_eq_left ready).trans ?_
       show Option.map _ (Option.bind (Instr.decode (fetch m' (core k).pc)) ((core k).exec m')) = _
       rw [dec, Option.bind_some, exec_eq, next_same]
       · simp [w, List.getElem?_eq_getElem hk]
@@ -265,10 +261,12 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
       cases dec.symm.trans hi
       obtain ⟨v, hv, rfl⟩ := mem_stores.1 h
       exact w_inside k hk v (by simpa [w, List.getElem?_eq_getElem hk] using hv)
-  have done := follow (T := bare) (s := s) (back := back) all.length core w rfl (by simpa [core] using ends) go w_inside
+  have there (k : Nat) (hk : k < all.length) : row place (4 * all.length) (core k).pc := by
+    rw [pc_at k (by omega)]; exact in_row _ _ _ (by omega)
+  have done := follow (T := bare) (s := s) (code := row place (4 * all.length)) all.length core w rfl there go w_inside
   rw [mem_at _ (Nat.le_refl _), List.take_length] at done
   simp only [core, List.take_length] at done
   rw [length]
-  exact ⟨done.1, ends, done.2⟩
+  exact ⟨done, ends⟩
 
 end Leanlean.Arm

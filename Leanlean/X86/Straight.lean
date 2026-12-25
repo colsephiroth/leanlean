@@ -1,53 +1,219 @@
 import Leanlean.X86.Target
 import Leanlean.Run
 
-/-! # Layer 5: running straight on, on x86-64
+/-! # Layer 5: running some instructions, on x86-64
 
-What a list of instructions does when they run one after the other, and what it takes for that to be Safe. The compiler's proof
+What a list of instructions does when they run one after the other, and what it takes for every step to be fine. The compiler's proof
 is built on this. Nobody has to read it to know what the compiler promises.
 -/
 
 namespace Leanlean.X86
 open Compile
 
-/-! ## Straight code
+/-! ## Two kinds of computer, one proof
 
-What the core does next depends on the core, and on the bytes that it loads. -/
+The code is the same for `linux` and for `linuxOn real`, so the proof should be too. This is all that it needs to know about them. -/
 
-/-- The core after an instruction, if this is the memory. -/
-abbrev next (c : Core) (m : Mem) (i : Instr) : Core := (c.exec m i).1
+/-- **English:** this computer does what our description says, wherever that says something. `get` is the part of its core that we describe, and
+`set` puts another one in its place. -/
+structure Speaks (T : Target) where
+  get : T.chip.Core → Core
+  set : T.chip.Core → Core → T.chip.Core
+  get_set : ∀ c k, get (set c k) = k
+  set_get : ∀ c, set c (get c) = c
+  set_set : ∀ c k k', set (set c k) k' = set c k'
+  step : ∀ {c m i}, here (get c) m = some i → T.chip.step (c, m) = some ((set c ((get c).exec m i).1, ((get c).exec m i).2), [])
+  reads : ∀ {c m i a}, here (get c) m = some i → T.chip.reads (c, m) a → row (get c).pc i.bytes.length a ∨ (get c).loads i a
+  writes : ∀ {c m i a}, here (get c) m = some i → T.chip.writes (c, m) a → (get c).stores i a
+  notes : ∀ {s t es a}, T.chip.step s = some (t, es) → (get t.1).wrote a = true → (get s.1).wrote a = true ∨ T.chip.writes s a
+  /-- What the stack pointer has to be when a function starts. -/
+  even : Word → Prop
+  even_sub : ∀ {w} k, even w → even (w - BitVec.ofNat 64 (16 * k))
+  /-- What has to be true of the rest of the core before and after a function. -/
+  ready : T.chip.Core → Prop
+  ready_set : ∀ {c} k, ready c → ready (set c k)
+  pc : ∀ c, T.pc c = (get c).pc
+  argument : T.argument = [fun c => (get c).r rdi, fun c => (get c).r rsi]
+  answer : T.answer = [fun c => (get c).r rax, fun c => (get c).r rdx]
+  slip : ∀ c, T.slip c = row ((get c).r rsp) 8
+  stack : ∀ c n, T.stack c n = row ((get c).r rsp - BitVec.ofNat 64 n) n
+  called : ∀ {code place back s}, T.called code place back s ↔
+    ((∀ a, row place code.length a → (get s.1).wrote a = false) ∧ wordAt s.2 ((get s.1).r rsp) = back) ∧ even ((get s.1).r rsp) ∧ ready s.1
+  kept : ∀ {c c'}, T.kept c c' ↔ ((get c').r rsp = (get c).r rsp + 8 ∧ ∀ q ∈ theirs, (get c').r q = (get c).r q) ∧ ready c'
 
-/-- What an instruction stores. -/
-def stores (c : Core) : Instr → List Store
-  | .store b i s => [(c.r b + i.signExtend 64, (c.r s).setWidth 8)]
-  | _ => []
+/-- The core remembers where it wrote. -/
+theorem wrote_exec {c : Core} {m : Mem} {i : Instr} {a : Word} (h : (c.exec m i).1.wrote a = true) : c.wrote a = true ∨ c.stores i a := by
+  cases i with
+  | store b k =>
+    rcases (Bool.or_eq_true ..).mp h with h | h
+    · exact .inr (of_decide_eq_true (p := a = c.r b + k.signExtend 64) h)
+    · exact .inl h
+  | push | call =>
+    rcases (Bool.or_eq_true ..).mp h with h | h
+    · exact .inr (of_decide_eq_true (p := (a - (c.r rsp - 8)).toNat < 8) h)
+    · exact .inl h
+  | _ => exact .inl h
 
-theorem exec_eq (c : Core) (m : Mem) (i : Instr) : c.exec m i = (next c m i, put m (stores c i)) := by cases i <;> rfl
+def onLinux : Speaks linux where
+  get := id
+  set _ k := k
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+  step {c m i} h := (congrArg (Option.map fun i => (c.exec m i, [])) (show here c m = some i from h) :)
+  reads h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
+  writes h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
+  notes st h := by
+    obtain ⟨i, is, e⟩ := Option.map_eq_some_iff.1 st
+    cases e; exact (wrote_exec h).imp id fun h => ⟨i, is, h⟩
+  even _ := True
+  even_sub _ _ := trivial
+  ready _ := True
+  ready_set _ _ := trivial
+  pc _ := rfl
+  argument := rfl
+  answer := rfl
+  slip _ := rfl
+  stack _ _ := rfl
+  called := ⟨fun h => ⟨h, trivial, trivial⟩, fun h => h.1⟩
+  kept := ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
 
-theorem mem_stores {c : Core} {i : Instr} {a : Word} : c.stores i a ↔ ∃ v ∈ stores c i, v.1 = a := by
-  cases i <;> simp [Core.stores, stores, eq_comm]
+theorem RealChip.step_known (real : RealChip) {c : Core} {r : real.Rest} {m : Mem} {i : Instr} (h : here c m = some i) :
+    real.chip.step ((c, r), m) = some ((((c.exec m i).1, r), (c.exec m i).2), []) := by simp only [RealChip.chip, h]
+
+def onReal (real : RealChip) : Speaks (linuxOn real) where
+  get c := c.1
+  set c k := (k, c.2)
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+  step h := real.step_known h
+  reads {c m i a} h r := by
+    have h : here c.1 m = some i := h
+    simp only [RealChip.chip, h] at r; exact r
+  writes {c m i a} h r := by
+    have h : here c.1 m = some i := h
+    simp only [RealChip.chip, h] at r; exact r
+  notes {s t es a} st h := by
+    obtain ⟨⟨c, r⟩, m⟩ := s
+    simp only [RealChip.chip] at st ⊢
+    split at st
+    · cases st; exact wrote_exec h
+    · obtain ⟨u, is, e⟩ := Option.map_eq_some_iff.1 st
+      cases e; exact real.notes _ _ a is h
+  even w := w.toNat % 16 = 8
+  even_sub {w} k h := by
+    have := w.isLt
+    rw [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+  ready c := real.ready c.2
+  ready_set _ h := h
+  pc _ := rfl
+  argument := rfl
+  answer := rfl
+  slip _ := rfl
+  stack _ _ := rfl
+  called := Iff.rfl
+  kept := Iff.rfl
+
+/-! ## Which boxes are where on the stack -/
+
+/-- How far `a` is below `sp`. -/
+def depth (sp a : Word) : Nat := (sp - a).toNat
+
+theorem row_depth {sp a : Word} {k n : Nat} (hn : n ≤ k) (hk : k < 2 ^ 64) :
+    row (sp - BitVec.ofNat 64 k) n a ↔ k - n < depth sp a ∧ depth sp a ≤ k := by
+  have := sp.isLt; have := a.isLt
+  simp only [row, depth, BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+
+
+theorem sub_sub (sp : Word) (j k : Nat) : sp - BitVec.ofNat 64 j - BitVec.ofNat 64 k = sp - BitVec.ofNat 64 (j + k) := by
+  rw [BitVec.ofNat_add]; simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]; ac_rfl
+
+theorem sub_add (sp : Word) {j k : Nat} (h : j ≤ k) : sp - BitVec.ofNat 64 k + BitVec.ofNat 64 j = sp - BitVec.ofNat 64 (k - j) := by
+  apply BitVec.eq_of_toNat_eq
+  have := sp.isLt
+  simp only [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+
+theorem wordAt_same {m m' : Mem} {a : Word} (same : ∀ b, row a 8 b → m b = m' b) : wordAt m a = wordAt m' a := by
+  have near (k : Nat) (hk : k < 8) := same _ (in_row a 8 k hk)
+  have h0 : m a = m' a := by simpa using near 0 (by decide)
+  simp only [wordAt]
+  rw [h0, show m (a + 1) = _ from near 1 (by decide), show m (a + 2) = _ from near 2 (by decide),
+    show m (a + 3) = _ from near 3 (by decide), show m (a + 4) = _ from near 4 (by decide),
+    show m (a + 5) = _ from near 5 (by decide), show m (a + 6) = _ from near 6 (by decide),
+    show m (a + 7) = _ from near 7 (by decide)]; rfl
+
+/-- What was put there is there. -/
+theorem wordAt_putWord (m : Mem) (a w : Word) : wordAt (putWord m a w) a = w := by
+  have far (k : Nat) (hk : k < 8) : putWord m a w (a + BitVec.ofNat 64 k) = w.extractLsb' (8 * k) 8 := by
+    have e : (a + BitVec.ofNat 64 k - a).toNat = k := by rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat]; omega
+    simp only [putWord, e]; exact ite_eq_left hk
+  have h0 : putWord m a w a = w.extractLsb' 0 8 := by simpa using far 0 (by decide)
+  simp only [wordAt]
+  rw [h0, show putWord m a w (a + 1) = _ from far 1 (by decide), show putWord m a w (a + 2) = _ from far 2 (by decide),
+    show putWord m a w (a + 3) = _ from far 3 (by decide), show putWord m a w (a + 4) = _ from far 4 (by decide),
+    show putWord m a w (a + 5) = _ from far 5 (by decide), show putWord m a w (a + 6) = _ from far 6 (by decide),
+    show putWord m a w (a + 7) = _ from far 7 (by decide)]
+  bv_decide
+
+/-! ## One step -/
 
 /-- What an instruction does to the core depends only on the boxes that it loads from. -/
-theorem next_same {c : Core} {m m' : Mem} {i : Instr} (same : ∀ a, c.loads i a → m a = m' a) : next c m i = next c m' i := by
+theorem exec_same {c : Core} {m m' : Mem} {i : Instr} (same : ∀ a, c.loads i a → m a = m' a) : (c.exec m i).1 = (c.exec m' i).1 := by
   cases i with
-  | load d b i => simp only [next, Core.exec]; rw [same _ rfl]
-  | ret =>
-    have near (k : Nat) (hk : k < 8) := same _ (in_row (c.r rsp) 8 k hk)
-    have h0 : m (c.r rsp) = m' (c.r rsp) := by simpa using near 0 (by decide)
-    simp only [next, Core.exec, wordAt]
-    rw [h0, show m (c.r rsp + 1) = _ from near 1 (by decide), show m (c.r rsp + 2) = _ from near 2 (by decide),
-      show m (c.r rsp + 3) = _ from near 3 (by decide), show m (c.r rsp + 4) = _ from near 4 (by decide),
-      show m (c.r rsp + 5) = _ from near 5 (by decide), show m (c.r rsp + 6) = _ from near 6 (by decide),
-      show m (c.r rsp + 7) = _ from near 7 (by decide)]; rfl
+  | load d b i => simp only [Core.exec]; rw [same _ rfl]
+  | ret | pop => simp only [Core.exec]; rw [wordAt_same same]
   | _ => rfl
 
-/-- The core and the memory after some instructions. -/
-def run (s : Core × Mem) (is : List Instr) : Core × Mem := is.foldl (fun s i => (next s.1 s.2 i, put s.2 (stores s.1 i))) s
+theorem exec_same_mem {c : Core} {m m' : Mem} {i : Instr} {a : Word} (same : m a = m' a) : (c.exec m i).2 a = (c.exec m' i).2 a := by
+  cases i <;> simp only [Core.exec, putWord] <;> first | exact same | (split <;> first | rfl | exact same)
 
-/-- Everything that a list of instructions stores, in order. -/
-def writes (s : Core × Mem) : List Instr → List Store
-  | [] => []
-  | i :: is => stores s.1 i ++ writes (run s [i]) is
+/-- The same bytes are the same instruction. -/
+theorem here_same {c : Core} {m m' : Mem} {i : Instr} (is : here c m = some i) (same : ∀ a, row c.pc i.bytes.length a → m a = m' a) :
+    here c m' = some i := by
+  obtain ⟨dec, fresh⟩ := Option.filter_eq_some_iff.1 is
+  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) (of_decide_eq_true fresh)
+  exact (same _ (in_row _ _ _ hk)).symm.trans ((Instr.decode_iff _ i).1 dec k hk)
+
+variable {T : Target} {code mine lent : Word → Prop}
+
+theorem one (K : Speaks T) {c : T.chip.Core} {m : Mem} {i : Instr} (is : here (K.get c) m = some i)
+    (near : ∀ a, row (K.get c).pc i.bytes.length a → code a) (lends : ∀ a, code a → lent a) (there : code (K.get c).pc)
+    (l : ∀ a, (K.get c).loads i a → may mine lent a) (w : ∀ a, (K.get c).stores i a → mine a) :
+    Path T code mine lent (c, m) (K.set c ((K.get c).exec m i).1, ((K.get c).exec m i).2) := by
+  have again {m' : Mem} (same : ∀ a, may mine lent a → m a = m' a) : here (K.get c) m' = some i :=
+    here_same is fun a h => same a (.inr (lends a (near a h)))
+  refine .step ⟨?_, ?_, ?_, ?_⟩ (K.step is) .here
+  · rw [K.pc]; exact there
+  · rw [K.step is]; rfl
+  · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a ha
+    have is' := again same
+    refine ⟨fun h => ha (w a (K.writes is' h)), ?_⟩
+    cases (K.step is').symm.trans st
+    exact Core.exec_other fun h => ha (w a h)
+  · refine ⟨fun a _ h => (K.reads is h).elim (fun h => .inr (lends a (near a h))) (l a), ?_⟩
+    rintro ⟨_, m'⟩ ⟨rfl, same⟩
+    refine .inr ⟨_, _, _, K.step is, K.step (again same), ?_, fun a ha => exec_same_mem (same a ha)⟩
+    exact congrArg (K.set c) (exec_same fun a h => same a (l a h))
+
+/-- However it goes on, the core writes down where it wrote, and that was only in `mine`. -/
+theorem wrote_path (K : Speaks T) {s t : T.chip.S} (p : Path T code mine lent s t) {a : Word} (h : (K.get t.1).wrote a = true) :
+    (K.get s.1).wrote a = true ∨ mine a := by
+  induction p with
+  | here => exact .inl h
+  | @step s t u f st _ ih =>
+    refine (ih h).elim (fun h => (K.notes st h).imp id fun w => ?_) .inr
+    exact Classical.byContradiction fun no => (f.alone s ⟨rfl, fun _ _ => rfl⟩ t _ st a no).1 w
+
+/-! ## A list of instructions -/
+
+/-- The core and the memory after some instructions. -/
+def run (s : Core × Mem) (is : List Instr) : Core × Mem := is.foldl (fun s i => s.1.exec s.2 i) s
+
+/-- Every box that a list of instructions stores in. -/
+def Stores (s : Core × Mem) : List Instr → Word → Prop
+  | [], _ => False
+  | i :: is, a => s.1.stores i a ∨ Stores (run s [i]) is a
 
 /-- Every box that a list of instructions loads from. -/
 def Looks (s : Core × Mem) : List Instr → Word → Prop
@@ -56,42 +222,33 @@ def Looks (s : Core × Mem) : List Instr → Word → Prop
 
 theorem run_append (s : Core × Mem) (is js : List Instr) : run s (is ++ js) = run (run s is) js := List.foldl_append ..
 
-theorem writes_append (s : Core × Mem) (is js : List Instr) : writes s (is ++ js) = writes s is ++ writes (run s is) js := by
+theorem stores_append (s : Core × Mem) (is js : List Instr) (a : Word) : Stores s (is ++ js) a ↔ Stores s is a ∨ Stores (run s is) js a := by
   induction is generalizing s with
-  | nil => rfl
-  | cons i is ih => simp only [List.cons_append, writes, ih, List.append_assoc]; rfl
+  | nil => simp [Stores, run]
+  | cons i is ih => simp only [List.cons_append, Stores, ih, or_assoc]; rfl
 
-theorem looks_append (s : Core × Mem) (is js : List Instr) (a : Word) :
-    Looks s (is ++ js) a ↔ Looks s is a ∨ Looks (run s is) js a := by
+theorem looks_append (s : Core × Mem) (is js : List Instr) (a : Word) : Looks s (is ++ js) a ↔ Looks s is a ∨ Looks (run s is) js a := by
   induction is generalizing s with
   | nil => simp [Looks, run]
   | cons i is ih => simp only [List.cons_append, Looks, ih, or_assoc]; rfl
 
-theorem run_mem (s : Core × Mem) (is : List Instr) : (run s is).2 = put s.2 (writes s is) := by
+theorem run_other {s : Core × Mem} {is : List Instr} {a : Word} (h : ¬ Stores s is a) : (run s is).2 a = s.2 a := by
   induction is generalizing s with
   | nil => rfl
-  | cons i is ih => rw [writes, put_append]; exact ih _
+  | cons i is ih => exact (ih fun h' => h (.inr h')).trans (Core.exec_other fun h' => h (.inl h'))
 
-/-- The core remembers where it wrote, and nothing else. -/
-theorem wrote_run {s : Core × Mem} {is : List Instr} {a : Word} (h : (run s is).1.wrote a = true) :
-    s.1.wrote a = true ∨ ∃ w ∈ writes s is, w.1 = a := by
-  induction is generalizing s with
-  | nil => exact .inl h
-  | cons i is ih =>
-    rcases ih (s := run s [i]) h with h | ⟨w, hw, e⟩
-    · cases i with
-      | store b i q =>
-        rcases (Bool.or_eq_true ..).mp h with h | h
-        · exact .inr ⟨_, .head _, (of_decide_eq_true h).symm⟩
-        · exact .inl h
-      | _ => exact .inl h
-    · exact .inr ⟨w, List.mem_append_right _ hw, e⟩
+/-- An instruction that goes on to the next one. -/
+def Onward : Instr → Prop
+  | .ret | .call _ => False
+  | _ => True
 
 /-- An instruction that goes on to the next one, and leaves alone the stack pointer and the registers that belong to the caller. -/
 def Plain : Instr → Prop
   | .mov d _ | .num d _ | .add d _ | .load d _ _ => d ≠ rsp ∧ d ∉ theirs
   | .store .. => True
-  | .ret => False
+  | _ => False
+
+theorem Plain.onward {i : Instr} (h : Plain i) : Onward i := by cases i <;> first | trivial | exact h
 
 theorem set_other (c : Core) {d q : Reg} (v : Word) (h : q ≠ d) : (c.set d v).r q = c.r q := ite_eq_right h
 theorem set_same (c : Core) (d : Reg) (v : Word) : (c.set d v).r d = v := ite_eq_left rfl
@@ -99,155 +256,210 @@ theorem set_same (c : Core) (d : Reg) (v : Word) : (c.set d v).r d = v := ite_eq
 /-- All the bytes of some instructions, one after the other. -/
 abbrev assemble (is : List Instr) : List Byte := is.flatMap Instr.bytes
 
-theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem) :
-    (run s is).1.pc = s.1.pc + BitVec.ofNat 64 (assemble is).length ∧
-      ∀ q, q = rsp ∨ q ∈ theirs → (run s is).1.r q = s.1.r q := by
+theorem assemble_append (is js : List Instr) : assemble (is ++ js) = assemble is ++ assemble js := List.flatMap_append
+
+theorem exec_pc {c : Core} {m : Mem} {i : Instr} (h : Onward i) : (c.exec m i).1.pc = c.pc + BitVec.ofNat 64 i.bytes.length := by
+  cases i <;> first | exact h.elim | rfl
+
+theorem run_pc {is : List Instr} (h : ∀ i ∈ is, Onward i) (s : Core × Mem) : (run s is).1.pc = s.1.pc + BitVec.ofNat 64 (assemble is).length := by
   induction is generalizing s with
   | nil => simp [run]
   | cons i is ih =>
-    obtain ⟨pc, r⟩ := ih (fun j hj => h j (.tail _ hj)) (run s [i])
+    refine (ih (fun j hj => h j (.tail _ hj)) _).trans ?_
+    rw [exec_pc (h i (.head _)), show assemble (i :: is) = i.bytes ++ assemble is from rfl, List.length_append, BitVec.add_assoc,
+      ← BitVec.ofNat_add]
+
+theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem) : ∀ q, q = rsp ∨ q ∈ theirs → (run s is).1.r q = s.1.r q := by
+  induction is generalizing s with
+  | nil => exact fun _ _ => rfl
+  | cons i is ih =>
+    intro q hq
+    refine (ih (fun j hj => h j (.tail _ hj)) _ q hq).trans ?_
     have p := h i (.head _)
-    have one : (run s [i]).1.pc = s.1.pc + BitVec.ofNat 64 i.bytes.length ∧
-        ∀ q, q = rsp ∨ q ∈ theirs → (run s [i]).1.r q = s.1.r q := by
-      cases i with
-      | ret => exact p.elim
-      | store => exact ⟨rfl, fun _ _ => rfl⟩
-      | _ => exact ⟨rfl, fun q hq => set_other _ _ (by rintro rfl; exact hq.elim p.1 p.2)⟩
-    refine ⟨pc.trans ?_, fun q hq => (r q hq).trans (one.2 q hq)⟩
-    rw [one.1, show assemble (i :: is) = i.bytes ++ assemble is from rfl, List.length_append, BitVec.add_assoc, ← BitVec.ofNat_add]
+    cases i with
+    | ret | push | pop | call => exact p.elim
+    | store => rfl
+    | _ => exact set_other _ _ (by rintro rfl; exact hq.elim p.1 p.2)
 
 /-! ## From bytes in memory to instructions -/
 
 theorem bytes_pos (i : Instr) : 0 < i.bytes.length := by cases i <;> simp [Instr.bytes]
 
-/-- Memory that has the code in it gives back the instructions. -/
-theorem here_right {is js : List Instr} {i : Instr} {c : Core} {m : Mem} {place : Word}
-    (loaded : ∀ k (h : k < (assemble (is ++ i :: js)).length), m (place + BitVec.ofNat 64 k) = (assemble (is ++ i :: js))[k])
-    (pc : c.pc = place + BitVec.ofNat 64 (assemble is).length) (fresh : c.Fresh i) : here c m = some i := by
-  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) fresh
-  have e : assemble (is ++ i :: js) = assemble is ++ (i.bytes ++ assemble js) := by simp [assemble]
-  have l := loaded ((assemble is).length + k) (by rw [e]; simp only [List.length_append]; omega)
-  show m (c.pc + _) = _
-  rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add, l]
-  simp only [e]
-  rw [List.getElem_append_right (by omega), List.getElem_append_left (by omega)]
-  simp
+/-- `part` is what the code has from byte `off` on. -/
+def Sits (whole part : List Byte) (off : Nat) : Prop := ∃ before after, whole = before ++ (part ++ after) ∧ before.length = off
 
-/-! ## A whole run -/
+theorem Sits.split {whole a b : List Byte} {off : Nat} (h : Sits whole (a ++ b) off) : Sits whole a off ∧ Sits whole b (off + a.length) := by
+  obtain ⟨p, q, e, l⟩ := h
+  exact ⟨⟨p, b ++ q, by rw [e]; simp, l⟩, ⟨p ++ a, q, by rw [e]; simp, by simp [l]⟩⟩
 
-/-- Straight code with a `ret` at the end, called the proper way. If it stores only in the argument's own memory, and loads only from that and
-from what's lent, then it comes back with the registers and the memory that `run` says, and it's Safe. -/
-theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is, Plain i) {place back : Word} {x : α}
-    {s : Core × Mem} (call : Call linux (assemble (is ++ [.ret])) place back x s)
-    (inside : ∀ v ∈ writes s is, (Passed.memory x).Has v.1)
-    (seen : ∀ a, Looks s is a → may (Passed.memory x).Has (Passed.lent x).Has a) :
-    (linux.until back).Reaches s (run s (is ++ [.ret])) ∧ (run s (is ++ [.ret])).1.pc = back ∧
-    ∃ own, Safe (linux.until back) (Passed.memory x).Has
-      (fun a => row place (assemble (is ++ [.ret])).length a ∨ (Passed.lent x).Has a ∨ linux.slip s.1 a) nothing
-      (linux.BackAt back) s own := by
-  obtain ⟨loaded, begins, -, ⟨settled, called⟩, apart, outside⟩ := call
-  let all := is ++ [Instr.ret]
-  let len := (assemble all).length
-  let lent (a : Word) : Prop := row place len a ∨ (Passed.lent x).Has a ∨ linux.slip s.1 a
-  let core (k : Nat) : Core := (run s (all.take k)).1
-  let w (k : Nat) : List Store := (all[k]?.map (stores (core k))).getD []
-  have writes_take (k : Nat) (hk : k ≤ all.length) : (List.range k).flatMap w = writes s (all.take k) := by
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [List.range_succ, List.flatMap_append, ih (by omega), List.take_succ_eq_append_getElem (by omega), writes_append]
-      simp [w, writes, core, List.getElem?_eq_getElem (show k < all.length by omega)]
-  have mem_at (k : Nat) (hk : k ≤ all.length) : put s.2 ((List.range k).flatMap w) = (run s (all.take k)).2 := by
-    rw [writes_take k hk, run_mem]
-  have writes_all : writes s all = writes s is := by rw [writes_append]; exact List.append_nil _
-  have all_length : all.length = is.length + 1 := by simp [all]
-  have w_inside (k : Nat) (hk : k < all.length) : ∀ v ∈ w k, (Passed.memory x).Has v.1 := by
-    intro v hv
-    refine inside v ?_
-    rw [← writes_all, ← List.take_length (l := all), ← writes_take _ (Nat.le_refl _)]
-    exact List.mem_flatMap.2 ⟨k, List.mem_range.2 hk, hv⟩
-  have take_is (k : Nat) (hk : k ≤ is.length) : all.take k = is.take k := List.take_append_of_le_length hk
-  have before (k : Nat) (hk : k ≤ is.length) := run_plain (is := is.take k) (fun i hi => plain i (List.mem_of_mem_take hi)) s
-  have pc_at (k : Nat) (hk : k ≤ is.length) : (core k).pc = place + BitVec.ofNat 64 (assemble (all.take k)).length := by
-    simp only [core, take_is k hk]; exact (before k hk).1.trans (congrArg (· + _) begins)
-  -- The code never writes to itself or to the slip, so those stay as they were.
-  have still (k : Nat) (hk : k ≤ all.length) (a : Word) (ha : row place len a ∨ linux.slip s.1 a) :
-      put s.2 ((List.range k).flatMap w) a = s.2 a := by
-    refine put_other _ fun v hv e => ?_
-    obtain ⟨j, hj, hv⟩ := List.mem_flatMap.1 hv
-    have := apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)
-    rw [e] at this
-    exact ha.elim this.1 this.2.2
-  have fresh (k : Nat) (hk : k ≤ all.length) (a : Word) (ha : row place len a) : (core k).wrote a = false := by
-    refine Bool.eq_false_iff.2 fun h => ?_
-    rcases wrote_run h with h | ⟨v, hv, rfl⟩
-    · rw [settled a ha] at h; cases h
-    · rw [← writes_take k hk] at hv
-      obtain ⟨j, hj, hv⟩ := List.mem_flatMap.1 hv
-      exact (apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)).1 ha
-  have sp : (run s is).1.r rsp = s.1.r rsp := (run_plain plain s).2 _ (.inl rfl)
-  have ends : (run s all).1.pc = back := by
-    rw [run_append]
-    show wordAt (run s is).2 ((run s is).1.r rsp) = back
-    rw [sp, ← called]
-    have m := mem_at is.length (by omega)
-    rw [take_is _ (Nat.le_refl _), List.take_length] at m
-    rw [← m]
-    exact congrArg Core.pc (next_same (c := s.1) (i := .ret) fun a ha => still _ (by omega) a (.inr ha))
-  -- What each instruction loads is part of what the whole run may look at.
-  have look (k : Nat) (hk : k < all.length) (a : Word) (h : (core k).loads all[k] a) : may (Passed.memory x).Has lent a := by
-    have split : all = all.take k ++ all[k] :: all.drop (k + 1) := by simp
-    have : Looks s all a := by rw [split, looks_append]; exact .inr (.inl h)
-    rcases (looks_append ..).1 this with h | h | h
-    · exact (seen a h).imp_right fun h => Or.inr (Or.inl h)
-    · refine .inr (.inr (.inr ?_)); show row (s.1.r rsp) 8 a; rw [← sp]; exact h
-    · exact h.elim
-  have go (k : Nat) (hk : k < all.length) (m' : Mem)
-      (same : ∀ a, may (Passed.memory x).Has lent a → m' a = put s.2 ((List.range k).flatMap w) a) :
-      (linux.until back).step (core k, m') = some ((core (k + 1), put m' (w k)), []) ∧
-      (∀ a, chip.reads (core k, m') a → may (Passed.memory x).Has lent a) ∧
-      ∀ a, chip.writes (core k, m') a → (Passed.memory x).Has a := by
-    have pc := pc_at k (by omega)
-    have split : all = all.take k ++ all[k] :: all.drop (k + 1) := by simp
-    have long : (assemble (all.take k)).length + all[k].bytes.length ≤ len := by
-      have := congrArg (fun l => (assemble l).length) split
-      simp only [assemble, List.flatMap_append, List.flatMap_cons, List.length_append] at this
-      simp only [len, assemble]; omega
-    have near (j : Nat) (hj : j < all[k].bytes.length) : row place len ((core k).pc + BitVec.ofNat 64 j) := by
-      rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by omega)
-    have ne : ¬ linux.BackAt back (core k, m') := fun h => by
-      have := near 0 (bytes_pos _)
-      rw [show (core k).pc + BitVec.ofNat 64 0 = back from (BitVec.add_zero _).trans h] at this
-      exact outside this
-    have is : here (core k) m' = some all[k] := by
-      refine here_right (is := all.take k) (js := all.drop (k + 1)) (place := place) (fun j hj => ?_) pc fun j hj => fresh k (by omega) _ (near j hj)
-      simp only [← split] at hj ⊢
-      have r := in_row place len j hj
-      exact ((same _ (.inr (.inl r))).trans (still k (by omega) _ (.inl r))).trans (loaded j hj)
-    have next_core : next (core k) m' all[k] = core (k + 1) := by
-      simp only [core]; rw [List.take_succ_eq_append_getElem hk, run_append]
-      show _ = next _ (run s (all.take k)).2 _
-      rw [← mem_at k (by omega)]
-      exact next_same fun a h => same a (look k hk a h)
-    refine ⟨?_, ?_, ?_⟩
-    · refine (ite_eq_right ne).trans ?_
-      show Option.map _ (here (core k) m') = _
-      rw [is, Option.map_some, exec_eq, next_core]
-      simp [w, List.getElem?_eq_getElem hk]
-    · rintro a ⟨i, hi, h⟩
-      cases is.symm.trans hi
-      rcases h with h | h
-      · have e : (core k).pc + BitVec.ofNat 64 (a - (core k).pc).toNat = a := by
-          rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
-        exact .inr (.inl (e ▸ near _ h))
-      · exact look k hk a h
-    · rintro a ⟨i, hi, h⟩
-      cases is.symm.trans hi
-      obtain ⟨v, hv, rfl⟩ := mem_stores.1 h
-      exact w_inside k hk v (by simpa [w, List.getElem?_eq_getElem hk] using hv)
-  have done := follow (T := linux) (s := s) (back := back) all.length core w rfl (by simpa [core] using ends) go w_inside
-  rw [mem_at _ (Nat.le_refl _), List.take_length] at done
-  simp only [core, List.take_length] at done
-  exact ⟨done.1, ends, done.2⟩
+theorem Sits.long {whole part : List Byte} {off : Nat} (h : Sits whole part off) : off + part.length ≤ whole.length := by
+  obtain ⟨p, q, rfl, rfl⟩ := h; simp
+
+theorem Sits.get {whole part : List Byte} {off : Nat} (h : Sits whole part off) (k : Nat) (hk : k < part.length) :
+    whole[off + k]'(by have := h.long; omega) = part[k] := by
+  obtain ⟨p, q, rfl, rfl⟩ := h
+  rw [List.getElem_append_right (by omega), List.getElem_append_left (by omega)]; simp
+
+/-- Its boxes are some of the boxes of the whole code. -/
+theorem Sits.row {whole part : List Byte} {off : Nat} (h : Sits whole part off) {place a : Word}
+    (ha : Leanlean.row (place + BitVec.ofNat 64 off) part.length a) : Leanlean.row place whole.length a := by
+  obtain ⟨i, hi, rfl⟩ := of_row ha
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact in_row _ _ _ (by have := h.long; omega)
+
+/-- The code is in memory at `place`, and the core didn't write it itself. -/
+structure Loaded (whole : List Byte) (place : Word) (c : Core) (m : Mem) : Prop where
+  bytes : ∀ k (h : k < whole.length), m (place + BitVec.ofNat 64 k) = whole[k]
+  fresh : ∀ a, row place whole.length a → c.wrote a = false
+
+theorem Loaded.here {whole : List Byte} {place : Word} {c : Core} {m : Mem} (l : Loaded whole place c m) {i : Instr} {off : Nat}
+    (sits : Sits whole i.bytes off) (pc : c.pc = place + BitVec.ofNat 64 off) : here c m = some i := by
+  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) fun k hk => l.fresh _ (sits.row (by rw [pc]; exact in_row _ _ _ hk))
+  rw [← sits.get k hk, ← l.bytes _ (by have := sits.long; omega), pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+
+/-- What it takes for some code to run in peace: nobody may write to it. -/
+structure Room (whole : List Byte) (place : Word) (mine lent : Word → Prop) : Prop where
+  lends : ∀ a, row place whole.length a → lent a
+  apart : ∀ a, mine a → ¬ row place whole.length a
+
+theorem Loaded.keep {whole : List Byte} {place : Word} (room : Room whole place mine lent) {c c' : Core} {m m' : Mem} (l : Loaded whole place c m)
+    (mem : ∀ a, ¬ mine a → m' a = m a) (wrote : ∀ a, c'.wrote a = true → c.wrote a = true ∨ mine a) : Loaded whole place c' m' where
+  bytes k h := (mem _ fun h' => room.apart _ h' (in_row _ _ _ h)).trans (l.bytes k h)
+  fresh a ha := Bool.eq_false_iff.2 fun h => (wrote a h).elim (fun h => by rw [l.fresh a ha] at h; cases h) fun h => room.apart a h ha
+
+/-- One instruction that's part of the code. -/
+theorem one_of (K : Speaks T) {whole : List Byte} {place : Word} (room : Room whole place mine lent) {c : T.chip.Core} {m : Mem} {i : Instr}
+    {off : Nat} (sits : Sits whole i.bytes off) (l : Loaded whole place (K.get c) m) (pc : (K.get c).pc = place + BitVec.ofNat 64 off)
+    (looks : ∀ a, (K.get c).loads i a → may mine lent a) (stores : ∀ a, (K.get c).stores i a → mine a) :
+    Path T (row place whole.length) mine lent (c, m) (K.set c ((K.get c).exec m i).1, ((K.get c).exec m i).2) ∧
+      Loaded whole place ((K.get c).exec m i).1 ((K.get c).exec m i).2 := by
+  have near (a : Word) (h : row (K.get c).pc i.bytes.length a) : row place whole.length a := sits.row (pc ▸ h)
+  refine ⟨one K (l.here sits pc) near room.lends (near _ ?_) looks stores,
+    l.keep room (fun a h => Core.exec_other fun h' => h (stores a h')) fun a h => (wrote_exec h).imp id (stores a)⟩
+  have := in_row (K.get c).pc i.bytes.length 0 (bytes_pos i)
+  rwa [show (K.get c).pc + BitVec.ofNat 64 0 = _ from BitVec.add_zero _] at this
+
+/-- A list of them, one after the other. -/
+theorem go_on (K : Speaks T) {whole : List Byte} {place : Word} (room : Room whole place mine lent) {is : List Instr} (onward : ∀ i ∈ is, Onward i)
+    {c : T.chip.Core} {m : Mem} {off : Nat} (sits : Sits whole (assemble is) off) (l : Loaded whole place (K.get c) m)
+    (pc : (K.get c).pc = place + BitVec.ofNat 64 off) (looks : ∀ a, Looks (K.get c, m) is a → may mine lent a)
+    (stores : ∀ a, Stores (K.get c, m) is a → mine a) :
+    Path T (row place whole.length) mine lent (c, m) (K.set c (run (K.get c, m) is).1, (run (K.get c, m) is).2) ∧
+      Loaded whole place (run (K.get c, m) is).1 (run (K.get c, m) is).2 := by
+  induction is generalizing c m off with
+  | nil => exact ⟨by rw [show (run (K.get c, m) []).1 = K.get c from rfl, K.set_get]; exact .here, l⟩
+  | cons i is ih =>
+    obtain ⟨first, rest⟩ := sits.split
+    obtain ⟨p, l'⟩ := one_of K room first l pc (fun a h => looks a (.inl h)) fun a h => stores a (.inl h)
+    have := ih (fun j hj => onward j (.tail _ hj)) (c := K.set c ((K.get c).exec m i).1) (m := ((K.get c).exec m i).2) rest
+      (by rw [K.get_set]; exact l') (by rw [K.get_set, exec_pc (onward i (.head _)), pc, BitVec.add_assoc, ← BitVec.ofNat_add])
+      (by rw [K.get_set]; exact fun a h => looks a (.inr h)) (by rw [K.get_set]; exact fun a h => stores a (.inr h))
+    rw [K.get_set, K.set_set] at this
+    exact ⟨p.trans this.1, this.2⟩
+
+/-! ## The stack -/
+
+/-- These numbers are on the stack, the first one on top. -/
+def Stacked (m : Mem) (sp : Word) : List Word → Prop
+  | [] => True
+  | w :: ws => wordAt m sp = w ∧ Stacked m (sp + 8) ws
+
+theorem Stacked.append {m : Mem} {sp : Word} {ws vs : List Word} :
+    Stacked m sp (ws ++ vs) ↔ Stacked m sp ws ∧ Stacked m (sp + BitVec.ofNat 64 (8 * ws.length)) vs := by
+  induction ws generalizing sp with
+  | nil => simp [Stacked]
+  | cons w ws ih =>
+    have e : sp + 8 + BitVec.ofNat 64 (8 * ws.length) = sp + BitVec.ofNat 64 (8 * (w :: ws).length) := by
+      rw [List.length_cons, Nat.mul_add, Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]; rfl
+    simp only [List.cons_append, Stacked, ih, and_assoc, e]
+
+theorem Stacked.same {m m' : Mem} {sp : Word} {ws : List Word} (h : Stacked m sp ws)
+    (same : ∀ a, row sp (8 * ws.length) a → m' a = m a) (small : 8 * ws.length < 2 ^ 64) : Stacked m' sp ws := by
+  induction ws generalizing sp with
+  | nil => trivial
+  | cons w ws ih =>
+    simp only [List.length_cons] at same small
+    refine ⟨(wordAt_same fun a ha => ?_).trans h.1, ih h.2 (fun a ha => same a ?_) (by omega)⟩
+    · exact same a (by unfold row at *; omega)
+    · have := sp.isLt; have := a.isLt
+      simp only [row, BitVec.toNat_sub, BitVec.toNat_add, BitVec.reduceToNat] at *; omega
+
+/-- Put some registers on the stack, one after the other. -/
+theorem pushes_right (rs : List Reg) (no : rsp ∉ rs) (s : Core × Mem) (small : 8 * rs.length < 2 ^ 64) :
+    (∀ q, q ≠ rsp → (run s (rs.map .push)).1.r q = s.1.r q) ∧
+    (run s (rs.map .push)).1.r rsp = s.1.r rsp - BitVec.ofNat 64 (8 * rs.length) ∧
+    Stacked (run s (rs.map .push)).2 (s.1.r rsp - BitVec.ofNat 64 (8 * rs.length)) (rs.reverse.map s.1.r) ∧
+    (∀ a, Stores s (rs.map .push) a → 0 < depth (s.1.r rsp) a ∧ depth (s.1.r rsp) a ≤ 8 * rs.length) ∧
+    ∀ a, ¬ Looks s (rs.map .push) a := by
+  induction rs generalizing s with
+  | nil => exact ⟨fun _ _ => rfl, (BitVec.sub_zero _).symm, trivial, fun _ h => h.elim, fun _ => id⟩
+  | cons q rs ih =>
+    simp only [List.length_cons] at small
+    have hq : q ≠ rsp := fun e => no (e ▸ .head _)
+    obtain ⟨regs, sp, there, stores, looks⟩ := ih (fun h => no (.tail _ h)) (run s [.push q]) (by omega)
+    have r1 (p : Reg) (hp : p ≠ rsp) : (run s [.push q]).1.r p = s.1.r p := set_other _ _ hp
+    have sp1 : (run s [.push q]).1.r rsp = s.1.r rsp - BitVec.ofNat 64 8 := set_same s.1 rsp (s.1.r rsp - 8)
+    rw [sp1] at sp there stores
+    have total : s.1.r rsp - BitVec.ofNat 64 8 - BitVec.ofNat 64 (8 * rs.length) = s.1.r rsp - BitVec.ofNat 64 (8 * (q :: rs).length) := by
+      rw [sub_sub, List.length_cons]; congr 2; omega
+    rw [total] at sp there
+    refine ⟨fun p hp => (regs p hp).trans (r1 p hp), sp, ?_, ?_, ?_⟩
+    · rw [List.reverse_cons, List.map_append, Stacked.append]
+      refine ⟨?_, ?_, trivial⟩
+      · rw [List.map_congr_left (g := (run s [.push q]).1.r) fun p hp => (r1 p ?_).symm]
+        · exact there
+        · rintro rfl; exact no (.tail _ (List.mem_reverse.1 hp))
+      · have e : s.1.r rsp - BitVec.ofNat 64 (8 * (q :: rs).length) + BitVec.ofNat 64 (8 * (rs.reverse.map s.1.r).length) =
+            s.1.r rsp - BitVec.ofNat 64 8 := by
+          rw [sub_add _ (by simp; omega)]; congr 2; simp; omega
+        rw [e]
+        refine (wordAt_same fun a ha => ?_).trans (wordAt_putWord s.2 (s.1.r rsp - BitVec.ofNat 64 8) (s.1.r q))
+        refine run_other (s := run s [.push q]) fun h => ?_
+        have h := stores a h
+        have := a.isLt; have := (s.1.r rsp).isLt
+        simp only [row, depth, BitVec.toNat_sub, BitVec.toNat_ofNat] at ha h; omega
+    · rintro a (h | h)
+      · have h : row (s.1.r rsp - BitVec.ofNat 64 8) 8 a := h
+        rw [row_depth (by omega) (by omega)] at h
+        simp only [List.length_cons]; omega
+      · have h := stores a h
+        have := a.isLt; have := (s.1.r rsp).isLt
+        simp only [depth, List.length_cons, BitVec.toNat_sub, BitVec.toNat_ofNat] at h ⊢; omega
+    · rintro a (h | h)
+      · exact h
+      · exact looks a h
+
+/-- And take them off again. Each register gets the number that's there for it. -/
+theorem pops_right (rs : List Reg) (no : rsp ∉ rs) (s : Core × Mem) (v : Reg → Word) (there : Stacked s.2 (s.1.r rsp) (rs.map v))
+    (small : 8 * rs.length < 2 ^ 64) :
+    (run s (rs.map .pop)).2 = s.2 ∧ (run s (rs.map .pop)).1.r rsp = s.1.r rsp + BitVec.ofNat 64 (8 * rs.length) ∧
+    (∀ q ∈ rs, (run s (rs.map .pop)).1.r q = v q) ∧ (∀ q, q ∉ rs → q ≠ rsp → (run s (rs.map .pop)).1.r q = s.1.r q) ∧
+    (∀ a, Looks s (rs.map .pop) a → row (s.1.r rsp) (8 * rs.length) a) ∧ ∀ a, ¬ Stores s (rs.map .pop) a := by
+  induction rs generalizing s with
+  | nil => exact ⟨rfl, (BitVec.add_zero _).symm, nofun, fun _ _ _ => rfl, fun _ h => h.elim, fun _ => id⟩
+  | cons q rs ih =>
+    simp only [List.length_cons] at small
+    have hq : q ≠ rsp := fun e => no (e ▸ .head _)
+    have sp1 : (run s [.pop q]).1.r rsp = s.1.r rsp + 8 := (set_other _ _ hq.symm).trans (set_same ..)
+    obtain ⟨mem, sp, back, others, looks, stores⟩ := ih (fun h => no (.tail _ h)) (run s [.pop q]) (by rw [sp1]; exact there.2) (by omega)
+    rw [sp1] at sp looks
+    refine ⟨mem, ?_, fun p hp => ?_, fun p hp np => ?_, ?_, ?_⟩
+    · refine sp.trans ?_
+      rw [List.length_cons, Nat.mul_add, Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]; rfl
+    · by_cases h : p ∈ rs
+      · exact back p h
+      · obtain rfl : p = q := (List.mem_cons.1 hp).resolve_right h
+        exact (others p h hq).trans ((set_same ..).trans there.1)
+    · simp only [List.mem_cons, not_or] at hp
+      exact (others p hp.2 np).trans ((set_other _ _ hp.1).trans (set_other _ _ np))
+    · rintro a (h | h)
+      · have h : row (s.1.r rsp) 8 a := h
+        unfold row at *; simp only [List.length_cons]; omega
+      · have h := looks a h
+        have := a.isLt; have := (s.1.r rsp).isLt
+        simp only [row, List.length_cons, BitVec.toNat_sub, BitVec.toNat_add, BitVec.reduceToNat] at h ⊢; omega
+    · rintro a (h | h)
+      · exact h
+      · exact stores a h
 
 end Leanlean.X86
