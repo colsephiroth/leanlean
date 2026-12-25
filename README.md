@@ -1,9 +1,23 @@
 # leanlean
 
-Lean 4 with new abilities. You write real Lean functions, prove things about them the normal way, and those same functions
-become machine code that is proved to do exactly what they say.
+A proved way to get from Lean to machine code. It isn't a new language: you write real Lean functions, prove things about them
+the normal way, and those same functions become machine code that is proved to do exactly what they say.
+
+Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to
+machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
 **That's the goal. So far, the compiler only knows addition**, and nothing here has run on a real machine.
+
+Everything here has one of three jobs:
+
+- **State the proof:** describe memory and the chip, and say what Safe means.
+- **Do the compiling:** the compiler and its proof, and later Lean's runtime.
+- **Control memory yourself:** `Buf`, permissions and the use-it-once check. This is the one real addition to Lean. Ordinary
+  programs don't need it, but a runtime or a driver written in Lean does.
+
+Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
+
+## What it looks like
 
 ```lean
 def double (x : UInt64) : UInt64 := x + x
