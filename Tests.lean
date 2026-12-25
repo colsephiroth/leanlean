@@ -2,9 +2,12 @@ import Tests.Functions
 import Tests.Permissions
 import Tests.Refused
 import Tests.Tools
+import Tests.Before
 import Tests.X86.Compiled
 import Tests.X86.Cheats
 import Tests.X86.Lending
+import Tests.X86.Calls
+import Tests.X86.CallsC
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending

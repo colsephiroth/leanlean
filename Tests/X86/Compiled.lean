@@ -7,6 +7,9 @@ past the same promise, and `Native.lean` calls the bytes from a normal Lean prog
 namespace Tests.X86
 open Leanlean Compile Leanlean.X86
 
+/-- No boxes of the stack are no boxes at all. So a claim that doesn't mention the stack is about a function that gets none. -/
+theorem no_stack {c : Core} {a : Word} : ¬ linux.stack c 0 a := Nat.not_lt_zero _
+
 /-! ## `double`: only arithmetic -/
 
 compile_def double
@@ -31,7 +34,8 @@ def callWith (code : List Byte) (first second : Word) : chip.S :=
 /-- The promise isn't empty: there is a way to call it. -/
 theorem double_can_be_called (x : UInt64) : Call linux double.code 0 100 x (callWith double.code x.toBitVec 0) := by
   refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩,
-    ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem double.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide)⟩
+    ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem double.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide),
+    fun _ h => (no_stack h).elim⟩
   intro i hi
   match i, hi with | 0, _ => rfl
 
@@ -81,7 +85,7 @@ theorem good_changes_one_byte (b : Buf) (h : 0 < b.size) (place back : Word) (s 
         apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_sub] at e; omega
       rw [has.memory a _ new, call.argument.memory a _ old]
       exact congrArg UInt8.toBitVec (good_others b h _ ha ne0)
-    · exact rest a fun has => has (by rw [Buf.memory_at, dite_eq_right ha])
+    · exact rest a (fun has => has (by rw [Buf.memory_at, dite_eq_right ha])) no_stack
 
 /-- Not only when it comes back: at every moment of the run, memory outside the block is as it was. That goes for its own code and the slip with
 the return address too. -/
@@ -89,7 +93,7 @@ theorem good_never_damages (b : Buf) (h : 0 < b.size) (place back : Word) (s t :
     (run : (linux.until back).Reaches s t) (a : Word) (block : ¬ (Passed.memory b).Has a) :
     t.2 a = s.2 a := by
   obtain ⟨own, safe⟩ := (good_compiled b h).safe place back s call
-  exact safe.never_damages run a block id
+  exact safe.never_damages run a (·.elim block no_stack) id
 
 /-! ## The others -/
 

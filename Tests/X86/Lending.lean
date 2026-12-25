@@ -27,7 +27,7 @@ theorem first_compiled (b : Buf) (h : 0 < b.size) : Returns linux first.code (Le
 theorem first_only_looks (b : Buf) (h : 0 < b.size) (place back : Word) (s : chip.S) (call : Call linux first.code place back (Lent.mk b) s) :
     ∃ t, (linux.until back).Reaches s t ∧ t.1.pc = back ∧ t.1.r rax = (s.2 (s.1.r rsi)).setWidth 64 ∧ t.2 = s.2 := by
   obtain ⟨t, run, back, has, rest, -⟩ := (first_compiled b h).answers place back s call
-  refine ⟨t, run, back, (Option.some.inj (has.words 0 (by decide : 0 < 1))).trans ?_, funext fun a => rest a (fun h => h rfl)⟩
+  refine ⟨t, run, back, (Option.some.inj (has.words 0 (by decide : 0 < 1))).trans ?_, funext fun a => rest a (fun h => h rfl) no_stack⟩
   have at_ : s.1.r rsi = b.address := Option.some.inj (call.argument.words 1 (by decide : 1 < 2))
   have : s.2 (s.1.r rsi) = (first b h).toBitVec := by
     refine call.argument.lent _ _ ?_
@@ -61,7 +61,8 @@ theorem is_a_look (code : List Byte) (short : code.length ≤ 100) (block : Word
     ∃ (b : Buf), b.size = 2 ∧ b.address = block ∧ (∀ h : 0 < b.size, b[0] = x) ∧ Call linux code 0 100 (Lent.mk b) (callWith code 2 block) := by
   obtain ⟨b, size, address, one, -, in_, -⟩ := small_block block x y
   refine ⟨b, size, address, fun h => (Buf.getElem_eq b 0 h).trans (one h),
-    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, in_ _ hx hy⟩, slip_is_right short 2 block, fun _ h => absurd rfl h, outside_code short⟩⟩
+    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, in_ _ hx hy⟩, slip_is_right short 2 block, fun _ h => absurd rfl h, outside_code short,
+      fun _ h => (no_stack h).elim⟩⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
   | 1, _ => exact congrArg some address.symm
@@ -85,7 +86,7 @@ theorem any_number_of_readers {ι : Type} (b : Buf) (h : 0 < b.size) (place back
     (now.1 i).r rax = (first b h).toBitVec.setWidth 64 := by
   have safe := fun i => (first_compiled b h).safe _ _ _ (calls i)
   obtain ⟨m', alone, -⟩ := side_by_side (h := fun i => linux.until (back i)) (start := (cores, m)) (now := now)
-    (fun i => (safe i).choose_spec) (fun _ _ _ _ mine => absurd rfl mine) run i
+    (fun i => (safe i).choose_spec) (fun _ _ _ _ mine => mine.elim (absurd rfl) (no_stack · |>.elim)) run i
   obtain ⟨t, run', back', has, -⟩ := (first_compiled b h).answers _ _ _ (calls i)
   -- It's in the only place where this core can stop.
   have stop : (linux.until (back i)).step (now.1 i, m') = none := ite_eq_left (c := linux.BackAt (back i) (now.1 i, m')) home
@@ -116,7 +117,7 @@ theorem caught_changing {code : List Byte} (n : Nat) (short : code.length ≤ 10
   intro keeps
   obtain ⟨b, size, -, -, call⟩ := is_a_look code short 200 1 2 rfl rfl
   obtain ⟨own, safe⟩ := (keeps b (by omega)).safe _ _ _ call
-  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (fun h => h rfl) id
+  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) no_stack) id
 
 /-- It reads the byte and puts it back. -/
 def putsBack : List Byte := assemble [.load rax rsi 0, .store rsi 0 rax, .ret]
@@ -139,7 +140,7 @@ theorem caught_looking {code : List Byte} (n : Nat) (short : code.length ≤ 100
   obtain ⟨own, safe⟩ := (keeps b (by omega)).safe _ _ _ call
   rcases (safe.blind _ (runFor_reaches n _)).1 a goes ⟨i, is, .inr at_⟩ with h | h | h | h
   · rcases safe.owns_only (runFor_reaches n _) a h with h | h
-    · exact h rfl
+    · exact h.elim (fun h => h rfl) no_stack
     · exact h
   · exact off.1 h
   · have h : (Passed.memory b).Has a := h

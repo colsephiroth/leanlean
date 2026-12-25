@@ -115,4 +115,61 @@ def countUp (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (b[0] + 1)
 /-- The compiler never heard of this one. A single byte, lent. -/
 def Flag.isRaised (f : @& Flag) : UInt8 := f.place.read f.own
 
+/-! ## Functions that call others
+
+The compiler puts what a function does right where it's used. `@[noinline]` is Lean's own way to ask for a call instead. -/
+
+@[noinline] def tripled (x : UInt64) : UInt64 := x + x + x
+
+/-- One call after the other. -/
+@[noinline] def nineTimes (x : UInt64) : UInt64 := tripled (tripled x)
+theorem nineTimes_eq (x : UInt64) : nineTimes x = 9 * x := by grind [nineTimes, tripled]
+
+/-- Here `x` has to survive both calls. -/
+def thirteenTimes (x : UInt64) : UInt64 := tripled (tripled x + x) + x
+theorem thirteenTimes_eq (x : UInt64) : thirteenTimes x = 13 * x := by grind [thirteenTimes, tripled]
+
+/-- It calls a function that calls a function. -/
+def eightyOneTimes (x : UInt64) : UInt64 := nineTimes (nineTimes x)
+theorem eightyOneTimes_eq (x : UInt64) : eightyOneTimes x = 81 * x := by grind [eightyOneTimes, nineTimes, tripled]
+
+@[noinline] def peek (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
+@[noinline] def mark (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
+
+/-- It owns the block. It lends it to `peek`, hands it over to `mark` and gets it back, lends it once more, and writes to it itself. So there are two
+loans, and each of them starts and ends in the middle. -/
+def lendsInBetween (b : Buf) (h : 1 < b.size) : Buf :=
+  let old := peek b (by omega)
+  let c := mark b (by omega)
+  c.set 1 (old + peek c (Nat.lt_of_succ_lt h)) h
+
+theorem lendsInBetween_first (b : Buf) (h : 1 < b.size) : (lendsInBetween b h)[0]'(Nat.lt_of_succ_lt h) = 7 :=
+  (Buf.getElem_set (mark b _) 1 0 _ h (Nat.lt_of_succ_lt h)).trans (Buf.getElem_set b 0 0 7 _ _)
+theorem lendsInBetween_second (b : Buf) (h : 1 < b.size) : (lendsInBetween b h)[1]'h = b[0] + 7 :=
+  (Buf.getElem_set (mark b _) 1 1 _ h h).trans (congrArg (b[0] + ·) (Buf.getElem_set b 0 0 7 (Nat.lt_of_succ_lt h) (Nat.lt_of_succ_lt h)))
+
+/-- It was only lent the block, and lends it on. It also hands a byte that it loaded to a function on numbers. -/
+def lendsItOn (b : @& Buf) (h : 1 < b.size) : UInt64 := (peek b (by omega)).toUInt64 + tripled b[1].toUInt64
+
+/-! ### Two functions that are also there in C -/
+
+@[noinline] def square (x : UInt64) : UInt64 := x * x
+
+/-- The sum of all the bytes, from byte `i` on. -/
+def sumFrom (b : @& Buf) (i : Nat) (sum : UInt8) : UInt8 := if h : i < b.size then sumFrom b (i + 1) (sum + b[i]) else sum
+termination_by b.size - i
+
+/-- **Math:** Σ bᵢ mod 2⁸
+
+**English:** the sum of all the bytes. A block as big as all of memory shows up as length 0, so C couldn't tell it from an empty one. That's why there's a
+condition here: without it, no C code could do what this says. -/
+@[noinline] def checksum (b : @& Buf) (_small : b.size < 2 ^ 64) : UInt8 := sumFrom b 0 0
+
+/-- One function in C, and one that's proved. -/
+def polynomial (x : UInt64) : UInt64 := square (x + 1) + tripled x
+theorem polynomial_eq (x : UInt64) : polynomial x = x * x + 5 * x + 1 := by grind [polynomial, square, tripled]
+
+/-- Lend the block to C, and write down what it says. -/
+def stamp (b : Buf) (h : 0 < b.size) (small : b.size < 2 ^ 64) : Buf := let sum := checksum b small; b.set 0 sum
+
 end Tests

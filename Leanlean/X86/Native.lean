@@ -1,5 +1,4 @@
-import Leanlean.X86.Target
-import Lean
+import Leanlean.Compile
 
 /-! # From a normal Lean program to the compiled bytes
 
@@ -21,34 +20,59 @@ def asC (type : String) (code : List Byte) : String :=
   let bytes := ",".intercalate (code.map fun b => toString b.toNat)
   "({ static const unsigned char code[] __attribute__((section(\".text.leanlean\"), aligned(16))) = {" ++ bytes ++ "}; (" ++ type ++ ")code; })"
 
-unsafe def bytesOfUnsafe (code : Name) : CommandElabM (List Byte) := liftCoreM <| evalConst (List Byte) code
-/-- Work out what `f.code` is. -/
-@[implemented_by bytesOfUnsafe] opaque bytesOf (code : Name) : CommandElabM (List Byte)
-
 /-- `run_code f.code in "type" "how" def g … := …` means that `g` runs the bytes `f.code`. The first text says how C should see the bytes, and
 the second how to call them: `CODE` stands for the bytes there, and `#1` for the first argument.
 
 Lean believes this without a proof, as it does with any `@[extern]`. So say next to it why `g` is what the bytes do. -/
 elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Command.optDeclSig " := " val:term : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
-  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← bytesOf name))
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (bytesOf name)))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $id:ident $sig:optDeclSig := $val))
 
-/-- `use_compiled f` means that every Lean program after this runs `f.code` where it says `f`. This is for functions from a number to a number.
+/-- How much of the stack a claim about some code asks for. -/
+private def stackIn : Expr → Expr
+  | .forallE _ _ b _ => stackIn b
+  | .mdata _ e => stackIn e
+  | .app _ n => n
+  | e => e
 
-It takes the proof as a condition: without `f.compiled` there's an error. It only works in programs that are compiled, not with `#eval`. -/
-elab "use_compiled " f:ident : command => do
+/-- What `use_compiled` does. -/
+def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
+  let trusting ← trusting.mapM fun c => liftCoreM <| realizeGlobalConstNoOverloadWithInfo c
   let code := name ++ `code
   liftTermElabM do
-    unless ← Meta.isDefEq (← getConstInfo name).type (← mkArrow (mkConst ``UInt64) (mkConst ``UInt64)) do
+    let number := mkConst ``UInt64
+    unless ← Meta.isDefEq (← getConstInfo name).type (← mkArrow number number) do
       throwErrorAt f "So far this is only for functions from UInt64 to UInt64, and '{name}' has type{indentExpr (← getConstInfo name).type}"
     unless (← getEnv).contains code do throwErrorAt f "Compile it first, with compile_def."
-    let claim ← Meta.withLocalDeclD `x (mkConst ``UInt64) fun x => do
-      Meta.mkForallFVars #[x] (← Meta.mkAppM ``Returns #[mkConst ``linux, mkConst code, x, .app (mkConst name) x])
-    unless ← Meta.isDefEq (← getConstInfo (name ++ `compiled)).type claim do throwErrorAt f "There's no proof that the code is right."
+    let claim := (← getConstInfo (name ++ `compiled)).type
+    let trusts := (trusted claim).toArray.map (·.getPrefix)
+    let ends (target : Expr) := Meta.withLocalDeclD `x number fun x => do
+      Meta.mkForallFVars #[x] (← Meta.mkAppM ``Returns #[target, mkConst code, x, .app (mkConst name) x, stackIn claim])
+    let right ← if trusts.isEmpty then ends (mkConst ``linux) else
+      Meta.withLocalDeclD `real (mkConst ``RealChip) fun real => do
+        let conditions ← trusts.mapM fun c => do
+          let some callee := callee? (← getEnv) c | throwErrorAt f "The claim trusts '{c}', and I don't know what that is."
+          return (c, ← Compile.conditionFor real c callee.stack)
+        Meta.withLocalDeclsDND conditions fun that => do Meta.mkForallFVars (#[real] ++ that) (← ends (mkApp (mkConst ``linuxOn) real))
+    unless ← Meta.isDefEq claim right do throwErrorAt f "There's no proof that the code is right."
+    for c in trusts do
+      unless trusting.contains c do
+        throwErrorAt f "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
   let named (n : Name) := mkIdentFrom f (`_root_ ++ n)
   elabCommand (← `(run_code $(named code) in "uint64_t (*)(uint64_t)" "CODE(#1)" def $(named (name ++ `native)) (x : UInt64) : UInt64 := $(named name) x))
   elabCommand (← `(@[csimp] theorem $(named (name ++ `native_eq)) : @$(named name) = @$(named (name ++ `native)) := rfl))
+
+/-- `use_compiled f` means that every Lean program after this runs `f.code` where it says `f`. This is for functions from a number to a number.
+
+It takes the proof as a condition: without `f.compiled` there's an error. If that claim rests on C that nobody has proved, there's an error too, unless
+you say `use_compiled f trusting g`. It only works in programs that are compiled, not with `#eval`.
+
+Nobody checks beforehand that there's enough stack left. `f.compiled` says how much it takes. Linux stops a program that runs out. -/
+elab (name := useCompiledCmd) "use_compiled " f:ident : command => useCompiled f
+
+@[inherit_doc useCompiledCmd]
+elab "use_compiled " f:ident &" trusting" cs:(ppSpace ident)+ : command => useCompiled f (cs.map fun c => ⟨c.raw⟩)
 
 end Leanlean.X86
