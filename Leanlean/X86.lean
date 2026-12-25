@@ -25,6 +25,7 @@ abbrev rsp : Reg := 4
 abbrev rbp : Reg := 5
 abbrev rsi : Reg := 6
 abbrev rdi : Reg := 7
+abbrev r8 : Reg := 8
 
 inductive Instr where
   /-- `mov d, s`: copy a register. -/
@@ -213,8 +214,49 @@ def Core.exec (c : Core) (m : Mem) (i : Instr) : Core × Mem :=
   | .store b i s => (c', fun a => if a = c.r b + i.signExtend 64 then (c.r s).setWidth 8 else m a)
   | .ret => ({ c.set rsp (c.r rsp + 8) with pc := wordAt m (c.r rsp) }, m)
 
-/-- **English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. -/
-def step (c : Core) (m : Mem) : Option (Core × Mem) :=
-  (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).map (c.exec m)
+/-- **Math:** loads(load) = {b + i}, loads(ret) = {rsp, …, rsp + 7}, and ∅ for the others
+
+**English:** the boxes that an instruction takes something from. -/
+def Core.loads (c : Core) : Instr → Word → Prop
+  | .load _ b i, a => a = c.r b + i.signExtend 64
+  | .ret, a => row (c.r rsp) 8 a
+  | _, _ => False
+
+/-- **Math:** stores(store) = {b + i}, and ∅ for the others
+
+**English:** the boxes that an instruction puts something in, also when the same byte was there before. -/
+def Core.stores (c : Core) : Instr → Word → Prop
+  | .store b i _, a => a = c.r b + i.signExtend 64
+  | _, _ => False
+
+/-- The instruction at `pc`, if there is one. -/
+def here (c : Core) (m : Mem) : Option Instr := Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)
+
+/-- **Math:** step(c, m) = exec(c, m, i) if the bytes of i are at pc, and undefined if there's no such i. It reads the boxes that the
+instruction is in and whatever it loads, and writes to whatever it stores to.
+
+**English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. None of
+these instructions shows anything to the outside, so there are no events.
+
+A program that writes over its own instructions runs the new ones here. That's how these chips work: they notice it when the core itself writes to
+an address that it runs code from. Arm's don't. -/
+def chip : Hardware Empty where
+  Core := Core
+  step := fun (c, m) => (here c m).map fun i => (c.exec m i, [])
+  reads := fun (c, m) a => ∃ i, here c m = some i ∧ (row c.pc i.bytes.length a ∨ c.loads i a)
+  writes := fun (c, m) a => ∃ i, here c m = some i ∧ c.stores i a
+  gives := nofun
+  gets := nofun
+
+/-- `writes` leaves nothing out: whatever a step changes is on that list. -/
+theorem chip_writes_all {s t : chip.S} {es : List Empty} (step : chip.step s = some (t, es)) {a : Word} (changed : t.2 a ≠ s.2 a) :
+    chip.writes s a := by
+  obtain ⟨c, m⟩ := s
+  obtain ⟨i, is, e⟩ := Option.map_eq_some_iff.1 step
+  refine ⟨i, is, ?_⟩
+  cases e
+  cases i <;> first
+    | exact (changed rfl).elim
+    | exact Classical.byContradiction fun ne => changed (ite_eq_right ne)
 
 end Leanlean.X86

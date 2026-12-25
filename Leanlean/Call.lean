@@ -1,68 +1,92 @@
-import Leanlean.Arm
 import Leanlean.Safe
 import Leanlean.Permission
 
 /-! # Layer 5: what it means that machine code computes a function
 
-This is the claim, and it's what a person should read. How the compiler proves it is in `Compile.lean`, and nobody has to look
-at that.
+This is the claim, and it's what a person should read. How the compiler proves it is in other files, and nobody has to look at those.
+
+The claim is the same for every kind of computer. What's different is said in a `Target`: read `X86.linux` in `X86/Target.lean` for a normal
+PC or server with Linux, or `Arm.bare` in `Arm/Target.lean`.
 -/
 
 namespace Leanlean
 
-/-- **Math:** words(v) = (x0, x1, …), memory(v) ⊆ mem and lent(v) ⊆ mem
+/-- A kind of computer to make code for: the chip, and the rules that programs on it follow when they call each other.
 
-**English:** the core has the value `v`: its numbers are in the first registers, and its memory has in it what it should. Arm's
-rules for calls say the same, for values of one or two numbers. We have no longer ones. -/
-structure Holds {α : Type} [Passed α] (v : α) (s : arm.S) : Prop where
-  words  : ∀ i (h : i < (Passed.words v).length), s.1.x (BitVec.ofNat 5 i) = (Passed.words v)[i]
+**Math:** a hardware h, a map pc : Core → Word, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
+call begins, a relation between states and addresses, and a relation between two cores
+
+**English:**
+- `chip`: what the chip does.
+- `pc`: where the next instruction is.
+- `argument`: the registers that a function finds its argument in, in order.
+- `answer`: the registers that it leaves its answer in, in order.
+- `called`: what else is true when code at `place` has just been called and has to go on at `back` in the end.
+- `slip`: the boxes that say where to go back to, if that's in memory. The caller lends those.
+- `kept`: what a function has to leave as it was, from the first core to the last. -/
+structure Target where
+  chip     : Hardware Empty
+  pc       : chip.Core → Word
+  argument : List (chip.Core → Word)
+  answer   : List (chip.Core → Word)
+  called   : (code : List Byte) → (place back : Word) → chip.S → Prop
+  slip     : chip.Core → Word → Prop
+  kept     : chip.Core → chip.Core → Prop
+
+/-- **Math:** (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and lent(v) ⊆ mem
+
+**English:** the state has the value `v`: its numbers are in these registers, and its memory has in it what it should. If there are more
+numbers than registers, then no state has it. -/
+structure Holds {α : Type} [Passed α] {T : Target} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words v).length), registers[i]?.map (· s.1) = some (Passed.words v)[i]
   memory : (Passed.memory v).In s.2
   lent   : (Passed.lent v).In s.2
 
-/-- Somebody calls the code, the way every program on a 64-bit Arm calls a function.
+/-- Somebody calls the code, the way every program on this kind of computer calls a function.
 
-The code sits somewhere in memory, the core has the argument, and `x30` says where to come back to. That place is outside the
-code, and so is the memory that the function gets to change. That's also not part of what it's only lent: what somebody may write to, nobody
-else may look at. The core didn't write the code itself just before. Everything else can be anything: the other registers, the rest of the
-memory, where the code is, and where the argument's memory is. A function may even be lent its own code to read. -/
-structure Call {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : arm.S) : Prop where
+The code sits somewhere in memory, and the core has the argument. The place to go back to is outside the code. The memory that the function
+gets to change is apart from the code, from what the function is only lent, and from the slip that says where to go back to: what somebody may
+write to, nobody else may look at. Everything else can be anything: the other registers, the rest of the memory, where the code is, and where
+the argument's memory is. A function may even be lent its own code to read. -/
+structure Call (T : Target) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) : Prop where
   loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
-  settled  : ∀ a, row place code.length a → s.1.wrote a = false
-  aligned  : place.toNat % 4 = 0
-  begins   : s.1.pc = place
-  argument : Holds x s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a
-  comeBack : s.1.x 30 = back
+  begins   : T.pc s.1 = place
+  argument : Holds T.argument x s
+  called   : T.called code place back s
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (Passed.lent x).Has a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
 
 /-- **Math:** back(s) means pc(s) = back
 
 **English:** the core is back at whoever called. This is the only thing that counts as a proper end. -/
-def BackAt (back : Word) (s : arm.S) : Prop := s.1.pc = back
+def Target.BackAt (T : Target) (back : Word) (s : T.chip.S) : Prop := T.pc s.1 = back
 
-instance (back : Word) : DecidablePred (BackAt back) := fun s => inferInstanceAs (Decidable (s.1.pc = back))
+instance (T : Target) (back : Word) : DecidablePred (T.BackAt back) := fun s => inferInstanceAs (Decidable (T.pc s.1 = back))
 
-/-- An Arm core, watched until it's back at the caller. -/
-abbrev armUntil (back : Word) : Hardware Empty := arm.stopAt (BackAt back)
+/-- The chip, watched until it's back at the caller. -/
+abbrev Target.until (T : Target) (back : Word) : Hardware Empty := T.chip.stopAt (T.BackAt back)
 
 /-- **Math:** for every start s that has x, there's a t with s →* t and pc(t) = back that has y. For every address a outside
-memory(x), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) handed over, and only the code itself and lent(x) lent.
-dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅.
+memory(x), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) handed over, and only the code itself, lent(x) and the slip lent.
+dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅. And |words(x)| ≤ |argument|.
 
 **English:** call this code with `x`, and it always comes back, with `y`. It changes no memory apart from what came with `x`,
-and it leaves alone the registers that Arm's rules for calls tell a function to leave alone. It never writes to its own code, or to what it
+and it leaves alone the registers that the rules for calls tell a function to leave alone. It never writes to its own code, or to what it
 was only lent. It gives back only memory that came with `x` to keep, never something that was only lent. When it comes back every loan is over,
-so there's nothing in the answer that's still on loan.
+so there's nothing in the answer that's still on loan. The last line says that there are enough registers for `x`. Without it, nobody could
+call the code, and then the rest would promise nothing.
 
 There's no way out in here, like "or it ran out of memory", because code like this never asks for any. -/
-structure Returns {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
-  answers : ∀ place back s, Call code place back x s →
-    ∃ t, (armUntil back).Reaches s t ∧ BackAt back t ∧ Holds y t ∧ (∀ a, ¬ (Passed.memory x).Has a → t.2 a = s.2 a) ∧
-      ∀ r : Reg, 18 ≤ r.toNat → r.toNat ≤ 30 → t.1.x r = s.1.x r
-  safe : ∀ place back s, Call code place back x s →
-    ∃ own, Safe (armUntil back) (Passed.memory x).Has (fun a => row place code.length a ∨ (Passed.lent x).Has a) nothing (BackAt back) s own
+structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
+  answers : ∀ place back s, Call T code place back x s →
+    ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧ (∀ a, ¬ (Passed.memory x).Has a → t.2 a = s.2 a) ∧
+      T.kept s.1 t.1
+  safe : ∀ place back s, Call T code place back x s →
+    ∃ own, Safe (T.until back) (Passed.memory x).Has (fun a => row place code.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) nothing
+      (T.BackAt back) s own
   yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : Passed.lent y = .empty
+  fits : (Passed.words x).length ≤ T.argument.length
 
 /-! ## For functions that ask for new memory
 

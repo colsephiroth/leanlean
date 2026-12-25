@@ -6,6 +6,9 @@ import Leanlean.Together
 import Leanlean.Buf
 import Leanlean.Uses
 import Leanlean.Once
-import Leanlean.Arm
 import Leanlean.Call
+import Leanlean.X86
+import Leanlean.X86.Target
+import Leanlean.Arm
+import Leanlean.Arm.Target
 import Leanlean.Compile
