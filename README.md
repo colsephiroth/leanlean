@@ -3,8 +3,7 @@
 Lean 4 with new abilities. You write real Lean functions, prove things about them the normal way, and those same functions
 become machine code that is proved to do exactly what they say.
 
-**That's the goal. So far, the compiler only knows addition.** There is no use-it-once check yet, and nothing here has run on
-a real machine.
+**That's the goal. So far, the compiler only knows addition**, and nothing here has run on a real machine.
 
 ```lean
 def double (x : UInt64) : UInt64 := x + x
@@ -16,6 +15,23 @@ compile_def double
 
 `double.code` is 8 bytes of Arm machine code. `double.compiled` is the proof that calling them with `x` always comes back with
 `double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`.
+
+Memory that you own can be used only once, and Lean finds a second use by itself:
+
+```lean
+def bad (b : Buf) (h : 0 < b.size) : Buf × Buf := (b.set 0 7, b)
+-- error: `b` is used twice.
+-- It was already used up on this line. There's only one: a `Buf` may not be copied.
+```
+
+It also works out what a function needs of the things it's given. Nobody has to write that down, so Lean's own functions work on
+memory you own, wherever they can:
+
+```lean
+#needs List.reverse     -- works for anything.
+#needs List.head?       -- works if α may be forgotten.
+#needs List.replicate   -- works if α may be copied and forgotten.
+```
 
 ## What's here
 
@@ -30,6 +46,7 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 4 | `Leanlean/Safe.lean` | what Safe means, and two proofs of what it's worth |
 | 4 | `Leanlean/Buf.lean` | a block of memory that you own |
 | 4 | `Leanlean/Uses.lean` | how often something may be used |
+| 4 | `Leanlean/Once.lean` | the use-it-once check |
 | 5 | `Leanlean/Call.lean` | what it means that machine code computes a function |
 | 5 | `Leanlean/Compile.lean` | the compiler and its proof, which nobody has to read |
 
@@ -37,6 +54,7 @@ The files follow the layers of the design. Every definition has its meaning in m
 
 - `Functions.lean`: `good`, `bad` and `double`, as normal Lean functions with normal proofs.
 - `Compiled.lean`: `double` as machine code, and code that can't pass: garbage, and a wrong answer.
+- `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, one program that is safe, and seven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
@@ -59,8 +77,10 @@ Two theorems in `Safe.lean` hold for every safe program, whatever its proof clai
 - A program that may be handed memory again later can say by itself that it got it back. `Gaps.lean` shows it. Closing this
   takes a rule about two programs together.
 - There's no way yet to be handed memory only for reading.
-- `bad` in `Tests/Functions.lean` should be refused, and isn't yet.
-- Somebody who wants to can make up a permission. `Tests/Permissions.lean` shows how.
+- The use-it-once check isn't proved. It's there for early, readable errors. The compiler's own proof has to catch whatever it
+  misses, and the compiler doesn't know about memory yet.
+- The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
+- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks. The end of `Tests/Once.lean` has those.
 - Lean's own compiler throws away writes through a pointer. These functions are for proofs until there's a compiler for them.
 
 ## Check it

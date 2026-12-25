@@ -17,6 +17,8 @@ structure Buf where
   private fits : size ≤ 2 ^ 64
   private own : Owns ptr items
 
+instance : NoCopy Buf where
+
 namespace Buf
 
 /-- The address of item `i`. -/

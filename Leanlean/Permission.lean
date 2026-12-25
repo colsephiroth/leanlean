@@ -1,4 +1,5 @@
 import Leanlean.Memory
+import Leanlean.Once
 
 /-!
 # Layer 2, second half: pointers and permissions
@@ -44,9 +45,11 @@ def Ptr.holds (p : Ptr α) (x : α) : Piece := fun a =>
 
 It has no content, because it's only there for the proof. So is the piece: `Erased` is Lean's own word for that, and Lean
 refuses to run code that uses an erased value. The constructor is private, so other files get a permission only from somebody
-who has one. Lean still lets you use one twice: the use-it-once check doesn't exist yet. -/
+who has one, and `NoCopy` tells the use-it-once check that nobody may use one twice. -/
 structure Permission (c : Erased Piece) : Type where
   private mk ::
+
+instance (c : Erased Piece) : NoCopy (Permission c) where
 
 /-- **English:** one permission becomes two. `a` has to be a part of what you had. -/
 def Permission.cut {c : Erased Piece} (_own : Permission c) (a : Erased Piece) (_h : a.out.PartOf c.out) :

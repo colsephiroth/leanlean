@@ -7,7 +7,14 @@ open Leanlean
 
 def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
 
-/-- This should be refused, because there's only one block. It builds, because the use-it-once check doesn't exist yet. -/
+/-! `bad` wants the changed block and the original, but there's only one block. Lean says so at the second `b`. -/
+
+/--
+@ +1:62...63
+error: `b` is used twice.
+It was already used up on this line. There's only one: a `Buf` may not be copied.
+-/
+#guard_msgs (positions := true) in
 def bad (b : Buf) (h : 0 < b.size) : Buf × Buf := (b.set 0 7, b)
 
 /-- Math: good(b) = b[0 ↦ 7] -/

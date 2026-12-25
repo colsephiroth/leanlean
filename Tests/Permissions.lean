@@ -51,17 +51,21 @@ theorem telling_lean_proves_anything (Perm : Piece → Type) (rule : ∀ a b, Pe
 
 /-! ## Making one up
 
-The private constructor stops you if you ask for it by name. Proof mode doesn't look at `private`, so somebody who wants to
-can still make one up. It gives them nothing: a permission that is made up can be wrong about memory, and then the compiler's
-proof about that program doesn't exist. But until there is a compiler, nothing in Lean stops it. -/
+The private constructor stops you if you ask for it by name. Proof mode doesn't look at `private`, so there the use-it-once check
+has to say no. The function still exists after the error, but the file doesn't build. -/
 
 /-- error: Invalid `⟨...⟩` notation: Constructor for `Leanlean.Permission` is marked as private -/
 #guard_msgs in
 example (c : Erased Piece) : Permission c := ⟨⟩
 
+/--
+error: This makes up a `Permission` out of nothing.
+You can only get one from somebody who has one.
+-/
+#guard_msgs in
 def madeUp (c : Erased Piece) : Permission c := by constructor
 
-/-- With two made-up permissions, one box holds 1 and 2 at once. -/
+/-- This is why it matters. With two made-up permissions, one box holds 1 and 2 at once. -/
 example (p : Ptr UInt8) :
     p.read (madeUp _ : Owns p (.mk 1)) = 1 ∧ p.read (madeUp _ : Owns p (.mk 2)) = 2 := by simp [Ptr.read]
 

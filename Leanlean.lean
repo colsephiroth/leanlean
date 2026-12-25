@@ -4,6 +4,7 @@ import Leanlean.Hardware
 import Leanlean.Safe
 import Leanlean.Buf
 import Leanlean.Uses
+import Leanlean.Once
 import Leanlean.Arm
 import Leanlean.Call
 import Leanlean.Compile

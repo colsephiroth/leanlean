@@ -1,5 +1,6 @@
 import Tests.Functions
 import Tests.Compiled
+import Tests.Once
 import Tests.Permissions
 import Tests.Gaps
 import Lean
@@ -11,7 +12,8 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let mut checked : Nat := 0
-  for (name, _) in env.constants.map₁ do
+  for (name, info) in env.constants.map₁ do
+    if info.isUnsafe then continue   -- Lean doesn't let a proof use these
     let some i := env.getModuleIdxFor? name | continue
     unless [`Leanlean, `Tests].contains env.header.moduleNames[i.toNat]!.getRoot do continue
     checked := checked + 1
