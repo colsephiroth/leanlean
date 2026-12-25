@@ -171,8 +171,8 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
 - The use-it-once check isn't proved. It's there for early, readable errors. The compiler doesn't rely on it: it keeps its
   own account of every permission, and that account is proved right.
 - The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
-- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks, or one that only looks at a block that's lent. The
-  ends of `Tests/Once.lean` and `Tests/Refused.lean` have those.
+- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks, or one that only looks at a block that's lent. `Tests/Once.lean`
+  and `Tests/Refused.lean` have those.
 - Lean's own compiler throws away writes through a pointer. Only `compile_def` turns those into code that writes.
 
 ## Check it

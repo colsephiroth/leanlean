@@ -1,4 +1,5 @@
 import Tests.X86.Lending
+import Tests.Refused
 import Leanlean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -17,6 +18,19 @@ use_compiled double
 use_compiled quadruple
 use_compiled plusTen
 use_compiled plusMany
+
+/-! It wants the proof first, and the proof has to be about this very function. Here somebody passes off the bytes of `plusTen`, with their proof. -/
+
+/-- error: Compile it first, with compile_def. -/
+#guard_msgs in
+use_compiled triple
+
+def trick (x : UInt64) : UInt64 := x + x
+abbrev trick.code := plusTen.code
+theorem trick.compiled (x : UInt64) : Returns linux trick.code x (plusTen x) := plusTen.compiled x
+/-- error: There's no proof that the code is right. -/
+#guard_msgs in
+use_compiled trick
 
 /-! ## Arrays of bytes
 
