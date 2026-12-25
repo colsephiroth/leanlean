@@ -1,5 +1,6 @@
 import Tests.Functions
 import Tests.Compiled
+import Tests.Cheats
 import Tests.Once
 import Tests.Permissions
 import Tests.Gaps

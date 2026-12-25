@@ -26,6 +26,16 @@ abbrev Piece := Word → Option Byte
 
 namespace Piece
 
+/-- **Math:** ∅
+
+**English:** no memory at all. -/
+def empty : Piece := fun _ => none
+
+/-- **Math:** a ∈ dom(c)
+
+**English:** this box is one of the piece's. -/
+def Has (c : Piece) (a : Word) : Prop := c a ≠ none
+
 /-- **Math:** dom(a) ∩ dom(b) = ∅
 
 **English:** the two pieces share no box. -/

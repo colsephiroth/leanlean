@@ -20,7 +20,8 @@ The rules, from the inside out:
   when the check can see that it runs once. That's how the rest of a `do` block works.
 - Proofs, types and `Erased` values are gone when a program runs, so they don't count.
 
-It isn't proved, and it doesn't have to be trusted: it's there for early, readable errors. The compiler's proof is what counts.
+It isn't proved, and it doesn't have to be trusted: it's there for early, readable errors. The
+compiler keeps its own account of permissions, and that one is proved.
 -/
 
 namespace Leanlean.Once

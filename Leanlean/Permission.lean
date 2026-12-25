@@ -29,6 +29,20 @@ instance {n : Nat} : Stored (Vector UInt8 n) where
   ofBytes f := Vector.ofFn fun i => ⟨f i⟩
   back xs := by ext i hi; simp
 
+/-- What's left of a value when a program runs, and somebody hands it to a function or gets it back from one.
+
+**Math:** two maps, words : α → Word* and memory : α → Piece
+
+**English:** some 64-bit numbers, which go in the first registers, and the memory that comes along with them. A number has no
+memory. A block that you own is two numbers, how long it is and where it is, and its bytes come along. -/
+class Passed (α : Type) where
+  words : α → List Word
+  memory : α → Piece
+
+instance : Passed UInt64 where
+  words x := [x.toBitVec]
+  memory _ := .empty
+
 /-- **English:** just a number. It lets you do nothing by itself. -/
 structure Ptr (α : Type) where
   addr : Word
@@ -72,7 +86,7 @@ abbrev Owns (p : Ptr α) (x : Erased α) : Type := Permission (.mk (p.holds x.ou
 **English:** to read, you show your permission and keep it.
 
 In a proof the answer comes from the permission. In a running program it has to come from memory. Lean's own compiler can't
-do that, and `extern` tells it that the code comes from somewhere else: from our compiler, once there is one. -/
+do that, and `extern` tells it that the code comes from somewhere else. Our compiler can't read yet either. -/
 @[extern "leanlean_read"]
 def Ptr.read (p : Ptr α) {x : Erased α} (_own : @& Owns p x) : α := x.out
 
@@ -81,7 +95,7 @@ def Ptr.read (p : Ptr α) {x : Erased α} (_own : @& Owns p x) : α := x.out
 **English:** to write, you hand your permission in and get back one that says what's there now.
 
 Don't run this through Lean's own compiler. It sees that a permission has no content, and then it throws away the write that
-made the permission. Our compiler has to start from the definitions here, and not from what Lean's compiler makes of them. -/
+made the permission. Our compiler starts from the definitions here, and not from what Lean's compiler makes of them. -/
 @[extern "leanlean_write"]
 def Ptr.write (p : Ptr α) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (.mk y) := ⟨⟩
 
@@ -91,7 +105,7 @@ def Ptr.write (p : Ptr α) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (
 def Ptr.load (p : Ptr α) (m : Mem) : α := Stored.ofBytes fun i => m (p.addr + BitVec.ofNat 64 i)
 
 /-- Reading from the permission and reading from memory give the same answer, as long as the memory has in it what the
-permission says. That is what our compiler will have to keep true. -/
+permission says. That's what our compiler has to keep true. -/
 theorem Ptr.read_eq_load (p : Ptr α) {x : Erased α} (own : Owns p x) (m : Mem)
     (fits : Stored.size α ≤ 2 ^ 64) (h : (p.holds x.out).In m) : p.read own = p.load m := by
   have : (fun i : Fin (Stored.size α) => m (p.addr + BitVec.ofNat 64 i)) = Stored.toBytes x.out := by

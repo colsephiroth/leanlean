@@ -6,7 +6,8 @@ the normal way, and those same functions become machine code that is proved to d
 Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to
 machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
-**That's the goal. So far, the compiler only knows addition**, and nothing here has run on a real machine.
+**That's the goal. So far, the compiler only knows addition and storing known bytes in memory you own**, and nothing here has
+run on a real machine.
 
 Everything here has one of three jobs:
 
@@ -29,6 +30,19 @@ compile_def double
 
 `double.code` is 8 bytes of Arm machine code. `double.compiled` is the proof that calling them with `x` always comes back with
 `double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`.
+
+The same goes for a function that changes memory:
+
+```lean
+def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
+
+compile_def good
+
+#check good.compiled   -- (b : Buf) (h : 0 < b.size) : Returns good.code b (good b h)
+```
+
+That's 12 bytes: put 7 in a register, store it where the block starts, and go back. The proof says that they always come back with
+`good b`, and that no byte outside the block changes.
 
 Memory that you own can be used only once, and Lean finds a second use by itself:
 
@@ -56,18 +70,23 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
 | 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
 | 3 | `Leanlean/Hardware.lean` | what a machine is, and what it says about its own steps |
-| 3 | `Leanlean/Arm.lean` | an Arm core, with the two instructions needed so far |
+| 3 | `Leanlean/Arm.lean` | an Arm core, with the four instructions needed so far |
 | 4 | `Leanlean/Safe.lean` | what Safe means, and two proofs of what it's worth |
 | 4 | `Leanlean/Buf.lean` | a block of memory that you own |
 | 4 | `Leanlean/Uses.lean` | how often something may be used |
 | 4 | `Leanlean/Once.lean` | the use-it-once check |
 | 5 | `Leanlean/Call.lean` | what it means that machine code computes a function |
-| 5 | `Leanlean/Compile.lean` | the compiler and its proof, which nobody has to read |
+| 5 | `Leanlean/Straight.lean` | part of the compiler's proof: running code that goes straight on |
+| 5 | `Leanlean/Account.lean` | part of the compiler's proof: what permissions say about memory |
+| 5 | `Leanlean/Compile.lean` | the compiler and the rest of its proof |
+
+Nobody has to read the last three to know what the compiler promises.
 
 `Tests/` tries the definitions out:
 
 - `Functions.lean`: `good`, `bad` and `double`, as normal Lean functions with normal proofs.
-- `Compiled.lean`: `double` as machine code, and code that can't pass: garbage, and a wrong answer.
+- `Compiled.lean`: `double`, `good` and a few others as machine code, and what the compiler says no to.
+- `Cheats.lean`: wrong and harmful machine code that can't pass for `good`, and functions that cheat with their memory.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, one program that is safe, and seven that aren't.
@@ -87,15 +106,20 @@ Two theorems in `Safe.lean` hold for every safe program, whatever its proof clai
 - Safe believes the description of the hardware. If that says that a step used no memory, Safe can't know better.
 - Safe takes `done`, what counts as finished, from whoever makes the claim. With "everything is finished", never getting stuck
   means nothing. For compiled code it's fixed: the core is back at whoever called.
-- The description of Arm is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes.
+- The description of Arm is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes. It
+  takes every address you hand over for plain memory that can be written to.
+- What a `Buf` is in a running program (its length in one register, its address in the next, and its bytes in memory) is part of the
+  claim. That's `Passed Buf` in `Buf.lean`.
+- Nothing makes a `Buf` yet. Whoever calls the code has to bring one.
 - A program that may be handed memory again later can say by itself that it got it back. `Gaps.lean` shows it. Closing this
   takes a rule about two programs together.
-- There's no way yet to be handed memory only for reading.
-- The use-it-once check isn't proved. It's there for early, readable errors. The compiler's own proof has to catch whatever it
-  misses, and the compiler doesn't know about memory yet.
+- There's no way yet to be handed memory only for reading. So Safe alone would let a program write over its own code. The compiler
+  promises more: when it comes back, the code is as it was.
+- The use-it-once check isn't proved. It's there for early, readable errors. The compiler doesn't rely on it: it keeps its
+  own account of every permission, and that account is proved right.
 - The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
 - It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks. The end of `Tests/Once.lean` has those.
-- Lean's own compiler throws away writes through a pointer. These functions are for proofs until there's a compiler for them.
+- Lean's own compiler throws away writes through a pointer. Only `compile_def` turns those into code that writes.
 
 ## Check it
 
@@ -105,9 +129,9 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. If it finishes, every proof was checked.
 
-To compare the description of Arm with programs that other people wrote, and to run `double` in an emulator:
+To compare the description of Arm with programs that other people wrote, and to run the compiled code in an emulator:
 
 ```sh
-pip install unicorn     # the emulator. LLVM's llvm-mc is needed as well
+sudo apt install qemu-user llvm     # the emulator, and llvm-mc
 lake env lean --run scripts/Cases.lean | scripts/compare.py
 ```

@@ -19,7 +19,28 @@ structure Buf where
 
 instance : NoCopy Buf where
 
+/-- **Math:** addr b
+
+**English:** where the block is. That's only a number. Knowing it doesn't let you use what's there. -/
+def Buf.address (b : Buf) : Word := b.ptr.addr
+
+/-- **Math:** words(b) = (|b|, addr b) and memory(b) = addr b ↦ b
+
+**English:** when a program runs, a block is two numbers, and its bytes come along.
+
+A block of all 2⁶⁴ boxes would show up as length 0. Nobody can hand one over, because the code that gets it has to be somewhere
+too, so `Call` rules it out. -/
+noncomputable instance : Passed Buf where
+  words b := [BitVec.ofNat 64 b.size, b.address]
+  memory b := b.ptr.holds b.items.out
+
 namespace Buf
+
+/-- **Math:** memory(b)(a) = bᵢ if a = addr b + i with i < |b|, and nothing otherwise
+
+**English:** which boxes a block has, and what's in them. -/
+theorem memory_at (b : Buf) (a : Word) : Passed.memory b a =
+    if h : (a - b.address).toNat < b.size then some b.items.out[(a - b.address).toNat].toBitVec else none := rfl
 
 /-- The address of item `i`. -/
 private def item {n : Nat} (p : Ptr (Vector UInt8 n)) (i : Nat) : Ptr UInt8 := ⟨p.addr + BitVec.ofNat 64 i⟩
@@ -92,7 +113,7 @@ theorem items_set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) :
   simp only [items_set]; exact Vector.getElem_set ..
 
 /-- The block stays where it is. -/
-theorem set_in_place (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).ptr.addr = b.ptr.addr := rfl
+theorem set_in_place (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).address = b.address := rfl
 
 end Buf
 end Leanlean
