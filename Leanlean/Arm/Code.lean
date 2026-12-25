@@ -23,6 +23,8 @@ def code : Num → Nat → List Instr
   | .arg _, _ | .got _, _ => []
   | .lit n, d => [.mov (BitVec.ofNat 5 d) (BitVec.ofNat 16 n)]
   | .add a b, d => code a d ++ code b (d + 1) ++ [.add (BitVec.ofNat 5 d) (reg a d) (reg b (d + 1))]
+  -- `limits` keeps these out.
+  | .sub .., _ | .byte _, _ => []
 
 /-- The code that puts the number in `x0`, with `d` as the first free register. -/
 def answerCode : Num → Nat → List Instr
@@ -31,6 +33,7 @@ def answerCode : Num → Nat → List Instr
   | .got k, _ => [.add 0 (BitVec.ofNat 5 (9 + k)) 31]
   | .lit n, _ => [.mov 0 (BitVec.ofNat 16 n)]
   | .add a b, d => code a d ++ code b (d + 1) ++ [.add 0 (reg a d) (reg b (d + 1))]
+  | .sub .., _ | .byte _, _ => []
 
 /-- The part of the address that goes into the instruction itself. -/
 def rest (p : Place) : BitVec 12 := BitVec.ofNat 12 (p.offset.getD 0)
@@ -142,6 +145,7 @@ theorem code_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g :
     · intro r hr
       rw [code, run_append, run_append]
       exact (set_other _ _ (by rintro rfl; omega)).trans ((kb r (by omega)).trans (ka r hr))
+  | sub | byte => simp [Num.ok, limits] at ok
 
 /-- The address that the instruction works out is the one we mean. -/
 theorem place_right {xs : List Word} {gs : List Got} {n g room : Nat} {p : Place} (ok : p.ok limits n g room = true) {v : Word}
@@ -158,7 +162,7 @@ theorem place_right {xs : List Word} {gs : List Got} {n g room : Nat} {p : Place
 /-- The code for one step does what the step means. -/
 theorem step_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g : Nat} {fns : List Fn} (h : Step) (s : Core × Mem) (le : g ≤ 7)
     (ok : h.ok limits fns.length xs.length g = true) (has : Has xs s.1) (got : HasGot gs g s.1) (gets : (h.act xs gs g).Right s.2)
-    (shape : Gets bare fns xs gs g [h]) :
+    (shape : Gets bare [] fns xs gs g [h]) :
     ¬ (h.act xs gs g).IsCall ∧ (∀ i ∈ stepCode g h, Plain i) ∧ writes s (stepCode g h) = stored [h.act xs gs g] ∧
       (∀ a, Looks s (stepCode g h) a → ∃ v, .got a v ∈ [h.act xs gs g]) ∧
       h.after g ≤ 7 ∧ HasGot gs (h.after g) (run s (stepCode g h)).1 ∧ ∀ r : Reg, r.toNat < 9 → (run s (stepCode g h)).1.x r = s.1.x r := by
@@ -201,7 +205,7 @@ theorem step_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g :
     simp only [Step.ok, Bool.and_eq_true] at ok
     have okb := ok.2; simp only [Place.ok, limits, Bool.and_eq_true] at okb
     obtain ⟨qv, nv, vv, rv, kv⟩ := code_right few v (9 + g) (7 - g) s (by omega) (by omega) ok.1 has got
-    obtain ⟨qb, nb, vb, rb, kb⟩ := code_right few p.base (10 + g) (6 - g) (run s (code v (9 + g))) (by omega) (by omega) okb.1
+    obtain ⟨qb, nb, vb, rb, kb⟩ := code_right few p.base (10 + g) (7 - g - 1) (run s (code v (9 + g))) (by omega) (by omega) okb.1
       (has.keep few fun r hr => kv r (by omega)) (got.keep le kv)
     have same : ∀ r : Reg, r.toNat < 9 + g → (run s (stepCode g (.store p v))).1.x r = s.1.x r := by
       intro r hr
@@ -225,7 +229,7 @@ theorem step_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g :
 
 theorem steps_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g : Nat} {fns : List Fn} (hs : List Step) (s : Core × Mem) (le : g ≤ 7)
     (ok : oks limits fns.length xs.length g hs = true) (has : Has xs s.1) (got : HasGot gs g s.1) (gets : AllTrue s.2 (acts xs gs g hs))
-    (shape : Gets bare fns xs gs g hs) :
+    (shape : Gets bare [] fns xs gs g hs) :
     (∀ a ∈ acts xs gs g hs, ¬ a.IsCall) ∧ (∀ i ∈ codes g hs, Plain i) ∧ writes s (codes g hs) = stored (acts xs gs g hs) ∧
       (∀ a, Looks s (codes g hs) a → ∃ v, .got a v ∈ acts xs gs g hs) ∧
       loaded g hs ≤ 7 ∧ HasGot gs (loaded g hs) (run s (codes g hs)).1 ∧ ∀ r : Reg, r.toNat < 9 → (run s (codes g hs)).1.x r = s.1.x r := by
@@ -234,7 +238,7 @@ theorem steps_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g 
   | cons h hs ih =>
     rw [oks, Bool.and_eq_true] at ok
     have split : acts xs gs g (h :: hs) = [h.act xs gs g] ++ acts xs gs (h.after g) hs := rfl
-    have shape' : Gets bare fns xs gs g [h] ∧ Gets bare fns xs gs (h.after g) hs := by
+    have shape' : Gets bare [] fns xs gs g [h] ∧ Gets bare [] fns xs gs (h.after g) hs := by
       cases h <;> simp only [Gets, and_true, true_and] at shape ⊢ <;> exact shape
     obtain ⟨n, p, w, l, le', got', k⟩ := step_right few h s le ok.1 has got gets.1 shape'.1
     obtain ⟨n', p', w', l', le'', got'', k'⟩ := ih (run s (stepCode g h)) le' ok.2 (has.keep few k) got'
@@ -291,18 +295,23 @@ theorem answer_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g
       rw [Core.get, Core.get, ite_eq_right na, ite_eq_right nb, kb _ (by omega), va, vb]; rfl
     · rw [answerCode, run_append, run_append]
       exact (set_other _ _ (zero lo)).trans ((kb r (by omega)).trans (ka r (by omega)))
+  | .sub .. | .byte _ => simp [Num.ok, limits] at ok
 
 /-- **The compiler is right, on Arm.** Take a program of the middle whose numbers are those of `y`, and an account of permissions that
 has what the program does with memory, and a line in it for the memory of `y`. Then the code gives back `y`, and it's Safe. -/
 theorem right (p : Program) {α β : Type} [Passed α] [Passed β] (x : α) (y : β) (gs : List Got)
-    (ok : p.ok limits (Passed.words x).length = true) (words : Passed.words y = p.words (Passed.words x) gs)
-    (gets : Gets bare p.fns (Passed.words x) gs 0 p.steps) {held : List (Option (Erased Piece))}
-    (account : Account (Passed.memory x) (Passed.lent x) (acts (Passed.words x) gs 0 p.steps) held)
+    (ok : p.ok limits (Passed.words x).length = true) (words : p.words (Passed.words x) gs = Passed.words y)
+    (gets : Gets bare [] p.fns (Passed.words x) gs 0 p.steps) {ws : List Act} (acted : acts (Passed.words x) gs 0 p.steps = ws)
+    {held : List (Option (Erased Piece))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
     (i : Nat) {last : Erased Piece} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out)
-    (over : Passed.lent y = .empty) : Returns bare (bytes p) x y := by
+    (over : Passed.lent y = []) (whole : Passed.whole x ∧ Passed.whole y) : Returns bare (bytes p) x y := by
+  subst acted
   simp only [Program.ok, limits, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨⟨⟨few, oks⟩, -⟩, oka⟩, -⟩ := ok
-  refine right_if p x y gs 0 words account i hi memory over few (by decide) fun place back (s : Core × Mem) call true_ within => ?_
+  refine (works_if x y 0 True account i hi memory over ?_).returns few (by decide) whole
+  rw [← words]
+  refine fun place back (s : Core × Mem) call out true_ within => ?_
+  have call : Call bare (bytes p) place back x s := ⟨call.loaded, call.begins, call.argument, call.called, call.apart, out trivial, call.room⟩
   have has : Has (Passed.words x) s.1 := fun i hi => by
     have e := call.argument.words i hi
     simpa only [List.getElem?_map, List.getElem?_range (show i < 8 by omega), Option.map_some, Option.some.injEq] using e

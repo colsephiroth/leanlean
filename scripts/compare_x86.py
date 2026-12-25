@@ -10,6 +10,7 @@ Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (
 """
 import collections
 import ctypes
+import math
 import mmap
 import os
 import random
@@ -79,7 +80,7 @@ for line in sys.stdin:
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
     elif kind == "code":
-        codes[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
+        codes[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -130,9 +131,9 @@ for text, code, before, after, (spot,), there, then in cases:
         sys.exit(f"The chip disagrees about memory after '{text}'.")
     if rest(pid) != rest_before:
         sys.exit(f"'{text}' changed something else.")
-    kinds["load" if text.startswith("movzx") else "store" if text.startswith("mov byte") else
+    kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else
           "number" if text.startswith("mov ") and text[-1].isdigit() and "," in text and text.split(", ")[1].isdigit() else text.split()[0]] += 1
-if len(kinds) != 9:
+if len(kinds) != 15:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
@@ -141,6 +142,7 @@ print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kind
 
 
 # Whole functions, at full speed. The place to go back to has an instruction that stops the process.
+PASSED = "rdi rsi rdx rcx r8 r9".split()
 THEIRS = "rbx rbp r12 r13 r14 r15".split()
 BACK = FUNCTION + PAGE - 1
 memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.randbytes(PAGE))}
@@ -158,8 +160,8 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-def call(name, stack, code, first, second):
-    """Call the code the way any program on Linux does. It has to leave alone what isn't its own."""
+def call(name, stack, code, *args):
+    """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
     os.pwrite(box, code.ljust(PAGE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
@@ -168,7 +170,7 @@ def call(name, stack, code, first, second):
     memory[STACK][sp - STACK:sp - STACK + 8] = BACK.to_bytes(8, "little")
     for place, data in memory.items():
         os.pwrite(box, data, place)
-    before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}}, rdi=first, rsi=second, rsp=sp, pc=FUNCTION)
+    before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
     after = go(name, before)
     if after["pc"] != BACK + 1 or after["rsp"] != sp + 8 or any(after[r] != before[r] for r in THEIRS):
         sys.exit(f"{name} didn't come back the way it should.")
@@ -184,41 +186,123 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-ON_NUMBERS = {"double": lambda x: 2 * x, "quadruple": lambda x: 4 * x, "plusTen": lambda x: x + 10, "plusMany": lambda x: x + 2**32 - 1,
-              "tripled": lambda x: 3 * x, "nineTimes": lambda x: 9 * x, "thirteenTimes": lambda x: 13 * x, "eightyOneTimes": lambda x: 81 * x,
-              "polynomial": lambda x: x * x + 5 * x + 1, "polynomialTwice": lambda x: (x * x + 5 * x + 1)**2 + 5 * (x * x + 5 * x + 1) + 1,
-              "square": lambda x: x * x}
-# For each function that changes a block: how long the block has to be, and what the bytes are afterwards.
+def anything():
+    return random.choice([0, 1, 2**63 - 1, 2**63, 2**64 - 1, random.randrange(12), random.getrandbits(64), random.getrandbits(64)])
+
+
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+
+
+def first_few(n, x):
+    out = 0
+    for i in range(min(n, 7)):
+        out += x
+        if i != 3:
+            x += 1
+    return out
+
+
+A, SMALL = anything, lambda: random.randrange(100)
+# What each function gets, and what the answer is.
+ON_NUMBERS = {
+    "double": ([A], lambda x: 2 * x), "quadruple": ([A], lambda x: 4 * x), "plusTen": ([A], lambda x: x + 10), "plusMany": ([A], lambda x: x + 2**32 - 1),
+    "tripled": ([A], lambda x: 3 * x), "nineTimes": ([A], lambda x: 9 * x), "thirteenTimes": ([A], lambda x: 13 * x),
+    "eightyOneTimes": ([A], lambda x: 81 * x), "polynomial": ([A], lambda x: x * x + 5 * x + 1),
+    "polynomialTwice": ([A], lambda x: (x * x + 5 * x + 1)**2 + 5 * (x * x + 5 * x + 1) + 1), "square": ([A], lambda x: x * x),
+    "addThree": ([A] * 3, lambda x, y, z: x + y + z), "sixNumbers": ([A] * 6, lambda a, b, c, d, e, f: a - b + c - d + e - f),
+    "turnsThemAround": ([A] * 6, lambda a, b, c, d, e, f: f - e + d - c + b), "larger": ([A] * 2, max), "inOrder": ([A] * 2, lambda x, y: (min(x, y), max(x, y))),
+    "describe": ([A], lambda x: 10 if x == 0 else 20 if x == 1 else x - 1), "isLetter": ([lambda: random.randrange(256)], lambda c: chr(c).isascii() and chr(c).isalpha()),
+    "gcd": ([lambda: random.randrange(5000)] * 2, math.gcd), "countDown": ([lambda: random.randrange(5000), A], lambda x, steps: x + steps),
+    "product": ([A] * 2, lambda x, y: x * y), "factorial": ([SMALL], math.factorial), "sumTo": ([SMALL], lambda n: n * (n + 1) // 2), "fib": ([lambda: random.randrange(18)], fib),
+    "sumBoth": ([SMALL] * 2, lambda m, n: max(m, n) * (max(m, n) + 1) // 2), "firstFew": ([A, A], first_few)}
+# How much of the stack, if the claim has the argument in it.
+DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n}
+
+
+def nothing(b):
+    return ()
+
+
+def a_byte(b):
+    return random.randrange(256),
+
+
+# For each function that changes a block: how long the block has to be, what else it gets, and what the bytes are afterwards.
 CHANGES = {
-    "good": (1, lambda b: {0: 7}), "four": (5001, lambda b: {0: 7, 1: 8, 4095: 9, 5000: 10}), "same": (0, lambda b: {}),
-    "lendsThenWrites": (3, lambda b: {0: b[0] + b[2]}), "swapTwo": (2, lambda b: {0: b[1], 1: b[0]}), "countUp": (1, lambda b: {0: b[0] + 1}),
-    "lendsInBetween": (2, lambda b: {0: 7, 1: b[0] + 7}), "stamp": (1, lambda b: {0: sum(b)})}
-LOOKS = {"first": (1, lambda b: b[0]), "sumOfThree": (3, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, len),
-         "lendsItOn": (2, lambda b: b[0] + 3 * b[1]), "checksum": (0, lambda b: sum(b) % 256)}
+    "good": (1, nothing, lambda b: {0: 7}), "four": (5001, nothing, lambda b: {0: 7, 1: 8, 4095: 9, 5000: 10}), "same": (0, nothing, lambda b: {}),
+    "lendsThenWrites": (3, nothing, lambda b: {0: b[0] + b[2]}), "swapTwo": (2, nothing, lambda b: {0: b[1], 1: b[0]}),
+    "countUp": (1, nothing, lambda b: {0: b[0] + 1}), "lendsInBetween": (2, nothing, lambda b: {0: 7, 1: b[0] + 7}), "stamp": (1, nothing, lambda b: {0: sum(b)}),
+    "maybe": (1, nothing, lambda b: {} if len(b) == 3 else {0: 7}),
+    "chooseThenWrite": (2, lambda b: (random.randrange(20),), lambda b, x: {**({0: 1} if x == 3 else {}), 1: 1 if x < 10 else 2}),
+    "fill": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, v: {k: v for k in range(i, len(b))}),
+    "fillFor": (0, a_byte, lambda b, v: {k: v for k in range(len(b))})}
+# The same for the ones that only look.
+LOOKS = {"first": (1, nothing, lambda b: b[0]), "sumOfThree": (3, nothing, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, nothing, len),
+         "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
+         "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
+         "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
+         "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0]))}
 ON_A_BYTE = {"raise", "isRaised"}
-if set(codes) != set(ON_NUMBERS) | set(CHANGES) | set(LOOKS) | ON_A_BYTE:
+ON_TWO_BLOCKS = {"copyByte", "equal", "dots", "dotted"}
+if set(codes) != set(ON_NUMBERS) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS:
     sys.exit("The compiled functions aren't the ones that this script knows.")
-for name, (stack, code) in codes.items():
+
+
+def number(answer, want):
+    """Only one register counts, unless the answer is two numbers."""
+    return answer == want if isinstance(want, tuple) else answer[0] == want % 2**64
+
+
+for name, (stacks, code) in codes.items():
     for _ in range(300):
+        stack, changed = stacks[0], {}
         if name in ON_NUMBERS:
-            x = random.choice([0, 1, 2**63 - 1, 2**63, 2**64 - 1, random.getrandbits(64), random.getrandbits(64)])
-            right = call(name, stack, code, x, random.getrandbits(64))[0] == ON_NUMBERS[name](x) % 2**64
+            gets, what = ON_NUMBERS[name]
+            args = [g() for g in gets]
+            if name in DEPENDS:
+                stack = stacks[DEPENDS[name](*args)]
+            right = number(call(name, stack, code, *args), what(*args))
+        elif name in ON_TWO_BLOCKS:
+            # Two blocks, one after the other, often with nothing in between.
+            size = random.randint(1, SIZE // 2)
+            other = random.choice([size, random.randint(1, SIZE // 2)])
+            place, place2 = random.choice([SIZE // 2 - size, 0]), random.choice([SIZE // 2, SIZE - other])
+            if name == "equal":
+                if size == other and random.random() < 0.7:
+                    memory[BLOCKS][place2:place2 + other] = memory[BLOCKS][place:place + size]
+                    if random.random() < 0.5:
+                        memory[BLOCKS][place2 + random.randrange(other)] ^= 1
+                same = memory[BLOCKS][place:place + size] == memory[BLOCKS][place2:place2 + other]
+                right = number(call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2), same)
+            elif name != "copyByte":
+                n = [random.randint(0, min(size, other))] if name == "dots" else []
+                both = zip(memory[BLOCKS][place:place + (n or [size])[0]], memory[BLOCKS][place2:place2 + (n or [other])[0]])
+                right = number(call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2, *n), sum(x * y for x, y in both))
+            else:
+                i, j = random.choice([0, size - 1]), random.choice([0, other - 1])
+                right = call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2, i, j) == (other, BLOCKS + place2)
+                changed = {place2 + j: memory[BLOCKS][place + i]}
         else:
             # Blocks of any size at any place, often right up against the end of memory.
-            least, what = (1, None) if name in ON_A_BYTE else CHANGES.get(name) or LOOKS[name]
+            least, more, what = (1, nothing, None) if name in ON_A_BYTE else CHANGES.get(name) or LOOKS[name]
             size = random.choice([least, random.randint(least, SIZE)])
             place = random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
             block, address = bytes(memory[BLOCKS][place:place + size]), BLOCKS + place
+            args = more(block)
             if name in ON_A_BYTE:
-                answer = call(name, stack, code, address, random.getrandbits(64))[0]
-                right = answer == (block[0] if name == "isRaised" else address)
-                changed = {0: 1} if name == "raise" else {}
+                right = number(call(name, stack, code, address), block[0] if name == "isRaised" else address)
+                changed = {place: 1} if name == "raise" else {}
             elif name in LOOKS:
-                right, changed = call(name, stack, code, size, address)[0] == what(block), {}
+                right = number(call(name, stack, code, size, address, *args), what(block, *args))
             else:
-                right, changed = call(name, stack, code, size, address) == (size, address), what(block)
-            for i, v in changed.items():
-                memory[BLOCKS][place + i] = v % 256
+                right = call(name, stack, code, size, address, *args) == (size, address)
+                changed = {place + i: v % 256 for i, v in what(block, *args).items()}
+        for i, v in changed.items():
+            memory[BLOCKS][i] = v
         if not right:
             sys.exit(f"{name} gave a wrong answer.")
         same_memory(name)

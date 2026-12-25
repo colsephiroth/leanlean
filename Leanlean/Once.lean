@@ -81,6 +81,9 @@ structure ArgNeeds where
   calls : Nat := 100
   /-- For a function: may it still be running after the call is over? That's what a task does. -/
   outlives : Bool := false
+  /-- For a function: does it run right here, and is nothing of it left when the call is over? That's what a `for` loop does with each turn. Then it may look at things
+  that it was only lent, as often as it likes. It still can't use them up. -/
+  inPlace : Bool := false
   deriving BEq, Inhabited
 
 structure State where
@@ -328,6 +331,11 @@ def body? (f : Name) : MetaM (Option Lean.Expr) := do
   if let some value := (← getConstInfo f).value? then return value
   return ((← getEnv).find? (Compiler.mkUnsafeRecName f)).bind (·.value?)
 
+/-- Is this a `for` loop over a range of numbers, in a plain `Id.run do`? Then it calls the turns one after the other, and forgets about them. -/
+def isPlainLoop (monad range : Lean.Expr) : MetaM Bool := do
+  let r ← whnfR range
+  return (← whnfR monad).isConstOf ``Id && (r.isConstOf ``Std.Legacy.Range || r.isAppOf ``Std.Rco)
+
 /-- Follow the values through `e`. `call` finds out what another function needs. -/
 partial def visit (call : Question → M (Array ArgNeeds)) (e : Expr) (lend := false) : M Uses := do
   let e := tidy (← instantiateMVars e)
@@ -369,7 +377,7 @@ where
       if n.outlives then inside ← takesAll inside
       if n.needs.isEmpty then return inside
       for (x, v) in inside.vars do
-        for m in v.used ++ v.read do
+        for m in if n.inPlace then v.used else v.used ++ v.read do
           let type ← typeOfPart x m.path
           if ← isFunction type then need x { needs := n.needs, calls := 0 }
           kept type { say := m!"", var := ← x.getUserName, nth := m.nth } n.needs
@@ -480,7 +488,8 @@ where
     if let some (s, params, i) ← fieldOf? f then
       if h : params < args.size then
         return ← (← part call s i args[params]).andThen (← all call args[params + 1:])
-    if let some e' ← unfoldProjInst? e then return ← visit call e'
+    let inPlace ← if (f == ``ForIn.forIn || f == ``ForIn'.forIn') && args.size ≥ 2 then isPlainLoop args[0]! args[1]! else pure false
+    unless inPlace do if let some e' ← unfoldProjInst? e then return ← visit call e'
     if let some (.ctorInfo info) := (← getEnv).find? f then
       madeUp e info
       for a in args[info.numParams:] do
@@ -519,18 +528,22 @@ where
       if matters && asked?.isNone then asked? := some (← call (← question f us args))
       let n := if matters then ((asked?.getD #[])[i]?).getD .unknown else {}
       if gone then
-        for n in n.needs do
+        -- What a loop has goes into a turn and comes back out of it. It's never copied on the way.
+        unless inPlace do for n in n.needs do
           require n arg fun why =>
             { say := m!"`{.ofConstName f}` {if n == .copy then "makes copies" else "may forget some"} of what you give it."
               hint := m!"That isn't possible here: {why}.", var := f, nth := some 0 }
       else if ← isFunction (← inferType arg) then
         let n := if waits then { n with needs := #[.copy, .drop] } else n
-        let n := { n with outlives := n.outlives || onTheSide }
+        let n := if inPlace then { ArgNeeds.unknown with inPlace } else { n with outlives := n.outlives || onTheSide }
         if let some (x, []) ← partOf? arg then
           need x n
           out ← out.andThen (← mention x [] lend)
         else if !matters || (n.calls = 0 && !arg.isLambda) then
           out ← out.andThen (← visit call arg)
+        else if inPlace then
+          -- The loop starts once everything else is worked out, so what each turn looks at has to be there after that.
+          onLoan ← onLoan.andThen (← later call arg n)
         else
           out ← out.andThen (← later call arg n)
       else

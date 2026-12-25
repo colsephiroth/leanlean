@@ -25,7 +25,8 @@ for line in sys.stdin:
         words.append((int(rest[0]), rest[1:]))
     elif kind == "code":
         codes[rest[0]] = bytes(int(n) for n in rest[1:])
-if not (steps and words and set(codes) == {"double", "good", "four", "first", "sumOfThree", "swapTwo", "countUp", "lendsThenWrites"}):
+if not (steps and words and set(codes) == {"double", "good", "four", "first", "sumOfThree", "swapTwo", "countUp", "lendsThenWrites",
+                                                 "addEight", "byteAt"}):
     sys.exit("The cases from Lean are missing.")
 random.seed(1)
 
@@ -200,6 +201,12 @@ for x in tried:
         sys.exit(f"double({x}) went wrong in the emulator.")
 print(f"double, {len(codes['double'])} bytes: right for all {len(tried)} numbers tried.")
 
+for _ in range(500):
+    xs = [random.choice([0, 1, 2**64 - 1, random.getrandbits(64)]) for _ in range(8)]
+    if call("addEight", xs)[0] != sum(xs) % 2**64:
+        sys.exit(f"addEight({xs}) went wrong in the emulator.")
+print(f"addEight, {len(codes['addEight'])} bytes: right 500 times.")
+
 # Blocks of any size at any place, often right up against the end of memory. For each function: how long the block has to be, the answer in x0
 # (or nothing if it gives back the block), and which bytes it changes. All the other memory has to stay as it was.
 BLOCKS = {
@@ -208,6 +215,7 @@ BLOCKS = {
     "first": (1, lambda b: b[0], lambda b: {}),
     "sumOfThree": (3, lambda b: b[0] + b[1] + b[2], lambda b: {}),
     "swapTwo": (2, None, lambda b: {0: b[1], 1: b[0]}),
+    "byteAt": (1, lambda b, i: b[i], lambda b, i: {}),
     "countUp": (1, None, lambda b: {0: (b[0] + 1) % 256}),
     "lendsThenWrites": (3, None, lambda b: {0: (b[0] + b[2]) % 256}),
 }
@@ -219,10 +227,12 @@ for code, (least, answer, changes) in BLOCKS.items():
         memory = bytearray(random.randbytes(SIZE))
         emulator.write(DATA, memory)
         block = bytes(memory[place:place + size])
-        after = call(code, [size, DATA + place])
-        for k, v in changes(block).items():
+        # `byteAt` also gets a place in the block.
+        more = [random.randrange(size)] if code == "byteAt" else []
+        after = call(code, [size, DATA + place, *more])
+        for k, v in changes(block, *more).items():
             memory[place + k] = v
-        right = after[:2] == [size, DATA + place] if answer is None else after[0] == answer(block)
+        right = after[:2] == [size, DATA + place] if answer is None else after[0] == answer(block, *more)
         if not right or emulator.read(DATA, SIZE) != memory:
             sys.exit(f"{code} went wrong in the emulator, for {size} bytes at {place}.")
     print(f"{code}, {len(codes[code])} bytes ({codes[code].hex(' ')}): right for all {tries} blocks tried.")

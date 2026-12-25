@@ -148,25 +148,38 @@ def lendsInTheSameLine (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (first b h)
 def lendsOn (b : @& Buf) (h : 0 < b.size) : UInt8 := first b h + first b h
 def maybeFirst (b : @& Buf) : Option UInt8 := b[0]?
 
-/-- A function that calls itself can go through the whole block. The compiler can't do this one yet. -/
-def total (b : @& Buf) (sum : UInt64 := 0) (i : Nat := 0) : UInt64 :=
-  if h : i < b.size then total b (sum + b[i].toUInt64) (i + 1) else sum
-termination_by b.size - i
+/-! ### Loops
 
-/-! ### Where it says no, and you'd want a yes
-
-Lending doesn't settle these. `@&` marks an argument, and what a loop does with each round isn't one. -/
+A `for` loop runs its turns here and now, one after the other. So each turn may look at a block that's lent, or that the function owns. It can't use the block up, because
+the next turn wants it too. -/
 
 /--
 error: `b` is kept inside a function that could run many times.
 That isn't possible: a `Buf` may not be copied.
 -/
 #guard_msgs in
-def totalLoop (b : @& Buf) : Nat := Id.run do
-  let mut sum := 0
-  for h : i in [0:b.size] do
-    sum := sum + b[i].toNat
+def usesUpInALoop (b : Buf) (h : 0 < b.size) : UInt64 := Id.run do
+  let mut sum : UInt64 := 0
+  for i in [0:3] do
+    let c := b.set 0 (.ofNat i)
+    sum := sum + (c[0]'h).toUInt64
   return sum
+
+/-- error: `b` is gone here. -/
+#guard_msgs (substring := true) in
+/-- What the loop changes is `c`, and that's all there is of the block by then. -/
+def looksAtTheOldOne (b : Buf) : Buf := Id.run do
+  let mut c := b
+  for i in [0:b.size] do
+    if h : i < b.size then if h' : i < c.size then c := c.set i (b[i] + 1)
+  return c
+/--
+error: This was already used up, permission and all:
+  b
+There's only one, because a permission may not be copied.
+-/
+#guard_msgs in
+compile_def looksAtTheOldOne
 
 /-! ## What it says no to
 
@@ -176,7 +189,7 @@ def triple (x : UInt64) : UInt64 := 3 * x
 /--
 error: I can't turn this into x86-64 code yet:
   3 * x
-So far I only know the function's own argument, numbers, bytes that it loads, what other functions answer, and +.
+So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, + and -.
 -/
 #guard_msgs in
 compile_def triple
@@ -189,21 +202,86 @@ If it only looks at that, mark the argument with @&. Then it's only lent.
 #guard_msgs in
 compile_def length
 
-def maybe (b : Buf) (h : 0 < b.size) : Buf := if b.size = 3 then b else b.set 0 7
+/-! ### Numbers that don't fit
+
+A `Nat` can be as big as you like, and a register can't. So the compiler has to see that every number fits that it puts in one and compares, or hands over. -/
+
+def addUp (n sum : Nat) : Nat := if n = 0 then sum else addUp (n - 1) (sum + n)
 /--
-error: I can't turn this into x86-64 code yet:
-  if b.size = 3 then b else b.set 0 7 h
-So far I can't choose between two ways to go on.
+error: When 'Tests.addUp' calls itself, I can't see that this still holds:
+  sum < 2 ^ 64
 -/
 #guard_msgs in
-compile_def maybe
+compile_def addUp
+
+/-! ### Too many, or not at all -/
+
+def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a + b + c + d + e + f + g
+/-- error: 'Tests.sevenNumbers' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is. -/
+#guard_msgs in
+compile_def sevenNumbers
+
+def ownsTwo (a b : Buf) (h : 0 < a.size) (h' : 0 < b.size) : Buf × Buf := (a.set 0 1, b.set 0 2)
+/-- error: So far a function can only own one piece of memory at a time. 'Tests.ownsTwo' gets 2 to keep. -/
+#guard_msgs in
+compile_def ownsTwo
+
+def threeAnswers (x : UInt64) : UInt64 × UInt64 × UInt64 := (x, x + 1, x + 2)
+/-- error: So far I can only give back one number or two. 'Tests.threeAnswers' gives back 3. -/
+#guard_msgs in
+compile_def threeAnswers
+
+/-! ### Functions that call themselves
+
+Lean accepts these. The compiler wants one number that gets smaller, because it has to say how much stack that takes. -/
+
+def ackermann (m n : Nat) : Nat := match m, n with | 0, n => n + 1 | m + 1, 0 => ackermann m 1 | m + 1, n + 1 => ackermann m (ackermann (m + 1) n)
+termination_by (m, n)
+/-- error: 'Tests.ackermann' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i. -/
+#guard_msgs in
+compile_def ackermann
+
+/-- Nobody has proved that this ends, and nobody ever will. -/
+partial def forever (x : UInt64) : UInt64 := forever (x + 1)
+/-- error: I can't look into 'Tests.forever'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back. -/
+#guard_msgs in
+compile_def forever
+
+def whileLoop (x : UInt64) : UInt64 := Id.run do
+  let mut y := x
+  while y > 10 do y := y - 10
+  return y
+/--
+error: Nobody has proved that this `while` or `repeat` ends, and the claim says that the code always comes back.
+Use a `for` loop, or a function that calls itself. There, `termination_by` says what gets smaller.
+-/
+#guard_msgs in
+compile_def whileLoop
+
+/-- It has to be compiled before somebody can call it. -/
+def usesTotal (b : @& Buf) : UInt64 := total b + 1
+/-- error: 'Tests.total' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def. -/
+#guard_msgs in
+compile_def usesTotal
+
+def everyOther (n : Nat) : UInt64 := Id.run do
+  let mut sum := 0
+  for i in [0:n:2] do sum := sum + .ofNat i
+  return sum
+/--
+error: I can't turn this into x86-64 code yet:
+  [:n:2]
+So far a loop can only count up by one.
+-/
+#guard_msgs in
+compile_def everyOther
 
 /-! There's no single instruction for numbers this big, so far. -/
 
 def bigNumber (x : UInt64) : UInt64 := x + 0x100000000
 /--
 error: I can't turn this into x86-64 code yet:
-  UInt64.toBitVec 4294967296
+  4294967296
 So far I only know numbers below 4294967296.
 -/
 #guard_msgs in

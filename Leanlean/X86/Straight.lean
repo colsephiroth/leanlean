@@ -33,7 +33,8 @@ structure Speaks (T : Target) where
   ready : T.chip.Core → Prop
   ready_set : ∀ {c} k, ready c → ready (set c k)
   pc : ∀ c, T.pc c = (get c).pc
-  argument : T.argument = [fun c => (get c).r rdi, fun c => (get c).r rsi]
+  argument : T.argument = [fun c => (get c).r rdi, fun c => (get c).r rsi, fun c => (get c).r rdx, fun c => (get c).r rcx, fun c => (get c).r 8,
+    fun c => (get c).r 9]
   answer : T.answer = [fun c => (get c).r rax, fun c => (get c).r rdx]
   slip : ∀ c, T.slip c = row ((get c).r rsp) 8
   stack : ∀ c n, T.stack c n = row ((get c).r rsp - BitVec.ofNat 64 n) n
@@ -52,6 +53,7 @@ theorem wrote_exec {c : Core} {m : Mem} {i : Instr} {a : Word} (h : (c.exec m i)
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.r rsp - 8)).toNat < 8) h)
     · exact .inl h
+  | jne | jae => simp only [Core.exec] at h; split at h <;> exact .inl h
   | _ => exact .inl h
 
 def onLinux : Speaks linux where
@@ -239,13 +241,13 @@ theorem run_other {s : Core × Mem} {is : List Instr} {a : Word} (h : ¬ Stores 
 
 /-- An instruction that goes on to the next one. -/
 def Onward : Instr → Prop
-  | .ret | .call _ => False
+  | .ret | .call _ | .jmp _ | .jne _ | .jae _ => False
   | _ => True
 
 /-- An instruction that goes on to the next one, and leaves alone the stack pointer and the registers that belong to the caller. -/
 def Plain : Instr → Prop
-  | .mov d _ | .num d _ | .add d _ | .load d _ _ => d ≠ rsp ∧ d ∉ theirs
-  | .store .. => True
+  | .mov d _ | .num d _ | .add d _ | .load d _ _ | .sub d _ | .low d _ => d ≠ rsp ∧ d ∉ theirs
+  | .store .. | .cmp .. => True
   | _ => False
 
 theorem Plain.onward {i : Instr} (h : Plain i) : Onward i := by cases i <;> first | trivial | exact h
@@ -277,8 +279,8 @@ theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem
     refine (ih (fun j hj => h j (.tail _ hj)) _ q hq).trans ?_
     have p := h i (.head _)
     cases i with
-    | ret | push | pop | call => exact p.elim
-    | store => rfl
+    | ret | push | pop | call | jmp | jne | jae => exact p.elim
+    | store | cmp => rfl
     | _ => exact set_other _ _ (by rintro rfl; exact hq.elim p.1 p.2)
 
 /-! ## From bytes in memory to instructions -/

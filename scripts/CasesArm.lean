@@ -57,5 +57,5 @@ def main : IO Unit := do
       IO.println s!"word {w.toNat} {what}"
   for (name, code) in [("double", Tests.double.arm.code), ("good", Tests.good.arm.code), ("four", Tests.four.arm.code),
       ("first", Tests.first.arm.code), ("sumOfThree", Tests.sumOfThree.arm.code), ("swapTwo", Tests.swapTwo.arm.code),
-      ("countUp", Tests.countUp.arm.code), ("lendsThenWrites", Tests.lendsThenWrites.arm.code)] do
+      ("countUp", Tests.countUp.arm.code), ("lendsThenWrites", Tests.lendsThenWrites.arm.code), ("addEight", Tests.addEight.arm.code), ("byteAt", Tests.byteAt.arm.code)] do
     IO.println s!"code {name} {line (code.map BitVec.toNat)}"

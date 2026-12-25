@@ -1,4 +1,4 @@
-import Tests.X86.CallsC
+import Tests.X86.Choices
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
 instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
@@ -45,13 +45,32 @@ def spelled : Instr → String
   | .push s => s!"push {name s}"
   | .pop d => s!"pop {name d}"
   | .call i => s!"call {i.toInt}"
+  | .sub d s => s!"sub {name d}, {name s}"
+  | .low d s => s!"movzx {name32 d}, {name8 s}"
+  | .cmp a b => s!"cmp {name a}, {name b}"
+  | .jmp i => s!"jmp {i.toInt}"
+  | .jne i => s!"jne {i.toInt}"
+  | .jae i => s!"jae {i.toInt}"
 
 open Lean Elab Term Meta in
-/-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. -/
+/-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
+arguments, so it's a function of those that are a `Nat`. -/
 elab "all_claims" : term => do
-  let known := (callees.getState (← getEnv)).toList.map fun (f, c) => (f, c.stack)
-  return toExpr known
-def claims : List (Lean.Name × Nat) := all_claims
+  let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
+  let known ← (callees.getState (← getEnv)).toList.mapM fun (f, c) => do
+    let stack ← if c.isC then pure (.lam `l nats (toExpr c.stack) .default) else
+      let claim := (← getConstInfo (f ++ `compiled)).type
+      forallTelescope claim fun xs last => withLocalDeclD `l nats fun l => do
+        let mut stack := last.appArg!
+        let mut at_ := 0
+        for x in xs do
+          if (← inferType x).isConstOf ``Nat then
+            stack := stack.replaceFVar x (← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0])
+            at_ := at_ + 1
+        mkLambdaFVars #[l] stack
+    mkAppM ``Prod.mk #[toExpr f, stack]
+  mkListLit (← mkAppM ``Prod #[mkConst ``Name, ← mkArrow nats (mkConst ``Nat)]) known
+def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
 def tryOne (i : Instr) : IO Unit := do
   let regs ← (List.range 16).mapM fun _ => number
@@ -94,7 +113,11 @@ def main : IO Unit := do
       for _ in [0:16] do tryOne (.num a (← far))
       for b in regs do
         tryOne (.mov a b)
-        for _ in [0:4] do tryOne (.add a b)
+        for _ in [0:4] do
+          tryOne (.add a b)
+          tryOne (.sub a b)
+          tryOne (.cmp a b)
+        tryOne (.low a b)
         tryOne (.load a b (← far))
         tryOne (.store a (← far) b)
       for _ in [0:4] do
@@ -103,7 +126,16 @@ def main : IO Unit := do
     for _ in [0:200] do
       tryOne .ret
       tryOne (.call (← far))
-  let stack (f : Lean.Name) : IO Nat := match claims.lookup f with | some n => return n | none => throw (.userError s!"{f} has no claim")
+      tryOne (.jmp (← far))
+      for _ in [0:2] do
+        tryOne (.jne (← far))
+        tryOne (.jae (← far))
+  let stack (f : Lean.Name) : IO (List Nat → Nat) := match claims.lookup f with | some n => return n | none => throw (.userError s!"{f} has no claim")
+  -- The stack for `sumTo`, `fib` and `factorial` depends on one number, and for `sumBoth` on two. Here it is for all the small ones.
+  let small (f : Lean.Name) : List (List Nat) :=
+    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial then (List.range 100).map fun n => [n]
+    else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
+    else [[]]
   for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
       ("plusMany", ``plusMany, plusMany.code), ("good", ``good, good.code), ("four", ``four, four.code), ("same", ``same, same.code),
       ("raise", ``Flag.raise, Flag.raise.code), ("first", ``first, first.code), ("sumOfThree", ``sumOfThree, sumOfThree.code),
@@ -112,5 +144,13 @@ def main : IO Unit := do
       ("nineTimes", ``nineTimes, nineTimes.code), ("thirteenTimes", ``thirteenTimes, thirteenTimes.code),
       ("eightyOneTimes", ``eightyOneTimes, eightyOneTimes.code), ("lendsInBetween", ``lendsInBetween, lendsInBetween.code),
       ("lendsItOn", ``lendsItOn, lendsItOn.code), ("polynomial", ``polynomial, polynomial.code), ("polynomialTwice", ``polynomialTwice, polynomialTwice.code),
-      ("stamp", ``stamp, stamp.code), ("square", ``square, square.code), ("checksum", ``checksum, checksum.code)] do
-    IO.println s!"code;{name};{← stack f};{numbers (code.map (·.toNat))}"
+      ("stamp", ``stamp, stamp.code), ("square", ``square, square.code), ("checksum", ``checksum, checksum.code),
+      ("addThree", ``addThree, addThree.code), ("copyByte", ``copyByte, copyByte.code), ("sixNumbers", ``sixNumbers, sixNumbers.code),
+      ("turnsThemAround", ``turnsThemAround, turnsThemAround.code), ("larger", ``larger, larger.code), ("inOrder", ``inOrder, inOrder.code),
+      ("describe", ``describe, describe.code), ("isLetter", ``isLetter, isLetter.code), ("byteOr", ``byteOr, byteOr.code), ("maybe", ``maybe, maybe.code),
+      ("chooseThenWrite", ``chooseThenWrite, chooseThenWrite.code), ("gcd", ``gcd, gcd.code), ("total", ``total, total.code), ("equal", ``equal, equal.code),
+      ("fill", ``fill, fill.code), ("countDown", ``countDown, countDown.code), ("sumTo", ``sumTo, sumTo.code), ("fib", ``fib, fib.code),
+      ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
+      ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
+      ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code)] do
+    IO.println s!"code;{name};{numbers ((small f).map (← stack f))};{numbers (code.map (·.toNat))}"

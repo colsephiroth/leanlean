@@ -6,8 +6,8 @@ the normal way, and those same functions become machine code that is proved to d
 Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to
 machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
-**That's the goal. So far, the compiler only knows addition, loading and storing single bytes at known places, and calls to other functions**, for
-functions with one argument. There are no branches and no loops yet. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
+**That's the goal. So far, the compiler knows functions with up to six numbers for arguments, `if` and `match`, loops, functions that call themselves or others, addition and
+subtraction, and loading and storing single bytes.** It can't multiply yet, and there's no way to ask for new memory. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
 programs. It also still makes code for a 64-bit Arm without an operating system, but that has only run in an emulator.
 
 Everything here has one of three jobs:
@@ -76,6 +76,51 @@ def bad (b : Buf) (h : 0 < b.size) : Buf × Buf := (b.set 0 7, b)
 -- It was already used up on this line. There's only one: a `Buf` may not be copied.
 ```
 
+### Choices
+
+```lean
+def larger (x y : UInt64) : UInt64 := if x < y then y else x
+
+compile_def larger
+
+#check larger.compiled   -- (x y : UInt64) : Returns linux larger.code (x, y) (larger x y)
+```
+
+There are two ways through the 17 bytes, and one claim that covers both. It's the same with more questions, with `match`, `&&`, `||` and `b[i]?`.
+
+### Loops
+
+A loop in Lean is a `for`, or a function that calls itself. Both work:
+
+```lean
+def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
+termination_by a + b
+
+compile_def gcd
+
+#check gcd.compiled
+-- (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns linux gcd.code (a, b) (gcd a b)
+```
+
+The claim says that the code always comes back, so a loop has to end. Lean asks for a proof of that when you write the function, and the compiler uses that same proof. A function that Lean
+can't see the end of, like a `partial` one, gets no machine code.
+
+The two conditions are there because a Lean `Nat` can be as big as you like, and a register can't.
+
+`gcd` calls itself as the last thing it does, so the machine code jumps back to the start, and it needs no stack. If there's something left to do after the call, each one that isn't done yet
+takes a bit of the stack. How many there are depends on the argument, so the claim says that too:
+
+```lean
+def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => sumTo n + .ofNat (n + 1)
+
+compile_def sumTo
+
+#check sumTo.compiled
+-- (n : Nat) (n_fits : n < 2 ^ 64) (room : 32 * n < 2 ^ 31) : Returns linux sumTo.code n (sumTo n) (32 * n)
+```
+
+That's 32 boxes of stack for each step down. The `n` in there is what gets smaller each time, and it can't get smaller more than `n` times. `room` says that it has to be less than 2 GB in all.
+
 ### Calling another function
 
 The compiler puts what a function does right where it's used. Lean's own `@[noinline]` asks for a call instead:
@@ -94,7 +139,7 @@ That's one proof for both, about all 54 bytes. The 32 is how much of the stack t
 
 A function that owns a block can lend it to another one in the middle, get it back, and write to it again.
 
-On Arm there are no calls yet. There, the compiler opens those functions up.
+On Arm there are no calls, no choices and no loops yet. There, the compiler opens those functions up where it can.
 
 ### Calling C
 
@@ -150,15 +195,18 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 5 | `Leanlean/Account.lean` | part of the compiler's proof: what permissions say about memory |
 | 5 | `Leanlean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
 | 5 | `Leanlean/Middle.lean` | the small language between Lean and machine code, and what it means |
-| 5 | `Leanlean/Compile.lean` | the command that reads a Lean function |
+| 5 | `Leanlean/Loop.lean` | what a `for` loop is, as a function that calls itself |
+| 5 | `Leanlean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
+| 5 | `Leanlean/Read.lean` | going through a Lean function, once for every way through it |
+| 5 | `Leanlean/Compile.lean` | the command `compile_def` |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | ----- | ----------------- | --- | ------------ |
-| 3 | `X86.lean` | `Arm.lean` | the chip: nine instructions, or five on Arm |
+| 3 | `X86.lean` | `Arm.lean` | the chip: fifteen instructions, or five on Arm |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
-| 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running code that goes straight on |
+| 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
 | 5 | `X86/Code.lean` | `Arm/Code.lean` | from the middle to bytes, and the rest of the proof |
 | 5 | `X86/Real.lean` | | what's proved for our description holds on every real chip |
 | | `X86/C.lean` | | getting the bytes of a C function, and seeing what a claim trusts |
@@ -175,8 +223,10 @@ To know what the compiler promises, read the chip, the target and `Call.lean`. N
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
 - `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.
 - `X86/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
+- `X86/Choices.lean`: functions with several arguments, choices and loops.
+- `X86/LoopCheats.lean`: wrong and harmful code for those, like a loop that goes one byte too far.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
-- `Before.lean`: the promise as it was before calls, word for word, and the proof that none of it got lost.
+- `Before.lean`: the promise as it was before calls and several arguments, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
@@ -203,8 +253,11 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
 - A claim about `linux` with nothing in front of it trusts no other code. If there's a `trust_…` in front, it's only as good as that. `#trusts f` reads the claim
   and says which. It doesn't tell you if the condition is true.
 - A condition about C is about its bytes and nothing else. So it's honest only for C that stands on its own: no variables that outlive the call, no `malloc`, no
-  calls to other code. `c_code` refuses the rest. That includes Lean's own runtime for now.
-- `stack 0` after `c_code` is part of what you trust: that the C needs no more than that.
+  calls to other code. `c_code` says no if it sees one of those in the compiled file. That only catches mistakes. C that writes to an address that it made up still gets through. What counts
+  is the condition in the claim.
+- `stack 0` after `c_code` is part of that condition: that the C needs no more than that. Nobody checks the number.
+- A claim about a function on a `Nat` is only about numbers that fit in 64 bits. The condition is in the claim, so whoever calls the function has to know that they do. The same goes for the
+  length of a block, if the function compares it with something.
 - Nobody checks while a program runs that there's as much stack left as the claim says. If there isn't, the program runs into a page that it may not touch, and Linux stops it.
 - Safe takes `done`, what counts as finished, from whoever makes the claim. With "everything is finished", never getting stuck
   means nothing. For compiled code it's fixed: the core is back at whoever called.
@@ -224,12 +277,11 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
 - A loan can start and end in the middle of a function, with a call. There's no way yet to lend something to another program that runs at the same time.
 - `side_by_side` lets the programs take turns, one step at a time. Real cores are looser than that about the order in which others see their
   writes. That can't matter while nobody looks at what somebody else writes, but the last step of that argument isn't proved here.
-- A `UInt8` takes up a whole register, with zeros in front. Not every C compiler makes sure of the zeros when it passes one.
+- A `UInt8` or a `Bool` takes up a whole register, with zeros in front. Not every C compiler makes sure of the zeros when it passes one.
 - The use-it-once check isn't proved. It's there for early, readable errors. The compiler doesn't rely on it: it keeps its
   own account of every permission, and that account is proved right.
 - The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
-- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks, or one that only looks at a block that's lent. `Tests/Once.lean`
-  and `Tests/Refused.lean` have those.
+- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks. `Tests/Once.lean` has those.
 - Lean's own compiler throws away writes through a pointer. Only `compile_def` turns those into code that writes.
 
 ## Check it

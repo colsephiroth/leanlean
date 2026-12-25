@@ -116,7 +116,7 @@ theorem Path.whole {back : Word} {s t : T.chip.S} (p : Path T code mine lent s t
 theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n)
     {place back : Word} {s : T.chip.S} (call : Call T bytes place back x s n) :
     ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
-        (fun a => row place bytes.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 := by
   obtain ⟨t, run, home, holds, rest, kept⟩ := r.answers _ _ _ call
   obtain ⟨own, safe⟩ := r.safe _ _ _ call
@@ -127,7 +127,7 @@ theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byt
   have away' {u' : T.chip.S} (h : u.1 = u'.1) : ¬ T.BackAt back u' := by unfold Target.BackAt at *; rwa [← h]
   have mine (a : Word) (h : own u a) := (safe.owns_only hu a h).elim id False.elim
   cases no_events es
-  have f : Fine T (row place bytes.length) (own u) (fun a => row place bytes.length a ∨ (Passed.lent x).Has a ∨ T.slip s.1 a) u := by
+  have f : Fine T (row place bytes.length) (own u) (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) u := by
     refine ⟨(r.stays _ _ _ call u hu).resolve_left away, ?_, ?_, ?_⟩
     · rw [← until_same away, st]; rfl
     · intro u' look w es' st'
@@ -137,6 +137,49 @@ theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byt
       have := b.2 u' look
       rwa [until_same away, until_same (away' look.1)] at this
   exact p.trans (.step (f.mono (fun _ h => h) mine fun _ h => .inr h) ((until_same away).symm.trans st) .here)
+
+/-! ## The same promise, for a function that may call itself
+
+`Returns` watches a run until the core gets to where the caller wants to go on. If a function calls itself, that place is in its own code, and the core may
+come by there more than once: each inner call goes back to the same place. So the proof about such a function talks about the whole path instead, and says at the
+end that this is a run in the sense of `Returns`. -/
+
+/-- A call as in `Call`, only that the place to go back to may be in the code itself. -/
+structure Enters (T : Target) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
+  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
+  begins   : T.pc s.1 = place
+  argument : Holds T.argument x s
+  called   : T.called code place back s
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
+  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+
+theorem Enters.of_call {α : Type} [Passed α] {bytes : List Byte} {place back : Word} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
+    Enters T bytes place back x s n := ⟨c.loaded, c.begins, c.argument, c.called, c.apart, c.room⟩
+
+/-- **English:** the same as `Returns`, said about the path. If `far` holds, that's only for callers whose own place isn't in the code. -/
+structure Works (T : Target) {α β : Type} [Passed α] [Passed β] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
+  runs : ∀ place back s, Enters T bytes place back x s n → (far → ¬ row place bytes.length back) →
+    ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
+  yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
+  over : Passed.lent y = []
+
+theorem Works.of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n) :
+    Works T bytes x y n True where
+  runs _ _ _ e out := path_of_returns r ⟨e.loaded, e.begins, e.argument, e.called, e.apart, out trivial, e.room⟩
+  yours := r.yours
+  over := r.over
+
+/-- **English:** a caller is never inside the code that it calls, so that's all it takes. -/
+theorem Works.returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (w : Works T bytes x y n far)
+    (fits : (Passed.words x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole x ∧ Passed.whole y) : Returns T bytes x y n := by
+  have go {place back s} (call : Call T bytes place back x s n) := w.runs place back s (.of_call call) fun _ => call.outside
+  refine ⟨fun place back s call => ?_, fun place back s call => ?_, w.yours, w.over, fits, fun place back s call => ?_, small, whole⟩ <;>
+    obtain ⟨t, path, home, holds, rest, kept⟩ := go call
+  · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
+  · exact (path.whole home call.outside).2.1
+  · exact (path.whole home call.outside).2.2
 
 /-- A path whose steps are all known: the cores one after the other, and what each step stores. Every store goes to `mine`, and every
 step looks only at `mine` and `lent`. -/

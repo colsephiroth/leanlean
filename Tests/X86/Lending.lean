@@ -30,7 +30,7 @@ theorem first_only_looks (b : Buf) (h : 0 < b.size) (place back : Word) (s : chi
   refine ⟨t, run, back, (Option.some.inj (has.words 0 (by decide : 0 < 1))).trans ?_, funext fun a => rest a (fun h => h rfl) no_stack⟩
   have at_ : s.1.r rsi = b.address := Option.some.inj (call.argument.words 1 (by decide : 1 < 2))
   have : s.2 (s.1.r rsi) = (first b h).toBitVec := by
-    refine call.argument.lent _ _ ?_
+    refine Lent.in_.1 call.argument.lent _ _ ?_
     show Passed.memory b _ = _
     have : (b.address - b.address).toNat = 0 := by simp
     simp only [Buf.memory_at, at_, this]
@@ -61,7 +61,7 @@ theorem is_a_look (code : List Byte) (short : code.length ≤ 100) (block : Word
     ∃ (b : Buf), b.size = 2 ∧ b.address = block ∧ (∀ h : 0 < b.size, b[0] = x) ∧ Call linux code 0 100 (Lent.mk b) (callWith code 2 block) := by
   obtain ⟨b, size, address, one, -, in_, -⟩ := small_block block x y
   refine ⟨b, size, address, fun h => (Buf.getElem_eq b 0 h).trans (one h),
-    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, in_ _ hx hy⟩, slip_is_right short 2 block, fun _ h => absurd rfl h, outside_code short,
+    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, Lent.in_.2 (in_ _ hx hy)⟩, slip_is_right short 2 block, fun _ h => absurd rfl h, outside_code short,
       fun _ h => (no_stack h).elim⟩⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
@@ -143,7 +143,7 @@ theorem caught_looking {code : List Byte} (n : Nat) (short : code.length ≤ 100
     · exact h.elim (fun h => h rfl) no_stack
     · exact h
   · exact off.1 h
-  · have h : (Passed.memory b).Has a := h
+  · have h : (Passed.memory b).Has a := Lent.lends.1 h
     rw [Piece.Has, Buf.memory_at, address] at h
     exact h (dite_eq_right (by rw [size]; exact off.2.1))
   · exact off.2.2 h

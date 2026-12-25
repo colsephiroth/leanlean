@@ -60,16 +60,15 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
     Returns (linuxOn real) code x y n := by
   have go {place back : Word} {s : real.chip.S} (call : Call (linuxOn real) code place back x s n) :
       ∃ t, Path (linuxOn real) (row place code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn real).stack s.1 n a)
-          (fun a => row place code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn real).slip s.1 a) s t ∧ (linuxOn real).BackAt back t ∧
+          (fun a => row place code.length a ∨ Passed.Lends x a ∨ (linuxOn real).slip s.1 a) s t ∧ (linuxOn real).BackAt back t ∧
         Holds (linuxOn real).answer y t ∧
         (∀ a, ¬ (Passed.memory x).Has a → ¬ (linuxOn real).stack s.1 n a → t.2 a = s.2 a) ∧ (linuxOn real).kept s.1 t.1 := by
     have call' : Call linux code place back x (s.1.1, s.2) n := by
       refine ⟨call.loaded, call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩, call.called.1, call.apart, call.outside, call.room⟩
       have h := call.argument.words i hi
       match i, hi, h with
-      | 0, _, h => exact h
-      | 1, _, h => exact h
-      | i + 2, _, h => simp at h
+      | 0, _, h | 1, _, h | 2, _, h | 3, _, h | 4, _, h | 5, _, h => exact h
+      | i + 6, _, h => simp at h
     obtain ⟨t, path, home, holds, rest, kept⟩ := path_of_returns r call'
     refine ⟨((t.1, s.1.2), t.2), path_on_real real s.1.2 path, home, ⟨fun i hi => ?_, holds.memory, holds.lent⟩, rest, kept, call.called.2.2⟩
     have h := holds.words i hi
@@ -77,7 +76,7 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
     | 0, _, h => exact h
     | 1, _, h => exact h
     | i + 2, _, h => simp at h
-  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, r.fits, fun place back s call => ?_, r.small⟩ <;>
+  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, r.fits, fun place back s call => ?_, r.small, r.whole⟩ <;>
     obtain ⟨t, path, home, holds, rest, kept⟩ := go call
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
   · exact (path.whole home call.outside).2.1

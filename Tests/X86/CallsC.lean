@@ -13,7 +13,7 @@ c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
 /-- Eight bytes: `mov rax, rdi`, `imul rax, rdi` and `ret`. Our description of the chip doesn't know `imul`. -/
 example : square.code = [0x48, 0x89, 0xf8,  0x48, 0x0f, 0xaf, 0xc7,  0xc3] := rfl
 
-/-! This one has a loop. The compiler can't make one yet. And it reads a block that's lent to it. -/
+/-! This one has a loop, and it reads a block that's lent to it. `Choices.lean` has the same checksum without C. -/
 
 c_code checksum stack 0 := "
   uint64_t checksum(uint64_t size, const uint8_t* address) {
@@ -195,7 +195,7 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : �
 
 /-! ## Why the condition is about `linuxOn real`
 
-For `linux`, our own nine instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
+For `linux`, our own fifteen instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
 notice: the C is right. -/
 
 theorem square_gets_stuck_on_ours : ¬ ∀ x, Returns linux square.code x (square x) := by
@@ -242,16 +242,16 @@ theorem imul_is_new {c : Core} {m : Mem} (is : IsImul c m) : here c m = none := 
     have f0 : m c.pc = i.bytes[0]'(bytes_pos i) := by simpa using fits 0 (bytes_pos i)
     rw [h0] at f0
     cases i with
-    | ret => exact absurd f0 (by decide)
+    | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | store =>
+    | mov | add | sub | cmp | store =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_succ, List.getElem_cons_zero] at f1
       exact (high_ne _ _ (by simp) f1).elim
-    | load d b =>
+    | load d b | low d b =>
       simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_zero] at f0
       exact (wide_ne _ _ f0).elim
 
@@ -259,11 +259,11 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
   let K := onReal knowsImul
   have go {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
       Path (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack s.1 0 a)
-        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip s.1 a) s
+        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip s.1 a) s
         ((((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1, ()), s.2) := by
     obtain ⟨⟨c, ⟨⟩⟩, m⟩ := s
     have room : Room square.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
-        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip (c, ()) a) :=
+        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip (c, ()) a) :=
       ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ h).elim⟩
     have l : Loaded square.code place c m := ⟨call.loaded, call.called.1.1⟩
     have pc : c.pc = place := call.begins
@@ -285,7 +285,7 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
       exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2.1, (at_ 3 (by decide)) ▸ is.2.2.2⟩
     have fine : Fine (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
-        (fun a => row place square.code.length a ∨ (Passed.lent x).Has a ∨ (linuxOn knowsImul).slip (c, ()) a) ((c₁, ()), m) := by
+        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip (c, ()) a) ((c₁, ()), m) := by
       refine ⟨near _ (by have := in_row c₁.pc 4 0 (by decide); simpa using this), by rw [step is]; rfl, ?_, ?_, ?_⟩
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
         cases (step (again fun a h => same a (.inr (.inl h)))).symm.trans st
@@ -302,8 +302,8 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
   have home {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
       ((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
-    fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 2),
-    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide⟩
+    fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 6),
+    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, trivial, trivial⟩
   · match i, hi with
     | 0, _ =>
       have : s.1.1.r rdi = x.toBitVec := Option.some.inj (call.argument.words 0 (by decide : 0 < 1))
