@@ -1,7 +1,7 @@
 import Tests.Functions
 import Tests.Refused
 import Tests.Tools
-import Tests.X86.Lending
+import Tests.X86.Native
 import Tests.Arm.Lending
 import Tests.Once
 import Tests.Permissions

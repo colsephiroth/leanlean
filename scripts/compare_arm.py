@@ -4,7 +4,7 @@
 Compares what Lean says with two programs that other people wrote: the QEMU emulator (qemu-aarch64, in the package qemu-user), and
 LLVM's assembler, llvm-mc. This samples. It proves nothing about the cases it didn't try.
 
-Usage: lake env lean --run scripts/Cases.lean | scripts/compare.py
+Usage: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 """
 import atexit
 import random

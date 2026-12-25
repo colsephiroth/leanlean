@@ -7,7 +7,8 @@ Today Lean turns a function into C, and a C compiler does the rest, with no proo
 machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
 **That's the goal. So far, the compiler only knows addition, and loading and storing single bytes at known places**, for functions with one
-argument. The machine code is for 64-bit Arm, and nothing here has run on a real machine.
+argument. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
+programs. It also still makes code for a 64-bit Arm without an operating system, but that has only run in an emulator.
 
 Everything here has one of three jobs:
 
@@ -25,11 +26,19 @@ def double (x : UInt64) : UInt64 := x + x
 
 compile_def double
 
-#check double.compiled   -- (x : UInt64) : Returns double.code x (double x)
+#check double.compiled   -- (x : UInt64) : Returns linux double.code x (double x)
 ```
 
-`double.code` is 8 bytes of Arm machine code. `double.compiled` is the proof that calling them with `x` always comes back with
-`double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`.
+`double.code` is 7 bytes of x86-64 machine code. `double.compiled` is the proof that calling them with `x` always comes back with
+`double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`, and `Leanlean/X86/Target.lean` for how a call goes on Linux.
+
+From here on, normal Lean programs can use those bytes:
+
+```lean
+use_compiled double
+```
+
+After this, wherever a program says `double`, Lean's own compiler puts in a call to the proved bytes.
 
 The same goes for a function that changes memory:
 
@@ -38,10 +47,10 @@ def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
 
 compile_def good
 
-#check good.compiled   -- (b : Buf) (h : 0 < b.size) : Returns good.code b (good b h)
+#check good.compiled   -- (b : Buf) (h : 0 < b.size) : Returns linux good.code b (good b h)
 ```
 
-That's 12 bytes: put 7 in a register, store it where the block starts, and go back. The proof says that they always come back with
+That's 20 bytes: put 7 in a register, store it where the block starts, put the block's length and address where an answer goes, and go back. The proof says that they always come back with
 `good b`, and that no byte outside the block changes.
 
 A function that only looks doesn't need to own the memory. Lean's own `@&` marks an argument that's only lent:
@@ -51,7 +60,7 @@ def first (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
 
 compile_def first
 
-#check first.compiled   -- (b : Buf) (h : 0 < b.size) : Returns first.code (Lent.mk b) (first b h)
+#check first.compiled   -- (b : Buf) (h : 0 < b.size) : Returns linux first.code (Lent.mk b) (first b h)
 ```
 
 `Lent.mk b` is what `@&` means once a program runs. The proof says that nothing in memory changes, and that the code never writes to the
@@ -85,7 +94,6 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
 | 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
 | 3 | `Leanlean/Hardware.lean` | what a machine is, and what it says about its own steps |
-| 3 | `Leanlean/Arm.lean` | an Arm core, with the five instructions needed so far |
 | 4 | `Leanlean/Safe.lean` | what Safe means, and three proofs of what it's worth |
 | 4 | `Leanlean/Together.lean` | many programs at once: one writer or any number of readers |
 | 4 | `Leanlean/Buf.lean` | a block of memory that you own |
@@ -93,20 +101,32 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 4 | `Leanlean/Once.lean` | the use-it-once check |
 | 5 | `Leanlean/Call.lean` | what it means that machine code computes a function |
 | 5 | `Leanlean/Account.lean` | part of the compiler's proof: what permissions say about memory |
-| 5 | `Leanlean/Straight.lean` | part of the compiler's proof: running code that goes straight on |
-| 5 | `Leanlean/Compile.lean` | the compiler and the rest of its proof |
+| 5 | `Leanlean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
+| 5 | `Leanlean/Middle.lean` | the small language between Lean and machine code, and what it means |
+| 5 | `Leanlean/Compile.lean` | the command that reads a Lean function |
 
-Nobody has to read the last three to know what the compiler promises.
+Those work for any chip. Then there's a set of files for each kind of computer:
 
-`Arm.lean`, `Call.lean` and `Straight.lean` are about Arm only. So is the middle of `Compile.lean`: which registers and instructions it picks, and
-the proof about them. The other files work for any chip.
+| Layer | x86-64 with Linux | Arm | What it says |
+| ----- | ----------------- | --- | ------------ |
+| 3 | `X86.lean` | `Arm.lean` | the chip: six instructions, or five on Arm |
+| 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
+| 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running code that goes straight on |
+| 5 | `X86/Code.lean` | `Arm/Code.lean` | from the middle to bytes, and the rest of the proof |
+| | `X86/Native.lean` | | calling the bytes from a normal Lean program |
+
+To know what the compiler promises, read the chip, the target and `Call.lean`. Nobody has to read the rest of layer 5.
+
+`compile_def f for arm` makes `f.arm.code` and `f.arm.compiled`.
 
 `Tests/` tries the definitions out:
 
-- `Functions.lean`: `good`, `bad` and `double`, as normal Lean functions with normal proofs.
-- `Compiled.lean`: `double`, `good` and a few others as machine code, and what the compiler says no to.
-- `Lending.lean`: functions that look at memory they were lent, many readers at once, and every way we found to misuse a loan.
-- `Cheats.lean`: wrong and harmful machine code that can't pass for `good`, and functions that cheat with their memory.
+- `Functions.lean`: all the functions that get compiled, as normal Lean functions with normal proofs.
+- `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
+- `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
+- `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.
+- `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
+- `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
@@ -130,8 +150,14 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
   something that it knows only from the description.
 - Safe takes `done`, what counts as finished, from whoever makes the claim. With "everything is finished", never getting stuck
   means nothing. For compiled code it's fixed: the core is back at whoever called.
-- The description of Arm is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes. It
-  takes every address for plain memory.
+- The description of the chip is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes. It
+  takes every address for plain memory. On Linux that means: whoever calls the code hands over only addresses where there's really memory. Safe
+  code never touches any others.
+- On Linux you also trust Linux: that it keeps a program's registers and memory as they were whenever it takes over for a moment.
+- Calling the bytes from a normal Lean program adds Lean's own compiler, the C compiler behind it and the linker to what you trust. They have to
+  put the bytes in the program as they are, and call them by the rules. For a function on numbers that's all. For one on a block there's also a
+  bit of C that finds the bytes of a Lean array. It's in `Tests/X86/Native.lean`.
+- `use_compiled` works in programs that are compiled. `#eval` can't run a function after that.
 - What a `Buf` is in a running program (its length in one register, its address in the next, and its bytes in memory) is part of the
   claim. That's `Passed Buf` in `Buf.lean`.
 - Nothing makes a `Buf` yet. Whoever calls the code has to bring one.
@@ -146,7 +172,7 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
   own account of every permission, and that account is proved right.
 - The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
 - It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks, or one that only looks at a block that's lent. The
-  ends of `Tests/Once.lean` and `Tests/Lending.lean` have those.
+  ends of `Tests/Once.lean` and `Tests/Refused.lean` have those.
 - Lean's own compiler throws away writes through a pointer. Only `compile_def` turns those into code that writes.
 
 ## Check it
@@ -157,9 +183,23 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. If it finishes, every proof was checked.
 
-To compare the description of Arm with programs that other people wrote, and to run the compiled code in an emulator:
+To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
 ```sh
-sudo apt install qemu-user llvm     # the emulator, and llvm-mc
-lake env lean --run scripts/Cases.lean | scripts/compare.py
+lake exe native
+```
+
+To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything
+around it checked:
+
+```sh
+sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
+lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
+```
+
+And the same for Arm, with an emulator:
+
+```sh
+sudo apt install qemu-user llvm
+lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 ```

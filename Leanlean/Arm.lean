@@ -9,7 +9,7 @@ five reads or changes them.
 It takes every address for plain memory. Real memory can also have pages that nobody may write to, and devices that do something when
 they're written to.
 
-This description is trusted. `scripts/compare.py` compares it with an emulator and an assembler that other people wrote.
+This description is trusted. `scripts/compare_arm.py` compares it with an emulator and an assembler that other people wrote.
 -/
 
 namespace Leanlean.Arm
