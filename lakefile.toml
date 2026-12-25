@@ -1,0 +1,12 @@
+name = "leanlean"
+version = "0.1.0"
+defaultTargets = ["Leanlean", "Tests"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Leanlean"
+
+[[lean_lib]]
+name = "Tests"

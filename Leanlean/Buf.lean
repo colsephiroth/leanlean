@@ -1,0 +1,96 @@
+import Leanlean.Permission
+
+/-! # Layer 4: memory you own -/
+
+namespace Leanlean
+
+/-- A block of bytes that you own.
+
+**Math:** a list of `size` numbers from 0 to 255
+
+**English:** there's a pointer and a permission inside, but you only see the block. `items` is what's in the block, for proofs
+only. -/
+structure Buf where
+  size : Nat
+  private ptr : Ptr (Vector UInt8 size)
+  items : Erased (Vector UInt8 size)
+  private fits : size ≤ 2 ^ 64
+  private own : Owns ptr items
+
+namespace Buf
+
+/-- The address of item `i`. -/
+private def item {n : Nat} (p : Ptr (Vector UInt8 n)) (i : Nat) : Ptr UInt8 := ⟨p.addr + BitVec.ofNat 64 i⟩
+
+private theorem item_holds {n : Nat} (p : Ptr (Vector UInt8 n)) (i : Nat) (v : UInt8) (hi : i < 2 ^ 64) (a : Word) :
+    (item p i).holds v a = if (a - p.addr).toNat = i then some v.toBitVec else none := by
+  have e : a - (p.addr + BitVec.ofNat 64 i) = a - p.addr - BitVec.ofNat 64 i := by
+    simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]; ac_rfl
+  have : (a - (p.addr + BitVec.ofNat 64 i)).toNat < 1 ↔ (a - p.addr).toNat = i := by
+    rw [e]; generalize a - p.addr = d
+    have := d.isLt
+    simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
+    omega
+  by_cases h : (a - p.addr).toNat = i
+  · rw [ite_eq_left h]; exact dite_eq_left (this.2 h)
+  · rw [ite_eq_right h]; exact dite_eq_right fun h' => h (this.1 h')
+
+private theorem block_holds {n : Nat} (p : Ptr (Vector UInt8 n)) (xs : Vector UInt8 n) (a : Word) :
+    p.holds xs a = if h : (a - p.addr).toNat < n then some xs[(a - p.addr).toNat].toBitVec else none := rfl
+
+/-- Item `i` is a part of the block. -/
+private theorem item_partOf {n : Nat} (p : Ptr (Vector UInt8 n)) (xs : Vector UInt8 n) (fits : n ≤ 2 ^ 64) (i : Nat)
+    (h : i < n) : ((item p i).holds xs[i]).PartOf (p.holds xs) := by
+  intro a v
+  rw [item_holds _ _ _ (by omega), block_holds]
+  generalize (a - p.addr).toNat = k
+  split
+  · subst k; simp [h]
+  · simp
+
+/-- The new item, joined with the rest of the block, is the new block. -/
+private theorem item_join {n : Nat} (p : Ptr (Vector UInt8 n)) (xs : Vector UInt8 n) (fits : n ≤ 2 ^ 64) (i : Nat)
+    (h : i < n) (v : UInt8) :
+    ((item p i).holds v).join ((p.holds xs).without ((item p i).holds xs[i])) = p.holds (xs.set i v) := by
+  funext a
+  simp only [Piece.join, Piece.without, item_holds _ _ _ (show i < 2 ^ 64 by omega), block_holds]
+  generalize (a - p.addr).toNat = k
+  by_cases e : k = i
+  · subst k; simp [h]
+  · simp [e, Ne.symm e]
+
+private theorem item_apart {n : Nat} (p : Ptr (Vector UInt8 n)) (xs : Vector UInt8 n) (i : Nat) (h : i < n) (v : UInt8) :
+    ((item p i).holds v).Apart ((p.holds xs).without ((item p i).holds xs[i])) := by
+  intro a
+  rcases Piece.apart_without (p.holds xs) ((item p i).holds xs[i]) a with h | h
+  · exact .inl (((item p i).same_boxes _ _ a).1 h)
+  · exact .inr h
+
+/-- **Math:** set(b, i, v) = b[i ↦ v]
+
+**English:** change item `i` where it sits. It cuts the permission for that one byte out of the block, writes the byte, and
+joins the two again. -/
+def set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size := by get_elem_tactic) : Buf :=
+  let (one, rest) := b.own.cut (.mk ((item b.ptr i).holds b.items.out[i]))
+    (by simpa using item_partOf b.ptr b.items.out b.fits i h)
+  let one := (item b.ptr i).write (x := .mk b.items.out[i]) (one.as _ (by simp)) v
+  { b with
+    items := .mk (b.items.out.set i v)
+    own := (one.join rest (by simpa using item_apart b.ptr b.items.out i h v)).as _
+      (by simpa using item_join b.ptr b.items.out b.fits i h v) }
+
+@[simp] theorem size_set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).size = b.size := rfl
+
+/-- For proofs, `set` is plain math. -/
+theorem items_set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) :
+    (b.set i v).items.out = b.items.out.set i v := by simp [set]
+
+@[simp] theorem getElem_items_set (b : Buf) (i j : Nat) (v : UInt8) (h : i < b.size) (hj : j < b.size) :
+    (b.set i v).items.out[j]'hj = if i = j then v else b.items.out[j] := by
+  simp only [items_set]; exact Vector.getElem_set ..
+
+/-- The block stays where it is. -/
+theorem set_in_place (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).ptr.addr = b.ptr.addr := rfl
+
+end Buf
+end Leanlean
