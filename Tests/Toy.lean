@@ -35,9 +35,14 @@ def toy : Hardware Seen where
     | ((.use a :: rest, r), m) => some (((rest, r), m), [.used a])
     | ((.garbage :: _, _), _) => none
     | (([], _), _) => none
+  reads
+    | ((.load a :: _, _), _), b => b = a
+    | _, _ => False
+  writes
+    | ((.store a :: _, _), _), b | ((.use a :: _, _), _), b => b = a
+    | _, _ => False
   gives e a := e = .gave a
   gets e a := e = .got a
-  touches e a := e = .used a
 
 /-- A program at its start: 7 in the register, and 0 in every box. -/
 def start (prog : List Instr) : toy.S := ((prog, 7), fun _ => 0)
@@ -48,8 +53,11 @@ def finished (s : toy.S) : Prop := s.1.1 = []
 /-- What every program here is handed: box 0 and nothing else. -/
 def boxZero : Word → Prop := fun a => a = 0
 
+/-- What every program here is lent: box 2 and nothing else. -/
+def boxTwo : Word → Prop := fun a => a = 2
+
 /-- Somebody can prove this program Safe, whatever they claim it owns. -/
 def CanBeSafe (prog : List Instr) (later : Word → Prop := nothing) : Prop :=
-  ∃ own, Safe toy boxZero later finished (start prog) own
+  ∃ own, Safe toy boxZero boxTwo later finished (start prog) own
 
 end Tests

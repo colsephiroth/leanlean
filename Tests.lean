@@ -2,6 +2,7 @@ import Tests.Functions
 import Tests.Permissions
 import Tests.Compiled
 import Tests.Cheats
+import Tests.Lending
 import Tests.Once
 import Tests.Toy
 import Tests.Safety

@@ -79,6 +79,8 @@ structure ArgNeeds where
   needs : Array Need := #[]
   /-- For a function: how many arguments it always gets when it's called. -/
   calls : Nat := 100
+  /-- For a function: may it still be running after the call is over? That's what a task does. -/
+  outlives : Bool := false
   deriving BEq, Inhabited
 
 structure State where
@@ -179,7 +181,8 @@ where nameOf (e : Expr) : MetaM MessageData := do
 def need (x : FVarId) (n : ArgNeeds) : M Unit := do
   if let some i := (← get).params.idxOf? x then
     modify fun s => { s with needs := s.needs.modify i fun old =>
-      { needs := n.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) old.needs, calls := min old.calls n.calls } }
+      { needs := n.needs.foldl (fun ns n => if ns.contains n then ns else ns.push n) old.needs, calls := min old.calls n.calls
+        outlives := old.outlives || n.outlives } }
 
 /-- This spot copies or forgets something of this type. Either that's a mistake, or the function needs it from an open type. -/
 def require (n : Need) (type : Expr) (p : MessageData → Problem) : M Unit := do
@@ -362,7 +365,8 @@ where
   later (call) (e : Expr) (n : ArgNeeds) : M Uses := do
     forallBoundedTelescope (← inferType e) (some (if e.isLambda then 100 else n.calls)) fun xs _ => do
       xs.forM (track ·.fvarId!)
-      let inside ← finishAll xs (← visit call (mkAppN e xs))
+      let mut inside ← finishAll xs (← visit call (mkAppN e xs))
+      if n.outlives then inside ← takesAll inside
       if n.needs.isEmpty then return inside
       for (x, v) in inside.vars do
         for m in v.used ++ v.read do
@@ -370,6 +374,20 @@ where
           if ← isFunction type then need x { needs := n.needs, calls := 0 }
           kept type { say := m!"", var := ← x.getUserName, nth := m.nth } n.needs
       return { vars := inside.vars.fold (fun m x v => m.insert x { v with surely := #[] }) {} }
+  /-- Nobody knows when a task is done with something that it looks at. So a loan isn't enough, and it has to take it. -/
+  takesAll (u : Uses) : M Uses := do
+    let mut out := u
+    for (x, v) in u.vars do
+      for m in v.read do
+        if covered v.surely m.path || (← isPlain (← typeOfPart x m.path)) then continue
+        let name ← x.getUserName
+        if (← get).lent.contains x then
+          problem { say := m!"`{name}` is only lent to this function, and this task could still look at it when that's over."
+                    hint := m!"Nobody could tell when it's safe to write there again.", var := name, nth := m.nth }
+        let v := out.vars[x]?.getD {}
+        let v : VarUse := { used := v.used.push m, read := v.read.filter (·.nth != m.nth), surely := v.surely.push m.path }
+        out := { out with vars := out.vars.insert x v }
+    return out
   /-- This is inside a function now, which could run many times, or never. -/
   kept (type : Expr) (p : Problem) (needs := #[Need.copy, .drop]) : M Unit := do
     let what := if p.var.isAnonymous || p.var.hasMacroScopes then m!"Something here" else m!"`{p.var}`"
@@ -474,12 +492,18 @@ where
     -- An ordinary call.
     let mut asked? : Option (Array ArgNeeds) := none
     let waits ← isFunction (← inferType e)
+    -- Something that isn't written in Lean and makes a `Task` runs what it's given on the side.
+    let onTheSide := isExtern (← getEnv) f && ((← getConstVal f).type.find? (·.isConstOf ``Task)).isSome
     if (← body? f).isNone || ((← getConstInfo f).isUnsafe && !f.isInternal) then
       if let some (.marked type) := (← atoms .copy (← inferType e)).find? fun | .marked _ => true | _ => false then
         problem { say := m!"Nobody can see where `{.ofConstName f}` gets a `{type}` from.", hint := m!"It isn't written in Lean." }
     let type ← instantiateTypeLevelParams (← getConstVal f) us
     let mut type := type
     let mut out : Uses := {}
+    -- First all the arguments are worked out, and only then does `f` get them. So `b.set 0 (b[1])` is fine: it looks, and then hands `b`
+    -- over. What's lent to `f` comes last, because it has to be there for as long as `f` runs.
+    let mut handed : Uses := {}
+    let mut onLoan : Uses := {}
     for h : i in [0:args.size] do
       let arg := args[i]
       unless type.isForall do type ← whnf (type.instantiateRevRange 0 0 #[])
@@ -501,6 +525,7 @@ where
               hint := m!"That isn't possible here: {why}.", var := f, nth := some 0 }
       else if ← isFunction (← inferType arg) then
         let n := if waits then { n with needs := #[.copy, .drop] } else n
+        let n := { n with outlives := n.outlives || onTheSide }
         if let some (x, []) ← partOf? arg then
           need x n
           out ← out.andThen (← mention x [] lend)
@@ -509,12 +534,15 @@ where
         else
           out ← out.andThen (← later call arg n)
       else
-        out ← out.andThen (← visit call arg (lend := isMarkedBorrowed dom))
+        let u ← visit call arg (lend := isMarkedBorrowed dom)
+        if (← partOf? arg).isNone then out ← out.andThen u
+        else if isMarkedBorrowed dom then onLoan ← onLoan.andThen u
+        else handed ← handed.andThen u
         if isMarkedBorrowed dom && (← partOf? arg).isNone then
           require .drop (← inferType arg) fun why =>
             { say := m!"`{arg}` is only lent to `{.ofConstName f}`, and then forgotten."
               hint := m!"It has to go somewhere: {why}." }
-    return out
+    (← out.andThen handed).andThen onLoan
   /-- Only the file of a type may use its private constructor. Lean checks that when you write it out, but not for tactics. -/
   madeUp (e : Expr) (info : ConstructorVal) : M Unit := do
     let env ← getEnv

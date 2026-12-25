@@ -2,9 +2,9 @@ import Leanlean.Hardware
 
 /-! # Layer 3: a 64-bit Arm core
 
-Only the four instructions that a program has needed so far, written after the Arm Architecture Reference Manual (DDI 0487).
+Only the five instructions that a program has needed so far, written after the Arm Architecture Reference Manual (DDI 0487).
 Anything else counts as an instruction without a meaning. The flags and the stack pointer aren't here yet, because none of the
-four reads or changes them. There's no instruction that loads from memory yet either.
+five reads or changes them.
 
 It takes every address for plain memory. Real memory can also have pages that nobody may write to, and devices that do something when
 they're written to.
@@ -26,6 +26,8 @@ inductive Instr where
   | mov (d : Reg) (v : BitVec 16)
   /-- `strb wt, [xn, #i]`: store the lowest byte of `xt` at the address `xn + i`. -/
   | strb (t n : Reg) (i : BitVec 12)
+  /-- `ldrb wt, [xn, #i]`: load the byte at the address `xn + i` into `xt`. The rest of `xt` becomes 0. -/
+  | ldrb (t n : Reg) (i : BitVec 12)
   deriving DecidableEq, Repr
 
 namespace Instr
@@ -36,12 +38,14 @@ def encode : Instr → BitVec 32
   | .ret n => 0b1101011001011111000000#22 ++ n ++ 0b00000#5
   | .mov d v => 0b11010010100#11 ++ v ++ d
   | .strb t n i => 0b0011100100#10 ++ i ++ n ++ t
+  | .ldrb t n i => 0b0011100101#10 ++ i ++ n ++ t
 
 /-- **English:** the instruction that has these 32 bits, if there is one. -/
 def decode (w : BitVec 32) : Option Instr :=
   let d := w.extractLsb' 0 5
   let n := w.extractLsb' 5 5
-  [.add d n (w.extractLsb' 16 5), .ret n, .mov d (w.extractLsb' 5 16), .strb d n (w.extractLsb' 10 12)].find? (encode · = w)
+  [.add d n (w.extractLsb' 16 5), .ret n, .mov d (w.extractLsb' 5 16), .strb d n (w.extractLsb' 10 12),
+    .ldrb d n (w.extractLsb' 10 12)].find? (encode · = w)
 
 private theorem cat {a b : Nat} (x : BitVec a) (y : BitVec b) : (x ++ y).toNat = x.toNat * 2 ^ b + y.toNat := by
   rw [BitVec.toNat_append, Nat.shiftLeft_eq, ← Nat.shiftLeft_eq, Nat.shiftLeft_add_eq_or_of_lt y.isLt]
@@ -51,6 +55,7 @@ private def number : Instr → Nat
   | .ret n => 0b1101011001011111000000 * 2^10 + n.toNat * 2^5
   | .mov d v => 0b11010010100 * 2^21 + v.toNat * 2^5 + d.toNat
   | .strb t n i => 0b0011100100 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + t.toNat
+  | .ldrb t n i => 0b0011100101 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + t.toNat
 private theorem encode_number (i : Instr) : (encode i).toNat = number i := by
   cases i <;> simp only [encode, number, cat, BitVec.toNat_ofNat] <;> omega
 
@@ -59,15 +64,16 @@ theorem encode_inj {i j : Instr} (h : encode i = encode j) : i = j := by
   have := congrArg BitVec.toNat h
   rw [encode_number, encode_number] at this
   cases i <;> cases j <;> simp only [number] at this <;>
-    simp only [reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ← BitVec.toNat_inj] <;> omega
+    simp only [reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, ← BitVec.toNat_inj] <;> omega
 
 /-- Every instruction survives being turned into bits and back. -/
 theorem decode_encode (i : Instr) : decode (encode i) = some i := by
   have here : ∃ j ∈ ([.add ((encode i).extractLsb' 0 5) ((encode i).extractLsb' 5 5) ((encode i).extractLsb' 16 5),
       .ret ((encode i).extractLsb' 5 5), .mov ((encode i).extractLsb' 0 5) ((encode i).extractLsb' 5 16),
-      .strb ((encode i).extractLsb' 0 5) ((encode i).extractLsb' 5 5) ((encode i).extractLsb' 10 12)] : List Instr), j = i := by
+      .strb ((encode i).extractLsb' 0 5) ((encode i).extractLsb' 5 5) ((encode i).extractLsb' 10 12),
+      .ldrb ((encode i).extractLsb' 0 5) ((encode i).extractLsb' 5 5) ((encode i).extractLsb' 10 12)] : List Instr), j = i := by
     have e := encode_number i
-    cases i <;> simp only [List.mem_cons, exists_eq_right, reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, List.not_mem_nil,
+    cases i <;> simp only [List.mem_cons, exists_eq_right, reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, List.not_mem_nil,
       false_or, or_false, ← BitVec.toNat_inj, BitVec.extractLsb'_toNat, e, number, Nat.shiftRight_eq_div_pow] <;> omega
   obtain ⟨j, hj, rfl⟩ := here
   cases h : decode (encode j) with
@@ -105,9 +111,10 @@ def set (c : ArmCore) (r : Reg) (v : Word) : ArmCore :=
 - ret: pc := x_n
 - mov: x_d := v
 - strb: m := m[x_n + i ↦ x_t mod 2⁸]
+- ldrb: x_t := m(x_n + i)
 
-**English:** what each instruction does. In `strb`, number 31 for the address means the stack pointer. That isn't described yet,
-so it has no meaning here. -/
+**English:** what each instruction does. In `strb` and `ldrb`, number 31 for the address means the stack pointer. That isn't described
+yet, so it has no meaning here. -/
 def exec (c : ArmCore) (m : Mem) : Instr → Option (ArmCore × Mem)
   | .add d n k => some ({ c.set d (c.get n + c.get k) with pc := c.pc + 4 }, m)
   | .ret n => some ({ c with pc := c.get n }, m)
@@ -117,6 +124,22 @@ def exec (c : ArmCore) (m : Mem) : Instr → Option (ArmCore × Mem)
     if n = 31 then none else
       some ({ c with pc := c.pc + 4, wrote := fun a => a = here || c.wrote a },
         fun a => if a = here then (c.get t).setWidth 8 else m a)
+  | .ldrb t n i =>
+    if n = 31 then none else some ({ c.set t ((m (c.x n + i.setWidth 64)).setWidth 64) with pc := c.pc + 4 }, m)
+
+/-- **Math:** loads(ldrb) = {x_n + i}, and ∅ for the others
+
+**English:** the boxes that an instruction takes something from. -/
+def loads (c : ArmCore) : Instr → Word → Prop
+  | .ldrb _ n i, a => a = c.x n + i.setWidth 64
+  | _, _ => False
+
+/-- **Math:** stores(strb) = {x_n + i}, and ∅ for the others
+
+**English:** the boxes that an instruction puts something in, also when the same byte was there before. -/
+def stores (c : ArmCore) : Instr → Word → Prop
+  | .strb _ n i, a => a = c.x n + i.setWidth 64
+  | _, _ => False
 
 end ArmCore
 
@@ -139,7 +162,8 @@ def ArmCore.Ready (c : ArmCore) : Prop :=
 instance (c : ArmCore) : Decidable c.Ready := by unfold ArmCore.Ready; infer_instance
 
 /-- **Math:** step(c, m) = exec(c, m, decode(fetch(m, pc))), and undefined if the core isn't ready, the four bytes there aren't an
-instruction, or the instruction has no meaning
+instruction, or the instruction has no meaning. It reads the four boxes at pc and whatever the instruction loads, and writes to whatever
+the instruction stores to.
 
 **English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. None of
 these instructions shows anything to the outside, so there are no events. -/
@@ -147,8 +171,32 @@ def arm : Hardware Empty where
   Core := ArmCore
   step := fun (c, m) =>
     if c.Ready then ((Instr.decode (fetch m c.pc)).bind (c.exec m)).map (·, []) else none
+  reads := fun (c, m) a => row c.pc 4 a ∨ ∃ i, Instr.decode (fetch m c.pc) = some i ∧ c.loads i a
+  writes := fun (c, m) a => ∃ i, Instr.decode (fetch m c.pc) = some i ∧ c.stores i a
   gives := nofun
   gets := nofun
-  touches := nofun
+
+/-- `writes` leaves nothing out: whatever a step changes is on that list. -/
+theorem arm_writes_all {s t : arm.S} {es : List Empty} (step : arm.step s = some (t, es)) {a : Word} (changed : t.2 a ≠ s.2 a) :
+    arm.writes s a := by
+  obtain ⟨c, m⟩ := s
+  simp only [arm] at step
+  split at step
+  · cases dec : Instr.decode (fetch m c.pc) with
+    | none => simp [dec] at step
+    | some i =>
+      refine ⟨i, dec, ?_⟩
+      rw [dec, Option.bind_some] at step
+      cases i with
+      | strb t n k =>
+        simp only [ArmCore.exec] at step
+        split at step
+        · cases step
+        · cases step; exact Classical.byContradiction fun ne => changed (ite_eq_right ne)
+      | ldrb t n k =>
+        simp only [ArmCore.exec] at step
+        split at step <;> cases step; exact (changed rfl).elim
+      | _ => cases step; exact (changed rfl).elim
+  · cases step
 
 end Leanlean

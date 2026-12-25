@@ -22,14 +22,14 @@ instance : NoCopy Buf where
 /-- **Math:** addr b
 
 **English:** where the block is. That's only a number. Knowing it doesn't let you use what's there. -/
-def Buf.address (b : Buf) : Word := b.ptr.addr
+def Buf.address (b : @& Buf) : Word := b.ptr.addr
 
 /-- **Math:** words(b) = (|b|, addr b) and memory(b) = addr b ↦ b
 
 **English:** when a program runs, a block is two numbers, and its bytes come along.
 
 A block of all 2⁶⁴ boxes would show up as length 0. Nobody can hand one over, because the code that gets it has to be somewhere
-too, so `Call` rules it out. -/
+too, so `Call` rules it out. Somebody could lend one, and then the length that the function sees is 0. -/
 noncomputable instance : Passed Buf where
   words b := [BitVec.ofNat 64 b.size, b.address]
   memory b := b.ptr.holds b.items.out
@@ -89,6 +89,23 @@ private theorem item_apart {n : Nat} (p : Ptr (Vector UInt8 n)) (xs : Vector UIn
   · exact .inl (((item p i).same_boxes _ _ a).1 h)
   · exact .inr h
 
+/-- **Math:** get(b, i) = bᵢ
+
+**English:** look at item `i`. The block is only lent to `get`, so whoever asks still has it. Lean's own `b[i]` means this. -/
+def get (b : @& Buf) (i : Nat) (h : i < b.size) : UInt8 :=
+  (item b.ptr i).readIn (.mk b.items.out[i]) b.own (by simpa using item_partOf b.ptr b.items.out b.fits i h)
+
+instance : GetElem Buf Nat UInt8 (fun b i => i < b.size) where
+  getElem b i h := b.get i h
+
+/-- And Lean's own `b[i]?`, for when you don't know that `i` is in the block. -/
+instance : GetElem? Buf Nat UInt8 (fun b i => i < b.size) where
+  getElem? b i := if h : i < b.size then some b[i] else none
+
+/-- For proofs, `b[i]` is what's in the block. -/
+theorem getElem_eq (b : Buf) (i : Nat) (h : i < b.size) : b[i] = b.items.out[i] := by
+  show (Erased.mk _).out = _; simp
+
 /-- **Math:** set(b, i, v) = b[i ↦ v]
 
 **English:** change item `i` where it sits. It cuts the permission for that one byte out of the block, writes the byte, and
@@ -111,6 +128,11 @@ theorem items_set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) :
 @[simp] theorem getElem_items_set (b : Buf) (i j : Nat) (v : UInt8) (h : i < b.size) (hj : j < b.size) :
     (b.set i v).items.out[j]'hj = if i = j then v else b.items.out[j] := by
   simp only [items_set]; exact Vector.getElem_set ..
+
+/-- Write and then read: you get what you wrote, and everything else is as it was. -/
+@[simp] theorem getElem_set (b : Buf) (i j : Nat) (v : UInt8) (h : i < b.size) (hj : j < b.size) :
+    (b.set i v)[j]'hj = if i = j then v else b[j] :=
+  (getElem_eq ..).trans ((getElem_items_set b i j v h hj).trans (by rw [getElem_eq]))
 
 /-- The block stays where it is. -/
 theorem set_in_place (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).address = b.address := rfl

@@ -25,7 +25,7 @@ for line in sys.stdin:
         words.append((int(rest[0]), rest[1:]))
     elif kind == "code":
         codes[rest[0]] = bytes(int(n) for n in rest[1:])
-if not (steps and words and set(codes) == {"double", "good", "four"}):
+if not (steps and words and set(codes) == {"double", "good", "four", "first", "sumOfThree", "swapTwo", "countUp", "lendsThenWrites"}):
     sys.exit("The cases from Lean are missing.")
 random.seed(1)
 
@@ -112,22 +112,28 @@ memory = bytearray(random.randbytes(SIZE))
 emulator.write(DATA, memory)
 
 # One instruction at a time, from a random state. All of the memory has to be what we say, not only the byte that's stored.
-stored = 0
+stored = loaded = 0
 for case in steps:
-    word, pc, before, pc_after, after, place, byte = case[0], case[1], case[2:33], case[33], case[34:65], case[65], case[66]
+    word, pc, before, pc_after, after, place, byte, byte_after = case[0], case[1], case[2:33], case[33], case[34:65], *case[65:]
     flags = random.getrandbits(4) << 28
     emulator.set(before, SP, pc, flags)
+    if place:
+        memory[place - DATA] = byte
+        emulator.write(place, bytes([byte]))
     if not emulator.step():
         sys.exit(f"The emulator can't follow {word:#010x}.")
     if place:
-        memory[place - DATA] = byte
-        stored += 1
+        memory[place - DATA] = byte_after
+        load = word >> 22 & 1
+        stored, loaded = stored + 1 - load, loaded + load
     x, sp, now, flags_after = emulator.get()
     if x != after or now != pc_after or sp != SP or flags_after >> 28 != flags >> 28:
         sys.exit(f"The emulator disagrees about {word:#010x}.")
     if emulator.read(DATA, SIZE) != memory:
         sys.exit(f"The emulator disagrees about memory after {word:#010x}.")
-print(f"{len(steps)} single instructions, {stored} of them stores: the emulator agrees.")
+print(f"{len(steps)} single instructions, {stored} of them stores and {loaded} loads: the emulator agrees.")
+if not (stored and loaded):
+    sys.exit("Nothing was loaded or stored.")
 
 
 # Which instruction is it? Every word that our decoder accepts has to be the same instruction for LLVM, and the other way around.
@@ -148,10 +154,10 @@ def spelled(o):
         return "ret" if a == ["30"] else f"ret {name(a[0])}"
     if kind == "mov":
         return f"mov {name(a[0])}, #{a[1]}"
-    return f"strb {name(a[0], 'wzr')}, [{name(a[1], 'xsp')[a[1] == '31':]}{'' if a[2] == '0' else f', #{a[2]}'}]"
+    return f"{kind} {name(a[0], 'wzr')}, [{name(a[1], 'xsp')[a[1] == '31':]}{'' if a[2] == '0' else f', #{a[2]}'}]"
 
 
-OURS = r"add x\w+, x\w+, x\w+|ret( x\w+)?|strb w\w+, \[(x\d+|sp)(, #\d+)?\]"
+OURS = r"add x\w+, x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]"
 ours = {hexes(w): (w, o) for w, o in words}
 listing = subprocess.run(["llvm-mc", "-triple=aarch64", "-disassemble", "-show-encoding"], capture_output=True, text=True,
                          input="\n".join(e.replace(",", " ") for e in ours)).stdout
@@ -167,7 +173,7 @@ for e, (w, o) in ours.items():
     known[o[0]] = known.get(o[0], 0) + 1
     if text != spelled(o):
         sys.exit(f"Our decoder reads {e} as '{spelled(o)}', and LLVM as '{text}'.")
-if len(known) < 4:
+if len(known) < 5:
     sys.exit("Not every instruction was tried.")
 print(f"{len(ours)} words, {sum(known.values())} of them instructions we know: LLVM agrees.")
 
@@ -194,18 +200,29 @@ for x in tried:
         sys.exit(f"double({x}) went wrong in the emulator.")
 print(f"double, {len(codes['double'])} bytes: right for all {len(tried)} numbers tried.")
 
-# Blocks of any size at any place, often right up against the end of memory. All the memory around them has to stay as it was.
-for code, changes in ("good", {0: 7}), ("four", {0: 7, 1: 8, 4095: 9, 5000: 10}):
+# Blocks of any size at any place, often right up against the end of memory. For each function: how long the block has to be, the answer in x0
+# (or nothing if it gives back the block), and which bytes it changes. All the other memory has to stay as it was.
+BLOCKS = {
+    "good": (1, None, lambda b: {0: 7}),
+    "four": (5001, None, lambda b: {0: 7, 1: 8, 4095: 9, 5000: 10}),
+    "first": (1, lambda b: b[0], lambda b: {}),
+    "sumOfThree": (3, lambda b: b[0] + b[1] + b[2], lambda b: {}),
+    "swapTwo": (2, None, lambda b: {0: b[1], 1: b[0]}),
+    "countUp": (1, None, lambda b: {0: (b[0] + 1) % 256}),
+    "lendsThenWrites": (3, None, lambda b: {0: (b[0] + b[2]) % 256}),
+}
+for code, (least, answer, changes) in BLOCKS.items():
     tries = 1000
     for i in range(tries):
-        least = max(changes) + 1
         size = random.choice([least, random.randint(least, SIZE)])
         place = random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
         memory = bytearray(random.randbytes(SIZE))
         emulator.write(DATA, memory)
+        block = bytes(memory[place:place + size])
         after = call(code, [size, DATA + place])
-        for i, v in changes.items():
-            memory[place + i] = v
-        if after[:2] != [size, DATA + place] or emulator.read(DATA, SIZE) != memory:
+        for k, v in changes(block).items():
+            memory[place + k] = v
+        right = after[:2] == [size, DATA + place] if answer is None else after[0] == answer(block)
+        if not right or emulator.read(DATA, SIZE) != memory:
             sys.exit(f"{code} went wrong in the emulator, for {size} bytes at {place}.")
     print(f"{code}, {len(codes[code])} bytes ({codes[code].hex(' ')}): right for all {tries} blocks tried.")

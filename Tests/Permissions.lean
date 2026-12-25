@@ -38,7 +38,7 @@ def readsMemory (p : Ptr UInt8) {x : Erased UInt8} (own : Owns p x) : UInt8 := p
 
 /-- Write 5, read it back, and you get 5. -/
 theorem read_after_write (p : Ptr UInt8) {x : Erased UInt8} (own : Owns p x) : p.read (p.write own 5) = 5 := by
-  simp [Ptr.read]
+  simp [Ptr.read, Ptr.readIn]
 
 /-! ## Why Lean isn't told that two permissions never share a box
 
@@ -67,7 +67,7 @@ def madeUp (c : Erased Piece) : Permission c := by constructor
 
 /-- This is why it matters. With two made-up permissions, one box holds 1 and 2 at once. -/
 example (p : Ptr UInt8) :
-    p.read (madeUp _ : Owns p (.mk 1)) = 1 ∧ p.read (madeUp _ : Owns p (.mk 2)) = 2 := by simp [Ptr.read]
+    p.read (madeUp _ : Owns p (.mk 1)) = 1 ∧ p.read (madeUp _ : Owns p (.mk 2)) = 2 := by simp [Ptr.read, Ptr.readIn]
 
 /-! ## The two switches
 

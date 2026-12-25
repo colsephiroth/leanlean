@@ -25,7 +25,7 @@ structure SketchSafe {Event : Type} (h : Hardware Event) (handed : Word → Prop
     (own : h.S → Word → Prop) : Prop where
   begins : ∀ a, own start a → handed a
   goesOn : ∀ s, h.Reaches start s → done s ∨ (h.step s).isSome
-  alone  : ∀ s, h.Reaches start s → h.LeavesAlone (own s) s
+  alone  : ∀ s, h.Reaches start s → ∀ t es, h.step s = some (t, es) → ∀ a, ¬ own s a → t.2 a = s.2 a
   honest : ∀ s t es, h.Reaches start s → h.step s = some (t, es) →
     ∀ a, own t a → (own s a ∧ ¬ h.gaveAway es a) ∨ h.given es a
 
@@ -81,39 +81,42 @@ that same step. With `later := nothing` the gap isn't there. -/
 theorem still_lies_about_getting_it_back : CanBeSafe [.give 0, .get 0, .store 0] (later := boxZero) := by
   let own : toy.S → Word → Prop := fun s a => a = 0 ∧ s.1.1.length ≠ 2
   have all : ∀ s, toy.Reaches (start [.give 0, .get 0, .store 0]) s →
-      (finished s ∨ (toy.step s).isSome) ∧ toy.LeavesAlone (own s) s ∧ toy.LooksOnlyAt (own s) s ∧
-      ∀ t es, toy.step s = some (t, es) → ∀ a, (toy.gaveAway es a ∨ toy.touched es a → own s a) ∧
+      (finished s ∨ (toy.step s).isSome) ∧ (∀ s', toy.LooksSame (may (own s) boxTwo) s s' → toy.LeavesAlone (own s) s') ∧
+      toy.LooksOnlyAt (may (own s) boxTwo) s ∧
+      ∀ t es, toy.step s = some (t, es) → ∀ a, (toy.gaveAway es a → own s a) ∧
         (own t a → (own s a ∧ ¬ toy.gaveAway es a) ∨ toy.given es a) ∧ (toy.given es a → boxZero a) := by
     refine each_state ⟨.inr rfl, ?_, ?_, ?_⟩ ?_
-    · intro t es step a ha; cases step; rfl
-    · rintro ⟨c, m⟩ ⟨rfl, same⟩; exact .inr ⟨_, _, _, rfl, rfl, rfl, same⟩
+    · rintro ⟨_, m⟩ ⟨rfl, -⟩ t es step a ha; cases step; exact ⟨id, rfl⟩
+    · refine ⟨fun a _ h => h.elim, ?_⟩; rintro ⟨c, m⟩ ⟨rfl, same⟩; exact .inr ⟨_, _, _, rfl, rfl, rfl, same⟩
     · intro t es step a; cases step
-      simp [own, toy, start, Hardware.gaveAway, Hardware.given, Hardware.touched]; exact Eq.symm
+      simp [own, toy, start, Hardware.gaveAway, Hardware.given]; exact Eq.symm
     intro t es step; cases step; refine each_state ⟨.inr rfl, ?_, ?_, ?_⟩ ?_
-    · intro t es step a ha; cases step; rfl
-    · rintro ⟨c, m⟩ ⟨rfl, same⟩; exact .inr ⟨_, _, _, rfl, rfl, rfl, same⟩
+    · rintro ⟨_, m⟩ ⟨rfl, -⟩ t es step a ha; cases step; exact ⟨id, rfl⟩
+    · refine ⟨fun a _ h => h.elim, ?_⟩; rintro ⟨c, m⟩ ⟨rfl, same⟩; exact .inr ⟨_, _, _, rfl, rfl, rfl, same⟩
     · intro t es step a; cases step
-      simp [own, toy, boxZero, Hardware.gaveAway, Hardware.given, Hardware.touched]; exact ⟨Eq.symm, Eq.symm⟩
+      simp [own, toy, boxZero, Hardware.gaveAway, Hardware.given]; exact ⟨Eq.symm, Eq.symm⟩
     intro t es step; cases step; refine each_state ⟨.inr rfl, ?_, ?_, ?_⟩ ?_
-    · intro t es step a ha; cases step; exact ite_eq_right fun (e : a = 0) => ha ⟨e, by simp⟩
-    · rintro ⟨c, m⟩ ⟨rfl, same⟩
-      exact .inr ⟨_, _, _, rfl, rfl, rfl, fun a ha => by simp only [ha.1, ite_true]⟩
+    · rintro ⟨_, m⟩ ⟨rfl, -⟩ t es step a ha; cases step
+      exact ⟨fun (e : a = 0) => ha ⟨e, by simp⟩, ite_eq_right fun (e : a = 0) => ha ⟨e, by simp⟩⟩
+    · refine ⟨fun a _ h => h.elim, ?_⟩; rintro ⟨c, m⟩ ⟨rfl, same⟩
+      exact .inr ⟨_, _, _, rfl, rfl, rfl, fun a ha => by dsimp only; rw [show m a = 0 from (same a ha).symm]⟩
     · intro t es step a; cases step
-      simp [own, Hardware.gaveAway, Hardware.given, Hardware.touched]
+      simp [own, Hardware.gaveAway, Hardware.given]
     intro t es step; cases step
-    exact each_state ⟨.inl rfl, nofun, fun s' look => by
-      obtain ⟨c, m⟩ := s'; obtain ⟨rfl, _⟩ := look; exact .inl ⟨rfl, rfl⟩, nofun⟩ nofun
+    exact each_state ⟨.inl rfl, by rintro ⟨_, m⟩ ⟨rfl, -⟩; nofun, ⟨nofun, fun s' look => by
+      obtain ⟨c, m⟩ := s'; obtain ⟨rfl, _⟩ := look; exact .inl ⟨rfl, rfl⟩⟩, nofun⟩ nofun
   exact ⟨own, fun a h => h.1, fun s hs => (all s hs).1, fun s hs => (all s hs).2.1, fun s hs => (all s hs).2.2.1,
     fun s t es hs step a => ((all s hs).2.2.2 t es step a).1,
     fun s t es hs step a => ((all s hs).2.2.2 t es step a).2.1,
     fun s t es hs step a => ((all s hs).2.2.2 t es step a).2.2⟩
 
 /-- `done` is part of the claim. If it says that every state is a proper end, then running into garbage counts as one. -/
-theorem anything_can_count_as_done : ∃ own, Safe toy boxZero nothing (fun _ => True) (start [.garbage]) own := by
+theorem anything_can_count_as_done : ∃ own, Safe toy boxZero nothing nothing (fun _ => True) (start [.garbage]) own := by
   have only : ∀ s, toy.Reaches (start [.garbage]) s → s = start [.garbage] := each_state rfl nofun
   refine ⟨fun _ => boxZero, fun _ h => h, fun _ _ => .inl trivial, ?_, ?_, ?_, ?_, ?_⟩
-  · intro s hs t es step; cases only s hs; cases step
-  · rintro s hs ⟨c, m⟩ ⟨e, _⟩; cases only s hs; cases e; exact .inl ⟨rfl, rfl⟩
+  · rintro s hs ⟨c, m⟩ ⟨e, _⟩ t es step; cases only s hs; cases e; cases step
+  · rintro s hs; cases only s hs
+    refine ⟨nofun, ?_⟩; rintro ⟨c, m⟩ ⟨e, _⟩; cases e; exact .inl ⟨rfl, rfl⟩
   all_goals intro s t es hs step; cases only s hs; cases step
 
 end Tests

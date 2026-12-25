@@ -2,6 +2,7 @@ import Leanlean.Memory
 import Leanlean.Permission
 import Leanlean.Hardware
 import Leanlean.Safe
+import Leanlean.Together
 import Leanlean.Buf
 import Leanlean.Uses
 import Leanlean.Once

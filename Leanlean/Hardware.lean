@@ -21,17 +21,21 @@ inductive Steps.Reaches {Event : Type} (m : Steps Event) (start : m.S) : m.S →
 
 /-- What a kind of hardware says about itself.
 
-**Math:** S = Core × Mem, with a step function on it, and three relations between events and addresses.
+**Math:** S = Core × Mem, with a step function on it, two relations between states and addresses, and two between events and
+addresses.
 
-**English:** the state has two parts: the memory, and everything else, like registers. For each event, the hardware also says
-which boxes it hands over in either direction, and which boxes it used. The last one is for devices: turning on a light by
-writing to its address changes no byte of memory, but it does use that address. -/
+**English:** the state has two parts: the memory, and everything else, like registers. For each state, the hardware also says
+which boxes the next step reads and which it writes to. For each event, it says which boxes were handed over, in either direction.
+
+Writing isn't the same as changing. Storing a 5 where there's a 5 already changes nothing, and turning on a light by writing to its
+address changes no byte of memory. Both write. A device that does something when it's read counts as written to. -/
 structure Hardware (Event : Type) where
   Core    : Type
   step    : Core × Mem → Option ((Core × Mem) × List Event)
+  reads   : Core × Mem → Word → Prop
+  writes  : Core × Mem → Word → Prop
   gives   : Event → Word → Prop
   gets    : Event → Word → Prop
-  touches : Event → Word → Prop
 
 namespace Hardware
 variable {Event : Type} (h : Hardware Event)
@@ -54,30 +58,30 @@ def gaveAway (es : List Event) (a : Word) : Prop := ∃ e ∈ es, h.gives e a
 /-- **English:** in these events, somebody else gave this box to the program. -/
 def given (es : List Event) (a : Word) : Prop := ∃ e ∈ es, h.gets e a
 
-/-- **English:** in these events, the program used this box, whether or not a byte changed. -/
-def touched (es : List Event) (a : Word) : Prop := ∃ e ∈ es, h.touches e a
+/-- **Math:** if s steps to t, then for every address a outside own: a ∉ writes(s) and mem(t)(a) = mem(s)(a)
 
-/-- **Math:** if s steps to t, then mem(t)(a) = mem(s)(a) for every address a that isn't owned
-
-**English:** a step changes only memory that it was handed. -/
+**English:** a step writes only to memory that it may write to. The second half follows from the first if the hardware tells the truth
+about what it writes to. It's here so that nothing below has to believe that. -/
 def LeavesAlone (own : Word → Prop) (s : h.S) : Prop :=
-  ∀ t es, h.step s = some (t, es) → ∀ a, ¬ own a → t.2 a = s.2 a
+  ∀ t es, h.step s = some (t, es) → ∀ a, ¬ own a → ¬ h.writes s a ∧ t.2 a = s.2 a
 
-/-- **Math:** core(s) = core(s'), and mem(s)(a) = mem(s')(a) for every owned a
+/-- **Math:** core(s) = core(s'), and mem(s)(a) = mem(s')(a) for every a in may
 
-**English:** the program can't tell these two states apart. They differ only in memory it doesn't own. -/
-def LooksSame (own : Word → Prop) (s s' : h.S) : Prop := s.1 = s'.1 ∧ ∀ a, own a → s.2 a = s'.2 a
+**English:** a program that may look only at these boxes can't tell the two states apart. -/
+def LooksSame (may : Word → Prop) (s s' : h.S) : Prop := s.1 = s'.1 ∧ ∀ a, may a → s.2 a = s'.2 a
 
 /-- The partner of `LeavesAlone`, for reading.
 
-**Math:** if s and s' look the same, then either both stop, or they step to t and t' with the same events, and t and t' look
-the same
+**Math:** if s steps, then reads(s) ⊆ may. And if s and s' look the same, then either both stop, or they step to t and t' with the
+same events, and t and t' look the same
 
-**English:** what a step does can't depend on memory it wasn't handed. Change that memory, and the step still does the same. -/
-def LooksOnlyAt (own : Word → Prop) (s : h.S) : Prop :=
-  ∀ s', h.LooksSame own s s' →
+**English:** a step reads only what it may look at, and what it does can't depend on anything else. Change the rest of memory, and the
+step still does the same. -/
+def LooksOnlyAt (may : Word → Prop) (s : h.S) : Prop :=
+  (∀ a, (h.step s).isSome → h.reads s a → may a) ∧
+  ∀ s', h.LooksSame may s s' →
     (h.step s = none ∧ h.step s' = none) ∨
-    ∃ t t' es, h.step s = some (t, es) ∧ h.step s' = some (t', es) ∧ h.LooksSame own t t'
+    ∃ t t' es, h.step s = some (t, es) ∧ h.step s' = some (t', es) ∧ h.LooksSame may t t'
 
 /-- **Math:** the same machine, with step(s) undefined when stop(s) holds
 

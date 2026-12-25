@@ -51,7 +51,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
     match i, hi with | 0, _ | 1, _ => rfl
   have at_ := fun a => Buf.memory_at b a
   have first := first _ _ size items
-  refine ⟨b, h, ⟨?_, fun _ _ => rfl, rfl, rfl, ⟨?_, ?_⟩, ?_, rfl, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨b, h, ⟨?_, fun _ _ => rfl, rfl, rfl, ⟨?_, ?_, nofun⟩, ?_, rfl, ?_⟩, ?_, ?_, ?_, ?_⟩
   · intro i hi
     have e : (0 + BitVec.ofNat 64 i).toNat = i := by simp; omega
     have (n : Nat) (hn : 100 ≤ n) (hn' : n < 2 ^ 64) : 0 + BitVec.ofNat 64 i ≠ BitVec.ofNat 64 n := by
@@ -69,7 +69,8 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
       rw [first] at hv; cases hv
       rcases word a (by omega) with rfl | rfl <;> rfl
     · cases hv
-  · intro a ha row
+  · intro a ha
+    refine ⟨fun row => ?_, fun h => h rfl⟩
     rw [Piece.Has, at_, address] at ha
     split at ha
     · rename_i lt
@@ -184,11 +185,14 @@ theorem writes_at_the_stack_pointer : ¬ KeepsThePromise (assemble [.mov 9 7, .s
 theorem runs_garbage : ¬ KeepsThePromise [0, 0, 0, 0] := caught 9 (by decide) (by decide +kernel) (by decide +kernel)
 
 theorem one_step {x : Reg → Word} {pc : Word} {m : Mem} {i : Instr} (there : pc ≠ 100) (even : pc.toNat % 4 = 0)
-    (is : Instr.decode (fetch m pc) = some i) (quiet : stores ⟨x, pc, fun _ => false⟩ i = []) :
-    (armUntil 100).step (⟨x, pc, fun _ => false⟩, m) = some ((next ⟨x, pc, fun _ => false⟩ i, m), []) := by
+    (is : Instr.decode (fetch m pc) = some i) (quiet : ∀ t n k, i ≠ .strb t n k ∧ i ≠ .ldrb t n k) :
+    (armUntil 100).step (⟨x, pc, fun _ => false⟩, m) = some ((next ⟨x, pc, fun _ => false⟩ m i, m), []) := by
   refine (ite_eq_right there).trans ((ite_eq_left ⟨even, rfl, rfl, rfl, rfl⟩).trans ?_)
   show Option.map _ (Option.bind (Instr.decode (fetch m pc)) _) = _
-  rw [is]; cases i <;> first | rfl | cases quiet
+  rw [is]; cases i with
+  | strb t n k => exact ((quiet t n k).1 rfl).elim
+  | ldrb t n k => exact ((quiet t n k).2 rfl).elim
+  | _ => rfl
 
 /-- It goes around in circles, so it never comes back. -/
 theorem never_comes_back : ¬ KeepsThePromise (assemble [.mov 9 0, .ret 9]) := by
@@ -202,40 +206,24 @@ theorem never_comes_back : ¬ KeepsThePromise (assemble [.mov 9 0, .ret 9]) := b
       ⟨.inl rfl, rfl, rfl⟩ ?_
     rintro ⟨⟨x, pc, wrote⟩, m⟩ u es - st ⟨here, rfl, rfl⟩
     rcases here with rfl | ⟨rfl, x9⟩
-    · rw [one_step (i := .mov 9 0) (by decide) rfl (by decide +kernel) rfl] at st; cases st; exact ⟨.inr ⟨rfl, rfl⟩, rfl, rfl⟩
-    · rw [one_step (i := .ret 9) (by decide) rfl (by decide +kernel) rfl] at st; cases st; exact ⟨.inl x9, rfl, rfl⟩
+    · rw [one_step (i := .mov 9 0) (by decide) rfl (by decide +kernel) (by simp)] at st; cases st; exact ⟨.inr ⟨rfl, rfl⟩, rfl, rfl⟩
+    · rw [one_step (i := .ret 9) (by decide) rfl (by decide +kernel) (by simp)] at st; cases st; exact ⟨.inl x9, rfl, rfl⟩
   have back : t.1.pc = 100 := back
   rcases circle.1 with e | ⟨e, _⟩ <;> rw [back] at e <;> exact absurd e (by decide)
 
 /-! ## Nobody can hand back what isn't theirs
 
-A function could say that it gives back a block, when the memory belongs to somebody else. The promise rules that out for any
-function: what comes back is part of what came in. -/
+A function could say that it gives back a block, when the memory belongs to somebody else, or is its own code. -/
 
 theorem gives_back_only_what_came {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (r : Returns code x y)
-    {place back : Word} {s : arm.S} (call : Call code place back x s) (a : Word) (off : ¬ row place code.length a)
-    (has : (Passed.memory y).Has a) : (Passed.memory x).Has a := by
-  apply Classical.byContradiction; intro no
-  obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 has
-  -- Somebody else's box can hold anything. So let it hold something else than the answer says.
-  let m : Mem := fun b => if b = a then v + 1 else s.2 b
-  have same {b : Word} (h : b ≠ a) : m b = s.2 b := ite_eq_right h
-  have call' : Call code place back x (s.1, m) := {
-    call with
-    loaded := fun i hi => (same fun e => off (e ▸ in_row place _ i hi)).trans (call.loaded i hi)
-    argument := ⟨call.argument.words, fun b u hu =>
-      (same fun e => no (by rw [← e, Piece.Has, hu]; nofun)).trans (call.argument.memory b u hu)⟩ }
-  obtain ⟨t, -, -, holds, rest, -⟩ := r.answers _ _ _ call'
-  have h1 : t.2 a = v := holds.memory a v hv
-  have h2 : t.2 a = v + 1 := (rest a no).trans (ite_eq_left rfl)
-  rw [h1] at h2; revert h2; generalize v = v; revert v; decide
+    (a : Word) (has : (Passed.memory y).Has a) : (Passed.memory x).Has a := r.yours a has
 
 /-- A block as big as all of memory would show up as length 0. But there's no room left for the code, so nobody can call it that
 way. -/
 theorem no_room_for_the_code (b : Buf) (all : b.size = 2 ^ 64) {code : List Byte} (some_ : 0 < code.length) {place back : Word}
     {s : arm.S} : ¬ Call code place back b s := by
   intro call
-  refine call.apart place ?_ (by simpa [row] using some_)
+  refine (call.apart place ?_).1 (by simpa [row] using some_)
   rw [Piece.Has, Buf.memory_at, dite_eq_left (by rw [all]; exact BitVec.isLt _)]; nofun
 
 /-! ## Functions that cheat

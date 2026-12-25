@@ -24,7 +24,7 @@ theorem double_code_doubles (x : UInt64) : Returns double.code x (2 * x) := doub
 /-- The promise isn't empty: there is a way to call it. Here the code is at address 0, and the caller at 100. -/
 theorem double_can_be_called (x : UInt64) : ∃ s, Call double.code 0 100 x s := by
   refine ⟨(⟨fun r => if r = 0 then x.toBitVec else 100, 0, fun _ => false⟩, fun a => double.code[a.toNat]?.getD 0),
-    ?_, fun _ _ => rfl, rfl, rfl, ⟨?_, nofun⟩, fun _ h => absurd rfl h, rfl, by unfold row; decide⟩
+    ?_, fun _ _ => rfl, rfl, rfl, ⟨?_, nofun, nofun⟩, fun _ h => absurd rfl h, rfl, by unfold row; decide⟩
   · intro i h
     have : i < 8 := h
     have e : (0 + BitVec.ofNat 64 i).toNat = i := by simp; omega
@@ -78,12 +78,12 @@ theorem good_changes_one_byte (b : Buf) (h : 0 < b.size) (place back : Word) (s 
       exact congrArg UInt8.toBitVec (good_others b h _ ha ne0)
     · exact rest a fun has => has (by rw [Buf.memory_at, dite_eq_right ha])
 
-/-- Not only when it comes back: at every moment of the run, memory outside the block and the code is as it was. -/
+/-- Not only when it comes back: at every moment of the run, memory outside the block is as it was. That goes for its own code too. -/
 theorem good_never_damages (b : Buf) (h : 0 < b.size) (place back : Word) (s t : arm.S) (call : Call good.code place back b s)
-    (run : (armUntil back).Reaches s t) (a : Word) (code : ¬ row place good.code.length a) (block : ¬ (Passed.memory b).Has a) :
+    (run : (armUntil back).Reaches s t) (a : Word) (block : ¬ (Passed.memory b).Has a) :
     t.2 a = s.2 a := by
   obtain ⟨own, safe⟩ := (good_compiled b h).safe place back s call
-  exact safe.never_damages run a (fun h => h.elim code block) id
+  exact safe.never_damages run a block id
 
 /-! ## Other functions -/
 
@@ -136,13 +136,16 @@ def triple (x : UInt64) : UInt64 := 3 * x
 /--
 error: I can't turn this into Arm code yet:
   3 * x
-So far I only know the function's own argument, numbers and +.
+So far I only know the function's own argument, numbers, bytes that it loads, and +.
 -/
 #guard_msgs in
 compile_def triple
 
 def length (b : Buf) : UInt64 := .ofNat b.size
-/-- error: 'Tests.length' forgets memory that it owns, and so far I can't give memory back. -/
+/--
+error: 'Tests.length' forgets memory that it owns, and so far I can't give memory back.
+If it only looks at that, mark the argument with @&. Then it's only lent.
+-/
 #guard_msgs in
 compile_def length
 
