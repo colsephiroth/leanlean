@@ -42,4 +42,77 @@ theorem always_giving_up_passes (f : UInt64 → UInt64) : CompiledRight (fun _ =
 theorem wrong_answer_fails (f : UInt64 → UInt64) (x y : UInt64) (ne : y ≠ f x) : ¬ CompiledRight (fun _ => .ok y) f := by
   intro h; rcases h x with h | h <;> simp_all
 
+/-! ## More functions to compile -/
+
+/-- It uses `double`, and a name for something on the way. -/
+def quadruple (x : UInt64) : UInt64 :=
+  let y := double x
+  y + y
+
+def plusTen (x : UInt64) : UInt64 := x + 10
+
+/-- It uses `good`, and then changes three more bytes. The last one is too far for a single instruction. -/
+def four (b : Buf) (h : 5000 < b.size) : Buf :=
+  let c := good b (by omega)
+  have hc : c.size = b.size := rfl
+  ((c.set 1 8 (by omega)).set 4095 9 (by simp; omega)).set 5000 10 (by simp; omega)
+
+/-- Nothing to do. -/
+def same (b : Buf) : Buf := b
+
+/-! ### A piece of your own
+
+The compiler never heard of this one. It's a byte with a permission, and that's enough. -/
+
+structure Flag where
+  place : Ptr UInt8
+  value : Erased UInt8
+  own   : Owns place value
+
+noncomputable instance : Passed Flag where
+  words f := [f.place.addr]
+  memory f := f.place.holds f.value.out
+
+def Flag.raise (f : Flag) : Flag := { f with value := .mk 1, own := f.place.write f.own 1 }
+
+/-! ## Functions that only look, and functions that look at their own memory and then write -/
+
+/-- **Math:** first(b) = b₀
+
+**English:** the first byte of a block that belongs to somebody else. -/
+def first (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
+
+theorem first_eq (b : Buf) (h : 0 < b.size) : first b h = b.items.out[0] := Buf.getElem_eq b 0 h
+
+/-- Any number of looks, one after the other. -/
+def sumOfThree (b : @& Buf) (h : 2 < b.size) : UInt64 := b[0].toUInt64 + b[1].toUInt64 + b[2].toUInt64
+
+/-- How long is it? That needs no look at memory at all. -/
+def lengthOf (b : @& Buf) : UInt64 := .ofNat b.size
+
+/-- `first` looks at the block, and then we look at it ourselves. After that it's still ours, so we can write. -/
+def lendsThenWrites (b : Buf) (h : 2 < b.size) : Buf :=
+  let x := first b (by omega)
+  let y := b[2]
+  b.set 0 (x + y)
+
+/-- It has to load both bytes before it stores the first one. -/
+def swapTwo (b : Buf) (h : 1 < b.size) : Buf :=
+  let x := b[0]
+  let y := b[1]
+  (b.set 0 y).set 1 x
+
+theorem swapTwo_swaps (b : Buf) (h : 1 < b.size) :
+    (swapTwo b h)[0]'(Nat.lt_of_succ_lt h) = b[1] ∧ (swapTwo b h)[1]'h = b[0] := by
+  have h0 : 0 < b.size := by omega
+  constructor
+  · exact (Buf.getElem_set (b.set 0 b[1]) 1 0 b[0] h h0).trans (Buf.getElem_set b 0 0 b[1] h0 h0)
+  · exact Buf.getElem_set (b.set 0 b[1]) 1 1 b[0] h h
+
+/-- Look and write in one line, the way you'd write it. -/
+def countUp (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (b[0] + 1)
+
+/-- The compiler never heard of this one. A single byte, lent. -/
+def Flag.isRaised (f : @& Flag) : UInt8 := f.place.read f.own
+
 end Tests

@@ -1,7 +1,8 @@
 import Tests.Functions
-import Tests.Compiled
-import Tests.Cheats
-import Tests.Lending
+import Tests.Refused
+import Tests.Tools
+import Tests.X86.Native
+import Tests.Arm.Lending
 import Tests.Once
 import Tests.Permissions
 import Tests.Gaps

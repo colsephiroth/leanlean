@@ -10,3 +10,8 @@ name = "Leanlean"
 
 [[lean_lib]]
 name = "Tests"
+
+# A program that runs the compiled bytes on this computer: `lake exe native`. It needs Linux on an Intel or AMD chip.
+[[lean_exe]]
+name = "native"
+root = "Tests.X86.Native"

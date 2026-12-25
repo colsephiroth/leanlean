@@ -1,8 +1,13 @@
 import Tests.Functions
 import Tests.Permissions
-import Tests.Compiled
-import Tests.Cheats
-import Tests.Lending
+import Tests.Refused
+import Tests.Tools
+import Tests.X86.Compiled
+import Tests.X86.Cheats
+import Tests.X86.Lending
+import Tests.Arm.Compiled
+import Tests.Arm.Cheats
+import Tests.Arm.Lending
 import Tests.Once
 import Tests.Toy
 import Tests.Safety

@@ -1,10 +1,10 @@
 import Leanlean
-import Tests.Lending
+import Tests.Arm.Lending
 
-/-! Writes test cases for `compare.py`: what our description of Arm says that one instruction does from a random state, which
+/-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, which
 instructions our decoder sees in random words, and the bytes of some compiled functions. One case per line. -/
 
-open Leanlean
+open Leanlean Arm
 
 def word64 : IO Word := return BitVec.ofNat 64 (← IO.rand 0 (2 ^ 64 - 1))
 def bits (n : Nat) : IO (BitVec n) := return BitVec.ofNat n (← IO.rand 0 (2 ^ n - 1))
@@ -33,7 +33,7 @@ def main : IO Unit := do
     if let some (n, k) := far? then xs := xs.set n.toNat (there - k.setWidth 64)
     let pc : Word := BitVec.ofNat 64 (0x10000 + 4 * k)   -- each at its own place, so they can all be there from the start
     let mem : Mem := fun a => if a = there then byte else i.bytes[(a - pc).toNat]?.getD 0
-    match arm.step ((⟨fun r => xs[r.toNat]?.getD 0, pc, fun _ => false⟩ : ArmCore), mem) with
+    match chip.step ((⟨fun r => xs[r.toNat]?.getD 0, pc, fun _ => false⟩ : Core), mem) with
     | none =>
       unless far?.any (·.1 = 31) do throw (.userError s!"stuck: {repr i}")
       stuck := stuck + 1
@@ -55,7 +55,7 @@ def main : IO Unit := do
         | some (.ldrb t n i) => s!"ldrb {t.toNat} {n.toNat} {i.toNat}"
         | none => "none"
       IO.println s!"word {w.toNat} {what}"
-  for (name, code) in [("double", Tests.double.code), ("good", Tests.good.code), ("four", Tests.four.code),
-      ("first", Tests.first.code), ("sumOfThree", Tests.sumOfThree.code), ("swapTwo", Tests.swapTwo.code),
-      ("countUp", Tests.countUp.code), ("lendsThenWrites", Tests.lendsThenWrites.code)] do
+  for (name, code) in [("double", Tests.double.arm.code), ("good", Tests.good.arm.code), ("four", Tests.four.arm.code),
+      ("first", Tests.first.arm.code), ("sumOfThree", Tests.sumOfThree.arm.code), ("swapTwo", Tests.swapTwo.arm.code),
+      ("countUp", Tests.countUp.arm.code), ("lendsThenWrites", Tests.lendsThenWrites.arm.code)] do
     IO.println s!"code {name} {line (code.map BitVec.toNat)}"
