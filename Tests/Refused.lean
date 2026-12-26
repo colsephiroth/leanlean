@@ -145,7 +145,7 @@ def givesToATask (b : Buf) (h : 0 < b.size) : Task Buf := Task.spawn fun _ => b.
 
 def lendsTwice (b : Buf) (h : 0 < b.size) : UInt8 × UInt8 × Buf := (first b h, first b h, b)
 def lendsInTheSameLine (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (first b h)
-def lendsOn (b : @& Buf) (h : 0 < b.size) : UInt8 := first b h + first b h
+def lendsOn (b : @& Buf) (h : 0 < b.size) : UInt8 := (first b h).wrappingAdd (first b h)
 def maybeFirst (b : @& Buf) : Option UInt8 := b[0]?
 
 /-! ### Loops
@@ -162,7 +162,7 @@ def usesUpInALoop (b : Buf) (h : 0 < b.size) : UInt64 := Id.run do
   let mut sum : UInt64 := 0
   for i in [0:3] do
     let c := b.set 0 (.ofNat i)
-    sum := sum + (c[0]'h).toUInt64
+    sum := sum.wrappingAdd (c[0]'h).toUInt64
   return sum
 
 /-- error: `b` is gone here. -/
@@ -195,7 +195,7 @@ So far I only know the function's own arguments, numbers, bytes that it loads, w
 compile_def cube
 
 /-- The chip can only move bits by less than 64 places. A `Nat` that goes far to the left gets too big for a register, but only if it isn't 0. So this one has to be small enough by itself. -/
-def farLeft (a n : Nat) : UInt64 := .ofNat (a <<< n)
+def farLeft (a n : Nat) : UInt64 := .ofNatWrapping (a <<< n)
 /--
 error: I can't turn this into x86-64 code yet:
   a <<< n
@@ -214,7 +214,7 @@ Put a part of it in a function of its own, and write @[noinline] in front of tha
 #guard_msgs in
 compile_def busy
 
-def length (b : Buf) : UInt64 := .ofNat b.size
+def length (b : Buf) : UInt64 := .ofNatWrapping b.size
 /--
 error: 'Tests.length' forgets memory that it owns, and only a function in `New` has a heap to give that back to.
 If it only looks at that, mark the argument with @&. Then it's only lent.
@@ -236,7 +236,7 @@ compile_def addUp
 
 /-! ### Too many, or not at all -/
 
-def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a + b + c + d + e + f + g
+def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a.wrappingAdd b |>.wrappingAdd c |>.wrappingAdd d |>.wrappingAdd e |>.wrappingAdd f |>.wrappingAdd g
 /-- error: 'Tests.sevenNumbers' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is. -/
 #guard_msgs in
 compile_def sevenNumbers
@@ -246,7 +246,7 @@ def ownsTwo (a b : Buf) (h : 0 < a.size) (h' : 0 < b.size) : Buf × Buf := (a.se
 #guard_msgs in
 compile_def ownsTwo
 
-def threeAnswers (x : UInt64) : UInt64 × UInt64 × UInt64 := (x, x + 1, x + 2)
+def threeAnswers (x : UInt64) : UInt64 × UInt64 × UInt64 := (x, x.wrappingAdd 1, x.wrappingAdd 2)
 /-- error: So far I can only give back one number or two. 'Tests.threeAnswers' gives back 3. -/
 #guard_msgs in
 compile_def threeAnswers
@@ -262,7 +262,7 @@ termination_by (m, n)
 compile_def ackermann
 
 /-- Nobody has proved that this ends, and nobody ever will. -/
-partial def forever (x : UInt64) : UInt64 := forever (x + 1)
+partial def forever (x : UInt64) : UInt64 := forever (x.wrappingAdd 1)
 /-- error: I can't look into 'Tests.forever'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back. -/
 #guard_msgs in
 compile_def forever
@@ -279,14 +279,14 @@ Use a `for` loop, or a function that calls itself. There, `termination_by` says 
 compile_def whileLoop
 
 /-- It has to be compiled before somebody can call it. -/
-def usesTotal (b : @& Buf) : UInt64 := total b + 1
+def usesTotal (b : @& Buf) : UInt64 := (total b).wrappingAdd 1
 /-- error: 'Tests.total' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def. -/
 #guard_msgs in
 compile_def usesTotal
 
 def everyOther (n : Nat) : UInt64 := Id.run do
   let mut sum := 0
-  for i in [0:n:2] do sum := sum + .ofNat i
+  for i in [0:n:2] do sum := sum.wrappingAdd (.ofNatWrapping i)
   return sum
 /--
 error: I can't turn this into x86-64 code yet:
@@ -298,7 +298,7 @@ compile_def everyOther
 
 /-! There's no single instruction for numbers this big, so far. -/
 
-def bigNumber (x : UInt64) : UInt64 := x + 0x100000000
+def bigNumber (x : UInt64) : UInt64 := x.wrappingAdd 0x100000000
 /--
 error: I can't turn this into x86-64 code yet:
   4294967296

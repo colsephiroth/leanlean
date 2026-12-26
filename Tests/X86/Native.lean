@@ -98,7 +98,7 @@ look sumOfThree.code def sumOf (a : @& ByteArray) (h : 2 < a.size) : UInt64 := a
 theorem sumOf_right {b : Buf} {a : ByteArray} (same : SameBytes b a) (h : 2 < b.size) : sumOfThree b h = sumOf a (same.size ▸ h) := by
   rw [sumOfThree, sumOf, same.item 0, same.item 1, same.item 2]
 
-look lengthOf.code def sizeOf (a : @& ByteArray) : UInt64 := .ofNat a.size
+look lengthOf.code def sizeOf (a : @& ByteArray) : UInt64 := .ofNatWrapping a.size
 theorem sizeOf_right {b : Buf} {a : ByteArray} (same : SameBytes b a) : lengthOf b = sizeOf a := by rw [lengthOf, sizeOf, same.size]
 
 change good.code def goodOn (a : ByteArray) (h : 0 < a.size) : ByteArray := a.set 0 7

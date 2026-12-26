@@ -219,6 +219,16 @@ namespace $T
 **English:** the same number, if it fits. -/
 @[inline] def ofInt? (i : Int) : Option $T := if h : minValue.toInt ≤ i ∧ i ≤ maxValue.toInt then some (.ofIntLE i h.1 h.2) else none
 
+/-- **Math:** ofIntWrapping(i) = the z with z ≡ i mod size and min ≤ z ≤ max
+
+**English:** the same number if it fits. Otherwise go on at the other end. -/
+@[inline] def ofIntWrapping (i : Int) : $T := .ofInt i
+
+/-- **Math:** ofNatWrapping(n) = the z with z ≡ n mod size and min ≤ z ≤ max
+
+**English:** the same number if it fits. Otherwise go on at the other end. -/
+@[inline] def ofNatWrapping (n : Nat) : $T := .ofNat n
+
 /-- **Math:** saturatingAdd(x, y) = max(min, min(x + y, max))
 
 **English:** add, and stop at the biggest or the smallest number. -/
@@ -254,12 +264,18 @@ namespace $T
 @[simp, grind =] theorem wrappingMul_eq (x y : $T) : x.wrappingMul y = x * y := rfl
 @[simp, grind =] theorem wrappingNeg_eq (x : $T) : x.wrappingNeg = -x := rfl
 
+@[simp, grind =] theorem ofIntWrapping_eq (i : Int) : (ofIntWrapping i : $T) = .ofInt i := rfl
+@[simp, grind =] theorem ofNatWrapping_eq (n : Nat) : (ofNatWrapping n : $T) = .ofNat n := rfl
+
 /-! What each of them gives, as a number. `bmod` is Lean's name for wrapping around like that. -/
 
 theorem toInt_wrappingAdd (x y : $T) : (x.wrappingAdd y).toInt = (x.toInt + y.toInt).bmod size := x.toInt_add y
 theorem toInt_wrappingSub (x y : $T) : (x.wrappingSub y).toInt = (x.toInt - y.toInt).bmod size := x.toInt_sub y
 theorem toInt_wrappingMul (x y : $T) : (x.wrappingMul y).toInt = (x.toInt * y.toInt).bmod size := x.toInt_mul y
 theorem toInt_wrappingNeg (x : $T) : x.wrappingNeg.toInt = (-x.toInt).bmod size := x.toInt_neg
+
+theorem toInt_ofIntWrapping (i : Int) : (ofIntWrapping i : $T).toInt = i.bmod size := toInt_ofInt
+theorem toInt_ofNatWrapping (n : Nat) : (ofNatWrapping n : $T).toInt = (n : Int).bmod size := toInt_ofNat
 
 theorem toInt_ofIntClamp' (i : Int) : (ofIntClamp i : $T).toInt = max minValue.toInt (min i maxValue.toInt) := by
   have : (minValue : $T).toInt ≤ (maxValue : $T).toInt := minValue.toInt_le
@@ -288,6 +304,43 @@ named_for_signed Int16
 named_for_signed Int32
 named_for_signed Int64
 named_for_signed ISize
+
+/-! ## From one of those to a smaller one -/
+
+open Lean in
+/-- `named_for_smaller UInt64 UInt8` makes `UInt64.toUInt8Wrapping`. -/
+macro "named_for_smaller " from_:ident to:ident : command => do
+  let isUnsigned := (`UInt).toString.isPrefixOf to.getId.toString || to.getId == `USize
+  let own (s : String) := mkIdent (from_.getId ++ Name.mkSimple s)
+  let to' := s!"to{to.getId}"
+  let (number, wraps) := if isUnsigned then (mkIdent `toNat, mkIdent `HMod.hMod) else (mkIdent `toInt, mkIdent `Int.bmod)
+  `(/-- **Math:** x mod size, or for numbers with a sign, the z with z ≡ x mod size and min ≤ z ≤ max
+
+  **English:** the same number if it fits. Otherwise only its lowest bits. -/
+  @[inline] def $(own s!"{to'}Wrapping") (x : $from_) : $to := $(own to') x
+  @[simp, grind =] theorem $(own s!"{to'}Wrapping_eq") (x : $from_) : $(own s!"{to'}Wrapping") x = $(own to') x := rfl
+  theorem $(own s!"{number.getId}_{to'}Wrapping") (x : $from_) : ($(own s!"{to'}Wrapping") x).$number = $wraps x.$number $(mkIdent (to.getId ++ `size)) := $(own s!"{number.getId}_{to'}") x)
+
+named_for_smaller UInt16 UInt8
+named_for_smaller UInt32 UInt8
+named_for_smaller UInt64 UInt8
+named_for_smaller USize UInt8
+named_for_smaller UInt32 UInt16
+named_for_smaller UInt64 UInt16
+named_for_smaller USize UInt16
+named_for_smaller UInt64 UInt32
+named_for_smaller USize UInt32
+named_for_smaller UInt64 USize
+named_for_smaller Int16 Int8
+named_for_smaller Int32 Int8
+named_for_smaller Int64 Int8
+named_for_smaller ISize Int8
+named_for_smaller Int32 Int16
+named_for_smaller Int64 Int16
+named_for_smaller ISize Int16
+named_for_smaller Int64 Int32
+named_for_smaller ISize Int32
+named_for_smaller Int64 ISize
 
 /-! ## Natural numbers
 
@@ -361,6 +414,16 @@ variable {α β γ : Type _}
 **English:** the same, but do something with each pair. -/
 @[inline] def zipWithShortest (f : α → β → γ) (xs : List α) (ys : List β) : List γ := xs.zipWith f ys
 
+/-- **Math:** tailIfAny(xs) = [x₁, x₂, …], and [] if xs = []
+
+**English:** all but the first one, if there is one. -/
+@[inline] def tailIfAny (xs : List α) : List α := xs.tail
+
+/-- **Math:** dropLastIfAny(xs) = [x₀, …, xₙ₋₂] with n = |xs|, and [] if xs = []
+
+**English:** all but the last one, if there is one. -/
+@[inline] def dropLastIfAny (xs : List α) : List α := xs.dropLast
+
 /-- **Math:** takeAtMost(xs, n) = [x₀, …, xₖ₋₁] with k = min(n, |xs|)
 
 **English:** the first `n`, or all of them if there aren't that many. -/
@@ -377,6 +440,8 @@ variable {α β γ : Type _}
 @[simp, grind =] theorem insertIdxIfInBounds_eq (xs : List α) (i : Nat) (a : α) : xs.insertIdxIfInBounds i a = xs.insertIdx i a := rfl
 @[simp, grind =] theorem zipShortest_eq (xs : List α) (ys : List β) : xs.zipShortest ys = xs.zip ys := rfl
 @[simp, grind =] theorem zipWithShortest_eq (f : α → β → γ) (xs : List α) (ys : List β) : zipWithShortest f xs ys = xs.zipWith f ys := rfl
+@[simp, grind =] theorem tailIfAny_eq (xs : List α) : xs.tailIfAny = xs.tail := rfl
+@[simp, grind =] theorem dropLastIfAny_eq (xs : List α) : xs.dropLastIfAny = xs.dropLast := rfl
 @[simp, grind =] theorem takeAtMost_eq (xs : List α) (n : Nat) : xs.takeAtMost n = xs.take n := rfl
 @[simp, grind =] theorem dropAtMost_eq (xs : List α) (n : Nat) : xs.dropAtMost n = xs.drop n := rfl
 
@@ -402,8 +467,68 @@ theorem insertIdxIfInBounds_is (xs : List α) (i : Nat) (a : α) : xs.insertIdxI
 theorem length_zipShortest (xs : List α) (ys : List β) : (xs.zipShortest ys).length = min xs.length ys.length := length_zip
 theorem getElem_zipShortest (xs : List α) (ys : List β) (i : Nat) (h : i < (xs.zipShortest ys).length) :
     (xs.zipShortest ys)[i] = (xs[i]'(by simp at h; omega), ys[i]'(by simp at h; omega)) := getElem_zip
+theorem tailIfAny_is (xs : List α) : xs.tailIfAny = xs.dropAtMost 1 := by simp
+theorem dropLastIfAny_is (xs : List α) : xs.dropLastIfAny = xs.takeAtMost (xs.length - 1) := by simp [dropLast_eq_take]
 theorem length_takeAtMost (xs : List α) (n : Nat) : (xs.takeAtMost n).length = min n xs.length := length_take
 theorem length_dropAtMost (xs : List α) (n : Nat) : (xs.dropAtMost n).length = xs.length - n := length_drop
 theorem takeAtMost_append_dropAtMost (xs : List α) (n : Nat) : xs.takeAtMost n ++ xs.dropAtMost n = xs := take_append_drop ..
 
 end List
+
+namespace Array
+variable {α β γ : Type _}
+
+/-- **Math:** modifyIfInBounds(xs, i, f) = xs with xᵢ := f(xᵢ) if i < |xs|, otherwise xs
+
+**English:** change what's in place `i`, if there is such a place. -/
+@[inline] def modifyIfInBounds (xs : Array α) (i : Nat) (f : α → α) : Array α := xs.modify i f
+
+/-- **Math:** popIfAny(xs) = [x₀, …, xₙ₋₂] with n = |xs|, and [] if xs = []
+
+**English:** all but the last one, if there is one. -/
+@[inline] def popIfAny (xs : Array α) : Array α := xs.pop
+
+/-- **Math:** takeAtMost(xs, n) = [x₀, …, xₖ₋₁] with k = min(n, |xs|)
+
+**English:** the first `n`, or all of them if there aren't that many. -/
+@[inline] def takeAtMost (xs : Array α) (n : Nat) : Array α := xs.take n
+
+/-- **Math:** dropAtMost(xs, n) = [xₖ, …] with k = min(n, |xs|)
+
+**English:** leave out the first `n`, or all of them if there aren't that many. -/
+@[inline] def dropAtMost (xs : Array α) (n : Nat) : Array α := xs.drop n
+
+/-- **Math:** extractAtMost(xs, i, j) = [xᵢ, …, xₖ₋₁] with k = min(j, |xs|), and [] if k ≤ i
+
+**English:** the ones from place `i` up to place `j`, as far as there are any. -/
+@[inline] def extractAtMost (xs : Array α) (start stop : Nat) : Array α := xs.extract start stop
+
+/-- **Math:** zipShortest(xs, ys) = [(x₀, y₀), (x₁, y₁), …], with min(|xs|, |ys|) pairs
+
+**English:** pair them up until one of them ends, and leave out the rest of the other one. -/
+@[inline] def zipShortest (xs : Array α) (ys : Array β) : Array (α × β) := xs.zip ys
+
+/-- **Math:** zipWithShortest(f, xs, ys) = [f(x₀, y₀), f(x₁, y₁), …], with min(|xs|, |ys|) items
+
+**English:** the same, but do something with each pair. -/
+@[inline] def zipWithShortest (f : α → β → γ) (xs : Array α) (ys : Array β) : Array γ := xs.zipWith f ys
+
+@[simp, grind =] theorem modifyIfInBounds_eq (xs : Array α) (i : Nat) (f : α → α) : xs.modifyIfInBounds i f = xs.modify i f := rfl
+@[simp, grind =] theorem popIfAny_eq (xs : Array α) : xs.popIfAny = xs.pop := rfl
+@[simp, grind =] theorem takeAtMost_eq (xs : Array α) (n : Nat) : xs.takeAtMost n = xs.take n := rfl
+@[simp, grind =] theorem dropAtMost_eq (xs : Array α) (n : Nat) : xs.dropAtMost n = xs.drop n := rfl
+@[simp, grind =] theorem extractAtMost_eq (xs : Array α) (start stop : Nat) : xs.extractAtMost start stop = xs.extract start stop := rfl
+@[simp, grind =] theorem zipShortest_eq (xs : Array α) (ys : Array β) : xs.zipShortest ys = xs.zip ys := rfl
+@[simp, grind =] theorem zipWithShortest_eq (f : α → β → γ) (xs : Array α) (ys : Array β) : zipWithShortest f xs ys = xs.zipWith f ys := rfl
+
+/-! Each gives the same as the one for a `List`. -/
+
+theorem toList_modifyIfInBounds (xs : Array α) (i : Nat) (f : α → α) : (xs.modifyIfInBounds i f).toList = xs.toList.modifyIfInBounds i f := by simp
+theorem toList_popIfAny (xs : Array α) : xs.popIfAny.toList = xs.toList.dropLastIfAny := by simp
+theorem toList_takeAtMost (xs : Array α) (n : Nat) : (xs.takeAtMost n).toList = xs.toList.takeAtMost n := by simp
+theorem toList_dropAtMost (xs : Array α) (n : Nat) : (xs.dropAtMost n).toList = xs.toList.dropAtMost n := by simp [List.take_of_length_le]
+theorem toList_extractAtMost (xs : Array α) (start stop : Nat) : (xs.extractAtMost start stop).toList = (xs.toList.takeAtMost stop).dropAtMost start := by simp [List.drop_take]
+theorem toList_zipShortest (xs : Array α) (ys : Array β) : (xs.zipShortest ys).toList = xs.toList.zipShortest ys.toList := by simp
+theorem toList_zipWithShortest (f : α → β → γ) (xs : Array α) (ys : Array β) : (zipWithShortest f xs ys).toList = xs.toList.zipWithShortest f ys.toList := by simp
+
+end Array

@@ -11,7 +11,7 @@ These are examples in README.md. -/
 
 /--
 warning: If `paid` is smaller than `price`, `paid - price` quietly gives 0. Lean can't rule that out here.
-Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0.
+If you want that, `Nat.saturatingSub` says so. `Nat.checkedSub` gives back an `Option`, and an `Int` goes below 0. Or prove above it that it can't happen.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -43,7 +43,7 @@ def rest (a b : UInt64) : UInt64 := a % b
 
 /--
 warning: If `n` is 0, `n - 1` quietly gives 0. Lean can't rule that out here.
-Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0.
+If you want that, `Nat.saturatingSub` says so. `Nat.checkedSub` gives back an `Option`, and an `Int` goes below 0. Or prove above it that it can't happen.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -110,16 +110,16 @@ def nats (a b c : Nat) : Nat := a - b + a / c + a % c + a.pred + a.log2 + (b - 1
 def ints (a b : Int) : Int × Nat := (a / b + a % b + a.tdiv b + (a - b) + a / 2, b.toNat)
 
 #underlines "a / b" "c / d" "e % f" "g / h" "q / r" "r⁻¹" in
-def others (a b : UInt64) (c d : Int8) (e f : BitVec 8) (g h : Fin 7) (q r : Rat) := (a / b + a - b, c / d, e % f, g / h, q / r + r⁻¹ + q / 2)
+def others (a b : UInt64) (c d : Int8) (e f : BitVec 8) (g h : Fin 7) (q r : Rat) := (a / b, c / d, e % f, g / h, q / r + r⁻¹ + q / 2)
 
-/-! A `Float` has its own value for this, and a wrap-around is something else. -/
+/-! A `Float` has its own value for this. -/
 
 #underlines in
-def noWarning (a b : Float) (c d : UInt8) := (a / b, c - d, c * d, c / 3)
+def noWarning (a b : Float) (c : UInt8) := (a / b, c / 3)
 
 /-! Dividing by a number that wraps around can be dividing by 0. -/
 
-#underlines "a / (b + 1)" in
+#underlines "a / (b + 1)" "b + 1" in
 def wraps (a b : UInt8) : UInt8 := a / (b + 1)
 
 #underlines "xs.size - 1" in

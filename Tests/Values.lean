@@ -1,4 +1,6 @@
 import LeanLean.New
+import LeanLean.Named
+import LeanLean.PanicMath
 
 /-! Functions that look at lists, at an `Option` and at types of their own, in ordinary Lean. What their machine code does is in `X86/Values.lean` and `Arm/Values.lean`, and `Layouts.lean` has it
 for a made-up layout too. -/
@@ -12,19 +14,19 @@ open LeanLean
 def total (xs : @& List UInt64) : UInt64 :=
   match xs with
   | [] => 0
-  | x :: xs => x + total xs
+  | x :: xs => x.wrappingAdd (total xs)
 
 /-- The same, but it calls itself as the very last thing, and that takes no stack. -/
 def addUp (xs : @& List UInt64) (sum : UInt64) : UInt64 :=
   match xs with
   | [] => sum
-  | x :: xs => addUp xs (sum + x)
+  | x :: xs => addUp xs (sum.wrappingAdd x)
 
 /-- How many there are. It never looks at one, so it doesn't matter what they are. -/
 def count (xs : @& List String) (n : UInt64) : UInt64 :=
   match xs with
   | [] => n
-  | _ :: xs => count xs (n + 1)
+  | _ :: xs => count xs (n.wrappingAdd 1)
 
 def member (x : UInt64) (xs : @& List UInt64) : Bool :=
   match xs with
@@ -42,8 +44,8 @@ def nth (xs : @& List UInt64) (n : Nat) (other : UInt64) : UInt64 :=
 def everyOther (xs : @& List UInt64) (sum : UInt64) : UInt64 :=
   match xs with
   | [] => sum
-  | [x] => sum + x
-  | x :: _ :: xs => everyOther xs (sum + x)
+  | [x] => sum.wrappingAdd x
+  | x :: _ :: xs => everyOther xs (sum.wrappingAdd x)
 
 /-- Something else than the structure gets smaller. The list that stays goes on whole. -/
 def longer (xs ys : @& List UInt64) : Bool :=
@@ -62,7 +64,7 @@ where
 def bytes (xs : @& List UInt8) (sum : UInt64) : UInt64 :=
   match xs with
   | [] => sum
-  | x :: xs => bytes xs (sum + x.toUInt64)
+  | x :: xs => bytes xs (sum.wrappingAdd x.toUInt64)
 
 def allTrue (xs : @& List Bool) : Bool :=
   match xs with
@@ -76,13 +78,13 @@ def biggest (xs : @& List Nat) (n : Nat) : Nat :=
   | x :: xs => if n < x then biggest xs x else biggest xs n
 
 /-- Lean's own functions work too, as long as they don't call themselves. -/
-def second (xs : @& List UInt64) (other : UInt64) : UInt64 := xs.tail.headD other
+def second (xs : @& List UInt64) (other : UInt64) : UInt64 := xs.tailIfAny.headD other
 
 /-- The proof says that there's a first one. It's gone when the program runs, and the code still never looks where nothing is. -/
 def first (xs : @& List UInt64) (h : xs ≠ []) : UInt64 := xs.head h
 
 /-- What two lists come to. It lends the same memory twice, one after the other. -/
-def both (xs ys : @& List UInt64) : UInt64 := total xs * total ys
+def both (xs ys : @& List UInt64) : UInt64 := (total xs).wrappingMul (total ys)
 
 /-- An empty list takes no memory, so it can be written down. -/
 def withEmpty (xs : @& List UInt64) (more : Bool) : UInt64 := addUp (if more then xs else []) 1
@@ -91,16 +93,16 @@ def withEmpty (xs : @& List UInt64) (more : Bool) : UInt64 := addUp (if more the
 def often (xs : @& List UInt64) (n : Nat) : UInt64 := Id.run do
   let mut sum := 0
   for i in [0:n] do
-    sum := addUp xs (sum * i.toUInt64)
+    sum := addUp xs (sum.wrappingMul (.ofNatWrapping i))
   return sum
 
-@[noinline] def times (p : @& (UInt64 × UInt64)) : UInt64 := p.1 * p.2
+@[noinline] def times (p : @& (UInt64 × UInt64)) : UInt64 := p.1.wrappingMul p.2
 
 /-- **Math:** Σ aᵢ · bᵢ -/
 def pairs (xs : @& List (UInt64 × UInt64)) (sum : UInt64) : UInt64 :=
   match xs with
   | [] => sum
-  | p :: xs => pairs xs (sum + times p)
+  | p :: xs => pairs xs (sum.wrappingAdd (times p))
 
 /-- Put the bytes of a list into a block, from box `i` on. This one has memory of its own and changes that, while it looks at something on loan. -/
 def fill (xs : @& List UInt8) (b : Buf) (i : Nat) : Buf :=
@@ -151,12 +153,12 @@ structure Point where
   name : String
   byte : UInt8
 
-def Point.sum (p : @& Point) : UInt64 := p.x + p.y
+def Point.sum (p : @& Point) : UInt64 := p.x.wrappingAdd p.y
 def Point.pick (p : @& Point) : UInt64 :=
   if p.small then p.byte.toUInt64 else
   match p.color with
   | .red => p.x
-  | .green => .ofNat p.n
+  | .green => .ofNatWrapping p.n
   | .blue => p.y
 
 /-- One without a `Nat`, for `use_compiled`. Its parts have every size that there is, so each one sits in a place of its own. -/
@@ -171,7 +173,7 @@ structure Pixel where
   quarter : UInt16
   byte : UInt8
 
-def Pixel.sum (p : @& Pixel) : UInt64 := p.x + 3 * p.y + p.byte.toUInt64
+def Pixel.sum (p : @& Pixel) : UInt64 := p.x.wrappingAdd (.wrappingMul 3 p.y) |>.wrappingAdd p.byte.toUInt64
 def Pixel.pick (p : @& Pixel) : UInt64 :=
   if p.bright then orElse p.next 5 else
   match p.color with
@@ -191,11 +193,11 @@ inductive Shape where
 def Shape.area (s : @& Shape) : UInt64 :=
   match s with
   | dot => 1
-  | circle r => 3 * r * r
-  | box w h => w * h
+  | circle r => (UInt64.wrappingMul 3 r).wrappingMul r
+  | box w h => w.wrappingMul h
   | painted _ s => s.area
   | nothing => 0
-  | two a b => a.area + b.area
+  | two a b => a.area.wrappingAdd b.area
 
 def Shape.isRed (s : @& Shape) : Bool :=
   match s with
@@ -209,7 +211,7 @@ inductive Tree (α : Type) where
 def Tree.sum (t : @& Tree UInt64) : UInt64 :=
   match t with
   | leaf => 0
-  | node l x r => l.sum + x + r.sum
+  | node l x r => (l.sum.wrappingAdd x).wrappingAdd r.sum
 
 /-- It goes down only one way, so it takes no stack. -/
 def Tree.has (t : @& Tree UInt64) (y : UInt64) : Bool :=
@@ -230,15 +232,15 @@ def Term.eval (x y : UInt64) (t : @& Term) : UInt64 :=
   | num n => n
   | var 0 => x
   | var _ => y
-  | add a b => a.eval x y + b.eval x y
-  | mul a b => a.eval x y * b.eval x y
-  | neg a => 0 - a.eval x y
+  | add a b => (a.eval x y).wrappingAdd (b.eval x y)
+  | mul a b => (a.eval x y).wrappingMul (b.eval x y)
+  | neg a => (a.eval x y).wrappingNeg
 
 /-- With only one thing in it, a structure is that thing. -/
 structure Meters where
   meters : UInt64
 
-def Meters.add (a b : Meters) : Meters := ⟨a.meters + b.meters⟩
+def Meters.add (a b : Meters) : Meters := ⟨a.meters.wrappingAdd b.meters⟩
 
 def far (xs : @& List Meters) (sum : Meters) : Meters :=
   match xs with
@@ -263,7 +265,7 @@ end
 def Even.sum (n : @& Even) : UInt64 :=
   match n with
   | zero => 0
-  | next x (.next y n) => x + y + n.sum
+  | next x (.next y n) => (x.wrappingAdd y).wrappingAdd n.sum
 
 inductive Rose where
   | node (x : UInt64) (more : List Rose)

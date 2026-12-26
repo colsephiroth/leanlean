@@ -1,6 +1,6 @@
-import LeanLean.Panic
+import LeanLean.PanicFits
 
-/-! # The same warning for math that has no answer, and for searches that find nothing
+/-! # The same warning for math that has no answer, searches that find nothing, and what doesn't fit
 
 On natural numbers, `3 - 5` is 0, and `7 / 0` is 0 too. That's how Lean defines them, so a proof about a function that does this is true. But the function gives an answer where there
 isn't one, and nobody tells you. `Panic.lean` has the same warning for things like `xs[i]!`, and the same switches count here.
@@ -15,25 +15,14 @@ Nearly every `-` is fine, so this only warns if Lean can't rule the odd case out
 A search that finds nothing is here too. `[1, 2].idxOf 9` is 2, the length of the list, and `"ab".find 'x'` is the end of the text. People often look at the answer first and check it after
 that, so an `if` or an `xs[i]?` that asks about it counts as well.
 
+`PanicFits.lean` has the rest: a plain `+` whose answer may not fit, and changes to a list that may do nothing.
+
 Lean's `omega` tries it first, and then `grind`. They get only a little time, so a warning doesn't mean that something is wrong. It means that nobody has shown that it's right.
 
 A warning stands where the math is. The functions that call this one don't get one, and nobody looks inside other packages here, whatever `linter.panic.everything` says. -/
 
 namespace LeanLean.Panic
 open Lean Meta Elab Command Linter
-
-/-- Some math that can have no answer, or a search that can find nothing. -/
-structure Odd where
-  /-- The odd case can't happen if this holds. -/
-  fine  : Lean.Expr
-  /-- How this shows in the message, if the source doesn't have it on its own. -/
-  shown : MessageData
-  /-- When it does happen, and what comes out. This gets what to call it. -/
-  say   : MessageData → MessageData
-  /-- What to do about it. -/
-  fix   : MessageData
-  /-- A search is also fine if somebody asks about the answer later. -/
-  isSearch : Bool := false
 
 /-- The numbers where dividing by zero gives an answer in Lean. A `Float` isn't here: it has a value of its own for this, and says so. -/
 def numbers : List Name :=
@@ -53,12 +42,6 @@ def searches : List (Name × Name × String) :=
   [(``List.idxOf, ``List.length, "the length of the list"), (``List.findIdx, ``List.length, "the length of the list"), (``Array.idxOf, ``Array.size, "the size of the array"),
     (``Array.findIdx, ``Array.size, "the size of the array"), (``String.find, ``String.endPos, "the end of the text"), (``String.Pos.find, ``String.endPos, "the end of the text"),
     (``String.Slice.find, ``String.Slice.endPos, "the end of the text"), (``String.Slice.Pos.find, ``String.Slice.endPos, "the end of the text")]
-
-/-- How a number shows in a message. A long one would make it hard to read. -/
-def short (e : Lean.Expr) (else_ : String) : MetaM MessageData := do
-  if let some n := e.nat? <|> e.rawNatLit? then return m!"{n}"
-  let text := (← withOptions (·.set `pp.sanitizeNames false) <| ppExpr e).pretty
-  return if text.length ≤ 30 && !text.contains '\n' && !(← (collectFVars {} e).fvarIds.anyM fun x => return (← x.getUserName).hasMacroScopes) then m!"`{text}`" else else_
 
 /-- Is this one of those, and what would have to hold? -/
 def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
@@ -83,10 +66,10 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
       fine := ← mkAppM ``LE.le #[b, a]
       shown := itself
       say := fun it => m!"If {when_}, {it} quietly gives 0."
-      fix := m!"Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0." }
+      fix := m!"If you want that, `Nat.saturatingSub` says so. `Nat.checkedSub` gives back an `Option`, and an `Int` goes below 0. Or prove above it that it can't happen." }
   let isNumber (type : Lean.Expr) : MetaM Bool := return (← whnfR type).getAppFn.constName?.any numbers.contains
   match f, args with
-  | ``HSub.hSub, #[α, β, _, _, a, b] => if (← whnfR α).isConstOf ``Nat && (← whnfR β).isConstOf ``Nat then minus a b else return none
+  | ``HSub.hSub, #[α, β, _, _, a, b] => if (← whnfR α).isConstOf ``Nat && (← whnfR β).isConstOf ``Nat then minus a b else unfit? e itself
   | ``Nat.sub, #[a, b] => minus a b
   | ``Nat.pred, #[a] => notZero a m!"0"
   | ``Int.toNat, #[a] =>
@@ -112,6 +95,7 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
         say := fun it => m!"If {it} finds nothing, it quietly gives {gives}."
         fix := m!"Use `{.ofConstName (f.appendAfter "?")}`, which gives back an `Option`, or check the answer with an `if`."
         isSearch := true }
+    if let some odd ← unfit? e itself then return some odd
     let some (_, gives) := noZero.find? (·.1 == f) | return none
     unless args.size == (← getConstInfo f).type.getNumHeadForalls do return none
     -- The last thing that these two want is how exact it should be.
@@ -121,7 +105,7 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
     notZero b (← match gives with | some g => pure m!"{g}" | none => short first "the first number")
 
 /-- Can there be anything like that in this at all? Mostly there isn't, and then there's nothing to do. A `/` between file names doesn't count. -/
-def hasOdd (env : Environment) (e : Lean.Expr) : Bool := (e.find? fun
+def hasOdd (env : Environment) (e : Lean.Expr) : Bool := mayNotFit env e || (e.find? fun
   | .const f _ => [``Nat.sub, ``Nat.pred, ``Int.toNat].contains f || noZero.any (·.1 == f) || searches.any (·.1 == f)
   | .app (.const f _) type => [``HSub.hSub, ``HDiv.hDiv, ``HMod.hMod, ``Inv.inv].contains f &&
       type.getAppFn.constName?.all fun t => numbers.contains t || (getReducibilityStatusCore env t matches .reducible)
@@ -385,8 +369,11 @@ def lookAtMath : CommandElabM Unit := do
   if places.all (·.2.fine) then return
   let spots := (← liftIO <| (← getInfoTrees).toArray.flatMapM (mathSpots none)).qsort (·.range.start < ·.range.start)
   let mut told : Array Syntax.Range := #[]
+  let isMath (e : Lean.Expr) := [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].any e.isAppOf
   for (f, p) in places, i in 0...* do
     if p.fine then continue
+    -- For `a + b + c`, one warning about all of it is enough.
+    if isMath p.what && places.any (fun (g, q) => g == f && !q.fine && isMath q.what && (q.what.getAppArgs.drop 4).contains p.what) then continue
     -- The same math can be there more than once. Then they're in the same order.
     let all := places.filter (·.2.what == p.what)
     let there := (spots.filter (·.expr == p.what)).map (·.range)
@@ -398,7 +385,8 @@ def lookAtMath : CommandElabM Unit := do
     let some place := place? <|> (← liftCoreM (findDeclarationRanges? f)).map fun r => ⟨map.ofPosition r.selectionRange.pos, map.ofPosition r.selectionRange.endPos⟩ | continue
     if told.contains place then continue
     told := told.push place
-    logLint linter.panic (.ofRange place) m!"{p.odd.say shown} Lean can't rule that out here.\n{p.odd.fix}"
+    let sure := p.odd.fine.isConstOf ``False
+    tell (.ofRange place) m!"{p.odd.say shown}{if sure then m!"" else m!" Lean can't rule that out here."}\n{p.odd.fix}"
 
 /-- Lean calls this after every command. -/
 def panicMathLinter : Linter where

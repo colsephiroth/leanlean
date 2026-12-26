@@ -27,11 +27,15 @@ namespace Tests.Named
 /-! Natural numbers, and going from one kind of number to another. -/
 #guard (3 : Nat).saturatingSub 5 == 0 && (3 : Nat).checkedSub 5 == none && (5 : Nat).checkedSub 3 == some 2 && (7 : Nat).checkedDiv 0 == none && (7 : Nat).checkedMod 0 == none
 #guard UInt8.ofNatWrapping 300 == 44 && UInt8.ofNat? 300 == none && UInt8.ofNat? 255 == some 255 && Int8.ofInt? 128 == none && Int8.ofInt? (-128) == some (-128)
+#guard Int8.ofIntWrapping 128 == -128 && Int8.ofNatWrapping 200 == -56 && (300 : UInt64).toUInt8Wrapping == 44 && (200 : Int64).toInt8Wrapping == -56 && (300 : UInt64).toUInt16Wrapping == 300
 
 /-! Lists. -/
 #guard [1, 2].setIfInBounds 9 0 == [1, 2] && [1, 2].setIfInBounds 1 0 == [1, 0] && [1, 2].modifyIfInBounds 9 (· + 1) == [1, 2] && [1, 2].modifyIfInBounds 0 (· + 1) == [2, 2]
 #guard [1, 2].eraseIdxIfInBounds 9 == [1, 2] && [1, 2].eraseIdxIfInBounds 0 == [2] && [1, 2].insertIdxIfInBounds 9 0 == [1, 2] && [1, 2].insertIdxIfInBounds 2 0 == [1, 2, 0]
 #guard [1, 2, 3].zipShortest [4] == [(1, 4)] && List.zipWithShortest (· + ·) [1, 2, 3] [4] == [5] && [1, 2].takeAtMost 9 == [1, 2] && [1, 2].dropAtMost 9 == []
+#guard ([] : List Nat).tailIfAny == [] && [1, 2].tailIfAny == [2] && ([] : List Nat).dropLastIfAny == [] && [1, 2].dropLastIfAny == [1]
+#guard #[1, 2].modifyIfInBounds 9 (· + 1) == #[1, 2] && (#[] : Array Nat).popIfAny == #[] && #[1, 2].takeAtMost 9 == #[1, 2] && #[1, 2].dropAtMost 9 == #[] && #[1, 2, 3].extractAtMost 1 9 == #[2, 3]
+#guard #[1, 2, 3].zipShortest #[4] == #[(1, 4)] && Array.zipWithShortest (· + ·) #[1, 2, 3] #[4] == #[5]
 
 /-! ## In a proof
 
@@ -50,6 +54,7 @@ example (x y z : UInt64) (h : x.checkedAdd y = some z) : z.toNat = x.toNat + y.t
 
 /-! ## Functions to compile -/
 
+set_option linter.panic false in
 def plain (x y : UInt64) : UInt64 := x + y
 def adds (x y : UInt64) : UInt64 := x.wrappingAdd y
 
