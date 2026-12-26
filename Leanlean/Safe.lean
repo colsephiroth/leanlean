@@ -3,13 +3,13 @@ import Leanlean.Hardware
 /-! # Layer 4: what Safe means -/
 
 namespace Leanlean
-variable {Event : Type}
+variable {bits : Nat} {Event : Type}
 
 /-- No box at all. This is the default for everything that is handed over. -/
-def nothing : Word → Prop := fun _ => False
+def nothing : Address bits → Prop := fun _ => False
 
 /-- What a program may look at: what it owns, and what it was lent. -/
-def may (own lent : Word → Prop) : Word → Prop := fun a => own a ∨ lent a
+def may (own lent : Address bits → Prop) : Address bits → Prop := fun a => own a ∨ lent a
 
 /-- **English:** the program writes only to memory it was given, looks only at that and at what it was lent, never uses memory after
 giving it back, and never does something that has no meaning. It can't claim to own what nobody gave it, and can't hand over what it
@@ -22,8 +22,8 @@ the proof, and the theorems below show that no choice of it can cheat.
 - `lent`: the boxes it may only look at. The loan lasts for the whole run, and then it's over. The program's own code belongs here.
 - `later`: the boxes it may be given while it runs. Usually `nothing`.
 - `done`: which states count as a proper end. -/
-structure Safe (h : Hardware Event) (handed lent later : Word → Prop) (done : h.S → Prop) (start : h.S)
-    (own : h.S → Word → Prop) : Prop where
+structure Safe (h : Hardware bits Event) (handed lent later : Address bits → Prop) (done : h.S → Prop) (start : h.S)
+    (own : h.S → Address bits → Prop) : Prop where
   /-- It starts with no more than it was handed. Math: own(start) ⊆ handed -/
   begins : ∀ a, own start a → handed a
   /-- It's properly finished, or it has a next step. -/
@@ -41,8 +41,8 @@ structure Safe (h : Hardware Event) (handed lent later : Word → Prop) (done : 
   allowed : ∀ s t es, h.Reaches start s → h.step s = some (t, es) → ∀ a, h.given es a → later a
 
 namespace Safe
-variable {h : Hardware Event} {handed lent later : Word → Prop} {done : h.S → Prop} {start : h.S}
-  {own : h.S → Word → Prop}
+variable {h : Hardware bits Event} {handed lent later : Address bits → Prop} {done : h.S → Prop} {start : h.S}
+  {own : h.S → Address bits → Prop}
 
 /-- Whatever a safe program owns was handed over by whoever started it. -/
 theorem owns_only (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s) :
@@ -58,7 +58,7 @@ theorem owns_only (safe : Safe h handed lent later done start own) {s : h.S} (hs
 
 **English:** however long a safe program runs, memory that nobody handed it stays as it was. Memory that it was only lent counts as not
 handed. So when the loan is over, whoever lent it has it back just as it was. -/
-theorem never_damages (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s) (a : Word)
+theorem never_damages (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s) (a : Address bits)
     (now : ¬ handed a) (ever : ¬ later a) : s.2 a = start.2 a := by
   refine hs.induct (motive := fun s => s.2 a = start.2 a) rfl ?_
   · intro s t es hs step ih
@@ -70,7 +70,7 @@ theorem never_damages (safe : Safe h handed lent later done start own) {s : h.S}
 **English:** it never even writes there. Putting back the byte that was there already isn't allowed either: somebody else may be looking at
 that memory at the same time, or it may be a device. -/
 theorem never_writes (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s)
-    (goes : (h.step s).isSome) (a : Word) (writes : h.writes s a) : handed a ∨ later a := by
+    (goes : (h.step s).isSome) (a : Address bits) (writes : h.writes s a) : handed a ∨ later a := by
   obtain ⟨⟨t, es⟩, step⟩ := Option.isSome_iff_exists.1 goes
   refine safe.owns_only hs a (Classical.byContradiction fun no => ?_)
   exact (safe.alone _ hs _ ⟨rfl, fun _ _ => rfl⟩ _ _ step a no).1 writes

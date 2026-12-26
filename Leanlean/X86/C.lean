@@ -132,8 +132,8 @@ private partial def codeIn : Expr → Option Name
   | .forallE _ _ b _ => codeIn b
   | .mdata _ e => codeIn e
   | e =>
-    if e.isAppOfArity ``Returns 9 then e.getArg! 5 |>.constName?
-    else if e.isAppOfArity ``Runs 11 then e.getArg! 6 |>.constName? else none
+    if e.isAppOfArity ``Returns 10 then e.getArg! 6 |>.constName?
+    else if e.isAppOfArity ``Runs 12 then e.getArg! 7 |>.constName? else none
 
 /-- The conditions of a claim that say what some code does. This looks only at the claim itself. -/
 partial def trusted : Expr → List Name
@@ -152,7 +152,7 @@ elab "#trusts " f:ident : command => do
   unless codeIn info.type = some (name ++ `code) do throwErrorAt f "'{name}.compiled' isn't a claim about '{name}.code'."
   -- `Returns` takes the answer second to last, and that's `f` with its arguments.
   let conditions ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
-    let its := (claim.getArg! (if claim.isAppOf ``Runs then 8 else 7)).getAppArgs
+    let its := (claim.getArg! (if claim.isAppOf ``Runs then 9 else 8)).getAppArgs
     -- Whether a number fits, or whether two blocks are apart, is for whoever calls the function to know. That's no code.
     let aboutArguments (p : Expr) := [``LT.lt, ``Piece.Apart, ``Heap.Keepable].any p.isAppOf
     (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do

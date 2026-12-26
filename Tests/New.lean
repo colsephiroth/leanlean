@@ -120,7 +120,7 @@ theorem copy_right (b : Buf) : (copy b).Always fun c => c.size = max b.size 16 �
 
 /-- `isThereRoom` never says that memory ran out. -/
 theorem always_an_answer (n : Nat) {all : Word → Prop} {h h' : Heap} (r : Except OutOfMemory Bool) (g : (isThereRoom n).Goes all h r h') : ∃ q, r = .ok q := by
-  obtain ⟨h₁, -, -, go⟩ := New.Goes.of_ask (k := _) (n := n) g
+  obtain ⟨h₁, -, -, go⟩ := Asks.Goes.of_ask (k := _) (n := n) g
   cases e : (h₁.new n).answer <;> rw [e] at go <;> exact ⟨_, go.of_done⟩
 
 /-! ## The heap itself -/

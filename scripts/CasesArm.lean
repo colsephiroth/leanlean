@@ -32,7 +32,7 @@ def main : IO Unit := do
     let far? := match i with | .strb _ n k | .ldrb _ n k => some (n, k) | _ => none
     if let some (n, k) := far? then xs := xs.set n.toNat (there - k.setWidth 64)
     let pc : Word := BitVec.ofNat 64 (0x10000 + 4 * k)   -- each at its own place, so they can all be there from the start
-    let mem : Mem := fun a => if a = there then byte else i.bytes[(a - pc).toNat]?.getD 0
+    let mem : Mem 64 := fun a => if a = there then byte else i.bytes[(a - pc).toNat]?.getD 0
     match chip.step ((⟨fun r => xs[r.toNat]?.getD 0, pc, fun _ => false⟩ : Core), mem) with
     | none =>
       unless far?.any (·.1 = 31) do throw (.userError s!"stuck: {repr i}")

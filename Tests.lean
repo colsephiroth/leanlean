@@ -15,5 +15,6 @@ import Tests.Arm.Cheats
 import Tests.Arm.Lending
 import Tests.Once
 import Tests.Toy
+import Tests.Sizes
 import Tests.Safety
 import Tests.Gaps

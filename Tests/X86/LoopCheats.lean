@@ -82,7 +82,7 @@ theorem never_gets_home {s : chip.S} (Always : chip.S → Prop) (start : Always 
   cases e; exact stays u i h is
 
 /-- What `here` finds, if `pc` and the bytes there are known. -/
-theorem only_this {c : Core} {m : Mem} {i : Instr} (is : here c m = some i) (p : Word) (at_ : c.pc = p) (j : Instr)
+theorem only_this {c : Core} {m : Mem 64} {i : Instr} (is : here c m = some i) (p : Word) (at_ : c.pc = p) (j : Instr)
     (known : Instr.decode (fun k => m (p + BitVec.ofNat 64 k)) = some j) : i = j :=
   Option.some.inj ((Option.filter_eq_some_iff.1 is).1.symm.trans (at_ ▸ known))
 

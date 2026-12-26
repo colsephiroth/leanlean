@@ -132,7 +132,7 @@ example : startsWell nineTimes.code 44 := by decide +kernel
 /-! ## Nobody can hand back a piece of the stack -/
 
 /-- What's on the stack is gone once a function is back. So it can't give that away as a block, whatever code it is. -/
-theorem nobody_gives_back_the_stack (T : Target) (code : List Byte) (x : UInt64) (b : Buf) (h : 0 < b.size) (n : Nat) : ¬ Returns T code x b n := by
+theorem nobody_gives_back_the_stack (T : Target 64) (code : List Byte) (x : UInt64) (b : Buf) (h : 0 < b.size) (n : Nat) : ¬ Returns T code x b n := by
   intro r
   refine r.yours b.address ?_ rfl
   have : (b.address - b.address).toNat = 0 := by simp
