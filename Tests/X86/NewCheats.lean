@@ -7,7 +7,7 @@ Some of them are wrong for any code: a function can't even say that it wants the
 prove it, whatever they try. -/
 
 namespace Tests.X86
-open Leanlean Compile Leanlean.X86
+open LeanLean Compile LeanLean.X86
 
 variable {T : Target 64} {code : List Byte} {stack : Nat}
 

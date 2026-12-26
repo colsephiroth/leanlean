@@ -6,7 +6,7 @@ import Tests.X86.Cheats
 As before, "not `Returns`" means that nobody can prove it, whatever they try. -/
 
 namespace Tests.X86
-open Leanlean Compile Leanlean.X86
+open LeanLean Compile LeanLean.X86
 
 /-! ## A way to try code out -/
 

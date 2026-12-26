@@ -5,7 +5,7 @@ import Tests.Toy
 Each wrong program below does one kind of damage. "Not safe" always means: whatever the proof claims that it owns. -/
 
 namespace Tests
-open Leanlean
+open LeanLean
 
 /-! ## Programs that are safe -/
 

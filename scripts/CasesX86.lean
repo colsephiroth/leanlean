@@ -5,7 +5,7 @@ import Tests.X86.New
 instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
 it needs, and of the C that some of them trust. One case per line. -/
 
-open Leanlean X86 Tests Tests.X86
+open LeanLean X86 Tests Tests.X86
 
 def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
 

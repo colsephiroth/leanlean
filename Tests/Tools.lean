@@ -3,7 +3,7 @@ import Tests.Functions
 /-! What the tests for each chip share. -/
 
 namespace Tests
-open Leanlean Compile
+open LeanLean Compile
 
 /-- There are blocks: any bytes, at any address. A program can't make one yet, so whoever calls it has to have one. -/
 theorem block_exists {n : Nat} (items : Vector UInt8 n) (address : Word) (fits : n ≤ 2 ^ 64) :

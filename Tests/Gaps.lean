@@ -3,7 +3,7 @@ import Tests.Safety
 /-! What the first sketch of `Safe` let through, and what today's version still does. -/
 
 namespace Tests
-open Leanlean
+open LeanLean
 
 /-- To check every state that `a` can reach, check `a`, and then every state that its next step can reach. -/
 theorem each_state {Event : Type} {h : Hardware 64 Event} {a : h.S} {P : h.S → Prop} (now : P a)

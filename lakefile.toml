@@ -1,14 +1,14 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Leanlean", "Tests", "scripts", "Readme", "Checks"]
+defaultTargets = ["LeanLean", "Tests", "scripts", "Readme", "Checks"]
 
 [leanOptions]
 autoImplicit = false
 
-# `Leanlean.*` is every file in that folder, also one that no other file imports.
+# `LeanLean.*` is every file in that folder, also one that no other file imports.
 [[lean_lib]]
-name = "Leanlean"
-globs = ["Leanlean.*"]
+name = "LeanLean"
+globs = ["LeanLean.*"]
 
 [[lean_lib]]
 name = "Tests"
@@ -22,7 +22,7 @@ roots = ["CasesX86", "CasesArm"]
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "Leanlean", "Tests", "scripts", "Readme"]
+needs = ["sources", "LeanLean", "Tests", "scripts", "Readme"]
 
 [[input_dir]]
 name = "sources"

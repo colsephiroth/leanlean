@@ -21,7 +21,7 @@ partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
       found := found.push file.path
   return found
 
-/-- The name that Lean knows a file by: `./Leanlean/Buf.lean` is `Leanlean.Buf`, and `./scripts/CasesArm.lean` is `CasesArm`. -/
+/-- The name that Lean knows a file by: `./LeanLean/Buf.lean` is `LeanLean.Buf`, and `./scripts/CasesArm.lean` is `CasesArm`. -/
 def nameOf (file : FilePath) : Name :=
   let parts := (file.withExtension "").components.filter (· != ".")
   (if parts.head? == some "scripts" then parts.tail else parts).foldl .str .anonymous
@@ -30,7 +30,7 @@ def nameOf (file : FilePath) : Name :=
 def builtFrom (file : FilePath) : IO Name := do
   let name := nameOf file
   unless ← (modToFilePath ".lake/build/lib/lean" name "olean").pathExists do
-    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `Leanlean` or `Tests`, or add it to `lakefile.toml`."
+    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeanLean` or `Tests`, or add it to `lakefile.toml`."
   return name
 
 /-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
@@ -68,7 +68,7 @@ def onlyLeansAxioms (files : Array Name) : IO Nat := unsafe withImportModules (f
 
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them.
 
-It runs once for `Leanlean`, once for `Tests` and once for each program, all at the same time. Each run goes through one file after the other,
+It runs once for `LeanLean`, once for `Tests` and once for each program, all at the same time. Each run goes through one file after the other,
 because each file needs a lot of memory for a moment. -/
 def checkedAgain (files : Array Name) : IO Unit := do
   let roots := files.foldl (fun roots file => if roots.contains file.getRoot then roots else roots.push file.getRoot) #[]
@@ -86,7 +86,7 @@ run_cmd do
   let files ← (← leanFiles ".").filter (· != ("." / "Checks.lean" : FilePath)) |>.mapM (builtFrom ·)
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
-  let (library, programs) := files.partition ([`Leanlean, `Tests].contains ·.getRoot)
+  let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
   let again ← IO.asTask (checkedAgain files)
   -- the programs one at a time, because each has its own `main`
   let axioms ← IO.asTask do return (← onlyLeansAxioms library) + (← programs.mapM (onlyLeansAxioms #[·])).sum

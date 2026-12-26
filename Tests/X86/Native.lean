@@ -1,6 +1,6 @@
 import Tests.X86.Choices
 import Tests.X86.New
-import Leanlean.X86.Native
+import LeanLean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
 
@@ -10,7 +10,7 @@ same array. It's below, and it's trusted. So every function on arrays here says 
 function on blocks does. -/
 
 namespace Tests.X86
-open Leanlean Compile Leanlean.X86
+open LeanLean Compile LeanLean.X86
 
 /-! ## Numbers -/
 

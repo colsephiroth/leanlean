@@ -1,9 +1,9 @@
-import Leanlean.New
+import LeanLean.New
 
 /-! Functions that ask for new memory, in ordinary Lean. What their machine code does is in `X86/New.lean`. -/
 
 namespace Tests
-open Leanlean
+open LeanLean
 
 /-! ## Making, giving back, forgetting -/
 

@@ -1,8 +1,8 @@
-# leanlean
+# LeanLean
 
-**leanlean is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
+**LeanLean is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
 
-Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
+Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
 Everything here has one of three jobs:
 
@@ -19,9 +19,9 @@ This file is the design. Apart from the sketch in layer 6, every piece of Lean i
 ## What it looks like
 
 ```lean
-import Leanlean
-import Leanlean.X86.Native
-open Leanlean
+import LeanLean
+import LeanLean.X86.Native
+open LeanLean
 
 @[grind] def double (x : UInt64) : UInt64 := x + x
 theorem double_eq (x : UInt64) : double x = 2 * x := by grind
@@ -31,7 +31,7 @@ use_compiled double
 ```
 
 - **Math:** double(x) = x + x, and for every x, double(x) = 2x (wrapping around at 2⁶⁴). Then double.native = double, and double.native runs double.code.
-- **English:** the first two lines are a normal function and a normal proof, with nothing special to leanlean. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
+- **English:** the first two lines are a normal function and a normal proof, with nothing special to LeanLean. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
 
 `double.code` is 7 bytes of x86-64 machine code, and `double.compiled` is the proof about them:
 
@@ -76,8 +76,8 @@ lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 
 ## The rules
 
-1. **Every Lean program is a leanlean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
-2. **A leanlean function is a real Lean function.** It is not a separate language that looks like Lean.
+1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
+2. **A LeanLean function is a real Lean function.** It is not a separate language that looks like Lean.
 3. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
 4. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
 5. **What a function needs and promises is in its first line.** A person or an agent can read one line and know.
@@ -364,7 +364,7 @@ The related ideas come out of the same two switches:
 
 ### The use-it-once check
 
-Lean runs this check by itself on every new function in a file that imports leanlean. It's what refuses `bad`, at the second `b`. It also works out what a general function asks of its items, and nobody has to write that down:
+Lean runs this check by itself on every new function in a file that imports LeanLean. It's what refuses `bad`, at the second `b`. It also works out what a general function asks of its items, and nobody has to write that down:
 
 ```lean
 #needs List.reverse     -- works for anything.
@@ -807,26 +807,26 @@ The files follow the layers. Every definition has its meaning in math and in pla
 
 | Layer | File | What it says |
 | --- | --- | --- |
-| 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
-| 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
-| | `Leanlean/Show.lean` | how Lean prints a few of these things |
-| 3 | `Leanlean/Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
-| 4 | `Leanlean/Safe.lean` | what Safe means, and three proofs of what it's worth |
-| 4 | `Leanlean/Together.lean` | many programs at once: one writer or any number of readers |
-| 4 | `Leanlean/Buf.lean` | a block of memory that you own |
-| 4 | `Leanlean/Uses.lean` | how often something may be used |
-| 4 | `Leanlean/Once.lean` | the use-it-once check |
-| 5 | `Leanlean/Call.lean` | what it means that machine code computes a function |
-| 5 | `Leanlean/Account.lean` | part of the compiler's proof: what permissions say about memory |
-| 5 | `Leanlean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
-| 5 | `Leanlean/Middle.lean` | the small language between Lean and machine code, and what it means |
-| 5 | `Leanlean/Loop.lean` | what a `for` loop is, as a function that calls itself |
-| 5 | `Leanlean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
-| 5 | `Leanlean/Read.lean` | going through a Lean function, once for every way through it |
-| 5 | `Leanlean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
-| 5 | `Leanlean/New.lean` | functions that ask for memory, and what their machine code promises |
-| 5 | `Leanlean/ReadNew.lean` | going through such a function |
-| 5 | `Leanlean/Compile.lean` | the command `compile_def` |
+| 2 | `LeanLean/Memory.lean` | memory, and pieces of it that you can cut and join |
+| 2 | `LeanLean/Permission.lean` | pointers, and the right to use what they point at |
+| | `LeanLean/Show.lean` | how Lean prints a few of these things |
+| 3 | `LeanLean/Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
+| 4 | `LeanLean/Safe.lean` | what Safe means, and three proofs of what it's worth |
+| 4 | `LeanLean/Together.lean` | many programs at once: one writer or any number of readers |
+| 4 | `LeanLean/Buf.lean` | a block of memory that you own |
+| 4 | `LeanLean/Uses.lean` | how often something may be used |
+| 4 | `LeanLean/Once.lean` | the use-it-once check |
+| 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
+| 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
+| 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
+| 5 | `LeanLean/Middle.lean` | the small language between Lean and machine code, and what it means |
+| 5 | `LeanLean/Loop.lean` | what a `for` loop is, as a function that calls itself |
+| 5 | `LeanLean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
+| 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
+| 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
+| 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
+| 5 | `LeanLean/ReadNew.lean` | going through such a function |
+| 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
 
