@@ -13,6 +13,7 @@ The first two are examples in README.md. -/
 /--
 warning: If `price + tip` doesn't fit in a `UInt8`, it quietly goes on at the other end. Lean can't rule that out here.
 If you want that, `UInt8.wrappingAdd` says so. `UInt8.checkedAdd` gives back an `Option`, and `UInt8.saturatingAdd` stops at the end. Or prove above it that it fits.
+Or let whoever calls this show it: put `(_ : price.toNat + tip.toNat < 2 ^ 8 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -27,6 +28,7 @@ namespace PanicFits
 /--
 warning: If `n` doesn't fit in a `UInt64`, `n.toUInt64` quietly starts again at the other end. Lean can't rule that out here.
 If you want that, `UInt64.ofNatWrapping` says so. `UInt64.ofNat?` gives back an `Option`, and `UInt64.ofNatClamp` stops at the end. Or prove above it that it fits.
+Or let whoever calls this show it: put `(_ : n < 2 ^ 64 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -36,6 +38,7 @@ def fromNat (n : Nat) : UInt64 := n.toUInt64
 /--
 warning: If the number doesn't fit in a `UInt8`, `x.toUInt8` quietly keeps only a part of it. Lean can't rule that out here.
 If you want that, `UInt64.toUInt8Wrapping` says so. Or check first with an `if`.
+Or let whoever calls this show it: put `(_ : x.toNat < 2 ^ 8 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -45,6 +48,7 @@ def lowest (x : UInt64) : UInt8 := x.toUInt8
 /--
 warning: If `-x` doesn't fit in an `Int8`, it quietly goes on at the other end. Lean can't rule that out here.
 If you want that, `Int8.wrappingNeg` says so. Or prove above it that it fits.
+Or let whoever calls this show it: put `(_ : -2 ^ 7 ≤ -x.toInt ∧ -x.toInt < 2 ^ 7 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -65,6 +69,7 @@ def tooBig : UInt8 := 300
 /--
 warning: If there's no place `i` in `xs`, `xs.set i 0` quietly changes nothing. Lean can't rule that out here.
 If you want that, `List.setIfInBounds` says so. Or check first with an `if`.
+Or let whoever calls this show it: put `(_ : i < xs.length := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -74,6 +79,7 @@ def put (xs : List Nat) (i : Nat) : List Nat := xs.set i 0
 /--
 warning: If `xs` and `ys` aren't equally long, `xs.zip ys` quietly leaves out the rest of the longer one. Lean can't rule that out here.
 If you want that, `List.zipShortest` says so. Or check first with an `if`.
+Or let whoever calls this show it: put `(_ : xs.length = ys.length := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -83,6 +89,7 @@ def pairs (xs ys : List Nat) : List (Nat × Nat) := xs.zip ys
 /--
 warning: If `xs` doesn't go that far, `xs.take 3` quietly stops at the end. Lean can't rule that out here.
 If you want that, `List.takeAtMost` says so. Or check first with an `if`.
+Or let whoever calls this show it: put `(_ : 3 ≤ xs.length := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -92,6 +99,7 @@ def three (xs : List Nat) : List Nat := xs.take 3
 /--
 warning: If `xs` is empty, `xs.pop` quietly changes nothing. Lean can't rule that out here.
 If you want that, `Array.popIfAny` says so. Or check first with an `if`.
+Or let whoever calls this show it: put `(_ : 0 < xs.size := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -105,6 +113,7 @@ Then each of them is an error. This is an example in README.md too. -/
 /--
 error: If `x + x` doesn't fit in a `UInt64`, it quietly goes on at the other end. Lean can't rule that out here.
 If you want that, `UInt64.wrappingAdd` says so. `UInt64.checkedAdd` gives back an `Option`, and `UInt64.saturatingAdd` stops at the end. Or prove above it that it fits.
+Or let whoever calls this show it: put `(_ : x.toNat + x.toNat < 2 ^ 64 := by known)` behind the other arguments.
 
 Note: `linter.panic.strict` is on, so code with a made-up answer doesn't build.
 -/
