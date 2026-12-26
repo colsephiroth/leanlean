@@ -926,3 +926,7 @@ This is a first guess, to be checked piece by piece before anything is copied. S
 | The description of Arm and the tests against Arm's official model | The Lean-like syntax | The proofs about secrets |
 | The compiler proof, as the middle step | How programs and their promises were written | RISC-V and CHERIoT |
 | The rules for who holds which byte | | Arrays, text and big numbers, which may work as ready-made parts |
+
+## License
+
+LeanLean is under the [Apache License 2.0](LICENSE), like Lean itself.
