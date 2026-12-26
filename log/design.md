@@ -355,13 +355,13 @@ It warns when a function can quietly fall back to a default, for example through
 
 #### Warn about answers that are made up without a `!`
 
-The lint also warns about three kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, and a division by 0. The first kind always gets a warning. The other two get one only where Lean can’t show that the odd case is impossible.
+The lint also warns about three kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, and a division by 0. The first kind always gets a warning. The other two get one only where Lean can’t show that the odd case is impossible. A fourth kind comes next: “not found” as a number, like `[10, 20].idxOf 99`, which is 2.
 
 - **Why:** A proof about such a function never mentions the made-up answer.
 - **Before:** A warning about every `-`, which would be too noisy ([Dec 26, 2:34 AM](chat/2026-12-26.md#W4KTPUG3zcyCx1v14zwdUm)).
-- **State:** being built
-- **README:** not there yet
-- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](chat/2026-12-26.md#81WYvaQJi9SojSsdE4QCnc)
+- **State:** the first three are built, “not found” isn’t yet
+- **README:** layer 4, When something goes wrong
+- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](chat/2026-12-26.md#81WYvaQJi9SojSsdE4QCnc) · “Merge 19, then add it” [Dec 26, 3:40 AM](chat/2026-12-26.md#6jCncJsMiiKHtBDRnR9rLp)
 
 #### The build catches faked proofs
 
@@ -371,13 +371,23 @@ It checks every file, runs Lean’s separate checker over every proof, allows on
 - **README:** Build it
 - **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n)
 
+#### Refinement types that are easy to use
+
+A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call.
+
+- **Why:** With the rule in the type, a wrong value is an error before the program runs, and nothing gets made up. The rule is gone once it’s compiled, so it costs nothing.
+- **State:** not started; it comes after the “not found” warning
+- **README:** not there yet
+- **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra)
+
 #### Look for claims that rest on made-up answers
 
 A search through every definition under our main claims, for places where a number wraps around, stops at zero or gets a default. Lean checks that a proof proves its claim, but not that the claim says what we meant.
 
 - **Why:** A sum that wraps around can make something “fit” that doesn’t.
-- **State:** started
-- **From:** “we should check that none of our proofs are cheating somehow by doing something like this” [Dec 26, 2:40 AM](chat/2026-12-26.md#PJkACsb6LuLDkuxAEQzhpq)
+- **Result:** No claim of ours turned out to cheat, but three gaps could have let a later one through ([Dec 26, 3:29 AM](chat/2026-12-26.md#XBpLtwiLdDZEmpggKkNUb3)). They’re closed. The biggest change is a law for `Passed`: what’s in the registers and in memory stands for one value at most.
+- **README:** layer 5
+- **From:** “we should check that none of our proofs are cheating somehow by doing something like this” [Dec 26, 2:40 AM](chat/2026-12-26.md#PJkACsb6LuLDkuxAEQzhpq) · “Merge 20” [Dec 26, 3:32 AM](chat/2026-12-26.md#YHTGhCQdUr5k346GUc9ZQB)
 
 #### A failed build blocks the merge
 
@@ -431,10 +441,9 @@ It shows what’s built, in progress, in scope and out of scope, as one graph th
 
 #### A public site that follows `main`
 
-The site is about the project, with a tab for the map and one for the chat log. It looks hand-drawn, like a whiteboard. Its source is in the repo, and GitHub makes it again after every merge. Its address will be leanlean.fillinger.xyz, on Cloudflare.
+The site is about the project, with a tab for the map and one for the chat log. It looks hand-drawn, like a whiteboard. Its source is in the repo, and GitHub makes it again after every merge. It’s at [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), on Cloudflare.
 
 - **Before:** A private page first. It had a plain look like a business page, with the map on the front.
-- **State:** made after every merge, and not connected to its address yet
 - **README:** Where everything is
 - **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](chat/2026-12-26.md#2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](chat/2026-12-26.md#GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “looks great let's get it up on cloudflare” [Dec 26, 3:04 AM](chat/2026-12-26.md#S4ZNE6UAqLy3XHSZq4ZvUn) · “Merge it” [Dec 26, 3:18 AM](chat/2026-12-26.md#FotYDDAhqTMnqgyGxE5Ga6)
 
@@ -540,10 +549,10 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Two ways to be safe:** Simple rules that Lean checks by itself, and your own proof when those say no. I proposed it ([Dec 25, 2:36 AM](chat/2026-12-25.md#2nvwJiJtxBUw2gU58MAsok)) and it went onto the design page that Cole asked for ([Dec 25, 3:17 AM](chat/2026-12-25.md#CLEXUs6oECTBZL3hTLEkZt)). It’s in the README, but Cole never said yes to this part by itself.
 - **Permissions inside, capabilities at the border:** Proved code uses permissions, and unproved code gets a ticket that a kernel checks on every use. Cole asked how the two fit together ([Dec 25, 3:05 AM](chat/2026-12-25.md#3xFvwcYnJwBecwNKbwA3K9), [Dec 25, 3:09 AM](chat/2026-12-25.md#Hck3YyxnCTsTys7Rogr3qu)) and the answer is mine ([Dec 25, 3:09 AM](chat/2026-12-25.md#LYfBrAK9FdZfs8V88c7Vhh)). It’s in the README the same way.
 - **What happens to the work on secrets:** In the first hour, constant time was “an important property that i want to be provable” ([Dec 23, 11:49 PM](chat/2026-12-23.md#A1aixjTZbZ2DasFJHh69EZ)). LeanLean promises nothing about time or secrets, and the README lists those proofs as waiting for a place. Nobody has said if they come back.
-- **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little.
-- **A stricter mode for later:** It was “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)) a moment before the lint took its place ([Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95)). The lint can already be turned into an error, so this may be done.
+- **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little. The check for made-up answers did that once ([Dec 26, 3:29 AM](chat/2026-12-26.md#XBpLtwiLdDZEmpggKkNUb3)).
+- **No made-up answers unless the name says so:** Cole said “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” ([Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq)). I proposed to make that a design rule, with names like `wrappingAdd` and `saturatingAdd`. A plain `+` that Lean can’t show to fit would get a warning, and in a strict mode, which our own code would use, an error ([Dec 26, 3:52 AM](chat/2026-12-26.md#W14QFiY8yjxTAYZ3bZH29j)). No answer to that yet.
+- **A stricter mode for later:** It was “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)) a moment before the lint took its place ([Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95)). The lint can already be turned into an error, and the strict mode above would go further.
 - **Changing Lean’s own compiler:** Cole meant Lean’s compiler ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)) and I advised against it ([Dec 26, 1:50 AM](chat/2026-12-26.md#AemjqzrcTKoh8pmp7e8pUa)). The lint made it unnecessary for now, but nobody ruled it out.
-- **“Not found” as a number:** `[10, 20].idxOf 99` is 2, though 99 isn’t in the list. I left it out of the lint until we know how noisy a warning would be ([Dec 26, 2:48 AM](chat/2026-12-26.md#Goj2mwMmRAknSDVL5YsSur)). Cole decides once the count is in ([Dec 26, 3:04 AM](chat/2026-12-26.md#JGDzS4N2dp8msuFfMcsizN)).
 - **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](chat/2026-12-26.md#RCFeD1MZft1GMohCYu3hfg)). No answer yet.
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
@@ -551,7 +560,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `92a5353`, December 26. I changed neither.
+Compared with the README on `main` at `c5c1895`, December 26. I changed neither.
 
 - **The word `make`:** The plan with `make` was agreed on December 26 ([Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)). The README doesn’t mention it. Its open list still plans that functions like `List.map` pass the error up by themselves.
 - **The pieces for ordinary values:** The agreed plan has five ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)). The README’s order of work has three, and leaves out arrays and strings, big numbers, and functions as values as steps of their own.
