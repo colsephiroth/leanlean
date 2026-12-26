@@ -137,5 +137,42 @@ theorem items_set (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) :
 /-- The block stays where it is. -/
 theorem set_in_place (b : Buf) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).address = b.address := rfl
 
+/-- The right to use the block, without the block around it. -/
+def permission (b : Buf) : Permission (.mk (Passed.memory b)) := b.own
+
+/-- **Math:** if dom(c) = {a, …, a + n - 1}, then this is the block of n bytes at a, with what c says in it.
+
+**English:** put a block around a permission. It has to be for a row of boxes. -/
+def ofRow (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) {c : Erased Piece} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) : Buf where
+  size := n
+  ptr := ⟨a⟩
+  items := .mk (Vector.ofFn fun i => ⟨(c.out (a + BitVec.ofNat 64 i)).getD 0⟩)
+  fits := fits
+  own := own.as _ (by
+    funext x
+    simp only [Erased.out_mk, block_holds]
+    split <;> rename_i h
+    · simp only [Vector.getElem_ofFn, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+      rw [show a + (x - a) = x by rw [BitVec.add_comm, BitVec.sub_add_cancel]]
+      have := (is x).2 h
+      cases e : c.out x with
+      | none => exact absurd e this
+      | some v => rfl
+    · exact Classical.not_not.1 fun h' => h ((is x).1 h'))
+
+@[simp] theorem size_ofRow (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) {c : Erased Piece} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
+    (ofRow a n fits own is).size = n := rfl
+@[simp] theorem address_ofRow (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) {c : Erased Piece} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
+    (ofRow a n fits own is).address = a := rfl
+
+theorem size_le (b : Buf) : b.size ≤ 2 ^ 64 := b.fits
+
+/-- The boxes of a block. -/
+theorem has_iff (b : Buf) (a : Word) : (Passed.memory b).Has a ↔ row b.address b.size a := by
+  rw [Piece.Has, memory_at]
+  by_cases h : (a - b.address).toNat < b.size
+  · rw [dite_eq_left h]; exact ⟨fun _ => h, fun _ => nofun⟩
+  · rw [dite_eq_right h]; exact ⟨fun h' => absurd rfl h', fun h' => absurd h' h⟩
+
 end Buf
 end Leanlean

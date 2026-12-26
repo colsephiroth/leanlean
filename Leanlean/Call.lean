@@ -89,7 +89,7 @@ stack than there is memory, and that would be another promise that nobody can ev
 The last line, `whole`, is about numbers without a limit. A Lean `Nat` can be as big as you like, and a register can't. So the claim is only about numbers below 2⁶⁴. A claim about any
 other `Nat` would be false, and nobody can make one by mistake.
 
-There's no way out in here, like "or it ran out of memory", because code like this never asks for any. Running out of stack isn't a way out either:
+There's no way out in here, like "or it ran out of memory". A function that asks for memory has an error for that among its answers, and then `y` is that error. Running out of stack isn't a way out either:
 the number is in the claim, so the caller can know beforehand. -/
 structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
   answers : ∀ place back s, Call T code place back x s stack →
@@ -108,19 +108,7 @@ structure Returns (T : Target) {α β : Type} [Passed α] [Passed β] (code : Li
 
 /-! ## For functions that ask for new memory
 
-`Returns` leaves no way out, because code like that needs nothing it could run out of. Functions that ask for more memory will
-need a weaker promise. This is the one from the design page. Nothing uses it yet. -/
-
-/-- How a run ends. -/
-inductive Outcome (α : Type) where
-  | ok (answer : α)
-  | outOfMemory
-
-/-- **Math:** for every x, run(x) ∈ {f(x), out of memory}
-
-**English:** the machine code gives the same answer as your function. The one other thing that can happen is that memory runs
-out, and then it says so. `run` stands for running the compiled code. -/
-def CompiledRight {α β : Type} (run : α → Outcome β) (f : α → β) : Prop :=
-  ∀ x, run x = .ok (f x) ∨ run x = .outOfMemory
+They get the same promise. Running out of memory is one of their answers, an ordinary error, and not another way for a run to end. `Runs` in `New.lean` says it, and it has this
+`Returns` inside. -/
 
 end Leanlean

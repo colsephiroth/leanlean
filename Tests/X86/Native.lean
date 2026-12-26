@@ -1,4 +1,5 @@
 import Tests.X86.Choices
+import Tests.X86.New
 import Leanlean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -170,6 +171,36 @@ run_code fillFor.code in "struct block (*)(struct block, uint64_t)"
   "({ struct block { uint64_t size; uint8_t* address; }; lean_object* array = lean_sarray_ensure_exclusive(#1); struct block in = { lean_sarray_size(array), lean_sarray_cptr(array) }; struct block out = (CODE)(in, #2); if (out.size != in.size || out.address != in.address) lean_internal_panic(\"the code gave back another block\"); array; })"
   def fillOn (a : ByteArray) (v : UInt8) : ByteArray := ⟨a.data.map fun _ => v⟩
 
+/-! ## New memory
+
+The heap is a place in memory that Lean knows nothing about, and here it's only a number. So these have no meaning in Lean, and the program below checks what they do. Each answer comes
+as an array: first the two registers, and then the bytes of the block, if there's one. -/
+
+set_option linter.unusedVariables false
+
+/-- `f heap n` -/
+macro "asks " c:ident " opaque " id:ident : command =>
+  `(run_code $c in "struct two (*)(uint64_t, uint64_t)"
+    "({ struct two { uint64_t first, second; }; struct two out = (CODE)(#1, #2); lean_object* array = lean_alloc_sarray(1, 16, 16); __builtin_memcpy(lean_sarray_cptr(array), &out, 16); array; })"
+    opaque $id (first second : UInt64) : BaseIO ByteArray)
+
+run_code Heap.make.code in "uint64_t (*)(uint64_t, uint64_t)" "CODE(#1, #2)" opaque makeAt (size address : UInt64) : BaseIO UInt64
+run_code Heap.back.code in "uint64_t (*)(uint64_t, uint64_t, uint64_t)" "CODE(#1, #2, #3)" opaque backTo (heap size address : UInt64) : BaseIO UInt64
+asks Heap.new.code opaque newFrom
+asks deep.code opaque deepOn
+asks isThereRoom.code opaque roomFor
+run_code many.code in "struct two (*)(uint64_t, uint64_t, uint64_t)"
+  "({ struct two { uint64_t first, second; }; struct two out = (CODE)(#1, #2, #3); lean_object* array = lean_alloc_sarray(1, 16, 16); __builtin_memcpy(lean_sarray_cptr(array), &out, 16); array; })"
+  opaque manyOn (n k heap : UInt64) : BaseIO ByteArray
+run_code copy.code in "struct block (*)(struct block, uint64_t)"
+  "({ struct block { uint64_t size; uint8_t* address; }; struct block in = { lean_sarray_size(#1), lean_sarray_cptr(#1) }; struct block out = (CODE)(in, #2); lean_object* array = lean_alloc_sarray(1, 16 + out.size, 16 + out.size); __builtin_memcpy(lean_sarray_cptr(array), &out, 16); __builtin_memcpy(lean_sarray_cptr(array) + 16, out.address, out.size); array; })"
+  opaque copyOf (a : @& ByteArray) (heap : UInt64) : BaseIO ByteArray
+
+/-- The two registers of an answer. -/
+def answer (a : ByteArray) : Nat × Nat :=
+  let word (i : Nat) := (List.range 8).foldr (fun k w => a.data[i + k]!.toNat + 256 * w) 0
+  (word 0, word 8)
+
 /-! ## The program -/
 
 /- This one lies: it says that it doubles, and it runs the bytes of `plusTen`. Lean believes it. The program checks that the answers are wrong,
@@ -258,6 +289,51 @@ def main : IO Unit := do
   changes "stamp" 0 stampOn fun a i => if i = 0 then a.data.foldl (· + ·) 0 else a.data[i]!
   changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
   changes "fillFor" 0 (fun a _ => fillOn a 5) fun _ _ => 5
+  memory
+
+where
+  /-- Get some memory from Linux, and use it up. -/
+  memory : IO Unit := do
+    let size : UInt64 := 1000000
+    let place ← boxesFromLinux size
+    if place = 0 then throw (.userError "Linux has no memory left")
+    let heap ← makeAt size place
+    check "make" (heap == place)
+    -- Copies, all of them at once, until there's no room.
+    let mut blocks := #[]
+    let mut full := false
+    for _ in [0:100000] do
+      if full then break
+      let a ← bytes 0
+      let out ← copyOf a heap
+      let (n, address) := answer out
+      if address = 0 then
+        full := true
+        check "the error" (n == 0 && out.size == 16)
+      else
+        check "copy" (n == max a.size 16 && out.data.toList.drop 16 == a.data.toList ++ List.replicate (n - a.size) 0)
+        blocks := blocks.push (n, address)
+    check "running out" full
+    let used := blocks.foldl (· + ·.1) 0
+    check "running out too early" (used > 900000)
+    let sorted := blocks.qsort (·.2 < ·.2)
+    check "sharing a block" ((List.range (sorted.size - 1)).all fun i => sorted[i]!.2 + sorted[i]!.1 ≤ sorted[i + 1]!.2)
+    IO.println s!"copy: right {blocks.size} times, and then 1000000 boxes were full, and it said so"
+    check "isThereRoom, when there's none" (answer (← roomFor 1000 heap) == (0, 1))
+    -- Everything goes back, and then it all fits in one block again.
+    for (n, address) in blocks do check "back" ((← backTo heap (.ofNat n) (.ofNat address)) == heap)
+    check "isThereRoom, when there is" (answer (← roomFor (size - 8) heap) == (1, 1))
+    check "isThereRoom, for one box too many" (answer (← roomFor (size - 7) heap) == (0, 1))
+    -- This would need a hundred times as much memory, if anything got lost.
+    check "many" (answer (← manyOn 100000 1000 heap) == (1000, 1))
+    IO.println "many: 100000 blocks of 1000 boxes, one after the other, out of 1000000 boxes"
+    check "deep" (answer (← deepOn 30000 heap) == (960000, 1))
+    check "deep, when it's too much" (answer (← deepOn 40000 heap) == (0, 0))
+    check "new, after the error" ((answer (← newFrom heap (size - 8))).1 == size.toNat - 8)
+    IO.println "deep: 30000 blocks at once fit, and 40000 don't. After the error everything is free again"
+    -- And if Linux itself has none?
+    check "asking Linux for too much" ((← boxesFromLinux (2 ^ 60)) == 0)
+    IO.println "Linux: it has no block of 2^60 boxes, and says so"
 
 end Tests.X86
 

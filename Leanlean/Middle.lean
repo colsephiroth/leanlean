@@ -65,9 +65,13 @@ inductive Step where
   | load (from_ : Place)
   /-- Put the lowest byte of `value` at a place. -/
   | store (to : Place) (value : Num)
-  /-- Call a function, with these numbers. `none` is the function itself. The first number of its answer gets the next free number. If `two` is on, so
-  does the second one. -/
-  | call (fn : Option Nat) (args : List Num) (two : Bool)
+  /-- Load the eight bytes from a place on, as one number. It gets the next free number. -/
+  | loadWord (from_ : Place)
+  /-- Put all eight bytes of `value` at a place. -/
+  | storeWord (to : Place) (value : Num)
+  /-- Call a function, with these numbers. `none` is the function itself. It answers with one number or two, and the first `kept` of them get the next free numbers.
+  What there is to know about the call is thing number `info`. That one is never a number that the function has. -/
+  | call (fn : Option Nat) (args : List Num) (kept info : Nat)
   deriving Lean.ToExpr
 
 /-- Another function that gets called: its machine code. -/
@@ -168,21 +172,25 @@ namespace Step
 
 /-- How many things has it got after this step, if it was `g` before? -/
 def after (g : Nat) : Step → Nat
-  | load _ => g + 1
-  | call _ _ two => g + if two then 2 else 1
-  | store .. => g
+  | load _ | loadWord _ => g + 1
+  | call _ _ kept _ => g + kept
+  | store .. | storeWord .. => g
 
 /-- What it does with memory, if it got `g` things already. -/
 def act (xs : List Word) (gs : List Got) (g : Nat) : Step → Act
   | load p => .got (p.eval xs gs) (gs[g]?.getD default).value.low
   | store p v => .put (p.eval xs gs) (v.low xs gs)
-  | call .. => .called (gs[g]?.getD default).gave (gs[g]?.getD default).lent (gs[g]?.getD default).back
+  | loadWord p => .gotWord (p.eval xs gs) (gs[g]?.getD default).value.full
+  | storeWord p v => .putWord (p.eval xs gs) (v.eval xs gs)
+  | call _ _ _ info => .called (gs[info]?.getD default).gave (gs[info]?.getD default).lent (gs[info]?.getD default).back
 
 /-- Everything that it gets on the way takes a register. `f` is how many functions there are to call. -/
 def ok (L : Limits) (f n g : Nat) : Step → Bool
   | load p => g < L.room n && p.ok L n g (L.room n - g)
   | store p v => v.ok L n g (L.room n - g) && p.ok L n g (L.room n - g - 1)
-  | call fn args two => L.more && g + (if two then 2 else 1) ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
+  | loadWord p => L.more && g < L.room n && p.ok L n g (L.room n - g)
+  | storeWord p v => L.more && v.ok L n g (L.room n - g) && p.ok L n g (L.room n - g - 1)
+  | call fn args kept _ => L.more && g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
       args.all (·.ok L n g (L.room n - g - 1))
 
 end Step
@@ -229,10 +237,10 @@ code comes back from x with y
 
 **English:** this is really what the function answers to these numbers. All that's known about it is its promise. Whether somebody proved
 that, or somebody assumes it, makes no difference here. -/
-def Answers (T : Target) (code : List Byte) (far : Prop) (args : List Word) (got second : Got) (two : Bool) : Prop :=
-  ∃ (α β : Type) (_ : Passed α) (_ : Passed β) (x : α) (y : β), Works T code x y got.stack far ∧ Passed.words x = args ∧
-    (Passed.words y)[0]? = some got.value.full ∧ (two = true → (Passed.words y)[1]? = some second.value.full) ∧
-    Passed.memory x = got.gave ∧ Passed.lent x = got.lent ∧ Passed.memory y = got.back
+def Answers (T : Target) (code : List Byte) (far : Prop) (args : List Word) (got second info : Got) (kept : Nat) : Prop :=
+  ∃ (α β : Type) (_ : Passed α) (_ : Passed β) (x : α) (y : β), Works T code x y info.stack far ∧ Passed.words x = args ∧
+    (1 ≤ kept → (Passed.words y)[0]? = some got.value.full) ∧ (2 ≤ kept → (Passed.words y)[1]? = some second.value.full) ∧
+    Passed.memory x = info.gave ∧ Passed.lent x = info.lent ∧ Passed.memory y = info.back
 
 /-- The code of the function that gets called. `whole` is the code of the function itself. -/
 def codeOf (whole : List Byte) (fns : List Fn) : Option Nat → List Byte
@@ -244,8 +252,10 @@ def Gets (T : Target) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs :
   | _, [] => True
   | g, .load _ :: ss => (∃ b, (gs[g]?.getD default).value = .byte b) ∧ Gets T whole fns xs gs (g + 1) ss
   | g, .store .. :: ss => Gets T whole fns xs gs g ss
-  | g, .call f args two :: ss => Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) two ∧
-      Gets T whole fns xs gs (g + if two then 2 else 1) ss
+  | g, .loadWord _ :: ss => (∃ w, (gs[g]?.getD default).value = .word w) ∧ Gets T whole fns xs gs (g + 1) ss
+  | g, .storeWord .. :: ss => Gets T whole fns xs gs g ss
+  | g, .call f args kept info :: ss => Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept ∧
+      Gets T whole fns xs gs (g + kept) ss
 
 /-- The part of the compiler's proof that's the same everywhere. Take an account of permissions that has what the program does with memory, and a line in it for
 the memory of `y`. Then it's enough to show that the code really does that with memory and leaves the numbers of `y`. What it leaves behind on the stack doesn't

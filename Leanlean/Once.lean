@@ -490,6 +490,10 @@ where
         return ← (← part call s i args[params]).andThen (← all call args[params + 1:])
     let inPlace ← if (f == ``ForIn.forIn || f == ``ForIn'.forIn') && args.size ≥ 2 then isPlainLoop args[0]! args[1]! else pure false
     unless inPlace do if let some e' ← unfoldProjInst? e then return ← visit call e'
+    -- What `return`, `break` and `continue` turn into. These are only short names, so look at what's behind them, with the monad that's really there.
+    let env ← getEnv
+    if (env.getModuleIdxFor? f).any fun i => env.header.moduleNames[i.toNat]! == `Init.Control.Do then
+      if let some e' ← unfoldDefinition? e then return ← visit call e'
     if let some (.ctorInfo info) := (← getEnv).find? f then
       madeUp e info
       for a in args[info.numParams:] do
@@ -768,6 +772,8 @@ def onEveryCommand : Linter where
         let some info := (← getEnv).find? n | continue
         unless info matches .defnInfo _ | .opaqueInfo _ do continue
         if ← liftCoreM (isProjectionFn n) then continue
+        -- Two names that only the proofs about asking for memory use. They stand for an answer, and there's no code for them.
+        if (← getMainModule) == `Leanlean.New && isNoncomputable (← getEnv) n then continue
         let found ← match found? with | some f => pure f | none => places none tree
         found? := some found
         check n stx found

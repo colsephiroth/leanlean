@@ -16,7 +16,7 @@ theorem f.compiled (real : RealChip) (trust_square : ∀ x, Returns (linuxOn rea
 **English:** if the C does what `square` says, then the whole program does what `f` says. The condition is about the very bytes that run, so it's either
 true or false, and nobody can swap them later. If it's false, the claim says nothing at all. That's why it has to be somewhere where everyone sees it.
 
-Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to fifteen instructions, and C uses many more. For `linux`, the condition
+Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to seventeen instructions, and C uses many more. For `linux`, the condition
 would be false for nearly all C, and then the claim would be empty. `linuxOn real` is a chip that does all that ours does, and more.
 
 This file is about getting the bytes, and about seeing what a claim trusts. It isn't trusted itself: the claims say which bytes they mean.
@@ -127,11 +127,13 @@ elab "c_code " f:ident &" stack " n:num " := " source:str : command => do
 
 /-! ## What does a claim trust? -/
 
-/-- The code that a statement of the form `∀ …, Returns … code …` is about. -/
+/-- The code that a statement of the form `∀ …, Returns … code …` or `∀ …, Runs … code …` is about. -/
 private partial def codeIn : Expr → Option Name
   | .forallE _ _ b _ => codeIn b
   | .mdata _ e => codeIn e
-  | e => if e.isAppOfArity ``Returns 9 then e.getArg! 5 |>.constName? else none
+  | e =>
+    if e.isAppOfArity ``Returns 9 then e.getArg! 5 |>.constName?
+    else if e.isAppOfArity ``Runs 11 then e.getArg! 6 |>.constName? else none
 
 /-- The conditions of a claim that say what some code does. This looks only at the claim itself. -/
 partial def trusted : Expr → List Name
@@ -150,8 +152,10 @@ elab "#trusts " f:ident : command => do
   unless codeIn info.type = some (name ++ `code) do throwErrorAt f "'{name}.compiled' isn't a claim about '{name}.code'."
   -- `Returns` takes the answer second to last, and that's `f` with its arguments.
   let conditions ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
-    let its := (claim.getArg! 7).getAppArgs
-    (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x))).mapM fun x => do
+    let its := (claim.getArg! (if claim.isAppOf ``Runs then 8 else 7)).getAppArgs
+    -- Whether a number fits, or whether two blocks are apart, is for whoever calls the function to know. That's no code.
+    let aboutArguments (p : Expr) := [``LT.lt, ``Piece.Apart, ``Heap.Keepable].any p.isAppOf
+    (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do
       let type ← Meta.inferType x
       match codeIn type with
       | some c => return m!"{c.getPrefix}"

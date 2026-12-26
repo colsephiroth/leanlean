@@ -196,7 +196,7 @@ compile_def triple
 
 def length (b : Buf) : UInt64 := .ofNat b.size
 /--
-error: 'Tests.length' forgets memory that it owns, and so far I can't give memory back.
+error: 'Tests.length' forgets memory that it owns, and only a function in `New` has a heap to give that back to.
 If it only looks at that, mark the argument with @&. Then it's only lent.
 -/
 #guard_msgs in
@@ -222,7 +222,7 @@ def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a + b + c + d + e + f + g
 compile_def sevenNumbers
 
 def ownsTwo (a b : Buf) (h : 0 < a.size) (h' : 0 < b.size) : Buf × Buf := (a.set 0 1, b.set 0 2)
-/-- error: So far a function can only own one piece of memory at a time. 'Tests.ownsTwo' gets 2 to keep. -/
+/-- error: So far I can only give back one number or two. 'Tests.ownsTwo' gives back 4. -/
 #guard_msgs in
 compile_def ownsTwo
 

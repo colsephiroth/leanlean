@@ -1,4 +1,5 @@
 import Leanlean.X86.Straight
+import Leanlean.New
 
 /-! # Layer 5: what's proved for our description holds on every real chip
 
@@ -81,5 +82,11 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
   · exact (path.whole home call.outside).2.1
   · exact (path.whole home call.outside).2.2
+
+/-- The same for a function that may ask for new memory. -/
+theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
+    (r : Runs linux code x m h n) : Runs (linuxOn real) code x m h n :=
+  let ⟨y, h', goes, returns, rest⟩ := r.ends
+  ⟨y, h', goes, on_real real returns, rest⟩
 
 end Leanlean.X86

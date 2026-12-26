@@ -1,4 +1,5 @@
 import Tests.X86.Choices
+import Tests.X86.New
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
 instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
@@ -32,8 +33,8 @@ def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.ra
 def name (q : Reg) : String := #["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"][q.toNat]!
 def name32 (q : Reg) : String := #["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"][q.toNat]!
 def name8 (q : Reg) : String := #["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil", "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"][q.toNat]!
-def place (b : Reg) (i : BitVec 32) : String :=
-  s!"byte ptr [{name b}{if i = 0 then "" else if i.toInt < 0 then s!" - {-i.toInt}" else s!" + {i.toInt}"}]"
+def place (b : Reg) (i : BitVec 32) (much := "byte") : String :=
+  s!"{much} ptr [{name b}{if i = 0 then "" else if i.toInt < 0 then s!" - {-i.toInt}" else s!" + {i.toInt}"}]"
 /-- The way that everybody else writes it. -/
 def spelled : Instr → String
   | .mov d s => s!"mov {name d}, {name s}"
@@ -51,6 +52,8 @@ def spelled : Instr → String
   | .jmp i => s!"jmp {i.toInt}"
   | .jne i => s!"jne {i.toInt}"
   | .jae i => s!"jae {i.toInt}"
+  | .loadWord d b i => s!"mov {name d}, {place b i "qword"}"
+  | .storeWord b i s => s!"mov {place b i "qword"}, {name s}"
 
 open Lean Elab Term Meta in
 /-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
@@ -75,11 +78,14 @@ def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 def tryOne (i : Instr) : IO Unit := do
   let regs ← (List.range 16).mapM fun _ => number
   let pc ← room codePages i.bytes.length
-  -- What has to be in memory, and where: one byte for a load, eight for the stack.
+  -- What has to be in memory, and where: one byte or eight for a load, eight for the stack.
   let (regs, spot, there) ← match i with
     | .load _ b k | .store b k _ => do
       let a ← room dataPages 1
       pure (regs.set b.toNat (a - k.signExtend 64), a, [← below 256])
+    | .loadWord _ b k | .storeWord b k _ => do
+      let a ← room dataPages 8
+      pure (regs.set b.toNat (a - k.signExtend 64), a, ← (List.range 8).mapM fun _ => below 256)
     | .ret => do
       let a ← room dataPages 8
       -- An address that a program may jump to.
@@ -120,6 +126,8 @@ def main : IO Unit := do
         tryOne (.low a b)
         tryOne (.load a b (← far))
         tryOne (.store a (← far) b)
+        tryOne (.loadWord a b (← far))
+        tryOne (.storeWord a (← far) b)
       for _ in [0:4] do
         tryOne (.push a)
         tryOne (.pop a)
@@ -133,7 +141,7 @@ def main : IO Unit := do
   let stack (f : Lean.Name) : IO (List Nat → Nat) := match claims.lookup f with | some n => return n | none => throw (.userError s!"{f} has no claim")
   -- The stack for `sumTo`, `fib` and `factorial` depends on one number, and for `sumBoth` on two. Here it is for all the small ones.
   let small (f : Lean.Name) : List (List Nat) :=
-    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial then (List.range 100).map fun n => [n]
+    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep then (List.range 100).map fun n => [n]
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else [[]]
   for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
@@ -154,3 +162,10 @@ def main : IO Unit := do
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
       ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code)] do
     IO.println s!"code;{name};{numbers ((small f).map (← stack f))};{numbers (code.map (·.toNat))}"
+  -- The heap, and the functions that ask it for memory.
+  for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
+      ("twoBlocks", ``twoBlocks, twoBlocks.code), ("orSmaller", ``orSmaller, orSmaller.code), ("twoCopies", ``twoCopies, twoCopies.code), ("many", ``many, many.code),
+      ("deep", ``deep, deep.code), ("grow", ``grow, grow.code), ("replace", ``replace, replace.code), ("atMost", ``atMost, atMost.code),
+      ("isThereRoom", ``isThereRoom, isThereRoom.code), ("sizeOnly", ``sizeOnly, sizeOnly.code), ("justSayNo", ``justSayNo, justSayNo.code),
+      ("readThenFree", ``readThenFree, readThenFree.code)] do
+    IO.println s!"heap;{name};{numbers ((small f).map (← stack f))};{numbers (code.map (·.toNat))}"

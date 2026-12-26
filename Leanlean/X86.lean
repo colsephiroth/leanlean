@@ -2,7 +2,7 @@ import Leanlean.Hardware
 
 /-! # Layer 3: a 64-bit Intel or AMD core (x86-64)
 
-Only the fifteen instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
+Only the seventeen instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
 else counts as an instruction without a meaning.
 
 It takes every address you hand over for plain memory that's really there.
@@ -38,6 +38,10 @@ inductive Instr where
   | load (d b : Reg) (i : BitVec 32)
   /-- `mov byte [b + i], s`: store the lowest byte of `s` at the address `b + i`. -/
   | store (b : Reg) (i : BitVec 32) (s : Reg)
+  /-- `mov d, qword [b + i]`: load the eight bytes from the address `b + i` on, as one number. -/
+  | loadWord (d b : Reg) (i : BitVec 32)
+  /-- `mov qword [b + i], s`: store all eight bytes of `s` from the address `b + i` on, lowest first. -/
+  | storeWord (b : Reg) (i : BitVec 32) (s : Reg)
   /-- `ret`: take the address at the top of the stack, and go on there. -/
   | ret
   /-- `push s`: put a register on top of the stack. -/
@@ -86,6 +90,8 @@ def bytes : Instr → List Byte
   | add d s => [front true s d, 0x01, regs 3 s d]
   | load d b i => [front false d b, 0x0f, 0xb6, regs 2 d b] ++ extra b ++ four i
   | store b i s => [front false s b, 0x88, regs 2 s b] ++ extra b ++ four i
+  | loadWord d b i => [front true d b, 0x8b, regs 2 d b] ++ extra b ++ four i
+  | storeWord b i s => [front true s b, 0x89, regs 2 s b] ++ extra b ++ four i
   | ret => [0xc3]
   | push s => [front false 0 s, 0b01010#5 ++ s.extractLsb' 0 3]
   | pop d => [front false 0 d, 0b01011#5 ++ d.extractLsb' 0 3]
@@ -118,7 +124,9 @@ def guess (f : Nat → Byte) : Instr :=
   else if f 0 = 0xe8#8 then call (join f 1)
   else if f 0 = 0xe9#8 then jmp (join f 1)
   else if f 0 = 0x0f#8 then if f 1 = 0x85#8 then jne (join f 2) else jae (join f 2)
-  else if f 1 = 0x89#8 then mov (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2))
+  else if f 1 = 0x89#8 then
+    if (f 2).extractLsb' 6 2 = 3#2 then mov (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2)) else storeWord (reg₂ (f 0) (f 2)) (join f (3 + skip (f 2))) (reg₁ (f 0) (f 2))
+  else if f 1 = 0x8b#8 then loadWord (reg₁ (f 0) (f 2)) (reg₂ (f 0) (f 2)) (join f (3 + skip (f 2)))
   else if f 1 = 0x01#8 then add (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2))
   else if f 1 = 0x29#8 then sub (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2))
   else if f 1 = 0x39#8 then cmp (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2))
@@ -141,7 +149,7 @@ private theorem front_ne' : ∀ (w : Bool) (r b : Reg), front w r b ≠ 0xe8#8 :
 private theorem front_ne₂ : ∀ (w : Bool) (r b : Reg), front w r b ≠ 0xe9#8 := by decide +kernel
 private theorem front_ne₃ : ∀ (w : Bool) (r b : Reg), front w r b ≠ 0x0f#8 := by decide +kernel
 private theorem num_ne : ∀ (h : BitVec 5) (d : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 →
-  h ++ d ≠ 0x89#8 ∧ h ++ d ≠ 0x01#8 ∧ h ++ d ≠ 0x0f#8 ∧ h ++ d ≠ 0x88#8 ∧ h ++ d ≠ 0x29#8 ∧ h ++ d ≠ 0x39#8 := by decide +kernel
+  h ++ d ≠ 0x89#8 ∧ h ++ d ≠ 0x8b#8 ∧ h ++ d ≠ 0x01#8 ∧ h ++ d ≠ 0x0f#8 ∧ h ++ d ≠ 0x88#8 ∧ h ++ d ≠ 0x29#8 ∧ h ++ d ≠ 0x39#8 := by decide +kernel
 private theorem num_high : ∀ (h : BitVec 5) (d : BitVec 3), (h ++ d).extractLsb' 3 5 = h := by decide +kernel
 
 private theorem join_four (v : BitVec 32) :
@@ -158,29 +166,29 @@ private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f
   | mov d s | add d s | sub d s | cmp d s =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
-    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₁_eq, reg₂_eq]
+    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), high_regs, reg₁_eq, reg₂_eq]
   | num d v =>
     have g (k : Nat) (hk : k < 6) := h k (by simpa [bytes, four] using hk)
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide)
     have h4 := g 4 (by decide); have h5 := g 5 (by decide)
     simp only [bytes, four, List.cons_append, List.nil_append, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4 h5
-    obtain ⟨n1, n2, n3, n4, n5, n6⟩ := num_ne 0b10111#5 (d.extractLsb' 0 3) (.inl rfl)
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6⟩ := num_ne 0b10111#5 (d.extractLsb' 0 3) (.inl rfl)
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num, join, h2, h3, h4, h5, join_four]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num, join, h2, h3, h4, h5, join_four]
     rfl
   | push d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
-    obtain ⟨n1, n2, n3, n4, n5, n6⟩ := num_ne 0b01010#5 (d.extractLsb' 0 3) (.inr (.inl rfl))
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6⟩ := num_ne 0b01010#5 (d.extractLsb' 0 3) (.inr (.inl rfl))
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num]
     rfl
   | pop d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
-    obtain ⟨n1, n2, n3, n4, n5, n6⟩ := num_ne 0b01011#5 (d.extractLsb' 0 3) (.inr (.inr rfl))
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6⟩ := num_ne 0b01011#5 (d.extractLsb' 0 3) (.inr (.inr rfl))
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, num_high, reg₂_num]
     rfl
   | call v | jmp v =>
     have g (k : Nat) (hk : k < 5) := h k (by simpa [bytes, four] using hk)
@@ -200,7 +208,7 @@ private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h3
     simp [guess, h0, h1, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
       high_regs, reg₁_eq, reg₂_eq]
-  | load d b i | store b i d =>
+  | load d b i | store b i d | loadWord d b i | storeWord b i d =>
     simp only [Fits, bytes, extra, four] at h
     split at h <;> rename_i e
     all_goals
@@ -300,6 +308,8 @@ def Core.pushed (c : Core) : Core :=
 - add: d := d + s mod 2⁶⁴, and the flags of that
 - load: d := m(b + i)
 - store: m := m[b + i ↦ s mod 2⁸]
+- loadWord: d := the word at b + i
+- storeWord: the word at b + i := s
 - ret: pc := the word at rsp, rsp := rsp + 8
 - push: rsp := rsp - 8, and the word there := s, as it was before
 - pop: rsp := rsp + 8, and d := the word that was at the top
@@ -320,6 +330,8 @@ def Core.exec (c : Core) (m : Mem) (i : Instr) : Core × Mem :=
   | .add d s => ({ c'.set d (c.r d + c.r s) with flags := .ofAdd (c.r d) (c.r s) }, m)
   | .load d b i => (c'.set d ((m (c.r b + i.signExtend 64)).setWidth 64), m)
   | .store b i s => ({ c' with wrote := fun a => a = c.r b + i.signExtend 64 || c.wrote a }, fun a => if a = c.r b + i.signExtend 64 then (c.r s).setWidth 8 else m a)
+  | .loadWord d b i => (c'.set d (wordAt m (c.r b + i.signExtend 64)), m)
+  | .storeWord b i s => ({ c' with wrote := fun a => (a - (c.r b + i.signExtend 64)).toNat < 8 || c.wrote a }, putWord m (c.r b + i.signExtend 64) (c.r s))
   | .ret => ({ c.set rsp (c.r rsp + 8) with pc := wordAt m (c.r rsp) }, m)
   | .push s => (c'.pushed, putWord m (c.r rsp - 8) (c.r s))
   | .pop d => ((c'.set rsp (c.r rsp + 8)).set d (wordAt m (c.r rsp)), m)
@@ -331,19 +343,21 @@ def Core.exec (c : Core) (m : Mem) (i : Instr) : Core × Mem :=
   | .jne i => (if c.flags.zero then c' else { c' with pc := c'.pc + i.signExtend 64 }, m)
   | .jae i => (if c.flags.carry then c' else { c' with pc := c'.pc + i.signExtend 64 }, m)
 
-/-- **Math:** loads(load) = {b + i}, loads(ret) = loads(pop) = {rsp, …, rsp + 7}, and ∅ for the others
+/-- **Math:** loads(load) = {b + i}, loads(loadWord) = {b + i, …, b + i + 7}, loads(ret) = loads(pop) = {rsp, …, rsp + 7}, and ∅ for the others
 
 **English:** the boxes that an instruction takes something from. -/
 def Core.loads (c : Core) : Instr → Word → Prop
   | .load _ b i, a => a = c.r b + i.signExtend 64
+  | .loadWord _ b i, a => row (c.r b + i.signExtend 64) 8 a
   | .ret, a | .pop _, a => row (c.r rsp) 8 a
   | _, _ => False
 
-/-- **Math:** stores(store) = {b + i}, stores(push) = stores(call) = {rsp - 8, …, rsp - 1}, and ∅ for the others
+/-- **Math:** stores(store) = {b + i}, stores(storeWord) = {b + i, …, b + i + 7}, stores(push) = stores(call) = {rsp - 8, …, rsp - 1}, and ∅ for the others
 
 **English:** the boxes that an instruction puts something in, also when the same byte was there before. -/
 def Core.stores (c : Core) : Instr → Word → Prop
   | .store b i _, a => a = c.r b + i.signExtend 64
+  | .storeWord b i _, a => row (c.r b + i.signExtend 64) 8 a
   | .push _, a | .call _, a => row (c.r rsp - 8) 8 a
   | _, _ => False
 

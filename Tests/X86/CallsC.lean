@@ -195,7 +195,7 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : �
 
 /-! ## Why the condition is about `linuxOn real`
 
-For `linux`, our own fifteen instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
+For `linux`, our own seventeen instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
 notice: the C is right. -/
 
 theorem square_gets_stuck_on_ours : ¬ ∀ x, Returns linux square.code x (square x) := by
@@ -244,7 +244,7 @@ theorem imul_is_new {c : Core} {m : Mem} (is : IsImul c m) : here c m = none := 
     cases i with
     | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | sub | cmp | store =>
+    | mov | add | sub | cmp | store | loadWord | storeWord =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>

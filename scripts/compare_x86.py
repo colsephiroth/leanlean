@@ -74,13 +74,13 @@ def rest(pid):
     return out.raw
 
 
-cases, codes = [], {}
+cases, codes, heap_codes = [], {}, {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
-    elif kind == "code":
-        codes[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind in ("code", "heap"):
+        (codes if kind == "code" else heap_codes)[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -131,9 +131,10 @@ for text, code, before, after, (spot,), there, then in cases:
         sys.exit(f"The chip disagrees about memory after '{text}'.")
     if rest(pid) != rest_before:
         sys.exit(f"'{text}' changed something else.")
-    kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else
+    kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else "store eight" if text.startswith("mov qword") else
+          "load eight" if "qword ptr" in text else
           "number" if text.startswith("mov ") and text[-1].isdigit() and "," in text and text.split(", ")[1].isdigit() else text.split()[0]] += 1
-if len(kinds) != 15:
+if len(kinds) != 17:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
@@ -307,6 +308,185 @@ for name, (stacks, code) in codes.items():
             sys.exit(f"{name} gave a wrong answer.")
         same_memory(name)
 print(f"{len(codes)} compiled functions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each on this chip.")
+
+
+# The heap, and functions that ask it for memory. The heap gets a row of boxes in BLOCKS, often a small one, so memory really runs out. Everything around it is somebody else's.
+# This is the plain version of what `Heap.lean` says, written once more by hand: a list of free rows in order.
+class Heap:
+    def __init__(self, start, size):
+        self.head, self.free = start, [(start + 8, size - 8)]
+
+    def new(self, n):
+        n = max(n, 16)
+        for i, (at_, size) in enumerate(self.free):
+            if size == n or size >= n + 16:
+                self.free[i:i + 1] = [(at_, size - n)] if size != n else []
+                return n, at_ + size - n
+        return 0, 0
+
+    def back(self, n, at_):
+        rows = []
+        for a, s in sorted(self.free + [(at_, n)]):
+            if rows and sum(rows[-1]) == a:
+                rows[-1] = rows[-1][0], rows[-1][1] + s
+            else:
+                rows.append((a, s))
+        self.free = rows
+
+
+def notes(name, head, first, last):
+    """What the notes in memory say is free."""
+    data = memory[BLOCKS]
+    word = lambda a: int.from_bytes(data[a - BLOCKS:a - BLOCKS + 8], "little")
+    rows, at_ = [], word(head)
+    while at_ != 0:
+        if not first <= at_ <= last - 16 or len(rows) > SIZE // 16:
+            sys.exit(f"After {name}, the notes in the heap make no sense.")
+        rows.append((at_, word(at_ + 8)))
+        at_ = word(at_)
+    return rows
+
+
+ran_out, asked = 0, collections.Counter()
+for _ in range(150):
+    size = random.choice([24, 40, 64, 100, random.randint(24, 400), random.randint(24, SIZE), SIZE])
+    first = BLOCKS + random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
+    # Blocks that somebody has: where, and what's in them. Right in the heap, or anywhere outside.
+    blocks, model = {}, None
+
+    def run(name, *args, stack=0):
+        """Call it, and then look at everything: only the heap's free rows may have changed, and the blocks that this function got to keep."""
+        stacks, code = heap_codes[name]
+        before = bytes(memory[BLOCKS])
+        answer = call(name, stacks[stack], code, *args)
+        memory[BLOCKS][:] = os.pread(box, SIZE, BLOCKS)
+        same_memory(name)
+        outside = lambda d: d[:first - BLOCKS] + d[first - BLOCKS + size:]
+        if outside(before) != outside(bytes(memory[BLOCKS])):
+            sys.exit(f"{name} changed something outside of the heap.")
+        for (n, a), data in blocks.items():
+            if memory[BLOCKS][a - BLOCKS:a - BLOCKS + n] != data:
+                sys.exit(f"{name} changed a block that isn't its own.")
+        if notes(name, model.head, first, first + size) != model.free:
+            sys.exit(f"After {name}, the heap has {notes(name, model.head, first, first + size)}, and it should have {model.free}.")
+        asked[name] += 1
+        return answer
+
+    def keep(name, answer, want, data):
+        global ran_out
+        if answer != want:
+            sys.exit(f"{name} answered {answer}, and it should have been {want}.")
+        if want == (0, 0):
+            ran_out += 1
+        elif bytes(memory[BLOCKS][want[1] - BLOCKS:sum(want) - BLOCKS]) != bytes(data):
+            sys.exit(f"{name} gave back the wrong bytes.")
+        else:
+            blocks[want] = bytes(data)
+
+    def got(name, answer, want):
+        global ran_out
+        if answer != want:
+            sys.exit(f"{name} answered {answer}, and it should have been {want}.")
+        ran_out += want == (0, 0)
+
+    model = Heap(first, size)
+    if run("make", size, first)[0] != first:
+        sys.exit("make put the heap somewhere else.")
+    H = model.head
+    for _ in range(60):
+        n = random.choice([0, 1, 15, 16, 17, 32, random.randrange(size), random.randrange(100), size, 2**63, 2**64 - 1])
+        zeros = bytes(max(n, 16)) if n < 2**20 else b""
+        mine = random.choice(list(blocks)) if blocks else None
+        what = random.choice(["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo"] +
+                             ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree"] * (mine is not None))
+        if what == "new":
+            want = model.new(n)
+            keep(what, run(what, H, n), want, zeros)
+        elif what == "atMost":
+            limit = random.choice([n, 0, 50, size])
+            want = model.new(n) if n <= limit else (0, 0)
+            keep(what, run(what, n, limit, H), want, zeros)
+        elif what == "twoBlocks":
+            q, one = random.randrange(2), model.new(n)
+            two = model.new(n) if one != (0, 0) else (0, 0)
+            if two == (0, 0) and one != (0, 0):
+                model.back(*one)
+            want = (0, 0) if two == (0, 0) else one if q else two
+            if two != (0, 0):
+                model.back(*(two if q else one))
+            keep(what, run(what, n, q, H), want, bytes([1 if q else 2]) + zeros[1:])
+        elif what == "orSmaller":
+            want = model.new(n)
+            if want == (0, 0):
+                want, zeros = model.new(16), bytes(16)
+            keep(what, run(what, n, H), want, zeros)
+        elif what == "many":
+            times, works = random.randrange(20), True
+            if times:
+                one = model.new(n)
+                works = one != (0, 0)
+                if works:
+                    model.back(*one)
+            got(what, run(what, times, n, H), (n, 1) if works else (0, 0))
+        elif what == "deep":
+            times, held = random.randrange(80), []
+            while len(held) < times and (b := model.new(32)) != (0, 0):
+                held.append(b)
+            for b in held:
+                model.back(*b)
+            got(what, run(what, times, H, stack=times), (32 * times, 1) if len(held) == times else (0, 0))
+        elif what == "isThereRoom":
+            one = model.new(n)
+            if one != (0, 0):
+                model.back(*one)
+            got(what, run(what, n, H), (int(one != (0, 0)), 1))
+        elif what == "justSayNo":
+            got(what, run(what, n, H), (0, 0))
+        elif what == "back":
+            del blocks[mine]
+            model.back(*mine)
+            if run(what, H, *mine)[0] != H:
+                sys.exit("The heap moved.")
+        elif what == "copy":
+            want = model.new(mine[0])
+            keep(what, run(what, *mine, H), want, blocks[mine])
+        elif what == "twoCopies":
+            one = model.new(mine[0])
+            two = model.new(mine[0]) if one != (0, 0) else (0, 0)
+            for b in one, two:
+                if b != (0, 0):
+                    model.back(*b)
+            got(what, run(what, *mine, H), (1, 1) if two != (0, 0) else (0, 0))
+        elif what == "grow":
+            data = blocks.pop(mine)
+            want = mine if n <= mine[0] else model.new(n)
+            if want != mine:
+                model.back(*mine)
+            keep(what, run(what, *mine, n, H), want, data if want == mine else data + zeros[len(data):])
+        elif what == "replace":
+            del blocks[mine]
+            model.back(*mine)
+            want = model.new(n)
+            keep(what, run(what, *mine, n, H), want, zeros)
+        elif what == "sizeOnly":
+            del blocks[mine]
+            model.back(*mine)
+            got(what, run(what, *mine, H), (mine[0], 1))
+        elif what == "readThenFree":
+            data = blocks.pop(mine)
+            model.back(*mine)
+            got(what, run(what, *mine, H), (data[0], 1))
+    # Everything goes back, in any order. Then the heap is one free row again.
+    for b in random.sample(list(blocks), len(blocks)):
+        del blocks[b]
+        model.back(*b)
+        run("back", H, *b)
+    if notes("back", H, first, first + size) != [(first + 8, size - 8)]:
+        sys.exit("Something was lost.")
+if set(asked) != set(heap_codes) or min(asked.values()) < 100 or not 500 < ran_out < sum(asked.values()) // 2:
+    sys.exit(f"That wasn't a good test: {asked}, and memory ran out {ran_out} times.")
+print(f"The heap and {len(heap_codes) - 3} functions that ask for memory ({', '.join(f'{n} {len(c)}' for n, (_, c) in heap_codes.items())} bytes): right {sum(asked.values())} times "
+      f"on this chip. Memory ran out in {ran_out} of them, and nothing was lost.")
 
 os.kill(pid, signal.SIGKILL)
 

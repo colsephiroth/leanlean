@@ -7,7 +7,7 @@ Today Lean turns a function into C, and a C compiler does the rest, with no proo
 machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
 **That's the goal. So far, the compiler knows functions with up to six numbers for arguments, `if` and `match`, loops, functions that call themselves or others, addition and
-subtraction, and loading and storing single bytes.** It can't multiply yet, and there's no way to ask for new memory. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
+subtraction, loading and storing bytes, and asking for new memory.** It can't multiply yet. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
 programs. It also still makes code for a 64-bit Arm without an operating system, but that has only run in an emulator.
 
 Everything here has one of three jobs:
@@ -141,6 +141,45 @@ A function that owns a block can lend it to another one in the middle, get it ba
 
 On Arm there are no calls, no choices and no loops yet. There, the compiler opens those functions up where it can.
 
+### New memory
+
+`Buf.new n` asks for a block of `n` boxes, in a `do` block:
+
+```lean
+def copy (b : @& Buf) : New Buf := do
+  let ⟨c, _⟩ ← Buf.new b.size
+  return copyInto b c 0
+
+compile_def copy
+
+#check copy.compiled
+-- (b : Buf) (heap : Heap) (b_size_fits : b.size < 2 ^ 64) : Runs linux copy.code (Lent.mk b) (copy b) heap 120
+```
+
+If there's no room, that's an ordinary error. Lean's `try … catch` handles it, `throw` makes one, and an error that you don't catch goes to whoever called you:
+
+```lean
+def orSmaller (n : Nat) : New Buf := do
+  try
+    let ⟨b, _⟩ ← Buf.new n
+    return b
+  catch _ =>
+    let ⟨b, _⟩ ← Buf.new 16
+    return b
+```
+
+You never have to give a block back. When nobody uses it any more, the compiler puts that in, also when there's an error. `b.free` does it at a moment that you choose, and after that Lean
+doesn't let you use `b`.
+
+The type is `New Buf` and not `Buf`, because in Lean the same question always has the same answer. If `Buf.new 16` were simply a block, then asking twice would give the same block twice. A
+function that asks for no memory stays as it is.
+
+`Runs` says that the code always comes back, with an answer or with the error. The heap decides which one, so the code can't say that memory ran out when there's enough. And no box gets lost:
+each one that the function was given or took is in its answer or back in the heap.
+
+The heap is a Lean function too, in `Leanlean/Heap.lean`, and it's compiled and proved like everything else. It keeps its notes inside the free memory, and it puts blocks that touch back
+together. A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that.
+
 ### Calling C
 
 Nobody has proved what a C function does, so the compiler says no, unless you ask for it by name:
@@ -198,21 +237,25 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 5 | `Leanlean/Loop.lean` | what a `for` loop is, as a function that calls itself |
 | 5 | `Leanlean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
 | 5 | `Leanlean/Read.lean` | going through a Lean function, once for every way through it |
+| 5 | `Leanlean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
+| 5 | `Leanlean/New.lean` | functions that ask for memory, and what their machine code promises |
+| 5 | `Leanlean/ReadNew.lean` | going through such a function |
 | 5 | `Leanlean/Compile.lean` | the command `compile_def` |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | ----- | ----------------- | --- | ------------ |
-| 3 | `X86.lean` | `Arm.lean` | the chip: fifteen instructions, or five on Arm |
+| 3 | `X86.lean` | `Arm.lean` | the chip: seventeen instructions, or five on Arm |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
 | 5 | `X86/Code.lean` | `Arm/Code.lean` | from the middle to bytes, and the rest of the proof |
+| 5 | `Heap/Code.lean` | | the heap as machine code |
 | 5 | `X86/Real.lean` | | what's proved for our description holds on every real chip |
 | | `X86/C.lean` | | getting the bytes of a C function, and seeing what a claim trusts |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
-To know what the compiler promises, read the chip, the target and `Call.lean`. Nobody has to read the rest of layer 5.
+To know what the compiler promises, read the chip, the target and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of layer 5.
 
 `compile_def f for arm` makes `f.arm.code` and `f.arm.compiled`.
 
@@ -225,6 +268,8 @@ To know what the compiler promises, read the chip, the target and `Call.lean`. N
 - `X86/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
 - `X86/Choices.lean`: functions with several arguments, choices and loops.
 - `X86/LoopCheats.lean`: wrong and harmful code for those, like a loop that goes one byte too far.
+- `New.lean` and `X86/New.lean`: functions that ask for memory, proofs about them, and their machine code.
+- `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
 - `Before.lean`: the promise as it was before calls and several arguments, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
@@ -271,7 +316,13 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
 - `use_compiled` works in programs that are compiled. `#eval` can't run a function after that.
 - What a `Buf` is in a running program (its length in one register, its address in the next, and its bytes in memory) is part of the
   claim. That's `Passed Buf` in `Buf.lean`.
-- Nothing makes a `Buf` yet. Whoever calls the code has to bring one.
+- All new memory comes from one heap, and that comes from a block that somebody brings when the program starts. In `Tests/X86/Native.lean` that's a bit of C that asks Linux, `boxesFromLinux`
+  in `X86/Native.lean`. You trust that C, and Linux: if it answers with an address, those boxes are there, and nobody else in the program has them. Linux often promises more memory than the
+  computer has. If it can't keep that promise later, it stops a program, and no program can see that coming.
+- The heap doesn't grow while a program runs. When it's full, that's the error, even if Linux still has memory.
+- Memory can be there, but in pieces that are too small. Then `Buf.new` says no too. The claim says when it works: if there are `n + 16` free boxes in a row, with `n` at least 16.
+- Nobody promises how many blocks a function holds on to at the same time. `Goes` leaves it open when exactly a block that nobody uses any more goes back.
+- A forgotten block can go back only if the function answers in `New`. Any other function has to give back what it owns, or gets no code.
 - A program that may be handed memory again later can say by itself that it got it back. `Gaps.lean` shows it. Closing this
   takes a rule about two programs together.
 - A loan can start and end in the middle of a function, with a call. There's no way yet to lend something to another program that runs at the same time.

@@ -29,6 +29,26 @@ elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Co
   let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (bytesOf name)))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $id:ident $sig:optDeclSig := $val))
 
+/-- The same for code that does something in memory that Lean's own programs don't know about, like taking a block from the heap. `g` has no meaning in Lean then, so no proof can say
+anything about it. It has to be in `BaseIO`, because it matters when it runs. -/
+elab "run_code " code:ident " in " type:str c:str " opaque " id:ident sig:Parser.Command.declSig : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (bytesOf name)))
+  elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] opaque $id:ident $sig:declSig))
+
+/-! ## Memory from Linux
+
+Compiled functions get their memory from a heap, and `Heap.make` makes one out of a block. That block has to come from somewhere, and on Linux that's `mmap`. A program asks once,
+when it starts. If Linux says no, there's no heap, and the program knows right away.
+
+This is C, and it's trusted. So is what Linux says: if `mmap` answers with an address, then there really are that many boxes in a row, and nobody else in this program uses them. There's
+one thing to know about that. Unless somebody changed its settings, Linux promises more memory than the computer has, and looks for it only when a box is used for the first time. If
+there's none left by then, it stops a program. No program can see that coming, whatever language it's in. -/
+
+/-- Ask Linux for `n` boxes in a row, full of zeros. The answer is the address of the first one, or 0 if Linux says no. -/
+@[extern c inline "({ void* mmap(void*, size_t, int, int, int, long); void* p = mmap(0, #1, 3, 0x22, -1, 0); p == (void*)-1 ? (uint64_t)0 : (uint64_t)p; })"]
+opaque boxesFromLinux (n : UInt64) : BaseIO UInt64
+
 /-- How much of the stack a claim about some code asks for. -/
 private def stackIn : Expr → Expr
   | .forallE _ _ b _ => stackIn b
