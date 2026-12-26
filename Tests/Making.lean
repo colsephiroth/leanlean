@@ -1,5 +1,6 @@
 import Tests.Values
 import LeanLean.New
+import LeanLean.Named
 
 /-! Functions that make new values, the way anybody would write them in Lean. `Tests/X86/Making.lean` and `Tests/Arm/Making.lean` compile them. -/
 
@@ -40,6 +41,11 @@ def flips (xs : List Bool) : List Bool := xs.map (!·)
 def cap (xs : List UInt64) (k : UInt64) : List UInt64 := xs.map (min k)
 /-- Lean stops at 0 here, and so does this. -/
 def less (xs : List Nat) (k : Nat) : List Nat := xs.map (· - k)
+
+/-! ### Answers that say it if something doesn't fit -/
+
+def tryAdd (x y : UInt64) : Option UInt64 := x.checkedAdd y
+def firstOnes (xs : List Nat) (n : Nat) : List Nat := xs.takeAtMost n
 
 /-! ## Trees -/
 

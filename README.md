@@ -23,15 +23,15 @@ import LeanLean
 import LeanLean.X86.Native
 open LeanLean
 
-@[grind] def double (x : UInt64) : UInt64 := x + x
+@[grind] def double (x : UInt64) : UInt64 := x.wrappingAdd x
 theorem double_eq (x : UInt64) : double x = 2 * x := by grind
 
 compile_def double
 use_compiled double
 ```
 
-- **Math:** double(x) = x + x, and for every x, double(x) = 2x (wrapping around at 2⁶⁴). Then double.native = double, and double.native runs double.code.
-- **English:** the first two lines are a normal function and a normal proof, with nothing special to LeanLean. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
+- **Math:** double(x) = (x + x) mod 2⁶⁴, and for every x that's 2x mod 2⁶⁴. Then double.native = double, and double.native runs double.code.
+- **English:** the first two lines are a normal function and a normal proof. `x.wrappingAdd x` is the same as `x + x`, but it [says](#no-made-up-answers) that a number that gets too big starts again at 0. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
 
 `double.code` is 7 bytes of x86-64 machine code, and `double.compiled` is the proof about them:
 
@@ -100,6 +100,7 @@ lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 6. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
 7. **Add things when a real program needs them.** We don't collect properties.
 8. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
+9. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits.
 
 ## The layers
 
@@ -576,6 +577,36 @@ Good to know:
 - **Not yet:** a compiled function that makes a list or a tree can't ask for a rule next to a value itself. What it uses can.
 
 For this, the file `Known.lean` changes how Lean reads an `if` and a call. If nothing in there asks for `known` or for a value with a rule, Lean gets exactly what it always got. We compared that for all of Lake, 11,725 definitions and proofs, and every one came out the same.
+
+### No made-up answers
+
+Lean gives an answer to everything, also where there isn't a right one. Sometimes that's just what you want: a hash is supposed to wrap around. Then the name should say so, and there are names for that:
+
+```lean
+example (x y : UInt64) : (x.wrappingAdd y).toNat = (x.toNat + y.toNat) % 2 ^ 64 := x.toNat_wrappingAdd y
+
+example (x y : UInt64) : (x.saturatingAdd y).toNat = min (x.toNat + y.toNat) (2 ^ 64 - 1) := x.toNat_saturatingAdd y
+
+example (x y z : UInt64) : x.checkedAdd y = some z ↔ x.toNat + y.toNat = z.toNat := x.checkedAdd_iff y z
+```
+
+- **Math:** wrappingAdd(x, y) = (x + y) mod 2⁶⁴ and saturatingAdd(x, y) = min(x + y, 2⁶⁴ - 1). checkedAdd(x, y) is x + y if that's below 2⁶⁴, and otherwise none.
+- **English:** start again at 0, stop at the biggest number, or say that it doesn't fit. The last line says all there is to say about a checked one: if it gives an answer, that's the right one, and if there's a right one, it gives it.
+
+They're ordinary functions in `LeanLean/Named.lean`, each with such a theorem behind it:
+
+| Names | For | What happens if there's no right answer |
+| --- | --- | --- |
+| `wrappingAdd`, `wrappingSub`, `wrappingMul`, `wrappingNeg` | `UInt8` to `UInt64`, `Int8` to `Int64`, `USize` and `ISize` | it goes on at the other end |
+| `saturatingAdd`, `saturatingSub`, `saturatingMul` | the same, and `saturatingSub` for a `Nat` | it stops at the biggest or the smallest number |
+| `checkedAdd`, `checkedSub`, `checkedMul`, `checkedDiv`, `checkedMod` | the same, but the last two only from 0 on. For a `Nat`, `checkedSub`, `checkedDiv` and `checkedMod` | `none` |
+| `ofNatWrapping`, `ofNat?`, `ofInt?`, and Lean's own `ofNatClamp`, `ofIntClamp` and `Int.toNat?` | making one of those numbers from a bigger one | it wraps, it's `none`, or it stops |
+| `setIfInBounds`, `modifyIfInBounds`, `eraseIdxIfInBounds`, `insertIdxIfInBounds` | `List`. Lean has most of these for `Array` | nothing changes |
+| `zipShortest`, `zipWithShortest`, `takeAtMost`, `dropAtMost` | `List` | it stops where the list ends |
+
+A wrapping one costs nothing. The tests check that `x.wrappingAdd y` and `x + y` become the same bytes. In a proof, `simp` and `grind` turn it back into the plain one, so everything that Lean knows about `+` still works.
+
+A plain `+` is for when the answer fits. Nothing checks that yet: `200 + 100` is still 44 in a `UInt8`, without a warning.
 
 ## Layer 5: the compiler
 
@@ -1445,6 +1476,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Buf.lean` | a block of memory that you own |
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
+| | `LeanLean/Named.lean` | names that say what happens when an answer doesn't fit |
 | | `LeanLean/Known.lean` | rules for values: the tactic `known`, and an `if` and calls that work with it |
 | | `LeanLean/Rules.lean` | which rules a value has in its type |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
@@ -1503,6 +1535,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
 - `Numbers.lean`: the ones that multiply, divide and work with bits.
+- `Named.lean`, `X86/Named.lean` and `Arm/Named.lean`: the names that say what happens when an answer doesn't fit, what they give, and functions with them as machine code.
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
 - `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.

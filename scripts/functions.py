@@ -79,6 +79,16 @@ ON_NUMBERS |= {
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
+# The ones whose names say what happens if the answer doesn't fit.
+FEW = lambda: random.choice([0, 1, 2, 255, 2**32, 2**32 - 1, random.getrandbits(33), anything()])
+ON_NUMBERS |= {"Named." + name: f for name, f in {
+    "plain": ([A] * 2, lambda x, y: x + y), "adds": ([A] * 2, lambda x, y: x + y), "wraps": ([A] * 3, lambda x, y, z: (x + y) * (x + z)),
+    "wrapsByte": ([BYTE] * 2, lambda x, y: (x + y) * (x - y) % 256), "addStops": ([A] * 2, lambda x, y: min(x + y, 2**64 - 1)), "subStops": ([A] * 2, lambda x, y: max(x - y, 0)),
+    "mulStops": ([FEW] * 2, lambda x, y: min(x * y, 2**64 - 1)), "addStopsByte": ([BYTE] * 2, lambda x, y: min(x + y, 255)), "mulStopsByte": ([BYTE] * 2, lambda x, y: min(x * y, 255)),
+    "addOr": ([A] * 3, lambda x, y, z: x + y if x + y < 2**64 else z), "subOr": ([A] * 3, lambda x, y, z: x - y if y <= x else z),
+    "mulOr": ([FEW, FEW, A], lambda x, y, z: x * y if x * y < 2**64 else z), "mulOrByte": ([BYTE] * 3, lambda x, y, z: x * y if x * y < 256 else z),
+    "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
+    "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {
@@ -906,6 +916,8 @@ MAKES = {
     "pair": (["bare byte", "bare byte"], ("list", "byte"), lambda x, b: [x, (x + 1) % 256] if b else [], lambda x, b: 2 * CONS, None),
     "far": ([WORDS], WORDS, lambda xs: [(x + 1) % 2**64 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "head": ([NATS], ("option", "nat"), lambda xs: (xs[0],) if xs else None, lambda xs: 16, None),
+    "tryAdd": (["bare word"] * 2, ("option", "word"), lambda x, y: (x + y,) if x + y < 2**64 else None, lambda x, y: 16 + BOX, None),
+    "firstOnes": ([NATS, "nat"], NATS, lambda xs, n: xs[:n], lambda xs, n: CONS * len(xs), 0),
     "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
