@@ -99,6 +99,7 @@
     "calls",
     "lending",
     "endless",
+    "constants",
     "faster"
    ],
    "does": "The kinds of Lean code that can be compiled, and what's still to come.",
@@ -146,6 +147,7 @@
     "once",
     "lint",
     "smart-lint",
+    "rules",
     "strict"
    ]
   },
@@ -638,6 +640,18 @@
    ]
   },
   {
+   "id": "constants",
+   "name": "Constants right in the instructions",
+   "state": "progress",
+   "does": "Write a constant into the instruction that uses it. Today the compiler puts every constant in a register first.",
+   "why": "That's why copying a shared list takes almost three times as long as in Lean.",
+   "sorted": "Work on it started on December 26, at the same time as arrays and strings.",
+   "covers": "Shorter and faster code for functions with constants in them, with the same proofs about it.",
+   "kids": [
+    "compile-def"
+   ]
+  },
+  {
    "id": "faster",
    "name": "Faster code with a proof",
    "state": "idea",
@@ -900,10 +914,10 @@
   {
    "id": "arrays",
    "name": "Arrays and strings",
-   "state": "scope",
+   "state": "progress",
    "does": "Compile functions that build and change arrays and text.",
    "why": "Nearly every real program needs both. It's the third of the five pieces.",
-   "sorted": "It's the third piece in the plan for ordinary Lean values.",
+   "sorted": "It's the third piece in the plan for ordinary Lean values. Work on it started on December 26.",
    "sketch": {
     "from": "From the plan for ordinary Lean values",
     "lean": "xs.push x\ns ++ \"!\"",
@@ -911,7 +925,8 @@
    },
    "kids": [
     "make-values"
-   ]
+   ],
+   "covers": "Arrays first, then strings on top of them."
   },
   {
    "id": "big-numbers",
@@ -1216,6 +1231,47 @@
    ]
   },
   {
+   "id": "rules",
+   "name": "Rules for values",
+   "state": "built",
+   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs. Lean looks for the proof by itself, and an ordinary `if` around the call is enough.",
+   "why": "Without a rule, `paid - price` is 0 if the price is too high, and nobody notices. Other languages call this a refinement type.",
+   "on": [
+    "LeanLean/Known.lean | evalKnown",
+    "LeanLean/Rules.lean",
+    "Tests/Known.lean",
+    "Tests/X86/Rules.lean",
+    "Tests/Arm/Rules.lean"
+   ],
+   "gap": "An answer has to say `⟨n, by known⟩` itself. A compiled function that makes a list or a tree can't ask for a rule next to a value yet.",
+   "defs": [
+    {
+     "lean": "Tests.exactChange",
+     "name": "exactChange",
+     "purpose": "It shows a rule next to a value.",
+     "math": "exactChange(a, b) = a - b, given b ≤ a",
+     "english": "What you get back if you paid more than the price. Whoever calls it has to know that the price isn't higher."
+    },
+    {
+     "lean": "Tests.Percent",
+     "name": "Percent",
+     "purpose": "It shows a rule in a type, with a name.",
+     "math": "Percent = {n ∈ ℕ | n ≤ 100}",
+     "english": "A number from 0 to 100."
+    },
+    {
+     "lean": "LeanLean.rulesIn",
+     "name": "rulesIn",
+     "purpose": "It finds the rules that values bring along, for `known`, the warning and the compiler.",
+     "math": "rulesIn(E) = {p(x) : x ∈ {a | p(a)} is a value in E or in what's known there}",
+     "english": "For each value with a rule in its type, say that rule about it, with its proof."
+    }
+   ],
+   "kids": [
+    "smart-lint"
+   ]
+  },
+  {
    "id": "made-up-check",
    "name": "Do our claims lean on made-up answers?",
    "state": "built",
@@ -1243,15 +1299,34 @@
    ]
   },
   {
-   "id": "strict",
-   "name": "A stricter mode",
-   "state": "idea",
-   "does": "A setting that refuses `xs[i]!` and its relatives altogether.",
-   "why": "With a proof that `i` fits, the code is simpler and has nothing to check while it runs. It would shut out libraries that use the quiet kind, though.",
-   "sorted": "The README calls it an idea for later. The warning came first.",
+   "id": "rules",
+   "name": "Rules for values",
+   "state": "progress",
+   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs.",
+   "why": "Without a rule, `paid - price` is 0 if the price is too high, and nobody notices. Other languages call this a refinement type.",
+   "sorted": "Decided on December 26, with both ways to write a rule.",
+   "covers": "A rule next to a value or in its type, and `known`, the word that has Lean look for the proof in what's known at that spot, like an `if` around the call.",
+   "sketch": {
+    "from": "From the chat on December 26",
+    "lean": "def moneyBack (paid price : Nat) (_ : price ≤ paid := by known) : Nat := paid - price\n\nabbrev Percent := {n : Nat // n ≤ 100}",
+    "math": "moneyBack(a, b) = a - b, given b ≤ a, and Percent = {n ∈ ℕ | n ≤ 100}"
+   },
    "kids": [
-    "lint"
+    "smart-lint"
    ]
+  },
+  {
+   "id": "strict",
+   "name": "Names for made-up answers, and a strict mode",
+   "state": "progress",
+   "does": "Names that say what happens when an answer doesn't fit: `wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. And a mode that allows no other made-up answers: no `xs[i]!`, and no plain `+` that Lean can't show to fit.",
+   "why": "No made-up answers unless the name says so. An answer that nobody asked for looks just like a real one.",
+   "sorted": "Decided on December 26. Our own code will use the strict mode, and everybody else's gets a warning.",
+   "kids": [
+    "lint",
+    "smart-lint"
+   ],
+   "covers": "The names, the warning for a plain `+`, `-` or `*` that may not fit, the strict mode, and our own code moved over to it."
   },
   {
    "id": "hardware",
