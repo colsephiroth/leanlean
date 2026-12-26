@@ -70,7 +70,7 @@ each bit of C. `#trusts` reads the claim and says which. -/
 
 /-! A condition can't hide behind another name either. -/
 
-def innocent (x : UInt64) : UInt64 := x + x
+def innocent (x : UInt64) : UInt64 := x.wrappingAdd x
 abbrev innocent.code := plusTen.code
 def Harmless : Prop := âˆ€ x, Returns linux innocent.code x (innocent x)
 theorem innocent.compiled (h : Harmless) (x : UInt64) : Returns linux innocent.code x (innocent x) := h x
@@ -96,7 +96,7 @@ compile_def polynomialTwice trusting square
 
 /-! You can't trust more than there is. -/
 
-def plain (x : UInt64) : UInt64 := tripled x + 1
+def plain (x : UInt64) : UInt64 := (tripled x).wrappingAdd 1
 /-- error: 'Tests.X86.plain' doesn't call 'Tests.square', so there's nothing to trust. -/
 #guard_msgs in
 compile_def plain trusting square
@@ -109,7 +109,7 @@ compile_def plain trusting tripled
 A condition about some bytes makes sense only if the bytes are all there is. C that has a variable of its own, or that calls something else, like `malloc`, is
 more than its bytes. Nobody hands it that memory in a call, so `Returns` would be false for it. These don't get through. -/
 
-@[noinline] def nextNumber (x : UInt64) : UInt64 := x + 1
+@[noinline] def nextNumber (x : UInt64) : UInt64 := x.wrappingAdd 1
 
 /-- error: It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does. -/
 #guard_msgs in
@@ -164,7 +164,7 @@ theorem wrong_on_every_chip {code : List Byte} (n : Nat) (short : code.length â‰
   rw [same] at this; exact wrong this
 
 /-- **C that's simply wrong.** The Lean function doubles, and the C gives back the number as it is. The compiler can't know. -/
-@[noinline] def doubled (x : UInt64) : UInt64 := x + x
+@[noinline] def doubled (x : UInt64) : UInt64 := x.wrappingAdd x
 c_code doubled stack 0 := "uint64_t doubled(uint64_t x) { return x; }"
 def quadrupled (x : UInt64) : UInt64 := doubled (doubled x)
 compile_def quadrupled trusting doubled
@@ -197,7 +197,7 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : Â
 
 `square` is simple, and our compiler makes the very same bytes for it as the C compiler. So the proof that comes with ours is about the C too. Then nothing is left to trust. -/
 
-def timesItself (x : UInt64) : UInt64 := x * x
+def timesItself (x : UInt64) : UInt64 := x.wrappingMul x
 compile_def timesItself
 example : timesItself.code = square.code := rfl
 theorem square_is_right (x : UInt64) : Returns linux square.code x (square x) := timesItself.compiled x
@@ -210,12 +210,12 @@ theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Retur
 C also uses instructions that our description doesn't have. For `linux`, our own thirty-four instructions, the condition would be false for such C, because it has no meaning there. The
 claim would be empty, and nobody would notice: the C is right. -/
 
-@[noinline] def negative (x : UInt64) : UInt64 := 0 - x
+@[noinline] def negative (x : UInt64) : UInt64 := x.wrappingNeg
 c_code negative stack 0 := "uint64_t negative(uint64_t x) { return 0 - x; }"
 /-- Seven bytes: `mov rax, rdi`, `neg rax` and `ret`. Our description of the chip doesn't know `neg`. -/
 example : negative.code = [0x48, 0x89, 0xf8,  0x48, 0xf7, 0xd8,  0xc3] := rfl
 
-def minusOne (x : UInt64) : UInt64 := negative (x + 1)
+def minusOne (x : UInt64) : UInt64 := negative (x.wrappingAdd 1)
 compile_def minusOne trusting negative
 
 theorem negative_gets_stuck_on_ours : Â¬ âˆ€ x, Returns linux negative.code x (negative x) := by

@@ -127,7 +127,7 @@ compile_def withBlock
 
 def howLong (xs : @& List UInt64) : New UInt64 := do
   let ys ← make (0 :: xs)
-  return ys.length.toUInt64
+  return .ofNatWrapping ys.length
 /--
 error: So far only a function that answers with a value in memory, like a list, can use `make`. The answer here is something else.
 -/

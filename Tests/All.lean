@@ -1,7 +1,9 @@
 import Tests.Functions
 import Tests.Numbers
+import Tests.Named
 import Tests.Panic
 import Tests.PanicMath
+import Tests.PanicFits
 import Tests.Permissions
 import Tests.Rules
 import Tests.Known
@@ -23,6 +25,7 @@ import Tests.X86.Rules
 import Tests.X86.LoopCheats
 import Tests.X86.Numbers
 import Tests.X86.NumberCheats
+import Tests.X86.Named
 import Tests.X86.Values
 import Tests.X86.ValueCheats
 import Tests.X86.MakingClaims
@@ -40,6 +43,7 @@ import Tests.Arm.New
 import Tests.Arm.StackCheats
 import Tests.Arm.Numbers
 import Tests.Arm.NumberCheats
+import Tests.Arm.Named
 import Tests.Arm.Values
 import Tests.Arm.Making
 import Tests.Arm.MakingMore

@@ -7,8 +7,8 @@ open LeanLean
 
 /-! ## Multiply and divide -/
 
-def triple (x : UInt64) : UInt64 := 3 * x
-def area (width height : UInt64) : UInt64 := width * height
+def triple (x : UInt64) : UInt64 := .wrappingMul 3 x
+def area (width height : UInt64) : UInt64 := width.wrappingMul height
 
 set_option linter.panic false in
 /-- What comes out, and what's left over. Lean says that x / 0 is 0 and x % 0 is x, so the machine code has to say that too. -/
@@ -37,13 +37,13 @@ theorem euclid_eq (a b : Nat) : euclid a b = Nat.gcd a b := by
   | case2 a b _ ih => rw [ih, Nat.gcd_comm b, ← Nat.gcd_rec, Nat.gcd_comm]
 
 /-- How many digits does it take to write this down? -/
-def digits (n : Nat) (count : UInt64 := 1) : UInt64 := if n < 10 then count else digits (n / 10) (count + 1)
+def digits (n : Nat) (count : UInt64 := 1) : UInt64 := if n < 10 then count else digits (n / 10) (count.wrappingAdd 1)
 
 /-- **Math:** power(x, n, y) = xⁿ · y mod 2⁶⁴
 
 **English:** a power, with few steps: twice as big an `n` takes one step more. -/
 def power (x : UInt64) (n : Nat) (sofar : UInt64 := 1) : UInt64 :=
-  if n = 0 then sofar else power (x * x) (n / 2) (if n % 2 = 1 then sofar * x else sofar)
+  if n = 0 then sofar else power (x.wrappingMul x) (n / 2) (if n % 2 = 1 then sofar.wrappingMul x else sofar)
 theorem pow_twice (x : UInt64) (n : Nat) : (x * x) ^ n = x ^ (2 * n) := by
   induction n with
   | zero => simp
@@ -52,7 +52,7 @@ theorem power_eq (x : UInt64) (n : Nat) (y : UInt64) : power x n y = x ^ n * y :
   fun_induction power x n y with
   | case1 => simp
   | case2 x n y h ih =>
-    simp only [dite_eq_ite] at ih
+    simp only [dite_eq_ite, UInt64.wrappingMul_eq] at ih ⊢
     rw [ih, pow_twice]
     split <;> rename_i odd
     · rw [show x ^ n = x ^ (2 * (n / 2) + 1) by congr 1; omega, UInt64.pow_succ]; ac_rfl
@@ -68,13 +68,13 @@ theorem blend_bit (mask x y : UInt64) (i : Nat) (h : i < 64) :
   cases mask.toBitVec[i] <;> simp
 
 /-- The bits that fall out on the left come back in on the right. A `UInt64` only looks at the last six bits of how far it should go, and so does the chip. -/
-def rotate (x n : UInt64) : UInt64 := x <<< n ||| x >>> (64 - n)
+def rotate (x n : UInt64) : UInt64 := x <<< n ||| x >>> (.wrappingSub 64 n)
 example : rotate 0x8000000000000001 1 = 3 ∧ rotate 5 0 = 5 := by decide +kernel
 
 /-- How many of the bits are 1? -/
 def ones (x : UInt64) : UInt64 := Id.run do
   let mut count : UInt64 := 0
-  for i in [0:64] do count := count + (x >>> .ofNat i &&& 1)
+  for i in [0:64] do count := count.wrappingAdd (x >>> .ofNat i &&& 1)
   return count
 
 /-- Two bytes as one number, the lower one first. -/
@@ -85,7 +85,7 @@ def twoBytes (b : @& Buf) (h : 1 < b.size) : UInt64 := b[0].toUInt64 ||| b[1].to
 **English:** a small hash that many programs use. It's called FNV-1a. -/
 def fnv (b : @& Buf) : UInt64 := Id.run do
   let mut hash : UInt64 := 2166136261
-  for h : i in [0:b.size] do hash := (hash ^^^ b[i].toUInt64) * 16777619 &&& 0xffffffff
+  for h : i in [0:b.size] do hash := (hash ^^^ b[i].toUInt64).wrappingMul 16777619 &&& 0xffffffff
   return hash
 
 /-! ## Numbers that are written in the code
@@ -109,7 +109,7 @@ example : [0, 1, 4095, 4096, 2147483647, 2147483648, 2147483649].map between = [
 
 set_option linter.panic false in
 /-- A single byte wraps around at 256, and all of this has to do that too. -/
-def bytes (a b : UInt8) : UInt8 := ((a * b + a / b) ^^^ ((~~~a <<< b) ||| ((a - b) >>> 3))) - (a % b &&& -b)
+def bytes (a b : UInt8) : UInt8 := (((a.wrappingMul b).wrappingAdd (a / b)) ^^^ ((~~~a <<< b) ||| (a.wrappingSub b >>> 3))).wrappingSub (a % b &&& b.wrappingNeg)
 
 /-- The digit for the lowest four bits, the way that it's written in hex. -/
 def hexDigit (x : UInt8) : UInt8 := let d := x &&& 15; if d < 10 then 48 + d else 87 + d
@@ -125,6 +125,6 @@ set_option linter.panic false in
 def natBits (a b : Nat) : Nat := (a / b &&& b) + 0 * (a % b)
 
 /-- `^^^` and `|||` on a `Nat`, with an answer that's allowed to wrap around. -/
-def natMix (a b : Nat) : UInt64 := .ofNat ((a ^^^ b) * a + ((a ||| b) <<< 5))
+def natMix (a b : Nat) : UInt64 := .ofNatWrapping ((a ^^^ b) * a + ((a ||| b) <<< 5))
 
 end Tests

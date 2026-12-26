@@ -103,7 +103,7 @@ def forgetsTheZero : List Byte := assemble [
     .cmp rdi rsi, .jne 4, .mov rax rdi, .ret,
     .cmp rdi rsi, .jae 8, .sub rsi rdi, .jmp (-30),
     .sub rdi rsi, .jmp (-38)]
-def tryGcd (a b : Nat) : chip.S := tryTwo forgetsTheZero (.ofNat a) (.ofNat b)
+def tryGcd (a b : Nat) : chip.S := tryTwo forgetsTheZero (.ofNatWrapping a) (.ofNatWrapping b)
 example : (runs 200 (tryGcd 12 18)).1.pc = 100 ∧ (runs 200 (tryGcd 12 18)).1.r rax = 6 := by decide +kernel
 
 theorem forgets_the_zero : ¬ ∀ (a b : Nat), a < 2 ^ 64 → b < 2 ^ 64 → Returns linux forgetsTheZero (a, b) (Nat.gcd a b) := by

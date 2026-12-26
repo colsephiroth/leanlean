@@ -111,7 +111,7 @@ example (f : Flag) : Returns linux Flag.raise.code f f.raise := Flag.raise.compi
 example : same.code = [0x48, 0x89, 0xf8,  0x48, 0x89, 0xf2,  0xc3] := rfl
 
 /-- This is the biggest number that there's room for. -/
-def plusMany (x : UInt64) : UInt64 := x + 4294967295
+def plusMany (x : UInt64) : UInt64 := x.wrappingAdd 4294967295
 compile_def plusMany
 example (x : UInt64) : Returns linux plusMany.code x (plusMany x) := plusMany.compiled x
 

@@ -81,8 +81,8 @@ theorem lendsItOn_compiled (b : Buf) (h : 1 < b.size) : Returns bare lendsItOn.a
 
 /-! The other function needs machine code for the same kind of computer. -/
 
-@[noinline] def onlyThere (x : UInt64) : UInt64 := x + 1
-def callsOnlyThere (x : UInt64) : UInt64 := onlyThere x + 1
+@[noinline] def onlyThere (x : UInt64) : UInt64 := x.wrappingAdd 1
+def callsOnlyThere (x : UInt64) : UInt64 := (onlyThere x).wrappingAdd 1
 compile_def onlyThere
 /-- error: 'Tests.Arm.onlyThere' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def for arm. -/
 #guard_msgs in
