@@ -1,5 +1,5 @@
 import Tests.New
-import Tests.Functions
+import Tests.X86.CallsC
 import Leanlean.Heap.Code
 import Leanlean.X86.Real
 
@@ -40,6 +40,22 @@ theorem copy_code_right (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : ∃ (y 
 
 /-- On the real chip, with anything around it that the rules for calls allow. -/
 example (real : RealChip) (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : Runs (linuxOn real) copy.code (Lent.mk b) (copy b) h 120 := X86.runs_on_real real (copy.compiled b h small)
+
+/-! Nothing here rests on code that nobody proved, the heap included. With C it works as for any function: the C is a condition that everyone sees. -/
+
+/-- info: 'Tests.twoCopies' trusts no other code. It's proved all the way down. -/
+#guard_msgs in
+#trusts twoCopies
+
+def squared (x : UInt64) : New Buf := do
+  let ⟨b, h⟩ ← Buf.new 16
+  return b.set 0 (square x).toUInt8 (by have := h.size; omega)
+compile_def squared trusting square
+example (real : RealChip) (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x)) (x : UInt64) (h : Heap) :
+    Runs (linuxOn real) squared.code x (squared x) h 120 := squared.compiled real trust_square x h
+/-- info: 'Tests.X86.squared' trusts this code to do what it should, without a proof: Tests.square -/
+#guard_msgs in
+#trusts squared
 
 /-! ## What it can't do yet -/
 

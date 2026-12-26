@@ -127,11 +127,13 @@ elab "c_code " f:ident &" stack " n:num " := " source:str : command => do
 
 /-! ## What does a claim trust? -/
 
-/-- The code that a statement of the form `∀ …, Returns … code …` is about. -/
+/-- The code that a statement of the form `∀ …, Returns … code …` or `∀ …, Runs … code …` is about. -/
 private partial def codeIn : Expr → Option Name
   | .forallE _ _ b _ => codeIn b
   | .mdata _ e => codeIn e
-  | e => if e.isAppOfArity ``Returns 9 then e.getArg! 5 |>.constName? else none
+  | e =>
+    if e.isAppOfArity ``Returns 9 then e.getArg! 5 |>.constName?
+    else if e.isAppOfArity ``Runs 11 then e.getArg! 6 |>.constName? else none
 
 /-- The conditions of a claim that say what some code does. This looks only at the claim itself. -/
 partial def trusted : Expr → List Name
@@ -150,8 +152,10 @@ elab "#trusts " f:ident : command => do
   unless codeIn info.type = some (name ++ `code) do throwErrorAt f "'{name}.compiled' isn't a claim about '{name}.code'."
   -- `Returns` takes the answer second to last, and that's `f` with its arguments.
   let conditions ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
-    let its := (claim.getArg! 7).getAppArgs
-    (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x))).mapM fun x => do
+    let its := (claim.getArg! (if claim.isAppOf ``Runs then 8 else 7)).getAppArgs
+    -- Whether a number fits, or whether two blocks are apart, is for whoever calls the function to know. That's no code.
+    let aboutArguments (p : Expr) := [``LT.lt, ``Piece.Apart, ``Heap.Keepable].any p.isAppOf
+    (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do
       let type ← Meta.inferType x
       match codeIn type with
       | some c => return m!"{c.getPrefix}"
