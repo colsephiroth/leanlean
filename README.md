@@ -254,10 +254,11 @@ Kinds of hardware stay separate, because new ones will keep coming and we can't 
 
 **The target is `x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.** Compiled functions run on a real chip from the start, normal Lean can call them, and Lean's own C runtime can be replaced piece by piece.
 
-Our description has twenty-six instructions:
+Our description has thirty-four instructions:
 
-- **Numbers:** copy a register, copy only its lowest byte, copy one only if two numbers weren't equal, put a number below 2³² in one, add, subtract, compare, multiply and divide.
+- **Numbers:** copy a register, copy only its lowest byte or its lowest four, copy one only if two numbers weren't equal, put a number below 2³² in one, add, subtract, compare, multiply and divide.
 - **Bits:** and, or, exclusive or, not, and move all bits to the left or to the right.
+- **With a number inside:** add, subtract, compare, and, or, and move bits to the left or to the right, where the second number stands in the instruction itself.
 - **Memory:** load a byte, store a byte, load eight bytes, store eight bytes, push a register onto the stack and pop one off it.
 - **Where to go on:** call, return, and three jumps. One always jumps, one jumps if two numbers weren't equal, and one if the first wasn't below the second.
 
@@ -287,7 +288,7 @@ def Core.Able (c : Core) : Instr → Prop
 
 **The target is any 64-bit Arm core that follows Arm's own rules for calls (AAPCS64).** Nothing about it needs an operating system, and Linux on Arm follows the same rules, so the same bytes are right for both.
 
-This description has twenty-six instructions too, and they do nearly the same: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, multiply, divide, multiply and take that away from another number, the same six for bits, load and store a byte or eight bytes, move the stack pointer down or up, call, return, and the same three jumps. Each one takes 4 bytes. Three things are different from x86-64:
+This description has twenty-eight instructions, and they do nearly the same: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, multiply, divide, multiply and take that away from another number, the same six for bits, load and store a byte or eight bytes, call, return, and the same three jumps. Four have a number inside: add, subtract and compare, also for the stack pointer, and one that takes out some of the bits and moves them. Each one takes 4 bytes. Three things are different from x86-64:
 
 - **A call puts the return address in a register,** `x30`, and not on the stack. A function that calls another one saves it first.
 - **The stack pointer has to be a multiple of 16** when a load or a store uses it. The description gives anything else no meaning, so code that breaks this rule gets no proof.
@@ -869,18 +870,20 @@ theorem divide_compiled (x y : UInt64) : Returns linux divide.code (x, y) (x / y
 ```
 
 - **Math:** for all x and y, the code always comes back from (x, y) with (⌊x / y⌋, x mod y), and with (0, x) if y = 0
-- **English:** what comes out of a division, and what's left over. An x86-64 chip stops a program that divides by zero. Lean says that x / 0 is 0 and x % 0 is x, so the code checks for a zero first and gives those answers. If you divide by a number that's written there, like `x / 10`, there's nothing to check. Arm chips say the same as Lean, so `divide.arm.code` doesn't check anything either.
+- **English:** what comes out of a division, and what's left over. An x86-64 chip stops a program that divides by zero. Lean says that x / 0 is 0 and x % 0 is x, so the code checks for a zero first and gives those answers. If you divide by a number that's written there, like `x / 10`, there's nothing to check, and for a power of two like `x / 8` the code moves bits, which is faster. Arm chips say the same as Lean, so `divide.arm.code` doesn't check anything either.
+
+A number that's written in the function goes inside of the instruction, if it fits. On x86-64 that's any number below 2³¹. On Arm it's one below 4096 to add, subtract or compare, and to keep only the lowest bits it's 1, 3, 7 and so on. Any other number goes in a register first.
 
 Moving bits has a trap too, on both kinds of chip: they look only at the last six bits of how far to go, so 64 places are the same as none. For a `UInt64`, Lean says the same. For a `Nat` nothing is left after 64 places, so the code asks first. Here it is for x86-64:
 
 ```lean
 def shiftRight (a n : Nat) : Nat := a >>> n
 
-example : shiftRight.code = assemble [.num rcx 64, .cmp rsi rcx, .jae 10, .mov rax rdi, .mov rcx rsi, .shr rax, .ret, .num rax 0, .ret]
+example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mov rcx rsi, .shr rax, .ret, .num rax 0, .ret]
 ```
 
 - **Math:** the code is: if n < 64 then ⌊a / 2ⁿ⌋, and else 0
-- **English:** these are the 32 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places.
+- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places.
 
 ### Loops
 
@@ -1062,7 +1065,7 @@ theorem total_compiled (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 
 ```
 
 - **Math:** for every list xs and every place in memory where xs is, the code always comes back with x₁ + … + xₙ mod 2⁶⁴, in 48n boxes of stack, and mem′ = mem outside of those
-- **English:** it doesn't matter where the list is, only that it's there. `xs_at` says that. After `use_compiled`, a normal Lean program hands its own lists to these 84 bytes, without copying anything. The function was only lent the list, so it can't change a single box of it. How much stack it takes depends on how long the list is. For a type of your own, that's how deep the value is, and the claim says `deep s`.
+- **English:** it doesn't matter where the list is, only that it's there. `xs_at` says that. After `use_compiled`, a normal Lean program hands its own lists to these 82 bytes, without copying anything. The function was only lent the list, so it can't change a single box of it. How much stack it takes depends on how long the list is. For a type of your own, that's how deep the value is, and the claim says `deep s`.
 
 A function that calls itself as the very last thing needs no stack here either, so that's the way to go through a very long list.
 
@@ -1248,14 +1251,14 @@ Inside of `New`, every value that may need memory has to be in a `make`. `compil
 
 | | Ours | Lean's |
 | --- | --- | --- |
-| `xs.map (· / 2)` on `UInt64`, nobody else has the list | 4.2 | 6.5 |
-| `xs.map (· + 3)` on `Nat`, nobody else has the list | 4.1 | 2.6 |
-| The same, and somebody else has the list | 15 | 5.6 |
-| `merge`, two lists of 10,000 | 3.9 | 8.7 |
-| `insert`, 100,000 numbers into a tree, for each one | 221 | 241 |
-| A tree of 100,000 into a list | 28 | 55 |
+| `xs.map (· / 2)` on `UInt64`, nobody else has the list | 3.4 | 8.8 |
+| `xs.map (· + 3)` on `Nat`, nobody else has the list | 3.1 | 4.2 |
+| The same, and somebody else has the list | 17 | 6.0 |
+| `merge`, two lists of 10,000 | 4.6 | 9.6 |
+| `insert`, 100,000 numbers into a tree, for each one | 320 | 395 |
+| A tree of 100,000 into a list | 50 | 80 |
 
-Handing out a cell takes a few instructions, however much memory there is, because there's a list of free cells for each size. A list that somebody else has is slow for another reason: that's 323 instructions for each element, and many of them only put a constant in a register. Our compiler can't write a constant into an instruction yet.
+Handing out a cell takes a few instructions, however much memory there is, because there's a list of free cells for each size. A number that's written in the function goes inside of the instruction. Before that, the first row was 5.0 and the second one 4.8 on the same server. The third row was 18, so it hardly got faster. A list that somebody else has takes 254 instructions for each element, because the code that shares what's in a cell works for every kind of cell: it goes through the links one by one, with a call for each of them.
 
 **What doesn't work yet:**
 
@@ -1267,7 +1270,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Calling something whose stack depends on its input, again and again from a function that calls itself. Putting a whole list into a tree is like that. The same limit holds for functions on numbers.
-- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 6,036 bytes.
+- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 4,670 bytes.
 - Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has used yet, so with many free cells a function can need much less than it says.
 
 ### Calling C
@@ -1317,7 +1320,7 @@ theorem main_prints : Prints main.file "21\n"
 ```
 
 - **Math:** Prints(main.file, "21\n"), where 21 = gcd(1071, 462) and \n is the end of the line
-- **English:** `main.file` is a program file of 779 bytes. Start it, and it prints 21 and quits. There's nothing in it from Lean's runtime or from C, and the proof covers everything from the first instruction to the last. Only Linux and the chip are left to trust.
+- **English:** `main.file` is a program file of 759 bytes. Start it, and it prints 21 and quits. There's nothing in it from Lean's runtime or from C, and the proof covers everything from the first instruction to the last. Only Linux and the chip are left to trust.
 
 A program has nobody to go back to, so it needs another promise than a function:
 
@@ -1488,7 +1491,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip, with twenty-six instructions each |
+| 3 | `X86.lean` | `Arm.lean` | the chip, with thirty-four and twenty-eight instructions |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 3 | `X86/Linux.lean` | | a program with only Linux under it: writing and quitting |
 | 3 | `X86/File.lean` | | what Linux makes of a program file, and a file of our own |
@@ -1552,7 +1555,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 ## From the old repo
 
-This is a first guess, to be checked piece by piece before anything is copied. So far twenty-six Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
+This is a first guess, to be checked piece by piece before anything is copied. So far twenty-eight Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
 
 | Likely to carry over | Likely to be replaced | Waiting for a place |
 | --- | --- | --- |

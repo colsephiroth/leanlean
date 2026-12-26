@@ -480,7 +480,7 @@
    "id": "numbers",
    "name": "Numbers and bits",
    "state": "built",
-   "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else.",
+   "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
    "gap": "Powers, and numbers from 2³² on that are written out in the code. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
@@ -643,11 +643,32 @@
   {
    "id": "constants",
    "name": "Constants right in the instructions",
-   "state": "progress",
-   "does": "Write a constant into the instruction that uses it. Today the compiler puts every constant in a register first.",
-   "why": "That's why copying a shared list takes almost three times as long as in Lean.",
-   "sorted": "Work on it started on December 26, at the same time as arrays and strings.",
-   "covers": "Shorter and faster code for functions with constants in them, with the same proofs about it.",
+   "state": "built",
+   "does": "Write a constant into the instruction that uses it, if it fits. Multiplying or dividing by a power of two becomes moving bits.",
+   "why": "Before, every constant went in a register first. That's one more instruction, and a register that something else could use.",
+   "gap": "It made lists that nobody else has faster than in Lean, but copying a shared list still takes almost three times as long. The code that shares what's in a cell is the slow part there.",
+   "on": [
+    "LeanLean/Middle.lean | def Op.easier",
+    "LeanLean/Code.lean",
+    "Tests/Numbers.lean | def eighths",
+    "Tests/X86/NumberCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.eighths",
+     "name": "eighths",
+     "purpose": "All of its constants are powers of two, so the machine code has no multiplication and no division in it.",
+     "math": "eighths(x) = ⌊(8x mod 2⁶⁴) / 64⌋ + (x mod 1024)  (mod 2⁶⁴)",
+     "english": "Multiply by 8, divide by 64, and add the rest of dividing the number by 1024."
+    },
+    {
+     "lean": "LeanLean.Compile.Op.easier_right",
+     "name": "easier_right",
+     "purpose": "Says that moving bits gives the same answer as multiplying or dividing by a power of two.",
+     "math": "easier(op, v) does with a what op does with a and v, for every v < 2⁶⁴",
+     "english": "Swap the instruction for the easier one, and the answer stays the same, whatever number you start from."
+    }
+   ],
    "kids": [
     "compile-def"
    ]
@@ -1433,7 +1454,7 @@
    "id": "x86",
    "name": "x86-64 with Linux",
    "state": "built",
-   "does": "An ordinary Intel or AMD chip, described with twenty-six instructions, and the rules for how functions call each other on Linux.",
+   "does": "An ordinary Intel or AMD chip, described with thirty-four instructions, and the rules for how functions call each other on Linux.",
    "why": "It's the chip in most PCs and servers. New things get built here first.",
    "on": [
     "LeanLean/X86.lean | theorem decode_iff",
@@ -1491,7 +1512,7 @@
    "id": "arm",
    "name": "64-bit Arm",
    "state": "built",
-   "does": "Any 64-bit Arm core, with twenty-six instructions too. The compiler can do the same things on it as on x86-64.",
+   "does": "Any 64-bit Arm core, with twenty-eight instructions. The compiler can do the same things on it as on x86-64.",
    "why": "Phones, many laptops and the Raspberry Pi use it. It also shows early if a habit of one chip has slipped into the shared parts.",
    "more": [
     "Tests.double.arm.compiled",

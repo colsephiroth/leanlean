@@ -28,13 +28,16 @@ def kinds : List (IO Instr) := [
   return .add (← bits 5) (← bits 5) (← bits 5), return .ret (← bits 5), return .mov (← bits 5) (← bits 16), return .strb (← bits 5) (← bits 5) (← bits 12),
   return .ldrb (← bits 5) (← bits 5) (← bits 12), return .movk (← bits 5) (← bits 16), return .sub (← bits 5) (← bits 5) (← bits 5), return .uxtb (← bits 5) (← bits 5),
   return .cmp (← bits 5) (← bits 5), return .b (← bits 26), return .bl (← bits 26), return .bne (← bits 19), return .bhs (← bits 19),
-  return .str (← bits 5) (← bits 5) (← bits 12), return .ldr (← bits 5) (← bits 5) (← bits 12), return .down (← bits 12), return .up (← bits 12),
+  return .str (← bits 5) (← bits 5) (← bits 12), return .ldr (← bits 5) (← bits 5) (← bits 12), return .subNum (← bits 5) (← bits 5) (← bits 12), return .addNum (← bits 5) (← bits 5) (← bits 12),
+  return .cmpNum (← bits 5) (← bits 12), return .ubfm (← bits 5) (← bits 5) (← bits 6) (← bits 6),
   return .mul (← bits 5) (← bits 5) (← bits 5), return .udiv (← bits 5) (← bits 5) (← bits 5), return .msub (← bits 5) (← bits 5) (← bits 5) (← bits 5),
   return .and (← bits 5) (← bits 5) (← bits 5), return .orr (← bits 5) (← bits 5) (← bits 5), return .eor (← bits 5) (← bits 5) (← bits 5), return .mvn (← bits 5) (← bits 5),
   return .lsl (← bits 5) (← bits 5) (← bits 5), return .lsr (← bits 5) (← bits 5) (← bits 5)]
 
 def name (r : Reg) (last := "xzr") : String := if r = 31 then last else s!"{last.take 1}{r.toNat}"
-def place (n : Reg) (i : Nat) : String := s!"[{if n = 31 then "sp" else name n}{if i = 0 then "" else s!", #{i}"}]"
+/-- For the instructions where number 31 is the stack pointer. -/
+def orSp (r : Reg) : String := if r = 31 then "sp" else name r
+def place (n : Reg) (i : Nat) : String := s!"[{orSp n}{if i = 0 then "" else s!", #{i}"}]"
 /-- The way that LLVM writes it. -/
 def spelled : Instr → String
   | .add d n m => s!"add {name d}, {name n}, {name m}"
@@ -52,8 +55,14 @@ def spelled : Instr → String
   | .bhs i => s!"b.hs #{4 * i.toInt}"
   | .str t n i => s!"str {name t}, {place n (8 * i.toNat)}"
   | .ldr t n i => s!"ldr {name t}, {place n (8 * i.toNat)}"
-  | .down i => s!"sub sp, sp, #{i.toNat}"
-  | .up i => if i = 0 then "mov sp, sp" else s!"add sp, sp, #{i.toNat}"
+  | .subNum d n i => s!"sub {orSp d}, {orSp n}, #{i.toNat}"
+  | .addNum d n i => if i = 0 ∧ (d = 31 ∨ n = 31) then s!"mov {orSp d}, {orSp n}" else s!"add {orSp d}, {orSp n}, #{i.toNat}"
+  | .cmpNum n i => s!"cmp {orSp n}, #{i.toNat}"
+  | .ubfm d n r s =>
+    let (r, s) := (r.toNat, s.toNat)
+    let from_ := s!"{name d}, {name n}"
+    if s = 63 then s!"lsr {from_}, #{r}" else if r = s + 1 then s!"lsl {from_}, #{63 - s}"
+    else if r ≤ s then s!"ubfx {from_}, #{r}, #{s + 1 - r}" else s!"ubfiz {from_}, #{64 - r}, #{s + 1}"
   | .mul d n m => s!"mul {name d}, {name n}, {name m}"
   | .udiv d n m => s!"udiv {name d}, {name n}, {name m}"
   | .msub d n m a => if a = 31 then s!"mneg {name d}, {name n}, {name m}" else s!"msub {name d}, {name n}, {name m}, {name a}"
@@ -135,6 +144,7 @@ def main : IO Unit := do
       ("product", ``product, product.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
       ("addEight", ``addEight, addEight.arm.code), ("byteAt", ``byteAt, byteAt.arm.code), ("minusEach", ``Tests.Arm.minusEach, Tests.Arm.minusEach.arm.code),
       ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code),
+      ("tenth", ``Tests.tenth, Tests.tenth.arm.code), ("eighths", ``Tests.eighths, Tests.eighths.arm.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.arm.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.arm.code), ("masks", ``Tests.masks, Tests.masks.arm.code), ("orThem", ``Tests.orThem, Tests.orThem.arm.code), ("moves", ``Tests.moves, Tests.moves.arm.code), ("between", ``Tests.between, Tests.between.arm.code),
       ("triple", ``triple, triple.arm.code), ("area", ``area, area.arm.code), ("divide", ``Tests.divide, Tests.divide.arm.code), ("average", ``average, average.arm.code), ("roundUp", ``roundUp, roundUp.arm.code), ("euclid", ``euclid, euclid.arm.code), ("digits", ``digits, digits.arm.code), ("power", ``power, power.arm.code), ("blend", ``blend, blend.arm.code), ("rotate", ``rotate, rotate.arm.code), ("ones", ``ones, ones.arm.code), ("twoBytes", ``twoBytes, twoBytes.arm.code), ("fnv", ``fnv, fnv.arm.code), ("bytes", ``Tests.bytes, Tests.bytes.arm.code), ("hexDigit", ``hexDigit, hexDigit.arm.code), ("shiftRight", ``Tests.shiftRight, Tests.shiftRight.arm.code), ("shiftBoth", ``shiftBoth, shiftBoth.arm.code), ("natBits", ``natBits, natBits.arm.code), ("natMix", ``natMix, natMix.arm.code),
       ("exactChange", ``exactChange, exactChange.arm.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.arm.code), ("discount", ``discount, discount.arm.code), ("quarterOf", ``quarterOf, quarterOf.arm.code), ("percentAtMost", ``percentAtMost, percentAtMost.arm.code), ("upTo", ``upTo, upTo.arm.code), ("itemAt", ``itemAt, itemAt.arm.code)] do
     IO.println s!"code;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
