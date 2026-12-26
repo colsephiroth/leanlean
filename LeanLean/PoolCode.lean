@@ -222,7 +222,7 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
 def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.larger]
 
 /-- Make machine code for all of them. -/
-def compilePool (b : Backend) (c : Name) : MetaM Unit := do
+def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   fillIn c
   for f in poolHelpers do
     unless (← getEnv).contains (f ++ b.names ++ `code) do compile b (mkIdent f)
