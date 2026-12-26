@@ -1,6 +1,6 @@
 import Tests.Panic
 
-/-! The warning for math that has no answer, like `3 - 5` and `7 / 0` on natural numbers. It should be there if Lean can't rule that out, and only then. `Panic.lean` has the same for `xs[i]!`,
+/-! The warning for math that has no answer, like `3 - 5` and `7 / 0` on natural numbers, and for a search that gives a number even if it finds nothing. It should be there if Lean can't rule that out, and only then. `Panic.lean` has the same for `xs[i]!`,
 and says what `#underlines` does. -/
 
 namespace Tests
@@ -69,6 +69,24 @@ Note: This linter can be disabled with `set_option linter.panic false`
 set_option warningAsError true in
 def strict (a b : Nat) : Nat := a / b
 
+/--
+warning: If `xs.idxOf x` finds nothing, it quietly gives the length of the list. Lean can't rule that out here.
+Use `List.idxOf?`, which gives back an `Option`, or check the answer with an `if`.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+def place (xs : List Nat) (x : Nat) : Nat := xs.idxOf x
+
+/--
+warning: If `s.find ':'` finds nothing, it quietly gives the end of the text. Lean can't rule that out here.
+Use `String.find?`, which gives back an `Option`, or check the answer with an `if`.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+def name (s : String) : String.Slice := s.sliceTo (s.find ':')
+
 /-! What the messages say is what Lean does. -/
 
 example : 3 - 5 = 0 ∧ 7 / 0 = 0 ∧ 7 % 0 = 7 ∧ Nat.pred 0 = 0 ∧ Int.toNat (-3) = 0 ∧ Nat.log2 0 = 0 ∧ Nat.powMod 3 4 0 = 3 ^ 4 := by decide +kernel
@@ -77,6 +95,9 @@ example : (7 / 0 : UInt8) = 0 ∧ (7 % 0 : UInt8) = 7 ∧ (-7 / 0 : Int8) = 0 �
 example : (7 / 0 : BitVec 8) = 0 ∧ (7 % 0 : BitVec 8) = 7 ∧ BitVec.smtUDiv 7#8 0 = 255 ∧ BitVec.smtSDiv 7#8 0 = -1 ∧ BitVec.smtSDiv (-7#8) 0 = 1 := by decide +kernel
 example : (7 / 0 : Rat) = 0 ∧ (0 : Rat)⁻¹ = 0 ∧ mkRat 7 0 = 0 ∧ Rat.divInt 7 0 = 0 := by decide +kernel
 example : UInt64.mulMod 3 4 0 = 12 ∧ UInt64.log2 0 = 0 ∧ Nat.trailingZeros 0 = 0 := by decide +kernel
+
+example : [1, 2].idxOf 9 = 2 ∧ [1, 2].findIdx (· > 9) = 2 ∧ #[1, 2].idxOf 9 = 2 ∧ #[1, 2].findIdx (· > 9) = 2 := by decide +kernel
+#guard "ab".find 'x' = "ab".endPos && "ab".startPos.find 'x' = "ab".endPos && "ab".toSlice.find 'x' = "ab".toSlice.endPos && "ab".toSlice.startPos.find 'x' = "ab".toSlice.endPos
 
 /-! ## Where there's a warning -/
 
@@ -189,6 +210,49 @@ def byGuard (a b : Nat) : Option Nat := do
 def goesOn (a b : Nat) : IO Nat := do
   if b = 0 then IO.println "careful"
   return a / b
+
+/-! ## Searches
+
+They get a warning too if Lean can't rule out that they find nothing. -/
+
+#underlines "xs.idxOf x" "xs.findIdx (· > x)" "ys.idxOf x" "ys.findIdx (· > x)" in
+def inLists (xs : List Nat) (ys : Array Nat) (x : Nat) : Nat := xs.idxOf x + xs.findIdx (· > x) + ys.idxOf x + ys.findIdx (· > x)
+
+#underlines "s.find 'a'" "p.find \"b\"" "t.find 'a'" "q.find Char.isAlpha" in
+def inTexts (s : String) (p : s.Pos) (t : String.Slice) (q : t.Pos) := (s.find 'a', p.find "b", t.find 'a', q.find Char.isAlpha)
+
+#underlines in
+def itsThere (xs : List Nat) (x : Nat) (_h : x ∈ xs) : Nat := xs.idxOf x
+
+/-! It's also fine if somebody asks about the answer later. -/
+
+#underlines in
+def checked (xs : Array Nat) (x : Nat) : Option Nat := let i := xs.idxOf x; if i < xs.size then some i else none
+
+#underlines in
+def checkedThere (xs : Array Nat) (x : Nat) : Bool × Bool := (xs.idxOf x < xs.size, xs.findIdx (· > x) != xs.size && x = 3)
+
+#underlines in
+def checkedEnd (s : String) : String.Slice :=
+  let p := s.find ':'
+  if h : p.IsAtEnd then s.toSlice else s.sliceFrom (p.next h)
+
+#underlines in
+def checkedInDo (s : String) : Except String String.Slice := do
+  let p := s.find ':'
+  if p == s.endPos then throw "there's no name"
+  return s.sliceTo p
+
+#underlines in
+def asksIfThere (xs : List Nat) (x : Nat) : Option Nat := xs[xs.idxOf x]?
+
+/-! But it has to be the right question. If nothing is found, `i < 3` can still be true, and so can `i < ys.size`. -/
+
+#underlines "xs.idxOf x" in
+def wrongNumber (xs : Array Nat) (x : Nat) : Option Nat := let i := xs.idxOf x; if i < 3 then some i else none
+
+#underlines "xs.idxOf x" in
+def wrongList (xs ys : Array Nat) (x : Nat) : Option Nat := ys[xs.idxOf x]?
 
 /-! ## What doesn't count: proofs, types, and what nobody wrote -/
 
