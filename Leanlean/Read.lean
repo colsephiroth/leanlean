@@ -62,6 +62,9 @@ structure Self where
 inductive Kind where
   | load (byte : Expr)
   | store
+  /-- The same with eight bytes at once. -/
+  | loadWord (word : Expr)
+  | storeWord
   /-- The proof that the function answers, and how much of the stack it needs. -/
   | call (answers stack : Expr)
   deriving Inhabited
@@ -443,6 +446,17 @@ partial def memoryOf (parts : List Expr) (own? : Option Nat) : MetaM (Expr × Ex
 partial def partsOf (v : Expr) : MetaM (List Expr) := do
   if let some (a, b) ← pair? v then return a :: (← partsOf b) else return [v]
 
+/-- The proof that a value has no memory to keep, if you can tell from its type. -/
+partial def noMemory? (v : Expr) : MetaM (Option Expr) := do
+  let v := v.consumeMData
+  let type ← whnfR (← inferType v)
+  if type.isAppOf ``Lent then return some (rflPiece noPiece)
+  if (← Once.atoms .copy type).isEmpty then return some (← memoryOf (← partsOf v) none).2
+  let some (a, b) ← pair? v | return none
+  let some _ ← noMemory? a | return none
+  let some _ ← noMemory? b | return none
+  return some (← memoryOf (← partsOf v) none).2
+
 /-- What `whole` asks of a value: a list of conditions, and how to put their proofs together. -/
 partial def wholeOf (v : Expr) : MetaM (Array Expr × (Array Expr → Expr)) := do
   let some inst ← synthInstance? (← mkAppM ``Passed #[← inferType v]) | throwError "I don't know yet how a function gets something of type{indentExpr (← inferType v)}"
@@ -470,7 +484,16 @@ where
         if q == p then break
         p := q
       let q := p
+      -- Two parts share no box: that's always so if one of them has none.
+      if let (``Piece.Apart, #[a, b]) := q.getAppFnArgs then
+        if let (some x, some y) := (← whose a, ← whose b) then
+          if let some h ← noMemory? x then return (#[], fun _ => mkApp3 (mkConst ``apart_none) a b h)
+          if let some h ← noMemory? y then return (#[], fun _ => mkApp3 (mkConst ``apart_none') a b h)
       return (#[q], fun hs => hs[0]!)
+  whose (p : Expr) : MetaM (Option Expr) := do
+    match p.getAppFnArgs with
+    | (``Passed.memory, #[_, _, v]) => return some v
+    | _ => return none
 
 /-! ## Reading numbers
 
@@ -766,28 +789,37 @@ partial def holesIn (e : Expr) : ReadM (Array Expr) := do
   unless ← isConstructorApp e do oops e "I can't tell what's in here."
   e.getAppArgs.flatMapM holesIn
 
-/-- Load a byte. `term` is how Lean says it. -/
-def load (own p x piece part term : Expr) : ReadM Expr := do
+/-- Load a byte, or eight of them if `eight` is on. `term` is how Lean says it. -/
+def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
   if let some i := (← get).loans.findIdx? (·.1 == own) then
     let loan := (← get).loans[i]!.2
     let there := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Piece)) (mkApp2 (mkConst ``some [0]) (mkConst ``Piece) loan)
-    account ``Account.lookLent #[piece, mkAppN (mkConst ``on_loan) #[(← read).lent, mkNatLit i, loan, there], p, x, part]
+    account (if eight then ``Account.lookLentWord else ``Account.lookLent) #[piece, mkAppN (mkConst ``on_loan) #[(← read).lent, mkNatLit i, loan, there], p, x, part]
   else
     let i ← line own
-    account ``Account.look #[toExpr i, piece, isThere piece, p, x, part]
-  let hole ← mkFreshExprSyntheticOpaqueMVar (mkConst ``UInt8)
-  let byte := toBits8 (← mkAppM ``Erased.out #[x])
-  let at_ := mkApp2 (mkConst ``Ptr.addr) (mkConst ``UInt8) p
+    account (if eight then ``Account.lookWord else ``Account.look) #[toExpr i, piece, isThere piece, p, x, part]
+  let α := mkConst (if eight then ``UInt64 else ``UInt8)
+  let hole ← mkFreshExprSyntheticOpaqueMVar α
+  let out ← mkAppM ``Erased.out #[x]
+  let bits := if eight then toBits64 out else toBits8 out
+  let at_ := mkApp2 (mkConst ``Ptr.addr) α p
   let (to, is) ← place at_
   let k := (← get).gotten.size
-  let value := mkApp (mkConst ``Value.byte) byte
-  let does ← glue ``load_does #[mkNatLit k, toExpr to, at_, byte, is, rflOf (mkConst ``Value) value]
+  let value := if eight then wordValue bits else mkApp (mkConst ``Value.byte) bits
+  let does ← glue (if eight then ``loadWord_does else ``load_does) #[mkNatLit k, toExpr to, at_, bits, is, rflOf (mkConst ``Value) value]
+  let act := mkApp2 (mkConst (if eight then ``Act.gotWord else ``Act.got)) at_ bits
   modify fun s => { s with
-    acts := s.acts.push (mkApp2 (mkConst ``Act.got) at_ byte)
-    events := s.events.push (.step (.load to) (mkApp2 (mkConst ``Act.got) at_ byte) does (.load byte))
-    gotten := s.gotten.push { hole? := hole, word := byte, got := mkApp5 (mkConst ``Got.mk) value noPiece (pieces []) noPiece (mkNatLit 0) }
+    acts := s.acts.push act
+    events := s.events.push (if eight then .step (.loadWord to) act does (.loadWord bits) else .step (.load to) act does (.load bits))
+    gotten := s.gotten.push { hole? := hole, word := bits, got := mkApp5 (mkConst ``Got.mk) value noPiece (pieces []) noPiece (mkNatLit 0) }
     holes := s.holes.push (hole, term) }
   return hole
+
+/-- Does this work with bytes, or with eight bytes at once? -/
+def howMany (e α inst : Expr) (what : String) : ReadM Bool := do
+  if ← isDefEq α (mkConst ``UInt8) <&&> isDefEq inst (mkConst ``instStoredUInt8) then return false
+  if (← read).backend.limits.more then if ← isDefEq α (mkConst ``UInt64) <&&> isDefEq inst (mkConst ``instStoredUInt64) then return true
+  oops e <| if (← read).backend.limits.more then m!"So far I can only {what} a single byte, or eight at once as a UInt64." else m!"So far I can only {what} single bytes."
 
 /-- The function `f` with these arguments keeps its promise: the proof, and how much of the stack it needs. Also its number in the list of what gets called. -/
 def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
@@ -1058,13 +1090,11 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     crossOff i
     return { val := ← addToken (mkAppN e.getAppFn #[c, own, d, h]) d }
   | ``Ptr.readIn, #[α, inst, p, x, c, own, h] =>
-    unless ← isDefEq α (mkConst ``UInt8) <&&> isDefEq inst (mkConst ``instStoredUInt8) do
-      oops e "So far I can only load single bytes."
+    let eight ← howMany e α inst "load"
     let own ← permission own
-    return { val := ← load own p x c h (mkAppN e.getAppFn #[α, inst, p, x, c, own, h]) }
+    return { val := ← load own p x c h (mkAppN e.getAppFn #[α, inst, p, x, c, own, h]) eight }
   | ``Ptr.write, #[α, inst, p, x, own, y] =>
-    unless ← isDefEq α (mkConst ``UInt8) <&&> isDefEq inst (mkConst ``instStoredUInt8) do
-      oops e "So far I can only store single bytes."
+    let eight ← howMany e α inst "store"
     let own ← permission own
     let r ← goThrough y
     if let some h := r.same? then
@@ -1072,15 +1102,15 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let y := r.val
     let i ← line own
     let holds (v : Expr) := do mkAppM ``Erased.mk #[mkAppN (mkConst ``Ptr.holds) #[α, inst, p, ← mkAppM ``Erased.out #[v]]]
-    account ``Account.write #[toExpr i, p, ← mkAppM ``Erased.out #[x], isThere (← holds x), y]
+    account (if eight then ``Account.writeWord else ``Account.write) #[toExpr i, p, ← mkAppM ``Erased.out #[x], isThere (← holds x), y]
     crossOff i
     let at_ := mkApp2 (mkConst ``Ptr.addr) α p
-    let byte := toBits8 y
+    let bits := if eight then toBits64 y else toBits8 y
     let (to, is) ← place at_
-    let (value, is') ← low y
-    let act := mkApp2 (mkConst ``Act.put) at_ byte
-    let does ← glue ``store_does #[toExpr value, mkNatLit (← get).gotten.size, toExpr to, at_, byte, is, is']
-    modify fun s => { s with acts := s.acts.push act, events := s.events.push (.step (.store to value) act does .store) }
+    let (value, is') ← if eight then u64 y else low y
+    let act := mkApp2 (mkConst (if eight then ``Act.putWord else ``Act.put)) at_ bits
+    let does ← glue (if eight then ``storeWord_does else ``store_does) #[toExpr value, mkNatLit (← get).gotten.size, toExpr to, at_, bits, is, is']
+    modify fun s => { s with acts := s.acts.push act, events := s.events.push (if eight then .step (.storeWord to value) act does .storeWord else .step (.store to value) act does .store) }
     return { val := ← addToken (mkAppN e.getAppFn #[α, inst, p, x, own, y]) (← holds (← mkAppM ``Erased.mk #[y])) }
   -- Arithmetic: only the parts can have something to do in them.
   | ``HAdd.hAdd, _ | ``UInt64.toBitVec, _ | ``UInt8.toBitVec, _ | ``UInt8.toUInt64, _ | ``BitVec.setWidth, _ | ``UInt64.toNat, _ | ``UInt8.toNat, _ | ``UInt64.toUInt8, _

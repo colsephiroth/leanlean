@@ -171,7 +171,9 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
       | .step st act does kind => do
         let kind ← match kind with
           | .load b => pure <| .load (← all b)
+          | .loadWord w => pure <| .loadWord (← all w)
           | .store => pure .store
+          | .storeWord => pure .storeWord
           | .call a n => pure <| .call (← all a) (← all n)
         return .step st (← all act) (← all does) kind
       | .chose c yes right => return .chose c yes (← all right)
@@ -382,6 +384,9 @@ def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need
     | .load p, .load byte =>
       let is := rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) byte)
       gets := mkAppN (mkConst ``Gets.load) #[c.xs, l.gs, c.target, whole, fns, g, toExpr p, ss, byte, is, gets]
+    | .loadWord p, .loadWord w =>
+      gets := mkAppN (mkConst ``Gets.loadWord) #[c.xs, l.gs, c.target, whole, fns, g, toExpr p, ss, w, rflOf (mkConst ``Value) (wordValue w), gets]
+    | .storeWord p v, _ => gets := mkAppN (mkConst ``Gets.storeWord) #[c.xs, l.gs, toExpr v, c.target, whole, fns, g, toExpr p, ss, gets]
     | .store p v, _ => gets := mkAppN (mkConst ``Gets.store) #[c.xs, l.gs, toExpr v, c.target, whole, fns, g, toExpr p, ss, gets]
     | .call f args two, .call answers _ =>
       gets := mkAppN (mkConst ``Gets.call) #[c.xs, l.gs, c.target, whole, fns, g, toExpr f, toExpr args, toExpr two, ss, answers, gets]

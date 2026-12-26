@@ -46,7 +46,7 @@ instance {n : Nat} : Stored (Vector UInt8 n) where
 **English:** some 64-bit numbers, which go in the first registers, and the memory that comes along with them. A number has no
 memory. A block that you own is two numbers, how long it is and where it is, and its bytes come along. `memory` comes along to keep and
 to change. `lent` is only there to look at, one piece for each thing on loan, and nearly nothing has any of that: see `Lent`. `whole` says that nothing
-gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`. -/
+gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`, or if two parts of one value had the same box. -/
 class Passed (α : Type) where
   words : α → List Word
   memory : α → Piece
@@ -81,15 +81,16 @@ instance : Passed Nat where
 
 /-- Two values, one after the other. That's how a function gets more than one argument: `f x y` gets `(x, y)`, and `f x y z` gets `(x, (y, z))`.
 
-**Math:** words(x, y) = words(x) ++ words(y), memory(x, y) = memory(x) ∪ memory(y), lent(x, y) = lent(x) ++ lent(y)
+**Math:** words(x, y) = words(x) ++ words(y), memory(x, y) = memory(x) ∪ memory(y), lent(x, y) = lent(x) ++ lent(y), and whole(x, y) says whole(x), whole(y)
+and dom(memory(x)) ∩ dom(memory(y)) = ∅
 
 **English:** first the numbers of the first one, then those of the second. All the memory comes along, and each loan stays a loan of its own. So one block
-can be lent twice in the same call. -/
+can be lent twice in the same call. But nobody can own a block twice: if both have memory to keep, then those are different boxes. If one of them has none, that's always so. -/
 instance {α β : Type} [Passed α] [Passed β] : Passed (α × β) where
   words x := Passed.words x.1 ++ Passed.words x.2
   memory x := (Passed.memory x.1).join (Passed.memory x.2)
   lent x := Passed.lent x.1 ++ Passed.lent x.2
-  whole x := Passed.whole x.1 ∧ Passed.whole x.2
+  whole x := Passed.whole x.1 ∧ Passed.whole x.2 ∧ (Passed.memory x.1).Apart (Passed.memory x.2)
 
 /-- An argument that's only lent to a function. This is what Lean's `@&` means once a program runs: `f (b : @& Buf)` gets `Lent.mk b`.
 
@@ -111,6 +112,15 @@ theorem Lent.lends {α : Type} [Passed α] {x : α} {a : Word} : Passed.Lends (L
   ⟨fun ⟨_, h, h'⟩ => List.mem_singleton.1 h ▸ h', fun h => ⟨_, List.mem_singleton.2 rfl, h⟩⟩
 theorem Lent.in_ {α : Type} [Passed α] {x : α} {m : Mem} : (∀ c ∈ Passed.lent (Lent.mk x), c.In m) ↔ (Passed.memory x).In m :=
   ⟨fun h => h _ (List.mem_singleton.2 rfl), fun h _ h' => List.mem_singleton.1 h' ▸ h⟩
+
+/-- **Math:** {x ∈ α : p(x)} has the words and the memory of α
+
+**English:** a proof about a value isn't there when a program runs, so nothing changes. -/
+instance {α : Type} [Passed α] {p : α → Prop} : Passed {x : α // p x} where
+  words x := Passed.words x.1
+  memory x := Passed.memory x.1
+  lent x := Passed.lent x.1
+  whole x := Passed.whole x.1
 
 /-- **English:** just a number. It lets you do nothing by itself. -/
 structure Ptr (α : Type) where

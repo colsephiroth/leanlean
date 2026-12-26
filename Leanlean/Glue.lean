@@ -101,6 +101,10 @@ theorem load_does {g : Nat} {p : Place} {w : Word} {v : Byte} (hp : p.eval xs gs
     (Step.load p).act xs gs g = .got w v := by rw [Step.act, hp, hv]; rfl
 theorem store_does {g : Nat} {p : Place} {w : Word} {v : Byte} (hp : p.eval xs gs = w) (hv : a.low xs gs = v) :
     (Step.store p a).act xs gs g = .put w v := by rw [Step.act, hp, hv]
+theorem loadWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w) (hv : (gs[g]?.getD default).value = .word v) :
+    (Step.loadWord p).act xs gs g = .gotWord w v := by rw [Step.act, hp, hv]; rfl
+theorem storeWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w) (hv : a.eval xs gs = v) :
+    (Step.storeWord p a).act xs gs g = .putWord w v := by rw [Step.act, hp, hv]
 theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {two : Bool} (got : Got) (h : gs[g]?.getD default = got) :
     (Step.call f args two).act xs gs g = .called got.gave got.lent got.back := by rw [Step.act, h]
 
@@ -113,6 +117,10 @@ theorem Gets.load {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p 
     (is : (gs[g]?.getD default).value = .byte v) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.load p :: ss) := ⟨⟨v, is⟩, rest⟩
 theorem Gets.store {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.store p a :: ss) := rest
+theorem Gets.loadWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (w : Word)
+    (is : (gs[g]?.getD default).value = .word w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.loadWord p :: ss) := ⟨⟨w, is⟩, rest⟩
+theorem Gets.storeWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
+    (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.storeWord p a :: ss) := rest
 theorem Gets.call {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {two : Bool} {ss : List Step}
     (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) two)
     (rest : Gets T whole fns xs gs (g + if two then 2 else 1) ss) : Gets T whole fns xs gs g (.call f args two :: ss) := ⟨answers, rest⟩
@@ -134,6 +142,10 @@ theorem not_first {α β : Type} [Passed α] [Passed β] (x : α) (y : β) {c : 
     Passed.memory (x, y) = c := by
   show (Passed.memory x).join (Passed.memory y) = c
   rw [h, rest]; funext a; simp [Piece.join, Piece.empty]
+
+/-- If one of the two has no memory, they share none. -/
+theorem apart_none {a b : Piece} (h : a = .empty) : a.Apart b := fun _ => .inl (by rw [h]; rfl)
+theorem apart_none' {a b : Piece} (h : b = .empty) : a.Apart b := fun _ => .inr (by rw [h]; rfl)
 
 theorem same_piece {a b : Piece} (h : a = b) : (Erased.mk a).out = (Erased.mk b).out := by rw [h]
 theorem is_out {a b : Piece} (h : a = b) : a = (Erased.mk b).out := by rw [h, Erased.out_mk]
