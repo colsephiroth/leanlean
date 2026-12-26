@@ -7,6 +7,7 @@ import LeanLean.Buf
 import LeanLean.Uses
 import LeanLean.Once
 import LeanLean.Panic
+import LeanLean.PanicMath
 import LeanLean.Call
 import LeanLean.X86
 import LeanLean.X86.Target

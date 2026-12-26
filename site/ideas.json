@@ -1064,14 +1064,14 @@
     "Tests/Panic.lean | #underlines",
     "Tests/PanicElsewhere.lean"
    ],
-   "gap": "It knows a default only by the `!`, or by where Lean says that something was missing. So `x / 0`, or `3 - 5` on a `Nat`, gets no warning. It also warns where Lean could work out that nothing can go wrong.",
+   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `[1, 2].idxOf 9`, which is 2.",
    "defs": [
     {
      "lean": "LeanLean.Panic.isMarked",
      "name": "isMarked",
      "purpose": "It decides which functions get a warning at the spot itself, like `xs[i]!`.",
-     "math": "marked(f) ⇔ f ∈ {panic!, unreachable!, assert!, …} or f ends in “!” and can reach a default",
-     "english": "Would this function's own name tell you that it can carry on with a default? For one that ends in `!`, it looks inside to see if it really does."
+     "math": "marked(f) ⇔ f ∈ {panic!, unreachable!, assert!, …} ∪ {front, back, Char.ofNat, …} or f ends in “!” and can reach a default",
+     "english": "Does this function itself carry on with a value that nobody picked? For one that ends in `!`, it looks inside to see if it really does. The ones that don't say so in their names are in a list."
     },
     {
      "lean": "LeanLean.Panic.search",
@@ -1092,11 +1092,37 @@
   {
    "id": "smart-lint",
    "name": "Warn only where it can go wrong",
-   "state": "progress",
-   "does": "The warning stays quiet if Lean can work out by itself that the odd case never happens.",
+   "state": "built",
+   "does": "On a `Nat`, `3 - 5` and `7 / 0` are 0 in Lean. Your editor marks math like that, unless Lean can work out by itself that the odd case never happens.",
    "why": "A warning about something that can't happen teaches you to ignore warnings.",
-   "covers": "Lean's own proof tools try to rule out the odd case at each spot. If they can, there's no warning. That could also cover other made-up answers, like `x / 0` or `3 - 5` on a `Nat`.",
-   "sorted": "We're trying it on real code now. Nothing of it is on main yet.",
+   "on": [
+    "LeanLean/PanicMath.lean | addLinter",
+    "Tests/PanicMath.lean | #underlines"
+   ],
+   "gap": "It gets only a little time at each spot, so it also warns about some math that's fine. `xs[i]!` always gets a warning, even if Lean could work out that nothing can go wrong.",
+   "defs": [
+    {
+     "lean": "LeanLean.Panic.odd?",
+     "name": "odd?",
+     "purpose": "It knows which math can have no answer, and what would rule that out.",
+     "math": "odd?(a - b) = (b ≤ a), odd?(a / b) = odd?(a % b) = (b ≠ 0), and none for anything else",
+     "english": "Is this math that can have no answer? If it is, say what has to hold so that it does have one."
+    },
+    {
+     "lean": "LeanLean.Panic.walk",
+     "name": "walk",
+     "purpose": "It collects what's known at each spot, so that Lean has something to go by.",
+     "math": "walk(if c then a else b) = walk(a) knowing c, and walk(b) knowing ¬c",
+     "english": "Go through everything that runs in a function. On the way, remember which way each `if` and `match` went, and where each loop is."
+    },
+    {
+     "lean": "LeanLean.Panic.holds",
+     "name": "holds",
+     "purpose": "It decides if there's a warning.",
+     "math": "holds(p) ⇒ p follows from what's known at that spot",
+     "english": "Let Lean try to prove it with `omega` and `grind`, for a short time. If that doesn't work, nothing is known, and there's a warning."
+    }
+   ],
    "kids": [
     "lint"
    ]
