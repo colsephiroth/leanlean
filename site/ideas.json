@@ -1235,7 +1235,7 @@
    "id": "rules",
    "name": "Rules for values",
    "state": "built",
-   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs. Lean looks for the proof by itself, and an ordinary `if` around the call is enough.",
+   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs. The tactic `known` looks for the proof, for example in Lean's `if _ : … then … else …` around the call.",
    "why": "Without a rule, `paid - price` is 0 if the price is too high, and nobody notices. Other languages call this a refinement type.",
    "on": [
     "LeanLean/Known.lean | evalKnown",
@@ -1244,7 +1244,7 @@
     "Tests/X86/Rules.lean",
     "Tests/Arm/Rules.lean"
    ],
-   "gap": "An answer has to say `⟨n, by known⟩` itself. A compiled function that makes a list or a tree can't ask for a rule next to a value yet.",
+   "gap": "After an early `return`, the rest of the function has to be behind an `else`. A compiled function that makes a list or a tree can't ask for a rule next to a value yet.",
    "defs": [
     {
      "lean": "Tests.exactChange",
@@ -1717,6 +1717,20 @@
    "tag": "Stays as it is",
    "sorted": "We decided to leave it as it is.",
    "kids": []
+  },
+  {
+   "id": "change-lean",
+   "name": "Changing what Lean's own code means",
+   "state": "out",
+   "does": "An `if` that remembers its answer, or a call that takes a plain number where a rule is asked for, in every file that uses LeanLean.",
+   "why": "It's handy, but then the same code means one thing in plain Lean and another one here.",
+   "until": "There's a stricter subset of Lean, or a language of its own. Until then, something that matters for correctness becomes a lint where that's possible.",
+   "tag": "Left out",
+   "sorted": "Decided on December 26. It was in for a short while, with number 26, and a test now watches that nothing like it comes back.",
+   "kids": [
+    "new-language",
+    "lean-compiler"
+   ]
   },
   {
    "id": "new-language",
