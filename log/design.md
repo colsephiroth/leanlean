@@ -312,19 +312,28 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 #### Lists, strings and big numbers come in five pieces
 
-First reading lists and your own types, which is merged. Then making new ones, arrays and strings, big numbers, and functions as values.
+First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **README:** in part; see [below](#where-the-readme-says-something-different)
-- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY)
+- **State:** the first two are built, and arrays and strings are being built
+- **README:** the order of work
+- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw)
 
 #### A word `make` for values that may not fit in memory
 
 `make` says “work this out now, and tell me if there’s no room”.
 
 - **Why:** To Lean, a normal function always gives an answer, so there’s nothing to catch when a list doesn’t fit ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)).
-- **State:** not built yet
-- **README:** not there yet
-- **From:** “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)
+- **README:** layer 5, Making values and cleaning up
+- **From:** “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba)
+
+#### Constants go straight into the instructions
+
+The compiler puts every constant in a register first today. It should write it into the instruction that uses it.
+
+- **Why:** That’s why copying a shared list takes almost three times as long as with Lean’s own compiler ([Dec 26, 7:55 AM](chat/2026-12-26.md#GVhsMMWHAPdZqyMcfiKFdi)).
+- **State:** being built, at the same time as arrays and strings
+- **README:** only as what’s slow today, in layer 5
+- **From:** “can we work on both concurrently?” [Dec 26, 5:01 PM](chat/2026-12-26.md#FkVGLeDR9HLFSUxxRHgtkk)
 
 #### A tiny whole program now, not after the lists
 
@@ -355,13 +364,12 @@ It warns when a function can quietly fall back to a default, for example through
 
 #### Warn about answers that are made up without a `!`
 
-The lint also warns about three kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, and a division by 0. The first kind always gets a warning. The other two get one only where Lean can’t show that the odd case is impossible. A fourth kind comes next: “not found” as a number, like `[10, 20].idxOf 99`, which is 2.
+The lint also warns about four kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, a division by 0, and “not found” as a number, like `[10, 20].idxOf 99`, which is 2. The first kind always gets a warning. The others get one only where Lean can’t show that the odd case is impossible, and a search gets none if somebody checks its answer.
 
 - **Why:** A proof about such a function never mentions the made-up answer.
 - **Before:** A warning about every `-`, which would be too noisy ([Dec 26, 2:34 AM](chat/2026-12-26.md#W4KTPUG3zcyCx1v14zwdUm)).
-- **State:** the first three are built, “not found” isn’t yet
 - **README:** layer 4, When something goes wrong
-- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](chat/2026-12-26.md#81WYvaQJi9SojSsdE4QCnc) · “Merge 19, then add it” [Dec 26, 3:40 AM](chat/2026-12-26.md#6jCncJsMiiKHtBDRnR9rLp)
+- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](chat/2026-12-26.md#81WYvaQJi9SojSsdE4QCnc) · “Merge 19, then add it” [Dec 26, 3:40 AM](chat/2026-12-26.md#6jCncJsMiiKHtBDRnR9rLp) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba)
 
 #### The build catches faked proofs
 
@@ -371,14 +379,24 @@ It checks every file, runs Lean’s separate checker over every proof, allows on
 - **README:** Build it
 - **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n)
 
+#### No made-up answers unless the name says so
+
+If you want math that wraps around, stops at the biggest number or says `none`, the name says that: `wrappingAdd`, `saturatingAdd`, `checkedAdd`. The same goes for things like `zipShortest` and `setIfInBounds`. A plain `+` that Lean can’t show to fit gets a warning. In a strict mode, which our own code uses, it’s an error. The first example in the README becomes `x.wrappingAdd x`.
+
+- **Why:** An answer that nobody asked for looks just like a real one. What `+` does can’t change, because that would break every Lean program.
+- **Before:** Leaving wrapping and cut-off lists out of the lint, since people often want those ([Dec 26, 2:48 AM](chat/2026-12-26.md#Goj2mwMmRAknSDVL5YsSur)). A stricter mode had been “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)).
+- **State:** being built
+- **README:** not there yet
+- **From:** “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” [Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq) · “yes” [Dec 26, 3:53 AM](chat/2026-12-26.md#QuqtXNcWKTVBMV8Wg4tLAU) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba)
+
 #### Refinement types that are easy to use
 
-A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call.
+A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call. There are two ways to write a rule: next to the value, with `by known`, or in the type, where it gets a name.
 
 - **Why:** With the rule in the type, a wrong value is an error before the program runs, and nothing gets made up. The rule is gone once it’s compiled, so it costs nothing.
-- **State:** not started; it comes after the “not found” warning
+- **State:** being built
 - **README:** not there yet
-- **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra)
+- **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra) · “Both” [Dec 26, 4:29 PM](chat/2026-12-26.md#8F9AtnU32BizBsSXHLvggy)
 
 #### Look for claims that rest on made-up answers
 
@@ -550,8 +568,6 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Permissions inside, capabilities at the border:** Proved code uses permissions, and unproved code gets a ticket that a kernel checks on every use. Cole asked how the two fit together ([Dec 25, 3:05 AM](chat/2026-12-25.md#3xFvwcYnJwBecwNKbwA3K9), [Dec 25, 3:09 AM](chat/2026-12-25.md#Hck3YyxnCTsTys7Rogr3qu)) and the answer is mine ([Dec 25, 3:09 AM](chat/2026-12-25.md#LYfBrAK9FdZfs8V88c7Vhh)). It’s in the README the same way.
 - **What happens to the work on secrets:** In the first hour, constant time was “an important property that i want to be provable” ([Dec 23, 11:49 PM](chat/2026-12-23.md#A1aixjTZbZ2DasFJHh69EZ)). LeanLean promises nothing about time or secrets, and the README lists those proofs as waiting for a place. Nobody has said if they come back.
 - **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little. The check for made-up answers did that once ([Dec 26, 3:29 AM](chat/2026-12-26.md#XBpLtwiLdDZEmpggKkNUb3)).
-- **No made-up answers unless the name says so:** Cole said “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” ([Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq)). I proposed to make that a design rule, with names like `wrappingAdd` and `saturatingAdd`. A plain `+` that Lean can’t show to fit would get a warning, and in a strict mode, which our own code would use, an error ([Dec 26, 3:52 AM](chat/2026-12-26.md#W14QFiY8yjxTAYZ3bZH29j)). No answer to that yet.
-- **A stricter mode for later:** It was “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)) a moment before the lint took its place ([Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95)). The lint can already be turned into an error, and the strict mode above would go further.
 - **Changing Lean’s own compiler:** Cole meant Lean’s compiler ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)) and I advised against it ([Dec 26, 1:50 AM](chat/2026-12-26.md#AemjqzrcTKoh8pmp7e8pUa)). The lint made it unnecessary for now, but nobody ruled it out.
 - **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](chat/2026-12-26.md#RCFeD1MZft1GMohCYu3hfg)). No answer yet.
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
@@ -560,8 +576,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `c5c1895`, December 26. I changed neither.
+Compared with the README on `main` at `e162785`, December 26. I changed neither.
 
-- **The word `make`:** The plan with `make` was agreed on December 26 ([Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)). The README doesn’t mention it. Its open list still plans that functions like `List.map` pass the error up by themselves.
-- **The pieces for ordinary values:** The agreed plan has five ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)). The README’s order of work has three, and leaves out arrays and strings, big numbers, and functions as values as steps of their own.
+- **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.

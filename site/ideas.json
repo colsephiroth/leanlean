@@ -99,6 +99,7 @@
     "calls",
     "lending",
     "endless",
+    "constants",
     "faster"
    ],
    "does": "The kinds of Lean code that can be compiled, and what's still to come.",
@@ -146,6 +147,7 @@
     "once",
     "lint",
     "smart-lint",
+    "rules",
     "names",
     "strict"
    ]
@@ -639,6 +641,18 @@
    ]
   },
   {
+   "id": "constants",
+   "name": "Constants right in the instructions",
+   "state": "progress",
+   "does": "Write a constant into the instruction that uses it. Today the compiler puts every constant in a register first.",
+   "why": "That's why copying a shared list takes almost three times as long as in Lean.",
+   "sorted": "Work on it started on December 26, at the same time as arrays and strings.",
+   "covers": "Shorter and faster code for functions with constants in them, with the same proofs about it.",
+   "kids": [
+    "compile-def"
+   ]
+  },
+  {
    "id": "faster",
    "name": "Faster code with a proof",
    "state": "idea",
@@ -901,10 +915,10 @@
   {
    "id": "arrays",
    "name": "Arrays and strings",
-   "state": "scope",
+   "state": "progress",
    "does": "Compile functions that build and change arrays and text.",
    "why": "Nearly every real program needs both. It's the third of the five pieces.",
-   "sorted": "It's the third piece in the plan for ordinary Lean values.",
+   "sorted": "It's the third piece in the plan for ordinary Lean values. Work on it started on December 26.",
    "sketch": {
     "from": "From the plan for ordinary Lean values",
     "lean": "xs.push x\ns ++ \"!\"",
@@ -912,7 +926,8 @@
    },
    "kids": [
     "make-values"
-   ]
+   ],
+   "covers": "Arrays first, then strings on top of them."
   },
   {
    "id": "big-numbers",
@@ -1214,6 +1229,47 @@
    ],
    "kids": [
     "lint"
+   ]
+  },
+  {
+   "id": "rules",
+   "name": "Rules for values",
+   "state": "built",
+   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs. Lean looks for the proof by itself, and an ordinary `if` around the call is enough.",
+   "why": "Without a rule, `paid - price` is 0 if the price is too high, and nobody notices. Other languages call this a refinement type.",
+   "on": [
+    "LeanLean/Known.lean | evalKnown",
+    "LeanLean/Rules.lean",
+    "Tests/Known.lean",
+    "Tests/X86/Rules.lean",
+    "Tests/Arm/Rules.lean"
+   ],
+   "gap": "An answer has to say `⟨n, by known⟩` itself. A compiled function that makes a list or a tree can't ask for a rule next to a value yet.",
+   "defs": [
+    {
+     "lean": "Tests.exactChange",
+     "name": "exactChange",
+     "purpose": "It shows a rule next to a value.",
+     "math": "exactChange(a, b) = a - b, given b ≤ a",
+     "english": "What you get back if you paid more than the price. Whoever calls it has to know that the price isn't higher."
+    },
+    {
+     "lean": "Tests.Percent",
+     "name": "Percent",
+     "purpose": "It shows a rule in a type, with a name.",
+     "math": "Percent = {n ∈ ℕ | n ≤ 100}",
+     "english": "A number from 0 to 100."
+    },
+    {
+     "lean": "LeanLean.rulesIn",
+     "name": "rulesIn",
+     "purpose": "It finds the rules that values bring along, for `known`, the warning and the compiler.",
+     "math": "rulesIn(E) = {p(x) : x ∈ {a | p(a)} is a value in E or in what's known there}",
+     "english": "For each value with a rule in its type, say that rule about it, with its proof."
+    }
+   ],
+   "kids": [
+    "smart-lint"
    ]
   },
   {

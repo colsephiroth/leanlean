@@ -527,6 +527,21 @@ partial def settled (s : Now) (a : Expr) : MetaM Bool := do
     if (← mattersFor (← inferType x)) == .gone then return true
     settled s x
 
+/-- One side of `if h : p then … else …`, without the `h`. Often only a function that asks for a rule needs that proof, and it's gone once that function is opened up. There's nothing if something
+else needs it. -/
+def forgetsProof? (side : Expr) : MetaM (Option Expr) := do
+  unless side.isLambda do return none
+  lambdaBoundedTelescope side 1 fun hs body => do
+    let some h := hs[0]? | return none
+    let env ← getEnv
+    let body ← Meta.transform body fun e => do
+      if !e.hasFVar || !e.getAppArgs.contains h then return .continue
+      let .const f _ := e.getAppFn | return .continue
+      if (← callsItself f) || Lean.Compiler.hasNoInlineAttribute env f || !(env.find? f matches some (.defnInfo _)) then return .continue
+      let some e' ← unfoldDefinition? e | return .continue
+      return .visit e'.headBeta
+    return if body.containsFVar h.fvarId! then none else some body
+
 mutual
 
 /-- Find the first thing that isn't worked out yet. `linked` says that somebody links to it, so a number has to go in a word that isn't an address, or in a box. -/
@@ -586,6 +601,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       (fun h => return (more b, some (← over args[5:] (mkApp6 (mkConst ``when_ite_no us) args[0]! p inst h a b))))
   if c == ``dite && args.size ≥ 5 then
     let (p, inst, a, b) := (args[1]!, args[2]!, args[3]!, args[4]!)
+    if let (some a, some b) := (← forgetsProof? a, ← forgetsProof? b) then return ← ready (.again (mkAppN (mkConst ``ite us) (#[args[0]!, p, inst, a, b] ++ args[5:])) none)
     return ← asking s e p inst (fun p i => mkAppN f (args.set! 1 p |>.set! 2 i))
       (fun h => return ((mkApp a h).headBeta.beta args[5:], some (← over args[5:] (mkApp6 (mkConst ``when_dite_yes us) args[0]! p inst h a b))))
       (fun h => return ((mkApp b h).headBeta.beta args[5:], some (← over args[5:] (mkApp6 (mkConst ``when_dite_no us) args[0]! p inst h a b))))
