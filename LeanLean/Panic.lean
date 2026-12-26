@@ -5,7 +5,7 @@ import Lean
 In Lean, `xs[i]!`, `xs.head!`, `unreachable!` and the like don't stop a program when something is missing. They print a message, and the program carries on with a default value.
 A proof about such a function is still true, because the default is part of what the function does. But nobody tells you that it's in there.
 
-A few functions do the same without a `!` in their names. `"".front` is 'A', for example. They're in the list `madeUp`. Math that has no answer, like `x / 0`, is in `PanicMath.lean`.
+A few functions do the same without a `!` in their names. `"".front` is 'A', for example. They're in the list `madeUp`. `PanicMath.lean` has math with no answer, like `x / 0`, and searches that find nothing.
 
 So this is a lint, like the ones that Lean has itself. It warns at each spot where a function can end up with such a default, and at each call to a function that can, however deep
 that is. It never stops a build, unless you ask Lean to turn warnings into errors with `warningAsError`. `set_option linter.panic false` switches it off, and with `in` behind it only for

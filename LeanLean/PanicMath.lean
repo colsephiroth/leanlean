@@ -1,6 +1,6 @@
 import LeanLean.Panic
 
-/-! # The same warning for math that has no answer
+/-! # The same warning for math that has no answer, and for searches that find nothing
 
 On natural numbers, `3 - 5` is 0, and `7 / 0` is 0 too. That's how Lean defines them, so a proof about a function that does this is true. But the function gives an answer where there
 isn't one, and nobody tells you. `Panic.lean` has the same warning for things like `xs[i]!`, and the same switches count here.
@@ -12,6 +12,9 @@ Nearly every `-` is fine, so this only warns if Lean can't rule the odd case out
 - where a `for` loop is in its range
 - a `have` above it
 
+A search that finds nothing is here too. `[1, 2].idxOf 9` is 2, the length of the list, and `"ab".find 'x'` is the end of the text. People often look at the answer first and check it after
+that, so an `if` or an `xs[i]?` that asks about it counts as well.
+
 Lean's `omega` tries it first, and then `grind`. They get only a little time, so a warning doesn't mean that something is wrong. It means that nobody has shown that it's right.
 
 A warning stands where the math is. The functions that call this one don't get one, and nobody looks inside other packages here, whatever `linter.panic.everything` says. -/
@@ -19,14 +22,18 @@ A warning stands where the math is. The functions that call this one don't get o
 namespace LeanLean.Panic
 open Lean Meta Elab Command Linter
 
-/-- Some math that can have no answer. -/
+/-- Some math that can have no answer, or a search that can find nothing. -/
 structure Odd where
   /-- The odd case can't happen if this holds. -/
   fine  : Lean.Expr
-  /-- When it does happen, and what comes out. -/
-  say   : MessageData
+  /-- How this shows in the message, if the source doesn't have it on its own. -/
+  shown : MessageData
+  /-- When it does happen, and what comes out. This gets what to call it. -/
+  say   : MessageData → MessageData
   /-- What to do about it. -/
   fix   : MessageData
+  /-- A search is also fine if somebody asks about the answer later. -/
+  isSearch : Bool := false
 
 /-- The numbers where dividing by zero gives an answer in Lean. A `Float` isn't here: it has a value of its own for this, and says so. -/
 def numbers : List Name :=
@@ -40,6 +47,12 @@ def noZero : List (Name × Option String) :=
   zero.map (·, some "0") ++ same.map (·, none) ++
     [(``BitVec.smtUDiv, some "a number with only ones in it"), (``BitVec.smtSDiv, some "1 or -1"), (``Nat.powMod, some "the whole power"), (``UInt64.powMod, some "the whole power"),
       (``UInt64.mulMod, some "the whole product")]
+
+/-- Searches that give a number or a place even if they find nothing. With each one: what that is, what to compare it with, and what it is in words. -/
+def searches : List (Name × Name × String) :=
+  [(``List.idxOf, ``List.length, "the length of the list"), (``List.findIdx, ``List.length, "the length of the list"), (``Array.idxOf, ``Array.size, "the size of the array"),
+    (``Array.findIdx, ``Array.size, "the size of the array"), (``String.find, ``String.endPos, "the end of the text"), (``String.Pos.find, ``String.endPos, "the end of the text"),
+    (``String.Slice.find, ``String.Slice.endPos, "the end of the text"), (``String.Slice.Pos.find, ``String.Slice.endPos, "the end of the text")]
 
 /-- How a number shows in a message. A long one would make it hard to read. -/
 def short (e : Lean.Expr) (else_ : String) : MetaM MessageData := do
@@ -59,7 +72,8 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
     let shown ← short x "the last number"
     return some {
       fine := mkNot (← mkEq y zero)
-      say := m!"If {shown} is 0, {itself} quietly gives {gives}."
+      shown := itself
+      say := fun it => m!"If {shown} is 0, {it} quietly gives {gives}."
       fix := m!"Check for that first with an `if`, or prove above it that it can't happen." }
   let minus (a b : Lean.Expr) : MetaM (Option Odd) := do
     let a' ← short a "the first number"
@@ -67,7 +81,8 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
     let when_ := if b.nat? == some 1 then m!"{a'} is 0" else m!"{a'} is smaller than {b'}"
     return some {
       fine := ← mkAppM ``LE.le #[b, a]
-      say := m!"If {when_}, {itself} quietly gives 0."
+      shown := itself
+      say := fun it => m!"If {when_}, {it} quietly gives 0."
       fix := m!"Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0." }
   let isNumber (type : Lean.Expr) : MetaM Bool := return (← whnfR type).getAppFn.constName?.any numbers.contains
   match f, args with
@@ -75,14 +90,28 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
   | ``Nat.sub, #[a, b] => minus a b
   | ``Nat.pred, #[a] => notZero a m!"0"
   | ``Int.toNat, #[a] =>
+    let a' ← short a "the number"
     return some {
       fine := ← mkAppM ``LE.le #[← mkNumeral (mkConst ``Int) 0, a]
-      say := m!"If {← short a "the number"} is below 0, {itself} quietly gives 0."
+      shown := itself
+      say := fun it => m!"If {a'} is below 0, {it} quietly gives 0."
       fix := m!"Use `Int.toNat?`, which gives back an `Option`, or check it first with an `if`." }
   | ``HDiv.hDiv, #[α, β, _, _, _, b] => if (← isNumber α) && (← isNumber β) then notZero b m!"0" else return none
   | ``HMod.hMod, #[α, β, _, _, a, b] => if (← isNumber α) && (← isNumber β) then notZero b (← short a "the first number") else return none
   | ``Inv.inv, #[α, _, a] => if α.isConstOf ``Rat then notZero a m!"0" else return none
   | _, _ =>
+    if let some (_, size, gives) := searches.find? (·.1 == f) then
+      let type ← whnfR (← inferType e)
+      -- A place in a text says in its type which text that is.
+      let some whole := if type.isConstOf ``Nat then args.back? else type.getAppArgs.back? | return none
+      let size ← mkAppM size #[whole]
+      unless ← isDefEq type (← inferType size) do return none
+      return some {
+        fine := ← if type.isConstOf ``Nat then mkAppM ``LT.lt #[e, size] else pure (mkNot (← mkEq e size))
+        shown := itself
+        say := fun it => m!"If {it} finds nothing, it quietly gives {gives}."
+        fix := m!"Use `{.ofConstName (f.appendAfter "?")}`, which gives back an `Option`, or check the answer with an `if`."
+        isSearch := true }
     let some (_, gives) := noZero.find? (·.1 == f) | return none
     unless args.size == (← getConstInfo f).type.getNumHeadForalls do return none
     -- The last thing that these two want is how exact it should be.
@@ -91,19 +120,22 @@ def odd? (e : Lean.Expr) : MetaM (Option Odd) := do
     let first := args.pop.back?.getD b
     notZero b (← match gives with | some g => pure m!"{g}" | none => short first "the first number")
 
-/-- Can there be any such math in this at all? Mostly there isn't, and then there's nothing to do. A `/` between file names doesn't count. -/
-def hasMath (env : Environment) (e : Lean.Expr) : Bool := (e.find? fun
-  | .const f _ => [``Nat.sub, ``Nat.pred, ``Int.toNat].contains f || noZero.any (·.1 == f)
+/-- Can there be anything like that in this at all? Mostly there isn't, and then there's nothing to do. A `/` between file names doesn't count. -/
+def hasOdd (env : Environment) (e : Lean.Expr) : Bool := (e.find? fun
+  | .const f _ => [``Nat.sub, ``Nat.pred, ``Int.toNat].contains f || noZero.any (·.1 == f) || searches.any (·.1 == f)
   | .app (.const f _) type => [``HSub.hSub, ``HDiv.hDiv, ``HMod.hMod, ``Inv.inv].contains f &&
       type.getAppFn.constName?.all fun t => numbers.contains t || (getReducibilityStatusCore env t matches .reducible)
   | _ => false).isSome
 
 /-- Can Lean show this with what's known here? -/
-def holds (goal : Lean.Expr) : TermElabM Bool := tryCatchRuntimeEx (handler := fun _ => return false) <| withoutModifyingState do
+def holds (goal : Lean.Expr) (isSearch := false) : TermElabM Bool := tryCatchRuntimeEx (handler := fun _ => return false) <| withoutModifyingState do
   try
     let m@(.mvar id) ← mkFreshExprMVar goal | return false
     let left ← withTheReader Core.Context (fun c => { c with maxHeartbeats := 5000 * 1000 }) <| withCurrHeartbeats do
-      runTactic id (← `(tactic| first | omega | grind))
+      if isSearch then
+        runTactic id (← `(tactic| grind [List.idxOf_lt_length_iff, List.findIdx_lt_length, List.idxOf_le_length, List.findIdx_le_length, Array.idxOf_lt_size_iff, Array.findIdx_lt_size,
+          Array.idxOf_le_size, Array.findIdx_le_size]))
+      else runTactic id (← `(tactic| first | omega | grind))
     return left.1.isEmpty && !(← instantiateMVars m).hasSorry
   catch _ => return false
 
@@ -116,6 +148,8 @@ def plain (e : Lean.Expr) : MetaM Lean.Expr := do
     | _ => if ← isProof e then return .done (mkConst `proof) else return .continue)
 
 structure Place where
+  expr : Lean.Expr
+  /-- `expr` by its names, to find it in the source. -/
   what : Lean.Expr
   odd  : Odd
   fine : Bool
@@ -139,6 +173,23 @@ partial def callsTo (f : FVarId) (e : Lean.Expr) : Nat :=
     | .lam _ _ b _ | .mdata _ b | .proj _ _ b => callsTo f b
     | .letE _ _ v b _ => callsTo f v + callsTo f b
     | _ => 0
+
+/-- Somebody asks if `fact` holds. If that answers whether a search found something, then somebody checked it. -/
+def asks (fact : Lean.Expr) : Walk Unit := do
+  for p in (← get).places, i in 0...* do
+    if p.fine || !p.odd.isSearch then continue
+    let lctx ← getLCtx
+    -- The search may be somewhere else, where none of this is known.
+    if p.odd.fine.hasAnyFVar (!lctx.contains ·) then continue
+    -- Does `fact` have the answer in it at all, maybe by another name?
+    let mut names : FVarIdSet := {}
+    let has (names : FVarIdSet) (e : Lean.Expr) : Bool := (e.find? fun e => e == p.expr || e.fvarId?.any names.contains).isSome
+    for d in lctx do
+      if d.value?.any (has names) then names := names.insert d.fvarId
+      if let some (_, .fvar x, v) := d.type.eq? then if has names v then names := names.insert x
+    unless has names fact do continue
+    let settles (fact : Lean.Expr) : Walk Bool := withLocalDeclD `h fact fun _ => holds p.odd.fine (isSearch := true)
+    if ← settles fact <||> settles (mkNot fact) then modify fun s => { s with places := s.places.modify i ({ · with fine := true }) }
 
 /-- What a branch of a `match` knows: which values were matched, and that it wasn't one of the earlier branches. `k` gets that as facts. An earlier one only counts if each of its patterns is
 a plain value or takes anything, like in `| 0, _ => …`. -/
@@ -182,8 +233,10 @@ def branches (m : MatcherApp) (k : Array Lean.Expr → Lean.Expr → Walk Unit) 
 
 /-- Go through everything that runs in `e`, and take along what's known on the way. -/
 partial def walk (e : Lean.Expr) : Walk Unit := do
-  let after := (← get).after
-  unless hasMath (← getEnv) e || e.hasAnyFVar after.contains do return
+  let { places, after } ← get
+  let env ← getEnv
+  -- If a search still waits for somebody to ask about it, that can be anywhere.
+  unless hasOdd env e || e.hasAnyFVar after.contains || places.any (fun p => p.odd.isSearch && !p.fine) do return
   match e with
   | .mdata _ e | .proj _ _ e => walk e
   | .lam .. => lambdaTelescope e fun _ e => walk e
@@ -213,21 +266,24 @@ partial def walk (e : Lean.Expr) : Walk Unit := do
       if f == ``Bind.bind && first.isAppOf ``guard then
         if let #[_, _, p, _] := first.getAppArgs then
           walk first
+          asks p
           withLocalDeclD `h p fun _ => walk rest
           return
     let some gone ← goneOf f | return
     if let some odd ← (try odd? e catch _ => pure none) then
-      let place : Place := { what := ← plain e, odd := { odd with say := ← addMessageContextFull odd.say }, fine := ← holds odd.fine }
+      let place : Place := { expr := e, what := ← plain e, odd, fine := ← holds odd.fine odd.isSearch }
       modify fun s => { s with places := s.places.push place }
     if f == ``ite || f == ``dite then
       if let some c := args[1]? then
         for a in args.toList.drop 2, i in 2...* do
+          if i == 3 then asks c
           let fact? := if i == 3 then some c else if i == 4 then some (mkNot c) else none
           if let some fact := fact? then withLocalDeclD `h fact fun h => walk (if f == ``dite then a.beta #[h] else a) else walk a
         return
     -- In `a && b`, nobody looks at `b` unless `a` is true.
     if let some (first, fact, second) := one? f args then
       walk first
+      asks fact
       withLocalDeclD `h fact fun _ => walk second
       return
     if let some m ← matchMatcherApp? e (alsoCasesOn := true) then
@@ -247,6 +303,12 @@ partial def walk (e : Lean.Expr) : Walk Unit := do
             else walk body
           continue
       walk a
+    match f, args with
+    -- `xs[i]?` asks if there's an `i` in there.
+    | ``getElem?, #[_, _, _, valid, _, xs, i] => asks (valid.beta #[xs, i])
+    | ``Decidable.decide, #[p, _] => asks p
+    | ``BEq.beq, _ | ``bne, _ => asks (← mkEq e (mkConst ``true))
+    | _, _ => pure ()
   | _ => return
 where
   /-- Remember that `x` is `v`, but only for data. A step of a `do` would only slow it down. -/
@@ -285,7 +347,7 @@ where
 def written? (env : Environment) (f : Name) : Option Lean.Expr :=
   (WF.eqnInfoExt.find? env f).map (·.value) <|> (Structural.eqnInfoExt.find? env f).map (·.value) <|> (PartialFixpoint.eqnInfoExt.find? env f).map (·.value) <|> body? env f
 
-/-- Every spot in the source with such math. -/
+/-- Every spot in the source with something like that. -/
 partial def mathSpots (ctx? : Option ContextInfo) : InfoTree → IO (Array Spot)
   | .context c t => mathSpots (c.mergeIntoOuter? ctx?) t
   | .hole _ => return #[]
@@ -310,7 +372,7 @@ partial def mathSpots (ctx? : Option ContextInfo) : InfoTree → IO (Array Spot)
 def lookAtMath : CommandElabM Unit := do
   unless getLinterValue linter.panic (← getLinterOptions) do return
   let env ← getEnv
-  let names := (← newFunctions).filter fun f => (written? env f).any (hasMath env)
+  let names := (← newFunctions).filter fun f => (written? env f).any (hasOdd env)
   if names.isEmpty then return
   let places ← liftTermElabM do
     let mut out := #[]
@@ -331,16 +393,18 @@ def lookAtMath : CommandElabM Unit := do
     let nth := ((places.take i).filter (·.2.what == p.what)).size
     let place? := if there.size == all.size then there[nth]? else there[0]?
     let map ← getFileMap
+    let text := (place?.map fun r => String.Pos.Raw.extract map.source r.start r.stop).getD ""
+    let shown := if text.isEmpty || text.length > 30 || text.contains '\n' then p.odd.shown else m!"`{text}`"
     let some place := place? <|> (← liftCoreM (findDeclarationRanges? f)).map fun r => ⟨map.ofPosition r.selectionRange.pos, map.ofPosition r.selectionRange.endPos⟩ | continue
     if told.contains place then continue
     told := told.push place
-    logLint linter.panic (.ofRange place) m!"{p.odd.say} Lean can't rule that out here.\n{p.odd.fix}"
+    logLint linter.panic (.ofRange place) m!"{p.odd.say shown} Lean can't rule that out here.\n{p.odd.fix}"
 
 /-- Lean calls this after every command. -/
 def panicMathLinter : Linter where
   run stx := do
     try withSetOptionIn (fun _ => withScope (fun s => { s with opts := maxHeartbeats.set s.opts 0 }) lookAtMath) stx
-    catch e => logLint linter.panic stx m!"I couldn't find out if the math in this always has an answer.\n{e.toMessageData}"
+    catch e => logLint linter.panic stx m!"I couldn't find out if this always has a real answer.\n{e.toMessageData}"
 
 initialize addLinter panicMathLinter
 
