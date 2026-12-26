@@ -336,7 +336,7 @@ theorem num_after {c : Piece} {m : Mem 64} (in_ : c.In m) (has : ∀ a, c.Has a 
 
 def forget (_xs : List UInt8) : List UInt8 := []
 def same (xs : List UInt8) : List UInt8 := xs
-def next (xs : List UInt8) : List UInt8 := xs.map (· + 1)
+def next (xs : List UInt8) : List UInt8 := xs.map (·.wrappingAdd 1)
 
 /-- **A leak.** The answer is right, and nothing else in memory changes. The list is still there, and nobody has it any more. -/
 def losesIt : List Byte := assemble [.num rax 1, .ret]

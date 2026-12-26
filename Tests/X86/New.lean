@@ -49,7 +49,7 @@ example (real : RealChip) (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : Runs 
 
 def squared (x : UInt64) : New Buf := do
   let ⟨b, h⟩ ← Buf.new 16
-  return b.set 0 (square x).toUInt8 (by have := h.size; omega)
+  return b.set 0 (square x).toUInt8Wrapping (by have := h.size; omega)
 compile_def squared trusting square
 example (real : RealChip) (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x)) (x : UInt64) (h : Heap) :
     Runs (linuxOn real) squared.code x (squared x) h 120 := squared.compiled real trust_square x h

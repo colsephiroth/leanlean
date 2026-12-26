@@ -5,11 +5,12 @@ import Lean
 In Lean, `xs[i]!`, `xs.head!`, `unreachable!` and the like don't stop a program when something is missing. They print a message, and the program carries on with a default value.
 A proof about such a function is still true, because the default is part of what the function does. But nobody tells you that it's in there.
 
-A few functions do the same without a `!` in their names. `"".front` is 'A', for example. They're in the list `madeUp`. `PanicMath.lean` has math with no answer, like `x / 0`, and searches that find nothing.
+A few functions do the same without a `!` in their names. `"".front` is 'A', for example. They're in the list `madeUp`. `PanicMath.lean` has math with no answer, like `x / 0`, searches that find
+nothing, and what doesn't fit, like `200 + 100` in a `UInt8`.
 
 So this is a lint, like the ones that Lean has itself. It warns at each spot where a function can end up with such a default, and at each call to a function that can, however deep
-that is. It never stops a build, unless you ask Lean to turn warnings into errors with `warningAsError`. `set_option linter.panic false` switches it off, and with `in` behind it only for
-one function. Then that function counts as settled, so the ones that call it don't get a warning either.
+that is. A warning stops nothing. With `linter.panic.strict` each one is an error, so then such code doesn't build. `set_option linter.panic false` switches it off, and with `in` behind it only
+for one function. Then that function counts as settled, so the ones that call it don't get a warning either.
 
 There are two ways to look:
 
@@ -40,6 +41,12 @@ register_option linter.panic : Bool := {
 register_option linter.panic.everything : Bool := {
   defValue := false
   descr := "make `linter.panic` look inside functions from other packages and from Lean's own library too, and not only inside the ones of this package"
+}
+
+/-- What it means for the build. -/
+register_option linter.panic.strict : Bool := {
+  defValue := false
+  descr := "make every warning of `linter.panic` an error, so code with a made-up answer in it doesn't build"
 }
 
 -- Lean writes down for each function if this was on.
@@ -256,6 +263,12 @@ end
 def written (f : Name) : MessageData :=
   if f == ``GetElem?.getElem! || f == ``Array.get!Internal then m!"`xs[i]!`" else if panics.contains f then m!"`panic!`" else m!"`{.ofConstName f}`"
 
+/-- Give the warning. In the strict mode, it's an error. -/
+def tell (place : Syntax) (message : MessageData) : CommandElabM Unit := do
+  if linter.panic.strict.get (← getOptions) then
+    logErrorAt place m!"{message}{.note m!"`linter.panic.strict` is on, so code with a made-up answer doesn't build."}"
+  else logLint linter.panic place message
+
 /-- What to use instead of `f`. For a name like `List.head!`, that's `List.head?` and `List.head`, if they're there. -/
 def instead (f : Name) : MetaM MessageData := do
   if f == ``GetElem?.getElem! || f == ``Array.get!Internal then
@@ -368,7 +381,7 @@ def look (off : NameSet) : CommandElabM NameSet := do
         | some { inside, what := last } =>
           let there := if inside == what then m!"It uses {written last}." else m!"That happens in `{.ofConstName inside}`, which uses {written last}."
           pure m!"`{.ofConstName what}` can quietly carry on with a default value. {there}"
-      logLint linter.panic (.ofRange place) say
+      tell (.ofRange place) say
   return off
 
 /-- Lean calls this after every command, one after the other, with what it gave back the last time. -/

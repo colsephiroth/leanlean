@@ -163,7 +163,7 @@ compile_def howMany
 
 def eachOne (xs : @& List UInt64) : UInt64 := Id.run do
   let mut sum := 0
-  for x in xs do sum := sum + x
+  for x in xs do sum := sum.wrappingAdd x
   return sum
 /--
 error: I can't turn this into x86-64 code yet:
@@ -186,7 +186,7 @@ compile_def sameLists
 def allOfThem (xs : @& List (List UInt64)) : UInt64 :=
   match xs with
   | [] => 0
-  | x :: xs => total x + allOfThem xs
+  | x :: xs => (total x).wrappingAdd (allOfThem xs)
 /--
 error: It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that.
 -/
@@ -196,7 +196,7 @@ compile_def allOfThem
 /-- Everything that it looks at here takes a register, and there are only so many. -/
 def dot (xs ys : @& List UInt64) (sum : UInt64) : UInt64 :=
   match xs, ys with
-  | x :: xs, y :: ys => dot xs ys (sum + x * y)
+  | x :: xs, y :: ys => dot xs ys (sum.wrappingAdd (x.wrappingMul y))
   | _, _ => sum
 /--
 error: 'Tests.Values.dot' has too much to remember on the way: there are only 6 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.

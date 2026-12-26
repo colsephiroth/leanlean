@@ -33,7 +33,7 @@ structure Two where
   x : UInt64
   y : UInt64
 
-/-- **Only the first number goes in a register.** Before `Passed.one`, anybody could write this down, and then the same bytes had a claim for `⟨a, a + 1⟩` and one for `⟨a, 77⟩`. -/
+/-- **Only the first number goes in a register.** Before `Passed.one`, anybody could write this down, and then the same bytes had a claim for `⟨a, a.wrappingAdd 1⟩` and one for `⟨a, 77⟩`. -/
 theorem nobody_forgets_a_field (p : Passed Two) (words : ∀ v, p.words v = [v.x.toBitVec]) (memory : ∀ v, p.memory v = .empty) (lent : ∀ v, p.lent v = []) (whole : ∀ v, p.whole v)
     (known : ∀ v w, p.known v w) : False := by
   have : (⟨0, 1⟩ : Two) = ⟨0, 77⟩ := p.one (m := fun _ => 0) (whole _) (whole _) (by rw [words, words]) (known ..) (by simp [memory, Piece.In, Piece.empty]) (by simp [memory, Piece.In, Piece.empty]) (lent _) (lent _)
@@ -47,7 +47,7 @@ instance : Passed Two where
     obtain ⟨h, h'⟩ := List.cons.inj h
     cases v; cases w; cases UInt64.toBitVec_inj.1 h; cases UInt64.toBitVec_inj.1 (List.cons.inj h').1; rfl
 
-def two (a : UInt64) : Two := ⟨a, a + 1⟩
+def two (a : UInt64) : Two := ⟨a, a.wrappingAdd 1⟩
 compile_def two
 
 /-- So the wrong answer has no claim. -/
@@ -69,7 +69,7 @@ instance sneaky : Passed Sneaky where
   known v w := v = w
   one _ _ _ h _ _ _ _ := h
 
-def sneak (a : UInt64) : Sneaky := ⟨a, a + 1⟩
+def sneak (a : UInt64) : Sneaky := ⟨a, a.wrappingAdd 1⟩
 /--
 error: 'Tests.X86.sneaky' says what a value is in registers, and somebody wrote that by hand. It makes an exception with `lent` or `known`, so a part of the answer could get lost without a word about it.
 -/
@@ -77,7 +77,7 @@ error: 'Tests.X86.sneaky' says what a value is in registers, and somebody wrote 
 compile_def sneak
 
 /-- The same as a part of an answer. -/
-def sneakIn (a : UInt64) : UInt64 × Sneaky := (a, ⟨a, a + 1⟩)
+def sneakIn (a : UInt64) : UInt64 × Sneaky := (a, ⟨a, a.wrappingAdd 1⟩)
 /--
 error: 'Tests.X86.sneaky' says what a value is in registers, and somebody wrote that by hand. It makes an exception with `lent` or `known`, so a part of the answer could get lost without a word about it.
 -/
@@ -95,7 +95,7 @@ instance sneakier : Passed Sneakier where
   lent _ := [.empty]
   one _ _ _ _ _ _ h _ := nomatch h
 
-def sneakMore (a : UInt64) : Sneakier := ⟨a, a + 1⟩
+def sneakMore (a : UInt64) : Sneakier := ⟨a, a.wrappingAdd 1⟩
 /--
 error: 'Tests.X86.sneakier' says what a value is in registers, and somebody wrote that by hand. It makes an exception with `lent` or `known`, so a part of the answer could get lost without a word about it.
 -/
@@ -113,7 +113,7 @@ theorem nobody_forgets_the_second (h : CanFail.Tells (UInt64 × UInt64)) : False
   have := h.tells (a := (0, 1)) (b := (0, 77)) trivial trivial rfl rfl
   revert this; decide
 
-def twoOrError (a : UInt64) : New (UInt64 × UInt64) := return (a, a + 1)
+def twoOrError (a : UInt64) : New (UInt64 × UInt64) := return (a, a.wrappingAdd 1)
 /--
 error: I don't know yet how a function can give back this or an error:
   UInt64 × UInt64

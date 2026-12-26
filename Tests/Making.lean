@@ -1,5 +1,6 @@
 import Tests.Values
 import LeanLean.New
+import LeanLean.Named
 
 /-! Functions that make new values, the way anybody would write them in Lean. `Tests/X86/Making.lean` and `Tests/Arm/Making.lean` compile them. -/
 
@@ -22,7 +23,7 @@ def merge (xs ys : List UInt64) : List UInt64 := match xs, ys with
   | x :: xs, y :: ys => if x ≤ y then x :: merge xs (y :: ys) else y :: merge (x :: xs) ys
 termination_by xs.length + ys.length
 def copies (n : Nat) (x : Nat) : List Nat := match n with | 0 => [] | n + 1 => x :: copies n x
-def pair (x : UInt8) (b : Bool) : List UInt8 := if b then [x, x + 1] else []
+def pair (x : UInt8) (b : Bool) : List UInt8 := if b then [x, x.wrappingAdd 1] else []
 def head (xs : List Nat) : Option Nat := xs.head?
 structure Two where
   one   : List Nat
@@ -31,15 +32,20 @@ structure Two where
 def swap (t : Two) : Two := ⟨t.other, t.one⟩
 
 /-- With only one thing in it, a structure is that thing. -/
-def far (xs : List UInt64) : List Meters := xs.map fun x => ⟨x + 1⟩
+def far (xs : List UInt64) : List Meters := xs.map fun x => ⟨x.wrappingAdd 1⟩
 
 /-! ### Small numbers, and questions inside a map -/
 
-def low (xs : List UInt8) (k : UInt8) : List UInt8 := xs.map fun x => if x > k then 1 else x + 2
+def low (xs : List UInt8) (k : UInt8) : List UInt8 := xs.map fun x => if x > k then 1 else x.wrappingAdd 2
 def flips (xs : List Bool) : List Bool := xs.map (!·)
 def cap (xs : List UInt64) (k : UInt64) : List UInt64 := xs.map (min k)
-/-- Lean stops at 0 here, and so does this. -/
-def less (xs : List Nat) (k : Nat) : List Nat := xs.map (· - k)
+/-- This stops at 0, and says so. -/
+def less (xs : List Nat) (k : Nat) : List Nat := xs.map (·.saturatingSub k)
+
+/-! ### Answers that say it if something doesn't fit -/
+
+def tryAdd (x y : UInt64) : Option UInt64 := x.checkedAdd y
+def firstOnes (xs : List Nat) (n : Nat) : List Nat := xs.takeAtMost n
 
 /-! ## Trees -/
 

@@ -1,4 +1,6 @@
 import LeanLean.New
+import LeanLean.Named
+import LeanLean.PanicMath
 
 /-! Functions that ask for new memory, in ordinary Lean. What their machine code does is in `X86/New.lean` and `Arm/New.lean`. -/
 

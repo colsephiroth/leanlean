@@ -83,7 +83,7 @@ structure Pair where
 instance madeUp : MadeOf Pair where
   made x := .cell 0 [.inside 8 x.b.toNat, .inside 8 x.a.toNat]
 
-def pairCount (xs : @& List Pair) (n : UInt64) : UInt64 := match xs with | [] => n | _ :: xs => pairCount xs (n + 1)
+def pairCount (xs : @& List Pair) (n : UInt64) : UInt64 := match xs with | [] => n | _ :: xs => pairCount xs (n.wrappingAdd 1)
 compile_def pairCount
 /--
 error: 'Tests.Values.madeUp' says what a value is made of, and somebody wrote that by hand. So I can't tell if Lean's own values look like that.
@@ -103,8 +103,8 @@ compile_def Pair.first
 /-! ## The program -/
 
 private def check (name : String) (right : Bool) : IO Unit := unless right do throw (.userError s!"{name} went wrong")
-private def number : IO UInt64 := return .ofNat (← IO.rand 0 (2 ^ 64 - 1))
-private def few (n : Nat) : IO UInt64 := return .ofNat (← IO.rand 0 n)
+private def number : IO UInt64 := return .ofNatWrapping (← IO.rand 0 (2 ^ 64 - 1))
+private def few (n : Nat) : IO UInt64 := return .ofNatWrapping (← IO.rand 0 n)
 private def coin : IO Bool := return (← IO.rand 0 1) == 1
 private def list {α : Type} (most : Nat) (one : IO α) : IO (List α) := do
   let mut xs := []
@@ -122,10 +122,10 @@ private def shape : Nat → IO Shape
     | 4 => return .nothing
     | _ => return .two (← shape n) (← shape n)
 private def term : Nat → IO Term
-  | 0 => do if ← coin then return .num (← number) else return .var (.ofNat (← IO.rand 0 3))
+  | 0 => do if ← coin then return .num (← number) else return .var (.ofNatWrapping (← IO.rand 0 3))
   | n + 1 => do match ← IO.rand 0 4 with
     | 0 => return .num (← number)
-    | 1 => return .var (.ofNat (← IO.rand 0 3))
+    | 1 => return .var (.ofNatWrapping (← IO.rand 0 3))
     | 2 => return .add (← term n) (← term n)
     | 3 => return .mul (← term n) (← term n)
     | _ => return .neg (← term n)
@@ -155,9 +155,9 @@ def main : IO Unit := do
     check "withEmpty" (withEmpty xs true == Plain.withEmpty xs true && withEmpty xs false == 1)
     check "second" (second xs x == (xs[1]?).getD x)
     if h : xs ≠ [] then check "first" (first xs h == xs.head h)
-    check "pairs" (pairs (xs.zip ys) x == Plain.pairs (xs.zip ys) x)
+    check "pairs" (pairs (xs.zipShortest ys) x == Plain.pairs (xs.zipShortest ys) x)
     check "far" ((far (xs.map (⟨·⟩)) ⟨x⟩).meters == Plain.addUp xs x && (Path.length ⟨ys.map (⟨·⟩)⟩).meters == Plain.addUp ys 0)
-    let bs ← list 40 (return UInt8.ofNat (← IO.rand 0 255))
+    let bs ← list 40 (return UInt8.ofNatWrapping (← IO.rand 0 255))
     check "bytes" (bytes bs x == Plain.bytes bs x)
     let bs ← list 5 (return (← IO.rand 0 9) != 0)
     check "allTrue" (allTrue bs == Plain.allTrue bs)
@@ -166,10 +166,10 @@ def main : IO Unit := do
   IO.println "total, addUp, count, member, everyOther, longer, both, withEmpty, second, first, pairs, far, bytes, allTrue: right for 2000 lists that Lean made"
   check "a list from the program's file" (total fixed == 31 && member 9 fixed && !member 8 fixed)
   -- A value that two threads have looks a bit different: its count is another kind of number.
-  let task := Task.spawn fun _ => total fixed + total [1, 2, 3]
+  let task := Task.spawn fun _ => (total fixed).wrappingAdd (total [1, 2, 3])
   let shared := (List.range 1000).map UInt64.ofNat
-  let tasks := (List.range 8).map fun i => Task.spawn fun _ => total shared + i.toUInt64
-  check "several threads" (task.get == 37 && tasks.map (·.get) == (List.range 8).map fun i => 499500 + i.toUInt64)
+  let tasks := (List.range 8).map fun i => Task.spawn fun _ => (total shared).wrappingAdd (.ofNatWrapping i)
+  check "several threads" (task.get == 37 && tasks.map (·.get) == (List.range 8).map fun i => .wrappingAdd 499500 (.ofNatWrapping i))
   -- 48 bytes of stack each.
   let long := (List.range 100000).map UInt64.ofNat
   check "a long list" (total long == 4999950000 && addUp long 1 == 4999950001)
@@ -182,9 +182,9 @@ def main : IO Unit := do
     let c ← color
     check "next" (c.next == (match c with | .red => Color.green | .green => .blue | .blue => .red) && c.isLast == (c == .blue))
     let p : Pixel := {
-      bright := ← coin, x, name := toString y, half := x.toUInt32, color := c, next := if ← coin then some y else none, y, quarter := y.toUInt16, byte := (x + y).toUInt8 }
+      bright := ← coin, x, name := toString y, half := x.toUInt32Wrapping, color := c, next := if ← coin then some y else none, y, quarter := y.toUInt16Wrapping, byte := (x.wrappingAdd y).toUInt8Wrapping }
     check "Pixel" (p.sum == Plain.sum p && p.pick == Plain.pick p)
-    check "Meters" (((⟨x⟩ : Meters).add ⟨y⟩).meters == x + y)
+    check "Meters" (((⟨x⟩ : Meters).add ⟨y⟩).meters == x.wrappingAdd y)
     let s ← shape 6
     check "Shape" (s.area == Plain.area s && s.isRed == Plain.isRed s)
     let t ← term 6

@@ -11,10 +11,10 @@ namespace Tests
 open LeanLean Compile
 
 /-- **Math:** 1 + the sizes of the parts before part i -/
-def tinyAt (ks : List Kind) (i : Nat) : Nat := 1 + ((ks.take i).map Kind.size).sum
+def tinyAt (ks : List Kind) (i : Nat) : Nat := 1 + ((ks.takeAtMost i).map Kind.size).sum
 
 theorem tinyAt_next (ks : List Kind) {i : Nat} {k : Kind} (h : ks[i]? = some k) : tinyAt ks (i + 1) = tinyAt ks i + k.size := by
-  simp only [tinyAt, List.take_add_one, h, Option.toList_some, List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil]; omega
+  simp only [tinyAt, List.takeAtMost_eq, List.take_add_one, h, Option.toList_some, List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil]; omega
 
 theorem tinyAt_later (ks : List Kind) (i : Nat) : ∀ n, tinyAt ks i ≤ tinyAt ks (i + n)
   | 0 => Nat.le_refl _
@@ -23,7 +23,7 @@ theorem tinyAt_later (ks : List Kind) (i : Nat) : ∀ n, tinyAt ks i ≤ tinyAt 
     | some k => rw [← Nat.add_assoc, tinyAt_next ks h]; omega
     | none =>
       have := List.getElem?_eq_none_iff.1 h
-      simp only [tinyAt, List.take_of_length_le this, List.take_of_length_le (show ks.length ≤ i + (n + 1) by omega)]; omega
+      simp only [tinyAt, List.takeAtMost_eq, List.take_of_length_le this, List.take_of_length_le (show ks.length ≤ i + (n + 1) by omega)]; omega
 
 theorem tinyAt_all (ks : List Kind) {i : Nat} (h : i ≤ ks.length) : tinyAt ks i ≤ tinyAt ks ks.length := by
   have := tinyAt_later ks i (ks.length - i); rwa [Nat.add_sub_cancel' h] at this
