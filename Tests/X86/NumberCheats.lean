@@ -68,6 +68,21 @@ theorem forgets_the_front : ¬ Does (fun x _ => x / 10) forgetsTheFront := by
     match i, hi with | 0, _ | 1, _ => rfl
   exact caught_on (v := 1) (keeps 17 5) 9 call rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
 
+/-! ## Numbers inside of an instruction -/
+
+/-- The 32 bits in the instruction are 2³¹, but the chip takes that for a number with a sign, so it takes 2³¹ away. -/
+theorem forgets_the_sign : ¬ Does (fun x _ => x + 2147483648) (assemble [.mov rax rdi, .addNum rax 0x80000000, .ret]) :=
+  caught_on_two 5 0 9 (by decide) (by decide +kernel) (by decide +kernel)
+
+/-- To keep the lowest four bytes, 2³² - 1 looks like the right mask. The chip puts 1s in front of it, so everything stays. That's right for all small numbers. -/
+def keepsEverything : List Byte := assemble [.mov rax rdi, .andNum rax 0xffffffff, .ret]
+example : Answers 5 (runs 9 (tryTwo keepsEverything 5 0)) := by decide +kernel
+theorem keeps_everything : ¬ Does (fun x _ => x &&& 0xffffffff) keepsEverything := caught_on_two 0x100000005 0 9 (by decide) (by decide +kernel) (by decide +kernel)
+
+/-- Moving bits to the right divides by a power of two. By 3 places it's 8, and not 3. -/
+theorem divides_by_eight : ¬ Does (fun x _ => x / 3) (assemble [.mov rax rdi, .shrNum rax 3, .ret]) :=
+  caught_on_two 9 0 9 (by decide) (by decide +kernel) (by decide +kernel)
+
 /-! ## Flags -/
 
 /-- The answer is right, and it doesn't matter if the last jump jumps: the next instruction is the same one. But Intel doesn't say what `imul` leaves in that flag. So nobody can say what

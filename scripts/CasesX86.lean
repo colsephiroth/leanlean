@@ -63,6 +63,14 @@ def spelled : Instr → String
   | .shl d => s!"shl {name d}, cl"
   | .shr d => s!"shr {name d}, cl"
   | .movne d s => s!"cmovne {name d}, {name s}"
+  | .addNum d v => s!"add {name d}, {v.toInt}"
+  | .subNum d v => s!"sub {name d}, {v.toInt}"
+  | .andNum d v => s!"and {name d}, {v.toInt}"
+  | .orNum d v => s!"or {name d}, {v.toInt}"
+  | .cmpNum a v => s!"cmp {name a}, {v.toInt}"
+  | .shlNum d n => s!"shl {name d}, {n.toNat}"
+  | .shrNum d n => s!"shr {name d}, {n.toNat}"
+  | .low32 d s => s!"mov {name32 d}, {name32 s}"
 
 def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
@@ -129,6 +137,7 @@ def main : IO Unit := do
           tryOne (.or a b)
           tryOne (.xor a b)
           tryOne (.movne a b)
+          tryOne (.low32 a b)
       for _ in [0:4] do
         tryOne (.push a)
         tryOne (.pop a)
@@ -137,6 +146,14 @@ def main : IO Unit := do
         unless a = rdx do tryOne (.div a)
         tryOne (.shl a)
         tryOne (.shr a)
+        tryOne (.shlNum a (BitVec.ofNat 6 (← below 64)))
+        tryOne (.shrNum a (BitVec.ofNat 6 (← below 64)))
+        for _ in [0:4] do
+          tryOne (.addNum a (← far))
+          tryOne (.subNum a (← far))
+          tryOne (.andNum a (← far))
+          tryOne (.orNum a (← far))
+          tryOne (.cmpNum a (← far))
     for _ in [0:200] do
       tryOne .ret
       tryOne (.call (← far))
@@ -161,6 +178,7 @@ def main : IO Unit := do
       ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
       ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
+      ("tenth", ``Tests.tenth, Tests.tenth.code), ("eighths", ``Tests.eighths, Tests.eighths.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.code), ("masks", ``Tests.masks, Tests.masks.code), ("orThem", ``Tests.orThem, Tests.orThem.code), ("moves", ``Tests.moves, Tests.moves.code), ("between", ``Tests.between, Tests.between.code), 
       ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``natBits, natBits.code), ("natMix", ``natMix, natMix.code)] do
     IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.

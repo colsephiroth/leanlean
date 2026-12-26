@@ -88,6 +88,23 @@ def fnv (b : @& Buf) : UInt64 := Id.run do
   for h : i in [0:b.size] do hash := (hash ^^^ b[i].toUInt64) * 16777619 &&& 0xffffffff
   return hash
 
+/-! ## Numbers that are written in the code
+
+The largest ones that fit inside of an instruction are 2³¹ - 1 on x86-64 and 4095 on Arm. Here are those, the ones right after them, and some more. -/
+
+/-- The 10 isn't a power of two, so here the chip has to divide. -/
+def tenth (x : UInt64) : UInt64 := x / 10
+/-- **Math:** ⌊(8x mod 2⁶⁴) / 64⌋ + (x mod 1024) -/
+def eighths (x : UInt64) : UInt64 := x * 8 / 64 + x % 1024
+def nearEdges (x : UInt64) : UInt64 := (((x + 4095) * 3 + 4096) * 3 + 2147483647) * 3 + 2147483648
+def nearEdgesDown (x : UInt64) : UInt64 := (((x - 4095) * 3 - 4096) * 3 - 2147483647) * 3 - 2147483648
+def masks (x y : UInt64) : UInt64 := (x &&& 1) + (y &&& 255) * 3 + (x &&& 65535) * 5 + (y &&& 2147483647) * 7 + (x &&& 4294967295) * 9 + (y &&& 6) * 11 + (x &&& 2147483648) * 13
+def orThem (x : UInt64) : UInt64 := ((x ||| 1) * 3 ||| 2147483647) * 3 ||| 2147483648
+def moves (x y : UInt64) : UInt64 := (x <<< 1 ^^^ y >>> 63) + (y <<< 63 ^^^ x >>> 1) + (x <<< 17) + (y >>> 40)
+/-- **English:** which of these numbers is `x` between? It's 1 below 4095, and one more after each of 4095, 4096, 2³¹ - 1, 2³¹ and 2³¹ + 1. For 0 it's 0 -/
+def between (x : UInt64) : UInt64 := if 0 = x then 0 else if x < 4095 then 1 else if x < 4096 then 2 else if x < 2147483647 then 3 else if x < 2147483648 then 4 else if x = 2147483648 then 5 else 6
+example : [0, 1, 4095, 4096, 2147483647, 2147483648, 2147483649].map between = [0, 1, 2, 3, 4, 5, 6] := by decide +kernel
+
 /-! ## The other kinds of numbers -/
 
 set_option linter.panic false in

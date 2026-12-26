@@ -231,10 +231,16 @@ for text, word, before, after, (spot,), there, then in cases:
         sys.exit(f"{machine.it.capitalize()} disagrees about '{text}' from {before}: Lean says {after}, and {machine.it} {(pc, sp, flags >> 28, x)}.")
     if machine.read(DATA, DATA_SIZE) != memory[DATA]:
         sys.exit(f"{machine.it.capitalize()} disagrees about memory after '{text}'.")
-    kind = text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp"
-    # LLVM has names of its own for some that have number 31 in them.
-    kinds["orr" if kind == "mov" and "#" not in text else {"neg": "sub", "mneg": "msub"}.get(kind, kind)] += 1
-if len(kinds) != 26:
+    kind = text.split()[0]
+    # LLVM has names of its own for some that have number 31 in them, and for the ones that move bits.
+    if kind in ("ubfx", "ubfiz") or kind in ("lsl", "lsr") and "#" in text:
+        kind = "ubfm"
+    elif kind in ("add", "sub", "cmp") and "#" in text:
+        kind += " number"
+    elif kind == "mov" and "#" not in text:
+        kind = "add number" if "sp" in text else "orr"
+    kinds[{"neg": "sub", "mneg": "msub"}.get(kind, kind)] += 1
+if len(kinds) != 28:
     sys.exit("Not every instruction was tried.")
 print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): {machine.it} agrees{f' ({machine.name()})' if real else ''}.")
 
@@ -258,7 +264,7 @@ def hexes(w):
 
 
 OURS = (r"(add|sub) x\w+, x\w+, x\w+|(neg|cmp) x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]|(str|ldr) x\w+, \[(x\d+|sp)(, #\d+)?\]|"
-        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp|"
+        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) (x\w+|sp), (x\w+|sp), #\d+|cmp (x\w+|sp), #\d+|mov (x\w+|sp), sp|mov sp, x\w+|(lsl|lsr) x\w+, x\w+, #\d+|(ubfx|ubfiz) x\w+, x\w+, #\d+, #\d+|"
         r"(mul|mneg|udiv|and|orr|eor|lsl|lsr) x\w+, x\w+, x\w+|msub x\w+, x\w+, x\w+, x\w+|(mvn|mov) x\w+, x\w+")
 ours = {hexes(w): (w, text) for w, text in words + [(c[1], c[0]) for c in cases]}
 listing = subprocess.run(["llvm-mc", "-triple=aarch64", "-disassemble", "-show-encoding"], capture_output=True, text=True,

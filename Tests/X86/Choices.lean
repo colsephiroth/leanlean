@@ -174,7 +174,7 @@ theorem sumTo_can_be_called : Call linux sumTo.code 0 100 (3 : Nat) (callWith su
   · have h : (a - (300 - BitVec.ofNat 64 96)).toNat < 96 := h
     refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < sumTo.code.length := h'
-      rw [show sumTo.code.length = 64 by decide +kernel] at h'
+      rw [show sumTo.code.length = 60 by decide +kernel] at h'
       rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
     · have h' : (a - 300).toNat < 8 := h'
       rw [BitVec.toNat_sub] at h h'; simp at h h'; omega

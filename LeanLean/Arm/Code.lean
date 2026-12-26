@@ -45,12 +45,18 @@ theorem param_ne : ∀ i < 8, ∀ j < 8, i ≠ j → param i ≠ param j := by d
 def num (d : Reg) (v : Nat) : List Instr :=
   .mov d (BitVec.ofNat 16 v) :: if v < 65536 then [] else [.movk d (BitVec.ofNat 16 (v / 65536))]
 
+/-- For a register that a function may use, number 31 doesn't matter. -/
+theorem base_is {c : Core} {b : Reg} (own : Own b) : c.base b = c.get b := by simp only [Core.base, Core.get, own.1, ite_false]
+theorem setBase_is {c : Core} {d : Reg} {v : Word} (own : Own d) : c.setBase d v = c.set d v := ite_eq_right own.1
+
 /-- What it takes to be quiet, one instruction at a time. -/
-theorem quiet_one {i : Instr} (h : match i with | .add d .. | .mov d _ | .movk d _ | .sub d .. | .uxtb d _ | .mul d .. | .udiv d .. | .msub d .. | .and d .. | .orr d .. | .eor d .. | .mvn d _ | .lsl d .. | .lsr d .. => Own d | .cmp .. => True | _ => False) : asChip.Quiet i := by
+theorem quiet_one {i : Instr} (h : match i with | .add d .. | .mov d _ | .movk d _ | .sub d .. | .uxtb d _ | .mul d .. | .udiv d .. | .msub d .. | .and d .. | .orr d .. | .eor d .. | .mvn d _ | .lsl d .. | .lsr d .. | .addNum d .. | .subNum d .. | .ubfm d .. => Own d | .cmp .. | .cmpNum .. => True | _ => False) : asChip.Quiet i := by
   have keep {c : Core} {d q : Reg} {v : Word} (h : Own d) (hq : q ∈ theirs) : (c.set d v).get q = c.get q := set_other _ _ (by rintro rfl; exact h.2 hq)
   cases i <;> first
     | exact h.elim
     | exact ⟨⟨fun _ => trivial, fun _ _ => rfl, fun _ _ => set_sp .., fun _ _ _ hq => keep h hq⟩, fun _ _ => id, fun _ _ => id⟩
+    | exact ⟨⟨fun _ => trivial, fun _ _ => rfl, fun _ _ => (congrArg Core.sp (setBase_is h)).trans (set_sp ..), fun _ _ _ hq => (congrArg (Core.get · _) (setBase_is h)).trans (keep h hq)⟩,
+        fun _ _ => id, fun _ _ => id⟩
     | exact ⟨⟨fun _ => trivial, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => rfl⟩, fun _ _ => id, fun _ _ => id⟩
 
 theorem makes_one {i : Instr} {s : Core × Mem 64} {d : Reg} {v : Word} (own : Own d) (q : asChip.Quiet i) (h : (s.1.exec s.2 i).1.get = (s.1.set d v).get) :
@@ -123,11 +129,68 @@ theorem two_right {op : Op} {t q a b : Reg} (own : Own t) (spare : op = .mod →
 theorem short_right {k : Nat} (h : k < 4096) : (BitVec.ofNat 12 k).setWidth 64 = BitVec.ofNat 64 k := by
   apply BitVec.eq_of_toNat_eq; simp; omega
 
+/-- **Math:** d := op(a, v)
+
+**English:** the same as `two`, with a number `v` that's inside of the instruction, if there is one for that. -/
+def with_ : Op × Nat → Option (Reg → Reg → List Instr)
+  | (.add, v) => if v < 4096 then some fun d a => [.addNum d a (BitVec.ofNat 12 v)] else none
+  | (.sub, v) => if v < 4096 then some fun d a => [.subNum d a (BitVec.ofNat 12 v)] else none
+  | (.and, v) => if v + 1 = 2 ^ (v + 1).log2 ∧ 0 < v ∧ v < 2 ^ 64 then some fun d a => [.ubfm d a 0 (BitVec.ofNat 6 ((v + 1).log2 - 1))] else none
+  | (.shl, v) => if v < 64 then some fun d a => [.ubfm d a (BitVec.ofNat 6 (64 - v)) (BitVec.ofNat 6 (63 - v))] else none
+  | (.shr, v) => if v < 64 then some fun d a => [.ubfm d a (BitVec.ofNat 6 v) 63] else none
+  | _ => none
+
+theorem with_right {o : Op × Nat} {f : Reg → Reg → List Instr} (h : with_ o = some f) {d a : Reg} (own : Own d) (own' : Own a) (s : Core × Mem 64) :
+    asChip.Makes (f d a) s d (o.1.eval (s.1.get a) (BitVec.ofNat 64 o.2)) := by
+  obtain ⟨op, v⟩ := o
+  have x := (s.1.get a).isLt
+  have num {v : Nat} (h : v < 64) : (BitVec.ofNat 64 v % 64#64).toNat = v := by rw [BitVec.toNat_umod, BitVec.toNat_ofNat]; show v % 2 ^ 64 % 64 = v; omega
+  have six {v : Nat} (h : v < 64) : (BitVec.ofNat 6 v).toNat = v := by rw [BitVec.toNat_ofNat]; omega
+  cases op <;> simp only [with_, Option.ite_none_right_eq_some, Option.some.injEq, reduceCtorEq] at h
+  case add =>
+    obtain ⟨h, rfl⟩ := h
+    exact makes_one own (quiet_one own) ((congrArg Core.get (setBase_is own)).trans (by rw [base_is own', short_right h]; rfl))
+  case sub =>
+    obtain ⟨h, rfl⟩ := h
+    exact makes_one own (quiet_one own) ((congrArg Core.get (setBase_is own)).trans (by rw [base_is own', short_right h]; rfl))
+  case and =>
+    obtain ⟨⟨e, pos, h⟩, rfl⟩ := h
+    generalize (v + 1).log2 = k at *
+    have k0 : 0 < k := Nat.pos_of_ne_zero fun h => by subst h; omega
+    have k64 : k ≤ 64 := (Nat.pow_le_pow_iff_right (a := 2) (by decide)).1 (by omega)
+    refine makes_one own (quiet_one own) (congrArg (fun w => (s.1.set d w).get) (BitVec.eq_of_toNat_eq ?_))
+    show (field (s.1.get a) 0 (BitVec.ofNat 6 (k - 1))).toNat = (s.1.get a &&& BitVec.ofNat 64 v).toNat
+    simp only [field, six (show k - 1 < 64 by omega)]
+    rw [ite_eq_left (show (0 : BitVec 6).toNat ≤ k - 1 from Nat.zero_le _), BitVec.toNat_and, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h, show v = 2 ^ k - 1 by omega, Nat.and_two_pow_sub_one_eq_mod,
+      show k - 1 + 1 = k by omega]
+    show _ % 2 ^ k / 2 ^ 0 % 2 ^ 64 = _
+    rw [Nat.pow_zero, Nat.div_one, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le ..) x)]
+  case shl =>
+    obtain ⟨h, rfl⟩ := h
+    refine makes_one own (quiet_one own) (congrArg (fun w => (s.1.set d w).get) (BitVec.eq_of_toNat_eq ?_))
+    show (field (s.1.get a) (BitVec.ofNat 6 (64 - v)) (BitVec.ofNat 6 (63 - v))).toNat = (s.1.get a <<< (BitVec.ofNat 64 v % 64#64)).toNat
+    rw [BitVec.shiftLeft_eq', num h, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+    simp only [field, six (show 63 - v < 64 by omega)]
+    rw [BitVec.toNat_ofNat, show 63 - v + 1 = 64 - v by omega]
+    by_cases v0 : v = 0
+    · subst v0
+      rw [BitVec.toNat_ofNat, ite_eq_left (by decide)]
+      show _ % 2 ^ 64 / 2 ^ 0 % 2 ^ 64 = _ * 2 ^ 0 % 2 ^ 64
+      rw [Nat.pow_zero, Nat.div_one, Nat.mul_one, Nat.mod_mod]
+    · rw [six (by omega), ite_eq_right (by omega), show 64 - (64 - v) = v by omega, ← Nat.mul_mod_mul_right, ← Nat.pow_add, show 64 - v + v = 64 by omega, Nat.mod_mod]
+  case shr =>
+    obtain ⟨h, rfl⟩ := h
+    refine makes_one own (quiet_one own) (congrArg (fun w => (s.1.set d w).get) (BitVec.eq_of_toNat_eq ?_))
+    show (field (s.1.get a) (BitVec.ofNat 6 v) 63).toNat = (s.1.get a >>> (BitVec.ofNat 64 v % 64#64)).toNat
+    rw [BitVec.ushiftRight_eq', num h, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    simp only [field, six h]
+    rw [ite_eq_left (show v ≤ (63 : BitVec 6).toNat from Nat.le_of_lt_succ h), BitVec.toNat_ofNat]
+    show _ % 2 ^ 64 / _ % 2 ^ 64 = _
+    rw [Nat.mod_eq_of_lt x, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) x)]
+
 theorem wide_right {i : Nat} (h : limits.wide i = true) : (BitVec.ofNat 12 (i / 8) ++ 0#3).setWidth 64 = BitVec.ofNat 64 i := by
   have h := of_decide_eq_true h
   rw [slot (by omega), show 8 * (i / 8) = i by omega]
-
-theorem base_is {c : Core} {b : Reg} (own : Own b) : c.base b = c.get b := by simp only [Core.base, Core.get, own.1, ite_false]
 
 /-- What it takes for an instruction that loads or stores to be plain. -/
 theorem plain_one {i : Instr} (h : match i with | .ldrb d b _ | .ldr d b _ => Own d ∧ Own b | .strb _ b _ | .str _ b _ => Own b | _ => False) : asChip.Plain i := by
@@ -148,6 +211,7 @@ abbrev numbers : Numbers where
   move d a  := [.add d a 31]
   low d a   := [.uxtb d a]
   not d a   := [.mvn d a]
+  fixed op v := with_ (op.easier v)
   two op _ n d t a b := two (work n d) (work n t) a b op
   load d b i := .ldrb d b (BitVec.ofNat 12 i)
   store b i v := .strb v b (BitVec.ofNat 12 i)
@@ -163,6 +227,7 @@ abbrev numbers : Numbers where
   move_right := move_right
   low_right own _ := makes_one own (quiet_one own) rfl
   not_right own _ := makes_one own (quiet_one own) rfl
+  fixed_right h small _ _ own own' s := by rw [← Op.easier_right (Nat.lt_trans small (by decide))]; exact with_right h own own' s
   two_right {op _ n d t a b} _ lt _ enough _ ra _ rb _ s _ := by
     have enough : t + limits.extra op _ ≤ 7 := enough
     have hd : d < 7 := by omega
@@ -211,7 +276,10 @@ def into (n d : Nat) (t : Reg) : Num → List Instr
   | .arg i => if param i = t then [] else [.add t (param i) 31]
   | .got k => [.add t (work n k) 31]
   | .lit v => num t v
-  | .two op a b => code n a d ++ code n b (d + 1) ++ two t (work n (d + 1 + b.takes)) (reg n a d) (reg n b (d + 1)) op
+  | .two op a b =>
+    match numbers.brief op b with
+    | some f => code n a d ++ f t (reg n a d)
+    | none => code n a d ++ code n b (d + 1) ++ two t (work n (d + 1 + b.takes)) (reg n a d) (reg n b (d + 1)) op
   | .byte a => code n a d ++ [.uxtb t (reg n a d)]
   | .not a => code n a d ++ [.mvn t (reg n a d)]
 
@@ -240,6 +308,12 @@ theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
     obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
     have hd := hi (by omega)
     obtain ⟨qa, va, ra, ka⟩ := code_right few a d room s le lo hi oka has got
+    rw [into]; split
+    · next f h =>
+      obtain ⟨ql, vl, kl⟩ := Numbers.brief_right (N := numbers) h okb own (Numbers.reg_rank (N := numbers) few le lo hi a oka).1 xs gs (asChip.run s (code xs.length a d))
+      refine ⟨qa.append ql, ?_, fun q hq ne => ?_⟩
+      · rw [asChip.run_append]; exact vl.trans (by rw [Num.eval, ← va])
+      · rw [asChip.run_append]; exact (kl q ne).trans (ka q hq)
     obtain ⟨qb, vb, -, kb⟩ := code_right few b (d + 1) (room - 1) (asChip.run s (code xs.length a d)) le (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
     have rb := Numbers.reg_takes (N := numbers) (room := room - 1) few le (Nat.le_succ_of_le lo) (fun _ => show d + 1 + (room - 1) ≤ 7 by omega) b okb
     have spare : op = .mod → d + 1 + b.takes < 7 := by rintro rfl; have : 1 + b.takes + 1 ≤ room := enough; omega
@@ -248,9 +322,9 @@ theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
       have ne {q : Reg} (h : rank xs.length q ≤ d + 1 + b.takes) : q ≠ work xs.length (d + 1 + b.takes) := by rintro rfl; rw [rank_work _ _ ht] at h; omega
       exact ⟨work_own _ _ ht, ne (Nat.le_trans ra (by omega)), ne rb⟩) (asChip.run (asChip.run s (code xs.length a d)) (code xs.length b (d + 1)))
     refine ⟨(qa.append qb).append (by rw [asChip.run_append]; exact ql), ?_, fun q hq ne => ?_⟩
-    · rw [into, asChip.run_append, asChip.run_append]
+    · rw [asChip.run_append, asChip.run_append]
       exact vl.trans (by rw [vb, show Core.get _ (reg xs.length a d) = _ from (kb _ ra).trans va, Num.eval])
-    · rw [into, asChip.run_append, asChip.run_append]
+    · rw [asChip.run_append, asChip.run_append]
       refine (kl q ne fun e => ?_).trans ((kb q (by omega)).trans (ka q hq))
       rintro rfl; rw [rank_work _ _ (spare e)] at hq; omega
   | not a =>
@@ -775,6 +849,7 @@ abbrev pieces : Pieces where
   around     := around
   Compared c v w := c.flags = .ofSub v w
   compare    := .cmp
+  compareWith a v := if v < 4096 then some (.cmpNum a (BitVec.ofNat 12 v)) else none
   skip       := skip
   skipLength := 4
   jump to at_ := .b (far 26 to at_)
@@ -789,6 +864,9 @@ abbrev pieces : Pieces where
   few_link q own h := by cases List.mem_singleton.1 h; exact absurd own (by decide)
   reach_le   := by decide
   compare_right _ _ := ⟨quiet_one trivial, fun _ _ => ⟨rfl, fun _ => rfl⟩⟩
+  compareWith_right h _ own := by
+    obtain ⟨small, e⟩ := Option.ite_none_right_eq_some.1 h; cases e
+    exact ⟨quiet_one trivial, fun c _ => ⟨by show Flags.ofSub _ _ = _; rw [short_right small, base_is own], fun _ => rfl⟩⟩
   skip_length _ _ := rfl
   skip_right small even fl := skip_right small even fl
   jump_right ht hf et ef pc := jump_with _ (lands ht hf et ef pc)

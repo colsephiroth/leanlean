@@ -57,6 +57,7 @@ def on_bytes(a, b):
 A, SMALL = anything, lambda: random.randrange(100)
 BYTE, HALF = lambda: random.choice([0, 1, 255, random.randrange(256)]), lambda: random.choice([0, 1, 15, 16, 17, 2**63 - 1, random.getrandbits(63), random.getrandbits(20)])
 FAR = lambda: random.choice([0, 1, 63, 64, 65, 128, random.randrange(70), random.getrandbits(64)])
+EDGE = lambda: random.choice([0, 1, anything(), *(e + d for e in (4095, 4096, 2**31 - 1, 2**31, 2**31 + 1) for d in (-1, 0, 1))])
 # What each function gets, and what the answer is.
 ON_NUMBERS = {
     "double": ([A], lambda x: 2 * x), "quadruple": ([A], lambda x: 4 * x), "plusTen": ([A], lambda x: x + 10), "plusMany": ([A], lambda x: x + 2**32 - 1),
@@ -73,6 +74,11 @@ ON_NUMBERS = {
     "sumBoth": ([SMALL] * 2, lambda m, n: max(m, n) * (max(m, n) + 1) // 2), "firstFew": ([A, A], first_few)}
 # The ones that multiply, divide and work with bits. Lean's own answers for dividing by zero and for moving bits too far are here once more.
 ON_NUMBERS |= {
+    "tenth": ([A], lambda x: x // 10), "eighths": ([A], lambda x: x * 8 % 2**64 // 64 + x % 1024), "nearEdges": ([EDGE], lambda x: ((x + 4095) * 9 + 4096 * 3 + 2**31 - 1) * 3 + 2**31),
+    "nearEdgesDown": ([EDGE], lambda x: ((x - 4095) * 9 - 4096 * 3 - 2**31 + 1) * 3 - 2**31), "orThem": ([A], lambda x: ((x | 1) * 3 | 2**31 - 1) * 3 % 2**64 | 2**31),
+    "masks": ([A] * 2, lambda x, y: x % 2 + y % 256 * 3 + x % 2**16 * 5 + y % 2**31 * 7 + x % 2**32 * 9 + (y & 6) * 11 + (x & 2**31) * 13),
+    "moves": ([A] * 2, lambda x, y: (x * 2 % 2**64 ^ y >> 63) + (y << 63 & 2**63 ^ x >> 1) + (x << 17) + (y >> 40)),
+    "between": ([EDGE], lambda x: 0 if x == 0 else 1 + sum(x >= e for e in (4095, 4096, 2**31 - 1, 2**31, 2**31 + 1))),
     "triple": ([A], lambda x: 3 * x), "area": ([A] * 2, lambda x, y: x * y), "divide": ([A] * 2, div), "average": ([HALF] * 2, lambda a, b: (a + b) // 2),
     "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
     "blend": ([A] * 3, lambda m, x, y: x & m | y & ~m), "rotate": ([A, FAR], rotate), "ones": ([A], lambda x: bin(x).count("1")),

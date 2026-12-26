@@ -261,13 +261,13 @@ theorem is_a_call_to_sum (code : List Byte) (short : code.length ≤ 100) (n sta
     · have h' : (a - 300).toNat < 8 := h'
       unfold depth at h; rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
 
-/-- A call with 3, and where it is after 32 steps. -/
+/-- A call with 3, and where it is after 26 steps. -/
 def sumThree : chip.S := callWith sumTo.code (BitVec.ofNat 64 3) 0
-def threeDeep : chip.S := runs 32 sumThree
+def threeDeep : chip.S := runs 26 sumThree
 
 /-- Three calls deep, it puts an address at 204. That's the 96th box. -/
 theorem goes_96_deep : (linux.until 100).Reaches sumThree threeDeep ∧ ((linux.until 100).step threeDeep).isSome ∧ chip.writes threeDeep 204 :=
-  ⟨runFor_reaches 32 _, by decide +kernel, writes_at (.call (-48)) (by decide +kernel) (by decide +kernel)⟩
+  ⟨runFor_reaches 26 _, by decide +kernel, writes_at (.call (-44)) (by decide +kernel) (by decide +kernel)⟩
 
 /-- So a claim of anything less is false. -/
 theorem needs_96 (stack : Nat) (less : stack < 96) : ¬ Returns linux sumTo.code 3 (sumTo 3) stack := by

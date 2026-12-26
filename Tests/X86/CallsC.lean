@@ -207,7 +207,7 @@ theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Retur
 
 /-! ## Why the condition is about `linuxOn real`
 
-C also uses instructions that our description doesn't have. For `linux`, our own twenty-six instructions, the condition would be false for such C, because it has no meaning there. The
+C also uses instructions that our description doesn't have. For `linux`, our own thirty-four instructions, the condition would be false for such C, because it has no meaning there. The
 claim would be empty, and nobody would notice: the C is right. -/
 
 @[noinline] def negative (x : UInt64) : UInt64 := 0 - x
@@ -264,7 +264,7 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
     cases i with
     | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne =>
+    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>
@@ -275,7 +275,7 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
       have f2 : m (c.pc + 2) = _ := fits 2 (by simp [Instr.bytes])
       rw [h2] at f2; simp only [Instr.bytes, List.getElem_cons_succ, List.getElem_cons_zero] at f2
       exact (what_ne _ _ (by simp) f2).elim
-    | load d b | low d b =>
+    | load d b | low d b | low32 b d =>
       simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_zero] at f0
       exact (wide_ne _ _ f0).elim
 

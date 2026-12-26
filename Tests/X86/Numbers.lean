@@ -26,8 +26,8 @@ theorem divide_by_zero (x : UInt64) : Returns linux divide.code (x, (0 : UInt64)
   exact e ▸ divide.compiled x 0
 
 compile_def average
-/-- The 2 isn't 0, and the compiler sees that. So there's nothing to ask: `mov rax, rdi`, `add rax, rsi`, `mov ecx, 2`, `mov edx, 0`, `div rcx` and `ret`. -/
-example : average.code = assemble [.mov rax rdi, .add rax rsi, .num rcx 2, .num rdx 0, .div rcx, .ret] := by decide +kernel
+/-- Half of a number is the number with all its bits one place further to the right: `mov rax, rdi`, `add rax, rsi`, `shr rax, 1` and `ret`. -/
+example : average.code = assemble [.mov rax rdi, .add rax rsi, .shrNum rax 1, .ret] := by decide +kernel
 example (a b : Nat) (small : a + b < 2 ^ 64) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) : Returns linux average.code (a, b) ((a + b) / 2) := average.compiled a b small ha hb
 
 compile_def roundUp
@@ -54,6 +54,22 @@ compile_def twoBytes
 compile_def fnv
 example (b : Buf) (small : b.size < 2 ^ 64) : Returns linux fnv.code (Lent.mk b) (fnv b) 56 := fnv.compiled b small
 
+/-! ## Numbers that are written in the code -/
+
+compile_def tenth
+compile_def eighths
+compile_def nearEdges
+compile_def nearEdgesDown
+compile_def masks
+compile_def orThem
+compile_def moves
+compile_def between
+/-- The 10 isn't 0, and the compiler sees that. So there's nothing to ask: `mov ecx, 10`, `mov rax, rdi`, `mov edx, 0`, `div rcx` and `ret`. -/
+example : tenth.code = assemble [.num rcx 10, .mov rax rdi, .num rdx 0, .div rcx, .ret] := by decide +kernel
+/-- Moving bits is much faster than dividing, and with a power of two it's the same. -/
+example : eighths.code = assemble [.mov rax rdi, .shlNum rax 3, .shrNum rax 6, .mov rcx rdi, .andNum rcx 1023, .add rax rcx, .ret] := by decide +kernel
+example (x : UInt64) : Returns linux eighths.code x (x * 8 / 64 + x % 1024) := eighths.compiled x
+
 /-! ## The other kinds of numbers -/
 
 compile_def bytes
@@ -61,7 +77,7 @@ example (a b : UInt8) : Returns linux bytes.code (a, b) (bytes a b) := bytes.com
 compile_def hexDigit
 compile_def shiftRight
 /-- The chip looks only at the last six bits of how far to go, so it would move 64 places by not moving at all. That's why the code compares with 64 first. -/
-example : shiftRight.code = assemble [.num rcx 64, .cmp rsi rcx, .jae 10, .mov rax rdi, .mov rcx rsi, .shr rax, .ret, .num rax 0, .ret] := by decide +kernel
+example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mov rcx rsi, .shr rax, .ret, .num rax 0, .ret] := by decide +kernel
 example (a n : Nat) (ha : a < 2 ^ 64) (hn : n < 2 ^ 64) : Returns linux shiftRight.code (a, n) (a >>> n) := shiftRight.compiled a n ha hn
 compile_def shiftBoth
 compile_def natBits

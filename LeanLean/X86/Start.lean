@@ -484,13 +484,13 @@ theorem start_is (top : Nat) : start top = assemble (callAnswer top) ++ ((Instr.
 
 theorem start_length (top : Nat) : (start top).length = 126 := by
   simp [start, assemble, callAnswer, callLength, callLine, ready, askToWrite, lookAtAnswer, goFurther, askToQuit, syscall, Instr.bytes, Instr.four]
-theorem length_length : lengthFrom.code.length = 69 := by decide +kernel
-theorem line_length : putLine.code.length = 241 := by decide +kernel
+theorem length_length : lengthFrom.code.length = 63 := by decide +kernel
+theorem line_length : putLine.code.length = 231 := by decide +kernel
 
 /-- Where each piece of the code in front is. -/
 theorem pieces_sit {whole : List Byte} {top : Nat} (sits : Sits whole (start top) 0) :
-    Sits whole (assemble (callAnswer top)) 0 ∧ Sits whole (Instr.call 425).bytes 6 ∧ Sits whole (assemble callLength) 11 ∧ Sits whole (Instr.call 98).bytes 23 ∧
-      Sits whole (assemble callLine) 28 ∧ Sits whole (Instr.call 150).bytes 40 ∧ Sits whole (assemble ready) 45 ∧ Sits whole printing 57 := by
+    Sits whole (assemble (callAnswer top)) 0 ∧ Sits whole (Instr.call 409).bytes 6 ∧ Sits whole (assemble callLength) 11 ∧ Sits whole (Instr.call 98).bytes 23 ∧
+      Sits whole (assemble callLine) 28 ∧ Sits whole (Instr.call 144).bytes 40 ∧ Sits whole (assemble ready) 45 ∧ Sits whole printing 57 := by
   rw [start_is, length_length, line_length] at sits
   obtain ⟨s₁, q⟩ := sits.split
   obtain ⟨c₁, q⟩ := q.split
@@ -547,7 +547,7 @@ theorem prints_number {code : List Byte} {α : Type} [Passed α] {y : α} {n sta
   have M1 : 32 + 8 + stack ≤ M := by simp only [memoryFor] at hM; omega
   have M2 : 32 + 8 + 200 ≤ M := by simp only [memoryFor] at hM; omega
   have M3 : M ≤ 2 ^ 31 + 2 ^ 10 := by simp only [memoryFor] at hM; omega
-  have total : whole.length = 126 + (69 + (241 + code.length)) := by rw [hw, numberCode]; simp only [List.length_append, start_length, length_length, line_length]
+  have total : whole.length = 126 + (63 + (231 + code.length)) := by rw [hw, numberCode]; simp only [List.length_append, start_length, length_length, line_length]
   have is : loads (numberFile code stack) = some ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole M, false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate M 0, true⟩]⟩ := by
     rw [numberFile, ← hw, ← hM]; exact loads_file whole M (by simp only [front]; omega) (by omega) (by omega)
   -- Whose boxes are whose.

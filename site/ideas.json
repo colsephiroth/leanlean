@@ -477,7 +477,7 @@
    "id": "numbers",
    "name": "Numbers and bits",
    "state": "built",
-   "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else.",
+   "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
    "gap": "Powers, and numbers from 2³² on that are written out in the code. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
@@ -1284,7 +1284,7 @@
    "id": "x86",
    "name": "x86-64 with Linux",
    "state": "built",
-   "does": "An ordinary Intel or AMD chip, described with twenty-six instructions, and the rules for how functions call each other on Linux.",
+   "does": "An ordinary Intel or AMD chip, described with thirty-four instructions, and the rules for how functions call each other on Linux.",
    "why": "It's the chip in most PCs and servers. New things get built here first.",
    "on": [
     "LeanLean/X86.lean | theorem decode_iff",
@@ -1342,7 +1342,7 @@
    "id": "arm",
    "name": "64-bit Arm",
    "state": "built",
-   "does": "Any 64-bit Arm core, with twenty-six instructions too. The compiler can do the same things on it as on x86-64.",
+   "does": "Any 64-bit Arm core, with twenty-eight instructions. The compiler can do the same things on it as on x86-64.",
    "why": "Phones, many laptops and the Raspberry Pi use it. It also shows early if a habit of one chip has slipped into the shared parts.",
    "more": [
     "Tests.double.arm.compiled",
