@@ -8,6 +8,9 @@ import Tests.Values
 namespace Tests
 open LeanLean LeanLean.Compile LeanLean.Compile.Command
 
+-- This only tries things out, so a wrong default could only make a test fail.
+set_option linter.panic false
+
 def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
 
 /-- A random number, and often one where something special happens. -/

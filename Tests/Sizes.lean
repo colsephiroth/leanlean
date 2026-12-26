@@ -316,6 +316,7 @@ partial def fixesASize (e : Expr) : StateRefT (Std.HashSet Expr) (StateRefT (Arr
   | .mdata _ e | .proj _ _ e => fixesASize e
   | _ => return
 
+set_option linter.panic false in
 open Lean Meta in
 def whoFixesASize (files : List Name) : MetaM (Nat × Array (Name × Name)) := do
   let env ← getEnv

@@ -14,6 +14,9 @@ function on blocks does. -/
 namespace Tests.X86
 open LeanLean Compile LeanLean.X86
 
+-- This only tries things out, so a wrong default could only make a test fail.
+set_option linter.panic false
+
 /-! ## Numbers -/
 
 use_compiled double

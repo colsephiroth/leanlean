@@ -6,6 +6,9 @@ what our programs do from their first instruction to their last. One case per li
 
 open LeanLean X86 Linux Tests Tests.X86
 
+-- This only tries things out, so a wrong default could only make a test fail.
+set_option linter.panic false
+
 /-- The same as in the script: where the text to write is, and how much there is. -/
 def textAt : Nat := 0x20000
 def textSize : Nat := 8192

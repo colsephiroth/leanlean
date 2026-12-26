@@ -12,6 +12,9 @@ One case per line. -/
 
 open LeanLean Arm Tests
 
+-- This only tries things out, so a wrong default could only make a test fail.
+set_option linter.panic false
+
 def bits (n : Nat) : IO (BitVec n) := return BitVec.ofNat n (← below (2 ^ n))
 
 /-- Every kind of instruction, with random registers and numbers. -/
