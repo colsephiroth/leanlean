@@ -5,7 +5,7 @@ import Tests.Arm.Cheats
 The loan is Lean's own `@&`. In what the machine code promises, it shows up as `Lent`. -/
 
 namespace Tests.Arm
-open Leanlean Compile Leanlean.Arm
+open LeanLean Compile LeanLean.Arm
 
 /-! ## Functions that only look -/
 

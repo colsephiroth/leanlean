@@ -1,10 +1,10 @@
-import Leanlean
+import LeanLean
 import Tests.Arm.Lending
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, which
 instructions our decoder sees in random words, and the bytes of some compiled functions. One case per line. -/
 
-open Leanlean Arm
+open LeanLean Arm
 
 def word64 : IO Word := return BitVec.ofNat 64 (← IO.rand 0 (2 ^ 64 - 1))
 def bits (n : Nat) : IO (BitVec n) := return BitVec.ofNat n (← IO.rand 0 (2 ^ n - 1))

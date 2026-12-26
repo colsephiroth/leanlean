@@ -10,7 +10,7 @@ import Tests.Arm.Compiled
 Every claim of today about such a function still says all of that. It says one thing more: the core runs only the function's own bytes. -/
 
 namespace Tests.Before
-open Leanlean
+open LeanLean
 
 /-- The one piece that's lent, or nothing. -/
 def onLoan {α : Type} [Passed α] (x : α) : Piece := (Passed.lent x : List Piece).headD .empty
@@ -55,7 +55,7 @@ theorem lends {α : Type} [Passed α] {x : α} (one : (Passed.lent x : List Piec
   | [c], _ => exact ⟨fun h => ⟨c, .head _, h⟩, fun ⟨_, h, h'⟩ => by cases h with | head => exact h' | tail _ h => cases h⟩
 
 theorem holds {α : Type} [Passed α] {T : Target 64} {registers more : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} (one : (Passed.lent v : List Piece).length ≤ 1)
-    (same : ∀ i < (Passed.words 64 v).length, registers[i]? = more[i]?) : Holds registers v s ↔ Leanlean.Holds more v s := by
+    (same : ∀ i < (Passed.words 64 v).length, registers[i]? = more[i]?) : Holds registers v s ↔ LeanLean.Holds more v s := by
   have loan : (onLoan v).In s.2 ↔ ∀ c ∈ (Passed.lent v : List Piece), c.In s.2 := by
     unfold onLoan
     match (Passed.lent v : List Piece), one with
@@ -72,8 +72,8 @@ theorem holds {α : Type} [Passed α] {T : Target 64} {registers more : List (T.
 **English:** nothing got weaker. -/
 theorem same_as_before {T : Target 64} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
     (hx : Old x) (hy : (Passed.lent y : List Piece) = [] ∧ Passed.whole 64 y) (short : (Passed.words 64 x).length ≤ few) :
-    Leanlean.Returns T code x y ↔ Returns T few code x y ∧ Stays T few code x := by
-  have call {place back s} : Leanlean.Call T code place back x s ↔ Call T few code place back x s := by
+    LeanLean.Returns T code x y ↔ Returns T few code x y ∧ Stays T few code x := by
+  have call {place back s} : LeanLean.Call T code place back x s ↔ Call T few code place back x s := by
     have arg := holds (s := s) hx.one (registers := T.argument.take few) (more := T.argument) fun i h => List.getElem?_take_of_lt (by omega)
     exact ⟨fun ⟨a, b, c, d, e, f, _⟩ => ⟨a, b, arg.2 c, d, fun a h => ⟨(e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).1 h'), (e a h).2.2⟩, f⟩,
       fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, arg.1 c, d, fun a h => ⟨(e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).2 h'), (e a h).2.2⟩, f,
@@ -82,7 +82,7 @@ theorem same_as_before {T : Target 64} (none_ : ∀ c a, ¬ T.stack c 0 a) (few 
     funext fun a => propext ⟨(·.elim id fun h => (none_ _ _ h).elim), .inl⟩
   have theirs (place : Word) (s : T.chip.S) : (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) =
       fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a := funext fun a => by rw [propext (lends hx.one a)]
-  have answer {t} : Holds T.answer y t ↔ Leanlean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
+  have answer {t} : Holds T.answer y t ↔ LeanLean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
   have fits : (Passed.words 64 x).length ≤ (T.argument.take few).length ↔ (Passed.words 64 x).length ≤ T.argument.length := by rw [List.length_take]; omega
   constructor
   · rintro ⟨answers, safe, yours, -, fits', stays, -, -⟩
@@ -97,10 +97,10 @@ theorem same_as_before {T : Target 64} (none_ : ∀ c a, ¬ T.stack c 0 a) (few 
     · rw [mine, ← theirs]; exact safe p b s (call.1 h)
 
 theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words 64 x).length ≤ 2) (one : (Passed.lent x : List Piece).length ≤ 1)
-    (r : Leanlean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
+    (r : LeanLean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
   ((same_as_before (fun _ _ => X86.no_stack) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 r).1
 theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (one : (Passed.lent x : List Piece).length ≤ 1)
-    (r : Leanlean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
+    (r : LeanLean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
   ((same_as_before (fun _ _ => Arm.no_stack) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ r.fits).1 r).1
 
 /-! So the old claims are still there, as they were. -/
@@ -117,7 +117,7 @@ end Tests.Before
 The hardware says now how big an address is. For a chip that says 64 it's the same promise, with nothing left out and nothing added. -/
 
 namespace Tests.AllOf64
-open Leanlean
+open LeanLean
 
 structure Holds {α : Type} [Passed α] {T : Target 64} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
   words  : ∀ i (h : i < (Passed.words 64 v).length), registers[i]?.map (· s.1) = some (Passed.words 64 v)[i]
@@ -150,14 +150,14 @@ structure Returns (T : Target 64) {α β : Type} [Passed α] [Passed β] (code :
 
 variable {T : Target 64} {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat}
 
-theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ Leanlean.Holds registers v s :=
+theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ LeanLean.Holds registers v s :=
   ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem call {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ Leanlean.Call T code place back x s stack :=
+theorem call {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ LeanLean.Call T code place back x s stack :=
   ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, holds.1 c, d, e, f, g⟩, fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, holds.2 c, d, e, f, g⟩⟩
 
 /-- **Math:** Returns(code, x, y, n) ⇔ the last Returns(code, x, y, n) -/
-theorem same : Leanlean.Returns T code x y stack ↔ Returns T code x y stack := by
+theorem same : LeanLean.Returns T code x y stack ↔ Returns T code x y stack := by
   constructor
   · rintro ⟨a, b, c, d, e, f, g, h⟩
     refine ⟨fun p k s i => ?_, fun p k s i => b p k s (call.1 i), c, d, e, fun p k s i => f p k s (call.1 i), g, h⟩

@@ -4,7 +4,7 @@ import Tests.Functions
 every kind of computer. -/
 
 namespace Tests
-open Leanlean Compile
+open LeanLean Compile
 
 /-! ## Functions that cheat
 

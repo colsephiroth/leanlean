@@ -9,7 +9,7 @@ An address has as many bits as the hardware says. So far both kinds of computer 
 that: a small made-up machine has addresses of any size up to 64 bits, and `Returns` holds for a piece of its code, word for word the same claim as on a PC. -/
 
 namespace Tests.Sizes
-open Leanlean Compile
+open LeanLean Compile
 
 variable {bits : Nat}
 
@@ -292,7 +292,7 @@ stops the build if one of them fills in a number there. -/
 
 open Lean in
 /-- The files that know nothing about any particular computer. -/
-def shared : List Name := [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Middle, `Glue, `Loop, `Heap, `New].map (`Leanlean ++ ·)
+def shared : List Name := [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Middle, `Glue, `Loop, `Heap, `New].map (`LeanLean ++ ·)
 
 open Lean Meta in
 /-- The constants in `e` that get a plain number for `bits`. -/
@@ -336,7 +336,7 @@ run_cmd liftTermElabM do
   if checked < 1000 then throwError "only {checked} definitions and proofs were found, so this check isn't looking in the right place"
   if let some (name, f) := bad[0]? then throwError "{name} says how big an address is, for {f}. {bad.map (·.1)}"
   -- The check does find such a thing where there is one: the files about a PC say 64 everywhere.
-  let (_, there) ← whoFixesASize [`Leanlean.X86.Target]
+  let (_, there) ← whoFixesASize [`LeanLean.X86.Target]
   if there.isEmpty then throwError "this check finds nothing at all"
 
 end Tests.Sizes

@@ -5,7 +5,7 @@ import Tests.Functions
 the same promise. -/
 
 namespace Tests.Arm
-open Leanlean Compile Leanlean.Arm
+open LeanLean Compile LeanLean.Arm
 
 /-- No boxes of the stack are no boxes at all. So a claim that doesn't mention the stack is about a function that gets none. -/
 theorem no_stack {c : Core} {a : Word} : ¬ bare.stack c 0 a := id

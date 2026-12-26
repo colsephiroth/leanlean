@@ -1,9 +1,9 @@
-import Leanlean
+import LeanLean
 
 /-! The README's functions, as normal Lean functions with normal proofs. -/
 
 namespace Tests
-open Leanlean
+open LeanLean
 
 def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
 

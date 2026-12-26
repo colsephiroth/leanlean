@@ -53,7 +53,7 @@ def items (s : String) : Array Item := Id.run do
       if let some name := words.dropPrefix? "end " then
         let name := name.copy.splitOn "."
         if name.isSuffixOf inside then inside := inside.take (inside.length - name.length)
-      out := out.push { text := words.replace "_root_.Leanlean." "", comment := tidy comment, inside := ".".intercalate inside }
+      out := out.push { text := words.replace "_root_.LeanLean." "", comment := tidy comment, inside := ".".intercalate inside }
   return out
 
 /-- The ways to write a command: `def A.b …` is also `def b …` in the namespace `A`. -/
@@ -83,14 +83,14 @@ def answer (text : String) : CommandElabM String := do
   let said ← said.toList.mapM fun m => do return (if m.severity matches .error then "error: " else "") ++ (← m.data.toString)
   return tidy ((" ".intercalate said).replace "Tests." "")
 
-open Leanlean Leanlean.X86 Tests in
+open LeanLean LeanLean.X86 Tests in
 variable {bits : Nat} in
 run_cmd do
   let root := ((System.FilePath.mk (← getFileName)).parent.getD ".")
   -- Every file of ours that the build has checked by now.
   let mut code : Array Item := #[]
   for file in (← getEnv).header.moduleNames do
-    if [`Leanlean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath root file "lean"))
+    if [`LeanLean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath root file "lean"))
   let mut seen := 0
   for part in ((← IO.FS.readFile (root / "README.md")).splitOn "\n```lean\n").drop 1 do
     let block :: rest := part.splitOn "\n```\n" | unreachable!

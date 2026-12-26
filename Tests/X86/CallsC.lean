@@ -4,7 +4,7 @@ import Tests.X86.Calls
 and what a condition is worth when it's true, false or impossible. -/
 
 namespace Tests.X86
-open Leanlean Compile Leanlean.X86
+open LeanLean Compile LeanLean.X86
 
 /-! ## Two bits of C -/
 

@@ -4,7 +4,7 @@ import Tests.Functions
 Lean says about it, letter for letter. A function without one is fine. -/
 
 namespace Tests
-open Leanlean
+open LeanLean
 
 /-! ## What does a function need of its items? Nobody writes it down.
 
