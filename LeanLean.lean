@@ -13,6 +13,8 @@ import LeanLean.Arm
 import LeanLean.Arm.Target
 import LeanLean.Heap
 import LeanLean.New
+import LeanLean.Layout
+import LeanLean.LeanLayout
 import LeanLean.Compile
 import LeanLean.Heap.Code
 import LeanLean.Heap.Arm

@@ -304,8 +304,23 @@ def known (e : Expr) : ReadM Expr := do
   -- What a placeholder stands for can have older ones in it.
   return s.holes.foldr (fun (hole, term) e => if (e.find? (· == hole)).isSome then e.replace (fun x => if x == hole then some (close term) else none) else e) (close e)
 
+/-- What the reader says for the parts of a value isn't for people. This shows them as `xs.head`. -/
+partial def readable (e : Expr) : MetaM Expr := do
+  let env ← getEnv
+  Meta.transform e (pre := fun e => do
+    let .const (.str ctor "elim") _ := e.getAppFn | return .continue
+    let some (.ctorInfo info) := env.find? ctor | return .continue
+    let n := info.numParams
+    if e.getAppNumArgs < n + 4 then return .continue
+    let v ← readable (e.getArg! (n + 1))
+    let lctx ← getLCtx
+    let some name := (match v with | .fvar x => some (lctx.get! x).userName.eraseMacroScopes | .const c _ => some c | _ => none) | return .continue
+    let field := lambdaTelescope (e.getArg! (n + 3)) fun ys y => do if y.isFVar && ys.contains y then return some (← y.fvarId!.getUserName).eraseMacroScopes else return none
+    let some field ← field | return .continue
+    return .done (mkAppN (mkConst (name ++ field)) e.getAppArgs[n + 4:]))
+
 def oops {α : Type} (e : Expr) (why : MessageData) : ReadM α := do
-  throwError "I can't turn this into {(← read).backend.name} code yet:{indentExpr (← known (← instantiateMVars e))}\n{why}"
+  throwError "I can't turn this into {(← read).backend.name} code yet:{indentExpr (← readable (← known (← instantiateMVars e)))}\n{why}"
 
 def pieceType : Expr := mkApp (mkConst ``Erased [1]) (sized ``Piece)
 def lineType : Expr := mkApp (mkConst ``Option [0]) pieceType

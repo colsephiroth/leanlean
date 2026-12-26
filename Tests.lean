@@ -2,6 +2,9 @@ import Tests.Functions
 import Tests.Numbers
 import Tests.Permissions
 import Tests.Refused
+import Tests.Values
+import Tests.RefusedValues
+import Tests.Layouts
 import Tests.Tools
 import Tests.Before
 import Tests.X86.Compiled
@@ -13,6 +16,8 @@ import Tests.X86.Choices
 import Tests.X86.LoopCheats
 import Tests.X86.Numbers
 import Tests.X86.NumberCheats
+import Tests.X86.Values
+import Tests.X86.ValueCheats
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending
@@ -22,6 +27,7 @@ import Tests.Arm.New
 import Tests.Arm.StackCheats
 import Tests.Arm.Numbers
 import Tests.Arm.NumberCheats
+import Tests.Arm.Values
 import Tests.Once
 import Tests.Toy
 import Tests.Sizes

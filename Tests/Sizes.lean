@@ -292,7 +292,7 @@ stops the build if one of them fills in a number there. -/
 
 open Lean in
 /-- The files that know nothing about any particular computer. -/
-def shared : List Name := [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Middle, `Glue, `Loop, `Heap, `New].map (`LeanLean ++ ·)
+def shared : List Name := [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Middle, `Glue, `Loop, `Heap, `New, `Layout, `LeanLayout, `Look].map (`LeanLean ++ ·)
 
 open Lean Meta in
 /-- The constants in `e` that get a plain number for `bits`. -/
