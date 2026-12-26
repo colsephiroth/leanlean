@@ -108,11 +108,6 @@ It may look at it, but not change it or keep it.
 #guard_msgs in
 compile_def handsOverALoan
 
-/-! Arm has no calls yet. There, the compiler opens those functions up, as it did before. -/
-
-compile_def thirteenTimes for arm
-example (x : UInt64) : Returns Arm.bare thirteenTimes.arm.code x (thirteenTimes x) := thirteenTimes.arm.compiled x
-
 /-! ## `rsp` at a call
 
 Linux wants it at a multiple of 16 before each `call`, so it's 8 more than that where a function starts. If ours starts that way, so does each one that it calls. -/

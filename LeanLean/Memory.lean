@@ -123,4 +123,20 @@ theorem sub_either (a b : Address bits) :
   · exact .inl ⟨h, by rw [show 2 ^ bits - b.toNat + a.toNat = a.toNat - b.toNat + 2 ^ bits by omega, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]⟩
 
 end Address
+
+/-! ## Eight bytes as one number
+
+Not every chip agrees on which byte comes first. These two are for chips that put the lowest one first, like x86-64, Arm and RISC-V. -/
+
+/-- **Math:** Σ m(a + k) · 2⁸ᵏ for k from 0 to 7
+
+**English:** the eight bytes at an address, as one number, lowest first. -/
+def wordAt (m : Mem bits) (a : Address bits) : Word :=
+  m (a + 7) ++ m (a + 6) ++ m (a + 5) ++ m (a + 4) ++ m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a
+
+/-- **Math:** m[a + k ↦ byte k of w] for k from 0 to 7
+
+**English:** put a number in the eight boxes from an address on, lowest byte first. -/
+def putWord (m : Mem bits) (a : Address bits) (w : Word) : Mem bits := fun b => if (b - a).toNat < 8 then w.extractLsb' (8 * (b - a).toNat) 8 else m b
+
 end LeanLean

@@ -1,21 +1,12 @@
 import Tests.X86.Choices
 import Tests.X86.New
+import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
 instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
 it needs, and of the C that some of them trust. One case per line. -/
 
 open LeanLean X86 Tests Tests.X86
-
-def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
-
-/-- A random number, and often one where something special happens. -/
-def number : IO Word := do
-  match ← below 4 with
-  | 0 => return BitVec.ofNat 64 (← below (2 ^ 64))
-  | 1 => return [0, 1, -1, 15, 16, 127, 128, 255, 256, BitVec.intMin 64, BitVec.intMax 64][← below 11]!
-  | 2 => return BitVec.ofNat 64 (← below 300)
-  | _ => return - BitVec.ofNat 64 (← below 300)
 
 /-- The script puts a page of memory at each of these places, and nothing right after it. -/
 def codePages : List Nat := [0x10000, 0xfffff000, 0x700000000000]
@@ -26,7 +17,6 @@ def room (pages : List Nat) (n : Nat) : IO Word := do
   let at_ ← if (← below 2) = 0 then pure (4096 - n) else below (4097 - n)
   return BitVec.ofNat 64 (pages[← below pages.length]! + at_)
 
-def numbers (l : List Nat) : String := " ".intercalate (l.map toString)
 def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map Bool.toNat
 def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat)
 
@@ -55,24 +45,6 @@ def spelled : Instr → String
   | .loadWord d b i => s!"mov {name d}, {place b i "qword"}"
   | .storeWord b i s => s!"mov {place b i "qword"}, {name s}"
 
-open Lean Elab Term Meta in
-/-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
-arguments, so it's a function of those that are a `Nat`. -/
-elab "all_claims" : term => do
-  let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
-  let known ← (callees.getState (← getEnv)).toList.mapM fun (f, c) => do
-    let stack ← if c.isC then pure (.lam `l nats (toExpr c.stack) .default) else
-      let claim := (← getConstInfo (f ++ `compiled)).type
-      forallTelescope claim fun xs last => withLocalDeclD `l nats fun l => do
-        let mut stack := last.appArg!
-        let mut at_ := 0
-        for x in xs do
-          if (← inferType x).isConstOf ``Nat then
-            stack := stack.replaceFVar x (← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0])
-            at_ := at_ + 1
-        mkLambdaFVars #[l] stack
-    mkAppM ``Prod.mk #[toExpr f, stack]
-  mkListLit (← mkAppM ``Prod #[mkConst ``Name, ← mkArrow nats (mkConst ``Nat)]) known
 def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
 def tryOne (i : Instr) : IO Unit := do
@@ -138,12 +110,6 @@ def main : IO Unit := do
       for _ in [0:2] do
         tryOne (.jne (← far))
         tryOne (.jae (← far))
-  let stack (f : Lean.Name) : IO (List Nat → Nat) := match claims.lookup f with | some n => return n | none => throw (.userError s!"{f} has no claim")
-  -- The stack for `sumTo`, `fib` and `factorial` depends on one number, and for `sumBoth` on two. Here it is for all the small ones.
-  let small (f : Lean.Name) : List (List Nat) :=
-    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep then (List.range 100).map fun n => [n]
-    else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
-    else [[]]
   for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
       ("plusMany", ``plusMany, plusMany.code), ("good", ``good, good.code), ("four", ``four, four.code), ("same", ``same, same.code),
       ("raise", ``Flag.raise, Flag.raise.code), ("first", ``first, first.code), ("sumOfThree", ``sumOfThree, sumOfThree.code),
@@ -161,11 +127,11 @@ def main : IO Unit := do
       ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
       ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code)] do
-    IO.println s!"code;{name};{numbers ((small f).map (← stack f))};{numbers (code.map (·.toNat))}"
+    IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
       ("twoBlocks", ``twoBlocks, twoBlocks.code), ("orSmaller", ``orSmaller, orSmaller.code), ("twoCopies", ``twoCopies, twoCopies.code), ("many", ``many, many.code),
       ("deep", ``deep, deep.code), ("grow", ``grow, grow.code), ("replace", ``replace, replace.code), ("atMost", ``atMost, atMost.code),
       ("isThereRoom", ``isThereRoom, isThereRoom.code), ("sizeOnly", ``sizeOnly, sizeOnly.code), ("justSayNo", ``justSayNo, justSayNo.code),
       ("readThenFree", ``readThenFree, readThenFree.code)] do
-    IO.println s!"heap;{name};{numbers ((small f).map (← stack f))};{numbers (code.map (·.toNat))}"
+    IO.println s!"heap;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"

@@ -126,7 +126,7 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
   let came ← mkAppM ``Prod.mk #[w.heap, b]
   let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
   let (fn, h, stack) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
-  let theirs := mkConst (``Heap.back ++ `code)
+  let theirs := mkConst (``Heap.back ++ r.backend.names ++ `code)
   let promise := mkAppN (sized ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
   let common := #[r.target, ← inferType came, sized ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
   let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common)
@@ -189,7 +189,7 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
       pure (y, ({ fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps } : Callee), me.goes, me.head)
     | none => do
       let (i, h, stack) ← promiseOf f (args.push w.heap)
-      let theirs := mkConst (f ++ `code)
+      let theirs := mkConst (f ++ r.backend.names ++ `code)
       let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (sized n) common
       let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, theirs, x, e, w.heap, stack]

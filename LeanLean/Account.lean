@@ -139,41 +139,6 @@ theorem after_rest {start : Piece bits} {lent : List (Piece bits)} {as : List (A
     | putWord a v => rw [show u = _ from does]; exact ite_eq_right fun e => hb (w b e)
     | called => exact does.1 b fun h => hb (w.1 b h)
 
-/-! For computers where a function can't call another one yet, or work with eight bytes at once, all of that comes down to a list of stores. -/
-
-def Act.IsCall : Act bits → Prop
-  | .called .. | .gotWord .. | .putWord .. => True
-  | _ => False
-
-/-- What gets stored on the way. -/
-def stored : List (Act bits) → List (Store bits)
-  | [] => []
-  | .put a v :: as => (a, v) :: stored as
-  | _ :: as => stored as
-
-theorem stored_append (as bs : List (Act bits)) : stored (as ++ bs) = stored as ++ stored bs := by
-  induction as with
-  | nil => rfl
-  | cons a as ih => cases a <;> simp [stored, ih]
-
-theorem mem_stored {as : List (Act bits)} {v : Store bits} (h : v ∈ stored as) : .put v.1 v.2 ∈ as := by
-  induction as with
-  | nil => cases h
-  | cons a as ih =>
-    cases a with
-    | put => exact (List.mem_cons.1 h).elim (fun e => e ▸ .head _) fun h => .tail _ (ih h)
-    | _ => exact .tail _ (ih h)
-
-theorem after_stored {as : List (Act bits)} (h : ∀ a ∈ as, ¬ a.IsCall) (m : Mem bits) : After m as (put m (stored as)) := by
-  induction as generalizing m with
-  | nil => rfl
-  | cons a as ih =>
-    have ih := ih fun a ha => h a (.tail _ ha)
-    cases a with
-    | got => exact ⟨m, rfl, ih m⟩
-    | put a v => exact ⟨_, rfl, ih _⟩
-    | gotWord | putWord | called => exact (h _ (.head _) trivial).elim
-
 /-- Something that a function can lend to another one: something that it was lent itself, or what's in a line of the account.
 
 **Math:** l ∈ loans, or l = cᵢ for an i that isn't crossed off -/

@@ -81,15 +81,6 @@ structure Fn where
   code : List Byte
   deriving Lean.ToExpr, Inhabited
 
-/-- What's left of a function once it's taken apart: what it does with memory, one step after the other, and the first number of its
-answer. The answer can have `more` numbers. Those are the argument's own, from the second one on. `fns` are the functions that it calls. -/
-structure Program where
-  fns    : List Fn := []
-  steps  : List Step
-  answer : Num
-  more   : Nat
-  deriving Lean.ToExpr
-
 /-- Something that a function wants to know before it goes on. -/
 inductive Cond where
   /-- Are these two numbers equal? -/
@@ -116,10 +107,11 @@ structure Limits where
   number : Nat
   /-- So does the distance from the address in a register to the byte that's meant. -/
   offset : Nat
+  /-- The distances that can go into an instruction for eight bytes at once. -/
+  wide   : Nat → Bool
   /-- How many registers there are to work in, for an argument of so many numbers. -/
-  room   : Nat → Nat := fun _ => 7
-  /-- Can a function call another one, choose, and take numbers away from each other? -/
-  more   : Bool := false
+  room   : Nat → Nat
+  deriving Inhabited
 
 namespace Num
 
@@ -160,8 +152,8 @@ def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
   | got k, _ => k < g
   | lit v, room => v < L.number && 1 ≤ room
   | add a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1)
-  | sub a b, room => L.more && 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1)
-  | byte a, room => L.more && 1 ≤ room && a.ok L n g room
+  | sub a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1)
+  | byte a, room => 1 ≤ room && a.ok L n g room
 
 end Num
 
@@ -175,6 +167,9 @@ def Place.number (xs : List Word) (gs : List (Got bits)) (p : Place) : Word :=
 def Place.eval (xs : List Word) (gs : List (Got bits)) (p : Place) : Address bits := (p.number xs gs).setWidth bits
 
 def Place.ok (L : Limits) (n g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n g room && p.offset.getD 0 < L.offset
+
+/-- The same for eight bytes at once. -/
+def Place.wide (L : Limits) (n g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n g room && L.wide (p.offset.getD 0)
 
 namespace Step
 
@@ -196,9 +191,9 @@ def act (xs : List Word) (gs : List (Got bits)) (g : Nat) : Step → Act bits
 def ok (L : Limits) (f n g : Nat) : Step → Bool
   | load p => g < L.room n && p.ok L n g (L.room n - g)
   | store p v => v.ok L n g (L.room n - g) && p.ok L n g (L.room n - g - 1)
-  | loadWord p => L.more && g < L.room n && p.ok L n g (L.room n - g)
-  | storeWord p v => L.more && v.ok L n g (L.room n - g) && p.ok L n g (L.room n - g - 1)
-  | call fn args kept _ => L.more && g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
+  | loadWord p => g < L.room n && p.wide L n g (L.room n - g)
+  | storeWord p v => v.ok L n g (L.room n - g) && p.wide L n g (L.room n - g - 1)
+  | call fn args kept _ => g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
       args.all (·.ok L n g (L.room n - g - 1))
 
 end Step
@@ -214,14 +209,6 @@ def oks (L : Limits) (f n : Nat) : Nat → List Step → Bool
   | g, s :: ss => s.ok L f n g && oks L f n (s.after g) ss
 
 def loaded (g : Nat) (ss : List Step) : Nat := ss.foldl Step.after g
-
-namespace Program
-
-def words (p : Program) (xs : List Word) (gs : List (Got bits)) : List Word := p.answer.eval xs gs :: xs.tail.take p.more
-def ok (L : Limits) (p : Program) (n : Nat) : Bool :=
-  n ≤ L.args && oks L p.fns.length n 0 p.steps && loaded 0 p.steps ≤ L.room n && p.answer.ok L n (loaded 0 p.steps) (L.room n - loaded 0 p.steps) && p.more ≤ n - 1
-
-end Program
 
 /-! ## Choices -/
 
