@@ -618,12 +618,18 @@ where
   let withHeapFor (params : Array Expr) (k : Array Expr → MetaM Unit) : MetaM Unit := if new?.isSome then withLocalDeclD `heap (sized ``Heap) fun h => k (params.push h) else k params
   let own := params
   for (x, i) in ← realArgs own do
-    getReady (← inferType x)
+    let α ← inferType x
+    if (← whnf α).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
+    getReady α
+    if !isMarkedBorrowed (argument type i) && (← isValueType α) then if (← synthInstance? (← passedType α)).isNone then
+      throwError "'{← x.fvarId!.getUserName}' is a value in memory, and so far a compiled function can only borrow those. Put @& in front of its type, and it promises only to look:{indentD m!"({← x.fvarId!.getUserName} : @& {α})"}"
     -- To Lean, the mark in `@& A × B` is only about the `A`.
     let d := argument type i
     if !isMarkedBorrowed d && (← isValueType d) && d.getAppArgs.any isMarkedBorrowed then
       throwError "The @& in front of '{← x.fvarId!.getUserName}' is only about the first part of its type. Put brackets around the whole type:{indentD m!"@& ({← inferType x})"}"
   getReady result
+  if ← isValueType result then if (← synthInstance? (← passedType result)).isNone then
+    throwError "'{name}' gives back a value in memory, of type{indentExpr result}\nThat takes new memory for its parts. So far a compiled function can only look at the values that it gets. It can answer with a number, a Bool or one of several names."
   -- For each value that it may look at, the claim says where that is.
   let values ← (← realArgs own).filterM fun (x, i) => isValueArg type x i
   let placesFor (k : Array Expr → MetaM Unit) : MetaM Unit := do

@@ -144,6 +144,11 @@ where
       let some (.inductInfo info) := (← getEnv).find? c
         | -- Not something we can take apart. It may open up further, or else what it's made from decides.
           if let some type ← withTransparency .all (unfoldDefinition? type) then go type else fromArgs
+      -- A type like `Vector α n` can have others of its kind in it, for every `n`. Look at them once.
+      if info.numIndices > 0 then
+        let family := mkAppN type.getAppFn args[:info.numParams]
+        if (← get).1.contains family then return ← fromArgs
+        modify fun (seen, found) => (seen.insert family, found)
       for ctor in info.ctors do
         let ctorType ← instantiateForall (← instantiateTypeLevelParams (← getConstVal ctor) us) args[:info.numParams]
         forallTelescopeReducing ctorType fun fields _ => do

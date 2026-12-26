@@ -642,11 +642,13 @@ def sameWidth (x : Expr) : MetaM Expr := do
   let (.lit (.natVal m), .lit (.natVal k)) := (← whnf m, ← whnf k) | return x
   return if m == k then a else x
 
+def cannotPass {α : Type} (type : Expr) : MetaM α := throwError "I don't know yet how a function gets or gives back something of type{indentExpr type}"
+
 /-- The numbers that a value is made of. -/
 partial def numbers (v : Expr) : MetaM (Array Expr) := do
   if let some (a, b) ← pair? v then return (← numbers a) ++ (← numbers b)
   let some inst ← synthInstance? (← passedType (← inferType v))
-    | throwError "I don't know yet how a function gets or gives back something of type{indentExpr (← inferType v)}"
+    | cannotPass (← inferType v)
   let rec go (e : Expr) (out : Array Expr) : MetaM (Array Expr) := do
     match (← whnf e).getAppFnArgs with
     | (``List.nil, _) => return out
@@ -1347,13 +1349,14 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let k ← loadPart w.loan w.piece word offset byte there false
       let h ← glue ``byte_number #[mkNatLit k, n, ← smallNumber w.type w.hole, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
       haveNumber w.type w.hole (.got k) h
-    | _ => oops w.hole "So far I can only load a number that takes one box or eight."
+    | _ => oops w.hole m!"So far I can't work with something of this type:{indentExpr w.type}"
   match w.role with
   | .gone => oops w.hole "This isn't there when the program runs."
   | .inside size => number w.word w.offset size (← numberIn w.type w.hole) w.there
   | .linked =>
     let isPlain ← isNumber w.hole
     let choice ← if isPlain then pure false else isChoiceType w.type
+    if let some c := (← whnf w.type).getAppFn.constName? then if [``UInt16, ``UInt32].contains c then oops w.hole m!"So far I can't work with a {c}."
     unless isPlain || choice || (← isValueType w.type) do oops w.hole "I don't know yet what something like this looks like in memory."
     if (← whnf (madeAs w.type (← madeOf w.type) w.hole)).isConstOf ``Made.other then
       oops w.hole m!"I don't know yet what something of this type looks like in memory:{indentExpr w.type}"
@@ -1551,8 +1554,8 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
       let length := mkApp (mkConst ``List.length us) params[0]!
       fact length (if h : 1 < holes.size then mkNatAdd (mkApp length holes[1]) (mkNatLit 1) else mkNatLit 0)
     else if let some d ← deepOf? type then
-      let deep := mkApp2 (mkConst ``Deep.deep) type d
-      fact deep (← deepWith deep (← holes.filterM fun x => do isDefEq (← inferType x) type))
+      let parts ← (← fieldsLikeIt ctors[i]!).mapM fun j => mkAppM ``Deep.deep #[holes[j]!]
+      fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepWith parts)
   modify fun r => { r with seen := r.seen.map fun s' => if s'.val == v then { s' with now? := some (now, same) } else s' }
   return (now, same)
 where
