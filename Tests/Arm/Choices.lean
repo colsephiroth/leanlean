@@ -10,7 +10,7 @@ open LeanLean Compile LeanLean.Arm
 /-! ## Numbers -/
 
 /-- A number up to 65535 takes one instruction, and one up to 4294967295 takes two. -/
-def plusMany (x : UInt64) : UInt64 := x + 4294967295
+def plusMany (x : UInt64) : UInt64 := x.wrappingAdd 4294967295
 compile_def plusMany for arm
 example : plusMany.arm.code = assemble [.mov 10 65535, .movk 10 65535, .add 0 0 10, .ret 30] := by decide +kernel
 example (x : UInt64) : Returns bare plusMany.arm.code x (plusMany x) := plusMany.arm.compiled x
@@ -28,8 +28,9 @@ theorem turnsThemAround_compiled (a b c d e f : UInt64) :
     Returns bare turnsThemAround.arm.code (a, b, c, d, e, f) (f - e + d - c + b) 112 := turnsThemAround_eq a b c d e f ▸ turnsThemAround.arm.compiled a b c d e f
 
 /-- Eight numbers fit in Arm's registers, and that goes for a call too. On x86-64 it's six. -/
-@[noinline] def minusEach (a b c d e f g h : UInt64) : UInt64 := a - b - c - d - e - f - g - h
-def callsWithEight (x : UInt64) : UInt64 := minusEach (x + 7) (x + 6) (x + 5) (x + 4) (x + 3) (x + 2) (x + 1) x + x
+@[noinline] def minusEach (a b c d e f g h : UInt64) : UInt64 := a.wrappingSub b |>.wrappingSub c |>.wrappingSub d |>.wrappingSub e |>.wrappingSub f |>.wrappingSub g |>.wrappingSub h
+def callsWithEight (x : UInt64) : UInt64 :=
+  (minusEach (x.wrappingAdd 7) (x.wrappingAdd 6) (x.wrappingAdd 5) (x.wrappingAdd 4) (x.wrappingAdd 3) (x.wrappingAdd 2) (x.wrappingAdd 1) x).wrappingAdd x
 compile_def minusEach for arm
 compile_def callsWithEight for arm
 example (x : UInt64) : Returns bare callsWithEight.arm.code x (callsWithEight x) 80 := callsWithEight.arm.compiled x
@@ -128,7 +129,7 @@ example (b : Buf) (v : UInt8) (b_size_fits : b.size < 2 ^ 64) : Returns bare fil
 /-- A loop becomes a function of its own, with its own name for each kind of computer. So the same function can have code for both. -/
 def sumsUp (n : Nat) (x : UInt64) : UInt64 := Id.run do
   let mut sum := x
-  for _ in [0:n] do sum := sum + x
+  for _ in [0:n] do sum := sum.wrappingAdd x
   return sum
 compile_def sumsUp
 compile_def sumsUp for arm

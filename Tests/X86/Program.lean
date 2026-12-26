@@ -45,7 +45,7 @@ theorem zero_prints : Prints zero.file "0\n" := zero.prints
 /-- And the longest one: 20 digits. -/
 def biggest : IO Unit := do
   let x : UInt64 := 0
-  IO.println (x - 1)
+  IO.println (x.wrappingSub 1)
 compile_program biggest
 theorem biggest_prints : Prints biggest.file "18446744073709551615\n" := biggest.prints
 

@@ -65,7 +65,7 @@ compile_def natMix for arm
 
 Our compiler makes the very same bytes for it as the C compiler. So the proof that comes with ours is about the C too, and nothing is left to trust. -/
 
-def timesItself (x : UInt64) : UInt64 := x * x
+def timesItself (x : UInt64) : UInt64 := x.wrappingMul x
 compile_def timesItself for arm
 example : timesItself.arm.code = square.arm.code := rfl
 theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Returns (bareOn real) polynomial.arm.code x (polynomial x) 32 :=

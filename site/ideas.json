@@ -149,7 +149,7 @@
     "smart-lint",
     "rules",
     "names",
-    "strict"
+    "strict-own"
    ]
   },
   {
@@ -1311,7 +1311,6 @@
     "Tests/X86/Named.lean",
     "Tests/Arm/Named.lean"
    ],
-   "gap": "Nothing warns yet about a plain `+` that may not fit.",
    "defs": [
     {
      "lean": "UInt64.wrappingAdd",
@@ -1335,18 +1334,73 @@
    ]
   },
   {
+   "id": "fit-lint",
+   "name": "Warn if it may not fit",
+   "state": "built",
+   "does": "`200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `[1, 2].zip [3]` leaves out the 2. Your editor marks spots like that too, unless Lean can work out that everything fits. It says which name to use if you want it that way.",
+   "why": "A plain `+` should mean that the answer is right. If it wraps around, somebody should have said so.",
+   "on": [
+    "LeanLean/PanicFits.lean",
+    "Tests/PanicFits.lean | #underlines"
+   ],
+   "gap": "It leaves out a few that are the point or that nearly everybody means: a `BitVec`, a `Fin`, moving bits around, powers, and pieces of a text. And with two unknown numbers, a `*` is often too hard for it.",
+   "defs": [
+    {
+     "lean": "LeanLean.Panic.fitsIn",
+     "name": "fitsIn",
+     "purpose": "It's what Lean has to show about a plain `+`, so that there's no warning.",
+     "math": "fitsIn(UInt8, n) = (n < 2⁸) and fitsIn(Int8, n) = (-2⁷ ≤ n < 2⁷), and the same for the other sizes",
+     "english": "Does this number fit in that type?"
+    },
+    {
+     "lean": "LeanLean.Panic.unfit?",
+     "name": "unfit?",
+     "purpose": "It knows what can fail to fit, and which name says so.",
+     "math": "unfit?(a + b) = fitsIn(T, a + b), unfit?(set(xs, i, a)) = (i < |xs|), unfit?(zip(xs, ys)) = (|xs| = |ys|), and none for anything else",
+     "english": "Is this math that may not fit, or a change to a list that may do nothing? If it is, say what has to hold so that it's fine."
+    }
+   ],
+   "kids": [
+    "smart-lint",
+    "names"
+   ]
+  },
+  {
    "id": "strict",
    "name": "A stricter mode",
-   "state": "progress",
-   "does": "Code that asks for it may not have any made-up answers at all: no `xs[i]!`, and no plain `+` that Lean can't show to fit.",
-   "why": "A warning is easy to walk past. Our own code will use this mode, and other people's code only gets the warning.",
-   "sorted": "Decided on December 26, together with the names.",
+   "state": "built",
+   "does": "One line in a file, or in the settings of a project, and code with a made-up answer doesn't build: no `xs[i]!`, and no plain `+` that Lean can't show to fit.",
+   "why": "A warning is easy to walk past. But other people's code only gets the warning, unless they ask for this.",
+   "on": [
+    "LeanLean/Panic.lean | linter.panic.strict",
+    "Tests/PanicFits.lean | linter.panic.strict"
+   ],
    "kids": [
     "lint",
     "smart-lint",
-    "names"
+    "fit-lint"
    ],
-   "covers": "The warning for a plain `+`, `-` or `*` that may not fit and for list changes that do nothing or cut something off, the strict mode, and our own code moved over to it."
+   "defs": [
+    {
+     "lean": "LeanLean.Panic.tell",
+     "name": "tell",
+     "purpose": "It gives the warning, and it's the only place that knows about the strict mode.",
+     "math": "tell = an error if the strict mode is on, and otherwise a warning",
+     "english": "Say what's wrong. If somebody asked to be strict, stop the build."
+    }
+   ]
+  },
+  {
+   "id": "strict-own",
+   "name": "Our own code in the stricter mode",
+   "state": "progress",
+   "does": "The heap, the code that makes and cleans up lists, and all the examples say it when something is supposed to wrap around.",
+   "why": "We shouldn't ask for something that we don't do ourselves.",
+   "sorted": "Decided on December 26, together with the names.",
+   "covers": "Everything that ends up as machine code. The files of the compiler itself come later, if at all: there, a wrong answer can only end in an error, because Lean checks every proof that comes out.",
+   "kids": [
+    "strict"
+   ]
   },
   {
    "id": "hardware",

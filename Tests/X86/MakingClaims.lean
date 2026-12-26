@@ -96,7 +96,7 @@ def halfAndOne (o : Option (List UInt64)) (zs : List UInt64) : New (List UInt64)
 compile_def halfAndOne
 
 /-- The code of a function has in it what it calls, and here that's a lot: two loops, and what they need. -/
-def bothMaps (xs : List UInt64) : List UInt64 := (xs.map (· / 2)).map (· + 1)
+def bothMaps (xs : List UInt64) : List UInt64 := (xs.map (· / 2)).map (·.wrappingAdd 1)
 compile_def bothMaps
 
 end Tests.Making
