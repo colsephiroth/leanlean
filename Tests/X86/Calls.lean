@@ -80,7 +80,7 @@ theorem lendsItOn_compiled (b : Buf) (h : 1 < b.size) : Returns linux lendsItOn.
 
 /-! ## What it says no to -/
 
-@[noinline] def notYet (x : UInt64) : UInt64 := x + 1
+@[noinline] def notYet (x : UInt64) : UInt64 := x.wrappingAdd 1
 def callsNotYet (x : UInt64) : UInt64 := notYet x
 /-- error: 'Tests.X86.notYet' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def. -/
 #guard_msgs in

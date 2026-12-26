@@ -65,11 +65,11 @@ def ways (text : String) : List (String × String) := Id.run do
   let some k := words.findIdx? (["def", "theorem", "structure", "abbrev", "inductive", "class"].contains ·) | return [("", text)]
   let name := (words[k + 1]?.getD "").splitOn "."
   return (List.range name.length).map fun n =>
-    (".".intercalate (name.take n), " ".intercalate (words.take (k + 1) ++ [".".intercalate (name.drop n)] ++ words.drop (k + 2)))
+    (".".intercalate (name.takeAtMost n), " ".intercalate (words.takeAtMost (k + 1) ++ [".".intercalate (name.dropAtMost n)] ++ words.dropAtMost (k + 2)))
 
 /-- Is that what the code says here? -/
 def Item.says (code : Item) (inside text : String) : Bool :=
-  let bare := if code.text.startsWith "@[" then "] ".intercalate ((code.text.splitOn "] ").drop 1) else code.text
+  let bare := if code.text.startsWith "@[" then "] ".intercalate ((code.text.splitOn "] ").dropAtMost 1) else code.text
   -- Nothing may be missing at the end of these.
   let whole := ["structure ", "class ", "inductive "].any (text.startsWith ·)
   (inside = "" || code.inside = inside || code.inside.endsWith ("." ++ inside)) &&

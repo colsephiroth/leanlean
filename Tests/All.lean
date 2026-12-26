@@ -3,6 +3,7 @@ import Tests.Numbers
 import Tests.Named
 import Tests.Panic
 import Tests.PanicMath
+import Tests.PanicFits
 import Tests.Permissions
 import Tests.Rules
 import Tests.Known

@@ -501,7 +501,7 @@ def moneyBack? (paid price : Nat) : Option Nat := if price ≤ paid then some (p
 - **Math:** moneyBack(a, b) = max(a - b, 0). moneyBack?(a, b) is a - b if b ≤ a, and otherwise none.
 - **English:** if you pay too little, `moneyBack` says that you get 0 back. `moneyBack?` says that something is wrong. Lean sees the `if`, so it knows that the `-` in there is fine.
 
-It's an ordinary Lean lint, so nothing stops building because of it. It says what to use instead. If the function could ask for something that rules it out, it writes that down too, ready to paste: `(_ : price ≤ paid := by known)`. The [next part](#rules-for-values) is about those. This is what it knows:
+It's an ordinary Lean lint, so nothing stops building because of it, unless you ask for that. It says what to use instead. If the function could ask for something that rules it out, it writes that down too, ready to paste: `(_ : price ≤ paid := by known)`. The [next part](#rules-for-values) is about those. This is what it knows:
 
 | What | Example | When there's a warning |
 | --- | --- | --- |
@@ -510,6 +510,10 @@ It's an ordinary Lean lint, so nothing stops building because of it. It says wha
 | Natural numbers that stop at 0 | `3 - 5`, `Nat.pred 0`, `Int.toNat (-3)` | if Lean can't rule it out |
 | Math that has no answer | `7 / 0`, `7 % 0`, `Nat.log2 0` | if Lean can't rule it out |
 | A search that finds nothing and still gives a number or a place | `[1, 2].idxOf 9` is 2, and `"ab".find 'x'` is the end of the text | if Lean can't rule it out and nobody checks the answer |
+| A plain `+`, `-`, `*` or `-x` on numbers with a fixed size | `200 + 100` is 44 in a `UInt8` | if Lean can't show that the answer fits |
+| Making such a number from a bigger one | `Nat.toUInt8 300` is 44 | the same |
+| A change to a list that does nothing | `[1, 2].set 9 0` is `[1, 2]`, and `[].tail` is `[]` | if Lean can't show that the place is there |
+| A list that ends too early | `[1, 2].zip [3]` is `[(1, 3)]`, and `[1, 2].take 9` is `[1, 2]` | if Lean can't show that there's enough |
 
 To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, a `have` above it, and the rules that values have in their types. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
 
@@ -520,16 +524,16 @@ After a search, people often look at the answer first and check it then, like in
 | Only your own code. That's the normal setting | | |
 | Everything, so also inside other packages and Lean's own library | `set_option linter.panic.everything true` | `weak.linter.panic.everything = true` |
 | No warnings | `set_option linter.panic false` | `weak.linter.panic = false` |
-| Warnings stop the build. That's Lean's own switch, for all warnings | `set_option warningAsError true` | `warningAsError = true` |
+| The strict mode: each of these warnings is an error | `set_option linter.panic.strict true` | `weak.linter.panic.strict = true` |
 
 With `in` behind it, a line like that is only for the next function. If you switch the warning off for a function, that means it's fine, so whoever calls it doesn't get one either.
 
-Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`, which is how Lean marks the ones that do this, or it's one of the 13 that give a letter or a digit that nobody picked. For math and searches, only the function that they're written in gets a warning. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 10% of them: 2% have such a spot, and the rest call one of those. Only 11 functions get one for their math, and 2 for a search. With everything, it's 41%. The extra ones that we looked at were nearly all for something that can't happen.
+Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`, which is how Lean marks the ones that do this, or it's one of the 13 that give a letter or a digit that nobody picked. For everything that Lean tries to rule out, only the function that it's written in gets a warning. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 10% of them: 2% have such a spot, and the rest call one of those. Only 35 functions get one for something that Lean couldn't rule out, and in all of Lean it's 3% of 43,000. With everything, it's 41%. The extra ones that we looked at were nearly all for something that can't happen.
 
 What gets through:
 
-- other answers that nobody asked for: `200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `zip` cuts off the longer list
-- math and searches in a function from another package, with either setting
+- a few that are the point, or that nearly everybody means: a `BitVec` and a `Fin`, which are made for wrapping around, bits that fall out with `<<<`, powers, and pieces of a text
+- everything that Lean tries to rule out, if it's in a function from another package, with either setting
 - a search whose answer gets checked, but then used anyway
 - a function that isn't written in Lean and doesn't come with Lean
 - a `!` in what a theorem says, because that doesn't run
@@ -600,13 +604,35 @@ They're ordinary functions in `LeanLean/Named.lean`, each with such a theorem be
 | `wrappingAdd`, `wrappingSub`, `wrappingMul`, `wrappingNeg` | `UInt8` to `UInt64`, `Int8` to `Int64`, `USize` and `ISize` | it goes on at the other end |
 | `saturatingAdd`, `saturatingSub`, `saturatingMul` | the same, and `saturatingSub` for a `Nat` | it stops at the biggest or the smallest number |
 | `checkedAdd`, `checkedSub`, `checkedMul`, `checkedDiv`, `checkedMod` | the same, but the last two only from 0 on. For a `Nat`, `checkedSub`, `checkedDiv` and `checkedMod` | `none` |
-| `ofNatWrapping`, `ofNat?`, `ofInt?`, and Lean's own `ofNatClamp`, `ofIntClamp` and `Int.toNat?` | making one of those numbers from a bigger one | it wraps, it's `none`, or it stops |
+| `ofNatWrapping`, `ofIntWrapping`, `ofNat?`, `ofInt?`, and Lean's own `ofNatClamp`, `ofIntClamp` and `Int.toNat?` | making one of those numbers from a `Nat` or an `Int` | it wraps, it's `none`, or it stops |
+| `toUInt8Wrapping` and the like | making one from a bigger one of the same kind | only the lowest bits stay |
 | `setIfInBounds`, `modifyIfInBounds`, `eraseIdxIfInBounds`, `insertIdxIfInBounds` | `List`. Lean has most of these for `Array` | nothing changes |
-| `zipShortest`, `zipWithShortest`, `takeAtMost`, `dropAtMost` | `List` | it stops where the list ends |
+| `tailIfAny` and `dropLastIfAny`, and `popIfAny` | `List`, and `Array` | an empty one stays empty |
+| `zipShortest`, `zipWithShortest`, `takeAtMost`, `dropAtMost`, and `extractAtMost` | `List` and `Array`, and the last one only `Array` | it stops where the list ends |
 
 A wrapping one costs nothing. The tests check that `x.wrappingAdd y` and `x + y` become the same bytes. In a proof, `simp` and `grind` turn it back into the plain one, so everything that Lean knows about `+` still works.
 
-A plain `+` is for when the answer fits. Nothing checks that yet: `200 + 100` is still 44 in a `UInt8`, without a warning.
+A plain `+` is for when the answer fits. If Lean can't tell that it does, you get a warning:
+
+```lean
+def withTip (price tip : UInt8) : UInt8 := price + tip
+-- If `price + tip` doesn't fit in a `UInt8`, it quietly goes on at the other end. Lean can't rule that out here.
+
+def withSmallTip (price tip : UInt8) (_ : price.toNat + tip.toNat < 2 ^ 8 := by known) : UInt8 := price + tip
+```
+
+- **Math:** withTip(p, t) = (p + t) mod 2⁸. withSmallTip(p, t) is there only if p + t < 2⁸, and then it's p + t.
+- **English:** a price of 200 and a tip of 100 make 44. The second one has a [rule](#rules-for-values) that this can't happen, so its `+` is fine. The warning writes out that rule, ready to paste. An `if` in the function would do as well.
+
+This changes nothing about what a program does, and in other people's code it's never more than a warning. If you want to be sure, there's the strict mode. Then code with a made-up answer doesn't build, unless a name says so:
+
+```lean
+set_option linter.panic.strict true in def plainDouble (x : UInt64) : UInt64 := x + x
+-- error: If `x + x` doesn't fit in a `UInt64`, it quietly goes on at the other end. Lean can't rule that out here.
+```
+
+- **Math:** plainDouble(x) = 2x mod 2⁶⁴, and that's only 2x for x < 2⁶³.
+- **English:** say `x.wrappingAdd x` if it's supposed to wrap around, or say why it fits. Without `in`, that line is for the rest of the file, and in `lakefile.toml` it's for a whole project.
 
 ## Layer 5: the compiler
 
@@ -803,7 +829,7 @@ def first (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
 The compiler puts what a function does right where it's used. Lean's own `@[noinline]` asks for a call instead:
 
 ```lean
-@[noinline] def tripled (x : UInt64) : UInt64 := x + x + x
+@[noinline] def tripled (x : UInt64) : UInt64 := (x.wrappingAdd x).wrappingAdd x
 @[noinline] def nineTimes (x : UInt64) : UInt64 := tripled (tripled x)
 
 compile_def tripled
@@ -877,7 +903,7 @@ The promise says that the code always comes back, so a loop has to end. Lean alr
 ### Stack that grows with the input
 
 ```lean
-def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => sumTo n + .ofNat (n + 1)
+def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => (sumTo n).wrappingAdd (.ofNatWrapping (n + 1))
 
 compile_def sumTo
 
@@ -1007,7 +1033,7 @@ Here too, you write what you'd write anyway:
 def total (xs : @& List UInt64) : UInt64 :=
   match xs with
   | [] => 0
-  | x :: xs => x + total xs
+  | x :: xs => x.wrappingAdd (total xs)
 
 inductive Shape where
   | dot
@@ -1020,11 +1046,11 @@ inductive Shape where
 def Shape.area (s : @& Shape) : UInt64 :=
   match s with
   | dot => 1
-  | circle r => 3 * r * r
-  | box w h => w * h
+  | circle r => (UInt64.wrappingMul 3 r).wrappingMul r
+  | box w h => w.wrappingMul h
   | painted _ s => s.area
   | nothing => 0
-  | two a b => a.area + b.area
+  | two a b => a.area.wrappingAdd b.area
 
 compile_def total
 compile_def Shape.area
@@ -1302,8 +1328,8 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 The compiler refuses C unless you name it. Then what the C should do becomes a condition of the claim:
 
 ```lean
-@[noinline] def square (x : UInt64) : UInt64 := x * x
-def polynomial (x : UInt64) : UInt64 := square (x + 1) + tripled x
+@[noinline] def square (x : UInt64) : UInt64 := x.wrappingMul x
+def polynomial (x : UInt64) : UInt64 := (square (x.wrappingAdd 1)).wrappingAdd (tripled x)
 
 c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
 
@@ -1481,6 +1507,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | | `LeanLean/Rules.lean` | which rules a value has in its type |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
 | | `LeanLean/PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
+| | `LeanLean/PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
@@ -1566,6 +1593,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Known.lean`: where Lean finds the proof for a rule and where it doesn't, and that an ordinary `if` stays what it was.
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
+- `PanicFits.lean`: the same for what doesn't fit, what the strict mode does, and what Lean can rule out.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.

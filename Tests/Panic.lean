@@ -98,7 +98,7 @@ def callsLetters (s : String) : Char := (letters s 0).1
 /-! ## Calls -/
 
 #underlines "third" in
-def callsIt (xs : Array UInt64) : UInt64 := third xs 0 + third xs 1
+def callsIt (xs : Array UInt64) : UInt64 := third xs 0 ||| third xs 1
 
 #underlines "callsIt" in
 def callsThat (xs : Array UInt64) : UInt64 := callsIt xs
@@ -110,7 +110,7 @@ def handsItOver (xs : List (Array UInt64)) : List UInt64 := xs.map (third · 0)
 def waits (xs : Array Nat) : Nat := goesOn xs
 
 #underlines "Elsewhere.pickTwice" in
-def fromElsewhere (xs : Array UInt64) : UInt64 := Elsewhere.pickTwice xs 0 + Elsewhere.fine xs 0
+def fromElsewhere (xs : Array UInt64) : UInt64 := Elsewhere.pickTwice xs 0 ||| Elsewhere.fine xs 0
 
 structure Pair where
   x : Nat
@@ -181,7 +181,7 @@ set_option linter.panic false in
 private def hidden (xs : Array UInt64) : UInt64 := xs[0]!
 
 #underlines in
-def callsSettled (xs : Array UInt64) : UInt64 := settled xs + hidden xs
+def callsSettled (xs : Array UInt64) : UInt64 := settled xs ||| hidden xs
 
 #underlines in
 set_option linter.panic.everything true in

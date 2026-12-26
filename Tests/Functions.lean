@@ -39,9 +39,9 @@ example (xs : Array Nat) (i : Nat) (h : ¬ i < xs.size) : xs[i]? = none ∧ xs[i
 /-- It uses `double`, and a name for something on the way. -/
 def quadruple (x : UInt64) : UInt64 :=
   let y := double x
-  y + y
+  y.wrappingAdd y
 
-def plusTen (x : UInt64) : UInt64 := x + 10
+def plusTen (x : UInt64) : UInt64 := x.wrappingAdd 10
 
 /-- It uses `good`, and then changes three more bytes. The last one is too far for a single instruction. -/
 def four (b : Buf) (h : 5000 < b.size) : Buf :=
@@ -85,13 +85,13 @@ theorem first_eq (b : Buf) (h : 0 < b.size) : first b h = b.items.out[0] := Buf.
 def sumOfThree (b : @& Buf) (h : 2 < b.size) : UInt64 := b[0].toUInt64 + b[1].toUInt64 + b[2].toUInt64
 
 /-- How long is it? That needs no look at memory at all. -/
-def lengthOf (b : @& Buf) : UInt64 := .ofNat b.size
+def lengthOf (b : @& Buf) : UInt64 := .ofNatWrapping b.size
 
 /-- `first` looks at the block, and then we look at it ourselves. After that it's still ours, so we can write. -/
 def lendsThenWrites (b : Buf) (h : 2 < b.size) : Buf :=
   let x := first b (by omega)
   let y := b[2]
-  b.set 0 (x + y)
+  b.set 0 (x.wrappingAdd y)
 
 /-- It has to load both bytes before it stores the first one. -/
 def swapTwo (b : Buf) (h : 1 < b.size) : Buf :=
@@ -107,7 +107,7 @@ theorem swapTwo_swaps (b : Buf) (h : 1 < b.size) :
   · exact Buf.getElem_set (b.set 0 b[1]) 1 1 b[0] h h
 
 /-- Look and write in one line, the way you'd write it. -/
-def countUp (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (b[0] + 1)
+def countUp (b : Buf) (h : 0 < b.size) : Buf := b.set 0 (b[0].wrappingAdd 1)
 
 /-- The compiler never heard of this one. A single byte, lent. -/
 def Flag.isRaised (f : @& Flag) : UInt8 := f.place.read f.own
@@ -116,14 +116,14 @@ def Flag.isRaised (f : @& Flag) : UInt8 := f.place.read f.own
 
 The compiler puts what a function does right where it's used. `@[noinline]` is Lean's own way to ask for a call instead. -/
 
-@[noinline] def tripled (x : UInt64) : UInt64 := x + x + x
+@[noinline] def tripled (x : UInt64) : UInt64 := (x.wrappingAdd x).wrappingAdd x
 
 /-- One call after the other. -/
 @[noinline] def nineTimes (x : UInt64) : UInt64 := tripled (tripled x)
 theorem nineTimes_eq (x : UInt64) : nineTimes x = 9 * x := by grind [nineTimes, tripled]
 
 /-- Here `x` has to survive both calls. -/
-def thirteenTimes (x : UInt64) : UInt64 := tripled (tripled x + x) + x
+def thirteenTimes (x : UInt64) : UInt64 := (tripled ((tripled x).wrappingAdd x)).wrappingAdd x
 theorem thirteenTimes_eq (x : UInt64) : thirteenTimes x = 13 * x := by grind [thirteenTimes, tripled]
 
 /-- It calls a function that calls a function. -/
@@ -138,7 +138,7 @@ loans, and each of them starts and ends in the middle. -/
 def lendsInBetween (b : Buf) (h : 1 < b.size) : Buf :=
   let old := peek b (by omega)
   let c := mark b (by omega)
-  c.set 1 (old + peek c (Nat.lt_of_succ_lt h)) h
+  c.set 1 (old.wrappingAdd (peek c (Nat.lt_of_succ_lt h))) h
 
 theorem lendsInBetween_first (b : Buf) (h : 1 < b.size) : (lendsInBetween b h)[0]'(Nat.lt_of_succ_lt h) = 7 :=
   (Buf.getElem_set (mark b _) 1 0 _ h (Nat.lt_of_succ_lt h)).trans (Buf.getElem_set b 0 0 7 _ _)
@@ -146,14 +146,14 @@ theorem lendsInBetween_second (b : Buf) (h : 1 < b.size) : (lendsInBetween b h)[
   (Buf.getElem_set (mark b _) 1 1 _ h h).trans (congrArg (b[0] + ·) (Buf.getElem_set b 0 0 7 (Nat.lt_of_succ_lt h) (Nat.lt_of_succ_lt h)))
 
 /-- It was only lent the block, and lends it on. It also hands a byte that it loaded to a function on numbers. -/
-def lendsItOn (b : @& Buf) (h : 1 < b.size) : UInt64 := (peek b (by omega)).toUInt64 + tripled b[1].toUInt64
+def lendsItOn (b : @& Buf) (h : 1 < b.size) : UInt64 := (peek b (by omega)).toUInt64.wrappingAdd (tripled b[1].toUInt64)
 
 /-! ### Two functions that are also there in C -/
 
-@[noinline] def square (x : UInt64) : UInt64 := x * x
+@[noinline] def square (x : UInt64) : UInt64 := x.wrappingMul x
 
 /-- The sum of all the bytes, from byte `i` on. -/
-def sumFrom (b : @& Buf) (i : Nat) (sum : UInt8) : UInt8 := if h : i < b.size then sumFrom b (i + 1) (sum + b[i]) else sum
+def sumFrom (b : @& Buf) (i : Nat) (sum : UInt8) : UInt8 := if h : i < b.size then sumFrom b (i + 1) (sum.wrappingAdd b[i]) else sum
 termination_by b.size - i
 
 /-- **Math:** Σ bᵢ mod 2⁸
@@ -163,7 +163,7 @@ condition here: without it, no C code could do what this says. -/
 @[noinline] def checksum (b : @& Buf) (_small : b.size < 2 ^ 64) : UInt8 := sumFrom b 0 0
 
 /-- One function in C, and one that's proved. -/
-def polynomial (x : UInt64) : UInt64 := square (x + 1) + tripled x
+def polynomial (x : UInt64) : UInt64 := (square (x.wrappingAdd 1)).wrappingAdd (tripled x)
 theorem polynomial_eq (x : UInt64) : polynomial x = x * x + 5 * x + 1 := by grind [polynomial, square, tripled]
 
 /-- Lend the block to C, and write down what it says. -/
@@ -171,19 +171,19 @@ def stamp (b : Buf) (h : 0 < b.size) (small : b.size < 2 ^ 64) : Buf := let sum 
 
 /-! ## Several arguments -/
 
-def addThree (x y z : UInt64) : UInt64 := x + y + z
+def addThree (x y z : UInt64) : UInt64 := (x.wrappingAdd y).wrappingAdd z
 
 /-- Two blocks and two places: that's six numbers, as many as go in registers. One block is only lent, and the other one changes. -/
 def copyByte (from_ : @& Buf) (to : Buf) (i j : Nat) (hi : i < from_.size) (hj : j < to.size) : Buf := to.set j from_[i]
 
 /-- On Arm there's room for eight. -/
-def addEight (a b c d e f g h : UInt64) : UInt64 := a + b + c + d + e + f + g + h
+def addEight (a b c d e f g h : UInt64) : UInt64 := a.wrappingAdd b |>.wrappingAdd c |>.wrappingAdd d |>.wrappingAdd e |>.wrappingAdd f |>.wrappingAdd g |>.wrappingAdd h
 /-- The byte at a place that nobody knows beforehand. -/
 def byteAt (b : @& Buf) (i : Nat) (h : i < b.size) : UInt8 := b[i]
 
-@[noinline] def sixNumbers (a b c d e f : UInt64) : UInt64 := a - b + (c - d) + (e - f)
+@[noinline] def sixNumbers (a b c d e f : UInt64) : UInt64 := ((a.wrappingSub b).wrappingAdd (c.wrappingSub d)).wrappingAdd (e.wrappingSub f)
 /-- Every number has to go in another register than the one it's in. -/
-def turnsThemAround (a b c d e f : UInt64) : UInt64 := sixNumbers f e d c b a + a
+def turnsThemAround (a b c d e f : UInt64) : UInt64 := (sixNumbers f e d c b a).wrappingAdd a
 theorem turnsThemAround_eq (a b c d e f : UInt64) : turnsThemAround a b c d e f = f - e + d - c + b := by grind [turnsThemAround, sixNumbers]
 
 /-! ## Choices -/
@@ -232,7 +232,7 @@ theorem gcd_eq (a b : Nat) : gcd a b = Nat.gcd a b := by
 
 /-- All the bytes, one after the other. -/
 def total (b : @& Buf) (sum : UInt64 := 0) (i : Nat := 0) : UInt64 :=
-  if h : i < b.size then total b (sum + b[i].toUInt64) (i + 1) else sum
+  if h : i < b.size then total b (sum.wrappingAdd b[i].toUInt64) (i + 1) else sum
 termination_by b.size - i
 
 def equalFrom (a b : @& Buf) (i : Nat) (same : a.size = b.size) : Bool := if h : i < a.size then a[i] == b[i] && equalFrom a b (i + 1) same else true
@@ -245,19 +245,19 @@ def fill (b : Buf) (i : Nat) (v : UInt8) : Buf := if h : i < b.size then fill (b
 termination_by b.size - i
 
 /-- It counts down with a machine number. That `x - 1` is smaller takes a word of proof here, because after 0 comes the biggest number. -/
-def countDown (x steps : UInt64) : UInt64 := if x = 0 then steps else countDown (x - 1) (steps + 1)
+def countDown (x steps : UInt64) : UInt64 := if x = 0 then steps else countDown (x - 1) (steps.wrappingAdd 1)
 termination_by x.toNat
 decreasing_by grind
 
 /-- Something is left to do after it calls itself, so every call has to stay on the stack until the last one is done. -/
-@[noinline] def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => sumTo n + .ofNat (n + 1)
+@[noinline] def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => (sumTo n).wrappingAdd (.ofNatWrapping (n + 1))
 theorem sumTo_eq (n : Nat) : 2 * sumTo n = .ofNat n * (.ofNat n + 1) := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [sumTo, UInt64.mul_add, ih, UInt64.ofNat_add]; grind
+  | succ n ih => rw [sumTo, UInt64.wrappingAdd_eq, UInt64.ofNatWrapping_eq, UInt64.mul_add, ih, UInt64.ofNat_add]; grind
 
 /-- It calls itself twice. -/
-def fib (n : Nat) : UInt64 := match n with | 0 => 0 | 1 => 1 | n + 2 => fib n + fib (n + 1)
+def fib (n : Nat) : UInt64 := match n with | 0 => 0 | 1 => 1 | n + 2 => (fib n).wrappingAdd (fib (n + 1))
 
 /-- It calls a function whose stack depends on what it gets. -/
 def sumBoth (m n : Nat) : UInt64 := larger (sumTo m) (sumTo n)
@@ -266,11 +266,11 @@ def sumBoth (m n : Nat) : UInt64 := larger (sumTo m) (sumTo n)
 
 There's C for `product` and for `dots`. -/
 
-@[noinline] def product (x y : UInt64) : UInt64 := x * y
-def factorial (n : Nat) : UInt64 := match n with | 0 => 1 | n + 1 => product (.ofNat (n + 1)) (factorial n)
+@[noinline] def product (x y : UInt64) : UInt64 := x.wrappingMul y
+def factorial (n : Nat) : UInt64 := match n with | 0 => 1 | n + 1 => product (.ofNatWrapping (n + 1)) (factorial n)
 
 /-- a[0] · b[0] + … + a[n - 1] · b[n - 1] -/
-@[noinline] def dots (a b : @& Buf) (n : Nat) (ha : n ≤ a.size) (hb : n ≤ b.size) : UInt64 := n.fold (fun i _ sum => sum + a[i].toUInt64 * b[i].toUInt64) 0
+@[noinline] def dots (a b : @& Buf) (n : Nat) (ha : n ≤ a.size) (hb : n ≤ b.size) : UInt64 := n.fold (fun i _ sum => sum.wrappingAdd (a[i].toUInt64.wrappingMul b[i].toUInt64)) 0
 /-- As far as both of them go. -/
 def dotted (a b : @& Buf) (_small : a.size < 2 ^ 64) (_small' : b.size < 2 ^ 64) : UInt64 :=
   if h : a.size ≤ b.size then dots a b a.size (Nat.le_refl _) h else dots a b b.size (by omega) (Nat.le_refl _)
@@ -282,7 +282,7 @@ Lean's own loops. -/
 def totalFor (b : @& Buf) : UInt64 := Id.run do
   let mut sum := 0
   for h : i in [0:b.size] do
-    sum := sum + b[i].toUInt64
+    sum := sum.wrappingAdd b[i].toUInt64
   return sum
 
 /-- `break`, `continue`, and two things that change on the way. -/
@@ -291,9 +291,9 @@ def firstFew (n : Nat) (x : UInt64) : UInt64 := Id.run do
   let mut last := x
   for i in 0...n do
     if i = 7 then break
-    sum := sum + last
+    sum := sum.wrappingAdd last
     if i = 3 then continue
-    last := last + 1
+    last := last.wrappingAdd 1
   return sum
 
 /-- How often is the first byte in there? -/
@@ -301,7 +301,7 @@ def countFirst (b : @& Buf) (h : 0 < b.size) : UInt64 := Id.run do
   let first := b[0]
   let mut count := 0
   for h : i in [0:b.size] do
-    if b[i] = first then count := count + 1
+    if b[i] = first then count := count.wrappingAdd 1
   return count
 
 def fillFor (b : Buf) (v : UInt8) : Buf := Id.run do
