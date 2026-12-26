@@ -5,6 +5,7 @@ import Tests.PanicMath
 import Tests.Permissions
 import Tests.Rules
 import Tests.Known
+import Tests.Plain
 import Tests.Refused
 import Tests.Values
 import Tests.RefusedValues
