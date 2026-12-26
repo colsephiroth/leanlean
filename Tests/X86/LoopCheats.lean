@@ -115,7 +115,7 @@ theorem forgets_the_zero : ¬ ∀ (a b : Nat), a < 2 ^ 64 → b < 2 ^ 64 → Ret
     match i, hi with | 0, _ | 1, _ => rfl
   obtain ⟨t, run, back, -⟩ := (keeps 0 1 (by decide) (by decide)).answers _ _ _ call
   refine never_gets_home (s := s) (fun t => t.2 = s.2 ∧ t.1.r rdi = 0 ∧ t.1.r rsi = 1 ∧
-      (t.1.pc = 0 ∨ t.1.pc = 3 ∧ t.1.flags.zero = false ∨ t.1.pc = 13 ∨ t.1.pc = 16 ∧ t.1.flags.carry = true ∨ t.1.pc = 22 ∨ t.1.pc = 25))
+      (t.1.pc = 0 ∨ t.1.pc = 3 ∧ t.1.flags.zero = some false ∨ t.1.pc = 13 ∨ t.1.pc = 16 ∧ t.1.flags.carry = some true ∨ t.1.pc = 22 ∨ t.1.pc = 25))
     ⟨rfl, rfl, rfl, .inl rfl⟩ (fun t h => ?_) ?_ run back
   · rcases h.2.2.2 with h | ⟨h, -⟩ | h | ⟨h, -⟩ | h | h <;> rw [h] <;> decide
   rintro ⟨⟨r, pc, flags, wrote⟩, m⟩ i ⟨rfl, a, b, at_⟩ is
@@ -123,16 +123,16 @@ theorem forgets_the_zero : ¬ ∀ (a b : Nat), a < 2 ^ 64 → b < 2 ^ 64 → Ret
   replace b : r rsi = 1 := b
   rcases at_ with h | ⟨h, z⟩ | h | ⟨h, z⟩ | h | h <;> cases h
   · cases only_this (m := s.2) is 0 rfl (.cmp rdi rsi) (by decide +kernel)
-    exact ⟨rfl, a, b, .inr (.inl ⟨rfl, by show (Flags.ofSub (r rdi) (r rsi)).zero = false; rw [a, b]; decide⟩)⟩
+    exact ⟨rfl, a, b, .inr (.inl ⟨rfl, by show (Flags.ofSub (r rdi) (r rsi)).zero = some false; rw [a, b]; decide⟩)⟩
   · cases only_this (m := s.2) is 3 rfl (.jne 4) (by decide +kernel)
-    have z : flags.zero = false := z
+    have z : flags.zero = some false := z
     refine ⟨rfl, ?_⟩
     simp only [Core.exec, z]
     exact ⟨a, b, .inr (.inr (.inl rfl))⟩
   · cases only_this (m := s.2) is 13 rfl (.cmp rdi rsi) (by decide +kernel)
-    exact ⟨rfl, a, b, .inr (.inr (.inr (.inl ⟨rfl, by show (Flags.ofSub (r rdi) (r rsi)).carry = true; rw [a, b]; decide⟩)))⟩
+    exact ⟨rfl, a, b, .inr (.inr (.inr (.inl ⟨rfl, by show (Flags.ofSub (r rdi) (r rsi)).carry = some true; rw [a, b]; decide⟩)))⟩
   · cases only_this (m := s.2) is 16 rfl (.jae 8) (by decide +kernel)
-    have z : flags.carry = true := z
+    have z : flags.carry = some true := z
     refine ⟨rfl, ?_⟩
     simp only [Core.exec, z]
     exact ⟨a, b, .inr (.inr (.inr (.inr (.inl rfl))))⟩

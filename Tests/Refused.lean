@@ -185,14 +185,43 @@ compile_def looksAtTheOldOne
 
 These are limits of today's compiler. None of these functions is wrong. -/
 
-def triple (x : UInt64) : UInt64 := 3 * x
+def cube (x : UInt64) : UInt64 := x ^ 3
 /--
 error: I can't turn this into x86-64 code yet:
-  3 * x
-So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, + and -.
+  x ^ 3
+So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>.
 -/
 #guard_msgs in
-compile_def triple
+compile_def cube
+
+/-- The chip can only move bits by less than 64 places. A `Nat` that goes far to the left gets too big for a register, but only if it isn't 0. So this one has to be small enough by itself. -/
+def farLeft (a n : Nat) : UInt64 := .ofNat (a <<< n)
+/--
+error: I can't turn this into x86-64 code yet:
+  a <<< n
+This moves bits, and I can't see that it's by less than 64.
+-/
+#guard_msgs in
+compile_def farLeft
+
+/-- Every step on the way takes a register, and six arguments don't leave many. -/
+def busy (a b c d e f : UInt64) : UInt64 := a / (b + c * d) + e % (f + 1)
+/--
+error: 'Tests.busy' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
+Put a part of it in a function of its own, and write @[noinline] in front of that.
+-/
+#guard_msgs in
+compile_def busy
+
+/-- On Arm, the compiler can't do any of the new ones yet. -/
+def timesThree (x : UInt64) : UInt64 := 3 * x
+/--
+error: I can't turn this into Arm code yet:
+  3 * x
+So far I can only add and take away on Arm.
+-/
+#guard_msgs in
+compile_def timesThree for arm
 
 def length (b : Buf) : UInt64 := .ofNat b.size
 /--

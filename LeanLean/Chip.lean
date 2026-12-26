@@ -248,11 +248,6 @@ theorem assemble_even (is : List C.Instr) : C.even ∣ (C.assemble is).length :=
   | nil => exact Nat.dvd_zero _
   | cons i is ih => rw [assemble, List.flatMap_cons, List.length_append]; exact Nat.dvd_add (C.bytes_even i) ih
 
-theorem plain_goes {is : List C.Instr} (h : ∀ i ∈ is, C.Plain i) (s : C.Core × Mem 64) : C.Goes s is := by
-  induction is generalizing s with
-  | nil => trivial
-  | cons i is ih => exact ⟨⟨(h i (.head _)).able _, (h i (.head _)).on _ _⟩, ih (fun j hj => h j (.tail _ hj)) _⟩
-
 theorem run_pc {is : List C.Instr} {s : C.Core × Mem 64} (h : C.Goes s is) : C.pc (C.run s is).1 = C.pc s.1 + BitVec.ofNat 64 (C.assemble is).length := by
   induction is generalizing s with
   | nil => simp [run]
@@ -260,33 +255,38 @@ theorem run_pc {is : List C.Instr} {s : C.Core × Mem 64} (h : C.Goes s is) : C.
     refine (ih h.2).trans ?_
     rw [show C.pc (C.run s [i]).1 = _ from h.1.2, show C.assemble (i :: is) = C.bytes i ++ C.assemble is from rfl, List.length_append, BitVec.add_assoc, ← BitVec.ofNat_add]
 
-theorem run_sp {is : List C.Instr} (h : ∀ i ∈ is, C.Plain i) (s : C.Core × Mem 64) : C.sp (C.run s is).1 = C.sp s.1 := by
-  induction is generalizing s with
-  | nil => rfl
-  | cons i is ih => exact (ih (fun j hj => h j (.tail _ hj)) _).trans ((h i (.head _)).sp _ _)
+/-- **Math:** Goes(s, is), and with t = run(s, is), sp(t) = sp(s) and r_q(t) = r_q(s) for every q ∈ theirs
 
-theorem run_kept {is : List C.Instr} (h : ∀ i ∈ is, C.Plain i) (s : C.Core × Mem 64) : ∀ q ∈ C.theirs, C.r (C.run s is).1 q = C.r s.1 q := by
-  induction is generalizing s with
-  | nil => exact fun _ _ => rfl
-  | cons i is ih => exact fun q hq => (ih (fun j hj => h j (.tail _ hj)) _ q hq).trans ((h i (.head _)).kept _ _ q hq)
+**English:** from this state, some instructions go on one after the other, and leave alone the stack pointer and the registers that belong to the caller. -/
+structure Passes (C : Chip) (s : C.Core × Mem 64) (is : List C.Instr) : Prop where
+  goes : C.Goes s is
+  sp   : C.sp (C.run s is).1 = C.sp s.1
+  kept : ∀ q ∈ C.theirs, C.r (C.run s is).1 q = C.r s.1 q
 
-theorem quiet_stores {is : List C.Instr} (h : ∀ i ∈ is, C.Quiet i) (s : C.Core × Mem 64) (a : Word) : ¬ C.Stores s is a := by
-  induction is generalizing s with
-  | nil => exact id
-  | cons i is ih => exact fun l => l.elim ((h i (.head _)).stores _ _) (ih (fun j hj => h j (.tail _ hj)) _)
+/-- **Math:** Passes(s, is), Looks(s, is) = ∅ and Stores(s, is) = ∅
 
-theorem quiet_looks {is : List C.Instr} (h : ∀ i ∈ is, C.Quiet i) (s : C.Core × Mem 64) (a : Word) : ¬ C.Looks s is a := by
-  induction is generalizing s with
-  | nil => exact id
-  | cons i is ih => exact fun l => l.elim ((h i (.head _)).loads _ _) (ih (fun j hj => h j (.tail _ hj)) _)
+**English:** from this state, some instructions only work something out, and touch no memory. It's about one state, because nobody can divide by zero: dividing is something that the core
+can do only in some of them. -/
+structure Calm (C : Chip) (s : C.Core × Mem 64) (is : List C.Instr) : Prop extends C.Passes s is where
+  looks  : ∀ a, ¬ C.Looks s is a
+  stores : ∀ a, ¬ C.Stores s is a
 
-theorem quiet_mem {is : List C.Instr} (h : ∀ i ∈ is, C.Quiet i) (s : C.Core × Mem 64) : (C.run s is).2 = s.2 := funext fun a => run_other (quiet_stores h s a)
+theorem Plain.passes {i : C.Instr} (h : C.Plain i) (s : C.Core × Mem 64) : C.Passes s [i] := ⟨⟨⟨h.able _, h.on _ _⟩, trivial⟩, h.sp _ _, h.kept _ _⟩
+theorem Quiet.calm {i : C.Instr} (h : C.Quiet i) (s : C.Core × Mem 64) : C.Calm s [i] := ⟨h.plain.passes s, fun _ l => l.elim (h.loads _ _) id, fun _ l => l.elim (h.stores _ _) id⟩
+
+theorem Passes.append {s : C.Core × Mem 64} {is js : List C.Instr} (h : C.Passes s is) (h' : C.Passes (C.run s is) js) : C.Passes s (is ++ js) :=
+  ⟨(goes_append ..).2 ⟨h.goes, h'.goes⟩, by rw [run_append]; exact h'.sp.trans h.sp, fun q hq => by rw [run_append]; exact (h'.kept q hq).trans (h.kept q hq)⟩
+
+theorem calm_nil {s : C.Core × Mem 64} : C.Calm s [] := ⟨⟨trivial, rfl, fun _ _ => rfl⟩, fun _ => id, fun _ => id⟩
+theorem Calm.append {s : C.Core × Mem 64} {is js : List C.Instr} (h : C.Calm s is) (h' : C.Calm (C.run s is) js) : C.Calm s (is ++ js) :=
+  ⟨h.toPasses.append h'.toPasses, fun a l => ((looks_append ..).1 l).elim (h.looks a) (h'.looks a), fun a l => ((stores_append ..).1 l).elim (h.stores a) (h'.stores a)⟩
+theorem Calm.mem {s : C.Core × Mem 64} {is : List C.Instr} (h : C.Calm s is) : (C.run s is).2 = s.2 := funext fun a => run_other (h.stores a)
 
 /-- Some instructions that put `v` in register `d`, and do nothing else. -/
 structure Makes (C : Chip) (is : List C.Instr) (s : C.Core × Mem 64) (d : C.Reg) (v : Word) : Prop where
-  quiet : ∀ i ∈ is, C.Quiet i
-  has   : C.r (C.run s is).1 d = v
-  same  : ∀ q, q ≠ d → C.r (C.run s is).1 q = C.r s.1 q
+  calm : C.Calm s is
+  has  : C.r (C.run s is).1 d = v
+  same : ∀ q, q ≠ d → C.r (C.run s is).1 q = C.r s.1 q
 
 end Chip
 
