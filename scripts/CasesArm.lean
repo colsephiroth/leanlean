@@ -4,6 +4,7 @@ import Tests.Arm.Lending
 import Tests.Arm.Choices
 import Tests.Arm.New
 import Tests.Arm.Numbers
+import Tests.Arm.Values
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -130,7 +131,10 @@ def main : IO Unit := do
   -- The heap, and the functions that ask it for memory.
   for (name, f, bytes) in [("make", ``Heap.make, Heap.make.arm.code), ("new", ``Heap.new, Heap.new.arm.code), ("back", ``Heap.back, Heap.back.arm.code), ("copy", ``Tests.copy, Tests.copy.arm.code),
       ("twoBlocks", ``twoBlocks, twoBlocks.arm.code), ("orSmaller", ``orSmaller, orSmaller.arm.code), ("twoCopies", ``twoCopies, twoCopies.arm.code), ("many", ``many, many.arm.code),
-      ("deep", ``deep, deep.arm.code), ("grow", ``grow, grow.arm.code), ("replace", ``replace, replace.arm.code), ("atMost", ``atMost, atMost.arm.code),
+      ("deep", ``Tests.deep, Tests.deep.arm.code), ("grow", ``grow, grow.arm.code), ("replace", ``replace, replace.arm.code), ("atMost", ``atMost, atMost.arm.code),
       ("isThereRoom", ``isThereRoom, isThereRoom.arm.code), ("sizeOnly", ``sizeOnly, sizeOnly.arm.code), ("justSayNo", ``justSayNo, justSayNo.arm.code),
       ("readThenFree", ``readThenFree, readThenFree.arm.code)] do
     IO.println s!"heap;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that look at lists and at types of their own.
+  for (name, f, bytes) in codes_of_values do
+    IO.println s!"value;Values.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
