@@ -178,4 +178,8 @@ theorem Account.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : Li
     {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt8 bits) (x : UInt8) (part : (p.holds x).PartOf l) : Account start lent (ws ++ [.got p.addr x.toBitVec]) held := by
   simpa using h.lookLent (c := .mk l) (on_loan i is) p (.mk x) (by simpa using part)
 
+/-- `F` goes one way for some constructors and `other` for the rest. It's the same for a value that's equal. -/
+theorem same_other.{u, v} {α : Sort u} {β : Sort v} (P : α → Prop) (F : (t : α) → (P t → β) → β) {x y : α} (h : x = y) (other : P x → β) : F x other = F y fun p => other (h ▸ p) := by
+  cases h; rfl
+
 end LeanLean.Compile

@@ -78,14 +78,6 @@ partial def onlyField? (c : Name) : MetaM (Option Nat) := do
 
 end
 
-/-- The number that a value is, for a type that `roleOf` calls `inside`. -/
-partial def numberIn (type x : Expr) : MetaM Expr := do
-  let type ← whnf type
-  let some c := type.getAppFn.constName? | throwError "not a number"
-  if (sizeOfNumber.find? (·.1 == c)).isSome then return mkApp (mkConst (c ++ `toNat)) x
-  if let some i ← onlyField? c then return ← numberIn (← inferType (.proj c i x)) (.proj c i x)
-  mkAppM ``Choice.which #[x]
-
 def partType (α : Expr) : Expr := mkApp (mkConst ``Part) α
 def madeType : Expr := mkConst ``Made
 def partOf (α : Expr) (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (partType α) p r) (mkApp (mkConst ``List.nil [0]) (partType α))
@@ -162,6 +154,15 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
   describe info (c :: working)
   synthInstance? goal
 
+/-- The number that a value is, for a type that `roleOf` calls `inside`. -/
+partial def numberIn (type x : Expr) : MetaM Expr := do
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | throwError "not a number"
+  if (sizeOfNumber.find? (·.1 == c)).isSome then return mkApp (mkConst (c ++ `toNat)) x
+  if let some i ← onlyField? c then return ← numberIn (← inferType (.proj c i x)) (.proj c i x)
+  discard <| madeOf? type
+  mkAppM ``Choice.which #[x]
+
 /-- What a field is, as a part of a cell. -/
 partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same : Expr → Option Expr := fun _ => none) : MetaM (Option Expr) := do
   let type ← inferType x
@@ -194,6 +195,13 @@ partial def describe (info : InductiveVal) (working : List Name) : MetaM Unit :=
         | some i => pure (mkApp3 (mkConst ``MadeOf.made) (← inferType field) i field)
         | none => pure (mkConst ``Made.other)
       instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
+      -- In a register it's the same as what's in it.
+      withLocalDeclD `bits (mkConst ``Nat) fun bits => do
+        let α ← inferType field
+        let some inner ← synthInstance? (mkApp2 (mkConst ``Passed) α bits) | return
+        if (← synthInstance? (mkApp2 (mkConst ``Passed) type bits)).isSome then return
+        let of (f : Name) : MetaM Expr := do mkLambdaFVars #[x] (mkApp4 (mkConst f) α bits inner field)
+        instanceFor `_passed (mkApp6 (mkConst ``Passed.mk) type bits (← of ``Passed.words) (← of ``Passed.memory) (← of ``Passed.lent) (← of ``Passed.whole)) ((params ++ insts).push bits)
   if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
   let roles ← info.ctors.mapM fun c => return (c, ← rolesOf c)
   -- Does Lean see it the same way?
@@ -209,6 +217,14 @@ partial def describe (info : InductiveVal) (working : List Name) : MetaM Unit :=
     instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
 
 end
+
+/-- Get ready for all the types in here that are only a choice between names, or only one thing: those can go in a register. -/
+partial def getReady (type : Expr) : MetaM Unit := do
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | return
+  for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
+  if (isClass (← getEnv) c) || (← synthInstance? (← mkAppM ``MadeOf #[type])).isSome then return
+  if (← isChoice c) || (← onlyField? c).isSome then discard <| madeOf? type
 
 /-- How deep a value is, if these are the parts of it that have the same type. -/
 def deepWith (deep : Expr) (parts : Array Expr) : MetaM Expr := do

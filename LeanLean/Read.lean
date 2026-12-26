@@ -2159,7 +2159,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let r' ← call r.val f (← afterSize f r.val.getAppArgs) last
     return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
   if privateToUserName f == `LeanLean.Permission.mk then oops e "This makes up a permission out of nothing."
-  if let some (.ctorInfo _) := (← getEnv).find? f then return ← argsFirst e
+  if let some (.ctorInfo _) := (← getEnv).find? f then
+    -- Is this put together again from the parts of a value that's there already? Then that's the one.
+    for s in (← get).seen do if let some (now, same) := s.now? then if now == e then return { val := s.val, same? := ← mkEqSymm same }
+    return ← argsFirst e
   if let some info ← getProjectionFnInfo? f then
     if !info.fromClass && n > info.numParams then
       let k := info.numParams
@@ -2185,24 +2188,34 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
         let some e'' ← delta? e' | oops e "I can't look into this."
         goThrough e'' last
       else
-        -- What can a `Nat` be, or a `Bool`?
         let v := e'.getAppArgs[from_]!
-        let (new, h) ← match f with
-          | ``Nat.casesOn =>
-            let (yes, h) ← settle (← mkEq v (mkNatLit 0))
-            let less ← mkAppM ``HSub.hSub #[v, mkNatLit 1]
-            pure <| if yes then (mkConst ``Nat.zero, h) else (mkApp (mkConst ``Nat.succ) less, mkApp2 (mkConst ``before_it) v h)
-          | ``Bool.casesOn =>
-            let (yes, h) ← settleBool v
-            pure (ofYes yes, h)
-          | _ => do
-            if let some seen := (← get).seen.find? (·.val == v) then openSeen seen
-            else if ← isChoiceType (← inferType v) then openChoice v
-            else oops e "So far I can't choose between two ways to go on here."
+        let (new, h) ← whichOne e v
         let f ← swap v new h (mkAppN e'.getAppFn (e'.getAppArgs.set! from_ (.bvar 0)))
         let some e'' ← iota? f.val from_ | oops e "I can't look into this."
         next e' { f with val := e'' } last
     return { r' with same? := ← andThen e e' r'.val r.same? r'.same? }
+  if let some info ← getSparseCasesOnInfo f then if n ≥ info.arity then
+    -- Some of the constructors have a way of their own, and all the others go the same way.
+    let at_ := info.majorPos
+    let r ← argsFirst e (· == at_)
+    let args := r.val.getAppArgs
+    let r' ← match ← sparse? info r.val with
+      | some e' => goThrough e' last
+      | none => do
+        let (new, h) ← whichOne e args[at_]!
+        let (v, last') := (args[at_]!, info.arity - 1)
+        let type ← inferType v
+        let .forallE _ d _ _ ← whnfR (← inferType args[last']!) | oops e "I can't look into this."
+        let P := mkLambda `t .default type (d.abstract #[v])
+        let β ← inferType r.val
+        let F ← withLocalDeclD `t type fun t => do withLocalDeclD `other (.forallE `h (P.beta #[t]) β .default) fun o => do
+          mkLambdaFVars #[t, o] (mkAppN r.val.getAppFn ((args.set! at_ t).set! last' o))
+        unless ← isTypeCorrect F do oops e "So far I can't do this when a type depends on it."
+        let same := mkAppN (mkConst ``same_other [← getLevel type, ← getLevel β]) #[type, β, P, F, v, new, h, args[last']!]
+        let some (_, _, now) := (← inferType same).eq? | oops e "I can't look into this."
+        let some e' ← sparse? info now.headBeta | oops e "I can't look into this."
+        next r.val { val := e', same? := some same } last
+    return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
   if notYet.contains f then oops e onlyKnow
   -- Any other function: first its arguments, then what it does with them.
   if ← callsItself f then oops e "This function calls itself, and so far I can't do that on this kind of computer."
@@ -2225,6 +2238,28 @@ where
     -- There's only one way to make a structure.
     let some s := getStructureInfo? (← getEnv) c | return none
     return go 0 ((Array.range s.fieldNames.size).map fun i => .proj c i v) 1
+  /-- The same for `casesOn` with only some of the constructors. -/
+  sparse? (info : SparseCasesOnInfo) (e : Expr) : ReadM (Option Expr) := do
+    let args := e.getAppArgs
+    let some (ctor, fields) ← constructorApp'? (← whnfCore args[info.majorPos]!) | return none
+    let more := args[info.arity:].toArray
+    let first := info.majorPos + 1
+    if let some i := info.insterestingCtors.idxOf? ctor.name then return some (mkAppN args[first + i]! (fields[ctor.numParams:].toArray ++ more)).headBeta
+    let other ← mkHasNotBitProof (mkRawNatLit ctor.cidx) (← info.insterestingCtors.mapM fun c => return (← getConstInfoCtor c).cidx)
+    return some (mkAppN args[info.arity - 1]! (#[other] ++ more)).headBeta
+  /-- Which constructor made `v`, with the proof. This is for when there are several ways to go on. -/
+  whichOne (e v : Expr) : ReadM (Expr × Expr) := do
+    let type := (← whnfR (← inferType v)).getAppFn
+    if type.isConstOf ``Nat then
+      let (yes, h) ← settle (← mkEq v (mkNatLit 0))
+      let less ← mkAppM ``HSub.hSub #[v, mkNatLit 1]
+      return if yes then (mkConst ``Nat.zero, h) else (mkApp (mkConst ``Nat.succ) less, mkApp2 (mkConst ``before_it) v h)
+    if type.isConstOf ``Bool then
+      let (yes, h) ← settleBool v
+      return (ofYes yes, h)
+    if let some seen := (← get).seen.find? (·.val == v) then return ← openSeen seen
+    if ← isChoiceType (← inferType v) then return ← openChoice v
+    oops e "So far I can't choose between two ways to go on here."
   permission (own : Expr) : ReadM Expr := do
     let r ← goThrough own
     if r.same?.isSome then oops own "So far I can't choose between two permissions here."
