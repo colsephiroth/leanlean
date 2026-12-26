@@ -32,17 +32,23 @@ inductive Part (α : Type) where
   | linked (x : α)
   deriving Inhabited
 
-/-- **Math:** the smallest set with number(s, n), nat(n), other, and cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m)
+/-- **Math:** the smallest set with number(s, n), nat(n), other, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
 
 **English:** what a value is made of.
 - `number`: a number of a fixed size, that many boxes. A `Bool` is one too, and so is a type that's only a choice between names.
 - `nat`: a number of any size.
 - `cell`: constructor number `tag`, with these parts. Proofs and types aren't there when a program runs, so they aren't parts.
-- `other`: something that we can't describe yet, like a string or a function. -/
+- `array`: an `Array`, with a link for each thing in it.
+- `bytes`: a `ByteArray`. The bytes sit right in it.
+- `text`: a `String`. That's bytes too, and it also says how many letters they make, because a letter can take up to four bytes.
+- `other`: something that we can't describe yet, like a function. -/
 inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
   | cell (tag : Nat) (parts : List (Part Made))
+  | array (items : List Made)
+  | bytes (items : List UInt8)
+  | text (items : List UInt8) (letters : Nat)
   | other
 
 /-- The types that we can describe. You never write this yourself: `compile_def` works it out for a type of your own.
@@ -106,16 +112,22 @@ instance {α : Type} [MadeOf α] : MadeOf (Option α) where
 instance {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α × β) where
   made x := .cell 0 [.linked (made x.1), .linked (made x.2)]
 
+/-- **Math:** made(#[x₁, …, xₖ]) = array(made x₁, …, made xₖ) -/
+instance {α : Type} [MadeOf α] : MadeOf (Array α) where made xs := .array (xs.toList.map made)
+
+/-- **Math:** made(b) = bytes(b₁ … bₖ) -/
+instance : MadeOf ByteArray where made b := .bytes b.data.toList
+
+/-- **Math:** made(s) = text(b₁ … bₖ, |s|), where b₁ … bₖ are the bytes of s in UTF-8 and |s| is how many letters it has -/
+instance : MadeOf String where made s := .text s.toByteArray.data.toList s.length
+
 /-! Nobody can say yet what these look like. A value can still have some of them in it, as long as the function doesn't look there. -/
 
-instance : MadeOf String where made _ := .other
 instance : MadeOf Int where made _ := .other
 instance : MadeOf USize where made _ := .other
 instance : MadeOf Float where made _ := .other
 instance : MadeOf Float32 where made _ := .other
-instance : MadeOf ByteArray where made _ := .other
 instance : MadeOf FloatArray where made _ := .other
-instance {α : Type} : MadeOf (Array α) where made _ := .other
 instance {α : Type} : MadeOf (Thunk α) where made _ := .other
 instance {α : Type} : MadeOf (Task α) where made _ := .other
 instance {α β : Type} : MadeOf (α → β) where made _ := .other
@@ -176,6 +188,25 @@ structure InWord where
 
 def InWord.of (i : InWord) (n : Nat) : Nat := 2 ^ i.shift * n + i.plus
 
+/-- Where things are in an array, a `ByteArray` and a `String`, counted from where it starts.
+
+**Math:** five numbers, and a list of bytes
+
+**English:** these three have no constructor number, only a size and then one thing after the other.
+- `sizeAt`: where it says how many there are, in eight boxes.
+- `linksAt`: where the links of an array begin, eight boxes for each.
+- `bytesAt`: where the bytes of a `ByteArray` begin.
+- `lettersAt`: where a string says how many letters it has, in eight boxes.
+- `textAt`: where the bytes of a string begin.
+- `ends`: what comes after the last byte of a string. The size of a string counts that too. -/
+structure Rows where
+  sizeAt    : Nat
+  linksAt   : Nat
+  bytesAt   : Nat
+  lettersAt : Nat
+  textAt    : Nat
+  ends      : List UInt8
+
 /-- **How cells sit in memory.** Everything about bytes is in here, and nothing else in the compiler knows any of it.
 
 **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, an injective map bare : {0, …, 255} → Word, a way to put numbers in words, and a set real ⊆ Word without any
@@ -189,6 +220,7 @@ bare(i), such that the box tagAt and the rows {partAt(ks, i), …, partAt(ks, i)
 - `alone`: a number that somebody links to: does it go into the link itself, or does it get a cell of its own?
 - `nat`: the same for a `Nat`, as long as it's small enough.
 - `real`: which words can be the address of a cell. No `bare` one can.
+- `rows`: where things are in an array, a `ByteArray` and a `String`.
 
 The lowest byte of a number always comes first. -/
 structure Layout where
@@ -199,6 +231,7 @@ structure Layout where
   alone  : (size : Nat) → Option InWord
   nat    : InWord
   real   : Word → Prop
+  rows   : Rows
   tag_inside  : ∀ ks, tagAt < size ks
   part_inside : ∀ ks i k, ks[i]? = some k → partAt ks i + k.size ≤ size ks
   tag_apart   : ∀ ks i k, ks[i]? = some k → tagAt < partAt ks i ∨ partAt ks i + k.size ≤ tagAt
@@ -229,6 +262,11 @@ def linkedTo {α : Type} (words : Nat → Word) (parts : List (Part α)) : List 
     | .inside s n => .inside s n
     | .linked _ => .linked (words j)
 
+/-- **Math:** Says(c, a, o, s, n) means that c has box a + o + k for every k < s, with ⌊n / 2⁸ᵏ⌋ mod 2⁸ in it
+
+**English:** the `s` boxes that start `o` boxes after `a` say the number `n`. The lowest byte comes first. -/
+def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < s → c (a + BitVec.ofNat bits (o + k)) = some (BitVec.ofNat 8 (n / 2 ^ (8 * k)))
+
 /-- **What it means that a value is in memory.**
 
 **Math:** write w ↦ m for "w stands for m in the piece c". It's the smallest relation with
@@ -236,6 +274,9 @@ def linkedTo {α : Type} (words : Nat → Word) (parts : List (Part α)) : List 
 - w ↦ nat(n) if w = word(n) < 2⁶⁴
 - bare(i) ↦ cell(i)
 - w ↦ cell(i, p₁ … pₖ) if there are words w₁ … wₖ with wⱼ ↦ m for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c
+- w ↦ array(m₁ … mₖ) if the boxes for the size say k, and there are words w₁ … wₖ with wⱼ ↦ mⱼ, where the boxes for link j say wⱼ
+- w ↦ bytes(b₁ … bₖ) if the boxes for the size say k, and the boxes after that have b₁ … bₖ in them
+- w ↦ text(b₁ … bₖ, l) if it's the same with b₁ … bₖ and what comes at the end, and the boxes for the letters say l
 - w ↦ other for every w
 
 **English:** a value is in memory if its cell is there, and everything that the cell links to. Two values can share a cell. `w ↦ other` says nothing, so nobody who gets such a value can do
@@ -249,6 +290,14 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
       (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
+  | array {w : Word} {ms : List Made} (room : L.rows.linksAt + 8 * ms.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 ms.length)
+      (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), ms[j]? = some m → Stands L c (words j) m)
+      (there : ∀ j, j < ms.length → Says c (w.setWidth bits) (L.rows.linksAt + 8 * j) 8 (words j).toNat) : Stands L c w (.array ms)
+  | bytes {w : Word} {bs : List UInt8} (room : L.rows.bytesAt + bs.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 bs.length)
+      (there : ∀ j b, bs[j]? = some b → Says c (w.setWidth bits) (L.rows.bytesAt + j) 1 b.toNat) : Stands L c w (.bytes bs)
+  | text {w : Word} {bs : List UInt8} {l : Nat} (room : L.rows.textAt + (bs ++ L.rows.ends).length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 (bs ++ L.rows.ends).length)
+      (letters : Says c (w.setWidth bits) L.rows.lettersAt 8 l) (small : l < 2 ^ bits)
+      (there : ∀ j b, (bs ++ L.rows.ends)[j]? = some b → Says c (w.setWidth bits) (L.rows.textAt + j) 1 b.toNat) : Stands L c w (.text bs l)
   | other {w : Word} : Stands L c w .other
 
 /-- A place where the value `v` is, for the claims about functions that look at one.

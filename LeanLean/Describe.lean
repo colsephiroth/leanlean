@@ -160,15 +160,16 @@ def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
     | .erased | .void => return none
     | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
 
-/-- Go through the cases of a type: `f` says what to answer for each constructor, from its fields and the answers for those of them that are built the same way.
+/-- Go through the cases of a type: `f` says what to answer for each constructor, from its fields and the answers for those of them that are built the same way. It also gets all the
+types and this one. `answer` says what type the answer has for each of them.
 
 Types can have each other in them, like a tree with a list of trees in it. Then this answers for all of them at once. What comes back is each of those types, with the function for it. -/
-def byCases (info : InductiveVal) (us : List Level) (params : Array Expr) (answer : Expr) (f : Name → Array Expr → (Expr → Option Expr) → MetaM Expr) : MetaM (Array (Expr × Expr)) := do
+def byCases (info : InductiveVal) (us : List Level) (params : Array Expr) (answer : Array Expr → Expr → MetaM Expr) (f : Name → Array Expr → (Expr → Option Expr) → Array Expr → Expr → MetaM Expr) : MetaM (Array (Expr × Expr)) := do
   let .recInfo r ← getConstInfo (mkRecName info.name) | throwError "no recursor"
-  let u ← getLevel answer
-  let recursor (name : Name) := mkAppN (mkConst name (u :: us)) params
+  let recursor (name : Name) := mkAppN (mkConst name (.succ .zero :: us)) params
   forallBoundedTelescope (← inferType (recursor (mkRecName info.name))) (some r.numMotives) fun motives rest => do
-    let theirs ← motives.mapM fun m => do forallTelescope (← inferType m) fun ys _ => mkLambdaFVars ys answer
+    let types ← motives.filterMapM fun m => return if let .forallE _ type (.sort _) _ := ← inferType m then some type else none
+    let theirs ← motives.mapM fun m => do forallTelescope (← inferType m) fun ys _ => do mkLambdaFVars ys (← answer types (← inferType ys.back!))
     let minors ← forallBoundedTelescope rest (some r.numMinors) fun minors _ => minors.mapM fun minor => do
       forallTelescope (← inferType minor) fun ys result => do
         let ctor := result.appArg!
@@ -176,7 +177,7 @@ def byCases (info : InductiveVal) (us : List Level) (params : Array Expr) (answe
         let recs ← ys.filterMapM fun y => do
           let type ← inferType y
           return if type.isApp && motives.contains type.getAppFn then some (type.appArg!, y) else none
-        let v ← f c.name ctor.getAppArgs[c.numParams:].toArray fun x => (recs.find? (·.1 == x)).map (·.2)
+        let v ← f c.name ctor.getAppArgs[c.numParams:].toArray (fun x => (recs.find? (·.1 == x)).map (·.2)) types (← inferType ctor)
         return (← mkLambdaFVars ys v).replaceFVars motives theirs
     motives.zipIdx.filterMapM fun (m, j) => do
       let .forallE _ type (.sort _) _ ← inferType m | return none
@@ -210,6 +211,9 @@ def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (
       k params insts (mkAppN (mkConst info.name us) params)
 where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
 
+/-- What the instance for an array inside another type says is the same as what the one for arrays says. The proof has the name of the instance with this behind it. -/
+def sameItems : Name := `_items
+
 mutual
 
 /-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe. -/
@@ -217,6 +221,11 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
   let goal ← mkAppM ``MadeOf #[type]
   if let some i ← synthInstance? goal then return some i
   let some c := (← whnf type).getAppFn.constName? | return none
+  -- An array is described already, but maybe not what's in it.
+  if c == ``Array then
+    let α := (← whnf type).appArg!
+    unless (← inferType α) == .sort 1 && (← madeOf? α working).isSome do return none
+    return ← synthInstance? goal
   if working.contains c || ownWay.contains c || isClass (← getEnv) c then return none
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none
@@ -248,12 +257,29 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
     | some i => return some (linkedPart (mkApp3 (mkConst ``MadeOf.made) type i x))
     | none => return some (linkedPart (mkConst ``Made.other))
 
+/-- What a value is made of, if this constructor made it from these fields. -/
+partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (same : Expr → Option Expr) : MetaM Expr := do
+  let .ctorInfo ctor ← getConstInfo c | throwError "no constructor"
+  if let some i ← onlyField? ctor.induct then
+    if let some m := same fields[i]! then return m
+    let α ← inferType fields[i]!
+    return match ← madeOf? α working with | some i' => mkApp3 (mkConst ``MadeOf.made) α i' fields[i]! | none => mkConst ``Made.other
+  let roles ← rolesOf c
+  -- Does Lean see it the same way?
+  let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
+  let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
+  unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{ctor.induct}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
+  let parts ← (roles.zip fields).filterMapM fun (role, x) => partFor role x working same
+  return cellOf ctor.cidx parts.toList
+
 /-- Write down what a type is made of. -/
 partial def describe (info : InductiveVal) (us : List Level) (working : List Name) : MetaM Unit := do
   let name := info.name
-  let instanceFor (what : Name) (value : Expr) (params : Array Expr) : MetaM Unit := do
+  let instanceFor (what : Name) (value : Expr) (params : Array Expr) : MetaM Name := do
     let value ← mkLambdaFVars params value
-    addInstance (← define (name ++ what) (← inferType value) value) .global (eval_prio default)
+    let name ← define (name ++ what) (← inferType value) value
+    addInstance name .global (eval_prio default)
+    return name
   if ← isChoice name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)
@@ -270,14 +296,14 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         let motive ← mkLambdaFVars #[x] (mkApp3 (mkConst ``Eq [1]) type (mkApp back (mkApp which x)) x)
         mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName name) (.zero :: us)) (params ++ #[motive, x] ++ ctors.map fun c => mkApp2 (mkConst ``rfl [1]) type c))
       let same := mkAppN (mkConst ``same_back) #[type, which, back, isBack]
-      instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) (params ++ insts)
+      discard <| instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) (params ++ insts)
   if let some i ← onlyField? name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let field ← mkProjection x (getStructureFields (← getEnv) name)[i]!
       let made ← match ← madeOf? (← inferType field) working with
         | some i => pure (mkApp3 (mkConst ``MadeOf.made) (← inferType field) i field)
         | none => pure (mkConst ``Made.other)
-      instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
       -- In a register it's the same as what's in it.
       withLocalDeclD `bits (mkConst ``Nat) fun bits => do
         let α ← inferType field
@@ -285,24 +311,48 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         if (← synthInstance? (mkApp2 (mkConst ``Passed) type bits)).isSome then return
         let get ← mkLambdaFVars #[x] field
         let through := mkAppN (mkConst ``passedThrough) #[bits, α, type, inner, get, ← onceBy type get]
-        instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) ((params ++ insts).push bits)
+        discard <| instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) ((params ++ insts).push bits)
   if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
   forType info us fun params insts _ => do
-    let all ← byCases info us params madeType fun c fields same => do
-      let .ctorInfo ctor ← getConstInfo c | throwError "no constructor"
-      if let some i ← onlyField? ctor.induct then
-        if let some m := same fields[i]! then return m
-        let α ← inferType fields[i]!
-        return match ← madeOf? α working with | some i' => mkApp3 (mkConst ``MadeOf.made) α i' fields[i]! | none => mkConst ``Made.other
-      let roles ← rolesOf c
-      -- Does Lean see it the same way?
-      let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
-      let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
-      unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{name}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
-      let parts ← (roles.zip fields).filterMapM fun (role, x) => partFor role x working same
-      return cellOf ctor.cidx parts.toList
+    -- A tree can have an array of trees in it. Then what's made of the list inside that array isn't a chain of cells, but the row of things. The list could also be there by itself, so this is about both.
+    let madeAndRow := mkApp2 (mkConst ``Prod [0, 0]) madeType (mkApp (mkConst ``List [0]) madeType)
+    let asMade (type m : Expr) : Expr := if type.isAppOf ``Prod then mkApp3 (mkConst ``Prod.fst [0, 0]) madeType madeAndRow.appArg! m else m
+    let rowIn (m : Expr) : Expr := mkApp3 (mkConst ``Prod.snd [0, 0]) madeType madeAndRow.appArg! m
+    let answer (all : Array Expr) (type : Expr) : MetaM Expr := return if type.isAppOf ``List && all.any fun t => t.isAppOf ``Array && t.appArg! == type.appArg! then madeAndRow else madeType
+    let all ← byCases info us params answer fun c fields same' types type => do
+      if c == ``Array.mk then if let some m := same' fields[0]! then return mkApp (mkConst ``Made.array) (rowIn m)
+      let known ← fields.mapM fun x => return (x, ← answer types (← inferType x))
+      let same (x : Expr) := (same' x).map fun m => asMade (((known.find? (·.1 == x)).map (·.2)).getD madeType) m
+      let made ← madeWith working c fields same
+      unless (← answer types type).isAppOf ``Prod do return made
+      let row ← if c == ``List.nil then pure (mkApp (mkConst ``List.nil [0]) madeType) else do
+        let some more := same' fields[1]! | throwError "no list"
+        let some first := same fields[0]! | throwError "nothing in the list"
+        pure (mkApp3 (mkConst ``List.cons [0]) madeType first (rowIn more))
+      return mkApp4 (mkConst ``Prod.mk [0, 0]) madeType madeAndRow.appArg! made row
+    let mut names := #[]
     for ((type, made), j) in all.zipIdx do
-      instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") (mkApp2 (mkConst ``MadeOf.mk) type made) (params ++ insts)
+      let made ← lambdaTelescope made fun xs b => do mkLambdaFVars xs (asMade (← answer (all.map (·.1)) type) b)
+      names := names.push (← instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") (mkApp2 (mkConst ``MadeOf.mk) type made) (params ++ insts))
+    for ((type, _), name) in all.zip names do if type.isAppOf ``Array then
+      let some (_, list) := all.find? fun (t, _) => t.isAppOf ``List && t.appArg! == type.appArg! | throwError "no list"
+      let α := type.appArg!
+      let some inst ← synthInstance? (← mkAppM ``MadeOf #[α]) | throwError "I can't describe what's in this array:{indentExpr type}"
+      let made (x : Expr) := mkApp3 (mkConst ``MadeOf.made) α inst x
+      let listType := mkApp (mkConst ``List [0]) α
+      let made' ← withLocalDeclD `x α fun x => mkLambdaFVars #[x] (made x)
+      let row (l : Expr) := rowIn (list.beta #[l])
+      let map (l : Expr) := mkApp4 (mkConst ``List.map [0, 0]) α madeType made' l
+      let madeList := madeAndRow.appArg!
+      let motive ← withLocalDeclD `l listType fun l => do mkLambdaFVars #[l] (mkApp3 (mkConst ``Eq [1]) madeList (row l) (map l))
+      let next ← withLocalDeclD `a α fun a => withLocalDeclD `l listType fun l => withLocalDeclD `h (motive.beta #[l]) fun h => do
+        mkLambdaFVars #[a, l, h] (← mkCongrArg (mkApp2 (mkConst ``List.cons [0]) madeType (made a)) h)
+      let proof ← withLocalDeclD `xs type fun xs => do
+        let l := mkApp2 (mkConst ``Array.toList [0]) α xs
+        let same := mkApp5 (mkConst ``List.rec [0, 0]) α motive (mkApp2 (mkConst ``rfl [1]) madeList (mkApp (mkConst ``List.nil [0]) madeType)) next l
+        let says := mkApp3 (mkConst ``Eq [1]) madeType (mkApp3 (mkConst ``MadeOf.made) type (mkAppN (mkConst name) (params ++ insts)) xs) (mkApp (mkConst ``Made.array) (map l))
+        mkLambdaFVars (params ++ insts ++ #[xs]) (mkApp2 (mkConst ``id [0]) says (← mkCongrArg (mkConst ``Made.array) same))
+      addDecl <| .thmDecl { name := name ++ sameItems, levelParams := [], type := ← inferType proof, value := proof }
 
 end
 
@@ -331,7 +381,7 @@ def deepOf? (type : Expr) : MetaM (Option Expr) := do
   let us := (← whnf type).getAppFn.constLevels!
   let t := info.type.instantiateLevelParams info.levelParams us
   forallBoundedTelescope t (some info.numParams) fun params _ => do
-    for ((type, deep), j) in (← byCases info us params nat fun _ fields same => deepWith (fields.filterMap same)).zipIdx do
+    for ((type, deep), j) in (← byCases info us params (fun _ _ => return nat) fun _ fields same _ _ => deepWith (fields.filterMap same)).zipIdx do
       let value ← mkLambdaFVars params (mkApp2 (mkConst ``Deep.mk) type deep)
       addInstance (← define (c ++ if j == 0 then `_deep else .mkSimple s!"_deep_{j}") (← inferType value) value) .global (eval_prio default)
   synthInstance? goal

@@ -72,6 +72,7 @@ partial def hasNat (type : Expr) : StateRefT (Std.HashSet Expr) MetaM Bool := do
   modify (·.insert type)
   let .const c us := type.getAppFn | return false
   if c == ``Nat then return true
+  if c == ``Array then return ← hasNat type.appArg!
   if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return false
   let some (.inductInfo info) := (← getEnv).find? c | return false
   if info.numIndices > 0 then return false

@@ -1,4 +1,5 @@
 import Tests.Values
+import Tests.Rows
 import LeanLean.Compile
 
 /-! A tiny made-up layout, to see that no habit of Lean's own got into the parts that should work for any layout.
@@ -38,6 +39,7 @@ def tiny : Layout where
   alone _ := some { shift := 0, plus := 0 }
   nat     := { shift := 0, plus := 0 }
   real w  := 256 ≤ w.toNat
+  rows    := { sizeAt := 3, linksAt := 11, bytesAt := 12, lettersAt := 19, textAt := 27, ends := [] }
   tag_inside ks := by simp only [tinyAt]; omega
   part_inside ks i k h := by
     rw [← tinyAt_next ks h]; exact tinyAt_all ks (List.getElem?_eq_some_iff.1 h).1
@@ -72,5 +74,17 @@ example (xs : List UInt64) (xs_at : At tiny xs) (room : 48 * xs.length < 2 ^ 31)
 example (t : Tree UInt64) (y : UInt64) (t_at : At tiny t) : Returns Arm.bare Tree.has.tinyArm.code (t_at, y) (t.has y) := Tree.has.tinyArm.compiled t y t_at
 
 end Values
+
+/-! Arrays, bytes and strings. In this layout nothing stands at the end of a string, and all the places are odd. -/
+
+compile_tiny equalTextFrom equalText equalBytesFrom equalBytes
+
+namespace Rows
+compile_tiny first last get maybe getD lastOr size none? sum sumByPlace sumFrom poly dot has allBelow anyTrue search biggest sumAll cell deep ages Person.letters Bush.kid Bush.near byteAt byteOr bytes hash sameBytes letters length isEmpty firstByte often same differ known find
+
+example (xs : Array UInt64) (xs_at : At tiny xs) : Returns X86.linux sum.tiny.code xs_at (sum xs) 48 := sum.tiny.compiled xs xs_at
+example (s t : String) (s_at : At tiny s) (t_at : At tiny t) : Returns Arm.bare same.tinyArm.code (s_at, t_at) (same s t) 96 := same.tinyArm.compiled s t s_at t_at
+
+end Rows
 
 end Tests

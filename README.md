@@ -708,7 +708,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. Powers don't work yet, nor does a number from 2³² on that's written in the code.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
@@ -980,14 +980,17 @@ inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
   | cell (tag : Nat) (parts : List (Part Made))
+  | array (items : List Made)
+  | bytes (items : List UInt8)
+  | text (items : List UInt8) (letters : Nat)
   | other
 
 class MadeOf (α : Type) where
   made : α → Made
 ```
 
-- **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else.
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. `other` is for what we can't describe yet, like a string: a list can have strings in it, but a function that looks at one gets an error.
+- **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1000,6 +1003,7 @@ structure Layout where
   alone  : (size : Nat) → Option InWord
   nat    : InWord
   real   : Word → Prop
+  rows   : Rows
   tag_inside  : ∀ ks, tagAt < size ks
   part_inside : ∀ ks i k, ks[i]? = some k → partAt ks i + k.size ≤ size ks
   tag_apart   : ∀ ks i k, ks[i]? = some k → tagAt < partAt ks i ∨ partAt ks i + k.size ≤ tagAt
@@ -1008,10 +1012,10 @@ structure Layout where
   bare_unreal : ∀ i, i < 256 → ¬ real (bare i)
 ```
 
-- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, and the set real of words that can be the address of a cell. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
-- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. The last six lines are proofs that two things never land in the same box and that nobody takes a number for an address.
+- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
+- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last six lines are proofs that two things never land in the same box and that nobody takes a number for an address.
 
-`leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes.
+`leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
 The two together say what it means that a value is in memory:
 
@@ -1025,6 +1029,14 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
       (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
+  | array {w : Word} {ms : List Made} (room : L.rows.linksAt + 8 * ms.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 ms.length)
+      (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), ms[j]? = some m → Stands L c (words j) m)
+      (there : ∀ j, j < ms.length → Says c (w.setWidth bits) (L.rows.linksAt + 8 * j) 8 (words j).toNat) : Stands L c w (.array ms)
+  | bytes {w : Word} {bs : List UInt8} (room : L.rows.bytesAt + bs.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 bs.length)
+      (there : ∀ j b, bs[j]? = some b → Says c (w.setWidth bits) (L.rows.bytesAt + j) 1 b.toNat) : Stands L c w (.bytes bs)
+  | text {w : Word} {bs : List UInt8} {l : Nat} (room : L.rows.textAt + (bs ++ L.rows.ends).length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 (bs ++ L.rows.ends).length)
+      (letters : Says c (w.setWidth bits) L.rows.lettersAt 8 l) (small : l < 2 ^ bits)
+      (there : ∀ j b, (bs ++ L.rows.ends)[j]? = some b → Says c (w.setWidth bits) (L.rows.textAt + j) 1 b.toNat) : Stands L c w (.text bs l)
   | other {w : Word} : Stands L c w .other
 
 structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) where
@@ -1033,19 +1045,60 @@ structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) wh
   is    : Stands L piece word (made v)
 ```
 
-- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. An At(v) is a piece c and a word w that stands for made(v) in it.
+- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. An At(v) is a piece c and a word w that stands for made(v) in it.
 - **English:** the cell is there, and so is everything that it links to. Two values can share a cell, and the piece can be bigger than the value. A function gets the word, and may look at the piece.
 
 A program uses one layout all the way through, and every claim says which one. The facts that the compiler uses about it are proved once for all layouts, and it asks a layout only where something gets loaded. So a layout costs nothing when a program runs. `Tests/Layouts.lean` has a tiny made-up one that's different wherever it can be: the constructor's number comes first, the parts follow with no gaps, and every number sits in the link. The same functions compile with it, on both kinds of chip, without a change anywhere else.
 
 **What doesn't work yet:**
 
-- Looking at a `String`, an `Array`, an `Int`, a float, a `UInt16`, a `UInt32`, a function, or a type that depends on a number.
+- Looking at an `Int`, a float, a `UInt16`, a `UInt32`, a function, or a type that depends on a number.
 - A `Nat` in a value that's too big to go into the link. Lean gives those a cell of another kind, and there's no word for that here. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
-- Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs`. Write a function that calls itself.
+- Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
 - A function that calls itself and also calls another one whose stack depends on its input.
 - Remembering much at once. Everything that a function loads takes a register until the end, and there are seven of those for two arguments on x86-64. The error says so. A small function of its own, marked `@[noinline]`, helps.
+
+### Arrays and strings
+
+A function can look at these too, and it's the Lean that everybody writes:
+
+```lean
+def sum (xs : @& Array UInt64) : UInt64 := Id.run do
+  let mut sum := 0
+  for x in xs do sum := sum + x
+  return sum
+
+def get (xs : @& Array UInt64) (i : UInt64) (other : UInt64) : UInt64 := if h : i.toNat < xs.size then xs[i.toNat] else other
+
+def known (xs : @& Array String) (s : @& String) : Bool := xs.contains s
+
+theorem sum_compiled (xs : Array UInt64) (xs_at : At leanLayout xs) : Returns linux sum.code xs_at (sum xs) 48
+```
+
+- **Math:** for every array xs and every place in memory where xs is, the code always comes back with x₁ + … + xₙ mod 2⁶⁴, in 48 boxes of stack, and mem′ = mem outside of those. get(xs, i, o) = xᵢ if i < |xs|, and o if not. known(xs, s) = 1 ⟺ s ∈ {x₁, …, xₙ}.
+- **English:** the claims are the same kind as for lists. After `use_compiled`, a normal Lean program hands over its own arrays and strings, and nothing gets copied.
+
+`xs[i]` comes with a proof that there's something at `i`, so the machine doesn't ask again. It loads the link, and that's all. In `get`, the question is there because you wrote it, and `h` is the proof. When `i` can be anything, `xs[i]?` asks the question by itself, and
+`xs.getD i other` says in the code what the answer is if there's nothing. `xs[i]!` makes an answer up without saying so, and `compile_def` says no to that:
+
+```
+This makes up an answer if there's nothing at that place:
+  xs[i]!
+Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
+```
+
+This is what works so far:
+
+- **Arrays:** `xs[i]`, `xs[i]?`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
+- **`ByteArray`:** `b[i]`, `b[i]?`, `b.size`, `for x in b` and `==`.
+- **Strings:** `s.length` and `s.utf8ByteSize`, which are both only one load, `==`, and the bytes: `s.getUTF8Byte` and `for b in s.toUTF8`.
+
+`for x in xs` turns into a loop that counts, with `xs[i]` in the place of `x`. Lean has its own way to go through an array, and `for_in_array` in `Loop.lean` proves that it comes to the same. When two strings are compared, the code calls
+`equalText` from `Same.lean`, which goes through both, one byte after the other. That's Lean too, with a proof that it answers right, where Lean's own programs use a piece of C.
+
+**What doesn't work yet:** making new ones or changing one, which is the next step. So there's no text in the code either, like in `s == "yes"`. The letters of a string, because a letter takes one byte or up to four. Going through an array with something else than the functions
+above, like `foldr`, and leaving a loop early with `return`.
 
 ### Making values and cleaning up
 
@@ -1296,7 +1349,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 9. Teach the compiler ordinary Lean values, in five pieces:
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
-   3. Arrays and strings.
+   3. Arrays and strings. Looking at them is done. Making and changing them is next.
    4. Numbers of any size.
    5. Functions as values.
 
@@ -1371,6 +1424,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/LeanLayout.lean` | Lean's own layout |
 | 5 | `LeanLean/Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
 | 5 | `LeanLean/Look.lean` | part of the compiler's proof: small facts about looking at a value |
+| 5 | `LeanLean/Same.lean` | finding out if two strings are the same, with the proof |
 | 5 | `LeanLean/Counts.lean` | how a layout counts who has a cell, and how Lean's own does it |
 | 5 | `LeanLean/Books.lean` | what it means that every count is right, and that no memory is lost |
 | 5 | `LeanLean/Pool.lean` | the memory with all the cells in it, and taking one or giving it back |
@@ -1395,6 +1449,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 5 | `X86/Code.lean` | `Arm/Code.lean` | which instructions do each of the other small steps, and the proof that they do |
 | 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
+| 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
 | 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean |
 | 6 | `X86/Program.lean` | | what a whole program promises |
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
@@ -1419,6 +1474,9 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Values.lean`, `X86/Values.lean` and `Arm/Values.lean`: functions that look at lists, `Option` and types of their own, and their machine code.
 - `X86/ValueCheats.lean`: a value that's really there, box by box, and code that cheats when it looks at one, like using the link without asking if there is one.
 - `X86/NativeValues.lean`: a normal Lean program that hands its own lists, trees and structures to the bytes.
+- `Rows.lean`, `X86/Rows.lean` and `Arm/Rows.lean`: functions that look at arrays, bytes and strings, and their machine code.
+- `X86/RowCheats.lean`: an array and a string that are really there, box by box, and what those boxes can't stand for.
+- `X86/NativeRows.lean`: a normal Lean program that hands its own arrays and strings to the bytes.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.

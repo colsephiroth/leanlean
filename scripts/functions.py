@@ -366,10 +366,10 @@ class Values:
     def __init__(self, memory):
         self.memory, self.used, self.last = memory, bytearray(SIZE), True
 
-    def cell(self, tag, links=(), numbers=()):
+    def cell(self, tag, links=(), numbers=(), more=b""):
         """`numbers` are pairs of how many boxes and what's in there, in the order in which they were written down. In memory the big ones come first."""
         data = random.randbytes(7) + bytes([tag]) + b"".join(w.to_bytes(8, "little") for w in links)
-        data += b"".join(n.to_bytes(s, "little") for s, n in sorted(numbers, key=lambda x: -x[0]))
+        data += b"".join(n.to_bytes(s, "little") for s, n in sorted(numbers, key=lambda x: -x[0])) + more
         n, tries = len(data), 0
         while True:
             at_ = (SIZE - n) // 8 * 8 if self.last else random.randrange((SIZE - n) // 8 + 1) * 8
@@ -425,6 +425,31 @@ class Values:
 
     def rose(self, t):
         return self.cell(0, [self.list(t[1], self.rose)], [(8, t[0])])
+
+
+    def row(self, tag, numbers, data):
+        """Something where the parts come one after the other. In front are its numbers, and how much room there is, which nobody may count on. At the end there can be room that nobody uses."""
+        size, *more = numbers
+        extra = random.choice([0, 0, 1, 7, 20])
+        return self.cell(tag, [size, anything(), *more], [], data + random.randbytes(extra))
+
+    def array(self, xs, one):
+        return self.row(246, [len(xs)], b"".join(w.to_bytes(8, "little") for w in [one(x) for x in xs]))
+
+    def bytes(self, b):
+        return self.row(248, [len(b)], b)
+
+    def text(self, s):
+        """The size counts the 0 at the end."""
+        b = s.encode() + b"\0"
+        return self.row(249, [len(b), len(s)], b)
+
+    def person(self, p):
+        name, age, friends = p
+        return self.cell(0, [self.text(name), self.array(friends, self.text)], [(8, age)])
+
+    def bush(self, t):
+        return self.cell(0, [self.array(t[1], self.bush)], [(8, t[0])])
 
 
 def tree(items):
@@ -580,6 +605,111 @@ def check_values(codes, call, blocks_memory, same_memory, on):
     if len(codes) != 37:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
+
+
+def check_rows(codes, call, blocks_memory, same_memory, on):
+    """The same for functions that look at arrays, bytes and strings."""
+    word = lambda n=30: [anything() for _ in range(random.choice([0, 1, 2, random.randrange(n)]))]
+    data = lambda n=60: random.randbytes(random.choice([0, 1, 2, random.randrange(n)]))
+    text = lambda n=8: "".join(random.choice("ab\0zé≤𝔸") for _ in range(random.choice([0, 1, 2, random.randrange(n)])))
+    place = lambda xs: random.choice([0, len(xs), max(len(xs), 1) - 1, random.randrange(len(xs) + 2), 2**61, 2**64 - 1])
+    at = lambda xs, i, other: xs[i] if i < len(xs) else other
+    person = lambda: (text(), anything(), [text() for _ in range(random.randrange(4))])
+    bush = lambda n=2: (anything(), [bush(n - 1) for _ in range(random.randrange(4) if n else 0)])
+
+    def one(name, v):
+        """The arguments and the answer."""
+        x, y = anything(), anything()
+        if name in ("first", "last", "get", "maybe", "getD", "lastOr", "none?", "sum", "sumByPlace", "sumFrom", "poly"):
+            xs = word() or [x] * (name in ("first", "last"))
+            i, a = place(xs), v.array(xs, v.number)
+            power = 0
+            for z in xs:
+                power = power * x + z
+            return {"first": ([a], xs[:1]), "last": ([a], xs[-1:]), "get": ([a, i, y], [at(xs, i, y)]), "maybe": ([a, i], [at(xs, i, -1) + 1]), "getD": ([a, i], [at(xs, i, 5)]),
+                    "lastOr": ([a, y], [xs[-1] if xs else y]), "none?": ([a], [not xs]), "sum": ([a], [sum(xs)]), "sumByPlace": ([a], [sum(xs)]),
+                    "sumFrom": ([a, i % 2**63, y], [y + sum(xs[i % 2**63:])]), "poly": ([a, x], [power])}[name]
+        if name == "size":
+            xs = word()
+            return [v.array(xs, lambda _: anything())], [len(xs)]
+        if name == "dot":
+            xs, ys = word(), word()
+            return [v.array(xs, v.number), v.array(ys, v.number)], [sum(a * b for a, b in zip(xs, ys))]
+        if name in ("has", "allBelow"):
+            xs = [random.randrange(9) for _ in word(12)]
+            return [v.array(xs, v.number), y % 10], [y % 10 in xs if name == "has" else all(z < y % 10 for z in xs)]
+        if name == "anyTrue":
+            xs = [random.random() < 0.1 for _ in word()]
+            return [v.array(xs, bare)], [any(xs)]
+        if name == "search":
+            xs = sorted(random.choices([anything() for _ in range(9)], k=len(word())))
+            hi = random.randrange(len(xs) + 1)
+            lo = random.randrange(hi + 1)
+            y = random.choice(xs + [y])
+            return [v.array(xs, v.number), y, lo, hi], [next((i for i in range(lo, hi) if y <= xs[i]), hi)]
+        if name == "biggest":
+            xs = [z % 2**63 for z in word()]
+            return [v.array(xs, bare)], [max(xs, default=0)]
+        if name == "sumAll":
+            xs = [word(5) for _ in word(5)]
+            return [v.array(xs, lambda ys: v.array(ys, v.number))], [sum(map(sum, xs))]
+        if name == "cell":
+            xs = [data(9) for _ in word(9)]
+            i = place(xs)
+            j = place(xs[i] if i < len(xs) else xs)
+            return [v.array(xs, lambda ys: v.array(ys, bare)), i, j], [at(xs[i], j, 1) if i < len(xs) else 2]
+        if name == "deep":
+            xs = [[word(4) for _ in word(4)] for _ in word(4)]
+            return [v.array(xs, lambda ys: v.list(ys, lambda zs: v.array(zs, v.number)))], [2 if not xs else len(xs[0][0]) if xs[0] else 1]
+        if name in ("ages", "Person.letters"):
+            if name == "ages":
+                xs = [person() for _ in word(6)]
+                return [v.array(xs, v.person)], [sum(p[1] for p in xs)]
+            p = person()
+            return [v.person(p)], [len(p[0]) + sum(map(len, p[2]))]
+        if name in ("Bush.kid", "Bush.near"):
+            t = bush()
+            i = place(t[1])
+            if name == "Bush.near":
+                return [v.bush(t)], [t[0] + sum(k[0] for k in t[1])]
+            return [v.bush(t), i], [t[1][i][0] + len(t[1][i][1]) if i < len(t[1]) else t[0]]
+        if name in ("byteAt", "byteOr", "bytes", "hash"):
+            b = data()
+            i, h, a = place(b), y, v.bytes(b)
+            for z in b:
+                h = (h ^ z) * 435 % 2**64
+            return {"byteAt": ([a, i], [at(b, i, 0)]), "byteOr": ([a, i], [at(b, i, 7)]), "bytes": ([a], [len(b)]), "hash": ([a, y], [h])}[name]
+        if name == "sameBytes":
+            b = data()
+            c = random.choice([b, data(), b[:-1] + b"x", b + b"x"])
+            return [v.bytes(b), v.bytes(c)], [b == c]
+        if name in ("letters", "length", "isEmpty", "firstByte", "often"):
+            s = text(40)
+            b, a = s.encode(), v.text(s)
+            z = random.choice(b + b"a")
+            return {"letters": ([a], [len(s)]), "length": ([a], [len(b)]), "isEmpty": ([a], [not s]), "firstByte": ([a], [at(b, 0, 0)]), "often": ([a, z], [b.count(z)])}[name]
+        if name in ("same", "differ"):
+            s = text(20)
+            t = random.choice([s, text(20), s[:-1] + "x", s + "\0"])
+            return [v.text(s), v.text(t)], [s == t if name == "same" else 1 + (s == t)]
+        if name in ("known", "find"):
+            xs, s, i = [text(4) for _ in word(9)], text(4), random.randrange(4)
+            if name == "known":
+                return [v.array(xs, v.text), v.text(s)], [s in xs]
+            return [v.array(xs, v.text), v.text(s), i], [next((j for j in range(i, len(xs)) if xs[j] == s), max(i, len(xs)))]
+        sys.exit(f"This script doesn't know {name}.")
+
+    for full, (stacks, code) in codes.items():
+        name = full.removeprefix("Rows.")
+        for _ in range(300):
+            blocks_memory[:] = random.randbytes(SIZE)
+            args, (want,) = one(name, Values(blocks_memory))
+            if not number(call(full, stacks[0], code, *args), want):
+                sys.exit(f"{name} gave a wrong answer.")
+            same_memory(name)
+    if len(codes) != 39:
+        sys.exit("The functions on arrays and strings aren't the ones that this script knows.")
+    print(f"{len(codes)} functions that look at arrays, bytes and strings ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
 
 # A pool of cells, and functions that make values in it. This is what `Pool.lean` and `Counts.lean` say about Lean's own cells, written once more by hand. The desk comes first: the number of the
