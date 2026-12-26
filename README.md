@@ -1201,7 +1201,7 @@ Inside of `New`, every value that may need memory has to be in a `make`. `compil
 | `insert`, 100,000 numbers into a tree, for each one | 320 | 395 |
 | A tree of 100,000 into a list | 50 | 80 |
 
-Handing out a cell takes a few instructions, however much memory there is, because there's a list of free cells for each size. A number that's written in the function goes inside of the instruction. Before that, the first row was 5.0 and the second one 4.8 on the same server. The third row was 18, so it hardly got faster: a list that somebody else has takes 254 instructions for each element, and 80 of those only put registers on the stack before a call and take them off again afterwards.
+Handing out a cell takes a few instructions, however much memory there is, because there's a list of free cells for each size. A number that's written in the function goes inside of the instruction. Before that, the first row was 5.0 and the second one 4.8 on the same server. The third row was 18, so it hardly got faster. A list that somebody else has takes 254 instructions for each element, because the code that shares what's in a cell works for every kind of cell: it goes through the links one by one, with a call for each of them.
 
 **What doesn't work yet:**
 

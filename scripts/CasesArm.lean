@@ -34,7 +34,9 @@ def kinds : List (IO Instr) := [
   return .lsl (← bits 5) (← bits 5) (← bits 5), return .lsr (← bits 5) (← bits 5) (← bits 5)]
 
 def name (r : Reg) (last := "xzr") : String := if r = 31 then last else s!"{last.take 1}{r.toNat}"
-def place (n : Reg) (i : Nat) : String := s!"[{if n = 31 then "sp" else name n}{if i = 0 then "" else s!", #{i}"}]"
+/-- For the instructions where number 31 is the stack pointer. -/
+def orSp (r : Reg) : String := if r = 31 then "sp" else name r
+def place (n : Reg) (i : Nat) : String := s!"[{orSp n}{if i = 0 then "" else s!", #{i}"}]"
 /-- The way that LLVM writes it. -/
 def spelled : Instr → String
   | .add d n m => s!"add {name d}, {name n}, {name m}"
@@ -52,9 +54,9 @@ def spelled : Instr → String
   | .bhs i => s!"b.hs #{4 * i.toInt}"
   | .str t n i => s!"str {name t}, {place n (8 * i.toNat)}"
   | .ldr t n i => s!"ldr {name t}, {place n (8 * i.toNat)}"
-  | .subNum d n i => s!"sub {name d "sp"}, {name n "sp"}, #{i.toNat}"
-  | .addNum d n i => if i = 0 ∧ (d = 31 ∨ n = 31) then s!"mov {name d "sp"}, {name n "sp"}" else s!"add {name d "sp"}, {name n "sp"}, #{i.toNat}"
-  | .cmpNum n i => s!"cmp {name n "sp"}, #{i.toNat}"
+  | .subNum d n i => s!"sub {orSp d}, {orSp n}, #{i.toNat}"
+  | .addNum d n i => if i = 0 ∧ (d = 31 ∨ n = 31) then s!"mov {orSp d}, {orSp n}" else s!"add {orSp d}, {orSp n}, #{i.toNat}"
+  | .cmpNum n i => s!"cmp {orSp n}, #{i.toNat}"
   | .ubfm d n r s =>
     let (r, s) := (r.toNat, s.toNat)
     let from_ := s!"{name d}, {name n}"

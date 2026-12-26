@@ -642,11 +642,31 @@
   {
    "id": "constants",
    "name": "Constants right in the instructions",
-   "state": "progress",
-   "does": "Write a constant into the instruction that uses it. Today the compiler puts every constant in a register first.",
-   "why": "That's why copying a shared list takes almost three times as long as in Lean.",
-   "sorted": "Work on it started on December 26, at the same time as arrays and strings.",
-   "covers": "Shorter and faster code for functions with constants in them, with the same proofs about it.",
+   "state": "built",
+   "does": "Write a constant into the instruction that uses it, if it fits. Multiplying or dividing by a power of two becomes moving bits.",
+   "why": "Before, every constant went in a register first. That's one more instruction, and a register that something else could use.",
+   "gap": "It made lists that nobody else has faster than in Lean, but copying a shared list still takes almost three times as long. The code that shares what's in a cell is the slow part there.",
+   "on": [
+    "LeanLean/Middle.lean | def Op.easier",
+    "LeanLean/Code.lean",
+    "Tests/Numbers.lean | def eighths",
+    "Tests/X86/NumberCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.eighths",
+     "name": "eighths",
+     "purpose": "All of its constants are powers of two, so the machine code has no multiplication and no division in it.",
+     "math": "eighths(x) = ⌊(8x mod 2⁶⁴) / 64⌋ + (x mod 1024)  (mod 2⁶⁴)",
+     "english": "Multiply by 8, divide by 64, and add the rest of dividing the number by 1024."
+    },
+    {
+     "lean": "LeanLean.Compile.Op.easier_right",
+     "name": "easier_right",
+     "purpose": "Says that moving bits gives the same answer as multiplying or dividing by a power of two.",
+     "english": "Swap the instruction for the easier one, and the answer stays the same, whatever number you start from."
+    }
+   ],
    "kids": [
     "compile-def"
    ]
