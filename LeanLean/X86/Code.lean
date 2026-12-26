@@ -8,12 +8,8 @@ in `Code.lean`. -/
 namespace LeanLean.X86
 open Compile
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
-
-theorem short_right {k : Nat} (h : k < 2 ^ 31) : (BitVec.ofNat 32 k).signExtend 64 = BitVec.ofNat 64 k := by
-  rw [BitVec.signExtend_eq_setWidth_of_msb_false (by rw [BitVec.msb_eq_false_iff_two_mul_lt, BitVec.toNat_ofNat]; omega)]
-  apply BitVec.eq_of_toNat_eq; simp; omega
 
 theorem set_plain {i : Instr} {d : Reg} (own : Own d) (able : ∀ c : Core, c.Able i) (does : ∀ c m, ∃ v, (Core.exec c m i).1.r = (c.set d v).r)
     (pc : ∀ c m, (Core.exec c m i).1.pc = c.pc + BitVec.ofNat 64 i.bytes.length) : asChip.Plain i := by
@@ -32,6 +28,7 @@ abbrev numbers : Numbers where
   move   := copy
   low d a := [.low d a]
   not d a := copy d a ++ [.not d]
+  fixed op v := with_ (op.easier v)
   two    := two
   load d b i := .load d b (BitVec.ofNat 32 i)
   store b i v := .store b (BitVec.ofNat 32 i) v
@@ -47,6 +44,7 @@ abbrev numbers : Numbers where
   move_right := copy_right
   low_right own _ := makes_one (quiet_one own) rfl
   not_right own s := copy_then own s (quiet_one own) (f := fun c => ~~~ c.r _) (fun _ => rfl) fun _ h _ => by rw [h]
+  fixed_right h small _ _ own _ s := by rw [← Op.easier_right (Nat.lt_trans small (by decide))]; exact with_right h own s
   two_right few lt near enough oa ra ob rb ne := two_right few rfl lt near enough oa ra ob rb ne
   load_right {d b i} own _ near := ⟨set_plain own (fun _ => trivial) (fun _ _ => ⟨_, rfl⟩) fun _ _ => rfl, fun _ _ => id,
     fun c a => by show a = _ + _ ↔ _; rw [short_right near], fun c m => by
@@ -530,6 +528,7 @@ abbrev pieces : Pieces where
   around     := around
   Compared c v w := c.flags = .ofSub v w
   compare    := .cmp
+  compareWith a v := if v < 2 ^ 31 then some (.cmpNum a (BitVec.ofNat 32 v)) else none
   skip       := skip
   skipLength := 6
   jump to at_ := .jmp (far to (at_ + 5))
@@ -544,6 +543,9 @@ abbrev pieces : Pieces where
   few_link _ _ := nofun
   reach_le   := Nat.le_refl _
   compare_right _ _ := ⟨quiet_one trivial, fun _ _ => ⟨rfl, fun _ => rfl⟩⟩
+  compareWith_right h _ _ := by
+    obtain ⟨small, e⟩ := Option.ite_none_right_eq_some.1 h; cases e
+    exact ⟨quiet_one trivial, fun c _ => ⟨by show Flags.ofSub _ _ = _; rw [short_right small], fun _ => rfl⟩⟩
   skip_length same _ := by cases same <;> rfl
   skip_right {same k c v w} small _ fl := by
     have add : c.pc + BitVec.ofNat 64 6 + (BitVec.ofNat 32 k).signExtend 64 = c.pc + BitVec.ofNat 64 (6 + k) := by

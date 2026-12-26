@@ -7,9 +7,6 @@ go right there. That's how a list gets changed in place. Otherwise the cell stay
 
 namespace LeanLean
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
-set_option linter.panic false
-
 variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R R' : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj} {w a : Word} {m : Made} {n : Nat}
 
 attribute [local instance] lowestFirst
@@ -71,6 +68,8 @@ theorem Fine.has_cell (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = t
 
 /-! ## Taking a cell apart -/
 
+-- Whoever uses this has as many words as values. In `Sharing`, that's what `words` says.
+set_option linter.panic false in
 /-- What `apart` leaves behind: a holder for every link. -/
 def holders (words : List Word) (ms : List Made) : List Holder := List.zipWith .value words ms
 
@@ -143,6 +142,8 @@ theorem Fine.slot_same (h : Fine C desk c R) (mem : .value w m ∈ R) {s t : Nat
     · have := cells i j hi hj h; simp only [Tile.Apart, Obj.tile] at this; omega
     · have := cells j i hj hi h; simp only [Tile.Apart, Obj.tile] at this; omega
 
+-- `upto` says that there are at least `i` links, and `words` that there are as many words.
+set_option linter.panic false in
 /-- **What's true each time around the loop.** `ws` are the words of all the links, and the first `i` of them have one holder more by now. -/
 structure Sharing (C : Counts L) (desk : Word) (c : Piece bits) (w : Word) (m : Made) (ws : List Word) (i : Nat) (R : List Holder) : Prop where
   fine  : Fine C desk c (holders (ws.take i) (((m.slots L).map (·.2)).take i) ++ .value w m :: R)
@@ -202,6 +203,8 @@ theorem next {Q P : Pool bits} (e : Q.bytes.out = c) (h : Sharing C desk c w m w
 
 end Sharing
 
+-- `h` says the same as in `Sharing`: there are at least `i` of each.
+set_option linter.panic false in
 /-- **The loop.** One holder more for every link of `w` from number `i` on. There are `n` of them. -/
 def shareFrom (C : Counts L) (desk w i n : Word) (m : Erased Made) (ws : Erased (List Word)) (l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
     (h : Sharing C desk P.bytes.out w m.out ws.out i.toNat R.out ∧ n.toNat = (m.out.slots L).length ∧ P.bytes.out.left desk = l.out) :

@@ -9,7 +9,7 @@ has its own way to turn it into bytes, with a proof. Nothing in this file is abo
 
 namespace LeanLean.Compile
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 variable {bits : Nat}
@@ -67,6 +67,41 @@ def Op.eval (a b : Word) : Op → Word
   | xor => a ^^^ b
   | shl => a <<< (b % 64)
   | shr => a >>> (b % 64)
+
+/-- **Math:** a · 2ᵏ becomes a · 2^(k mod 64), a / 2ᵏ becomes ⌊a / 2^(k mod 64)⌋, a mod 2ᵏ becomes the bits that are in both a and 2ᵏ - 1, and everything else stays
+
+**English:** another way to do the same with the number `v`, if there's a faster one. Chips take much longer to divide than to move bits. -/
+def Op.easier (op : Op) (v : Nat) : Op × Nat :=
+  if v = 2 ^ v.log2 then
+    match op with
+    | mul => (shl, v.log2)
+    | div => (shr, v.log2)
+    | mod => (and, v - 1)
+    | op => (op, v)
+  else (op, v)
+
+/-- **Math:** easier(op, v) does with a what op does with a and v, for every v < 2⁶⁴ -/
+theorem Op.easier_right {op : Op} {v : Nat} (small : v < 2 ^ 64) (a : Word) : (op.easier v).1.eval a (BitVec.ofNat 64 (op.easier v).2) = op.eval a (BitVec.ofNat 64 v) := by
+  unfold easier; split
+  · rename_i h
+    have lt : v.log2 < 64 := (Nat.pow_lt_pow_iff_right (a := 2) (by decide)).1 (h ▸ small)
+    have six : (BitVec.ofNat 64 v.log2 % 64#64).toNat = v.log2 := by rw [BitVec.toNat_umod, BitVec.toNat_ofNat]; show v.log2 % 2 ^ 64 % 64 = _; omega
+    have wide : (BitVec.ofNat 64 v).toNat = 2 ^ v.log2 := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]; exact h
+    cases op with
+    | mul =>
+      refine BitVec.eq_of_toNat_eq ?_
+      show (a <<< (BitVec.ofNat 64 v.log2 % 64#64)).toNat = (a * BitVec.ofNat 64 v).toNat
+      rw [BitVec.shiftLeft_eq', six, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, BitVec.toNat_mul, wide]
+    | div =>
+      refine BitVec.eq_of_toNat_eq ?_
+      show (a >>> (BitVec.ofNat 64 v.log2 % 64#64)).toNat = (a / BitVec.ofNat 64 v).toNat
+      rw [BitVec.ushiftRight_eq', six, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.toNat_udiv, wide]
+    | mod =>
+      refine BitVec.eq_of_toNat_eq ?_
+      show (a &&& BitVec.ofNat 64 (v - 1)).toNat = (a % BitVec.ofNat 64 v).toNat
+      rw [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), BitVec.toNat_umod, wide, show v - 1 = 2 ^ v.log2 - 1 by omega, Nat.and_two_pow_sub_one_eq_mod]
+    | _ => rfl
+  · rfl
 
 /-- A number that the code works out. -/
 inductive Num where

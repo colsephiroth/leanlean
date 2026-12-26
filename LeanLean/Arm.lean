@@ -2,7 +2,7 @@ import LeanLean.Hardware
 
 /-! # Layer 3: a 64-bit Arm core
 
-Only the twenty-six instructions that a program has needed so far, written after the Arm Architecture Reference Manual (DDI 0487).
+Only the twenty-eight instructions that a program has needed so far, written after the Arm Architecture Reference Manual (DDI 0487).
 Anything else counts as an instruction without a meaning.
 
 It takes every address for plain memory, where eight bytes at once can start at any address. Real memory can also have pages that nobody may write to, and devices that do something when
@@ -48,10 +48,10 @@ inductive Instr where
   | str (t n : Reg) (i : BitVec 12)
   /-- `ldr xt, [xn, #8i]`: load the eight bytes from the address `xn + 8i` on, as one number. -/
   | ldr (t n : Reg) (i : BitVec 12)
-  /-- `sub sp, sp, #i` -/
-  | down (i : BitVec 12)
-  /-- `add sp, sp, #i` -/
-  | up (i : BitVec 12)
+  /-- `sub xd, xn, #i`: take a number below 4096 away that's inside of the instruction. Here number 31 is the stack pointer, both times. -/
+  | subNum (d n : Reg) (i : BitVec 12)
+  /-- `add xd, xn, #i`: the same, but add it. -/
+  | addNum (d n : Reg) (i : BitVec 12)
   /-- `mul xd, xn, xm`: multiply, and keep the lowest 64 bits. -/
   | mul (d n m : Reg)
   /-- `udiv xd, xn, xm`: divide `xn` by `xm`, without signs. Dividing by 0 gives 0. -/
@@ -70,9 +70,19 @@ inductive Instr where
   | lsl (d n m : Reg)
   /-- `lsr xd, xn, xm`: the same to the right, with zeros in front. -/
   | lsr (d n m : Reg)
+  /-- `cmp xn, #i`: compare a register with a number below 4096. The answer is in the flags. Number 31 is the stack pointer. -/
+  | cmpNum (n : Reg) (i : BitVec 12)
+  /-- `ubfm xd, xn, #r, #s`: take only bits 0 to `s` of `xn`, with zeros in front. If `r ≤ s`, move them `r` places to the right, and otherwise `64 - r` places to the left. That's how Arm moves bits
+  by a number that's inside of the instruction (`lsl`, `lsr`), and how it keeps only the lowest ones. -/
+  | ubfm (d n : Reg) (r s : BitVec 6)
   deriving DecidableEq, Repr
 
 namespace Instr
+
+/-- `sub sp, sp, #i` -/
+@[match_pattern] abbrev down (i : BitVec 12) : Instr := .subNum 31 31 i
+/-- `add sp, sp, #i` -/
+@[match_pattern] abbrev up (i : BitVec 12) : Instr := .addNum 31 31 i
 
 /-- The 32 bits of an instruction. -/
 def encode : Instr → BitVec 32
@@ -91,8 +101,8 @@ def encode : Instr → BitVec 32
   | .bhs i => 0b01010100#8 ++ i ++ 0b00010#5
   | .str t n i => 0b1111100100#10 ++ i ++ n ++ t
   | .ldr t n i => 0b1111100101#10 ++ i ++ n ++ t
-  | .down i => 0b1101000100#10 ++ i ++ 0b1111111111#10
-  | .up i => 0b1001000100#10 ++ i ++ 0b1111111111#10
+  | .subNum d n i => 0b1101000100#10 ++ i ++ n ++ d
+  | .addNum d n i => 0b1001000100#10 ++ i ++ n ++ d
   | .mul d n m => 0b10011011000#11 ++ m ++ 0b011111#6 ++ n ++ d
   | .udiv d n m => 0b10011010110#11 ++ m ++ 0b000010#6 ++ n ++ d
   | .msub d n m a => 0b10011011000#11 ++ m ++ 0b1#1 ++ a ++ n ++ d
@@ -102,6 +112,8 @@ def encode : Instr → BitVec 32
   | .mvn d m => 0b10101010001#11 ++ m ++ 0b00000011111#11 ++ d
   | .lsl d n m => 0b10011010110#11 ++ m ++ 0b001000#6 ++ n ++ d
   | .lsr d n m => 0b10011010110#11 ++ m ++ 0b001001#6 ++ n ++ d
+  | .cmpNum n i => 0b1111000100#10 ++ i ++ n ++ 0b11111#5
+  | .ubfm d n r s => 0b1101001101#10 ++ r ++ s ++ n ++ d
 
 /-- One instruction of each kind, with the numbers that these 32 bits would have for it. -/
 def guesses (w : BitVec 32) : List Instr :=
@@ -111,8 +123,9 @@ def guesses (w : BitVec 32) : List Instr :=
   let v := w.extractLsb' 5 16
   let i := w.extractLsb' 10 12
   [.add d n m, .ret n, .mov d v, .strb d n i, .ldrb d n i, .movk d v, .sub d n m, .uxtb d n, .cmp n m, .b (w.extractLsb' 0 26), .bl (w.extractLsb' 0 26),
-    .bne (w.extractLsb' 5 19), .bhs (w.extractLsb' 5 19), .str d n i, .ldr d n i, .down i, .up i,
-    .mul d n m, .udiv d n m, .msub d n m (w.extractLsb' 10 5), .and d n m, .orr d n m, .eor d n m, .mvn d m, .lsl d n m, .lsr d n m]
+    .bne (w.extractLsb' 5 19), .bhs (w.extractLsb' 5 19), .str d n i, .ldr d n i, .subNum d n i, .addNum d n i,
+    .mul d n m, .udiv d n m, .msub d n m (w.extractLsb' 10 5), .and d n m, .orr d n m, .eor d n m, .mvn d m, .lsl d n m, .lsr d n m,
+    .cmpNum n i, .ubfm d n (w.extractLsb' 16 6) (w.extractLsb' 10 6)]
 
 /-- **English:** the instruction that has these 32 bits, if there is one. -/
 def decode (w : BitVec 32) : Option Instr := (guesses w).find? (encode · = w)
@@ -136,8 +149,8 @@ private def number : Instr → Nat
   | .bhs i => 0b01010100 * 2^24 + i.toNat * 2^5 + 2
   | .str t n i => 0b1111100100 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + t.toNat
   | .ldr t n i => 0b1111100101 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + t.toNat
-  | .down i => 0b1101000100 * 2^22 + i.toNat * 2^10 + 1023
-  | .up i => 0b1001000100 * 2^22 + i.toNat * 2^10 + 1023
+  | .subNum d n i => 0b1101000100 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + d.toNat
+  | .addNum d n i => 0b1001000100 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + d.toNat
   | .mul d n m => 0b10011011000 * 2^21 + m.toNat * 2^16 + 0b011111 * 2^10 + n.toNat * 2^5 + d.toNat
   | .udiv d n m => 0b10011010110 * 2^21 + m.toNat * 2^16 + 0b000010 * 2^10 + n.toNat * 2^5 + d.toNat
   | .msub d n m a => 0b10011011000 * 2^21 + m.toNat * 2^16 + 2^15 + a.toNat * 2^10 + n.toNat * 2^5 + d.toNat
@@ -147,6 +160,8 @@ private def number : Instr → Nat
   | .mvn d m => 0b10101010001 * 2^21 + m.toNat * 2^16 + 31 * 2^5 + d.toNat
   | .lsl d n m => 0b10011010110 * 2^21 + m.toNat * 2^16 + 0b001000 * 2^10 + n.toNat * 2^5 + d.toNat
   | .lsr d n m => 0b10011010110 * 2^21 + m.toNat * 2^16 + 0b001001 * 2^10 + n.toNat * 2^5 + d.toNat
+  | .cmpNum n i => 0b1111000100 * 2^22 + i.toNat * 2^10 + n.toNat * 2^5 + 31
+  | .ubfm d n r s => 0b1101001101 * 2^22 + r.toNat * 2^16 + s.toNat * 2^10 + n.toNat * 2^5 + d.toNat
 private theorem encode_number (i : Instr) : (encode i).toNat = number i := by
   cases i <;> simp only [encode, number, cat, BitVec.toNat_ofNat] <;> omega
 
@@ -155,8 +170,8 @@ theorem encode_inj {i j : Instr} (h : encode i = encode j) : i = j := by
   have := congrArg BitVec.toNat h
   rw [encode_number, encode_number] at this
   cases i <;> cases j <;> simp only [number] at this <;>
-    simp only [reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, movk.injEq, sub.injEq, uxtb.injEq, cmp.injEq, b.injEq, bl.injEq, bne.injEq, bhs.injEq,
-      str.injEq, ldr.injEq, down.injEq, up.injEq, mul.injEq, udiv.injEq, msub.injEq, and.injEq, orr.injEq, eor.injEq, mvn.injEq, lsl.injEq, lsr.injEq, ← BitVec.toNat_inj] <;> omega
+    simp only [reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, movk.injEq, sub.injEq, uxtb.injEq, cmp.injEq, cmpNum.injEq, ubfm.injEq, b.injEq, bl.injEq, bne.injEq, bhs.injEq,
+      str.injEq, ldr.injEq, subNum.injEq, addNum.injEq, mul.injEq, udiv.injEq, msub.injEq, and.injEq, orr.injEq, eor.injEq, mvn.injEq, lsl.injEq, lsr.injEq, ← BitVec.toNat_inj] <;> omega
 
 /-- Every instruction survives being turned into bits and back. -/
 theorem decode_encode (i : Instr) : decode (encode i) = some i := by
@@ -164,8 +179,8 @@ theorem decode_encode (i : Instr) : decode (encode i) = some i := by
     have e := encode_number i
     have same {n : Nat} {x y : BitVec n} (h : x.toNat = y.toNat) : x = y := BitVec.eq_of_toNat_eq h
     unfold guesses
-    cases i <;> simp only [List.mem_cons, reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, movk.injEq, sub.injEq, uxtb.injEq, cmp.injEq, b.injEq, bl.injEq,
-      bne.injEq, bhs.injEq, str.injEq, ldr.injEq, down.injEq, up.injEq, mul.injEq, udiv.injEq, msub.injEq, and.injEq, orr.injEq, eor.injEq, mvn.injEq, lsl.injEq, lsr.injEq, List.not_mem_nil, false_or, or_false,
+    cases i <;> simp only [List.mem_cons, reduceCtorEq, add.injEq, ret.injEq, mov.injEq, strb.injEq, ldrb.injEq, movk.injEq, sub.injEq, uxtb.injEq, cmp.injEq, cmpNum.injEq, ubfm.injEq, b.injEq, bl.injEq,
+      bne.injEq, bhs.injEq, str.injEq, ldr.injEq, subNum.injEq, addNum.injEq, mul.injEq, udiv.injEq, msub.injEq, and.injEq, orr.injEq, eor.injEq, mvn.injEq, lsl.injEq, lsr.injEq, List.not_mem_nil, false_or, or_false,
       ← BitVec.toNat_inj, BitVec.extractLsb'_toNat, e, number, Nat.shiftRight_eq_div_pow] <;> omega
   cases h : decode (encode i) with
   | none => exact absurd (by simp) (List.find?_eq_none.1 h i here)
@@ -196,6 +211,13 @@ def Flags.ofSub (a b : Word) : Flags where
   carry := b.toNat ≤ a.toNat
   over := (a - b).toInt ≠ a.toInt - b.toInt
 
+/-- **Math:** with y = x mod 2ˢ⁺¹, that's ⌊y / 2ʳ⌋ if r ≤ s, and y · 2⁶⁴⁻ʳ if not
+
+**English:** bits 0 to `s` of a number, moved to the right by `r` places, or around the corner if there aren't that many. -/
+def field (x : Word) (r s : BitVec 6) : Word :=
+  let y := x.toNat % 2 ^ (s.toNat + 1)
+  BitVec.ofNat 64 (if r.toNat ≤ s.toNat then y / 2 ^ r.toNat else y * 2 ^ (64 - r.toNat))
+
 /-- The part of the state that isn't memory: the registers `x0` to `x30`, the stack pointer, the flags, the address of the next instruction, and which boxes
 this core has written to.
 
@@ -221,6 +243,9 @@ def set (c : Core) (r : Reg) (v : Word) : Core :=
 /-- An address in a register. There, number 31 is the stack pointer. -/
 def base (c : Core) (r : Reg) : Word := if r = 31 then c.sp else c.x r
 
+/-- The same for writing: there, number 31 is the stack pointer. -/
+def setBase (c : Core) (r : Reg) (v : Word) : Core := if r = 31 then { c with sp := v } else c.set r v
+
 -- Dividing by 0 gives 0 on an Arm chip, just as in Lean.
 set_option linter.panic false in
 /-- **Math:** each of these also does pc := pc + 4, except ret and the ones that jump.
@@ -239,8 +264,8 @@ set_option linter.panic false in
 - bhs: pc := pc + 4i if x_n ≥ x_m in the last cmp, and pc + 4 otherwise
 - str: m := m[x_n + 8i + k ↦ byte k of x_t] for k from 0 to 7
 - ldr: x_t := Σ m(x_n + 8i + k) · 2⁸ᵏ for k from 0 to 7
-- down: sp := sp - i
-- up: sp := sp + i
+- subNum: x_d := x_n - i mod 2⁶⁴
+- addNum: x_d := x_n + i mod 2⁶⁴
 - mul: x_d := x_n · x_m mod 2⁶⁴
 - udiv: x_d := ⌊x_n / x_m⌋, and 0 if x_m = 0
 - msub: x_d := x_a - x_n · x_m mod 2⁶⁴
@@ -248,8 +273,10 @@ set_option linter.panic false in
 - mvn: x_d := 2⁶⁴ - 1 - x_m
 - lsl: x_d := x_n · 2^(x_m mod 64) mod 2⁶⁴
 - lsr: x_d := ⌊x_n / 2^(x_m mod 64)⌋
+- cmpNum: flags := the flags of x_n - i
+- ubfm: with y = x_n mod 2ˢ⁺¹, x_d := ⌊y / 2ʳ⌋ if r ≤ s, and y · 2⁶⁴⁻ʳ if not
 
-**English:** what each instruction does. In the ones that load or store, number 31 for the address means the stack pointer. -/
+**English:** what each instruction does. Number 31 means the stack pointer for the address in the ones that load or store, and in `subNum`, `addNum` and `cmpNum`. -/
 def exec (c : Core) (m : Mem 64) : Instr → Core × Mem 64
   | .add d n k => ({ c.set d (c.get n + c.get k) with pc := c.pc + 4 }, m)
   | .ret n => ({ c with pc := c.get n }, m)
@@ -270,8 +297,8 @@ def exec (c : Core) (m : Mem 64) : Instr → Core × Mem 64
     let here := c.base n + (i ++ 0#3).setWidth 64
     ({ c with pc := c.pc + 4, wrote := fun a => (a - here).toNat < 8 || c.wrote a }, putWord m here (c.get t))
   | .ldr t n i => ({ c.set t (wordAt m (c.base n + (i ++ 0#3).setWidth 64)) with pc := c.pc + 4 }, m)
-  | .down i => ({ c with sp := c.sp - i.setWidth 64, pc := c.pc + 4 }, m)
-  | .up i => ({ c with sp := c.sp + i.setWidth 64, pc := c.pc + 4 }, m)
+  | .subNum d n i => ({ c.setBase d (c.base n - i.setWidth 64) with pc := c.pc + 4 }, m)
+  | .addNum d n i => ({ c.setBase d (c.base n + i.setWidth 64) with pc := c.pc + 4 }, m)
   | .mul d n k => ({ c.set d (c.get n * c.get k) with pc := c.pc + 4 }, m)
   | .udiv d n k => ({ c.set d (c.get n / c.get k) with pc := c.pc + 4 }, m)
   | .msub d n k a => ({ c.set d (c.get a - c.get n * c.get k) with pc := c.pc + 4 }, m)
@@ -281,6 +308,8 @@ def exec (c : Core) (m : Mem 64) : Instr → Core × Mem 64
   | .mvn d k => ({ c.set d (~~~ c.get k) with pc := c.pc + 4 }, m)
   | .lsl d n k => ({ c.set d (c.get n <<< ((c.get k).toNat % 64)) with pc := c.pc + 4 }, m)
   | .lsr d n k => ({ c.set d (c.get n >>> ((c.get k).toNat % 64)) with pc := c.pc + 4 }, m)
+  | .cmpNum n i => ({ c with flags := .ofSub (c.base n) (i.setWidth 64), pc := c.pc + 4 }, m)
+  | .ubfm d n r s => ({ c.set d (field (c.get n) r s) with pc := c.pc + 4 }, m)
 
 /-- **Math:** loads(ldrb) = {x_n + i}, loads(ldr) = {x_n + 8i, …, x_n + 8i + 7}, and ∅ for the others
 

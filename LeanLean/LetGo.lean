@@ -7,9 +7,6 @@ be a whole tree, and this file has the loop that goes through all of it without 
 
 namespace LeanLean
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
-set_option linter.panic false
-
 variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj}
 
 attribute [local instance] lowestFirst
@@ -367,6 +364,8 @@ structure Going where
 
 namespace Going
 def room (L : Layout) (g : Going) : Word × Nat := (g.o.at_, L.room g.o.kinds)
+-- In `Going.Shown`, `more` says that `next` is one of the links.
+set_option linter.panic false in
 def words (g : Going) : List Word := g.o.links.drop g.next
 end Going
 

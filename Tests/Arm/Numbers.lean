@@ -48,6 +48,20 @@ compile_def ones for arm
 compile_def twoBytes for arm
 compile_def fnv for arm
 
+/-! ## Numbers that are written in the code -/
+
+compile_def tenth for arm
+compile_def eighths for arm
+compile_def nearEdges for arm
+compile_def nearEdgesDown for arm
+compile_def masks for arm
+compile_def orThem for arm
+compile_def moves for arm
+compile_def between for arm
+/-- Dividing by 64 is moving bits, and so is multiplying by 8. On Arm that's the same instruction as keeping only the lowest ten bits. -/
+example : eighths.arm.code = assemble [.ubfm 9 0 61 60, .ubfm 9 9 6 63, .ubfm 10 0 0 9, .add 0 9 10, .ret 30] := by decide +kernel
+example (x : UInt64) : Returns bare eighths.arm.code x (x * 8 / 64 + x % 1024) := eighths.arm.compiled x
+
 /-! ## The other kinds of numbers -/
 
 compile_def bytes for arm
@@ -55,7 +69,7 @@ example (a b : UInt8) : Returns bare bytes.arm.code (a, b) (bytes a b) := bytes.
 compile_def hexDigit for arm
 compile_def shiftRight for arm
 /-- This chip too looks only at the last six bits of how far to go. That's why the code compares with 64 first. -/
-example : shiftRight.arm.code = assemble [.mov 10 64, .cmp 1 10, .bhs 3, .lsr 0 0 1, .ret 30, .mov 0 0, .ret 30] := by decide +kernel
+example : shiftRight.arm.code = assemble [.cmpNum 1 64, .bhs 3, .lsr 0 0 1, .ret 30, .mov 0 0, .ret 30] := by decide +kernel
 example (a n : Nat) (ha : a < 2 ^ 64) (hn : n < 2 ^ 64) : Returns bare shiftRight.arm.code (a, n) (a >>> n) := shiftRight.arm.compiled a n ha hn
 compile_def shiftBoth for arm
 compile_def natBits for arm

@@ -11,7 +11,7 @@ of C with no meaning in Lean. The command goes by what everybody knows it does, 
 namespace LeanLean.X86
 open Lean Meta Elab Command Compile.Command
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 /-- The number that a program prints, and its type. It has to look like `IO.println x`. -/

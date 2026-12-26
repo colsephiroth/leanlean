@@ -21,6 +21,14 @@ theorem set_same (c : Core) {d : Reg} (v : Word) (h : d ≠ 31) : (c.set d v).ge
   simp only [Core.set, Core.get, h, ite_false, ite_true]
 
 theorem set_sp (c : Core) (d : Reg) (v : Word) : (c.set d v).sp = c.sp := by unfold Core.set; split <;> rfl
+theorem base_other (c : Core) {d r : Reg} (v : Word) (h : r ≠ d) : (c.setBase d v).get r = c.get r := by
+  unfold Core.setBase; split
+  · rfl
+  · exact set_other c v h
+theorem base_wrote (c : Core) (d : Reg) (v : Word) : (c.setBase d v).wrote = c.wrote := by
+  unfold Core.setBase; split
+  · rfl
+  · unfold Core.set; split <;> rfl
 theorem set_wrote (c : Core) (d : Reg) (v : Word) : (c.set d v).wrote = c.wrote := by unfold Core.set; split <;> rfl
 
 /-- The core remembers where it wrote. -/
@@ -34,7 +42,8 @@ theorem wrote_exec {c : Core} {m : Mem 64} {i : Instr} {a : Word} (h : (c.exec m
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.base n + (k ++ 0#3).setWidth 64)).toNat < 8) h)
     · exact .inl h
-  | add | mov | ldrb | movk | sub | uxtb | ldr | mul | udiv | msub | and | orr | eor | mvn | lsl | lsr => exact .inl ((congrFun (set_wrote ..) a).symm.trans h)
+  | add | mov | ldrb | movk | sub | uxtb | ldr | mul | udiv | msub | and | orr | eor | mvn | lsl | lsr | ubfm => exact .inl ((congrFun (set_wrote ..) a).symm.trans h)
+  | addNum | subNum => exact .inl ((congrFun (base_wrote ..) a).symm.trans h)
   | bl => exact .inl ((congrFun (set_wrote c 30 (c.pc + 4)) a).symm.trans h)
   | _ => exact .inl h
 

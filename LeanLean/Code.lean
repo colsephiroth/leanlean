@@ -11,7 +11,7 @@ other, and where the two ways after a question are. So is the proof.
 
 namespace LeanLean.Compile
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 variable {T : Target 64}
@@ -25,6 +25,7 @@ variable {T : Target 64}
 - `rank n q`: 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`.
 - `Own q`: a function may use this register for itself.
 - `num`, `move`, `low`, `not`: put a number there, or a copy of a register, its lowest byte, or all its bits the other way around.
+- `fixed op v d a`: put what comes out of `a` and the number `v` in `d`, with `v` inside of the instructions. Not every number fits there, so there may be no such way.
 - `two op sure n d t a b`: put what comes out of `a` and `b` in `work n d`. The registers from `work n t` on are free. `sure` says that `b` isn't 0.
 - `load`, `store`, `loadWord`, `storeWord`: one byte or eight, at the address in a register plus a number. -/
 structure Numbers extends Chip where
@@ -37,6 +38,7 @@ structure Numbers extends Chip where
   move      : Reg → Reg → List Instr
   low       : Reg → Reg → List Instr
   not       : Reg → Reg → List Instr
+  fixed     : Op → Nat → Option (Reg → Reg → List Instr)
   two       : Op → Bool → Nat → Nat → Nat → Reg → Reg → List Instr
   load      : Reg → Reg → Nat → Instr
   store     : Reg → Nat → Reg → Instr
@@ -52,6 +54,7 @@ structure Numbers extends Chip where
   move_right : ∀ {d a}, Own d → ∀ s, toChip.Makes (move d a) s d (r s.1 a)
   low_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (low d a) s d (((r s.1 a).setWidth 8).setWidth 64)
   not_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (not d a) s d (~~~ r s.1 a)
+  fixed_right : ∀ {op v f}, fixed op v = some f → v < limits.number → ∀ {d a}, Own d → Own a → ∀ s, toChip.Makes (f d a) s d (op.eval (r s.1 a) (BitVec.ofNat 64 v))
   two_right  : ∀ {op sure n d t a b}, n ≤ limits.args → d < t → t ≤ d + 2 → t + limits.extra op sure ≤ limits.room n → Own a → rank n a ≤ d + 1 → Own b → rank n b ≤ t →
     b ≠ work n d → ∀ s, (sure = true → r s.1 b ≠ 0) → toChip.Calm s (two op sure n d t a b) ∧
       r (toChip.run s (two op sure n d t a b)).1 (work n d) = op.eval (r s.1 a) (r s.1 b) ∧ ∀ q, rank n q ≤ d → r (toChip.run s (two op sure n d t a b)).1 q = r s.1 q
@@ -78,11 +81,19 @@ def reg (n : Nat) : Num → Nat → N.Reg
   | .got k, _ => N.work n k
   | _, d => N.work n d
 
+/-- The way to do this with a number that goes inside of the instructions, if there is one. -/
+def brief (op : Op) : Num → Option (N.Reg → N.Reg → List N.Instr)
+  | .lit v => N.fixed op v
+  | _ => none
+
 /-- The code that works the number out, using the registers from `work n d` on. -/
 def code (n : Nat) : Num → Nat → List N.Instr
   | .arg _, _ | .got _, _ => []
   | .lit v, d => N.num (N.work n d) v
-  | .two op a b, d => code n a d ++ code n b (d + 1) ++ N.two op b.sure n d (d + 1 + b.takes) (N.reg n a d) (N.reg n b (d + 1))
+  | .two op a b, d =>
+    match N.brief op b with
+    | some f => code n a d ++ f (N.work n d) (N.reg n a d)
+    | none => code n a d ++ code n b (d + 1) ++ N.two op b.sure n d (d + 1 + b.takes) (N.reg n a d) (N.reg n b (d + 1))
   | .byte a, d => code n a d ++ N.low (N.work n d) (N.reg n a d)
   | .not a, d => code n a d ++ N.not (N.work n d) (N.reg n a d)
 
@@ -93,6 +104,14 @@ def Has (xs : List Word) (c : N.Core) : Prop := ∀ i (h : i < xs.length), N.r c
 def HasGot (n : Nat) (gs : List (Got 64)) (g : Nat) (c : N.Core) : Prop := ∀ k < g, N.r c (N.work n k) = (gs[k]?.getD default).value.full
 
 variable {N}
+
+theorem brief_right {op : Op} {b : Num} {f : N.Reg → N.Reg → List N.Instr} (h : N.brief op b = some f) {n g room : Nat} (ok : b.ok N.limits n g room = true) {d a : N.Reg}
+    (own : N.Own d) (own' : N.Own a) (xs : List Word) (gs : List (Got 64)) (s : N.Core × Mem 64) : N.Makes (f d a) s d (op.eval (N.r s.1 a) (b.eval xs gs)) := by
+  cases b with
+  | lit v =>
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
+    exact N.fixed_right h ok.1 own own' s
+  | _ => cases h
 
 /-- What stays the same below `d` keeps the argument and everything it got. -/
 theorem Has.keep {xs : List Word} (few : xs.length ≤ N.limits.args) {c c' : N.Core} {d : Nat} (has : N.Has xs c) (same : ∀ q, N.rank xs.length q ≤ d → N.r c' q = N.r c q) : N.Has xs c' :=
@@ -162,6 +181,11 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
     obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
     have hd := hi (by omega)
     have hd' : d < N.limits.room xs.length := by omega
+    rw [code]; split
+    · next f h =>
+      obtain ⟨q, v, k⟩ := one s hd' (iha d room s lo hi oka has got) (is := f (N.work xs.length d) (N.reg xs.length a d)) (w := (Num.two op a b).eval xs gs)
+        fun u va => by rw [Num.eval, ← va]; exact brief_right h okb (N.work_own _ few d hd') (reg_rank few le lo hi a oka).1 xs gs u
+      exact ⟨q, v, by rw [reg, N.rank_work _ few d hd']; exact Nat.le_refl _; all_goals nofun, k⟩
     obtain ⟨qa, va, ra, ka⟩ := iha d room s lo hi oka has got
     obtain ⟨qb, vb, rb, kb⟩ := ihb (d + 1) (room - 1) (N.run s (N.code xs.length a d)) (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
     have rkb := rk b (d := d + 1) (by omega) (by omega) okb
@@ -176,9 +200,9 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
     obtain ⟨ql, vl, kl⟩ := N.two_right (op := op) (sure := b.sure) (t := d + 1 + b.takes) few (by omega) (by have := b.takes_le; omega) (by omega) (reg_rank few le lo hi a oka).1 ra
       (reg_rank few le (by omega) (by omega) b okb).1 rb' ne u (fun h => by rw [vb]; exact Num.sure_right h)
     refine ⟨(qa.append qb).append (by rw [Chip.run_append]; exact ql), ?_, by rw [reg, N.rank_work _ few d hd']; exact Nat.le_refl _; all_goals nofun, fun q hq => ?_⟩
-    · rw [code, Chip.run_append, Chip.run_append]
+    · rw [Chip.run_append, Chip.run_append]
       exact vl.trans (by rw [Num.eval, vb, kb _ ra, va])
-    · rw [code, Chip.run_append, Chip.run_append]
+    · rw [Chip.run_append, Chip.run_append]
       exact (kl q hq).trans ((kb q (by omega)).trans (ka q hq))
   | byte a iha =>
     simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
@@ -242,6 +266,7 @@ structure Around (N : Numbers) (R : Calls N.toChip) where
 /-- **English:** all that the compiler needs of a chip.
 
 - `compare a b`: compare two registers. `Compared c v w` says that the last two numbers compared were `v` and `w`.
+- `compareWith a v`: compare a register with the number `v`, if that fits in an instruction.
 - `skip same k`: go on `k` bytes after this instruction, unless the two numbers were the same, or unless the first one was below the second one.
 - `jump to at_`: this is at byte `at_` of the code, and it goes on at byte `to`.
 - `call to at_`: the same, and it says where to go back to: right after it.
@@ -253,6 +278,7 @@ structure Pieces extends Numbers where
   around     : Around toNumbers calls
   Compared   : Core → Word → Word → Prop
   compare    : Reg → Reg → Instr
+  compareWith : Reg → Nat → Option Instr
   skip       : Bool → Nat → Instr
   skipLength : Nat
   jump       : Nat → Nat → Instr
@@ -267,6 +293,8 @@ structure Pieces extends Numbers where
   few_link   : ∀ q, Own q → q ∉ calls.link
   reach_le   : reach ≤ 2 ^ 31
   compare_right : ∀ a b, toChip.Quiet (compare a b) ∧ ∀ c m, Compared (exec c m (compare a b)).1 (r c a) (r c b) ∧ ∀ q, r (exec c m (compare a b)).1 q = r c q
+  compareWith_right : ∀ {a v i}, compareWith a v = some i → v < limits.number → Own a →
+    toChip.Quiet i ∧ ∀ c m, Compared (exec c m i).1 (r c a) (BitVec.ofNat 64 v) ∧ ∀ q, r (exec c m i).1 q = r c q
   skip_length : ∀ same k, (bytes (skip same k)).length = skipLength
   skip_right : ∀ {same k c v w}, k < reach → even ∣ k → Compared c v w → able c (skip same k) ∧ (∀ a, ¬ loads c (skip same k) a ∧ ¬ stores c (skip same k) a) ∧
     ∀ m, (exec c m (skip same k)).2 = m ∧ sp (exec c m (skip same k)).1 = sp c ∧ (∀ q, r (exec c m (skip same k)).1 q = r c q) ∧
@@ -336,13 +364,21 @@ def stepCode (start : Option Nat → Nat) (n off g : Nat) : Step → List P.Inst
   | .forget _ => []
   | .call f args kept _ => P.around.before n g args ++ [P.call (start f) (off + (P.assemble (P.around.before n g args)).length)] ++ P.around.behind n g args kept
 
+/-- A question about one number and one that goes inside of the instruction: the first one, and the instruction. To ask if two numbers are equal, it doesn't matter which one comes first. -/
+def condWith (n g : Nat) : Cond → Option (Num × P.Instr)
+  | .same a (.lit v) | .below a (.lit v) | .same (.lit v) a => (P.compareWith (P.reg n a g) v).map (a, ·)
+  | _ => none
+
 /-- Work out both numbers of a question, and compare them. -/
 def condCode (n g : Nat) (q : Cond) : List P.Instr :=
-  P.code n (Cond.first q) g ++ P.code n (Cond.second q) (g + 1) ++ [P.compare (P.reg n (Cond.first q) g) (P.reg n (Cond.second q) (g + 1))]
+  match P.condWith n g q with
+  | some (a, i) => P.code n a g ++ [i]
+  | none => P.code n (Cond.first q) g ++ P.code n (Cond.second q) (g + 1) ++ [P.compare (P.reg n (Cond.first q) g) (P.reg n (Cond.second q) (g + 1))]
 
-/-- Work out all the new numbers first, and then put each one in its place. -/
+/-- Work out all the new numbers first, and then put each one in its place. One that's in the code already can go there right away, when nobody needs what was there any more. -/
 def moves (n : Nat) : Nat → List (Num × Nat) → List P.Instr
   | _, [] => []
+  | g, (.lit v, i) :: more => moves n (g + 1) more ++ P.num (P.param i) v
   | g, (a, i) :: more => P.code n a g ++ P.move (P.work n g) (P.reg n a g) ++ moves n (g + 1) more ++ P.move (P.param i) (P.work n g)
 
 /-- Move the things in `keep` to the front, one after the other, from register `j` on. -/
@@ -845,33 +881,60 @@ theorem Between.step {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
 
 /-! ## Choosing -/
 
-/-- What the question means, said with the two numbers that the chip compares. -/
-theorem cond_is {xs : List Word} {gs : List (Got 64)} (q : Cond) :
-    (if q.isSame then (Cond.first q).eval xs gs = (Cond.second q).eval xs gs else ((Cond.first q).eval xs gs).toNat < ((Cond.second q).eval xs gs).toNat) ↔ q.holds xs gs := by
-  cases q <;> exact Iff.rfl
-
-/-- The code for a question compares the right numbers, and touches only its own registers. -/
+/-- The code for a question compares two numbers that say the answer, and touches only its own registers. -/
 theorem cond_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : List (Got 64)} {g : Nat} (q : Cond) (s : P.Core × Mem 64) (le : g ≤ P.limits.room xs.length)
     (ok : condOk P.limits xs.length g q = true) (has : P.Has xs s.1) (got : P.HasGot xs.length gs g s.1) :
     P.Calm s (P.condCode xs.length g q) ∧
-      P.Compared (P.run s (P.condCode xs.length g q)).1 ((Cond.first q).eval xs gs) ((Cond.second q).eval xs gs) ∧
+      (∃ v w, P.Compared (P.run s (P.condCode xs.length g q)).1 v w ∧ ((if q.isSame then v = w else v.toNat < w.toNat) ↔ q.holds xs gs)) ∧
       ∀ r, P.rank xs.length r ≤ g → P.r (P.run s (P.condCode xs.length g q)).1 r = P.r s.1 r := by
-  have ok : (Cond.first q).ok P.limits xs.length g (P.limits.room xs.length - g) = true ∧
-      (Cond.second q).ok P.limits xs.length g (P.limits.room xs.length - g - 1) = true := by
-    cases q <;> (simp only [condOk, Bool.and_eq_true] at ok; exact ok)
+  -- One number that has to be worked out, and one that's inside of the instruction.
+  have one {a : Num} {v room : Nat} {i : P.Instr} (h : P.compareWith (P.reg xs.length a g) v = some i) (hi : 0 < room → g + room ≤ P.limits.room xs.length)
+      (oka : a.ok P.limits xs.length g room = true) {room' : Nat} (okv : (Num.lit v).ok P.limits xs.length g room' = true) :
+      P.Calm s (P.code xs.length a g ++ [i]) ∧ P.Compared (P.run s (P.code xs.length a g ++ [i])).1 (a.eval xs gs) ((Num.lit v).eval xs gs) ∧
+        ∀ r, P.rank xs.length r ≤ g → P.r (P.run s (P.code xs.length a g ++ [i])).1 r = P.r s.1 r := by
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at okv
+    obtain ⟨qa, va, -, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g room s le (Nat.le_refl _) hi oka has got
+    obtain ⟨qc, does⟩ := P.compareWith_right h okv.1 (Numbers.reg_rank few le (Nat.le_refl _) hi a oka).1
+    refine ⟨qa.append (qc.calm _), ?_, fun r hr => ?_⟩
+    · rw [Chip.run_append]
+      have := (does (P.run s (P.code xs.length a g)).1 (P.run s (P.code xs.length a g)).2).1
+      rw [va] at this; exact this
+    · rw [Chip.run_append]; exact ((does _ _).2 r).trans (ka r hr)
   unfold condCode
-  generalize Cond.first q = a at *
-  generalize Cond.second q = b at *
-  obtain ⟨qa, va, ra, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g (P.limits.room xs.length - g) s le (Nat.le_refl _) (by omega) ok.1 has got
-  obtain ⟨qb, vb, rb, kb⟩ := Numbers.code_right (N := P.toNumbers) few b (g + 1) (P.limits.room xs.length - g - 1) (P.run s (P.code xs.length a g)) le (by omega) (by omega) ok.2
-    (has.keep few ka) (got.keep few le (Nat.le_refl _) ka)
-  obtain ⟨qc, does⟩ := P.compare_right (P.reg xs.length a g) (P.reg xs.length b (g + 1))
-  refine ⟨(qa.append qb).append (qc.calm _), ?_, fun r hr => ?_⟩
-  · rw [Chip.run_append, Chip.run_append]
-    have := (does (P.run (P.run s (P.code xs.length a g)) (P.code xs.length b (g + 1))).1 (P.run (P.run s (P.code xs.length a g)) (P.code xs.length b (g + 1))).2).1
-    rw [kb _ (by omega), va, vb] at this; exact this
-  · rw [Chip.run_append, Chip.run_append]
-    exact ((does _ _).2 r).trans ((kb r (by omega)).trans (ka r hr))
+  split
+  · next a i h =>
+    unfold condWith at h
+    split at h
+    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
+      simp only [condOk, Bool.and_eq_true] at ok
+      obtain ⟨c, f, k⟩ := one hj (by omega) ok.1 ok.2
+      exact ⟨c, ⟨_, _, f, Iff.rfl⟩, k⟩
+    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
+      simp only [condOk, Bool.and_eq_true] at ok
+      obtain ⟨c, f, k⟩ := one hj (by omega) ok.1 ok.2
+      exact ⟨c, ⟨_, _, f, Iff.rfl⟩, k⟩
+    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
+      simp only [condOk, Bool.and_eq_true] at ok
+      obtain ⟨c, f, k⟩ := one hj (by omega) ok.2 ok.1
+      exact ⟨c, ⟨_, _, f, eq_comm⟩, k⟩
+    · cases h
+  · have ok : (Cond.first q).ok P.limits xs.length g (P.limits.room xs.length - g) = true ∧
+        (Cond.second q).ok P.limits xs.length g (P.limits.room xs.length - g - 1) = true := by
+      cases q <;> (simp only [condOk, Bool.and_eq_true] at ok; exact ok)
+    have is : (if q.isSame then (Cond.first q).eval xs gs = (Cond.second q).eval xs gs else ((Cond.first q).eval xs gs).toNat < ((Cond.second q).eval xs gs).toNat) ↔ q.holds xs gs := by
+      cases q <;> exact Iff.rfl
+    generalize Cond.first q = a at *
+    generalize Cond.second q = b at *
+    obtain ⟨qa, va, ra, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g (P.limits.room xs.length - g) s le (Nat.le_refl _) (by omega) ok.1 has got
+    obtain ⟨qb, vb, rb, kb⟩ := Numbers.code_right (N := P.toNumbers) few b (g + 1) (P.limits.room xs.length - g - 1) (P.run s (P.code xs.length a g)) le (by omega) (by omega) ok.2
+      (has.keep few ka) (got.keep few le (Nat.le_refl _) ka)
+    obtain ⟨qc, does⟩ := P.compare_right (P.reg xs.length a g) (P.reg xs.length b (g + 1))
+    refine ⟨(qa.append qb).append (qc.calm _), ⟨_, _, ?_, is⟩, fun r hr => ?_⟩
+    · rw [Chip.run_append, Chip.run_append]
+      have := (does (P.run (P.run s (P.code xs.length a g)) (P.code xs.length b (g + 1))).1 (P.run (P.run s (P.code xs.length a g)) (P.code xs.length b (g + 1))).2).1
+      rw [kb _ (by omega), va, vb] at this; exact this
+    · rw [Chip.run_append, Chip.run_append]
+      exact ((does _ _).2 r).trans ((kb r (by omega)).trans (ka r hr))
 
 /-- Every way through the code ends with an instruction. -/
 theorem tree_pos (start : Option Nat → Nat) (N : Nat) (t : Tree) (off g : Nat) (l : List Nat) : 0 < (P.assemble (P.treeCode start N off g l t)).length := by
@@ -1003,7 +1066,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
     generalize hk : (P.assemble (P.treeCode start (Passed.words 64 x).length (off + (P.assemble (P.condCode (Passed.words 64 x).length l.length (q.at_ l))).length + P.skipLength) g l yes)).length = k at *
     have kr : k < P.reach := by simp only [List.length_append, hk] at long; omega
     rw [single] at sits₂
-    obtain ⟨qc, fl, kc⟩ := cond_right count (q.at_ l) (K.get c, m) le ok b.has b.got
+    obtain ⟨qc, ⟨v, w, fl, means⟩, kc⟩ := cond_right count (q.at_ l) (K.get c, m) le ok b.has b.got
     obtain ⟨c₁, m₁, path₁, b₁, e₁⟩ := b.go room (is := P.condCode (Passed.words 64 x).length l.length (q.at_ l)) (g' := l.length) (M' := M) qc.toPasses sits₁
       (fun a h => (qc.looks _ h).elim) (fun a h => (qc.stores _ h).elim) (b.has.keep count kc) (b.got.keep count le (Nat.le_refl _) kc)
       (fun a h => by rw [qc.mem]; exact b.off_ a h)
@@ -1012,7 +1075,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
     rw [← (congrArg Prod.fst e₁ : K.get c₁ = _)] at fl
     obtain ⟨able, none_, does⟩ := P.skip_right (same := (q.at_ l).isSame) kr evenk fl
     obtain ⟨mem, sp, regs, yes_, no_⟩ := does m₁
-    rw [cond_is, at_cond (views' l gs) q ok] at yes_ no_
+    rw [means, at_cond (views' l gs) q ok] at yes_ no_
     have at_ : P.even ∣ off' := by
       have := Nat.dvd_add b₁.at_ (skip_even (P := P))
       rcases is with ⟨-, rfl⟩ | ⟨-, rfl⟩
@@ -1221,6 +1284,24 @@ theorem moves_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : L
     simp only [List.map_cons, List.nodup_cons] at once
     obtain ⟨⟨lt, oka⟩, okm⟩ := ok
     have hi : i < xs.length := inside _ (.head _)
+    by_cases lit : ∃ v, a = .lit v
+    · obtain ⟨w, rfl⟩ := lit
+      simp only [moves]
+      simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at oka
+      obtain ⟨qm, vm, km⟩ := ih (g + 1) s (by omega) okm once.2 (fun v hv => inside v (.tail _ hv)) has got
+      obtain ⟨ql, l1, l2⟩ := P.num_right (P.param_own i (by omega)) oka.1 (P.run s (P.moves xs.length (g + 1) todo))
+      refine ⟨qm.append ql, fun v hv => ?_, fun q hq no => ?_⟩
+      · rw [Chip.run_append]
+        rcases List.mem_cons.1 hv with rfl | hv
+        · exact l1
+        · refine (l2 _ (P.param_ne _ (by have := inside v (.tail _ hv); omega) _ (by omega) fun e => ?_)).trans (vm v hv)
+          exact once.1 (List.mem_map.2 ⟨v, hv, e⟩)
+      · rw [Chip.run_append]
+        exact (l2 _ (no _ (.head _))).trans (km q (by omega) fun v hv => no v (.tail _ hv))
+    have split : P.moves xs.length g ((a, i) :: todo) =
+        P.code xs.length a g ++ P.move (P.work xs.length g) (P.reg xs.length a g) ++ P.moves xs.length (g + 1) todo ++ P.move (P.param i) (P.work xs.length g) := by
+      rw [moves]; exact fun v e => lit ⟨v, e⟩
+    rw [split]
     have rg := P.rank_work _ few g lt
     obtain ⟨qa, va, -, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g (P.limits.room xs.length - g) s le' le (by omega) oka has got
     obtain ⟨qc, c1, c2⟩ := P.move_right (a := P.reg xs.length a g) (P.work_own _ few g lt) (P.run s (P.code xs.length a g))
@@ -1228,8 +1309,9 @@ theorem moves_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : L
     have k₂ (q : P.Reg) (hq : P.rank xs.length q ≤ g) : P.r s₂.1 q = P.r s.1 q := (c2 q (Numbers.rank_ne few lt hq)).trans (ka q hq)
     obtain ⟨qm, vm, km⟩ := ih (g + 1) s₂ (by omega) okm once.2 (fun v hv => inside v (.tail _ hv)) (has.keep few k₂) (got.keep few le' le k₂)
     obtain ⟨ql, l1, l2⟩ := P.move_right (a := P.work xs.length g) (P.param_own i (by omega)) (P.run s₂ (P.moves xs.length (g + 1) todo))
-    have all : P.run s (P.moves xs.length g ((a, i) :: todo)) = P.run (P.run s₂ (P.moves xs.length (g + 1) todo)) (P.move (P.param i) (P.work xs.length g)) := by
-      rw [moves, Chip.run_append, Chip.run_append, Chip.run_append]
+    have all : P.run s (P.code xs.length a g ++ P.move (P.work xs.length g) (P.reg xs.length a g) ++ P.moves xs.length (g + 1) todo ++ P.move (P.param i) (P.work xs.length g)) =
+        P.run (P.run s₂ (P.moves xs.length (g + 1) todo)) (P.move (P.param i) (P.work xs.length g)) := by
+      rw [Chip.run_append, Chip.run_append, Chip.run_append]
     have ne (j : Nat) (hj : j < xs.length) : P.work xs.length g ≠ P.param j := by
       intro e; rw [e, P.rank_param _ few j hj] at rg; omega
     refine ⟨((qa.append qc).append (by rw [Chip.run_append]; exact qm)).append (by rw [Chip.run_append, Chip.run_append]; exact ql), fun v hv => ?_, fun q hq no => ?_⟩

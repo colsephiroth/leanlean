@@ -15,7 +15,7 @@ the program just as they are and call them by the rules.
 namespace LeanLean.X86
 open Lean Elab Command Compile.Command
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 /-- The bytes as something that C can call. `type` is how C should see it. -/

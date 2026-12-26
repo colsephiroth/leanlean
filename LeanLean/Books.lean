@@ -10,9 +10,6 @@ There are no functions in here, only what's true of a pool's memory. `Pool.lean`
 
 namespace LeanLean
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
-set_option linter.panic false
-
 variable {bits : Nat} {L : Layout}
 
 /-! ## Boxes by their numbers -/
@@ -365,6 +362,8 @@ structure Shown (C : Counts L) (c : Piece bits) (o : Obj) : Prop where
 
 abbrev place (f : Word × Nat) : Tile := (f.1.toNat, f.2)
 
+-- In `Good`, `order` says that `lo` isn't above `hi`.
+set_option linter.panic false in
 /-- All the rows of a pool: the desk, what nobody has ever used, the free cells, the empty cells that somebody has in hand, and the cells with something in them. -/
 def tiles (L : Layout) (desk : Word) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) : List Tile :=
   (desk.toNat, deskSize) :: (lo, hi - lo) :: (free.map place ++ (rooms.map place ++ M.map (Obj.tile L)))

@@ -7,9 +7,6 @@ cells and cleans up behind them does. `Counts` says where all of that is, and `l
 
 namespace LeanLean
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
-set_option linter.panic false
-
 /-- Some bits of a word.
 
 **Math:** the interval {shift, …, shift + width − 1} of {0, …, 63}
@@ -68,6 +65,8 @@ theorem get_bit (b : Bits) (w : Word) (i : Nat) : (b.get w).toNat.testBit i = (d
 
 end Bits
 
+-- `link_at` in `Counts` only asks about a part that's there.
+set_option linter.panic false in
 /-- How many links come before part `i`. -/
 def linksBefore (ks : List Kind) (i : Nat) : Nat := (ks.take i).count .linked
 

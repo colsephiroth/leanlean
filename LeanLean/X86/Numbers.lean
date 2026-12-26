@@ -8,7 +8,7 @@ Which registers the compiler uses on x86-64, and which instructions work out a n
 namespace LeanLean.X86
 open Compile
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 /-! ## Registers -/
@@ -54,7 +54,7 @@ theorem param_ne : ∀ i < 6, ∀ j < 6, i ≠ j → param i ≠ param j := by d
 def copy (d s : Reg) : List Instr := if d = s then [] else [.mov d s]
 
 /-- What it takes to be quiet, one instruction at a time. -/
-theorem quiet_one {i : Instr} (h : match i with | .mov d _ | .num d _ | .add d _ | .sub d _ | .low d _ | .mul d _ | .and d _ | .or d _ | .xor d _ | .not d | .shl d | .shr d => Own d | .cmp .. => True | _ => False) : asChip.Quiet i := by
+theorem quiet_one {i : Instr} (h : match i with | .mov d _ | .num d _ | .add d _ | .sub d _ | .low d _ | .mul d _ | .and d _ | .or d _ | .xor d _ | .not d | .shl d | .shr d | .addNum d _ | .subNum d _ | .andNum d _ | .orNum d _ | .shlNum d _ | .shrNum d _ | .low32 d _ => Own d | .cmp .. | .cmpNum .. => True | _ => False) : asChip.Quiet i := by
   have keep {c : Core} {d q : Reg} {v : Word} (h : Own d) (hq : q ∈ theirs) : (c.set d v).r q = c.r q := set_other _ _ (by rintro rfl; exact h.2 hq)
   have sp {c : Core} {d : Reg} {v : Word} (h : Own d) : (c.set d v).r rsp = c.r rsp := set_other _ _ h.1.symm
   cases i <;> first
@@ -81,6 +81,63 @@ theorem copy_then {d a : Reg} {i : Instr} (own : Own d) (s : Core × Mem 64) (q 
   refine ⟨q₁.append q₂, ?_, fun p hp => ?_⟩
   · rw [asChip.run_append]; exact h₂.trans (is _ h₁ k₁)
   · rw [asChip.run_append]; exact (k₂ p hp).trans (k₁ p hp)
+
+/-! ### Something with a number that's inside of the instruction
+
+There it has 32 bits, and the chip takes the highest one for a sign. So only numbers below 2³¹ go in. -/
+
+theorem short_right {k : Nat} (h : k < 2 ^ 31) : (BitVec.ofNat 32 k).signExtend 64 = BitVec.ofNat 64 k := by
+  rw [BitVec.signExtend_eq_setWidth_of_msb_false (by rw [BitVec.msb_eq_false_iff_two_mul_lt, BitVec.toNat_ofNat]; omega)]
+  apply BitVec.eq_of_toNat_eq; simp; omega
+
+/-- **Math:** d := op(a, v)
+
+**English:** the same with a number `v` that's inside of the instruction, if there is one for that. To keep the lowest byte, or the lowest four, it takes only one instruction, because those can copy. -/
+def with_ : Op × Nat → Option (Reg → Reg → List Instr)
+  | (.add, v) => if v < 2 ^ 31 then some fun d a => copy d a ++ [.addNum d (BitVec.ofNat 32 v)] else none
+  | (.sub, v) => if v < 2 ^ 31 then some fun d a => copy d a ++ [.subNum d (BitVec.ofNat 32 v)] else none
+  | (.and, v) =>
+    if v = 2 ^ 8 - 1 then some fun d a => [.low d a]
+    else if v = 2 ^ 32 - 1 then some fun d a => [.low32 d a]
+    else if v < 2 ^ 31 then some fun d a => copy d a ++ [.andNum d (BitVec.ofNat 32 v)] else none
+  | (.or, v) => if v < 2 ^ 31 then some fun d a => copy d a ++ [.orNum d (BitVec.ofNat 32 v)] else none
+  | (.shl, v) => if v < 64 then some fun d a => copy d a ++ [.shlNum d (BitVec.ofNat 6 v)] else none
+  | (.shr, v) => if v < 64 then some fun d a => copy d a ++ [.shrNum d (BitVec.ofNat 6 v)] else none
+  | _ => none
+
+theorem with_right {o : Op × Nat} {f : Reg → Reg → List Instr} (h : with_ o = some f) {d a : Reg} (own : Own d) (s : Core × Mem 64) :
+    asChip.Makes (f d a) s d (o.1.eval (s.1.r a) (BitVec.ofNat 64 o.2)) := by
+  -- One instruction after a copy.
+  have plain {i : Instr} {f : Word → Word} {v : Word} (q : asChip.Quiet i) (does : ∀ t : Core × Mem 64, (t.1.exec t.2 i).1.r = (t.1.set d (f (t.1.r d))).r) (is : f (s.1.r a) = v) :
+      asChip.Makes (copy d a ++ [i]) s d v := copy_then own s q (f := fun c => f (c.r d)) does fun _ h _ => by rw [h, is]
+  have low {n : Nat} (hn : n ≤ 64) (x : Word) : (x.setWidth n).setWidth 64 = x &&& BitVec.ofNat 64 (2 ^ n - 1) := by
+    have := Nat.pow_le_pow_right (n := 2) (by decide) hn
+    have := Nat.two_pow_pos n
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.and_two_pow_sub_one_eq_mod, BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ this) (by omega))]
+  have six {v : Nat} (h : v < 64) : (BitVec.ofNat 64 v % 64#64).toNat = (BitVec.ofNat 6 v).toNat := by
+    rw [BitVec.toNat_umod, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; show v % 2 ^ 64 % 64 = v % 64; omega
+  obtain ⟨op, v⟩ := o
+  cases op <;> simp only [with_, Option.ite_none_right_eq_some, Option.some.injEq, reduceCtorEq] at h
+  case add => obtain ⟨h, rfl⟩ := h; exact plain (f := (· + (BitVec.ofNat 32 v).signExtend 64)) (quiet_one own) (fun _ => rfl) (by rw [short_right h]; rfl)
+  case sub => obtain ⟨h, rfl⟩ := h; exact plain (f := (· - (BitVec.ofNat 32 v).signExtend 64)) (quiet_one own) (fun _ => rfl) (by rw [short_right h]; rfl)
+  case or => obtain ⟨h, rfl⟩ := h; exact plain (f := (· ||| (BitVec.ofNat 32 v).signExtend 64)) (quiet_one own) (fun _ => rfl) (by rw [short_right h]; rfl)
+  case and =>
+    split at h
+    · subst v; cases h
+      exact makes_one (quiet_one own) (congrArg (fun w => (s.1.set d w).r) (low (n := 8) (by decide) _))
+    split at h
+    · subst v; cases h
+      exact makes_one (quiet_one own) (congrArg (fun w => (s.1.set d w).r) (low (n := 32) (by decide) _))
+    split at h
+    · cases h; rename_i h; exact plain (f := (· &&& (BitVec.ofNat 32 v).signExtend 64)) (quiet_one own) (fun _ => rfl) (by rw [short_right h]; rfl)
+    · cases h
+  case shl =>
+    obtain ⟨h, rfl⟩ := h
+    exact plain (f := (· <<< (BitVec.ofNat 6 v).toNat)) (quiet_one own) (fun _ => rfl) (by show _ = _ <<< (BitVec.ofNat 64 v % 64#64); rw [BitVec.shiftLeft_eq', six h])
+  case shr =>
+    obtain ⟨h, rfl⟩ := h
+    exact plain (f := (· >>> (BitVec.ofNat 6 v).toNat)) (quiet_one own) (fun _ => rfl) (by show _ = _ >>> (BitVec.ofNat 64 v % 64#64); rw [BitVec.ushiftRight_eq', six h])
 
 /-! ### Two numbers that go into one
 

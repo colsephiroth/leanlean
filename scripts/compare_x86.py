@@ -32,6 +32,7 @@ CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
 FLAGS = [0, 2, 4, 6, 7, 11]  # carry, parity, half, zero, sign, over
 FLAG_BITS = sum(1 << b for b in FLAGS)
 DIRECTION = 1 << 10
+SHORT = [r.strip("r") for r in CHIP[:8]] + [r + "d" for r in CHIP[8:]]
 
 libc = ctypes.CDLL(None, use_errno=True)
 libc.mmap.restype = ctypes.c_void_p
@@ -135,8 +136,9 @@ for text, code, before, after, (spot,), there, then in cases:
         sys.exit(f"'{text}' changed something else.")
     kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else "store eight" if text.startswith("mov qword") else
           "load eight" if "qword ptr" in text else
-          "number" if text.startswith("mov ") and text[-1].isdigit() and "," in text and text.split(", ")[1].isdigit() else text.split()[0]] += 1
-if len(kinds) != 26:
+          "number" if text.startswith("mov ") and text.split(", ")[1].isdigit() else "low four bytes" if text.startswith("mov ") and text.split(", ")[1].strip("e") in SHORT else
+          text.split()[0] + " number" if text.split(", ")[-1].lstrip("-").isdigit() else text.split()[0]] += 1
+if len(kinds) != 34:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))

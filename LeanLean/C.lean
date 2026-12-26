@@ -16,7 +16,7 @@ theorem f.compiled (real : RealChip) (trust_square : ∀ x, Returns (linuxOn rea
 **English:** if the C does what `square` says, then the whole program does what `f` says. The condition is about the very bytes that run, so it's either
 true or false, and nobody can swap them later. If it's false, the claim says nothing at all. That's why it has to be somewhere where everyone sees it.
 
-Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to twenty-six instructions, and C uses many more. For `linux`, the condition
+Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to thirty-four instructions, and C uses many more. For `linux`, the condition
 would be false for nearly all C, and then the claim would be empty. `linuxOn real` is a chip that does all that ours does, and more. On Arm it's the same, with `bareOn real` and `bare`.
 
 This file is about getting the bytes, and about seeing what a claim trusts. It isn't trusted itself: the claims say which bytes they mean.
@@ -25,7 +25,7 @@ This file is about getting the bytes, and about seeing what a claim trusts. It i
 namespace LeanLean.Compile.Command
 open Lean Elab Command
 
--- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
 /-- A kind of computer that there can be machine code for. -/
