@@ -51,7 +51,7 @@ def machine (bits : Nat) : Target bits where
 /-! ## A function for every size, and its code -/
 
 /-- `good`, for every size of address. -/
-def mark (b : Buf bits) (h : 0 < b.size) : Buf bits := b.set 0 7
+def mark {bits : Nat} (b : Buf bits) (h : 0 < b.size) : Buf bits := b.set 0 7
 
 def code : List Byte := [1, 2]
 

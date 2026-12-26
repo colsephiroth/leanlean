@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Leanlean", "Tests"]
+defaultTargets = ["Leanlean", "Tests", "Readme"]
 
 [leanOptions]
 autoImplicit = false
@@ -10,6 +10,16 @@ name = "Leanlean"
 
 [[lean_lib]]
 name = "Tests"
+
+# Is the Lean in README.md what's in the code? This looks again whenever one of the two changes.
+[[lean_lib]]
+name = "Readme"
+needs = ["design"]
+
+[[input_file]]
+name = "design"
+path = "README.md"
+text = true
 
 # A program that runs the compiled bytes on this computer: `lake exe native`. It needs Linux on an Intel or AMD chip.
 [[lean_exe]]

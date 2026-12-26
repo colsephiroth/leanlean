@@ -1,80 +1,560 @@
 # leanlean
 
-A proved way to get from Lean to machine code. It isn't a new language: you write real Lean functions, prove things about them
-the normal way, and those same functions become machine code that is proved to do exactly what they say.
+**leanlean is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
 
-Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to
-machine code. It's a normal Lean library, so Lean itself hasn't had to change.
-
-**That's the goal. So far, the compiler knows functions with up to six numbers for arguments, `if` and `match`, loops, functions that call themselves or others, addition and
-subtraction, loading and storing bytes, and asking for new memory.** It can't multiply yet. The machine code is for x86_64-unknown-linux-gnu: a normal 64-bit PC or server with Linux. It runs there, called from normal Lean
-programs. It also still makes code for a 64-bit Arm without an operating system, but that has only run in an emulator.
+Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. leanlean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
 Everything here has one of three jobs:
 
 - **State the proof:** describe memory and the chip, and say what Safe means.
-- **Do the compiling:** the compiler and its proof, and later Lean's runtime.
-- **Control memory yourself:** `Buf`, permissions and the use-it-once check. This is the one real addition to Lean. Ordinary
-  programs don't need it, but a runtime or a driver written in Lean does.
+- **Do the compiling:** the compiler and its proof, then Lean's runtime.
+- **Control memory yourself:** `Buf`, permissions and the use-it-once check. This is the one real addition to Lean. Ordinary programs don't need it, but a runtime or a driver written in Lean does.
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
+
+**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, and ask for new memory. They can't multiply yet.
+
+This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
 ## What it looks like
 
 ```lean
-def double (x : UInt64) : UInt64 := x + x
+import Leanlean
+import Leanlean.X86.Native
+open Leanlean
+
+@[grind] def double (x : UInt64) : UInt64 := x + x
+theorem double_eq (x : UInt64) : double x = 2 * x := by grind
 
 compile_def double
-
-#check double.compiled   -- (x : UInt64) : Returns linux double.code x (double x)
-```
-
-`double.code` is 7 bytes of x86-64 machine code. `double.compiled` is the proof that calling them with `x` always comes back with
-`double x`, and is Safe. To read what that promises, read `Leanlean/Call.lean`, and `Leanlean/X86/Target.lean` for how a call goes on Linux.
-
-From here on, normal Lean programs can use those bytes:
-
-```lean
 use_compiled double
 ```
 
-After this, wherever a program says `double`, Lean's own compiler puts in a call to the proved bytes.
+- **Math:** double(x) = x + x, and for every x, double(x) = 2x (wrapping around at 2⁶⁴). Then double.native = double, and double.native runs double.code.
+- **English:** the first two lines are a normal function and a normal proof, with nothing special to leanlean. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
 
-The same goes for a function that changes memory:
+`double.code` is 7 bytes of x86-64 machine code, and `double.compiled` is the proof about them:
+
+```lean
+#check double.compiled   -- (x : UInt64) : Returns linux double.code x (double x)
+```
+
+- **Math:** for every x, calling double.code with x always comes back, with double(x)
+- **English:** the bytes do what the Lean function does, and they're Safe. [Layer 5](#layer-5-the-compiler) says what `Returns` promises, word for word.
+
+The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
+
+`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions from `UInt64` to `UInt64`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`.
+
+## Build it
+
+```sh
+lake build
+```
+
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof was checked, and none of them is unfinished or rests on more than Lean's own three axioms.
+
+To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
+
+```sh
+lake exe native
+```
+
+To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked:
+
+```sh
+sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
+lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
+```
+
+And the same for Arm, with an emulator:
+
+```sh
+sudo apt install qemu-user llvm
+lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
+```
+
+## The rules
+
+1. **Every Lean program is a leanlean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
+2. **A leanlean function is a real Lean function.** It is not a separate language that looks like Lean.
+3. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
+4. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
+5. **What a function needs and promises is in its first line.** A person or an agent can read one line and know.
+6. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
+7. **Add things when a real program needs them.** We don't collect properties.
+8. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
+
+## The layers
+
+| Layer | What it is | Built on |
+| --- | --- | --- |
+| 1. Lean | Lean's own logic and its proof checker | nothing |
+| 2. Memory and permissions | Bytes, and who may use which of them | 1 |
+| 3. Hardware | Each kind describes itself: a core, a GPU, an AI chip | 2 |
+| 4. Safe | Pieces that can't be used wrongly, such as `Buf` | 2 and 3 |
+| 5. The compiler | Turns a Lean function into machine code, with a proof | 3 and 4 |
+| 6. Programs | Lean's runtime first, then Lean itself, then anything | 4 and 5 |
+
+Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe them.
+
+## Layer 2: memory and permissions
+
+### Memory
+
+```lean
+abbrev Address (bits : Nat) := BitVec bits
+abbrev Word := BitVec 64
+abbrev Byte := BitVec 8
+abbrev Mem (bits : Nat) := Address bits → Byte
+```
+
+- **Math:** Address(n) = {0, …, 2ⁿ − 1}, Word = {0, …, 2⁶⁴ − 1}, Byte = {0, …, 255}, and Mem(n) = the functions from Address(n) to Byte
+- **English:** memory is a long row of numbered boxes with one byte in each. An address is the number of a box, and a word is what fits in a register.
+
+`bits` is the size of an address, and the hardware says how big that is. The definitions here work for any size up to 64 bits. When you write Lean, `Buf`, `Heap`, `Ptr` and `New` alone mean 64-bit addresses.
+
+### A piece of memory
+
+```lean
+abbrev Piece (bits : Nat := 64) := Address bits → Option Byte
+
+def Piece.Apart (a b : Piece bits) : Prop := ∀ x, a x = none ∨ b x = none
+
+def Piece.join (a b : Piece bits) : Piece bits := fun x => (a x).or (b x)
+```
+
+- **Math:** a piece is a partial function from Address(n) to Byte. Apart(a, b) means dom(a) ∩ dom(b) = ∅, and join(a, b) = a ∪ b.
+- **English:** a piece is some of the boxes, and what's in them. Two pieces are apart if they share no box. Then you can join them into one, or cut one into two.
+
+### Permissions
+
+A pointer is split in two. The **address** is just a number, and anyone may copy it. The **permission** is the right to use what's there. That's the part you own, and it can be used only once.
+
+```lean
+structure Ptr (α : Type) (bits : Nat := 64) where
+  addr : Address bits
+
+structure Permission (c : Erased (Piece bits)) : Type where
+  private mk ::
+
+abbrev Owns (p : Ptr α bits) (x : Erased α) : Type := Permission (.mk (p.holds x.out))
+
+@[extern "leanlean_read"]
+def Ptr.readIn (p : Ptr α bits) (x : Erased α) {c : Erased (Piece bits)} (_own : @& Permission c)
+    (_h : (p.holds x.out).PartOf c.out) : α := x.out
+
+@[extern "leanlean_write"]
+def Ptr.write (p : Ptr α bits) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (.mk y) := ⟨⟩
+```
+
+- **Math:** write p ↦ x for "p holds x, and I own it". If c is a permission's piece and (p ↦ x) ⊆ c, then readIn(p) = x. After write(p, y), p ↦ x has become p ↦ y.
+- **English:** to read, you show any permission that covers the place, and you keep it. So you can show it to as many functions as you like. To write, you hand it in and get back one that says what's there now.
+
+That's all lending is: Lean's own `@&`, with no new kind of permission. A loan lasts for the whole call, and once every loan is back, the permission is yours to write with again. Reading a block is Lean's own `b[i]` or `b[i]?`.
+
+A permission belongs to a piece of memory, and `Owns` is the permission for the piece at a pointer. The value inside it is there only for the proof, and `Erased` is Lean's own mark for that. What's left of the permission is empty, and our compiler has to drop it.
+
+Lean's own compiler thinks nobody needs our writes, so it throws them away. That's why ours starts from the function itself, not from Lean's compiled version.
+
+A number bigger than a byte has no order of bytes by itself, because chips don't agree on which one comes first. Whoever looks at a number's bytes in memory has to name an order:
+
+```lean
+@[instance_reducible] def lowestFirst : Stored UInt64
+
+example (p : Ptr UInt64 bits) {x : Erased UInt64} (own : Owns p x) : UInt64 := p.read own
+-- error: failed to synthesize instance of type class Stored UInt64
+```
+
+- **Math:** lowestFirst says that byte k of x is ⌊x / 2⁸ᵏ⌋ mod 2⁸. There can be other orders.
+- **English:** that way a function gives the same answer on every chip. The heap's notes always use `lowestFirst`, and so does the compiler's account of eight bytes at once. A chip that does it the other way around has to turn the bytes.
+
+### The four things you can do with one
+
+| | What it means | Where it's used |
+| --- | --- | --- |
+| **Own** | One holder, who may read and write | Everywhere |
+| **Lend** | Any number of readers, and no writer until they're done | Functions that only look. Lean's `@&` marks it |
+| **Cut and join** | One permission becomes two, and back | Lists, and arrays shared out over a GPU |
+| **Hand over** | You give it away, so you can't use it any more | Threads, devices and GPUs |
+
+One rule covers all four: **a piece of memory has one writer or any number of readers, never both at once.**
+
+## Layer 3: hardware
+
+### Steps
+
+```lean
+structure Hardware (bits : Nat) (Event : Type) where
+  Core    : Type
+  step    : Core × Mem bits → Option ((Core × Mem bits) × List Event)
+  reads   : Core × Mem bits → Address bits → Prop
+  writes  : Core × Mem bits → Address bits → Prop
+  gives   : Event → Address bits → Prop
+  gets    : Event → Address bits → Prop
+```
+
+- **Math:** S = Core × Mem(n) for a number n that the hardware says, a partial function step : S ⇀ S × Event\*, two relations between states and addresses, and two between events and addresses
+- **English:** a machine's state is its core and the memory. Each step takes it to the next state and may do something that can be seen from outside, or it stops. The hardware says which boxes a step reads and writes, and which ones an event gives away or gets.
+
+Writing isn't the same as changing. Storing a 5 where there's already a 5 changes nothing, but it's still a write.
+
+The memory is kept apart from the core, so "the same core with other memory" has a clear meaning. The rule for reading needs that.
+
+### What every kind of hardware has to prove
+
+Writing:
+
+```lean
+variable {bits : Nat} {Event : Type} (h : Hardware bits Event)
+
+def Hardware.LeavesAlone (own : Address bits → Prop) (s : h.S) : Prop :=
+  ∀ t es, h.step s = some (t, es) → ∀ a, ¬ own a → ¬ h.writes s a ∧ t.2 a = s.2 a
+```
+
+- **Math:** if s steps to t, then for every address a that isn't owned, a ∉ writes(s) and mem(t)(a) = mem(s)(a)
+- **English:** a step writes only to memory that it owns, and everything else stays as it was.
+
+Reading:
+
+```lean
+def Hardware.LooksSame (may : Address bits → Prop) (s s' : h.S) : Prop := s.1 = s'.1 ∧ ∀ a, may a → s.2 a = s'.2 a
+
+def Hardware.LooksOnlyAt (may : Address bits → Prop) (s : h.S) : Prop :=
+  (∀ a, (h.step s).isSome → h.reads s a → may a) ∧
+  ∀ s', h.LooksSame may s s' →
+    (h.step s = none ∧ h.step s' = none) ∨
+    ∃ t t' es, h.step s = some (t, es) ∧ h.step s' = some (t', es) ∧ h.LooksSame may t t'
+```
+
+- **Math:** if s has a next step, then reads(s) ⊆ may. If s and s′ have the same core and agree on may, then both stop, or both step with the same events to states that agree again.
+- **English:** a step reads only what it may look at, and nothing else can change what it does.
+
+Kinds of hardware stay separate, because new ones will keep coming and we can't guess them. What they share is the permission rules. A core can hand an array to a GPU and get it back without knowing how the GPU works.
+
+### Our x86-64
+
+**The target is `x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.** Compiled functions run on a real chip from the start, normal Lean can call them, and Lean's own C runtime can be replaced piece by piece.
+
+Our description has seventeen instructions: copy a register, copy only its lowest byte, put a number below 2³² in one, add, subtract, compare, load a byte, store a byte, load eight bytes, store eight bytes, push a register onto the stack, pop one off it, call, return, and three jumps. One always jumps, one jumps if two numbers weren't equal, and one if the first wasn't below the second. They take 1 to 9 bytes, so it matters that no bytes can be read two ways:
+
+```lean
+theorem decode_iff (f : Nat → Byte) (i : Instr) : decode f = some i ↔ Fits f i
+```
+
+- **Math:** decode(f) = i if and only if f(k) = bytes(i)ₖ for every k < |bytes(i)|
+- **English:** it finds an instruction exactly when that instruction's bytes are there. So a person only has to read the table of bytes, and what each instruction does.
+
+The first functions were done on Arm, which still works next to it. There it's a 64-bit core with no operating system and five instructions, and so far that code has only run in an emulator.
+
+## Layer 4: Safe
+
+### What Safe means
+
+```lean
+def may (own lent : Address bits → Prop) : Address bits → Prop := fun a => own a ∨ lent a
+
+structure Safe (h : Hardware bits Event) (handed lent later : Address bits → Prop) (done : h.S → Prop) (start : h.S)
+    (own : h.S → Address bits → Prop) : Prop where
+  begins  : ∀ a, own start a → handed a
+  goesOn  : ∀ s, h.Reaches start s → done s ∨ (h.step s).isSome
+  alone   : ∀ s, h.Reaches start s → ∀ s', h.LooksSame (may (own s) lent) s s' → h.LeavesAlone (own s) s'
+  blind   : ∀ s, h.Reaches start s → h.LooksOnlyAt (may (own s) lent) s
+  inside  : ∀ s t es, h.Reaches start s → h.step s = some (t, es) → ∀ a, h.gaveAway es a → own s a
+  honest  : ∀ s t es, h.Reaches start s → h.step s = some (t, es) →
+    ∀ a, own t a → (own s a ∧ ¬ h.gaveAway es a) ∨ h.given es a
+  allowed : ∀ s t es, h.Reaches start s → h.step s = some (t, es) → ∀ a, h.given es a → later a
+```
+
+- **Math:** own(start) ⊆ handed. For every state s that start can reach: s is a proper end or has a next step, writes(s) ⊆ own(s), and reads(s) ⊆ own(s) ∪ lent. If s steps to t, then own(t) ⊆ (own(s) minus what it gave away) ∪ what it was given, what it gave away is in own(s), and what it was given is in later.
+- **English:** the program writes only to what's its own, looks only at that and at what it was lent, and never does something that has no meaning. It can't give away what it doesn't own, and it can't claim to own something that nobody gave it. `later` is what it may be handed while it runs, which is usually nothing. A program's own code is lent to it, so it can't change it.
+
+What that gets you, proved for every safe program, whatever its proof claims that it owns:
+
+```lean
+theorem Safe.never_damages (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s) (a : Address bits)
+    (now : ¬ handed a) (ever : ¬ later a) : s.2 a = start.2 a
+
+theorem Safe.never_writes (safe : Safe h handed lent later done start own) {s : h.S} (hs : h.Reaches start s)
+    (goes : (h.step s).isSome) (a : Address bits) (writes : h.writes s a) : handed a ∨ later a
+
+theorem Safe.never_tells (safe : Safe h handed lent nothing done start own) {s : h.S} (hs : h.Reaches start s) (start' : h.S)
+    (same : h.LooksSame (may handed lent) start start') :
+    ∃ s', h.Reaches start' s' ∧ s'.1 = s.1 ∧ (h.step s').map (·.2) = (h.step s).map (·.2)
+```
+
+- **Math:** for every state s it can reach, mem(s)(a) = mem(start)(a) for every a ∉ handed ∪ later, and writes(s) ⊆ handed ∪ later. If later = ∅ and start′ differs from start only outside handed ∪ lent, then start′ can reach an s′ with the same core as s, and the next step of both shows the same events.
+- **English:** memory that nobody handed it stays as it was, however long it runs. That includes what it was only lent. It never even writes back the byte that was already there. And if you change memory that nobody handed or lent it, it still does the same, so it can't tell anyone what was in there.
+
+Whoever claims that a program is safe also picks `done`, what counts as finished. If every state counts, "never gets stuck" means nothing, so read `done` in every claim. For compiled functions it isn't a choice: finished means back at whoever called.
+
+Safe means no damage. A program that hangs is still safe, because servers are meant to run forever. Lean already asks normal functions to finish, and marks the ones that might not with `partial`. Safe doesn't say that the answer is right either. Both are extra promises you can add to a function.
+
+### Sharing memory
+
+"One writer or any number of readers" is proved, not assumed:
+
+```lean
+theorem side_by_side {h : ι → Hardware bits Event} {handed lent : ι → Address bits → Prop} {done : (i : ι) → (h i).S → Prop}
+    {start : ((i : ι) → (h i).Core) × Mem bits} {own : (i : ι) → (h i).S → Address bits → Prop}
+    (safe : ∀ i, Safe (h i) (handed i) (lent i) nothing (done i) (start.1 i, start.2) (own i))
+    (rule : ∀ i j, i ≠ j → ∀ a, handed i a → ¬ handed j a ∧ ¬ lent j a)
+    {now : ((i : ι) → (h i).Core) × Mem bits} (run : Together h start now) (i : ι) :
+    ∃ m, (h i).Reaches (start.1 i, start.2) (now.1 i, m) ∧
+      (h i).LooksSame (may (own i (now.1 i, m)) (lent i)) (now.1 i, m) (now.1 i, now.2)
+```
+
+- **Math:** let handedᵢ ∩ (handedⱼ ∪ lentⱼ) = ∅ for all i ≠ j. If the programs together reach (c, m), then each i alone reaches (cᵢ, mᵢ), and mᵢ agrees with m on everything i may look at.
+- **English:** start any number of safe programs in one memory and let them take turns in any order. If nobody was handed what someone else owns or was lent, each one runs as if it were alone.
+
+### Two ways to be safe
+
+- **The easy way:** simple rules that Lean checks by itself, like Rust's. Most code never needs more.
+- **The open way:** when the simple rules say no, you prove it yourself with permissions. Whoever uses your piece sees no difference.
+
+The easy way is built out of the open one, so its rules can be proved and not trusted. One isn't proved yet: the use-it-once check. That's what makes this a limitless Rust: the limit is what's true, not what a fixed checker understands.
+
+### Memory you own
 
 ```lean
 def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
 
-compile_def good
-
-#check good.compiled   -- (b : Buf) (h : 0 < b.size) : Returns linux good.code b (good b h)
-```
-
-That's 20 bytes: put 7 in a register, store it where the block starts, put the block's length and address where an answer goes, and go back. The proof says that they always come back with
-`good b`, and that no byte outside the block changes.
-
-A function that only looks doesn't need to own the memory. Lean's own `@&` marks an argument that's only lent:
-
-```lean
-def first (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
-
-compile_def first
-
-#check first.compiled   -- (b : Buf) (h : 0 < b.size) : Returns linux first.code (Lent.mk b) (first b h)
-```
-
-`Lent.mk b` is what `@&` means once a program runs. The proof says that nothing in memory changes, and that the code never writes to the
-block, not even the byte that's there already. Any number of readers may share a block, and nobody writes there until they're done.
-`side_by_side` in `Together.lean` proves what that's worth: programs that keep to it can run at once, in any order, and each does just what it
-would do alone.
-
-Memory that you own can be used only once, and Lean finds a second use by itself:
-
-```lean
 def bad (b : Buf) (h : 0 < b.size) : Buf × Buf := (b.set 0 7, b)
 -- error: `b` is used twice.
 -- It was already used up on this line. There's only one: a `Buf` may not be copied.
 ```
+
+- **Math:** for |b| > 0, good(b) = b\[0 ↦ 7\] and bad(b) = (b\[0 ↦ 7\], b)
+- **English:** `good` changes the first item where it sits. `bad` wants the changed block and the original, but there's only one block, so it doesn't build. If you want a copy, you ask for one.
+
+`Buf` alone is a block with 64-bit addresses. A function for blocks on any computer says `Buf bits`, and nothing else about it changes:
+
+```lean
+def mark {bits : Nat} (b : Buf bits) (h : 0 < b.size) : Buf bits := b.set 0 7
+```
+
+- **Math:** for every n and every block b of Mem(n) with |b| > 0, mark(b) = b\[0 ↦ 7\]
+- **English:** `compile_def` takes the size from the computer that it makes code for. On x86-64, `mark` and `good` have the same machine code.
+
+Normal Lean values keep working as they do now. Lean cleans up behind them and copies when it has to. Owning memory is for when you want control.
+
+### How often something may be used
+
+Every type answers two questions: may you copy it, and may you forget it?
+
+```lean
+class NoCopy (α : Type)
+
+class NoDrop (α : Type)
+```
+
+- **Math:** normally α has a map α → α × α that sends a to (a, a), and a map α → 1. NoCopy(α) takes away the first, and NoDrop(α) the second. A type can have both marks, one or neither.
+- **English:** anything may be copied and forgotten unless its type says no. That way today's Lean types need no marks at all.
+
+| | May forget it | Must use it |
+| --- | --- | --- |
+| **May copy it** | Normal: any number of times. All of today's Lean | Relevant: at least once |
+| **May not copy it** | Affine: at most once. `Buf` | Linear: exactly once. A change you must save or throw away |
+
+The related ideas come out of the same two switches:
+
+- **Unique:** nobody else has this. It's true of anything that may not be copied, so it can be changed in place. For normal values, Lean already checks it while the program runs.
+- **Zero uses:** it's only there for the proof and is gone when the program runs. Lean already does this for proofs, and for the value inside a permission.
+- **Ordered:** exactly once, in a fixed order. It can be built on top of linear: each permission says which one comes next.
+
+### The use-it-once check
+
+Lean runs this check by itself on every new function in a file that imports leanlean. It's what refuses `bad`, at the second `b`. It also works out what a general function asks of its items, and nobody has to write that down:
+
+```lean
+#needs List.reverse     -- works for anything.
+#needs List.head?       -- works if α may be forgotten.
+#needs List.replicate   -- works if α may be copied and forgotten.
+```
+
+- **Math:** reverse needs neither map. head? needs α → 1, because it drops the rest of the list. replicate needs both α → α × α and α → 1, because a list of length 0 forgets the value.
+- **English:** Lean's own functions work on memory you own, wherever they can. About half of the functions in Lean's `List` never copy an item, so those work for a list of blocks.
+
+The check isn't proved. It's there for early, readable errors. The compiler keeps its own account of permissions, which is proved, so it refuses bad and made-up permissions without asking the check. The check also stops someone from making up a permission, which Lean's `private` alone doesn't. It sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it, but not past the compiler.
+
+### When something goes wrong
+
+Lean has three ways to take an item out of an array: `xs[i]` needs a proof that `i` isn't too big, `xs[i]?` gives back `some x` or `none`, and `xs[i]!` panics if `i` is too big.
+
+```lean
+example (xs : Array Nat) (i : Nat) (h : i < xs.size) : xs[i]? = some xs[i] ∧ xs[i]! = xs[i] := by simp [h]
+
+example (xs : Array Nat) (i : Nat) (h : ¬ i < xs.size) : xs[i]? = none ∧ xs[i]! = default := by simp [h]
+```
+
+- **Math:** with n = |xs|: `xs[i]` is xᵢ and exists only for i < n. `xs[i]?` is xᵢ if i < n, otherwise none. `xs[i]!` is xᵢ if i < n, otherwise a default value.
+- **English:** prove it's there, ask if it's there, or hope it's there.
+
+What can fail says so in its type, as in Lean today. That includes asking for memory you own. `xs[i]!` stays, because old programs use it. A stricter mode that refuses it is an idea for later.
+
+## Layer 5: the compiler
+
+This is where the hard proving goes. We do it once, and every program gets it for free. If the compiler ever misses something, there's no proof and so no program, never a wrong one.
+
+To know what it promises, read the chip (`X86.lean`), the target (`X86/Target.lean`) and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of this layer.
+
+### What a value is in a running program
+
+```lean
+class Passed (α : Type) (bits : Nat := 64) where
+  words : α → List Word
+  memory : α → Piece bits
+  lent : α → List (Piece bits) := fun _ => []
+  whole : α → Prop := fun _ => True
+
+structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words bits v).length), registers[i]?.map (· s.1) = some (Passed.words bits v)[i]
+  memory : (Passed.memory v).In s.2
+  lent   : ∀ c ∈ Passed.lent v, c.In s.2
+```
+
+- **Math:** words : α → Word\*, memory : α → Piece and lent : α → Piece\*, with lent(v) = \[\] and whole(v) true unless a type says otherwise. A state s holds v if (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and c ⊆ mem for every c in lent(v), where r₀, r₁, … are the registers that the computer uses for this. For a block b, words(b) = (|b|, addr b), with zeros in front of an address that's shorter than 64 bits, and memory(b) = addr b ↦ b. For a `Nat` n, words(n) = (n mod 2⁶⁴), and whole(n) means n < 2⁶⁴.
+- **English:** a value is some numbers in registers, the memory that comes along, and a list of pieces of memory that it was only lent. If there are more numbers than registers, no state holds it. A block is its length, its address and its bytes. `whole` says that nothing gets lost on the way: a `Nat` has to fit in a register, and two blocks in one value may not share a box.
+
+A `UInt8` or a `Bool` takes up a whole register, with zeros in front. Not every C compiler makes sure of the zeros when it passes one.
+
+A lent value comes with memory that you may look at but don't own. Only `Lent` puts something in that list:
+
+```lean
+structure Lent (α : Type) where
+  value : α
+
+instance {α : Type} [Passed α bits] : Passed (Lent α) bits where
+  words x := Passed.words bits x.value
+  memory _ := .empty
+  lent x := [Passed.memory x.value]
+  whole x := Passed.whole bits x.value
+```
+
+- **Math:** words(lent b) = words(b), memory(lent b) = ∅, lent(lent b) = \[memory(b)\] and whole(lent b) = whole(b)
+- **English:** you get the same numbers and may look at the memory, but it isn't yours. It's one loan, so the list has one piece in it. Nobody writes `Lent` in a program, because `@&` says it.
+
+Several arguments are passed as pairs, first the numbers of the first one and then those of the second. The same block can be lent twice in one call, but blocks that a function owns never share a box. The promise needs a short word for "this was only lent":
+
+```lean
+def Passed.Lends {α : Type} [Passed α bits] (x : α) (a : Address bits) : Prop := ∃ c ∈ (Passed.lent x : List (Piece bits)), c.Has a
+```
+
+- **Math:** Lends(x, a) means a ∈ lent₁(x) ∪ lent₂(x) ∪ …
+- **English:** this box is in one of the pieces that were only lent.
+
+### The promise
+
+For a function that needs no new memory, the promise is this:
+
+```lean
+structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
+  answers : ∀ place back s, Call T code place back x s stack →
+    ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
+  safe : ∀ place back s, Call T code place back x s stack →
+    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
+      (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
+  yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
+  over : (Passed.lent y : List (Piece bits)) = []
+  fits : (Passed.words bits x).length ≤ T.argument.length
+  stays : ∀ place back s, Call T code place back x s stack →
+    ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
+  small : stack < 2 ^ 31
+  whole : Passed.whole bits x ∧ Passed.whole bits y
+```
+
+- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the code, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x) and whole(y).
+- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. The last line says that no number was too big for its register.
+
+A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
+
+The promise says nothing about time, interrupts, other cores looking while the code runs, or what's left behind in registers that a function may use freely.
+
+### How a call goes on Linux
+
+What differs between computers sits in a `Target`:
+
+```lean
+abbrev linux : Target 64 where
+  chip := chip
+  pc c := c.pc
+  argument := [fun c => c.r rdi, fun c => c.r rsi, fun c => c.r rdx, fun c => c.r rcx, fun c => c.r 8, fun c => c.r 9]
+  answer := [fun c => c.r rax, fun c => c.r rdx]
+  called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ wordAt s.2 (s.1.r rsp) = back
+  slip c := row (c.r rsp) 8
+  stack c n := row (c.r rsp - BitVec.ofNat 64 n) n
+  kept c c' := c'.r rsp = c.r rsp + 8 ∧ ∀ q ∈ theirs, c'.r q = c.r q
+```
+
+- **Math:** argument = (rdi, rsi, rdx, rcx, r8, r9), answer = (rax, rdx), and slip = {rsp, …, rsp + 7} with the word there = back. stack(s, n) = {rsp − n, …, rsp − 1}. At the end rsp′ = rsp + 8, and r′ = r for r ∈ {rbx, rbp, r12, …, r15}.
+- **English:** up to six numbers go in registers, in this order, and a block counts as two. A call puts the return address on the stack, and the caller lends those eight bytes. The function reads them and never writes there. The free stack is the n boxes right below. At the end the stack pointer is right, and the caller's own registers are as they were.
+
+For `good`, the promise can be said without any of our own words for memory. Its code is 20 bytes: put 7 in a register, store it where the block starts, put the block's length and address where an answer goes, and go back.
+
+```lean
+theorem good_changes_one_byte (b : Buf) (h : 0 < b.size) (place back : Word) (s : chip.S)
+    (call : Call linux good.code place back b s) :
+    ∃ t, (linux.until back).Reaches s t ∧ t.1.pc = back ∧ t.2 (s.1.r rsi) = 7 ∧ (∀ a, a ≠ s.1.r rsi → t.2 a = s.2 a) ∧
+      t.1.r rax = s.1.r rdi ∧ t.1.r rdx = s.1.r rsi ∧ t.1.r rsp = s.1.r rsp + 8
+```
+
+- **Math:** mem(t) = mem(s)\[rsi(s) ↦ 7\], rax(t) = rdi(s), rdx(t) = rsi(s) and rsp(t) = rsp(s) + 8
+- **English:** when it comes back, the byte at the block's address is 7, and every other byte in memory is what it was. The answer is the block's length and address, and the return address is off the stack.
+
+### Every size of address
+
+The promise works for every address size. A tiny made-up machine shows that. It has registers of 64 bits and addresses of any size up to that, and its code is two bytes long: one stores a 7 where a register points to, the other goes back.
+
+```lean
+theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h)
+
+example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) := mark_returns b h
+```
+
+- **Math:** for every n, the code on machine(n) comes back from b with b\[0 ↦ 7\]
+- **English:** one proof covers every size, 32 bits included. On 64 bits, it's proved that the promise says exactly what it said before sizes could differ.
+
+### What it can compile
+
+- **Arguments:** up to six numbers, where a block counts as two. An answer is one or two numbers.
+- **Numbers:** add, subtract and compare. Multiplying, dividing and working with bits don't work yet.
+- **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
+- **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
+- **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
+- **Calls:** other compiled functions, and C.
+
+Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm there are no calls, choices, loops or new memory yet. There, the compiler opens the called functions up where it can.
+
+### Lending
+
+```lean
+def first (b : @& Buf) (h : 0 < b.size) : UInt8 := b[0]
+
+#check first.compiled   -- (b : Buf) (h : 0 < b.size) : Returns linux first.code { value := b } (first b h)
+```
+
+- **Math:** for every b with |b| > 0, calling first.code with lent(b) always comes back, with b₀, and mem(t) = mem(s)
+- **English:** the 9 bytes of `first` look at a block that belongs to somebody else. Nothing in memory changes, and the code never writes to the block, not even the byte that's there already. `{ value := b }` is how Lean prints `Lent.mk b`.
+
+### One function calls another
+
+The compiler puts what a function does right where it's used. Lean's own `@[noinline]` asks for a call instead:
+
+```lean
+@[noinline] def tripled (x : UInt64) : UInt64 := x + x + x
+@[noinline] def nineTimes (x : UInt64) : UInt64 := tripled (tripled x)
+
+compile_def tripled
+compile_def nineTimes
+
+theorem nineTimes_compiled (x : UInt64) : Returns linux nineTimes.code x (nineTimes x) 32
+```
+
+- **Math:** for every x and every start s that calls the code with x and 32 free boxes of stack, the run ends with rax = 9x mod 2⁶⁴, rsp′ = rsp + 8, and mem′ = mem outside {rsp − 32, …, rsp − 1}
+- **English:** one proof covers all 54 bytes, and those hold `tripled` too. The proof about `nineTimes` uses only the promise of `tripled`, not how it works.
+
+A function can also lend its block for a call, get it back, and then write to it. The compiler works out how much stack a function needs, everything that it calls included, and that number is proved.
 
 ### Choices
 
@@ -83,14 +563,15 @@ def larger (x y : UInt64) : UInt64 := if x < y then y else x
 
 compile_def larger
 
-#check larger.compiled   -- (x y : UInt64) : Returns linux larger.code (x, y) (larger x y)
+theorem larger_compiled (x y : UInt64) : Returns linux larger.code (x, y) (larger x y)
 ```
 
-There are two ways through the 17 bytes, and one claim that covers both. It's the same with more questions, with `match`, `&&`, `||` and `b[i]?`.
+- **Math:** for all x and y, the code always comes back from (x, y) with max(x, y)
+- **English:** there are two ways through the 17 bytes, and one claim for both. The compiler proves each way and puts the proofs together with "either x < y or not".
 
 ### Loops
 
-A loop in Lean is a `for`, or a function that calls itself. Both work:
+There's nothing new to write. A function that calls itself works, and so does Lean's `for`:
 
 ```lean
 def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
@@ -98,52 +579,32 @@ termination_by a + b
 
 compile_def gcd
 
-#check gcd.compiled
--- (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns linux gcd.code (a, b) (gcd a b)
+theorem gcd_compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns linux gcd.code (a, b) (Nat.gcd a b)
 ```
 
-The claim says that the code always comes back, so a loop has to end. Lean asks for a proof of that when you write the function, and the compiler uses that same proof. A function that Lean
-can't see the end of, like a `partial` one, gets no machine code.
+- **Math:** for all a, b < 2⁶⁴, the code always comes back from (a, b) with gcd(a, b)
+- **English:** the machine code gives the same answer as Lean's own `Nat.gcd`. A `Nat` can be as big as you like and a register can't, so the claim says that both numbers fit. Whoever calls the function has to know that they do. The same goes for the length of a block, if the function compares it with something.
 
-The two conditions are there because a Lean `Nat` can be as big as you like, and a register can't.
+The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. `partial` functions and `while` are refused.
 
-`gcd` calls itself as the last thing it does, so the machine code jumps back to the start, and it needs no stack. If there's something left to do after the call, each one that isn't done yet
-takes a bit of the stack. How many there are depends on the argument, so the claim says that too:
+### Stack that grows with the input
 
 ```lean
 def sumTo (n : Nat) : UInt64 := match n with | 0 => 0 | n + 1 => sumTo n + .ofNat (n + 1)
 
 compile_def sumTo
 
-#check sumTo.compiled
--- (n : Nat) (n_fits : n < 2 ^ 64) (room : 32 * n < 2 ^ 31) : Returns linux sumTo.code n (sumTo n) (32 * n)
+theorem sumTo_compiled (n : Nat) (n_fits : n < 2 ^ 64) (room : 32 * n < 2 ^ 31) : Returns linux sumTo.code n (sumTo n) (32 * n)
 ```
 
-That's 32 boxes of stack for each step down. The `n` in there is what gets smaller each time, and it can't get smaller more than `n` times. `room` says that it has to be less than 2 GB in all.
+- **Math:** for every n < 2⁶⁴ with 32n < 2³¹, the code always comes back from n with 0 + 1 + … + n mod 2⁶⁴, in 32n boxes of stack
+- **English:** `sumTo` still has to add after the inner call, so each call that isn't done yet keeps 32 boxes. A fixed number doesn't work: the tests prove that 64 boxes aren't enough for every n. `room` says that it all has to fit in 2 GB.
 
-### Calling another function
-
-The compiler puts what a function does right where it's used. Lean's own `@[noinline]` asks for a call instead:
-
-```lean
-@[noinline] def tripled (x : UInt64) : UInt64 := x + x + x
-def nineTimes (x : UInt64) : UInt64 := tripled (tripled x)
-
-compile_def tripled
-compile_def nineTimes
-
-#check nineTimes.compiled   -- (x : UInt64) : Returns linux nineTimes.code x (nineTimes x) 32
-```
-
-That's one proof for both, about all 54 bytes. The 32 is how much of the stack they need together. Where a claim has no such number, it's 0.
-
-A function that owns a block can lend it to another one in the middle, get it back, and write to it again.
-
-On Arm there are no calls, no choices and no loops yet. There, the compiler opens those functions up where it can.
+The claim uses whatever gets smaller as the limit on how deep the calls go. A function that goes less deep than that asks for more stack than it uses. `gcd` calls itself as the very last thing, so it jumps back to its start and needs no stack.
 
 ### New memory
 
-`Buf.new n` asks for a block of `n` boxes, in a `do` block:
+You write a normal `do` block, and `New` in the type says that the function asks for memory:
 
 ```lean
 def copy (b : @& Buf) : New Buf := do
@@ -152,11 +613,13 @@ def copy (b : @& Buf) : New Buf := do
 
 compile_def copy
 
-#check copy.compiled
--- (b : Buf) (heap : Heap) (b_size_fits : b.size < 2 ^ 64) : Runs linux copy.code (Lent.mk b) (copy b) heap 120
+theorem copy_compiled (b : Buf) (heap : Heap) (b_size_fits : b.size < 2 ^ 64) : Runs linux copy.code (Lent.mk b) (copy b) heap 120
 ```
 
-If there's no room, that's an ordinary error. Lean's `try … catch` handles it, `throw` makes one, and an error that you don't catch goes to whoever called you:
+- **Math:** for every b with |b| < 2⁶⁴ and every heap H, the code always comes back from (b, H) with what copy(b) comes to on H: a new block, or the error. No box gets lost.
+- **English:** `Buf.new n` gives you n boxes full of zeros, 16 at least, or an error. You never have to give a block back. When nobody uses it any more, the compiler puts that in, also when there's an error. `b.free` does it at a moment that you choose.
+
+Running out is an ordinary error. Lean's own `try … catch` and `throw` work, and an error that nobody catches goes to whoever called:
 
 ```lean
 def orSmaller (n : Nat) : New Buf := do
@@ -168,60 +631,182 @@ def orSmaller (n : Nat) : New Buf := do
     return b
 ```
 
-You never have to give a block back. When nobody uses it any more, the compiler puts that in, also when there's an error. `b.free` does it at a moment that you choose, and after that Lean
-doesn't let you use `b`.
+- **Math:** orSmaller(n) on H is new(H, n) if that's a block, and new(H, 16) otherwise.
+- **English:** ask for the big block, and settle for a small one if there's no room. Whatever a function had when an error came goes back to the heap. A function that wants to keep its block even then borrows it with `@&`.
 
-The type is `New Buf` and not `Buf`, because in Lean the same question always has the same answer. If `Buf.new 16` were simply a block, then asking twice would give the same block twice. A
-function that asks for no memory stays as it is.
+The type has to say `New` because in Lean the same question always has the same answer. If `Buf.new 16` were simply a `Buf`, two calls would give the same block, and two holders could own it. A function that asks for no memory doesn't change. A forgotten block can go back only if the function answers in `New`. Any other function has to give back what it owns, or gets no code.
 
-`Runs` says that the code always comes back, with an answer or with the error. The heap decides which one, so the code can't say that memory ran out when there's enough. And no box gets lost:
-each one that the function was given or took is in its answer or back in the heap.
+`New Buf` is short for `Asks 64 Buf`. That's a list of what the function wants to do, one step after the other:
 
-The heap is a Lean function too, in `Leanlean/Heap.lean`, and it's compiled and proved like everything else. It keeps its notes inside the free memory, and it puts blocks that touch back
-together. A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that.
+```lean
+inductive Asks (bits : Nat) (α : Type) : Type where
+  | done (answer : α)
+  | fail (error : OutOfMemory)
+  | ask (n : Nat) (then_ : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits α)
+  | back (b : Buf bits) (then_ : Asks bits α)
+
+abbrev New (α : Type) (bits : Nat := 64) := Asks bits α
+```
+
+- **Math:** New(α) is the smallest set with done(a), fail(e), ask(n, k), where k maps each answer to the rest, and back(b, m).
+- **English:** it says nothing about a heap. What comes of it depends on the heap that's there when it runs.
+
+This is how it goes on a heap:
+
+```lean
+inductive Goes (all : Address bits → Prop) : Asks bits β → Heap bits → Except OutOfMemory β → Heap bits → Prop where
+  | done {a h} : Goes all (.done a) h (.ok a) h
+  | fail {e h} : Goes all (.fail e) h (.error e) h
+  | ask {n k h r h'} (go : Goes all (k (h.new n).answer) (h.new n).heap r h') : Goes all (.ask n k) h r h'
+  | back {b m h r h'} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size)
+      (go : Goes all m (h.back b apart keep) r h') : Goes all (.back b m) h r h'
+  | forget {m h r h'} (b : Buf bits) (mine : ∀ a : Address bits, (Passed.memory b).Has a → all a)
+      (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size)
+      (go : Goes all m (h.back b apart keep) r h') : Goes all m h r h'
+```
+
+- **Math:** write m, h ⇝ r, h′ for "m on heap h comes to r and leaves h′". Then done(a), h ⇝ ok a, h and fail(e), h ⇝ error e, h. If (x, h₁) = new(h, n) and k(x), h₁ ⇝ r, h′, then ask(n, k), h ⇝ r, h′. If m, h ∪ b ⇝ r, h′, then back(b, m), h ⇝ r, h′. If also b ⊆ all, then m, h ⇝ r, h′.
+- **English:** each time the function asks, the heap decides. The last line is about blocks that nobody uses any more: they may go back at any moment. That's the only thing it leaves open, so nobody promises how many blocks a function holds on to at the same time.
+
+The promise puts this together with `Returns`:
+
+```lean
+structure Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β)
+    (h : Heap bits) (stack : Nat := 0) : Prop where
+  ends : ∃ (r : Except OutOfMemory β) (h' : Heap bits), m.Goes (Passed.memory (x, h)).Has h r h' ∧
+    Returns T code (x, h) (WithHeap.mk r h') stack ∧ h'.head = h.head ∧
+    ∀ a : Address bits, (Passed.memory x).Has a ∨ (Passed.memory h).Has a → (Passed.memory r).Has a ∨ (Passed.memory h').Has a
+```
+
+- **Math:** there are r and h′ with m, h ⇝ r, h′, the code always comes back from (x, h) with (r, h′), h′ is where h was, and memory(x) ∪ memory(h) ⊆ memory(r) ∪ memory(h′)
+- **English:** the `Returns` inside is the same promise as for every other function, so an error is just one of the answers. The heap decides if there's an error, not the code. Code that always says "out of memory" doesn't pass. No box gets lost, and none is in two places. `CanFail` says how two registers can tell an answer from an error: a block is never at address 0, so a 0 there is the error.
+
+A function that may give back a block of its own needs two conditions in its claim: the block shares no box with the heap, and it's `Keepable`. That means it isn't at address 0, has 16 boxes or more, and ends below 2⁶⁴. Every block that came from a heap is like that.
+
+You can't prove that there will be enough memory, but you can prove that an answer is right:
+
+```lean
+theorem copy_right (b : Buf) : (copy b).Always fun c => c.size = max b.size 16 ∧ ∀ i (h : i < b.size) (h' : i < c.size), c[i] = b[i]
+```
+
+- **Math:** whatever the heap does, if copy(b) = c then |c| = max(|b|, 16), and cᵢ = bᵢ for every i < |b|
+- **English:** if you get a copy, it holds the same bytes. `Runs.always` carries that over to the machine code.
+
+### The heap
+
+The heap is a Lean structure that owns all the free memory. Its notes sit inside that free memory: each free row says how long it is and where the next one starts, and rows that touch are joined. Handing out a block, taking one back and making a heap are ordinary Lean functions, compiled and proved like everything else.
+
+```lean
+theorem Heap.new_works (h : Heap bits) (n : Nat) (a : Address bits) (room : ∀ b, row a (max n 16 + 16) b → h.Free b) : ∃ b, (h.new n).answer = .ok b
+
+theorem Heap.same_answers (h h' : Heap bits) (same : ∀ a, h.Free a ↔ h'.Free a) (n : Nat) :
+    (∃ b, (h.new n).answer = .ok b) ↔ ∃ b, (h'.new n).answer = .ok b
+
+theorem never_the_same_block (h : Heap bits) (n m : Nat) (b : {b : Buf bits // b.New n}) (c : {c : Buf bits // c.New m}) (first : (h.new n).answer = .ok b)
+    (second : ((h.new n).heap.new m).answer = .ok c) (a : Address bits) : ¬ ((Passed.memory b.1).Has a ∧ (Passed.memory c.1).Has a)
+```
+
+- **Math:** if max(n, 16) + 16 boxes in a row are free, new(h, n) is a block. If free(h) = free(h′), then new(h, n) works exactly when new(h′, n) works. Two blocks handed out one after the other share no box.
+- **English:** there's always a block if there's enough room in a row, nothing is handed out twice, and once everything is back the heap is as good as before. If the free memory is only there in pieces that are too small, `Buf.new` says no.
+
+A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that. In `X86/Native.lean`, a bit of C called `boxesFromLinux` does the asking.
 
 ### Calling C
 
-Nobody has proved what a C function does, so the compiler says no, unless you ask for it by name:
+The compiler refuses C unless you name it. Then what the C should do becomes a condition of the claim:
 
 ```lean
 @[noinline] def square (x : UInt64) : UInt64 := x * x
 def polynomial (x : UInt64) : UInt64 := square (x + 1) + tripled x
 
 c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
+
 compile_def polynomial trusting square
 
-#check polynomial.compiled
--- (real : RealChip) (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x)) (x : UInt64) :
---   Returns (linuxOn real) polynomial.code x (polynomial x) 32
+theorem polynomial_compiled (real : RealChip)
+    (trust_square : ∀ x, Returns (linuxOn real) square.code x (square x))
+    (x : UInt64) : Returns (linuxOn real) polynomial.code x (polynomial x) 32
+```
 
+- **Math:** (∀x: square.code comes back from x with x²) ⇒ (∀x: polynomial.code comes back from x with x² + 5x + 1), on any real chip, mod 2⁶⁴
+- **English:** if these bytes of C square a number, the whole program is right. The condition is about the bytes, so nobody can swap the C later. Everything that calls `polynomial` gets the same condition.
+
+`linuxOn real` is a chip that does what our description says, and also has the instructions that we haven't described. C uses many of those. Everything proved for `linux` holds there too, with no condition: that's `on_real`.
+
+```lean
 #trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
 #trusts nineTimes    -- 'nineTimes' trusts no other code. It's proved all the way down.
 ```
 
-`trust_square` is a condition of the claim: *if* these bytes square a number, *then* the whole program is right. Everything that calls `polynomial` gets the same
-condition. If the C is wrong, the condition is false, and then the claim says nothing.
+- **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
+- **English:** it reads the theorem itself, so it shows every condition. It can't tell you if a condition is true. If one is false, the claim says nothing, and Lean can't notice.
 
-`linuxOn real` stands for a real chip: it does what our description says, and more. C needs that, because it uses instructions that we haven't described. What's proved for `linux` holds
-there too, with no condition: that's `on_real`.
+This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`.
 
-### Working out what a function needs
+## Layer 6: programs, and what they may reach
 
-The use-it-once check also works out what a function needs of the things it's given. Nobody has to write that down, so Lean's own functions work on
-memory you own, wherever they can:
+This layer is a sketch. Nothing in it is built yet, so there's no such command so far:
 
-```lean
-#needs List.reverse     -- works for anything.
-#needs List.head?       -- works if α may be forgotten.
-#needs List.replicate   -- works if α may be copied and forgotten.
+```
+run oldProgram (only := [folder "photos"])
 ```
 
-## What's here
+- **Math:** reach(oldProgram) ⊆ {photos} ⊆ reach(whoever runs it)
+- **English:** it can reach at most what you gave it, and you can't give more than you have.
 
-The files follow the layers of the design. Every definition has its meaning in math and in plain English above it.
+A function's first line says what it **needs**. The caller decides what it **gets**. So `IO` no longer means the whole computer. It means whatever was handed over.
+
+- **New code:** Lean refuses to build a program that reaches past its limits.
+- **Old `IO` code:** our runtime refuses while it runs, and the program gets an error, which `IO` already allows for.
+- **Code with no proof at all:** a kernel keeps the permission itself and gives out a capability, a ticket that it checks on every use and can stop honoring.
+
+Memory, devices, files, the network and processor time all work the same way: things you hold, lend, split or hand over.
+
+## What you have to trust
+
+1. **Lean's logic and its proof checker.** The build stops if any proof rests on more than Lean's own three axioms. [con-leche](https://github.com/leanprover/con-leche), a Lean checker that is itself proved, can double-check it.
+2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
+   - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
+   - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
+   - We compare it with real chips. So far 38,352 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. No AMD chip has been tried. The Arm description has only been compared with an emulator and an assembler.
+3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
+4. **What's around our bytes when normal Lean calls them.** That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
+5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
+6. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, and what a block is in a running program: `Passed (Buf bits)` in `Buf.lean`.
+
+## The order of work
+
+1. Finish lending on Arm. This is done.
+2. Move `double`, `good` and the reading functions to x86-64 Linux, and call them from normal Lean. This is done.
+3. Teach the compiler to call functions, C included. This is done.
+4. Teach the compiler choices, loops and more than one argument. This is done.
+5. Let compiled functions get new memory and give it back. This is done.
+6. Let each kind of hardware say how big an address is. This is done.
+7. Bring Arm level with x86-64: calls, choices, loops and new memory. This has started.
+
+New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
+
+After x86-64, the kinds of hardware to add are 64-bit Arm, RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
+
+## Still open
+
+1. **Where the use-it-once check is too strict.** It refuses Lean's own `for` over a list of blocks, taking one item out of an array with `xs[i]`, and code that works for any monad. Lending doesn't settle these, because it only covers a function's arguments.
+2. **Memory that goes back and forth.** A program that may be handed memory while it runs can claim it got some back when it didn't. `Tests/Gaps.lean` shows it. Closing that takes a rule about two programs together.
+3. **Lending to another program that's running.** A function can lend a block for a call, but lending between programs that run at the same time still needs rules. The sharing proof is about programs that take turns one step at a time, and real cores are looser about the order in which others see their writes. That can't matter while nobody looks at what somebody else writes, but the last step of that argument isn't proved.
+4. **Running code that was just written.** Real cores read instructions ahead, so after a store nobody knows whether the old or the new bytes run. Our description gives that no meaning yet, and a program that loads another program will need it.
+5. **Locks.** How several threads take turns with one permission.
+6. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
+7. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. The plan is that its compiled version gives the error to its caller, up to the first function that says `New` and catches it. That isn't built yet, and it needs Lean's own reference counts too.
+8. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
+9. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
+10. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
+
+## Where everything is
+
+The files follow the layers. Every definition has its meaning in math and in plain English above it.
 
 | Layer | File | What it says |
-| ----- | ---- | ------------ |
+| --- | --- | --- |
 | 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
 | 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
 | | `Leanlean/Show.lean` | how Lean prints a few of these things |
@@ -243,10 +828,10 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 5 | `Leanlean/ReadNew.lean` | going through such a function |
 | 5 | `Leanlean/Compile.lean` | the command `compile_def` |
 
-Those work for any chip, and for any size of address up to 64 bits: the description of the hardware says how big one is. Then there's a set of files for each kind of computer:
+Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
-| ----- | ----------------- | --- | ------------ |
+| --- | --- | --- | --- |
 | 3 | `X86.lean` | `Arm.lean` | the chip: seventeen instructions, or five on Arm |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
@@ -256,13 +841,9 @@ Those work for any chip, and for any size of address up to 64 bits: the descript
 | | `X86/C.lean` | | getting the bytes of a C function, and seeing what a claim trusts |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
-To know what the compiler promises, read the chip, the target and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of layer 5.
-
-`compile_def f for arm` makes `f.arm.code` and `f.arm.compiled`.
-
 `Tests/` tries the definitions out:
 
-- `Functions.lean`: all the functions that get compiled, as normal Lean functions with normal proofs.
+- `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
 - `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.
@@ -281,92 +862,16 @@ To know what the compiler promises, read the chip, the target and `Call.lean`, a
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Axioms.lean`: stops the build if any proof is unfinished or rests on more than Lean's own three axioms.
+- `Tools.lean`: what the tests for each chip share.
 
-## What Safe is worth
+`Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
 
-Three theorems in `Safe.lean` hold for every safe program, whatever its proof claims that it owns:
+## From the old repo
 
-- `never_damages`: memory that nobody handed it stays as it was, however long it runs. That goes for memory that it was only lent, its own
-  code included.
-- `never_writes`: it never writes there either, not even the same byte again.
-- `never_tells`: change the memory that nobody handed or lent it, and it still does the same. So it can't give away what was in there.
-  This one is for programs that aren't handed more while they run.
+This is a first guess, to be checked piece by piece before anything is copied. So far only five Arm instructions were needed, and the old compiler proof wasn't:
 
-## What to know before relying on it
-
-- Safe believes the description of the hardware. That says which boxes a step reads and writes to. Safe checks by itself that nothing else
-  changes and that nothing else matters. But a step that reads something and ignores it, or stores the byte that was there already, is
-  something that it knows only from the description.
-- A claim about `linux` with nothing in front of it trusts no other code. If there's a `trust_…` in front, it's only as good as that. `#trusts f` reads the claim
-  and says which. It doesn't tell you if the condition is true.
-- A condition about C is about its bytes and nothing else. So it's honest only for C that stands on its own: no variables that outlive the call, no `malloc`, no
-  calls to other code. `c_code` says no if it sees one of those in the compiled file. That only catches mistakes. C that writes to an address that it made up still gets through. What counts
-  is the condition in the claim.
-- `stack 0` after `c_code` is part of that condition: that the C needs no more than that. Nobody checks the number.
-- A claim about a function on a `Nat` is only about numbers that fit in 64 bits. The condition is in the claim, so whoever calls the function has to know that they do. The same goes for the
-  length of a block, if the function compares it with something.
-- Nobody checks while a program runs that there's as much stack left as the claim says. If there isn't, the program runs into a page that it may not touch, and Linux stops it.
-- Safe takes `done`, what counts as finished, from whoever makes the claim. With "everything is finished", never getting stuck
-  means nothing. For compiled code it's fixed: the core is back at whoever called.
-- The description of the chip is trusted too. It covers one core that nobody interrupts, and it doesn't say how long anything takes. It
-  takes every address for plain memory. On Linux that means: whoever calls the code hands over only addresses where there's really memory. Safe
-  code never touches any others.
-- On Linux you also trust Linux: that it keeps a program's registers and memory as they were whenever it takes over for a moment.
-- Calling the bytes from a normal Lean program adds Lean's own compiler, the C compiler behind it and the linker to what you trust. They have to
-  put the bytes in the program as they are, and call them by the rules. For a function on numbers that's all. For one on a block there's also a
-  bit of C that finds the bytes of a Lean array. It's in `Tests/X86/Native.lean`.
-- `use_compiled` works in programs that are compiled. `#eval` can't run a function after that.
-- The size of an address comes from the hardware, but the numbers in registers have 64 bits everywhere. That fits x86-64, 64-bit Arm, 64-bit RISC-V and WebAssembly, where addresses have
-  32 bits and numbers can still have 64. A chip whose registers are smaller than that doesn't fit yet. `Buf`, `Heap` and `New` alone mean 64-bit addresses, and `Buf bits` means any size.
-- `compile_def` can so far only work out addresses that are as wide as a register. Both kinds of computer that it makes code for are like that. It says no to anything else.
-- A number in memory has its lowest byte first, `lowestFirst`. Lean doesn't pick that by itself: a function that looks at the bytes of a number has to name the order. The heap's own notes
-  and `compile_def`'s account of eight bytes at once use that order on every computer, so a chip that does it the other way around has to turn them, and the answers stay the same.
-- What a `Buf` is in a running program (its length in one register, its address in the next, and its bytes in memory) is part of the
-  claim. That's `Passed Buf` in `Buf.lean`.
-- All new memory comes from one heap, and that comes from a block that somebody brings when the program starts. In `Tests/X86/Native.lean` that's a bit of C that asks Linux, `boxesFromLinux`
-  in `X86/Native.lean`. You trust that C, and Linux: if it answers with an address, those boxes are there, and nobody else in the program has them. Linux often promises more memory than the
-  computer has. If it can't keep that promise later, it stops a program, and no program can see that coming.
-- The heap doesn't grow while a program runs. When it's full, that's the error, even if Linux still has memory.
-- Memory can be there, but in pieces that are too small. Then `Buf.new` says no too. The claim says when it works: if there are `n + 16` free boxes in a row, with `n` at least 16.
-- Nobody promises how many blocks a function holds on to at the same time. `Goes` leaves it open when exactly a block that nobody uses any more goes back.
-- A forgotten block can go back only if the function answers in `New`. Any other function has to give back what it owns, or gets no code.
-- A program that may be handed memory again later can say by itself that it got it back. `Gaps.lean` shows it. Closing this
-  takes a rule about two programs together.
-- A loan can start and end in the middle of a function, with a call. There's no way yet to lend something to another program that runs at the same time.
-- `side_by_side` lets the programs take turns, one step at a time. Real cores are looser than that about the order in which others see their
-  writes. That can't matter while nobody looks at what somebody else writes, but the last step of that argument isn't proved here.
-- A `UInt8` or a `Bool` takes up a whole register, with zeros in front. Not every C compiler makes sure of the zeros when it passes one.
-- The use-it-once check isn't proved. It's there for early, readable errors. The compiler doesn't rely on it: it keeps its
-  own account of every permission, and that account is proved right.
-- The check sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it.
-- It sometimes says no when nothing is wrong, like for a `for` loop over a list of blocks. `Tests/Once.lean` has those.
-- Lean's own compiler throws away writes through a pointer. Only `compile_def` turns those into code that writes.
-
-## Check it
-
-```sh
-lake build
-```
-
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof was checked.
-
-To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
-
-```sh
-lake exe native
-```
-
-To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything
-around it checked:
-
-```sh
-sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
-lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
-```
-
-And the same for Arm, with an emulator:
-
-```sh
-sudo apt install qemu-user llvm
-lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
-```
+| Likely to carry over | Likely to be replaced | Waiting for a place |
+| --- | --- | --- |
+| The description of Arm and the tests against Arm's official model | The Lean-like syntax | The proofs about secrets |
+| The compiler proof, as the middle step | How programs and their promises were written | RISC-V and CHERIoT |
+| The rules for who holds which byte | | Arrays, text and big numbers, which may work as ready-made parts |
