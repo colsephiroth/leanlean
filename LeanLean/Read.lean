@@ -268,6 +268,10 @@ def addressType : Expr := mkApp (mkConst ``BitVec) boxBits
 /-- `Passed α bits` -/
 def passedType (α : Expr) : MetaM Expr := mkAppM ``Passed #[α, boxBits]
 
+/-- `CanFail.Tells α bits` -/
+def tellsType (α : Expr) : MetaM Expr := do
+  return mkApp4 (mkConst ``CanFail.Tells) α boxBits (← synthInstance (← passedType α)) (← synthInstance (mkApp (mkConst ``CanFail) α))
+
 /-- The piece of a value's memory. -/
 def memoryPiece (v : Expr) : MetaM Expr := mkAppOptM ``Passed.memory #[none, boxBits, none, v]
 
@@ -724,7 +728,7 @@ where
       let (bs, g) ← go b
       return (as ++ bs, fun hs => mkApp4 (mkConst ``And.intro) a b (f hs[:as.size]) (g hs[as.size:]))
     | (``Passed.whole, #[_, _, inst, v]) =>
-      let (``Passed.mk, #[_, _, _, _, _, whole]) := (← whnf inst).getAppFnArgs | throwError "I can't tell when this fits in registers:{indentExpr p}"
+      let (``Passed.mk, #[_, _, _, _, _, whole, _, _, _]) := (← whnf inst).getAppFnArgs | throwError "I can't tell when this fits in registers:{indentExpr p}"
       go (mkApp whole v)
     | _ =>
       let mut p := p
@@ -1831,7 +1835,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
     let .forallE _ d b _ := type | break
     -- That there's enough stack follows from this function's own claim. It's proved at the end.
     let stack? ← match b.getAppFnArgs, d.getAppFnArgs with
-      | (``Returns, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
+      | (``Returns, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
       | _, _ => pure none
     let h ← match stack? with
       | some n => do
@@ -1845,7 +1849,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
     proof := mkApp proof h
     type := b.instantiate1 h
   let new := type.isAppOf ``Runs
-  let stack := type.getArg! (if new then 11 else 9)
+  let stack := type.getArg! (if new then 12 else 9)
   if let (true, some t) := (move, r.trust?) then proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
   if let some i := (← get).fns.findIdx? (·.1 == f) then return (i, proof, stack)
   let code ← bytesOf (f ++ r.backend.names ++ `code)
@@ -2569,6 +2573,7 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
       -- Did it run out of memory?
       let canFail ← synthInstance (mkApp (mkConst ``CanFail) α)
       let passed ← synthInstance (← passedType (α))
+      let tells ← synthInstance (← tellsType α)
       let number (which : Name) : Expr := mkApp3 (mkConst ``orZero) α (mkApp2 (mkConst which) α canFail) answer
       let zero := ofNat64 (mkNatLit 0)
       let is := number ``CanFail.second
@@ -2579,7 +2584,7 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
       let wholeAnswer := if withHeap then .proj ``And 0 c.whole else c.whole
       let (now, same) ← if yes then
           let now := mkApp3 (mkConst ``Except.error [0, 0]) (mkConst ``OutOfMemory) α (mkConst ``OutOfMemory.outOfMemory)
-          pure (now, mkAppN (sized ``is_error) #[α, passed, canFail, answer, wholeAnswer, h])
+          pure (now, mkAppN (sized ``is_error) #[α, passed, canFail, tells, answer, wholeAnswer, h])
         else do
           let v := mkApp4 (mkConst ``valueOf) α canFail answer h
           let words ← numbers v

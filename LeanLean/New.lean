@@ -125,17 +125,17 @@ another way to end.
 
 Either way, no box is lost. What the function was given, and what it took from the heap, is in its answer or back in the heap. If it's an error, there's nothing in the answer,
 so then it's all in the heap. And no box is in both, because `Returns` says so. -/
-structure _root_.LeanLean.Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat := 0) : Prop where
+structure _root_.LeanLean.Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat := 0) : Prop where
   ends : ∃ (r : Except OutOfMemory β) (h' : Heap bits), m.Goes (Passed.memory (x, h)).Has h r h' ∧ Returns T code (x, h) (WithHeap.mk r h') stack ∧ h'.head = h.head ∧
     ∀ a : Address bits, (Passed.memory x).Has a ∨ (Passed.memory h).Has a → (Passed.memory r).Has a ∨ (Passed.memory h').Has a
 
 end Asks
 
 namespace Runs
-variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat}
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat}
 
 /-- What a run comes to: the answer and the heap. -/
-structure Is (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat)
+structure Is (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat)
     (y : WithHeap (Except OutOfMemory β) bits) : Prop where
   goes    : m.Goes (Passed.memory (x, h)).Has h y.answer y.heap
   returns : Returns T code (x, h) y stack
@@ -143,7 +143,7 @@ structure Is (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] 
   keeps   : Compile.Keeps bits (x, h) y
 
 /-- What came of it. -/
-noncomputable def result (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat) :
+noncomputable def result (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat) :
     WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Is T code x m h stack)
 
 theorem is (r : Runs T code x m h stack) : Is T code x m h stack (result T code x m h stack) :=
@@ -346,7 +346,7 @@ theorem fail {m : Asks bits β} {h h' : Heap bits} {e : OutOfMemory} (l : m.Lead
 end Leads
 
 /-- **English:** what the command proves about a function in `New`: the code works, and this is what comes of it. -/
-structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat)
+structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat)
     (y : WithHeap (Except OutOfMemory β) bits) : Prop where
   works : Compile.Works T bytes (x, h) y n False
   whole : Passed.whole bits y
@@ -355,10 +355,10 @@ structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits
   head  : y.heap.head = h.head
 
 namespace Ends
-variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {bytes : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {n : Nat}
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {bytes : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {n : Nat}
 
 /-- One of the ways that it can end, if there is one. -/
-noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat) :
+noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat) :
     WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Ends T bytes x m h n)
 
 theorem picked (e : ∃ y, Ends T bytes x m h n y) : Ends T bytes x m h n (pick T bytes x m h n) := Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ e
@@ -380,7 +380,7 @@ theorem Heap.after_keeps {h : Heap bits} {b : Buf bits} (apart : (Passed.memory 
     Compile.Keeps bits (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 
 /-- So what you proved about the function is true of what the machine code gives back. -/
-theorem Runs.always {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
+theorem Runs.always {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
     ∃ (y : Except OutOfMemory β) (h' : Heap bits), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, y = .ok a → p a :=
   let ⟨y, h', goes, returns, _⟩ := r.ends
   ⟨y, h', returns, fun _ e => (e ▸ goes).always is⟩

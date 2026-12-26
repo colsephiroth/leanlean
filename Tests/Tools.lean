@@ -6,7 +6,7 @@ namespace Tests
 open LeanLean Compile
 
 /-- There are blocks: any bytes, at any address. A program can't make one yet, so whoever calls it has to have one. -/
-theorem block_exists {n : Nat} (items : Vector UInt8 n) (address : Word) (fits : n ≤ 2 ^ 64) :
+theorem block_exists {n : Nat} (items : Vector UInt8 n) (address : Word) (fits : n < 2 ^ 64) :
     ∃ b : Buf, b.size = n ∧ b.address = address ∧ HEq b.items.out items := by
   refine ⟨?b, ?_⟩
   case b =>

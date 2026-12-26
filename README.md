@@ -524,6 +524,9 @@ class Passed (α : Type) (bits : Nat := 64) where
   memory : α → Piece bits
   lent : α → List (Piece bits) := fun _ => []
   whole : α → Prop := fun _ => True
+  known : α → α → Prop := fun _ _ => True
+  long : ∀ x y, (words x).length = (words y).length := by exact fun _ _ => rfl
+  one : ∀ {x y : α} {m : Mem bits}, whole x → whole y → words x = words y → known x y → (memory x).In m → (memory y).In m → lent x = [] → lent y = [] → x = y
 
 structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
   words  : ∀ i (h : i < (Passed.words bits v).length), registers[i]?.map (· s.1) = some (Passed.words bits v)[i]
@@ -533,6 +536,11 @@ structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List
 
 - **Math:** words : α → Word\*, memory : α → Piece and lent : α → Piece\*, with lent(v) = \[\] and whole(v) true unless a type says otherwise. A state s holds v if (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and c ⊆ mem for every c in lent(v), where r₀, r₁, … are the registers that the computer uses for this. For a block b, words(b) = (|b|, addr b), with zeros in front of an address that's shorter than 64 bits, and memory(b) = addr b ↦ b. For a `Nat` n, words(n) = (n mod 2⁶⁴), and whole(n) means n < 2⁶⁴.
 - **English:** a value is some numbers in registers, the memory that comes along, and a list of pieces of memory that it was only lent. If there are more numbers than registers, no state holds it. A block is its length, its address and its bytes. `whole` says that nothing gets lost on the way: a `Nat` has to fit in a register, and two blocks in one value may not share a box.
+
+The last three lines are laws. Whoever says how a type is passed has to prove them.
+
+- **Math:** |words(x)| = |words(y)| for all x and y. If x and y are whole, words(x) = words(y), memory(x) ⊆ m, memory(y) ⊆ m, lent(x) = lent(y) = \[\] and known(x, y), then x = y.
+- **English:** what's in the registers and in memory stands for one value at most. So a claim can't be true of an answer with a wrong part: nobody can leave a part out of `words` and get a claim that's silent about it. `known` is always true, except for a heap. No register says where that is, because whoever called knows it already, and `Runs` says it separately. If you write a `Passed` by hand that makes such an exception, or one with `lent`, then `compile_def` refuses it for an answer. For an argument, nothing can check it: a `Passed` that asks for more than any caller has makes a claim that nobody can use. So read those.
 
 A `UInt8` or a `Bool` takes up a whole register, with zeros in front. Not every C compiler makes sure of the zeros when it passes one.
 
@@ -547,10 +555,12 @@ instance {α : Type} [Passed α bits] : Passed (Lent α) bits where
   memory _ := .empty
   lent x := [Passed.memory x.value]
   whole x := Passed.whole bits x.value
+  long x y := Passed.long x.value y.value
+  one := nofun
 ```
 
-- **Math:** words(lent b) = words(b), memory(lent b) = ∅, lent(lent b) = \[memory(b)\] and whole(lent b) = whole(b)
-- **English:** you get the same numbers and may look at the memory, but it isn't yours. It's one loan, so the list has one piece in it. Nobody writes `Lent` in a program, because `@&` says it.
+- **Math:** words(lent b) = words(b), memory(lent b) = ∅, lent(lent b) = \[memory(b)\] and whole(lent b) = whole(b). `one` asks nothing here, because lent(lent b) isn't \[\].
+- **English:** you get the same numbers and may look at the memory, but it isn't yours. It's one loan, so the list has one piece in it. Nobody writes `Lent` in a program, because `@&` says it. The law above has nothing to check: an answer can't have a loan in it.
 
 Several arguments are passed as pairs, first the numbers of the first one and then those of the second. The same block can be lent twice in one call, but blocks that a function owns never share a box. The promise needs a short word for "this was only lent":
 
@@ -850,7 +860,7 @@ inductive Goes (all : Address bits → Prop) : Asks bits β → Heap bits → Ex
 The promise puts this together with `Returns`:
 
 ```lean
-structure Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β)
+structure Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : List Byte) (x : α) (m : Asks bits β)
     (h : Heap bits) (stack : Nat := 0) : Prop where
   ends : ∃ (r : Except OutOfMemory β) (h' : Heap bits), m.Goes (Passed.memory (x, h)).Has h r h' ∧
     Returns T code (x, h) (WithHeap.mk r h') stack ∧ h'.head = h.head ∧
@@ -858,7 +868,7 @@ structure Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits
 ```
 
 - **Math:** there are r and h′ with m, h ⇝ r, h′, the code always comes back from (x, h) with (r, h′), h′ is where h was, and memory(x) ∪ memory(h) ⊆ memory(r) ∪ memory(h′)
-- **English:** the `Returns` inside is the same promise as for every other function, so an error is just one of the answers. The heap decides if there's an error, not the code. Code that always says "out of memory" doesn't pass. No box gets lost, and none is in two places. `CanFail` says how two registers can tell an answer from an error: a block is never at address 0, so a 0 there is the error.
+- **English:** the `Returns` inside is the same promise as for every other function, so an error is just one of the answers. The heap decides if there's an error, not the code. Code that always says "out of memory" doesn't pass. No box gets lost, and none is in two places. `CanFail` says how two registers can tell an answer from an error: a block is never at address 0, so a 0 there is the error. `CanFail.Tells` is the proof that those two registers say all that there is to say about the answer.
 
 A function that may give back a block of its own needs two conditions in its claim: the block shares no box with the heap, and it's `Keepable`. That means it isn't at address 0, has 16 boxes or more, and ends below 2⁶⁴. Every block that came from a heap is like that.
 
@@ -1116,7 +1126,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
    - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon and an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. On Arm, 10,400 single instructions matched a Neoverse N2, and LLVM agrees there too. A Neoverse V3 matched too, but it has only tried 6,800 so far, without the ones that multiply, divide and work with bits. Both also refused every load and store with a stack pointer that wasn't a multiple of 16. GitHub decides which chip a run gets, and the run names it.
-3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write and for quitting. We compare that with a real Linux: 1,588 single writes, 61 program files and 18,084 steps of whole programs matched, and `readelf` sees the same in the files. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
+3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write and for quitting. We compare that with a real Linux: 1,588 single writes, 62 program files and 18,084 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **What's around our bytes when normal Lean calls them.** A whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
 6. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no compiled function looks at them.
@@ -1235,6 +1245,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.
 - `X86/Calls.lean` and `Arm/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
 - `X86/Choices.lean` and `Arm/Choices.lean`: functions with several arguments, choices and loops.
+- `X86/PassedCheats.lean`: a value with a part that nobody mentions, and a block that's too big for its length to fit in a register. There's also the proof that no code has a claim for two answers.
 - `X86/LoopCheats.lean`: wrong and harmful code for those, like a loop that goes one byte too far.
 - `X86/Numbers.lean`, `X86/NumberCheats.lean`, `Arm/Numbers.lean` and `Arm/NumberCheats.lean`: the functions with bits and divisions as machine code, and wrong code for them that's right nearly always, like dividing without asking about zero.
 - `Arm/StackCheats.lean`: the same for Arm, and code that loses the return address or leaves the stack pointer wrong.

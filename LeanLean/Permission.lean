@@ -43,19 +43,32 @@ instance {n : Nat} : Stored (Vector UInt8 n) where
   ofBytes f := Vector.ofFn fun i => ⟨f i⟩
   back xs := by ext i hi; simp
 
+theorem Piece.In.left {a b : Piece bits} {m : Mem bits} (h : (a.join b).In m) : a.In m := fun x v e => h x v (by simp [join, e])
+theorem Piece.In.right {a b : Piece bits} {m : Mem bits} (apart : a.Apart b) (h : (a.join b).In m) : b.In m := fun x v e =>
+  h x v (by rcases apart x with h | h <;> simp_all [join])
+
 /-- What's left of a value when a program runs, and somebody hands it to a function or gets it back from one.
 
-**Math:** three maps, words : α → Word*, memory : α → Piece and lent : α → Piece*, and a condition whole on α
+**Math:** three maps, words : α → Word*, memory : α → Piece and lent : α → Piece*, and a condition whole on α. All words(x) are equally long. And if x and y are whole, words(x) = words(y),
+memory(x) ⊆ m and memory(y) ⊆ m for some m, and lent(x) = lent(y) = [], then x = y.
 
 **English:** some 64-bit numbers, which go in the first registers, and the memory that comes along with them. A number has no
 memory. A block that you own is two numbers, how long it is and where it is, and its bytes come along. `memory` comes along to keep and
 to change. `lent` is only there to look at, one piece for each thing on loan, and nearly nothing has any of that: see `Lent`. `whole` says that nothing
-gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`, or if two parts of one value had the same box. -/
+gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`, or if two parts of one value had the same box.
+
+`one` keeps `whole` honest. A state of the computer never stands for two values, so a claim that some code comes back with `y` can't be true of code that comes back with something else.
+Without it, somebody could leave a part of a value out of `words`, and every claim about such a value would leave it out too, without a word about it.
+
+`known` is for the one thing that's really left out: where a heap is. Whoever called knows that already, so no register says it. For all other types, there's nothing like that. -/
 class Passed (α : Type) (bits : Nat := 64) where
   words : α → List Word
   memory : α → Piece bits
   lent : α → List (Piece bits) := fun _ => []
   whole : α → Prop := fun _ => True
+  known : α → α → Prop := fun _ _ => True
+  long : ∀ x y, (words x).length = (words y).length := by exact fun _ _ => rfl
+  one : ∀ {x y : α} {m : Mem bits}, whole x → whole y → words x = words y → known x y → (memory x).In m → (memory y).In m → lent x = [] → lent y = [] → x = y
 
 /-- **Math:** a ∈ lent₁(x) ∪ lent₂(x) ∪ …
 
@@ -65,26 +78,37 @@ def Passed.Lends {α : Type} [Passed α bits] (x : α) (a : Address bits) : Prop
 instance : Passed UInt64 bits where
   words x := [x.toBitVec]
   memory _ := .empty
+  one _ _ h _ _ _ _ _ := UInt64.toBitVec_inj.1 (List.cons.inj h).1
 
 /-- A number the way it is in a register. On a computer with 64-bit addresses, an address is one of those too. -/
 instance : Passed Word bits where
   words x := [x]
   memory _ := .empty
+  one _ _ h _ _ _ _ _ := (List.cons.inj h).1
+
+theorem byte_once {x y : Byte} (h : x.setWidth 64 = y.setWidth 64) : x = y := by
+  have := congrArg BitVec.toNat h
+  have := x.isLt; have := y.isLt
+  simp only [BitVec.toNat_setWidth] at *
+  exact BitVec.eq_of_toNat_eq (by omega)
 
 /-- A byte takes up a whole register, and the rest of that is 0. Not every C compiler makes sure of the zeros when it calls a function. -/
 instance : Passed UInt8 bits where
   words x := [x.toBitVec.setWidth 64]
   memory _ := .empty
+  one _ _ h _ _ _ _ _ := UInt8.toBitVec_inj.1 (byte_once (List.cons.inj h).1)
 
 /-- Yes is 1 and no is 0, as in C and in Lean's own programs. -/
 instance : Passed Bool bits where
   words x := [if x then 1 else 0]
   memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := by cases x <;> cases y <;> first | rfl | exact absurd h (by decide)
 
 /-- Nothing at all: no number and no memory. -/
 instance : Passed Unit bits where
   words _ := []
   memory _ := .empty
+  one _ _ _ _ _ _ _ _ := rfl
 
 /-- A `Nat` can be as big as you like, and a register can't. So there's a condition: it has to be below 2⁶⁴. Every claim about a function on a `Nat`
 says so in front, where everyone can see it. -/
@@ -92,6 +116,9 @@ instance : Passed Nat bits where
   words n := [BitVec.ofNat 64 n]
   memory _ := .empty
   whole n := n < 2 ^ 64
+  one hx hy h _ _ _ _ _ := by
+    have := congrArg BitVec.toNat (List.cons.inj h).1
+    rwa [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at this
 
 /-- Two values, one after the other. That's how a function gets more than one argument: `f x y` gets `(x, y)`, and `f x y z` gets `(x, (y, z))`.
 
@@ -105,6 +132,13 @@ instance {α β : Type} [Passed α bits] [Passed β bits] : Passed (α × β) bi
   memory x := (Passed.memory x.1).join (Passed.memory x.2)
   lent x := Passed.lent x.1 ++ Passed.lent x.2
   whole x := Passed.whole bits x.1 ∧ Passed.whole bits x.2 ∧ (Passed.memory x.1 : Piece bits).Apart (Passed.memory x.2)
+  known x y := Passed.known bits x.1 y.1 ∧ Passed.known bits x.2 y.2
+  long x y := by simp only [List.length_append, Passed.long x.1 y.1, Passed.long x.2 y.2]
+  one hx hy h k mx my lx ly := by
+    have ⟨h₁, h₂⟩ := List.append_inj h (Passed.long ..)
+    have ⟨lx₁, lx₂⟩ := List.append_eq_nil_iff.1 lx
+    have ⟨ly₁, ly₂⟩ := List.append_eq_nil_iff.1 ly
+    exact Prod.ext (Passed.one hx.1 hy.1 h₁ k.1 mx.left my.left lx₁ ly₁) (Passed.one hx.2.1 hy.2.1 h₂ k.2 (mx.right hx.2.2) (my.right hy.2.2) lx₂ ly₂)
 
 /-- An argument that's only lent to a function. This is what Lean's `@&` means once a program runs: `f (b : @& Buf)` gets `Lent.mk b`.
 
@@ -120,6 +154,8 @@ instance {α : Type} [Passed α bits] : Passed (Lent α) bits where
   memory _ := .empty
   lent x := [Passed.memory x.value]
   whole x := Passed.whole bits x.value
+  long x y := Passed.long x.value y.value
+  one := nofun
 
 /-- **English:** there's one thing on loan, and that's all of its memory. -/
 theorem Lent.lends {α : Type} [Passed α bits] {x : α} {a : Address bits} : Passed.Lends (Lent.mk x) a ↔ (Passed.memory x).Has a :=
@@ -135,6 +171,9 @@ instance {α : Type} [Passed α bits] {p : α → Prop} : Passed {x : α // p x}
   memory x := Passed.memory x.1
   lent x := Passed.lent x.1
   whole x := Passed.whole bits x.1
+  known x y := Passed.known bits x.1 y.1
+  long x y := Passed.long x.1 y.1
+  one hx hy h k mx my lx ly := Subtype.ext (Passed.one hx hy h k mx my lx ly)
 
 /-- **English:** just a number. It lets you do nothing by itself. -/
 structure Ptr (α : Type) (bits : Nat := 64) where
@@ -222,6 +261,17 @@ theorem Ptr.read_eq_load (p : Ptr α bits) (x : Erased α) {c : Erased (Piece bi
     have e : (p.addr + BitVec.ofNat bits i - p.addr).toNat = i := Address.from_start _ (by omega)
     simp [holds, e]
   rw [load, this, Stored.back]; rfl
+
+/-- What's in memory at `p` is one value and no other. -/
+theorem Ptr.holds_once {p : Ptr α bits} {x y : α} {m : Mem bits} (fits : Stored.size α ≤ 2 ^ bits) (hx : (p.holds x).In m) (hy : (p.holds y).In m) : x = y := by
+  have at_ (z : α) (h : (p.holds z).In m) : p.load m = z := by
+    have : (fun i : Fin (Stored.size α) => m (p.addr + BitVec.ofNat bits i)) = Stored.toBytes z := by
+      funext i
+      apply h
+      have e : (p.addr + BitVec.ofNat bits i - p.addr).toNat = i := Address.from_start _ (by omega)
+      simp [holds, e]
+    rw [load, this, Stored.back]
+  exact (at_ x hx).symm.trans (at_ y hy)
 
 /-- Writing keeps you in the same boxes: `y` takes up exactly the boxes that `x` did. -/
 theorem Ptr.same_boxes (p : Ptr α bits) (x y : α) (a : Address bits) : p.holds x a = none ↔ p.holds y a = none := by

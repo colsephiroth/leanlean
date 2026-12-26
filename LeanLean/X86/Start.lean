@@ -508,7 +508,7 @@ theorem pieces_sit {whole : List Byte} {top : Nat} (sits : Sits whole (start top
   exact ⟨s₁, c₁, s₂, c₂, s₃, c₃, s₄, print⟩
 
 /-- There's a block with whatever is in these boxes. -/
-theorem block_there (m : Mem 64) (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) : ∃ b : Buf, b.size = n ∧ b.address = a ∧ (Passed.memory b).In m := by
+theorem block_there (m : Mem 64) (a : Word) (n : Nat) (fits : n < 2 ^ 64) : ∃ b : Buf, b.size = n ∧ b.address = a ∧ (Passed.memory b).In m := by
   refine ⟨?b, ?_⟩
   case b =>
     constructor
@@ -529,7 +529,7 @@ theorem bytes_of_block {b : Buf} {m : Mem 64} (h : (Passed.memory b).In m) : byt
   apply List.ext_getElem (by simp [bytesAt])
   intro i h₁ h₂
   have hi : i < b.size := by simpa [bytesAt] using h₁
-  have e : (b.address + BitVec.ofNat 64 i - b.address).toNat = i := Address.from_start _ (Nat.lt_of_lt_of_le hi b.size_le)
+  have e : (b.address + BitVec.ofNat 64 i - b.address).toNat = i := Address.from_start _ (Nat.lt_trans hi b.size_lt)
   simp only [bytesAt, List.getElem_map, List.getElem_range]
   refine h _ _ ?_
   rw [Buf.memory_at]

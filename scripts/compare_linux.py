@@ -5,7 +5,7 @@ Compares what Lean says with the Linux of this very computer, in four ways:
 
 - One write at a time, from any registers: how many bytes come out, what the program gets back, and which registers change.
 - Program files: what's in memory when Linux has just started one, what may be done with it, and where the program begins. `readelf`, which other people wrote, has to see the same
-  in them.
+  in them. There's also a file that's too much for Linux.
 - Whole programs, one step after the other, from the first instruction to the last, next to what Lean says for each step. Linux takes the text in small bites, or says no on the way.
 - The files at full speed, like any other program: into a pipe, into a file that may not get big enough, into a disk that's full, and with no output at all.
 
@@ -15,6 +15,7 @@ Usage: lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py   
 """
 import collections
 import ctypes
+import errno
 import mmap
 import os
 import platform
@@ -102,7 +103,7 @@ cases = collections.defaultdict(list)
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     cases[kind].append(parts)
-if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("load", 20), ("run", 20), ("file", 4))):
+if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("load", 20), ("refuse", 1), ("run", 20), ("file", 4))):
     sys.exit("The cases from Lean are missing.")
 
 # One write at a time. `out` is a file that's only in memory, and both processes see it.
@@ -228,6 +229,15 @@ for name, file, entry, parts in cases["load"]:
     if seen.stderr or seen.returncode or int(first[1], 16) != int(entry) or [(int(a, 16), int(n, 16), may.strip()) for a, n, may in loads] != listed:
         sys.exit(f"{name}: readelf sees something else in the file.\n{seen.stderr}{seen.stdout}")
 print(f"{len(cases['load'])} program files: Linux puts the same bytes in the same places as Lean, and readelf agrees.")
+
+for name, file in cases["refuse"]:
+    try:
+        subprocess.run([on_disk(name, bytes(ints(file)))], timeout=20)
+        sys.exit(f"{name}: Linux starts it.")
+    except OSError as e:
+        if e.errno != errno.ENOEXEC:
+            raise
+print(f"{len(cases['refuse'])} program file that's too much for Linux: we don't take it either.")
 
 steps, codes = 0, collections.Counter()
 for name, replies, text, no, code, cores in cases["run"]:

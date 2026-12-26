@@ -71,6 +71,19 @@ def anyFile : IO (List Byte) := do
   return [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0] ++ little 8 0 ++ little 2 2 ++ little 2 62 ++ little 4 1 ++ little 8 begin_ ++ little 8 64 ++ little 8 0 ++ little 4 0 ++
     little 2 64 ++ little 2 56 ++ little 2 count ++ little 2 0 ++ little 2 0 ++ little 2 0 ++ entries ++ data
 
+/-- A program with this many entries in front. All but the first two are about the stack, and say the same thing. -/
+def manyEntries (count : Nat) : List Byte :=
+  let front := 64 + 56 * count
+  let entry (kind rights place inFile inMemory : Nat) := little 4 kind ++ little 4 rights ++ little 8 0 ++ little 8 place ++ little 8 place ++ little 8 inFile ++ little 8 inMemory ++ little 8 page
+  [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0] ++ little 8 0 ++ little 2 2 ++ little 2 62 ++ little 4 1 ++ little 8 (fileAt + front) ++ little 8 64 ++ little 8 0 ++ little 4 0 ++
+    little 2 64 ++ little 2 56 ++ little 2 count ++ little 2 0 ++ little 2 0 ++ little 2 0 ++
+    entry 1 5 fileAt (front + 1) (front + 1) ++ entry 1 6 memoryAt 0 16 ++ (List.replicate (count - 2) (entry 0x6474e551 6 0 0 0)).flatten ++ [0xcc]
+
+/-- Linux doesn't start this file, and we don't say that it does. -/
+def refuse (name : String) (f : List Byte) : IO Unit := do
+  if (loads f).isSome then throw (.userError s!"{name} loads")
+  IO.println s!"refuse;{name};{bytes f}"
+
 /-- A whole run of a program, from any registers: the core before each step, what Linux is going to say, and what comes out. -/
 def run (name : String) (f : List Byte) (replies : List Reply) : IO Unit := do
   let some i := loads f | throw (.userError s!"{name} doesn't load")
@@ -119,6 +132,9 @@ def main : IO Unit := do
   for i in [0:60] do
     let f ← anyFile
     if (loads f).isSome then load s!"any{i}" f
+  -- The entries may take 65536 bytes at most.
+  load "most" (manyEntries 1170)
+  refuse "tooMany" (manyEntries 1171)
   for (name, _, f) in Program.all do
     unless name = "tenThousand" do
       for i in [0:12] do

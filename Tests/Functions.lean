@@ -64,6 +64,11 @@ structure Flag where
 noncomputable instance : Passed Flag where
   words f := [f.place.addr]
   memory f := f.place.holds f.value.out
+  one {x y _} _ _ h _ mx my _ _ := by
+    obtain ⟨⟨p⟩, v, own⟩ := x; obtain ⟨⟨q⟩, w, own'⟩ := y
+    obtain rfl : p = q := (List.cons.inj h).1
+    obtain rfl := Erased.out_inj (Ptr.holds_once (by decide) mx my)
+    rfl
 
 def Flag.raise (f : Flag) : Flag := { f with value := .mk 1, own := f.place.write f.own 1 }
 

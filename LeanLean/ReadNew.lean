@@ -112,7 +112,7 @@ def blockOn? (i : Nat) : ReadM (Option Expr) := do
   let bare := mkAppN make #[n, p, items, mkConst ``True.intro, mkConst ``True.intro, t.hole]
   let some keep ← home? bare | return none
   let narrow ← mkDecideProof (← mkAppM ``LE.le #[boxBits, mkNatLit 64])
-  let b := mkAppN make #[n, p, items, mkApp3 (sized ``Heap.Keepable.fits) (addrOf (mkApp2 (mkConst ``Vector [0]) (mkConst ``UInt8) n) p) n keep, narrow, t.hole]
+  let b := mkAppN make #[n, p, items, mkApp3 (sized ``Heap.Keepable.small) (addrOf (mkApp2 (mkConst ``Vector [0]) (mkConst ``UInt8) n) p) n keep, narrow, t.hole]
   return some b
 
 /-- Call the heap to take back the block `b`. This gives the heap after that, and the proofs that it's allowed. -/
@@ -191,9 +191,9 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
     | none => do
       let (i, h, stack) ← promiseOf f (places.push w.heap)
       let theirs := mkConst (f ++ r.backend.names ++ `code)
-      let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
+      let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), ← synthInstance (← tellsType γ), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (sized n) common
-      let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, theirs, x, e, w.heap, stack]
+      let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, common[6]!, theirs, x, e, w.heap, stack]
       let promise := of ``Runs.returns
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y, theirs, came, y, stack, promise]
       pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common), yours := mkAppN (sized ``Returns.yours) common,

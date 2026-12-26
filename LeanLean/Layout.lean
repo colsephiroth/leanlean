@@ -74,6 +74,10 @@ instance {α : Type} [Choice α] : MadeOf α where
 instance {α : Type} [Choice α] : Passed α bits where
   words x := [BitVec.ofNat 64 (which x)]
   memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := Choice.same x y (by
+    have := congrArg BitVec.toNat (List.cons.inj h).1
+    have := Choice.small x; have := Choice.small y
+    simp only [BitVec.toNat_ofNat] at *; omega)
 
 instance : MadeOf UInt8 where made x := .number 1 x.toNat
 instance : MadeOf UInt16 where made x := .number 2 x.toNat
@@ -264,6 +268,7 @@ instance {L : Layout} {α : Type} [MadeOf α] {v : α} : Passed (At L v bits) bi
   words p := [p.word]
   memory _ := .empty
   lent p := [p.piece]
+  one := nofun
 
 /-! ## The same for every layout
 

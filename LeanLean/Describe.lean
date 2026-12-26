@@ -81,6 +81,33 @@ end
 theorem same_back {α : Type} {which : α → Nat} {back : Nat → α} (h : ∀ x, back (which x) = x) (x y : α) (e : which x = which y) : x = y :=
   (h x).symm.trans ((congrArg back e).trans (h y))
 
+/-- A structure with only one thing in it goes in registers the way that thing does. Two of them with the same thing in them are the same, so nothing gets lost.
+
+**Math:** words = words ∘ get, and the same for the others, for an injective map get -/
+@[reducible] def passedThrough {bits : Nat} {α β : Type} [Passed α bits] (get : β → α) (once : ∀ x y, get x = get y → x = y) : Passed β bits where
+  words x := Passed.words bits (get x)
+  memory x := Passed.memory (get x)
+  lent x := Passed.lent (get x)
+  whole x := Passed.whole bits (get x)
+  known x y := Passed.known bits (get x) (get y)
+  long x y := Passed.long (get x) (get y)
+  one hx hy h k mx my lx ly := once _ _ (Passed.one hx hy h k mx my lx ly)
+
+/-- The proof that `get`, which takes the only thing out of a structure, never gives the same for two that differ. -/
+def onceBy (type get : Expr) : MetaM Expr := do
+  let goal ← withLocalDeclD `x type fun x => withLocalDeclD `y type fun y => do
+    mkForallFVars #[x, y] (← mkArrow (← mkEq (get.beta #[x]) (get.beta #[y])) (← mkEq x y))
+  let proof ← mkFreshExprMVar goal
+  let (hs, g) ← proof.mvarId!.introN 3
+  let #[one] ← g.cases hs[0]! | throwError "not a structure"
+  let #[two] ← one.mvarId.cases (one.subst.get hs[1]!).fvarId! | throwError "not a structure"
+  let same := two.subst.get (one.subst.get hs[2]!).fvarId!
+  two.mvarId.withContext do
+    let some (_, a, b) := (← inferType same).eq? | throwError "not an equation"
+    let (same, g) ← two.mvarId.note `same same (← mkEq (← whnf a) (← whnf b))
+    (← subst g same).refl
+  instantiateMVars proof
+
 def partType (α : Expr) : Expr := mkApp (mkConst ``Part) α
 def madeType : Expr := mkConst ``Made
 def partOf (α : Expr) (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (partType α) p r) (mkApp (mkConst ``List.nil [0]) (partType α))
@@ -106,6 +133,21 @@ def byHand? (inst : Expr) : MetaM (Option Name) := do
   inst.getUsedConstants.findM? fun c => do
     let ends := (← getConstInfo c).type.getForallBody.getAppFn
     return (ends.isConstOf ``MadeOf || ends.isConstOf ``Choice) && !(described.getState env).contains c && env.getModuleIdxFor? c != env.getModuleIdxFor? ``MadeOf
+
+/-- `Passed.one` is what makes sure that all of a value counts, and `lent` and `known` make exceptions to it. For an answer, only the heap needs one. So this looks for a `Passed` that
+somebody wrote by hand and that makes one too. -/
+def makesException? (inst : Expr) : MetaM (Option Name) := do
+  let env ← getEnv
+  inst.getUsedConstants.findM? fun c => do
+    let info ← getConstInfo c
+    unless info.type.getForallBody.getAppFn.isConstOf ``Passed do return false
+    if (described.getState env).contains c || [``Passed, ``Heap].any (env.getModuleIdxFor? c == env.getModuleIdxFor? ·) then return false
+    forallTelescope info.type fun xs type => do
+      let #[α, bits] := type.getAppArgs | return true
+      let own := mkAppN (mkConst c (info.levelParams.map .param)) xs
+      withLocalDeclD `x α fun x => withLocalDeclD `y α fun y => do
+        let none_ := mkApp (mkConst ``List.nil [0]) (mkApp (mkConst ``Piece) bits)
+        return !((← isDefEq (mkApp4 (mkConst ``Passed.lent) α bits own x) none_) && (← isDefEq (mkApp5 (mkConst ``Passed.known) α bits own x y) (mkConst ``True)))
 
 /-- What Lean's own compiler says: where each field is, counted from the start of the cell. -/
 def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
@@ -240,8 +282,9 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         let α ← inferType field
         let some inner ← synthInstance? (mkApp2 (mkConst ``Passed) α bits) | return
         if (← synthInstance? (mkApp2 (mkConst ``Passed) type bits)).isSome then return
-        let of (f : Name) : MetaM Expr := do mkLambdaFVars #[x] (mkApp4 (mkConst f) α bits inner field)
-        instanceFor `_passed (mkApp6 (mkConst ``Passed.mk) type bits (← of ``Passed.words) (← of ``Passed.memory) (← of ``Passed.lent) (← of ``Passed.whole)) ((params ++ insts).push bits)
+        let get ← mkLambdaFVars #[x] field
+        let through := mkAppN (mkConst ``passedThrough) #[bits, α, type, inner, get, ← onceBy type get]
+        instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) ((params ++ insts).push bits)
   if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
   forType info us fun params insts _ => do
     let all ← byCases info us params madeType fun c fields same => do

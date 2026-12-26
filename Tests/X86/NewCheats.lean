@@ -69,7 +69,7 @@ theorem nobody_gets_what_is_free {α : Type} [Passed α] (x : α) (b : Buf) (h :
     ¬ Returns T code x (WithHeap.mk (Except.ok b : Except OutOfMemory Buf) h) stack := fun r => (r.whole.2.2 a).elim mine free
 
 /-- **Handing out memory from nowhere.** What the function gives back was its own or the heap's. -/
-theorem nothing_from_nowhere {β : Type} [Passed β] [CanFail β] {x : Nat} {m : New β} {h : Heap} (r : Runs T code x m h stack) :
+theorem nothing_from_nowhere {β : Type} [Passed β] [CanFail β] [CanFail.Tells β] {x : Nat} {m : New β} {h : Heap} (r : Runs T code x m h stack) :
     ∃ (y : Except OutOfMemory β) (h' : Heap), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, (Passed.memory y).Has a → (Passed.memory h).Has a := by
   obtain ⟨y, h', -, returns, -⟩ := r
   refine ⟨y, h', returns, fun a ha => ?_⟩
@@ -218,7 +218,7 @@ theorem is_a_new_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b 
 def after (n : Nat) (code : List Byte) : chip.S := runs n (tryNew code)
 
 /-- If the code keeps its promise, then this is what it leaves behind: the answer in two registers, and a heap that's really in memory. -/
-theorem left_behind {β : Type} [Passed β] [CanFail β] (f : Buf → New β) (code : List Byte) (n : Nat) (short : code.length ≤ 100)
+theorem left_behind {β : Type} [Passed β] [CanFail β] [CanFail.Tells β] (f : Buf → New β) (code : List Byte) (n : Nat) (short : code.length ≤ 100)
     (stop : ((linux.until 100).step (after n code)).isNone) (keeps : ∀ b h, Heap.Keepable b.address b.size → (Passed.memory b).Apart (Passed.memory h) → Runs linux code b (f b) h) :
     ∃ (b : Buf) (h : Heap) (r : Except OutOfMemory β) (h' : Heap), b.size = 16 ∧ (∀ a, (Passed.memory b).Has a ↔ (a - 200).toNat < 16) ∧ h.head = 400 ∧ Passed.memory h = heapsPiece ∧
       (f b).Goes (Passed.memory (b, h)).Has h r h' ∧ h'.head = 400 ∧ (Passed.memory h').In (after n code).2 ∧ Passed.words 64 r = [(after n code).1.r rax, (after n code).1.r rdx] ∧

@@ -92,10 +92,10 @@ instance decideClear : (n : Nat) → (ps : List Part) → Decidable (Clear n ps)
 **Math:** loads : Byte* ⇀ Image
 
 **English:** first come 64 bytes. They say that this is a program for a 64-bit Intel or AMD chip that wants to be at fixed addresses, where to begin, and how many entries there are. The
-entries come right after that. There has to be something to put in memory. `none` means that we don't say what Linux does with such a file. -/
+entries come right after that. Linux refuses a file if they take more than 65536 bytes, so there can be 1170 of them. There has to be something to put in memory. `none` means that we don't say what Linux does with such a file. -/
 def loads (f : List Byte) : Option Image :=
   let count := field f 56 2
-  if f.take 7 = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1] ∧ field f 16 2 = 2 ∧ field f 18 2 = 62 ∧ field f 20 4 = 1 ∧ field f 32 8 = 64 ∧ field f 54 2 = 56 ∧ 64 + 56 * count ≤ f.length then do
+  if f.take 7 = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1] ∧ field f 16 2 = 2 ∧ field f 18 2 = 62 ∧ field f 20 4 = 1 ∧ field f 32 8 = 64 ∧ field f 54 2 = 56 ∧ 56 * count ≤ 2 ^ 16 ∧ 64 + 56 * count ≤ f.length then do
     let parts := (← (List.range count).mapM fun k => entryAt f (64 + 56 * k)).flatten
     if parts ≠ [] ∧ Clear (2 ^ 16) parts then some ⟨BitVec.ofNat 64 (field f 24 8), parts⟩ else none
   else none
@@ -176,7 +176,7 @@ theorem loads_file (code : List Byte) (memory : Nat) (short : front + code.lengt
     simp only [front] at *
     exact ⟨by decide, List.ne_nil_of_length_pos (by omega), by omega, List.ne_nil_of_length_pos (by simpa using some_), by omega⟩
   simp only [loads, count, begins, h₁, h₂, h₃, h₄, h₅, len]
-  refine (ite_eq_left ⟨rfl, trivial, trivial, trivial, trivial, trivial, by simp [front]⟩).trans ?_
+  refine (ite_eq_left ⟨rfl, trivial, trivial, trivial, trivial, trivial, by decide, by simp [front]⟩).trans ?_
   rw [parts]
   exact ite_eq_left ⟨nofun, clear⟩
 
