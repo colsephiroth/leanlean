@@ -237,10 +237,21 @@ theorem storeWord_does {g : Nat} {p : Place} {w : Address bits} {v : Word} (hp :
 theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} (got : Got bits) (h : gs[info]?.getD default = got) :
     (Step.call f args kept info).act xs gs g = .called got.gave got.lent got.back := by rw [Step.act, h]
 
-theorem nothing_more (g : Nat) : acts xs gs g [] = [] := rfl
-theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act bits} {as : List (Act bits)} (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
-    acts xs gs g (s :: ss) = act :: as := by rw [acts, h, rest]
+theorem note_does {g : Nat} : (Step.note a).act xs gs g = .called .empty [] .empty := rfl
 
+theorem nothing_more (g : Nat) : acts xs gs g [] = [] := rfl
+/-- Forgetting something isn't an act. Every other step is. -/
+def _root_.LeanLean.Compile.Step.isAct : Step → Bool
+  | .forget _ => false
+  | _ => true
+theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act bits} {as : List (Act bits)} (is : s.isAct = true) (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
+    acts xs gs g (s :: ss) = act :: as := by
+  rw [acts, h, rest]
+  rintro keep rfl; cases is
+theorem and_forget {g : Nat} {keep : List Nat} {ss : List Step} {as : List (Act bits)} (rest : acts xs gs g ss = as) : acts xs gs g (.forget keep :: ss) = as := rest
+
+theorem Gets.forget {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {keep : List Nat} {ss : List Step}
+    (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.forget keep :: ss) := rest
 theorem Gets.nil {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial
 theorem Gets.load {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (v : Byte)
     (is : (gs[g]?.getD default).value = .byte v) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.load p :: ss) := ⟨⟨v, is⟩, rest⟩
@@ -250,6 +261,8 @@ theorem Gets.loadWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g :
     (is : (gs[g]?.getD default).value = .word w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.loadWord p :: ss) := ⟨⟨w, is⟩, rest⟩
 theorem Gets.storeWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.storeWord p a :: ss) := rest
+theorem Gets.note {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {ss : List Step} (w : Word) (is : (gs[g]?.getD default).value = .word w)
+    (same : a.eval xs gs = w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.note a :: ss) := ⟨same ▸ is, rest⟩
 theorem Gets.call {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
     (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
     (rest : Gets T whole fns xs gs (g + kept) ss) : Gets T whole fns xs gs g (.call f args kept info :: ss) := ⟨answers, rest⟩
@@ -308,6 +321,19 @@ theorem Works.answers {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 theorem Works.named {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (h : bytes = code)
     (w : Works T bytes x y n far) : Works T code x y n far := h ▸ w
+/-- Are these the same bytes? It goes through them one by one, so that Lean's proof checker can do it for very long code too. -/
+def sameBytes : List Byte → List Byte → Bool
+  | [], [] => true
+  | a :: as, b :: bs => bif Nat.beq a.toNat b.toNat then sameBytes as bs else false
+  | _, _ => false
+theorem sameBytes_eq : ∀ {a b : List Byte}, sameBytes a b = true → a = b
+  | [], [], _ => rfl
+  | a :: as, b :: bs, h => by
+    rw [sameBytes] at h
+    cases e : Nat.beq a.toNat b.toNat with
+    | false => rw [e] at h; cases h
+    | true => rw [e] at h; rw [BitVec.eq_of_toNat_eq (Nat.eq_of_beq_eq_true e), sameBytes_eq h]
+
 theorem whole_answers {β : Type} [Passed β bits] {y y' : β} (h : y = y') (w : Passed.whole bits y') : Passed.whole bits y := h ▸ w
 
 theorem ite_yes (c : Prop) (d : Decidable c) {α : Sort _} (x y : α) (h : c) : @ite α c d x y = x := ite_eq_left h

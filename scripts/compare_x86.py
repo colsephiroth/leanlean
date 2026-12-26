@@ -18,14 +18,14 @@ import struct
 import subprocess
 import sys
 
-from functions import BLOCKS, SIZE, check, check_heap, check_values
+from functions import BLOCKS, SIZE, check, check_heap, check_making, check_values
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
 DATA = [0x20000, 0xffffb000, 0x710000000000]
 PAGE = 4096
-# For whole functions: a page of code, blocks of up to three pages, and a stack.
-FUNCTION, STACK = 0x40000, 0x730000000000
+# For whole functions: some pages of code, blocks of up to three pages, and a stack.
+FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 4 * PAGE, 0x730000000000
 # The order in which Linux keeps the registers, and the order in which the chip counts them.
 LINUX = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax pc cs flags rsp ss fs_base gs_base ds es fs gs").split()
 CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
@@ -50,7 +50,7 @@ def other_process():
     pid = os.fork()
     if pid == 0:
         read, write, run = mmap.PROT_READ, mmap.PROT_WRITE, mmap.PROT_EXEC
-        for pages, size, may in ((CODE + [FUNCTION], PAGE, read | run), (DATA + [STACK], PAGE, read | write), ([BLOCKS], SIZE, read | write)):
+        for pages, size, may in ((CODE, PAGE, read | run), ([FUNCTION], FUNCTION_SIZE, read | run), (DATA + [STACK], PAGE, read | write), ([BLOCKS], SIZE, read | write)):
             for place in pages:
                 # 0x100000: exactly here, and only if nothing is here yet.
                 if libc.mmap(place, size, may, mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | 0x100000, -1, 0) != place:
@@ -74,13 +74,13 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes = [], {}, {}, {}
+cases, codes, heap_codes, value_codes, make_codes = [], {}, {}, {}, {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
-    elif kind in ("code", "heap", "value"):
-        {"code": codes, "heap": heap_codes, "value": value_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind in ("code", "heap", "value", "make"):
+        {"code": codes, "heap": heap_codes, "value": value_codes, "make": make_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -147,7 +147,7 @@ print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kind
 # Whole functions, at full speed. The place to go back to has an instruction that stops the process.
 PASSED = "rdi rsi rdx rcx r8 r9".split()
 THEIRS = "rbx rbp r12 r13 r14 r15".split()
-BACK = FUNCTION + PAGE - 1
+BACK = FUNCTION + FUNCTION_SIZE - 1
 memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.randbytes(PAGE))}
 
 
@@ -165,7 +165,7 @@ def go(name, state):
 
 def call(name, stack, code, *args):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
-    os.pwrite(box, code.ljust(PAGE - 1, b"\xcc") + b"\xcc", FUNCTION)
+    os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
     lowest = (STACK + stack + 7) // 16 * 16 + 8
@@ -192,6 +192,7 @@ def same_memory(name):
 check(codes, {"addEight", "byteAt", "minusEach", "callsWithEight"}, call, memory[BLOCKS], same_memory, "on this chip")
 check_heap(heap_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_values(value_codes, call, memory[BLOCKS], same_memory, "on this chip")
+check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 

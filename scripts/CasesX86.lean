@@ -2,6 +2,9 @@ import Tests.X86.Choices
 import Tests.X86.New
 import Tests.X86.Numbers
 import Tests.X86.Values
+import Tests.X86.Making
+import Tests.X86.MakingMore
+import Tests.X86.MakingSmall
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -167,5 +170,8 @@ def main : IO Unit := do
       ("readThenFree", ``readThenFree, readThenFree.code)] do
     IO.println s!"heap;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   -- Functions that look at lists and at types of their own.
-  for (name, f, bytes) in codes_of_values do
+  for (name, f, bytes) in codes_of Tests.Values do
     IO.println s!"value;Values.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  -- Functions that make new values.
+  for (name, f, bytes) in codes_of Tests.Making do
+    IO.println s!"make;{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"

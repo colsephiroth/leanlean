@@ -5,6 +5,9 @@ import Tests.Arm.Choices
 import Tests.Arm.New
 import Tests.Arm.Numbers
 import Tests.Arm.Values
+import Tests.Arm.Making
+import Tests.Arm.MakingMore
+import Tests.Arm.MakingSmall
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -139,5 +142,8 @@ def main : IO Unit := do
       ("readThenFree", ``readThenFree, readThenFree.arm.code)] do
     IO.println s!"heap;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- Functions that look at lists and at types of their own.
-  for (name, f, bytes) in codes_of_values do
+  for (name, f, bytes) in codes_of Tests.Values do
     IO.println s!"value;Values.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that make new values.
+  for (name, f, bytes) in codes_of Tests.Making do
+    IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"

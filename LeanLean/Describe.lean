@@ -134,13 +134,14 @@ def byHand? (inst : Expr) : MetaM (Option Name) := do
     let ends := (← getConstInfo c).type.getForallBody.getAppFn
     return (ends.isConstOf ``MadeOf || ends.isConstOf ``Choice) && !(described.getState env).contains c && env.getModuleIdxFor? c != env.getModuleIdxFor? ``MadeOf
 
-/-- `Passed.one` is what makes sure that all of a value counts, and `lent` and `known` make exceptions to it. For an answer, only the heap needs one. So this looks for a `Passed` that
+/-- `Passed.one` is what makes sure that all of a value counts, and `lent` and `known` make exceptions to it. For an answer, only the heap needs one, and a pool, where the claim about a function that makes values says the same thing in words. So this looks for a `Passed` that
 somebody wrote by hand and that makes one too. -/
 def makesException? (inst : Expr) : MetaM (Option Name) := do
   let env ← getEnv
   inst.getUsedConstants.findM? fun c => do
     let info ← getConstInfo c
     unless info.type.getForallBody.getAppFn.isConstOf ``Passed do return false
+    if (env.getModuleIdxFor? c).any (env.header.moduleNames[·.toNat]! == `LeanLean.Pool) then return false
     if (described.getState env).contains c || [``Passed, ``Heap].any (env.getModuleIdxFor? c == env.getModuleIdxFor? ·) then return false
     forallTelescope info.type fun xs type => do
       let #[α, bits] := type.getAppArgs | return true
