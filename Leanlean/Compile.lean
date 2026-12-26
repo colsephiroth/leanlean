@@ -206,7 +206,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
     | none =>
       let s ← get
       if s.tokens.zipIdx.any fun (t, i) => t.live && t.hole.isMVar && !kept.contains i then
-        throwError "'{r.self}' forgets memory that it owns, and so far I can't give memory back.\n\
+        throwError "'{r.self}' forgets memory that it owns, and only a function in `New` has a heap to give that back to.\n\
           If it only looks at that, mark the argument with @&. Then it's only lent."
       let words ← numbers found.val
       let answer ← words.mapM word
@@ -693,7 +693,8 @@ where
       (always : Nat) (allWhole : Array Expr → Expr) (loop? : Option Loop) (body : Expr) (unfolds? : Option Expr) (ways : Ways) (fns : Array (Name × Fn)) (c : Common) (y : Expr)
       (program code compiled : Name) : MetaM Unit := do
     let p : X86.Whole := { fns := (fns.map (·.2)).toList, count := c.count, tree := ways.tree }
-    unless p.ok do throwError "'{name}' has too much to remember on the way: there are only {X86.limits.room c.count} registers for that, and each thing that it loads or gets back takes one."
+    unless p.ok do throwError "'{name}' has too much to remember on the way: there are only {X86.limits.room c.count} registers for that, and each thing that it loads or gets back takes one.\n\
+      Put a part of it in a function of its own, and write @[noinline] in front of that."
     unless X86.fits p do throwError "'{name}' is too big, with everything that it calls."
     let stack ← stackOf loop? params c.count ways
     addDecl <| .defnDecl { name := program, levelParams := [], type := mkConst ``X86.Whole, value := toExpr p, hints := .abbrev, safety := .safe }

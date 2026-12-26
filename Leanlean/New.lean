@@ -172,6 +172,29 @@ variable {all : Word → Prop}
 
 namespace Goes
 
+/-- The other way around: what a run says about each kind of start. The heap may be bigger by then, because of blocks that nobody uses any more. -/
+theorem of_done {a : β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.done a).Goes all h r h') : r = .ok a := by
+  generalize e : New.done a = m at g
+  induction g with
+  | done => cases e; rfl
+  | forget _ _ _ _ _ ih => exact ih e
+  | _ => cases e
+theorem of_fail {x : OutOfMemory} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.fail x : New β).Goes all h r h') : r = .error x := by
+  generalize e : New.fail x = m at g
+  induction g with
+  | fail => cases e; rfl
+  | forget _ _ _ _ _ ih => exact ih e
+  | _ => cases e
+theorem of_ask {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.ask n k).Goes all h r h') :
+    ∃ h₁ : Heap, h₁.head = h.head ∧ (∀ a, (Passed.memory h).Has a → (Passed.memory h₁).Has a) ∧ (k (h₁.new n).answer).Goes all (h₁.new n).heap r h' := by
+  generalize e : New.ask n k = m at g
+  induction g with
+  | ask go => cases e; exact ⟨_, rfl, fun _ h => h, go⟩
+  | forget b _ apart keep _ ih =>
+    obtain ⟨h₁, head, more, go⟩ := ih e
+    exact ⟨h₁, head.trans (Heap.back_right _ b apart keep).1, fun a ha => more a (((Heap.back_right _ b apart keep).2 a).2 (.inl ha)), go⟩
+  | _ => cases e
+
 /-- If a function did all that, and more blocks went back after that, it still did what it says. -/
 theorem later {m : New β} {h h₁ h' : Heap} {r₁ r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁) (g' : (ofExcept r₁).Goes all h₁ r h') : m.Goes all h r h' := by
   induction g with
@@ -273,6 +296,24 @@ theorem of_orElse {m : New β} {f : OutOfMemory → New β} {h h' : Heap} {r : E
 
 end Goes
 
+/-- **Math:** always(p, m) holds if p(a) for every answer a that m could have, whatever the heap says
+
+**English:** this is how you prove something about a function in `New`: go through it, and don't trust the heap with anything but what `Buf.New` says about a new block. If it ends with
+an error, there's nothing to show. -/
+def Always (p : β → Prop) : New β → Prop
+  | .done a => p a
+  | .fail _ => True
+  | .ask _ k => ∀ r, (k r).Always p
+  | .back _ m => m.Always p
+
+theorem Goes.always {p : β → Prop} {m : New β} {h h' : Heap} {a : β} (g : m.Goes all h (.ok a) h') (is : m.Always p) : p a := by
+  generalize e : Except.ok a = r at g
+  induction g with
+  | done => cases e; exact is
+  | fail => cases e
+  | ask _ ih => exact ih (is _) e
+  | back _ _ _ ih | forget _ _ _ _ _ ih => exact ih is e
+
 /-- **English:** from `m` with the heap `h`, you can get to `m'` with the heap `h'`. Whatever comes of that comes of `m` too. -/
 def Leads (all : Word → Prop) (m : New β) (h : Heap) (m' : New β) (h' : Heap) : Prop := ∀ r h'', m'.Goes all h' r h'' → m.Goes all h r h''
 
@@ -332,5 +373,11 @@ theorem Heap.after_returns {T : Target} {code : List Byte} {stack : Nat} {h : He
     (keep : Heap.Keepable b.address b.size) (r : Returns T code (h, b) (h.back b apart keep) stack) : Returns T code (h, b) (h.after b) stack := after_is apart keep ▸ r
 theorem Heap.after_keeps {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     Compile.Keeps (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
+
+/-- So what you proved about the function is true of what the machine code gives back. -/
+theorem Runs.always {T : Target} {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
+    ∃ (y : Except OutOfMemory β) (h' : Heap), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, y = .ok a → p a :=
+  let ⟨y, h', goes, returns, _⟩ := r.ends
+  ⟨y, h', returns, fun _ e => (e ▸ goes).always is⟩
 
 end Leanlean

@@ -196,7 +196,7 @@ compile_def triple
 
 def length (b : Buf) : UInt64 := .ofNat b.size
 /--
-error: 'Tests.length' forgets memory that it owns, and so far I can't give memory back.
+error: 'Tests.length' forgets memory that it owns, and only a function in `New` has a heap to give that back to.
 If it only looks at that, mark the argument with @&. Then it's only lent.
 -/
 #guard_msgs in

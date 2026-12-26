@@ -986,6 +986,9 @@ noncomputable instance : Passed Heap where
   words h := [h.head]
   memory h := h.raw.bytes.out
 
+/-- The notes are always right: they say exactly which boxes the heap has. -/
+theorem notes (h : Heap) : ∃ l, Good h.head (Passed.memory h) l ∧ Tight l := h.tight
+
 /-- **English:** this box is free. The heap's own eight aren't. -/
 def Free (h : Heap) (a : Word) : Prop := (Passed.memory h).Has a ∧ ¬ row h.head 8 a
 
