@@ -6,6 +6,8 @@ import LeanLean.Together
 import LeanLean.Buf
 import LeanLean.Uses
 import LeanLean.Once
+import LeanLean.Rules
+import LeanLean.Known
 import LeanLean.Panic
 import LeanLean.PanicMath
 import LeanLean.Call

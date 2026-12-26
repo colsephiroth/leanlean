@@ -3,6 +3,7 @@ import Tests.Functions
 import Tests.New
 import Tests.Values
 import Tests.Making
+import Tests.Rules
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
 
@@ -48,7 +49,7 @@ elab "all_claims" : term => do
         let mut stack := last.appArg!
         let mut at_ := 0
         for x in xs do
-          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``Deep.deep 3) && e.appArg! == x
+          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3) && e.appArg! == x
           if (← inferType x).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
             stack := stack.replace fun e => if size e then some n else none
@@ -57,11 +58,11 @@ elab "all_claims" : term => do
     mkAppM ``Prod.mk #[toExpr f, stack]
   mkListLit (← mkAppM ``Prod #[mkConst ``Name, ← mkArrow nats (mkConst ``Nat)]) known
 
-/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial` and `deep` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
+/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep` and `upTo` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (names : Lean.Name := .anonymous) : IO String := do
   let some stack := claims.lookup (f ++ names) | throw (.userError s!"{f} has no claim")
   let small : List (List Nat) :=
-    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep then (List.range 100).map fun n => [n]
+    if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep ∨ f = ``upTo then (List.range 100).map fun n => [n]
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]

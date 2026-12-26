@@ -1,4 +1,5 @@
 import LeanLean.Panic
+import LeanLean.Known
 
 /-! # The same warning for math that has no answer, and for searches that find nothing
 
@@ -11,6 +12,7 @@ Nearly every `-` is fine, so this only warns if Lean can't rule the odd case out
 - which way an `if` or a `match` went
 - where a `for` loop is in its range
 - a `have` above it
+- the rule that a value has in its type, as in `{n : Nat // n ≤ 100}`
 
 A search that finds nothing is here too. `[1, 2].idxOf 9` is 2, the length of the list, and `"ab".find 'x'` is the end of the text. People often look at the answer first and check it after
 that, so an `if` or an `xs[i]?` that asks about it counts as well.
@@ -131,6 +133,7 @@ def hasOdd (env : Environment) (e : Lean.Expr) : Bool := (e.find? fun
 def holds (goal : Lean.Expr) (isSearch := false) : TermElabM Bool := tryCatchRuntimeEx (handler := fun _ => return false) <| withoutModifyingState do
   try
     let m@(.mvar id) ← mkFreshExprMVar goal | return false
+    let id ← withRules id
     let left ← withTheReader Core.Context (fun c => { c with maxHeartbeats := 5000 * 1000 }) <| withCurrHeartbeats do
       if isSearch then
         runTactic id (← `(tactic| grind [List.idxOf_lt_length_iff, List.findIdx_lt_length, List.idxOf_le_length, List.findIdx_le_length, Array.idxOf_lt_size_iff, Array.findIdx_lt_size,
@@ -147,12 +150,26 @@ def plain (e : Lean.Expr) : MetaM Lean.Expr := do
     | .fvar x => return .done (mkConst (← x.getUserName).eraseMacroScopes)
     | _ => if ← isProof e then return .done (mkConst `proof) else return .continue)
 
+/-- If what would have to hold is only about what the function gets, then whoever calls it could show it. This says that as a rule, with the names in it. -/
+def asRule? (odd : Odd) : MetaM (Option (String × Array Name)) := do
+  if odd.isSearch then return none
+  let vars := (collectFVars {} (← instantiateMVars odd.fine)).fvarIds
+  if vars.isEmpty || (← vars.anyM fun x => return (← x.getDecl).isLet || (← x.getUserName).hasMacroScopes) then return none
+  let rule ← match odd.fine.not?.bind (·.eq?) with
+    | some (_, a, b) => mkAppM ``Ne #[a, b]
+    | none => pure odd.fine
+  let text := (← withOptions (·.set `pp.sanitizeNames false) <| ppExpr rule).pretty
+  if text.length > 60 || text.contains '\n' then return none
+  return some (text, ← vars.mapM (·.getUserName))
+
 structure Place where
   expr : Lean.Expr
   /-- `expr` by its names, to find it in the source. -/
   what : Lean.Expr
   odd  : Odd
   fine : Bool
+  /-- What the function could ask for, so that this is always fine. -/
+  rule? : Option (String × Array Name) := none
 
 structure Walked where
   places : Array Place := #[]
@@ -271,7 +288,8 @@ partial def walk (e : Lean.Expr) : Walk Unit := do
           return
     let some gone ← goneOf f | return
     if let some odd ← (try odd? e catch _ => pure none) then
-      let place : Place := { expr := e, what := ← plain e, odd, fine := ← holds odd.fine odd.isSearch }
+      let fine ← holds odd.fine odd.isSearch
+      let place : Place := { expr := e, what := ← plain e, odd, fine, rule? := ← if fine then pure none else asRule? odd }
       modify fun s => { s with places := s.places.push place }
     if f == ``ite || f == ``dite then
       if let some c := args[1]? then
@@ -368,8 +386,15 @@ partial def mathSpots (ctx? : Option ContextInfo) : InfoTree → IO (Array Spot)
     let inner ← kids.toArray.flatMapM (mathSpots ctx?)
     return inner ++ mine.filter fun s => !inner.any fun t => t.expr == s.expr
 
+/-- The names that a command gives to what its functions get. -/
+partial def argumentsIn (stx : Syntax) : Array Name :=
+  if [``Lean.Parser.Term.explicitBinder, ``Lean.Parser.Term.implicitBinder].any (stx.isOfKind ·) then stx[1].getArgs.map (·.getId)
+  -- What's behind the `:=` can have more of them, but those belong to a `fun`.
+  else if [``Lean.Parser.Command.declValSimple, ``Lean.Parser.Command.declValEqns].any (stx.isOfKind ·) then #[]
+  else stx.getArgs.flatMap argumentsIn
+
 /-- Look at the math in the functions of one command. -/
-def lookAtMath : CommandElabM Unit := do
+def lookAtMath (stx : Syntax) : CommandElabM Unit := do
   unless getLinterValue linter.panic (← getLinterOptions) do return
   let env ← getEnv
   let names := (← newFunctions).filter fun f => (written? env f).any (hasOdd env)
@@ -398,12 +423,15 @@ def lookAtMath : CommandElabM Unit := do
     let some place := place? <|> (← liftCoreM (findDeclarationRanges? f)).map fun r => ⟨map.ofPosition r.selectionRange.pos, map.ofPosition r.selectionRange.endPos⟩ | continue
     if told.contains place then continue
     told := told.push place
-    logLint linter.panic (.ofRange place) m!"{p.odd.say shown} Lean can't rule that out here.\n{p.odd.fix}"
+    let ask := match p.rule? with
+      | some (rule, names) => if names.all (argumentsIn stx).contains then m!"\nOr let whoever calls this show it: put `(_ : {rule} := by known)` behind the other arguments." else m!""
+      | none => m!""
+    logLint linter.panic (.ofRange place) m!"{p.odd.say shown} Lean can't rule that out here.\n{p.odd.fix}{ask}"
 
 /-- Lean calls this after every command. -/
 def panicMathLinter : Linter where
   run stx := do
-    try withSetOptionIn (fun _ => withScope (fun s => { s with opts := maxHeartbeats.set s.opts 0 }) lookAtMath) stx
+    try withSetOptionIn (fun _ => withScope (fun s => { s with opts := maxHeartbeats.set s.opts 0 }) (lookAtMath stx)) stx
     catch e => logLint linter.panic stx m!"I couldn't find out if this always has a real answer.\n{e.toMessageData}"
 
 initialize addLinter panicMathLinter
