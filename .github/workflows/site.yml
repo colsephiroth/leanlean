@@ -1,0 +1,72 @@
+# After each merge into main: makes the site and puts the finished files on the branch `site`, which Cloudflare serves. site/README.md says more.
+# A pull request that changes the site only gets a try.
+name: Make the site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [site/**, scripts/Links.lean, .github/workflows/site.yml]
+
+permissions:
+  contents: read
+
+# Only the newest version matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    name: try it
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &lean
+        name: Get the Lean that lean-toolchain asks for
+        run: |
+          version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+          mkdir ~/lean
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      - &build
+        name: Build what the map is about
+        run: lake build LeanLean Tests
+      - &make
+        name: Make the site
+        run: python3 -I site/make.py "$RUNNER_TEMP/site"
+
+  # This job runs only for what's on main already, and it's the only one that can write to the repository.
+  put:
+    name: put it on the branch site
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *lean
+      - *build
+      - *make
+      # The branch always has just one commit, so the repository doesn't grow with every merge.
+      - name: Write over the branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/site"
+          git init -q -b site
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "The site for $GITHUB_SHA"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" site

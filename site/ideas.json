@@ -1,0 +1,1529 @@
+{
+ "lanes": [
+  {
+   "name": "Ordinary Lean values",
+   "parts": [
+    "look-values",
+    "make-values",
+    "arrays",
+    "big-numbers",
+    "closures",
+    "both-ways"
+   ]
+  },
+  {
+   "name": "Kinds of chip",
+   "parts": [
+    "x86",
+    "arm",
+    "riscv",
+    "wasm",
+    "gpu"
+   ]
+  },
+  {
+   "name": "Towards whole programs",
+   "parts": [
+    "tiny-program",
+    "any-program",
+    "runtime",
+    "lean-itself"
+   ]
+  }
+ ],
+ "ideas": [
+  {
+   "id": "leanlean",
+   "name": "LeanLean",
+   "does": "A proved way to get from Lean to machine code. You write ordinary Lean functions, and they become machine code that is proved to do exactly what they say.",
+   "why": "So that you can know what a program does, down to the chip, instead of testing it and hoping.",
+   "kids": [
+    "layer-6",
+    "layer-5",
+    "layer-4",
+    "layer-3",
+    "layer-2",
+    "layer-1",
+    "checks"
+   ]
+  },
+  {
+   "id": "layer-6",
+   "name": "Programs",
+   "does": "The goal: real programs whose machine code is proved, that reach only what they were handed. The first piece is there, a whole program that prints a number.",
+   "why": "Whole programs, and what they may reach.",
+   "kids": [
+    "tiny-program",
+    "any-program",
+    "limits",
+    "runtime",
+    "lean-itself",
+    "box",
+    "live-view",
+    "no-os",
+    "kernel"
+   ]
+  },
+  {
+   "id": "layer-5",
+   "name": "The compiler",
+   "does": "The biggest layer, and where the hard proving goes. It's done once, and every program gets it for free. If the compiler ever misses something, there's no proof and so no program, never a wrong one.",
+   "why": "Turns a Lean function into machine code, with a proof.",
+   "kids": [
+    "promise",
+    "write",
+    "values",
+    "other-code"
+   ]
+  },
+  {
+   "id": "promise",
+   "name": "The promise",
+   "kids": [
+    "returns",
+    "compile-def",
+    "shared-proof",
+    "time"
+   ],
+   "does": "What is promised about compiled code, and the command that makes the code and proves the promise.",
+   "why": "Read this first if you want to know what “proved” means here."
+  },
+  {
+   "id": "write",
+   "name": "What you can write",
+   "kids": [
+    "numbers",
+    "choices",
+    "loops",
+    "calls",
+    "lending",
+    "endless",
+    "faster"
+   ],
+   "does": "The kinds of Lean code that can be compiled, and what's still to come.",
+   "why": "You write normal Lean. This is how much of it works already."
+  },
+  {
+   "id": "values",
+   "name": "Memory and values",
+   "kids": [
+    "new-memory",
+    "heap",
+    "look-values",
+    "layout",
+    "make-values",
+    "arrays",
+    "big-numbers",
+    "closures",
+    "c-layout"
+   ],
+   "does": "Blocks of memory, lists, text and big numbers: everything that doesn't fit in a register.",
+   "why": "Real programs are mostly about these."
+  },
+  {
+   "id": "other-code",
+   "name": "Next to other code",
+   "kids": [
+    "native",
+    "arm-native",
+    "both-ways",
+    "calls-c"
+   ],
+   "does": "How proved code and other code call each other.",
+   "why": "Nobody has to rewrite everything at once."
+  },
+  {
+   "id": "layer-4",
+   "name": "Safe",
+   "does": "What it means that code does no damage, and the tools to write such code by hand. Safe isn't the same as right: a program that hangs is still safe.",
+   "why": "Pieces that can't be used wrongly.",
+   "kids": [
+    "safe",
+    "together",
+    "buf",
+    "once",
+    "lint",
+    "smart-lint",
+    "strict"
+   ]
+  },
+  {
+   "id": "layer-3",
+   "name": "Hardware",
+   "does": "What a chip does, one step at a time, written down so that proofs can be about it. No proof can show that this matches the metal, so it gets compared with real chips.",
+   "why": "Each kind of machine describes itself.",
+   "kids": [
+    "chips",
+    "beyond"
+   ]
+  },
+  {
+   "id": "chips",
+   "name": "Chips",
+   "kids": [
+    "hardware",
+    "linux",
+    "x86",
+    "arm",
+    "any-address",
+    "riscv",
+    "wasm",
+    "gpu"
+   ],
+   "does": "The machines that code is made for, each with its own description.",
+   "why": "New kinds will keep coming, so they all share one form."
+  },
+  {
+   "id": "beyond",
+   "name": "Beyond one quiet core",
+   "kids": [
+    "cores",
+    "devices",
+    "fresh-code",
+    "broken"
+   ],
+   "does": "What our description leaves out today: other cores, devices, code that changes, and hardware that breaks.",
+   "why": "Today the description covers one core that nobody interrupts."
+  },
+  {
+   "id": "layer-2",
+   "name": "Memory and permissions",
+   "does": "The two ideas that everything above is built from: memory as numbered boxes, and the right to use some of them.",
+   "why": "Bytes, and who may use which of them.",
+   "kids": [
+    "memory",
+    "permissions"
+   ]
+  },
+  {
+   "id": "layer-1",
+   "name": "Lean",
+   "does": "Lean is a programming language in which you can also write math proofs, and the computer checks every step. LeanLean is an ordinary library for it.",
+   "why": "What it all stands on. We use it and don't change it.",
+   "kids": [
+    "checker",
+    "lean-compiler",
+    "new-language"
+   ]
+  },
+  {
+   "id": "checks",
+   "name": "Checks",
+   "does": "They aren't a layer. They run at the end of every build and on every pull request, and stop anything that doesn't hold.",
+   "why": "They go over everything above, on every change.",
+   "kids": [
+    "build-checks",
+    "real-chips",
+    "cheats",
+    "readme-check",
+    "made-up-check"
+   ]
+  },
+  {
+   "id": "tiny-program",
+   "name": "A whole program, proved all the way",
+   "state": "built",
+   "does": "Write a normal Lean program that prints a number, and `compile_program` makes a file that Linux can run. The proof covers everything from the first instruction to the last.",
+   "why": "Usually Lean and its C code start a program and do the printing. In this one there's nothing from Lean's runtime or from C, so only Linux and the chip are left to trust.",
+   "gap": "It can print one number and quit. Text, several lines, reading and files don't work yet.",
+   "defs": [
+    {
+     "lean": "LeanLean.X86.Prints",
+     "name": "Prints",
+     "purpose": "It's the promise for a whole program. A program has nobody to go back to, so it needs another one than a function."
+    },
+    {
+     "lean": "Tests.X86.Program.main_prints",
+     "name": "main_prints",
+     "purpose": "The first program that's proved from start to finish. It prints 21."
+    },
+    {
+     "lean": "LeanLean.X86.Prints.so_far",
+     "name": "Prints.so_far",
+     "purpose": "Linux can stop a program at any moment. What came out until then is still right."
+    }
+   ],
+   "on": [
+    "LeanLean/X86/Program.lean | structure Prints",
+    "LeanLean/X86/Start.lean",
+    "LeanLean/X86/MakeProgram.lean | compile_program",
+    "LeanLean/Decimal.lean",
+    "Tests/X86/Program.lean | compile_program main"
+   ]
+  },
+  {
+   "id": "any-program",
+   "name": "Any Lean program",
+   "state": "scope",
+   "does": "Turn any `main : IO Unit` into a file that Linux can run, with a proof. `IO` is how Lean marks code that touches the outside world.",
+   "why": "Then you could write a real tool in Lean, and the proof would cover all of it.",
+   "sorted": "It's the next step for whole programs in the README's order of work.",
+   "kids": [
+    "tiny-program",
+    "arrays",
+    "make-values"
+   ]
+  },
+  {
+   "id": "limits",
+   "name": "Limits on what a program may reach",
+   "state": "scope",
+   "does": "Whoever starts a program decides which files, devices and network it gets. It can't reach anything else, and it can't pass on more than it has.",
+   "why": "In Lean, `IO` marks code that touches the outside world. Today that means the whole computer. Here it would mean only what was handed over.",
+   "sorted": "The README has it in layer 6, as a sketch. The numbered order of work doesn't say when.",
+   "sketch": {
+    "from": "From the README",
+    "lean": "run oldProgram (only := [folder \"photos\"])",
+    "math": "reach(oldProgram) ⊆ {photos} ⊆ reach(whoever runs it)"
+   },
+   "kids": [
+    "safe",
+    "permissions",
+    "runtime"
+   ]
+  },
+  {
+   "id": "runtime",
+   "name": "Lean's runtime",
+   "state": "scope",
+   "does": "The code behind every Lean program. It hands out memory, counts who holds a value, and works with arrays, text and big numbers. Today it's written in C. We want to replace it piece by piece with proved code.",
+   "why": "A proved function isn't worth much if the code around it can go wrong.",
+   "sorted": "The README names it as the first thing to build in layer 6.",
+   "kids": [
+    "make-values",
+    "arrays",
+    "big-numbers",
+    "closures",
+    "both-ways"
+   ]
+  },
+  {
+   "id": "lean-itself",
+   "name": "Lean itself",
+   "state": "scope",
+   "does": "Compile Lean with our own compiler, for ordinary 64-bit Linux PCs and servers.",
+   "why": "It's the first big test. Lean is a large, real program written in Lean, so if that works, most other programs should too.",
+   "sorted": "The README calls it the first big test.",
+   "kids": [
+    "runtime",
+    "compile-def",
+    "endless"
+   ]
+  },
+  {
+   "id": "box",
+   "name": "A box for unproved code",
+   "state": "idea",
+   "does": "Run compiled Rust or C in a box that's proved once. Whatever runs inside touches only what it was handed.",
+   "why": "Most code will never have a proof. This way it could still run next to code that does.",
+   "sorted": "It's the first of the README's ideas for later.",
+   "kids": [
+    "safe",
+    "limits"
+   ]
+  },
+  {
+   "id": "live-view",
+   "name": "Live view and patching",
+   "state": "idea",
+   "does": "Look into a running program, and replace a function while it runs. A patch only gets in with a proof that it keeps the function's promise.",
+   "why": "You could find and fix a mistake without stopping the program.",
+   "sorted": "It's the third of the README's ideas for later. The project before this one had a trial of it.",
+   "kids": [
+    "fresh-code",
+    "layout",
+    "limits"
+   ]
+  },
+  {
+   "id": "no-os",
+   "name": "Running with no operating system",
+   "state": "out",
+   "does": "Programs that run straight on the hardware, on a Raspberry Pi 4 for example.",
+   "why": "It would take Linux off the list of things you have to trust.",
+   "until": "Later. The README gives no moment for it.",
+   "tag": "Not now",
+   "sorted": "The README says it's for later.",
+   "kids": [
+    "arm",
+    "devices"
+   ]
+  },
+  {
+   "id": "kernel",
+   "name": "A kernel",
+   "state": "out",
+   "does": "The part of an operating system that decides which program may use what.",
+   "why": "It could hand code with no proof a ticket for each thing it may use, check that on every use, and take it back.",
+   "until": "More than one core works. A kernel has to run on all of them at once.",
+   "tag": "Not now",
+   "sorted": "We agreed that more than one core comes first.",
+   "unsure": "The README mentions a kernel in its sketch of layer 6, but doesn't say when or if we build one.",
+   "kids": [
+    "cores",
+    "devices",
+    "limits"
+   ]
+  },
+  {
+   "id": "returns",
+   "name": "What every claim promises",
+   "state": "built",
+   "does": "Says what it means that machine code computes a function. Call the code with x and enough stack, and it always comes back with the right answer. It changes no memory except its own stack and what came with x.",
+   "why": "Without this, “the code is right” has no exact meaning. In Lean it's called `Returns`, and every compiled function gets a proof of it.",
+   "on": [
+    "LeanLean/Call.lean | structure Returns",
+    "Tests/Before.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Returns",
+     "name": "Returns",
+     "purpose": "It's what you have to read to know what “proved” means here."
+    },
+    {
+     "lean": "LeanLean.Passed",
+     "name": "Passed",
+     "purpose": "Says how a Lean value turns into numbers in registers and bytes in memory."
+    },
+    {
+     "lean": "LeanLean.Holds",
+     "name": "Holds",
+     "purpose": "Connects a state of the machine with a value in Lean."
+    },
+    {
+     "lean": "LeanLean.Target",
+     "name": "Target",
+     "purpose": "Keeps what differs between computers in one place, so the promise is the same for all of them.",
+     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, and what a call may use and has to keep",
+     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was."
+    }
+   ]
+  },
+  {
+   "id": "compile-def",
+   "name": "The command that compiles",
+   "state": "built",
+   "does": "Write `compile_def f` under a function. It reads the function, follows every way through it, and makes the machine code together with its proof. If it can't, you get an error and no code.",
+   "why": "The hard proving is done once, in here. Every function after that gets it for free.",
+   "gap": "A function needs at least one argument, and has to be for one fixed type.",
+   "more": [
+    "Tests.double.compiled",
+    "LeanLean.Compile.Command.compile"
+   ],
+   "on": [
+    "LeanLean/Compile.lean | compile_def",
+    "LeanLean/Read.lean",
+    "LeanLean/Middle.lean",
+    "LeanLean/Account.lean",
+    "LeanLean/Run.lean",
+    "LeanLean/Glue.lean",
+    "LeanLean/Show.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.double",
+     "name": "double",
+     "purpose": "It's the first function that went all the way from Lean to proved machine code.",
+     "math": "double(x) = x + x  (mod 2⁶⁴)",
+     "english": "Add a number to itself. `compile_def double` turns it into 7 bytes of machine code, and `double.compiled` is the proof about them."
+    }
+   ]
+  },
+  {
+   "id": "shared-proof",
+   "name": "One proof for every chip",
+   "state": "built",
+   "does": "Most of the compiler's proof doesn't know which chip it's for. A chip only says which instructions do each small step, and proves that they do.",
+   "why": "A new chip then needs a small part of its own, and not a new compiler.",
+   "on": [
+    "LeanLean/Chip.lean",
+    "LeanLean/Code.lean",
+    "LeanLean/X86/Code.lean",
+    "LeanLean/Arm/Code.lean",
+    "LeanLean/X86/Straight.lean",
+    "LeanLean/Arm/Straight.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Compile.Chip.Passes",
+     "name": "Passes",
+     "purpose": "A chip shows this for each small step, and the shared proof does the rest."
+    },
+    {
+     "lean": "LeanLean.Compile.Op.eval",
+     "name": "Op.eval",
+     "purpose": "Says what each kind of number step means between Lean and the machine code, for every chip at once."
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "name": "Time and secrets",
+   "state": "out",
+   "does": "Claims about how long code takes, or that it never gives away a password or a key.",
+   "why": "Even right code can leak a secret through its timing, or through what it leaves behind in registers.",
+   "until": "Nobody has said when. Proofs about secrets from the project before this one are waiting for a place.",
+   "tag": "Not now",
+   "sorted": "The README says that the promise leaves out time, and what's left in registers.",
+   "kids": [
+    "returns",
+    "hardware"
+   ]
+  },
+  {
+   "id": "numbers",
+   "name": "Numbers and bits",
+   "state": "built",
+   "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else.",
+   "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
+   "gap": "Powers, and numbers from 2³² on that are written out in the code. A `Nat`, Lean's number of any size, has to fit in a register.",
+   "on": [
+    "LeanLean/X86/Numbers.lean",
+    "Tests/Numbers.lean | def divide",
+    "Tests/X86/Numbers.lean",
+    "Tests/Arm/Numbers.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.divide",
+     "name": "divide",
+     "purpose": "Lean and the chip disagree about dividing by zero, so it's a good test."
+    },
+    {
+     "lean": "Tests.X86.divide_compiled",
+     "name": "divide_compiled",
+     "purpose": "The claim is about Lean's own / and %, zero included."
+    }
+   ]
+  },
+  {
+   "id": "choices",
+   "name": "Choices",
+   "state": "built",
+   "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`.",
+   "why": "The compiler proves each way through the code, and puts the proofs together into one claim.",
+   "on": [
+    "Tests/Functions.lean | def larger",
+    "Tests/X86/Choices.lean",
+    "Tests/Arm/Choices.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.larger",
+     "name": "larger",
+     "purpose": "The smallest function with two ways through it.",
+     "math": "larger(x, y) = max(x, y)",
+     "english": "The bigger one of two numbers."
+    },
+    {
+     "lean": "Tests.X86.larger_compiled",
+     "name": "larger_compiled",
+     "purpose": "One claim covers both ways."
+    }
+   ]
+  },
+  {
+   "id": "loops",
+   "name": "Loops",
+   "state": "built",
+   "does": "`for` loops, and functions that call themselves.",
+   "why": "The promise says that code always comes back, so a loop has to end. Lean already asks for something that gets smaller each time, and we use the same reason.",
+   "gap": "A `for` loop that asks for memory, a `for` over a list, and two functions that call each other.",
+   "on": [
+    "LeanLean/Loop.lean",
+    "Tests/Functions.lean | def gcd",
+    "Tests/X86/LoopCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.gcd",
+     "name": "gcd",
+     "purpose": "It goes around as often as it needs to, and still has to be proved to end.",
+     "math": "gcd(a, b) is the greatest number that divides both a and b. If a, b > 0, it's gcd(a, b − a) for a < b, and gcd(a − b, b) otherwise.",
+     "english": "Take the smaller number away from the bigger one, again and again, until one of them is 0. The other one is the answer."
+    },
+    {
+     "lean": "Tests.X86.gcd_compiled",
+     "name": "gcd_compiled",
+     "purpose": "The machine code gives the same answer as Lean's own `Nat.gcd`."
+    },
+    {
+     "lean": "LeanLean.Compile.for_in_is_turns",
+     "name": "for_in_is_turns",
+     "purpose": "Turns a `for` loop into a function that calls itself, so the compiler only needs to know one of the two.",
+     "math": "`for h : i in [a:b] do …` = turnsIn(a, b, …)",
+     "english": "A `for` loop is the same as a function that does one turn and then calls itself for the rest."
+    }
+   ]
+  },
+  {
+   "id": "calls",
+   "name": "Functions that call functions",
+   "state": "built",
+   "does": "One compiled function calls another. The proof of the caller uses only what the other one promises, not how it works.",
+   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too.",
+   "on": [
+    "Tests/Functions.lean | def nineTimes",
+    "Tests/X86/Calls.lean",
+    "Tests/Arm/Calls.lean",
+    "Tests/Arm/StackCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.nineTimes",
+     "name": "nineTimes",
+     "purpose": "It calls another compiled function twice.",
+     "math": "nineTimes(x) = 3 · (3 · x) = 9x  (mod 2⁶⁴)",
+     "english": "Three times a number, and then three times that."
+    },
+    {
+     "lean": "Tests.X86.nineTimes_compiled",
+     "name": "nineTimes_compiled",
+     "purpose": "The proof uses only what `tripled` promises. The 32 is how much stack it takes."
+    },
+    {
+     "lean": "Tests.X86.sumTo_compiled",
+     "name": "sumTo_compiled",
+     "purpose": "How much stack it takes can depend on what goes in, and the claim says how."
+    }
+   ]
+  },
+  {
+   "id": "lending",
+   "name": "Look at memory you were lent",
+   "state": "built",
+   "does": "A function can look at a block of memory that belongs to somebody else, and is proved never to write to it. Lean's own mark `@&` says that it's a loan.",
+   "why": "Most functions only need to look. The owner gets the block back as it was.",
+   "on": [
+    "LeanLean/Permission.lean | structure Lent",
+    "Tests/X86/Lending.lean",
+    "Tests/Arm/Lending.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Lent",
+     "name": "Lent",
+     "purpose": "Says that a function got something only to look at. Nobody writes it, because `@&` stands for it."
+    },
+    {
+     "lean": "Tests.first",
+     "name": "first",
+     "purpose": "The smallest function that looks at somebody else's memory."
+    },
+    {
+     "lean": "Tests.X86.first_compiled",
+     "name": "first_compiled",
+     "purpose": "The block goes in as a loan, so the claim says that nothing in memory changes."
+    }
+   ]
+  },
+  {
+   "id": "endless",
+   "name": "Functions that may never end",
+   "state": "out",
+   "does": "`while` loops, and functions marked `partial`, which means that nobody has proved they end.",
+   "why": "Lean itself is full of them. Our promise says that code always comes back, so these need a promise of another kind.",
+   "until": "We know what we can promise about them. Compiling Lean itself will need it.",
+   "tag": "Not now",
+   "sorted": "The compiler refuses them today.",
+   "unsure": "The README says they have to run one day, but the order of work has no step for them.",
+   "off": [
+    "LeanLean/Compile.lean | marked partial"
+   ],
+   "kids": [
+    "returns"
+   ]
+  },
+  {
+   "id": "faster",
+   "name": "Faster code with a proof",
+   "state": "idea",
+   "does": "Write the clear version, prove that a fast one gives the same answers, and swap it in. The same could work for the machine code itself.",
+   "why": "Any trick is allowed if it's proved. A wrong one simply doesn't get in.",
+   "sorted": "It's the second of the README's ideas for later. Our compiler doesn't follow such swaps yet.",
+   "kids": [
+    "compile-def"
+   ]
+  },
+  {
+   "id": "new-memory",
+   "name": "Ask for new memory",
+   "state": "built",
+   "does": "A function can ask for a block, use it and give it back. If there's no room, that's an ordinary error that the program can handle.",
+   "why": "Running out of memory shouldn't end a program. `New` in a function's type tells you that it asks for some.",
+   "on": [
+    "LeanLean/New.lean | LeanLean.Runs",
+    "LeanLean/ReadNew.lean",
+    "Tests/New.lean",
+    "Tests/X86/New.lean",
+    "Tests/Arm/New.lean",
+    "Tests/X86/NewCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Runs",
+     "name": "Runs",
+     "purpose": "It's the promise for functions that ask for memory. Running out is one of the answers, and the heap decides about it, not the code."
+    },
+    {
+     "lean": "LeanLean.Asks.Goes",
+     "name": "Goes",
+     "purpose": "Says step by step what comes of such a function on a heap."
+    },
+    {
+     "lean": "Tests.copy",
+     "name": "copy",
+     "purpose": "The smallest useful function that asks for memory.",
+     "math": "copy(b) is a new block c with cᵢ = bᵢ for every i < |b|, or the error",
+     "english": "Ask for a block of the same size, and copy every byte into it. If there's no room, the answer is the error."
+    },
+    {
+     "lean": "Tests.copy_right",
+     "name": "copy_right",
+     "purpose": "You can't prove that there will be enough memory, but you can prove that the answer is right."
+    }
+   ]
+  },
+  {
+   "id": "heap",
+   "name": "The heap",
+   "state": "built",
+   "does": "Keeps track of the free memory, hands out blocks and takes them back. It's ordinary Lean code, compiled and proved like everything else.",
+   "why": "It's proved that no memory is handed out twice, and that you always get a block if there's enough room in a row.",
+   "gap": "It can't ask Linux for more memory while the program runs. A faster version for many small pieces is part of “Make new values”.",
+   "more": [
+    "LeanLean.Heap.new.compiled",
+    "LeanLean.Heap.back.compiled",
+    "LeanLean.Heap.new.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/Heap.lean | theorem new_works",
+    "LeanLean/Heap/Code.lean",
+    "LeanLean/Heap/Arm.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Heap",
+     "name": "Heap",
+     "purpose": "It owns all the free memory, so nobody else can."
+    },
+    {
+     "lean": "LeanLean.Heap.new_works",
+     "name": "Heap.new_works",
+     "purpose": "Rules out a heap that says “out of memory” when there is room.",
+     "math": "if a, …, a + max(n, 16) + 15 are all free for some a, then new(h, n) = ok b for some block b",
+     "english": "If there are n + 16 free bytes in a row somewhere, asking for n gives you a block, for n of 16 or more. So nobody can say that memory ran out when it didn't."
+    },
+    {
+     "lean": "Tests.never_the_same_block",
+     "name": "never_the_same_block",
+     "purpose": "The same memory never goes to two owners.",
+     "math": "if new(h, n) = ok b, and new(h′, m) = ok c on the heap h′ that's left, then dom(b) ∩ dom(c) = ∅",
+     "english": "Two blocks that you ask for one after the other share no byte."
+    }
+   ]
+  },
+  {
+   "id": "look-values",
+   "name": "Look at lists and your own types",
+   "state": "built",
+   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied.",
+   "why": "It's the first of five pieces that lead to ordinary Lean programs.",
+   "gap": "Strings, arrays, signed numbers, floats, and a `Nat` that's too big for a register.",
+   "on": [
+    "LeanLean/Look.lean",
+    "LeanLean/Describe.lean",
+    "Tests/Values.lean | inductive Shape",
+    "Tests/X86/Values.lean",
+    "Tests/Arm/Values.lean",
+    "Tests/X86/NativeValues.lean",
+    "Tests/RefusedValues.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Values.total",
+     "name": "total",
+     "purpose": "Goes through a whole list that belongs to somebody else.",
+     "math": "total([]) = 0 and total(x :: xs) = x + total(xs)  (mod 2⁶⁴)",
+     "english": "Add up all the numbers in a list. `@&` says that the function only looks at the list."
+    },
+    {
+     "lean": "Tests.Values.total_compiled",
+     "name": "total_compiled",
+     "purpose": "It doesn't matter where the list is, only that it's there."
+    },
+    {
+     "lean": "LeanLean.Made",
+     "name": "Made",
+     "purpose": "Says what a value consists of, with nothing about bytes in it."
+    }
+   ]
+  },
+  {
+   "id": "layout",
+   "name": "How values lie in memory",
+   "state": "built",
+   "does": "Says which bytes a value turns into. Today that's the way Lean itself does it, so our code and Lean's can read the same values.",
+   "why": "Nothing else in the compiler knows these details. Another way can be swapped in later without touching the rest.",
+   "on": [
+    "LeanLean/Layout.lean | structure Layout",
+    "LeanLean/LeanLayout.lean | leanLayout",
+    "Tests/Layouts.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Layout",
+     "name": "Layout",
+     "purpose": "Everything about bytes is in here, so one layout can be swapped for another."
+    },
+    {
+     "lean": "LeanLean.Stands",
+     "name": "Stands",
+     "purpose": "Says when a word in memory really is a given value, with all that hangs on it."
+    },
+    {
+     "lean": "LeanLean.leanLayout",
+     "name": "leanLayout",
+     "purpose": "It's Lean's own way, so nothing has to be copied between our code and Lean's."
+    }
+   ]
+  },
+  {
+   "id": "make-values",
+   "name": "Make new values and clean up",
+   "state": "progress",
+   "does": "Functions that build new lists and trees, and memory that goes back by itself when nobody needs a value any more.",
+   "why": "It's the second and biggest of the five pieces. After it you can compile things like `xs.map (· + 1)`.",
+   "covers": "Counting who holds a value, cleaning up, changing a value in place when nobody else has it, a faster heap, and a new word `make` that lets you catch running out of memory.",
+   "sorted": "The work has started. Nothing of it is on main yet.",
+   "sketch": {
+    "from": "From the plan for ordinary Lean values",
+    "lean": "def halve (xs : List Nat) := xs.map (· / 2)",
+    "math": "halve(xs) = [⌊x / 2⌋ : x ∈ xs], or the error that there's no room"
+   },
+   "kids": [
+    "look-values",
+    "heap",
+    "new-memory",
+    "layout"
+   ]
+  },
+  {
+   "id": "arrays",
+   "name": "Arrays and strings",
+   "state": "scope",
+   "does": "Compile functions that build and change arrays and text.",
+   "why": "Nearly every real program needs both. It's the third of the five pieces.",
+   "sorted": "It's the third piece in the plan for ordinary Lean values.",
+   "sketch": {
+    "from": "From the plan for ordinary Lean values",
+    "lean": "xs.push x\ns ++ \"!\"",
+    "math": "push((x₁, …, xₙ), x) = (x₁, …, xₙ, x), and s with “!” at the end"
+   },
+   "kids": [
+    "make-values"
+   ]
+  },
+  {
+   "id": "big-numbers",
+   "name": "Numbers of any size",
+   "state": "scope",
+   "does": "Lean's `Nat` can be as big as you like. Today it has to fit in a register.",
+   "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
+   "sorted": "It's the fourth piece in the plan for ordinary Lean values.",
+   "kids": [
+    "make-values",
+    "numbers"
+   ]
+  },
+  {
+   "id": "closures",
+   "name": "Functions as values",
+   "state": "scope",
+   "does": "Functions that get another function handed to them while the program runs.",
+   "why": "Most Lean programs do this all the time. It's the last of the five pieces.",
+   "sorted": "It's the fifth piece in the plan for ordinary Lean values.",
+   "kids": [
+    "make-values",
+    "calls"
+   ]
+  },
+  {
+   "id": "c-layout",
+   "name": "C's way to lay out memory",
+   "state": "out",
+   "does": "Describe how C puts a structure in memory, next to the way Lean does it.",
+   "why": "We'd need it to pass structures to C or to talk to Linux about more than numbers and bytes.",
+   "until": "Something needs it, like passing a structure to C.",
+   "tag": "Not now",
+   "sorted": "We decided that it waits until something needs it.",
+   "kids": [
+    "layout"
+   ]
+  },
+  {
+   "id": "native",
+   "name": "Call it from normal Lean",
+   "state": "built",
+   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes.",
+   "why": "You can use it today, one function at a time, on x86-64 Linux.",
+   "gap": "Arm. Functions on blocks still need a bit of C in between, and that C is trusted.",
+   "more": [
+    "LeanLean.X86.useCompiled"
+   ],
+   "on": [
+    "LeanLean/X86/Native.lean | use_compiled",
+    "Tests/X86/Native.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.double.native",
+     "name": "use_compiled double",
+     "purpose": "One line, and every compiled Lean program that says `double` runs the proved bytes.",
+     "math": "double.native = double, and double.native runs double.code",
+     "english": "In place of what Lean's own compiler would make, a program now runs the proved bytes."
+    }
+   ]
+  },
+  {
+   "id": "arm-native",
+   "name": "Call Arm code from normal Lean",
+   "state": "scope",
+   "does": "The same command for Arm computers.",
+   "why": "The Arm code has run on real chips, but only in our tests.",
+   "sorted": "It's on the README's open list. The order of work says that Arm catches up with x86-64, so it counts as in scope.",
+   "kids": [
+    "native",
+    "arm"
+   ]
+  },
+  {
+   "id": "both-ways",
+   "name": "Hand values both ways",
+   "state": "scope",
+   "does": "Our code and Lean's own give each other values to keep, and not only to look at.",
+   "why": "Then you can replace one function in a Lean program, whatever types it works on. Both sides need to take memory from the same place.",
+   "sorted": "It's the last step for ordinary values in the README's order of work. The newer plan with five pieces doesn't list it on its own.",
+   "kids": [
+    "make-values",
+    "native"
+   ]
+  },
+  {
+   "id": "calls-c",
+   "name": "Call C code",
+   "state": "built",
+   "does": "A compiled function can call a small C function. What the C should do becomes a condition that everybody can see in the claim.",
+   "why": "You can use C that nobody has proved, and the claim says exactly what you're trusting.",
+   "gap": "C that keeps variables of its own, or uses code from elsewhere like `malloc`.",
+   "more": [
+    "LeanLean.Compile.Command.showTrusts",
+    "LeanLean.Compile.Command.cCode"
+   ],
+   "on": [
+    "LeanLean/C.lean | #trusts",
+    "LeanLean/Real.lean",
+    "LeanLean/X86/Real.lean",
+    "LeanLean/Arm/Real.lean",
+    "Tests/X86/CallsC.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.X86.polynomial_compiled",
+     "name": "polynomial_compiled",
+     "purpose": "What you trust stands right in the claim, in front of the arrow."
+    },
+    {
+     "lean": "LeanLean.X86.on_real",
+     "name": "on_real",
+     "purpose": "What's proved for our description still holds on a chip with more instructions, like the ones C uses."
+    }
+   ]
+  },
+  {
+   "id": "safe",
+   "name": "What safe means",
+   "state": "built",
+   "does": "A safe program writes only to its own memory, looks only at that and at what it was lent, and never does something that has no meaning.",
+   "why": "It's the floor for everything here. Whatever builds is safe, and nobody has to remember to ask for it.",
+   "gap": "A program that's handed memory while it runs can claim it got some back when it didn't.",
+   "on": [
+    "LeanLean/Safe.lean | theorem never_damages",
+    "Tests/Safety.lean",
+    "Tests/Toy.lean",
+    "Tests/Gaps.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Safe",
+     "name": "Safe",
+     "purpose": "It's the definition that everything else is measured against."
+    },
+    {
+     "lean": "LeanLean.Safe.never_damages",
+     "name": "Safe.never_damages",
+     "purpose": "Turns the definition into what you care about: your memory stays as it was."
+    },
+    {
+     "lean": "LeanLean.Safe.never_writes",
+     "name": "Safe.never_writes",
+     "purpose": "Rules out even a write that puts back the same byte."
+    },
+    {
+     "lean": "LeanLean.Safe.never_tells",
+     "name": "Safe.never_tells",
+     "purpose": "A program can't give away what it was never allowed to see."
+    }
+   ]
+  },
+  {
+   "id": "together",
+   "name": "Sharing memory",
+   "state": "built",
+   "does": "Any number of safe programs can take turns in one memory. If nobody was handed what somebody else owns or was lent, each one runs as if it were alone.",
+   "why": "One rule covers it: a piece of memory has one writer or any number of readers, never both at once. That's proved, not assumed.",
+   "gap": "Lending between programs that run at the same time. Real cores don't always see each other's writes in the same order either.",
+   "on": [
+    "LeanLean/Together.lean | theorem side_by_side"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.side_by_side",
+     "name": "side_by_side",
+     "purpose": "You can prove each program on its own, and the proof still holds when others run in the same memory."
+    }
+   ]
+  },
+  {
+   "id": "buf",
+   "name": "Memory you own",
+   "state": "built",
+   "does": "A `Buf` is a block of memory with exactly one owner, who can change it in place.",
+   "why": "Low-level code needs this kind of control. Ordinary Lean code doesn't have to know about it.",
+   "on": [
+    "LeanLean/Buf.lean | structure Buf",
+    "Tests/Functions.lean | def good"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Buf",
+     "name": "Buf",
+     "purpose": "It ties a pointer, a length and the permission together, so you never handle them apart."
+    },
+    {
+     "lean": "LeanLean.Buf.set",
+     "name": "Buf.set",
+     "purpose": "Changes a byte where it sits, without a copy."
+    },
+    {
+     "lean": "Tests.good",
+     "name": "good",
+     "purpose": "It's the smallest example of changing memory that you own.",
+     "math": "for |b| > 0, good(b) = b[0 ↦ 7]",
+     "english": "Change the first byte of a block to 7, where it sits."
+    }
+   ]
+  },
+  {
+   "id": "once",
+   "name": "The use-it-once check",
+   "state": "built",
+   "does": "Tells you right away when a function uses something twice that exists only once, like a block of memory.",
+   "why": "You get an early, readable error. The compiler doesn't rely on it, because it keeps its own proved account.",
+   "gap": "The check itself isn't proved. It also refuses some code that's fine, like a `for` over a list of blocks.",
+   "more": [
+    "LeanLean.Once.onEveryCommand"
+   ],
+   "on": [
+    "LeanLean/Once.lean | #needs",
+    "LeanLean/Uses.lean | class NoCopy",
+    "Tests/Once.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.NoCopy",
+     "name": "NoCopy",
+     "purpose": "Marks a type that exists only once, like a block of memory."
+    },
+    {
+     "lean": "LeanLean.NoDrop",
+     "name": "NoDrop",
+     "purpose": "Marks a type that you have to do something with, like a change you must save or throw away."
+    }
+   ]
+  },
+  {
+   "id": "lint",
+   "name": "A warning for quiet defaults",
+   "state": "built",
+   "does": "Your editor marks a function that can quietly fall back to a default value, also when that happens deep inside something it calls. It says where, and what to use instead.",
+   "why": "`xs[i]!` gives a default when `i` is too big. The code is still proved right, but it may not be what you meant.",
+   "on": [
+    "LeanLean/Panic.lean | registerStatefulLinter",
+    "Tests/Panic.lean | #underlines",
+    "Tests/PanicElsewhere.lean"
+   ],
+   "gap": "It knows a default only by the `!`, or by where Lean says that something was missing. So `x / 0`, or `3 - 5` on a `Nat`, gets no warning. It also warns where Lean could work out that nothing can go wrong.",
+   "defs": [
+    {
+     "lean": "LeanLean.Panic.isMarked",
+     "name": "isMarked",
+     "purpose": "It decides which functions get a warning at the spot itself, like `xs[i]!`.",
+     "math": "marked(f) ⇔ f ∈ {panic!, unreachable!, assert!, …} or f ends in “!” and can reach a default",
+     "english": "Would this function's own name tell you that it can carry on with a default? For one that ends in `!`, it looks inside to see if it really does."
+    },
+    {
+     "lean": "LeanLean.Panic.search",
+     "name": "search",
+     "purpose": "It finds the spot behind a call, so that the warning can say where it happens.",
+     "math": "search(f) = the nearest marked function that f reaches through what it calls, or none",
+     "english": "Follow the calls from one function, nearest first, until one of them can carry on with a default."
+    },
+    {
+     "lean": "LeanLean.Panic.usesOf",
+     "name": "usesOf",
+     "purpose": "It leaves out proofs and types, because a `!` in there never runs.",
+     "math": "usesOf(f) = {g : g runs when f runs}",
+     "english": "Which functions run when this one does."
+    }
+   ]
+  },
+  {
+   "id": "smart-lint",
+   "name": "Warn only where it can go wrong",
+   "state": "progress",
+   "does": "The warning stays quiet if Lean can work out by itself that the odd case never happens.",
+   "why": "A warning about something that can't happen teaches you to ignore warnings.",
+   "covers": "Lean's own proof tools try to rule out the odd case at each spot. If they can, there's no warning. That could also cover other made-up answers, like `x / 0` or `3 - 5` on a `Nat`.",
+   "sorted": "We're trying it on real code now. Nothing of it is on main yet.",
+   "kids": [
+    "lint"
+   ]
+  },
+  {
+   "id": "made-up-check",
+   "name": "Do our claims lean on made-up answers?",
+   "state": "progress",
+   "does": "A check of every definition that our claims rest on, for spots where Lean makes up an answer: `x / 0` is 0, `3 - 5` is 0, and a sum that's too big for a register starts again at 0.",
+   "why": "Such an answer in a definition can make a claim true for the wrong reason. The proof would hold, but it wouldn't say what we mean.",
+   "covers": "We get the definitions from Lean itself, and then try to cheat through each spot that looks odd.",
+   "sorted": "The check has started. Nothing of it is on main yet.",
+   "kids": [
+    "returns",
+    "layout",
+    "heap"
+   ]
+  },
+  {
+   "id": "strict",
+   "name": "A stricter mode",
+   "state": "idea",
+   "does": "A setting that refuses `xs[i]!` and its relatives altogether.",
+   "why": "With a proof that `i` fits, the code is simpler and has nothing to check while it runs. It would shut out libraries that use the quiet kind, though.",
+   "sorted": "The README calls it an idea for later. The warning came first.",
+   "kids": [
+    "lint"
+   ]
+  },
+  {
+   "id": "hardware",
+   "name": "What every machine has to say",
+   "state": "built",
+   "does": "Each kind of hardware describes itself: what one step does, which memory it reads and writes, and what can be seen from outside.",
+   "why": "Everything above uses only this description, so new kinds of hardware can come later.",
+   "on": [
+    "LeanLean/Hardware.lean | structure Hardware"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Hardware",
+     "name": "Hardware",
+     "purpose": "It's the one form that every machine has to fill in. What's proved for the form holds for all of them."
+    },
+    {
+     "lean": "LeanLean.Hardware.LeavesAlone",
+     "name": "LeavesAlone",
+     "purpose": "It's the half of safety that's about writing."
+    },
+    {
+     "lean": "LeanLean.Hardware.LooksOnlyAt",
+     "name": "LooksOnlyAt",
+     "purpose": "It's the half of safety that's about reading. Without it, code could look at a secret and nobody would know."
+    }
+   ]
+  },
+  {
+   "id": "x86",
+   "name": "x86-64 with Linux",
+   "state": "built",
+   "does": "An ordinary Intel or AMD chip, described with twenty-six instructions, and the rules for how functions call each other on Linux.",
+   "why": "It's the chip in most PCs and servers. New things get built here first.",
+   "on": [
+    "LeanLean/X86.lean | theorem decode_iff",
+    "LeanLean/X86/Target.lean | linux",
+    "Tests/X86/Compiled.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.X86.Instr.decode_iff",
+     "name": "decode_iff",
+     "purpose": "No bytes can be read as two different instructions, so a person only has to check the table of bytes."
+    },
+    {
+     "lean": "LeanLean.X86.Core.Able",
+     "name": "Core.Able",
+     "purpose": "Code that divides by zero, or looks at a flag that the manual leaves open, gets no proof."
+    },
+    {
+     "lean": "LeanLean.X86.linux",
+     "name": "linux",
+     "purpose": "Says how functions call each other on Linux, so our code and C can call one another."
+    }
+   ]
+  },
+  {
+   "id": "linux",
+   "name": "What Linux does for a program",
+   "state": "built",
+   "does": "Says what happens when a program asks Linux to print something or to quit, and what Linux makes of a program file when it starts one.",
+   "why": "A chip by itself can work things out, but nobody sees that. For anything from outside, a program has to ask.",
+   "gap": "Reading, files, and the words that somebody types behind the program's name.",
+   "defs": [
+    {
+     "lean": "LeanLean.X86.process",
+     "name": "process",
+     "purpose": "It's the chip with Linux under it, in the same form as every other machine. So everything that's proved about machines holds for it too."
+    },
+    {
+     "lean": "LeanLean.Linux.Reply",
+     "name": "Reply",
+     "purpose": "Nobody knows beforehand what Linux will say. So a claim has to hold for every answer that it could give."
+    },
+    {
+     "lean": "LeanLean.X86.loads_file",
+     "name": "loads_file",
+     "purpose": "The file that we write says exactly what we meant, going by the description of what Linux makes of it."
+    }
+   ],
+   "on": [
+    "LeanLean/X86/Linux.lean | def process",
+    "LeanLean/X86/File.lean | theorem loads_file"
+   ]
+  },
+  {
+   "id": "arm",
+   "name": "64-bit Arm",
+   "state": "built",
+   "does": "Any 64-bit Arm core, with twenty-six instructions too. The compiler can do the same things on it as on x86-64.",
+   "why": "Phones, many laptops and the Raspberry Pi use it. It also shows early if a habit of one chip has slipped into the shared parts.",
+   "more": [
+    "Tests.double.arm.compiled",
+    "Tests.gcd.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/Arm.lean",
+    "LeanLean/Arm/Target.lean | bare",
+    "Tests/Arm/Compiled.lean | compile_def double for arm"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Arm.bare",
+     "name": "bare",
+     "purpose": "Says how functions call each other on Arm. It needs no operating system."
+    }
+   ]
+  },
+  {
+   "id": "any-address",
+   "name": "Addresses of any size",
+   "state": "built",
+   "does": "The hardware says how big an address is. Memory, safety and the promise work for every size up to 64 bits.",
+   "why": "WebAssembly has 32-bit addresses, and small chips do too.",
+   "gap": "Registers always hold 64 bits. The compiler also works out addresses only where they're as wide as a register.",
+   "on": [
+    "LeanLean/Memory.lean | abbrev Address (bits : Nat)",
+    "Tests/Sizes.lean | mark_returns"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Sizes.mark_returns",
+     "name": "mark_returns",
+     "purpose": "It shows on a tiny made-up machine that one proof covers every size."
+    }
+   ]
+  },
+  {
+   "id": "riscv",
+   "name": "RISC-V",
+   "state": "scope",
+   "does": "A chip design that's open to everybody.",
+   "why": "It has registers and a stack pointer like the first two, so the shared proof should fit.",
+   "sorted": "The README's order of work has it as the next chip. We agreed that new chips come later than the work on values.",
+   "kids": [
+    "hardware",
+    "shared-proof"
+   ]
+  },
+  {
+   "id": "wasm",
+   "name": "WebAssembly",
+   "state": "scope",
+   "does": "The machine code that runs in web browsers.",
+   "why": "Proved functions could then run on a web page.",
+   "sorted": "The README's order of work has it after RISC-V.",
+   "kids": [
+    "hardware",
+    "shared-proof",
+    "any-address"
+   ]
+  },
+  {
+   "id": "gpu",
+   "name": "Graphics chips",
+   "state": "scope",
+   "does": "Chips that do thousands of small jobs at once.",
+   "why": "A program could hand an array to one and get it back, without having to know how that chip works.",
+   "sorted": "The README's order of work has them after WebAssembly.",
+   "kids": [
+    "hardware",
+    "together"
+   ]
+  },
+  {
+   "id": "cores",
+   "name": "More than one core",
+   "state": "out",
+   "does": "Threads on several cores that share memory. That takes locks, and instructions that change memory in one go.",
+   "why": "Lean's own `Task` runs work on other cores.",
+   "until": "The pieces for ordinary values are done. A kernel comes after this.",
+   "tag": "Not now",
+   "sorted": "We agreed on that moment.",
+   "unsure": "It has an agreed moment, but it isn't in the README's order of work. You could also call it in scope.",
+   "kids": [
+    "together",
+    "make-values"
+   ]
+  },
+  {
+   "id": "devices",
+   "name": "Devices",
+   "state": "out",
+   "does": "Talk to a screen, a disk or a sensor by reading and writing its addresses.",
+   "why": "Drivers do this. With a device, it matters which reads and writes happen on the way and in what order, and our promise says nothing about that yet.",
+   "until": "Nobody has said when. A kernel and programs with no operating system need it.",
+   "tag": "Not now",
+   "sorted": "It's on the README's open list.",
+   "unsure": "The README has a plan for it, but no place for it in the order of work.",
+   "kids": [
+    "hardware",
+    "returns",
+    "permissions"
+   ]
+  },
+  {
+   "id": "fresh-code",
+   "name": "Run code that was just written",
+   "state": "out",
+   "does": "A program writes new machine code into memory and then runs it.",
+   "why": "Real cores read ahead, so nobody knows whether the old or the new bytes run. Patching a running program needs an answer to that.",
+   "until": "Something needs it, like loading another program or patching one that runs.",
+   "tag": "Not now",
+   "sorted": "It's on the README's open list.",
+   "unsure": "It has no place in the order of work.",
+   "kids": [
+    "hardware"
+   ]
+  },
+  {
+   "id": "broken",
+   "name": "Hardware that breaks quietly",
+   "state": "out",
+   "does": "A bit in memory flips, or a chip adds wrong, and nobody notices.",
+   "why": "No proof can rule that out. One could say “if at most one bit flips, the answer is still right”, but that costs speed and memory.",
+   "until": "Nobody has said when.",
+   "tag": "Not now",
+   "sorted": "It's on the README's open list.",
+   "unsure": "It has no place in the order of work.",
+   "kids": [
+    "hardware",
+    "safe"
+   ]
+  },
+  {
+   "id": "memory",
+   "name": "Memory, and pieces of it",
+   "state": "built",
+   "does": "Memory is a long row of numbered boxes with one byte in each. A piece is some of those boxes, and what's in them. You can cut one into two and join them again.",
+   "why": "Everything about who owns what is said with pieces.",
+   "on": [
+    "LeanLean/Memory.lean | def Apart"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Address",
+     "name": "Address",
+     "purpose": "Everything that points into memory uses this one type, whatever the size."
+    },
+    {
+     "lean": "LeanLean.Mem",
+     "name": "Mem",
+     "purpose": "This is all that the proofs know about memory: which byte is in which box."
+    },
+    {
+     "lean": "LeanLean.Piece",
+     "name": "Piece",
+     "purpose": "To say who owns what, you need a word for some of the boxes and not all of them."
+    },
+    {
+     "lean": "LeanLean.Piece.Apart",
+     "name": "Piece.Apart",
+     "purpose": "Two owners never share a box, and this is how that's said."
+    },
+    {
+     "lean": "LeanLean.Piece.join",
+     "name": "Piece.join",
+     "purpose": "Puts two pieces together again, for example when a loan ends or two blocks become one."
+    }
+   ]
+  },
+  {
+   "id": "permissions",
+   "name": "Permissions",
+   "state": "built",
+   "does": "Anyone may copy an address. The right to use what's there is a separate thing, and there's only one of it. You need it to read and write.",
+   "why": "Two holders can't change the same memory behind each other's backs.",
+   "on": [
+    "LeanLean/Permission.lean | structure Permission",
+    "Tests/Permissions.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Permission",
+     "name": "Permission",
+     "purpose": "The right to use memory is a thing of its own, so the compiler can keep account of who has it."
+    },
+    {
+     "lean": "LeanLean.Owns",
+     "name": "Owns",
+     "purpose": "It's the everyday permission: the one for exactly the memory a pointer points at."
+    },
+    {
+     "lean": "LeanLean.Ptr.readIn",
+     "name": "Ptr.readIn",
+     "purpose": "Every read in compiled code goes back to this step."
+    },
+    {
+     "lean": "LeanLean.Ptr.write",
+     "name": "Ptr.write",
+     "purpose": "Every write goes back to this one. You hand the old permission in, so nobody can still believe the old value."
+    }
+   ]
+  },
+  {
+   "id": "checker",
+   "name": "Lean's proof checker",
+   "state": "out",
+   "does": "The small part of Lean that checks every proof. All of LeanLean stands on it.",
+   "why": "Anyone can check our proofs with the standard Lean. With a version of our own, they'd first have to trust our changes.",
+   "until": "It doesn't. We use Lean's.",
+   "tag": "Stays as it is",
+   "sorted": "We decided to leave it as it is.",
+   "kids": []
+  },
+  {
+   "id": "lean-compiler",
+   "name": "Lean's own compiler",
+   "state": "out",
+   "does": "The part of Lean that reads your code, checks its types and turns it into C.",
+   "why": "LeanLean is a normal library, so nobody needs a changed Lean. Only the step to machine code gets a proved way next to it, the command `compile_def`.",
+   "until": "It doesn't. We'd have to carry our changes over to every new version of Lean.",
+   "tag": "Stays as it is",
+   "sorted": "We decided to leave it as it is.",
+   "kids": []
+  },
+  {
+   "id": "new-language",
+   "name": "A language of its own",
+   "state": "out",
+   "does": "A new language that looks like Lean, with rules of its own.",
+   "why": "Every LeanLean function is a real Lean function. That's why Lean's checker, libraries and editor all work.",
+   "until": "It doesn't.",
+   "tag": "Left out",
+   "sorted": "It's the README's first rule: every Lean program is a LeanLean program.",
+   "kids": []
+  },
+  {
+   "id": "build-checks",
+   "name": "Every proof, checked again",
+   "state": "built",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules.",
+   "why": "A file could switch off Lean's first check. This catches that.",
+   "on": [
+    "Checks.lean | onlyLeansAxioms",
+    ".github/workflows/check.yml | lake build"
+   ],
+   "kids": [
+    "checker"
+   ]
+  },
+  {
+   "id": "real-chips",
+   "name": "Compared with real chips and Linux",
+   "state": "built",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request.",
+   "why": "No proof can show that our description matches the real thing. So we try it.",
+   "on": [
+    "scripts/compare_x86.py",
+    "scripts/compare_arm.py",
+    "scripts/CasesX86.lean",
+    "scripts/CasesArm.lean",
+    ".github/workflows/check.yml | run on",
+    "scripts/compare_linux.py",
+    "scripts/CasesLinux.lean"
+   ],
+   "kids": [
+    "x86",
+    "arm",
+    "linux"
+   ]
+  },
+  {
+   "id": "cheats",
+   "name": "Code that tries to cheat",
+   "state": "built",
+   "does": "Wrong and harmful code, written on purpose, like a loop that goes one byte too far. The tests prove that none of it passes.",
+   "why": "A promise is only worth something if bad code can't keep it.",
+   "on": [
+    "Tests/X86/Cheats.lean",
+    "Tests/Arm/Cheats.lean",
+    "Tests/X86/ValueCheats.lean",
+    "Tests/X86/NumberCheats.lean",
+    "Tests/Arm/NumberCheats.lean",
+    "Tests/Refused.lean",
+    "Tests/X86/ProgramCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.reads_a_secret",
+     "name": "reads_a_secret",
+     "purpose": "It has to be impossible to prove that a harmful program is safe. This is one of eleven that we tried.",
+     "math": "there's no way to choose what it owns so that Safe holds for the program “load box 1, say it”, which was handed only box 0",
+     "english": "A program that reads a byte it wasn't handed, and shows it to the outside, can't be proved safe."
+    }
+   ]
+  },
+  {
+   "id": "readme-check",
+   "name": "The design matches the code",
+   "state": "built",
+   "does": "The README is the design. The build stops if a piece of Lean in it isn't in the code, or if the math or the plain English next to it is missing.",
+   "why": "A design that's out of date is worse than none.",
+   "gap": "It only looks at the Lean. The rest of the text is up to whoever writes it.",
+   "on": [
+    "Readme.lean"
+   ],
+   "kids": []
+  }
+ ]
+}

@@ -1264,6 +1264,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 `Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
 
+`site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` has the talks behind the design, and what was decided when and why.
+
 ## From the old repo
 
 This is a first guess, to be checked piece by piece before anything is copied. So far twenty-six Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
