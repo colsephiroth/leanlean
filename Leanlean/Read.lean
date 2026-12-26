@@ -234,9 +234,27 @@ def isThere (piece : Expr) : Expr :=
 /-- `v = (Erased.mk v).out` -/
 def isOut (v : Expr) : MetaM Expr := do mkEqSymm (← mkAppM ``Erased.out_mk #[v])
 
+/-- Are these the same by definition? Lean remembers what it compared, but only if there are no placeholders in it. And without that, a block with a few changes
+takes forever. So for this, each placeholder becomes a variable. -/
+partial def alike (a b : Expr) : MetaM Bool := do
+  let a ← instantiateMVars a
+  let b ← instantiateMVars b
+  if a == b then return true
+  let rec close (todo : List MVarId) (done : Array (Expr × Expr)) : MetaM Bool := do
+    let close₁ (e : Expr) := e.replace fun x => if x.isMVar then (done.find? (·.1 == x)).map (·.2) else none
+    match todo with
+    | [] => isDefEq (close₁ a) (close₁ b)
+    | m :: rest =>
+      if done.any (·.1 == mkMVar m) then close rest done else
+      let type ← instantiateMVars (← m.getType)
+      match (type.collectMVars {}).result.toList.filter fun m' => m' != m && !done.any (·.1 == mkMVar m') with
+      | [] => withLocalDeclD `x (close₁ type) fun x => close rest (done.push (mkMVar m, x))
+      | more => close (more ++ m :: rest) done
+  close ((b.collectMVars (a.collectMVars {})).result.toList) #[]
+
 /-- `m = piece.out`: the line of the account with this piece has the memory `m`. -/
 def pieceIs (m piece : Expr) : MetaM Expr := do
-  if piece.isAppOfArity ``Erased.mk 2 then if ← isDefEq piece.appArg! m then return ← isOut m
+  if piece.isAppOfArity ``Erased.mk 2 then if ← alike piece.appArg! m then return ← isOut m
   return rflPiece m
 
 def heldList (tokens : Array Token) : Expr :=
@@ -907,7 +925,7 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
   if let some i := (← get).loans.findIdx? (·.1 == own) then
     let loan := (← get).loans[i]!.2
     let there := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Piece)) (mkApp2 (mkConst ``some [0]) (mkConst ``Piece) loan)
-    let there ← if ← isDefEq piece (erased loan) then pure <| mkAppN (mkConst ``on_loan) #[(← read).lent, mkNatLit i, loan, there]
+    let there ← if ← alike piece (erased loan) then pure <| mkAppN (mkConst ``on_loan) #[(← read).lent, mkNatLit i, loan, there]
       else pure <| mkAppN (mkConst ``on_loan') #[(← read).lent, mkNatLit i, loan, piece, there, rflPiece loan]
     account (if eight then ``Account.lookLentWord else ``Account.lookLent) #[piece, there, p, x, part]
   else
@@ -974,16 +992,16 @@ def rewriteLine (i : Nat) (m' h : Expr) : ReadM Nat := do
 /-- Line `i` has the memory `m`. Make sure that it says so in just that way. -/
 def tidyLine (i : Nat) (m : Expr) : ReadM Nat := do
   let piece := (← get).tokens[i]!.piece
-  if piece.isAppOfArity ``Erased.mk 2 then if ← isDefEq piece.appArg! m then return i
+  if piece.isAppOfArity ``Erased.mk 2 then if ← alike piece.appArg! m then return i
   rewriteLine i m (← isOut m)
 
 /-- A permission on line `i`, for a piece that Lean knows as `c`. If the line doesn't say that yet, it does now. -/
 def lineFor? (i : Nat) (c : Expr) : ReadM (Option Nat) := do
   let piece := (← get).tokens[i]!.piece
-  if ← isDefEq c piece then return some i
+  if ← alike c piece then return some i
   unless piece.isAppOfArity ``Erased.mk 2 do return none
   let m := piece.appArg!
-  unless ← isDefEq (← mkAppM ``Erased.out #[c]) m do return none
+  unless ← alike (← mkAppM ``Erased.out #[c]) m do return none
   account ``Account.as #[mkNatLit i, piece, isThere piece, c, mkApp2 (mkConst ``Erased.out_mk [1]) (mkConst ``Piece) m]
   crossOff i
   modify fun s => { s with tokens := s.tokens.push { s.tokens[i]! with piece := c, live := true } }

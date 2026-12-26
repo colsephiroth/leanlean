@@ -222,7 +222,7 @@ def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a + b + c + d + e + f + g
 compile_def sevenNumbers
 
 def ownsTwo (a b : Buf) (h : 0 < a.size) (h' : 0 < b.size) : Buf × Buf := (a.set 0 1, b.set 0 2)
-/-- error: So far a function can only own one piece of memory at a time. 'Tests.ownsTwo' gets 2 to keep. -/
+/-- error: So far I can only give back one number or two. 'Tests.ownsTwo' gives back 4. -/
 #guard_msgs in
 compile_def ownsTwo
 

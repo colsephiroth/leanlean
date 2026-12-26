@@ -136,7 +136,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
     let opened ← openUp x fun hole c => do
       let wrong := "This permission isn't for the memory that comes with the argument."
       if lent then
-        unless ← isDefEq c piece <||> isDefEq (← mkAppM ``Erased.out #[c]) piece.appArg! do oops x wrong
+        unless ← alike c piece <||> alike (← mkAppM ``Erased.out #[c]) piece.appArg! do oops x wrong
         modify fun s => { s with loans := s.loans.push (hole, piece.appArg!) }
       else
         let some i ← lineFor? first c | oops x wrong

@@ -18,7 +18,7 @@ The rules, from the inside out:
 - Of the branches of a `match` or an `if`, only one runs. So each may use the same thing.
 - What a function keeps for later, like the `b` in `fun x => f b x`, could be used any number of times, or never. The exception is
   when the check can see that it runs once. That's how the rest of a `do` block works.
-- Proofs, types and `Erased` values are gone when a program runs, so they don't count. Neither does anything that Lean calls `noncomputable`, because it never runs.
+- Proofs, types and `Erased` values are gone when a program runs, so they don't count.
 
 It isn't proved, and it doesn't have to be trusted: it's there for early, readable errors. The
 compiler keeps its own account of permissions, and that one is proved.
@@ -772,8 +772,8 @@ def onEveryCommand : Linter where
         let some info := (← getEnv).find? n | continue
         unless info matches .defnInfo _ | .opaqueInfo _ do continue
         if ← liftCoreM (isProjectionFn n) then continue
-        -- Lean won't run this, so it's only there for proofs.
-        if isNoncomputable (← getEnv) n then continue
+        -- Two names that only the proofs about asking for memory use. They stand for an answer, and there's no code for them.
+        if (← getMainModule) == `Leanlean.New && isNoncomputable (← getEnv) n then continue
         let found ← match found? with | some f => pure f | none => places none tree
         found? := some found
         check n stx found
