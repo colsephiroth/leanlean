@@ -67,3 +67,13 @@ jobs:
       - name: Call the compiled functions from a normal Lean program
         if: matrix.chip == 'x86-64'
         run: lake exe native
+      - name: Compare our description of Linux with this one, and run the whole programs
+        if: matrix.chip == 'x86-64'
+        run: |
+          lake build CasesLinux
+          lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+      - name: Write a program to the disk and run it
+        if: matrix.chip == 'x86-64'
+        run: |
+          lake exe program
+          test "$(./gcd)" = 21

@@ -17,7 +17,7 @@ globs = ["Tests.*"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm"]
+roots = ["CasesX86", "CasesArm", "CasesLinux", "WriteProgram"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
@@ -44,3 +44,9 @@ text = true
 [[lean_exe]]
 name = "native"
 root = "Tests.X86.Native"
+
+# Writes a whole program of our own to the disk, `gcd`: `lake exe program`. It runs on Linux on an Intel or AMD chip.
+[[lean_exe]]
+name = "program"
+srcDir = "scripts"
+root = "WriteProgram"
