@@ -20,7 +20,7 @@ Note: This linter can be disabled with `set_option linter.panic false`
 def withTip (price tip : UInt8) : UInt8 := price + tip
 
 #guard_msgs in
-def withSmallTip (price tip : UInt8) (_h : price.toNat + tip.toNat < 256) : UInt8 := price + tip
+def withSmallTip (price tip : UInt8) (_ : price.toNat + tip.toNat < 2 ^ 8 := by known) : UInt8 := price + tip
 
 namespace PanicFits
 
