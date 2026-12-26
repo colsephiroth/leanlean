@@ -508,8 +508,11 @@ It's an ordinary Lean lint, so nothing stops building because of it. It says wha
 | A letter or a digit that nobody picked | `"".front` is `'A'` | the same |
 | Natural numbers that stop at 0 | `3 - 5`, `Nat.pred 0`, `Int.toNat (-3)` | if Lean can't rule it out |
 | Math that has no answer | `7 / 0`, `7 % 0`, `Nat.log2 0` | if Lean can't rule it out |
+| A search that finds nothing and still gives a number or a place | `[1, 2].idxOf 9` is 2, and `"ab".find 'x'` is the end of the text | if Lean can't rule it out and nobody checks the answer |
 
 To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, and a `have` above it. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
+
+After a search, people often look at the answer first and check it then, like in `if i < xs.length`. So that counts too, as long as it really tells apart if something was found.
 
 | To get this | Write this in a file | Or in `lakefile.toml`, under `[leanOptions]` |
 | --- | --- | --- |
@@ -520,12 +523,13 @@ To rule something out, Lean goes by what's known at that spot: what the function
 
 With `in` behind it, a line like that is only for the next function. If you switch the warning off for a function, that means it's fine, so whoever calls it doesn't get one either.
 
-Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`, which is how Lean marks the ones that do this, or it's one of the 13 that give a letter or a digit that nobody picked. For math, only the function that it's written in gets a warning. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 10% of them: 2% have such a spot, and the rest call one of those. Only 11 functions get one for their math. With everything, it's 41%. The extra ones that we looked at were nearly all for something that can't happen.
+Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`, which is how Lean marks the ones that do this, or it's one of the 13 that give a letter or a digit that nobody picked. For math and searches, only the function that they're written in gets a warning. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 10% of them: 2% have such a spot, and the rest call one of those. Only 11 functions get one for their math, and 2 for a search. With everything, it's 41%. The extra ones that we looked at were nearly all for something that can't happen.
 
 What gets through:
 
-- other answers that nobody asked for: `[1, 2].idxOf 9` is 2, `200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `zip` cuts off the longer list
-- math in a function from another package, with either setting
+- other answers that nobody asked for: `200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `zip` cuts off the longer list
+- math and searches in a function from another package, with either setting
+- a search whose answer gets checked, but then used anyway
 - a function that isn't written in Lean and doesn't come with Lean
 - a `!` in what a theorem says, because that doesn't run
 - in the normal setting, a function from another package that does this and doesn't have a `!` in its name
@@ -1313,7 +1317,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
-| | `LeanLean/PanicMath.lean` | the same warning for math that has no answer |
+| | `LeanLean/PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
@@ -1390,7 +1394,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
-- `PanicMath.lean`: the same for math that has no answer, and what Lean can rule out.
+- `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
