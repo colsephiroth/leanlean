@@ -501,7 +501,7 @@ def moneyBack? (paid price : Nat) : Option Nat := if price ≤ paid then some (p
 - **Math:** moneyBack(a, b) = max(a - b, 0). moneyBack?(a, b) is a - b if b ≤ a, and otherwise none.
 - **English:** if you pay too little, `moneyBack` says that you get 0 back. `moneyBack?` says that something is wrong. Lean sees the `if`, so it knows that the `-` in there is fine.
 
-It's an ordinary Lean lint, so nothing stops building because of it, unless you ask for that. It says what to use instead. This is what it knows:
+It's an ordinary Lean lint, so nothing stops building because of it, unless you ask for that. It says what to use instead. If the function could ask for something that rules it out, it writes that down too, ready to paste: `(_ : price ≤ paid := by known)`. The [next part](#rules-for-values) is about those. This is what it knows:
 
 | What | Example | When there's a warning |
 | --- | --- | --- |
@@ -515,7 +515,7 @@ It's an ordinary Lean lint, so nothing stops building because of it, unless you 
 | A change to a list that does nothing | `[1, 2].set 9 0` is `[1, 2]`, and `[].tail` is `[]` | if Lean can't show that the place is there |
 | A list that ends too early | `[1, 2].zip [3]` is `[(1, 3)]`, and `[1, 2].take 9` is `[1, 2]` | if Lean can't show that there's enough |
 
-To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, and a `have` above it. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
+To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, a `have` above it, and the rules that values have in their types. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
 
 After a search, people often look at the answer first and check it then, like in `if i < xs.length`. So that counts too, as long as it really tells apart if something was found.
 
@@ -540,6 +540,47 @@ What gets through:
 - in the normal setting, a function from another package that does this and doesn't have a `!` in its name
 
 The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
+
+### Rules for values
+
+A type says what kind of thing something is. A rule says more: this price is at most what was paid, or this number is at most 100. Other languages call that a refinement type. Lean has two ways to write a rule already:
+
+```lean
+def exactChange (paid price : Nat) (_ : price ≤ paid := by known) : Nat := paid - price
+
+abbrev Percent := {n : Nat // n ≤ 100}
+
+def discount (price : Nat) (off : Percent) (_ : price < 10000 := by known) : Nat := price * off / 100
+```
+
+- **Math:** exactChange(a, b) = a - b, given b ≤ a. Percent = {n ∈ ℕ | n ≤ 100}. discount(a, p) = ⌊a · p / 100⌋, given a < 10000 and p ∈ Percent.
+- **English:** next to the value, the price stays a plain number. In the type, the rule gets a name, and you can use it again. Either way, the function can rely on it: `paid - price` never stops at 0.
+
+What Lean doesn't have is an easy way to call such a function. That's what `known` is for. It looks for the proof in what's known at that spot, so a call takes plain numbers, and an ordinary `if` around it is enough:
+
+```lean
+def refund (paid price : Nat) : Option Nat := if price ≤ paid then some (exactChange paid price) else none
+
+#eval discount 50 20   -- 10
+#eval exactChange 3 5   -- error: Lean can't show this here: 5 ≤ 3
+```
+
+- **Math:** refund(a, b) = a - b if b ≤ a, and otherwise none. discount(50, 20) = 10, and exactChange(3, 5) doesn't exist, because 5 > 3.
+- **English:** a wrong value is an error before the program runs. If nobody checked, that's an error too, and it says what's missing.
+
+Here's what `known` can use: what the function itself asks for, an `if` around the call, an `if` before it that ends in `return`, `throw`, `failure`, `break` or `continue`, a `have`, and the rules that values have in their types. It tries Lean's `omega`, `grind` and `decide`, for a short time. If you have a proof yourself, hand it over: `exactChange a b h`, or `⟨n, h⟩` for a `Percent`.
+
+A rule costs nothing. It's only there for the proofs, so it's gone in the machine code, on x86-64 and on Arm. The compiler uses it too: that's how it knows that `price * off` fits in a register.
+
+Good to know:
+
+- **An answer says it itself.** A function that gives back a `Percent` ends in `⟨n, by known⟩`, and so does each item of a list of them. Only what a function gets can be a plain number.
+- **To compare a `Percent`,** write `off.1 < 50`. The `.1` is the plain number.
+- **After a `match`,** Lean only knows the answer if you give it a name: `match h : x with`.
+- **In a longer chain,** like `(f x).take 5` or `x |>.take 5`, a rule in the type still needs `⟨5, by known⟩`.
+- **Not yet:** a compiled function that makes a list or a tree can't ask for a rule next to a value itself. What it uses can.
+
+For this, the file `Known.lean` changes how Lean reads an `if` and a call. If nothing in there asks for `known` or for a value with a rule, Lean gets exactly what it always got. We compared that for all of Lake, 11,725 definitions and proofs, and every one came out the same.
 
 ### No made-up answers
 
@@ -577,11 +618,11 @@ A plain `+` is for when the answer fits. If Lean can't tell that it does, you ge
 def withTip (price tip : UInt8) : UInt8 := price + tip
 -- If `price + tip` doesn't fit in a `UInt8`, it quietly goes on at the other end. Lean can't rule that out here.
 
-def withSmallTip (price tip : UInt8) (_h : price.toNat + tip.toNat < 256) : UInt8 := price + tip
+def withSmallTip (price tip : UInt8) (_ : price.toNat + tip.toNat < 2 ^ 8 := by known) : UInt8 := price + tip
 ```
 
 - **Math:** withTip(p, t) = (p + t) mod 2⁸. withSmallTip(p, t) is there only if p + t < 2⁸, and then it's p + t.
-- **English:** a price of 200 and a tip of 100 make 44. The second one asks for a proof that this can't happen, so its `+` is fine. An `if` in the function would do as well.
+- **English:** a price of 200 and a tip of 100 make 44. The second one has a [rule](#rules-for-values) that this can't happen, so its `+` is fine. The warning writes out that rule, ready to paste. An `if` in the function would do as well.
 
 This changes nothing about what a program does, and in other people's code it's never more than a warning. If you want to be sure, there's the strict mode. Then code with a made-up answer doesn't build, unless a name says so:
 
@@ -1409,6 +1450,8 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
 | | `LeanLean/Named.lean` | names that say what happens when an answer doesn't fit |
+| | `LeanLean/Known.lean` | rules for values: the tactic `known`, and an `if` and calls that work with it |
+| | `LeanLean/Rules.lean` | which rules a value has in its type |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
 | | `LeanLean/PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
 | | `LeanLean/PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
@@ -1488,6 +1531,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/ProgramCheats.lean`: programs that go wrong, most of them only when something else does: one that ignores a full disk, one that prints a byte too many, one that runs past its end.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
+- `Rules.lean`: functions that ask for a rule. `X86/Rules.lean` and `Arm/Rules.lean` compile them.
+- `Known.lean`: where Lean finds the proof for a rule and where it doesn't, and that an ordinary `if` stays what it was.
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
 - `PanicFits.lean`: the same for what doesn't fit, what the strict mode does, and what Lean can rule out.

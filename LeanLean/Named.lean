@@ -23,7 +23,7 @@ changes something only if it's there. The names here go on from there. -/
 
 open Lean in
 set_option hygiene false in
-macro "named_for_unsigned " T:ident : command => do
+local macro "named_for_unsigned " T:ident : command => do
   let own (s : Name) := mkIdent (T.getId ++ s)
   `(
 namespace $T
@@ -191,7 +191,7 @@ named_for_unsigned USize
 
 open Lean in
 set_option hygiene false in
-macro "named_for_signed " T:ident : command => `(
+local macro "named_for_signed " T:ident : command => `(
 namespace $T
 
 /-- **Math:** wrappingAdd(x, y) = the z with z ≡ x + y mod size and min ≤ z ≤ max
@@ -309,7 +309,7 @@ named_for_signed ISize
 
 open Lean in
 /-- `named_for_smaller UInt64 UInt8` makes `UInt64.toUInt8Wrapping`. -/
-macro "named_for_smaller " from_:ident to:ident : command => do
+local macro "named_for_smaller " from_:ident to:ident : command => do
   let isUnsigned := (`UInt).toString.isPrefixOf to.getId.toString || to.getId == `USize
   let own (s : String) := mkIdent (from_.getId ++ Name.mkSimple s)
   let to' := s!"to{to.getId}"

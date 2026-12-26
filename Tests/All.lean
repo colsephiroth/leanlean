@@ -5,6 +5,8 @@ import Tests.Panic
 import Tests.PanicMath
 import Tests.PanicFits
 import Tests.Permissions
+import Tests.Rules
+import Tests.Known
 import Tests.Refused
 import Tests.Values
 import Tests.RefusedValues
@@ -19,6 +21,7 @@ import Tests.X86.Lending
 import Tests.X86.Calls
 import Tests.X86.CallsC
 import Tests.X86.Choices
+import Tests.X86.Rules
 import Tests.X86.LoopCheats
 import Tests.X86.Numbers
 import Tests.X86.NumberCheats
@@ -35,6 +38,7 @@ import Tests.Arm.Cheats
 import Tests.Arm.Lending
 import Tests.Arm.Calls
 import Tests.Arm.Choices
+import Tests.Arm.Rules
 import Tests.Arm.New
 import Tests.Arm.StackCheats
 import Tests.Arm.Numbers
