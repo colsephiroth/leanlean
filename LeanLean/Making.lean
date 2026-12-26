@@ -725,9 +725,12 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         return ← ready (.again (mkAppN b args) (some (← over args same)))
   let types ← fnArgs f args
   let mut order := List.range args.size
-  -- With an array around, there's a lot to remember. A number that's clear already takes a register, so those come after everything else.
+  -- With an array around, there's a lot to remember. The next number to count with, like `i + 1`, is always there to work out, so that comes after everything else.
   if ← args.anyM fun a => return (← whnfR (← inferType a)).isAppOf ``Array then
-    let last ← order.filterM fun i => return types[i]! != .gone && !args[i]!.isFVar && (← isNative (← inferType args[i]!)) && !(args[i]!.find? fun x => x.isAppOf ``GetElem.getElem || x.isAppOf ``Array.getInternal || x.isAppOf ``itemIn).isSome
+    let counts (a : Expr) : MetaM Bool := do
+      if a.isFVar || (collectFVars {} a).fvarIds.size > 1 then return false
+      isNative (← inferType a)
+    let last ← order.filterM fun i => return types[i]! != .gone && (← counts args[i]!)
     order := order.filter (!last.contains ·) ++ last
   for i in order do
     let m := types[i]!
