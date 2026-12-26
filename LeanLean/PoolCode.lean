@@ -1,4 +1,4 @@
-import LeanLean.RowOwn
+import LeanLean.RowOps
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -12,7 +12,8 @@ open Lean Meta Elab Term
 
 /-- The functions that every pool needs, in the order in which they use each other. -/
 def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
-  ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray]
+  ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
+  ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=

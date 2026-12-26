@@ -134,7 +134,7 @@ theorem Copying.count {c₀ : Piece} {i j : Nat} (h : Copying C desk c₀ c a w 
 structure Owned (C : Counts L) (desk w : Word) (ms : List Made) (k : Nat) (P : Pool) (R : List Holder) (r : Word × Word × Pool) : Prop where
   found : r.1 ≠ 0 → ∃ n ws mo, OpenArray C desk r.2.2.bytes.out r.1 n ws ms (.value r.2.1 mo :: R) ∧ L.rows.linksAt + 8 * k ≤ n ∧
     P.bytes.out.left desk ≤ r.2.2.bytes.out.left desk + rowRoom (L.rows.linksAt + 8 * max k ms.length)
-  none  : r.1 = 0 → Fine C desk r.2.2.bytes.out (.value w (.array ms) :: R) ∧ P.bytes.out.left desk < rowRoom (L.rows.linksAt + 8 * max k ms.length)
+  none  : r.1 = 0 → Fine C desk r.2.2.bytes.out (.value r.2.1 (.array ms) :: R) ∧ P.bytes.out.left desk < rowRoom (L.rows.linksAt + 8 * max k ms.length)
 
 theorem Fine.can_array (h : Fine C desk c (.value w (.array ms) :: R)) : L.real w ∧ Can c w C.headAt ∧ Can c w L.rows.sizeAt ∧ Can c w C.roomAt ∧ (c.num (w.toNat + L.rows.sizeAt)).toNat = ms.length ∧
     ∃ n ws, ArrayIn C c w n ws ∧ ws.length = ms.length ∧ (c.num (w.toNat + C.roomAt)).toNat = (n - L.rows.linksAt) / 8 ∧ (∀ y, Tile.Has (w.toNat, n) y → c.Has y) := by
@@ -203,7 +203,7 @@ def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Era
     let new := newRow C desk need.toBitVec (.mk (.value w (.array ms.out) :: R.out)) P h.1.ghost'
     have nn : need.toBitVec.toNat = L.rows.linksAt + 8 * max k.toNat ms.out.length := hn
     have t : Taken C desk (rowRoom (L.rows.linksAt + 8 * max k.toNat ms.out.length)) P (.value w (.array ms.out) :: R.out) new.1.1 new.1.2.2 := by rw [← nn]; exact new.2.1.same (Erased.out_mk _)
-    if z : new.1.1 = 0 then ⟨(0, 0, new.1.2.2), fun h => absurd rfl h, fun _ => ⟨Fine.nothing.1 (z ▸ t.fine), t.full z⟩⟩
+    if z : new.1.1 = 0 then ⟨(0, w, new.1.2.2), fun h => absurd rfl h, fun _ => ⟨Fine.nothing.1 (z ▸ t.fine), t.full z⟩⟩
     else
       let a := new.1.1
       let r := new.1.2.1

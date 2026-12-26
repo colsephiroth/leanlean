@@ -120,6 +120,7 @@ structure Counts (L : Layout) where
     headAt + 8 ≤ L.rows.textAt ∧ L.rows.sizeAt + 8 ≤ L.rows.textAt ∧ roomAt + 8 ≤ L.rows.textAt ∧ L.rows.lettersAt + 8 ≤ L.rows.textAt
   row_letters : (headAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ headAt) ∧ (L.rows.sizeAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ L.rows.sizeAt) ∧
     (roomAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ roomAt)
+  row_small : L.rows.linksAt < 2 ^ 31 ∧ L.rows.bytesAt < 2 ^ 31 ∧ L.rows.textAt < 2 ^ 31
 
 namespace Counts
 variable {L : Layout} (C : Counts L)
@@ -284,5 +285,6 @@ def leanCounts : Counts leanLayout where
   row_apart := by decide
   row_first := by decide
   row_letters := by decide
+  row_small := by decide
 
 end LeanLean

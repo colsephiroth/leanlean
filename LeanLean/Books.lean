@@ -394,6 +394,10 @@ theorem IsSize.spot {n : Nat} (h : IsSize n) : n % 8 = 0 ∧ 16 ≤ n ∧ 16 ≤
   rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩
   · rw [slotOf_small c]; unfold cellTop deskSize at *; omega
   · have := IsSize.big a; rw [slotOf_big a]; unfold cellTop deskSize; omega
+theorem IsSize.top {n : Nat} (h : IsSize n) : n ≤ 2 ^ 63 := by
+  rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩
+  · unfold cellTop at c; omega
+  · exact Nat.pow_le_pow_right (by decide) (by omega)
 theorem IsSize.once {n m : Nat} (h : IsSize n) (h' : IsSize m) (e : slotOf n = slotOf m) : n = m := by
   rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩ <;> rcases h' with ⟨a', b', c'⟩ | ⟨k', a', b', rfl⟩
   · rwa [slotOf_small c, slotOf_small c'] at e
