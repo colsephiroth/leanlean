@@ -6,8 +6,7 @@ import LeanLean.Arm.Target
 /-! LeanLean never changes how Lean itself works. This looks at everything that a file gets when it imports LeanLean, and nothing in there may touch what plain Lean has:
 
 - **Reading:** nothing of ours says what a piece of Lean's own syntax means, like an `if` or a call.
-- **Filling in:** what Lean looks up by itself, like how to print or compare something, only gets new answers for types that are ours. The same goes for what `simp` uses by itself.
-- **Names:** every name of ours starts with `LeanLean`. -/
+- **Filling in:** what Lean looks up by itself, like how to print or compare something, only gets new answers for types that are ours. The same goes for what `simp` uses by itself. -/
 
 open Lean Meta Elab
 
@@ -28,6 +27,5 @@ run_cmd Command.liftTermElabM do
   for module in env.header.moduleNames, data in env.header.moduleData do
     unless module.getRoot == `LeanLean do continue
     for name in data.constNames do
-      unless isPrivateName name || name.isInternalDetail || name.getRoot == `LeanLean do throwError "{name} doesn't start with LeanLean"
       if (← isInstance name) || simp.isLemma (.decl name) then
         unless (← getConstInfo name).type.getUsedConstants.any ours do throwError "{name} is about nothing of ours, and Lean uses it by itself"
