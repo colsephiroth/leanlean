@@ -12,6 +12,7 @@ These are examples in README.md. -/
 /--
 warning: If `paid` is smaller than `price`, `paid - price` quietly gives 0. Lean can't rule that out here.
 Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0.
+Or let whoever calls this show it: put `(_ : price ≤ paid := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -26,6 +27,7 @@ namespace PanicMath
 /--
 warning: If `xs.length` is 0, `xs.sum / xs.length` quietly gives 0. Lean can't rule that out here.
 Check for that first with an `if`, or prove above it that it can't happen.
+Or let whoever calls this show it: put `(_ : xs.length ≠ 0 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -35,6 +37,7 @@ def average (xs : List Nat) : Nat := xs.sum / xs.length
 /--
 warning: If `b` is 0, `a % b` quietly gives `a`. Lean can't rule that out here.
 Check for that first with an `if`, or prove above it that it can't happen.
+Or let whoever calls this show it: put `(_ : b ≠ 0 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -44,6 +47,7 @@ def rest (a b : UInt64) : UInt64 := a % b
 /--
 warning: If `n` is 0, `n - 1` quietly gives 0. Lean can't rule that out here.
 Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0.
+Or let whoever calls this show it: put `(_ : 1 ≤ n := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -53,6 +57,7 @@ def before (n : Nat) : Nat := n - 1
 /--
 warning: If `x` is below 0, `x.toNat` quietly gives 0. Lean can't rule that out here.
 Use `Int.toNat?`, which gives back an `Option`, or check it first with an `if`.
+Or let whoever calls this show it: put `(_ : 0 ≤ x := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -62,6 +67,7 @@ def natural (x : Int) : Nat := x.toNat
 /--
 error: If `b` is 0, `a / b` quietly gives 0. Lean can't rule that out here.
 Check for that first with an `if`, or prove above it that it can't happen.
+Or let whoever calls this show it: put `(_ : b ≠ 0 := by known)` behind the other arguments.
 
 Note: This linter can be disabled with `set_option linter.panic false`
 -/
@@ -203,6 +209,29 @@ def byThrow (a b : Nat) : Except String Nat := do
 def byGuard (a b : Nat) : Option Nat := do
   guard (b ≤ a)
   return a - b
+
+/-! A rule is as good as an `if`, next to the value or in its type. -/
+
+#underlines in
+def byRule (a b : Nat) (_ : b ≤ a := by known) : Nat := a - b
+
+#underlines in
+def byType (a : Nat) (p : {n : Nat // n ≤ 100}) (b : {b : Nat // b ≤ a ∧ 0 < b}) : Nat := 100 - p + (a - b) / b
+
+#underlines "p - 5" in
+def otherRule (p : {n : Nat // n ≤ 100}) : Nat := p - 5
+
+/-! It only suggests a rule if that can be about what the function gets. Here it's about something inside. -/
+
+/--
+warning: If `m` is smaller than 3, `m - 3` quietly gives 0. Lean can't rule that out here.
+Check for that first with an `if`, prove above it that it can't happen, or use `Int`, which goes below 0.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+set_option linter.panic true in
+def inside (n : Nat) : Nat := let m := n / 2; m - 3
 
 /-! If the program goes on after the `if`, Lean doesn't know which way it went. -/
 

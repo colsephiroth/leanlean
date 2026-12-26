@@ -7,6 +7,7 @@ import LeanLean.New
 import LeanLean.Look
 import LeanLean.Same
 import LeanLean.Describe
+import LeanLean.Rules
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -494,6 +495,9 @@ partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
   let some h ← sameBare p q' h | return none
   return some (mkApp4 (mkConst ``Eq.mpr [0]) q q' is h)
 
+/-- A proof, with the type that it should have. -/
+def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
+
 /-- Try to prove something small, with these facts and everything in the context. -/
 def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let try' (p : Expr) (tactic : MetaM Syntax) : MetaM (Option Expr) := withoutModifyingMCtx do
@@ -534,6 +538,26 @@ def wellKnown (p : Expr) : MetaM (Array Expr) := do
     found.modify (· ++ rules.map fun rule => mkApp2 (mkConst rule) a b)
   found.get
 
+/-- `omega` can't work with `a * b`. But if there's a number that `a` can't be above, and one for `b` too, then `a * b` can't be above those two multiplied. -/
+def products (p : Expr) (facts : Array Expr) : MetaM (Array Expr) := do
+  let found ← IO.mkRef #[]
+  p.forEach fun e => do
+    let mkApp6 (.const ``HMul.hMul _) α β _ _ a b := e | return
+    if !e.hasLooseBVars && α.isConstOf ``Nat && β.isConstOf ``Nat && a.nat?.isNone && b.nat?.isNone then found.modify (·.push (a, b))
+  let pairs ← found.get
+  if pairs.isEmpty then return #[]
+  let mut known := #[]
+  for h in facts ++ (← getLCtx).foldl (init := #[]) fun hs d => if d.isImplementationDetail then hs else hs.push d.toExpr do
+    let type ← instantiateMVars (← inferType h)
+    match type.cleanupAnnotations.getAppFnArgs with
+    | (``LE.le, #[.const ``Nat _, _, a, n]) => if n.nat?.isSome then known := known.push (a, n, h)
+    | (``LT.lt, #[.const ``Nat _, _, a, n]) => if n.nat?.isSome then known := known.push (a, n, mkApp3 (mkConst ``Nat.le_of_lt) a n h)
+    | _ => pure ()
+  return pairs.filterMap fun (a, b) => do
+    let (_, m, h) ← known.find? (·.1 == a)
+    let (_, n, h') ← known.find? (·.1 == b)
+    return mkApp6 (mkConst ``Nat.mul_le_mul) a b m n h h'
+
 /-- The same, with what's known at this point. Answers to questions that haven't come up yet don't count. Otherwise the function would look different the
 second time around. -/
 def prove? (p : Expr) : ReadM (Option Expr) := do
@@ -546,7 +570,9 @@ def prove? (p : Expr) : ReadM (Option Expr) := do
     let lctx ← getLCtx
     unless proof?.any (·.hasAnyFVar (!lctx.contains ·)) do return proof?
   let facts ← s.facts.mapM known
-  let proof? ← withErasedFVars later do small? p (facts ++ (← wellKnown p))
+  let proof? ← withErasedFVars later do
+    let facts := facts ++ (← rulesIn #[p]).map (fun (rule, proof) => hinted rule proof)
+    small? p (facts ++ (← products p facts) ++ (← wellKnown p))
   modify fun s => { s with tried := s.tried.insert place proof? }
   return proof?
 
@@ -991,9 +1017,6 @@ def small (e : Expr) (n : Nat) : ReadM (Num × Expr) := do
 
 /-- Something that the function got, as a number with 64 bits. `w` is the number. -/
 def gotWord (k : Nat) (w : Expr) : ReadM (Num × Expr) := return (.got k, ← glue ``word_is #[mkNatLit k, w, rflOf (mkConst ``Value) (wordValue w)])
-
-/-- A proof, with the type that it should have. -/
-def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 
 def addFact (h : Expr) : ReadM Unit := modify fun s => if s.facts.contains h then s else { s with facts := s.facts.push h }
 
