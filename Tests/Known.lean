@@ -45,7 +45,7 @@ error: Lean can't show this here:
 Put an `if` around it that checks this, or prove it above with a `have`.
 -/
 #guard_msgs in
-def nobodyChecked (a b : Nat) : Nat := exactChange a b
+example (a b : Nat) : Nat := exactChange a b
 
 /--
 error: Lean can't show this here:
@@ -53,7 +53,7 @@ error: Lean can't show this here:
 Put an `if` around it that checks this, or prove it above with a `have`.
 -/
 #guard_msgs in
-def wrongSide (a b : Nat) : Option Nat := if b ≤ a then none else some (exactChange a b)
+example (a b : Nat) : Option Nat := if b ≤ a then none else some (exactChange a b)
 
 def otherSide (a b : Nat) : Option Nat := if a < b then none else some (exactChange a b)
 def elseIf (a b : Nat) : Nat := if a < b then 0 else if b = 0 then a else exactChange a b
@@ -109,12 +109,13 @@ def inLoop (a : Nat) : Nat := Id.run do
 #guard withFailure 3 5 = none ∧ withFailure 5 3 = some 2
 #guard inLoop 3 = 12
 
+/-! If nothing ends, what comes after the `if` can't know more. -/
+
 /-- error: Lean can't show this here:
   b ≤ a
 Put an `if` around it that checks this, or prove it above with a `have`. -/
 #guard_msgs in
-/-- Here nothing ends, so what comes after the `if` can't know more. -/
-def bothGoOn (a b : Nat) : IO Nat := do
+example (a b : Nat) : IO Nat := do
   if a < b then IO.println "that's too little"
   return exactChange a b
 
