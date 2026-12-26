@@ -1,0 +1,549 @@
+# Design log
+
+What was decided about LeanLean, when, why, and what it replaced. It covers the chat from December 23, 2026 on. Every date links to the message it comes from, in the [chat log](README.md). Times are US Eastern.
+
+Something counts as decided only if Cole said it or agreed to it. “I” is Claude. What I suggested and Cole never answered is under [Not settled](#not-settled).
+
+**Where to look:** [how it got here](#how-it-got-here) · [in force now](#in-force-now) · [for later](#for-later) · [dropped](#dropped) · [earlier directions](#earlier-directions) · [not settled](#not-settled) · [where the README says something different](#where-the-readme-says-something-different)
+
+## How it got here
+
+The project changed its name and its direction several times. Decisions from before the turn on December 25 belong to a different project, and only the ones under [In force now](#in-force-now) still count.
+
+| From | Name | What it was meant to be |
+| --- | --- | --- |
+| [Dec 23, 11:08 PM](chat/2026-12-23.md#UW4xaXDtUvSYuvTMdhYcAJ) | Lean+ | A small systems language inside Lean, proved down to a bare Arm chip, and soon RISC-V too |
+| [Dec 24, 12:03 AM](chat/2026-12-24.md#6AEpw2v6ha8yZr3Sc4iSiL) | leanception | The same, ending with Lean rebuilt on top of it |
+| [Dec 24, 7:33 AM](chat/2026-12-24.md#CDPgQybgfoaaPx6x7Aaein) | Troth | The same, with programs that look like Lean |
+| [Dec 25, 12:07 AM](chat/2026-12-25.md#5foDJcA6SVaJG6kfD3yM35) | Troth | Only what it takes to replace the C and C++ under Lean |
+| [Dec 25, 2:53 AM](chat/2026-12-25.md#GuJnAoC1UV1kUtCF9CU7YV) | no new name yet | The turn: real Lean functions, compiled with a proof. All tasks and code start over |
+| [Dec 25, 2:59 AM](chat/2026-12-25.md#58EF5yQWmBfPgu96mDMe4h) | leanlean | Lean with new abilities, on Arm without an operating system |
+| [Dec 25, 5:16 AM](chat/2026-12-25.md#3pwXkSNKp4esiauZZaVEyy) | leanlean | Not a language at all: a proved way from Lean to machine code |
+| [Dec 25, 5:59 AM](chat/2026-12-25.md#GF5AbPtoQBVVGnMRzQ3ZHr) | leanlean | The same, for ordinary x86-64 Linux |
+| [Dec 25, 9:48 PM](chat/2026-12-25.md#219gPmZ8oqd4ufRtwwUYbH) | LeanLean | The same, with its name written this way |
+
+## In force now
+
+“README” says where the README has it. “From” is where Cole said it.
+
+### What LeanLean is
+
+#### A proved way from Lean to machine code, not a new language
+
+LeanLean compiles ordinary Lean functions to machine code and proves that the two do the same. Everything in it is there to state that proof, to do the compiling, or to control memory yourself.
+
+- **Why:** Lean turns a function into C today, and nobody has proved that whole path.
+- **Before:** Two earlier goals: Troth as its own language, and then “a sublanguage within lean” ([Dec 25, 2:24 AM](chat/2026-12-25.md#8GzbQbdLwxDJi2mqAea3Cy)).
+- **README:** the top of the README
+- **From:** “we’re not actually making a new language at all since anything we can prove in lean we can prove. it’s all just lean” [Dec 25, 5:16 AM](chat/2026-12-25.md#3pwXkSNKp4esiauZZaVEyy) · [Dec 25, 5:17 AM](chat/2026-12-25.md#C1LA8udMEL2Bif1gjb947q)
+
+#### A LeanLean function is a real Lean function
+
+You write a normal Lean function and prove things about it the normal way. That same function becomes machine code.
+
+- **Why:** Lean’s own proof tools, libraries and editor then work from day one.
+- **Before:** Troth, a separate small language described inside Lean that only looked like it.
+- **README:** rule 2
+- **From:** “Yes, real Lean functions” [Dec 25, 2:53 AM](chat/2026-12-25.md#GuJnAoC1UV1kUtCF9CU7YV) · “that is what i thought we were doing this whole time” [Dec 25, 2:53 AM](chat/2026-12-25.md#5QikkpSysE2ZZciFnyYMCQ) · “and it will make the proofs part so much easier” [Dec 25, 2:53 AM](chat/2026-12-25.md#LUfUFpRRFrAopxMfCYgWap)
+
+#### Use Lean’s way, and only add what Lean can’t do
+
+If Lean already has a way to do something, LeanLean uses it.
+
+- **README:** rule 1
+- **From:** “create lean+ which is just lean4 with new abilities” [Dec 25, 2:49 AM](chat/2026-12-25.md#PxpLaRNjTjpUrua5kZ97BZ) · “Yes, make it a rule” [Dec 25, 2:51 AM](chat/2026-12-25.md#PWHGS3w4Ro8yTSFny2D7zK)
+
+#### Every Lean program is a LeanLean program
+
+Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed, and why normal values keep Lean’s automatic memory.
+
+- **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](chat/2026-12-25.md#HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](chat/2026-12-26.md#1vfi1d73RaonfiY7sJVoD5)) and stayed as it was.
+- **README:** rule 1
+- **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](chat/2026-12-25.md#22kG3KGV1rqjqLAEABkWiX)
+
+#### The first big test is compiling Lean itself
+
+Lean is mostly written in Lean, so LeanLean should one day compile the Lean that checks LeanLean. Lean’s own Lean code stays, and only what’s underneath it gets replaced: the C and C++.
+
+- **Why:** The rest is over 230,000 lines and would add little trust.
+- **README:** the top of the README and layer 6
+- **From:** “goal is to essentially lean-ception it where we rewrite the lean compiler in lean+” [Dec 23, 11:45 PM](chat/2026-12-23.md#8XXBqxGP2tTssww6kkVZUi) · “Only what's underneath” [Dec 24, 12:02 AM](chat/2026-12-24.md#7C74anU3QjDoDFCLd7JXX3) · “for now yeah” [Dec 24, 12:12 AM](chat/2026-12-24.md#B3FqjkGgtwnAK114BtdqBP) · “we're essentially bootstrapping a lean+ compiler in lean” [Dec 25, 2:56 AM](chat/2026-12-25.md#DFivSkxTyUjBED1Uxh29bN)
+
+#### Programs are math
+
+A program and its proof are about the same object, so “this code is right” is a statement you can prove.
+
+- **Why:** It’s more a belief behind the project than a design choice, and the reason why every example comes with its math.
+- **From:** “ai has gotten really fucking good at math so why not just turn all our code into math lol” [Dec 24, 8:01 AM](chat/2026-12-24.md#PXdaCvjCJxRirENUvAgh9b) · “the mathematical representation of the program is exactly that, it is the same program!” [Dec 25, 11:14 PM](chat/2026-12-25.md#Sq7K98zJQKHJrRL9yuSMLp)
+
+#### The name
+
+The project and the repo are `leanlean`. The library, the namespace and the formal name are LeanLean.
+
+- **Before:** lean-metal (my first idea), leanception, Troth, Leanlean.
+- **From:** “just make a new repo called leanlean lol that's also the new name of this project” [Dec 25, 2:59 AM](chat/2026-12-25.md#58EF5yQWmBfPgu96mDMe4h) · “can we make the formal and library name LeanLean rather than Leanlean” [Dec 25, 9:48 PM](chat/2026-12-25.md#219gPmZ8oqd4ufRtwwUYbH)
+
+### Rules for building it
+
+#### Build up from the smallest parts
+
+Prove the smallest things, build the next layer only from those, and repeat.
+
+- **Why:** Each piece then rests only on what’s already proved. Decided for Troth and kept.
+- **README:** rule 6
+- **From:** “break things into the most fundamental parts, prove those, use those fundamental parts to build new abstractions, repeat” [Dec 25, 1:39 AM](chat/2026-12-25.md#9nWpHAmEFD94xPxeCJsBRz)
+
+#### Add things only when a real program needs them
+
+No collecting of properties.
+
+- **Why:** Decided for Troth, where the work had spread to secrets, hot patching and chip profiles.
+- **README:** rule 7
+- **From:** “we don't need to add every fact / property. i want to build what we need to successfully acheive our goal” [Dec 25, 12:05 AM](chat/2026-12-25.md#GDmc1wFj1fVth9SLVJ3oBf)
+
+#### Claims are written in Lean itself
+
+What counts is the finished Lean statement and every definition under it, never how it’s printed.
+
+- **Why:** A cheat had shown that a file can change what a sign like `<` means.
+- **From:** “all of our claims should be defined in lean itself. that will probably mean we will have to build all the way up from the bottom” [Dec 25, 1:37 AM](chat/2026-12-25.md#5kisvU3XP12v5JP4Y18zxU)
+
+#### What a function needs and promises is in its first line
+
+One line tells a person or an agent what a function needs and what it promises.
+
+- **README:** rule 5
+- **From:** “other goals include can't hold wrong, and clarity for humans and agents” [Dec 25, 2:34 AM](chat/2026-12-25.md#GZe1EQnxi1211jgXWJu2Ze) · “yes exactly what i was thinking” [Dec 25, 2:36 AM](chat/2026-12-25.md#7ZAqLDEJySdW6g2HrjaAxK)
+
+#### Show Lean, math and plain English
+
+Code is always shown as Lean and as math, and the design adds plain English.
+
+- **Why:** So that a person can check that a claim says what was meant.
+- **Before:** Lisp and math, from before the syntax changed.
+- **From:** [Dec 24, 8:00 AM](chat/2026-12-24.md#X5T8ghrzEEXL6VVJtFRq8n) · “Lean-like and math” [Dec 24, 8:08 AM](chat/2026-12-24.md#DgVpUhv9AZs5gFSp4JTDAe) · “i want to see each as lean, math, and non-jargon english” [Dec 25, 1:45 AM](chat/2026-12-25.md#9yrTFidV3JiecyBjiETTwJ)
+
+### Memory and permissions
+
+#### Memory is separate from what runs in it
+
+Memory and its rules come first, and each kind of hardware is built on top of them.
+
+- **Why:** Several machines can share one memory. Linux keeps the two apart too.
+- **Before:** One definition, `Machine`, with memory built in.
+- **README:** layers 2 and 3
+- **From:** “adding a new cpu architecture would just be proving that Machine holds for the new architecture” [Dec 25, 2:19 AM](chat/2026-12-25.md#MKRRJS2pW9L9REE1mHbSDM) · “we should probably talk about ownership since multicore/thread/gpu etc is all in the picture” [Dec 25, 2:38 AM](chat/2026-12-25.md#2xsQnk3brDa6hRE469xNQV) · “yeah i think that makes sense” [Dec 25, 2:47 AM](chat/2026-12-25.md#8ZmauHZYiZMMUGPfJT3tFj)
+
+#### One writer or many readers, and four things you can do
+
+You can own memory, lend it, cut and join it, or hand it over. Threads and GPUs will use the same four.
+
+- **README:** layer 2
+- **From:** “Yes, those four” [Dec 25, 2:40 AM](chat/2026-12-25.md#3VX91YrfgQogTFWyBNX9YF)
+
+#### Permissions underneath, `Buf` on top
+
+A pointer splits into an address, which anyone may copy, and a permission, which can be used only once and exists only for the proof. `Buf` is the friendly block built on it. Changing an owned block uses up the old one.
+
+- **Why:** It costs nothing when the program runs, and lists that point both ways become possible.
+- **README:** layer 2
+- **From:** “What about pointers?” [Dec 25, 3:03 AM](chat/2026-12-25.md#U5zL2Su8x6T4qwcHDKdAxC) · “Yes, permissions” [Dec 25, 3:04 AM](chat/2026-12-25.md#2QGxrsLYjP21iNZ48Y3ahG)
+
+#### Lending is Lean’s own `@&`
+
+A function can read a block without owning it. There’s no new kind of permission for that.
+
+- **Why:** It follows from using Lean’s way.
+- **README:** layer 2
+- **From:** “Yes, do both” [Dec 25, 5:34 AM](chat/2026-12-25.md#QWvMnL83AzDFUR2U6Czd2m)
+
+#### Every kind of “how often may this be used”
+
+Each type has two switches: may it be copied, and may it be forgotten? Normal, affine, linear, relevant, unique, zero-use and ordered all come out of those two.
+
+- **Why:** If each type carries its own switches, the language doesn’t have to pick one kind for everything.
+- **Before:** First each type had to say `MayCopy` and `MayDrop`. Now anything may be copied and forgotten unless its type says `NoCopy` or `NoDrop`, because Lean can’t say “everything except `Buf`”.
+- **README:** layer 4
+- **From:** “these properties (including the relatives) are all important to build into our base language” [Dec 25, 3:46 AM](chat/2026-12-25.md#MsASokerBpShjHYkbAeAg6) · “i see no reason why we wouldn't support all of them” [Dec 25, 3:47 AM](chat/2026-12-25.md#8pGW6QMwziGVbHZgWF1dZe) · “Start step 3” [Dec 25, 4:24 AM](chat/2026-12-25.md#B9BcgCS4NS4Vnmp6X8PUEx)
+
+#### The use-it-once check needs nothing written on functions
+
+It works out by itself what a general function asks of its items, so Lean’s own list functions work on owned memory.
+
+- **README:** layer 4
+- **From:** “Yes, test that too” [Dec 25, 3:49 AM](chat/2026-12-25.md#JaGeUh7RsPgR8PHzoLX9wB)
+
+#### Forgotten memory goes back by itself
+
+The compiler gives a block back when nobody uses it any more, also after an error.
+
+- **Why:** I proposed it ([Dec 25, 3:45 AM](chat/2026-12-25.md#GmnhQPL2hEyFREYfamwT13)), and Cole approved it with the work on new memory.
+- **README:** layer 5, New memory
+- **From:** “let's break that one down too. aren't linear types also a solution in this space?” [Dec 25, 3:44 AM](chat/2026-12-25.md#9edb41Nsx6E1EtN5Eisn2q) · “Yes, do all three” [Dec 25, 8:16 PM](chat/2026-12-25.md#Y2ekZLTFcVTSZBnyu9qLDD)
+
+#### Byte order belongs to each chip
+
+Whoever looks at a number’s bytes has to say which one comes first. Shared parts never assume an order.
+
+- **Why:** Otherwise the same function could give different answers on different chips.
+- **README:** layer 2
+- **From:** “anything included that forces us to consider endiness?” [Dec 25, 7:28 PM](chat/2026-12-25.md#6oAwQEKGofWLvSceaASPFe) · “cool makes sense” [Dec 25, 7:30 PM](chat/2026-12-25.md#2HPsyGSUSzg1cTQm4E1SEG)
+
+#### How values lie in memory is a part that can be swapped
+
+A `Layout` says which bytes a value turns into, and the details matter only where something is loaded, stored or handed to Lean. Lean’s own layout is the first one.
+
+- **Why:** It costs nothing while a program runs, and Lean changes its layout now and then.
+- **Before:** Building Lean’s layout straight into the compiler.
+- **README:** layer 5, Lists and types of your own
+- **From:** “can the memory layout be an abstraction where the specifics only matter where they actually matter?” [Dec 26, 12:20 AM](chat/2026-12-26.md#AUXrG4kzZzuy1eB8Y28SeA) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)
+
+### Hardware
+
+#### Kinds of hardware stay separate and share the memory rules
+
+A core, a GPU and an AI chip each describe themselves in their own way. What they share is who may use which memory.
+
+- **Before:** One tiny `Machine` with a list of abilities that each chip proves.
+- **README:** layer 3
+- **From:** “there's new types of hardware over time and ideally we'd be flexible enough to support that” [Dec 25, 2:43 AM](chat/2026-12-25.md#SZ8ng5fB67MbZoqx9dkvwz) · “yeah i think that makes sense” [Dec 25, 2:47 AM](chat/2026-12-25.md#8ZmauHZYiZMMUGPfJT3tFj)
+
+#### The target is x86-64 Linux
+
+`x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.
+
+- **Why:** Code runs on a real chip from the start, normal Lean can call it, and Lean’s C runtime can be replaced piece by piece. The price is that Linux joins the things to trust.
+- **Before:** Bare 64-bit Arm, with a Raspberry Pi 4 as the likely board.
+- **README:** layer 3 and the order of work
+- **From:** “this is a much better target direction than trying to create a kernel or emulator” [Dec 25, 5:57 AM](chat/2026-12-25.md#2PDEfwU8Pxxy2g9nPPk2CB) · “Yes, go with that” [Dec 25, 5:59 AM](chat/2026-12-25.md#GF5AbPtoQBVVGnMRzQ3ZHr)
+
+#### After x86-64: Arm, RISC-V, WebAssembly and graphics chips
+
+In that order. Anything else is far in the future.
+
+- **Why:** I ordered them by how good the official description of each chip is.
+- **README:** the order of work
+- **From:** “Yes, add it” [Dec 25, 7:26 PM](chat/2026-12-25.md#9jhibdLPTzVLxU5pTjh2Hj) · “yeah adding anything besides those will be far future work” [Dec 25, 7:26 PM](chat/2026-12-25.md#55fYB7TB5w3itxbAzeJeoJ)
+
+#### One chip at a time, with Arm a step behind
+
+New features are settled on x86-64 first. Arm catches up once they’re merged and stable.
+
+- **Why:** A changed idea then needs its proofs redone only once, and Arm shows early if an x86 habit slipped into the shared parts.
+- **README:** the order of work
+- **From:** “do you think we should implement two at the same time or stick to one at a time?” [Dec 25, 7:27 PM](chat/2026-12-25.md#Vr2d8FCRELzefNCibY6Nam) · “you can add that to the plan” [Dec 25, 7:30 PM](chat/2026-12-25.md#2HPsyGSUSzg1cTQm4E1SEG)
+
+#### The hardware says how big an address is
+
+`Buf` alone means 64 bits, and `Buf bits` means any size.
+
+- **Why:** Changing it later would cost more.
+- **Before:** Every address was 64 bits.
+- **README:** layer 2
+- **From:** “Yes, add it” [Dec 25, 7:26 PM](chat/2026-12-25.md#9jhibdLPTzVLxU5pTjh2Hj) · “Yes, do all three” [Dec 25, 9:16 PM](chat/2026-12-25.md#QRFx2bxPoQH8wafgjj6thY)
+
+#### Compiled code runs on real chips in every pull request
+
+GitHub runs it on x86-64 and on Arm.
+
+- **Before:** Arm had only run in an emulator.
+- **README:** Build it
+- **From:** “once arm is actually runnable we should put that in ci as well” [Dec 25, 11:17 PM](chat/2026-12-25.md#JGfpp3HcgE2g1zkMtLAMRt) · “Yes, merge both” [Dec 25, 11:46 PM](chat/2026-12-25.md#Pu6yEDnUAGWRd9o3h7TQxL)
+
+### Safe
+
+#### Safe is the floor
+
+If it builds, it’s safe. Nobody has to declare it.
+
+- **Why:** A label that you have to add is one that someone forgets.
+- **Before:** Cole’s first version, where a program declares that it’s memory safe.
+- **README:** rule 3
+- **From:** “a new program should be able to declare that it is MemorySafe” [Dec 25, 2:30 AM](chat/2026-12-25.md#BFW5qPAv2nTsui7ArSkVha) · “yes exactly what i was thinking. basically limitless rust” [Dec 25, 2:36 AM](chat/2026-12-25.md#7ZAqLDEJySdW6g2HrjaAxK)
+
+#### What Safe means
+
+A safe program touches only memory it was given, never uses memory after giving it back, and never does something that has no meaning.
+
+- **Why:** It has to stop programs that do damage.
+- **Before:** A looser first definition. Four harmful test programs got past it ([Dec 25, 4:06 AM](chat/2026-12-25.md#Bw7X2mfCMuhVfyzvYMputj)).
+- **README:** layer 4
+- **From:** “yes exactly what i was thinking. basically limitless rust” [Dec 25, 2:36 AM](chat/2026-12-25.md#7ZAqLDEJySdW6g2HrjaAxK)
+
+#### A program that hangs is still safe
+
+Safe means no damage. Lean’s `partial` marks what might not finish.
+
+- **Why:** Servers are meant to run forever.
+- **README:** layer 4
+- **From:** “give me a pro/con breakdown on that one” [Dec 25, 3:41 AM](chat/2026-12-25.md#Tuj6c9ofJLnkvqMLdXddhp) · “Yes, that works” [Dec 25, 3:42 AM](chat/2026-12-25.md#3iMbXyDb1iww2MnmwwHh6n)
+
+### The compiler
+
+#### C only when you name it
+
+Compiled functions can call each other and C. C is refused unless you name it, and then what you trust it to do is a condition of the claim.
+
+- **Why:** C comes with no proof and can write anywhere.
+- **README:** layer 5, Calling C
+- **From:** “Calling C” [Dec 25, 5:54 AM](chat/2026-12-25.md#CFX3HWdsTb2HXa6kaA4M34) · “Yes, go with that” [Dec 25, 5:59 AM](chat/2026-12-25.md#GF5AbPtoQBVVGnMRzQ3ZHr) · “Yes, do all three” [Dec 25, 12:16 PM](chat/2026-12-25.md#MxL1R3QtX7HysFtSyxu4xo)
+
+#### Choices, loops and several arguments
+
+Loops have to end, as Lean already asks. `while` and `partial` are refused. The claim says how much stack a function needs, also when that grows with the input.
+
+- **README:** layer 5
+- **From:** “Yes, do all three” [Dec 25, 12:16 PM](chat/2026-12-25.md#MxL1R3QtX7HysFtSyxu4xo) · “Yes, do all three” [Dec 25, 6:37 PM](chat/2026-12-25.md#JDtmkb8x24azgbmZ8fTp5s)
+
+#### Asking for memory shows in the type
+
+A function that asks for memory says `New` in its type.
+
+- **Why:** In Lean, two equal calls have equal answers, so without it two calls could get the same block.
+- **README:** layer 5, New memory
+- **From:** “Yes, do all three” [Dec 25, 8:16 PM](chat/2026-12-25.md#Y2ekZLTFcVTSZBnyu9qLDD)
+
+#### Multiply, divide and bits, with Lean’s answers
+
+Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the program.
+
+- **README:** layer 5
+- **From:** “Number operations” [Dec 25, 10:28 PM](chat/2026-12-25.md#7zHsandszEJB5jjN5NNqZb) · “Yes, merge it” [Dec 25, 11:21 PM](chat/2026-12-25.md#P49yo3NdnXfR8mkSZ3spcN) · “Yes, merge both” [Dec 25, 11:46 PM](chat/2026-12-25.md#Pu6yEDnUAGWRd9o3h7TQxL)
+
+#### Lists, strings and big numbers come in five pieces
+
+First reading lists and your own types, which is merged. Then making new ones, arrays and strings, big numbers, and functions as values.
+
+- **README:** in part; see [below](#where-the-readme-says-something-different)
+- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY)
+
+#### A word `make` for values that may not fit in memory
+
+`make` says “work this out now, and tell me if there’s no room”.
+
+- **Why:** To Lean, a normal function always gives an answer, so there’s nothing to catch when a list doesn’t fit ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)).
+- **State:** not built yet
+- **README:** not there yet
+- **From:** “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)
+
+#### A tiny whole program now, not after the lists
+
+A 779-byte Linux file that prints a number, proved from its first instruction to its last.
+
+- **Why:** Its hard parts are separate from the lists, and it’s the first proof that deals with the outside world.
+- **README:** layer 6
+- **From:** “Yes, start on it” [Dec 26, 1:39 AM](chat/2026-12-26.md#Qr1WJu11YPtW9dDMCaBzcb) · “is it worth it to start it now or after we've built more pieces” [Dec 26, 1:40 AM](chat/2026-12-26.md#8uhojFFPnDEthPN1W7fe4r) · “Merge it” [Dec 26, 2:19 AM](chat/2026-12-26.md#DVw7Y6DECsqcxW43ocVZsz)
+
+### Errors and trust
+
+#### A failure you can notice is an ordinary error
+
+Running out of memory, a disk that can’t read and a device that’s gone all give an error that a program can handle.
+
+- **Before:** A program had to end when memory ran out.
+- **README:** rule 8
+- **From:** “memory should be handled like anything else, oom is an error which is recoverable” [Dec 25, 6:40 PM](chat/2026-12-25.md#EQonfiXxVAkCKG273Yv9SG) · “hmm should we consider broken hardware?” [Dec 25, 7:19 PM](chat/2026-12-25.md#VMsjxeh8Y9TyZpWXWeTT5t) · “Yes, add both” [Dec 25, 7:20 PM](chat/2026-12-25.md#GLQJ2Bd2DmjzpktsQuVMQW)
+
+#### A lint for quiet defaults
+
+It warns when a function can quietly fall back to a default, for example through `xs[i]!`. Normally it covers only your own code, and a switch makes it cover everything you call.
+
+- **Why:** It’s small, changes no compiler and breaks nobody’s code.
+- **Before:** Four other ideas from the same hour: a strict setting, a stricter language on top of Lean, a strict `compile_def`, and changing Lean’s own compiler.
+- **README:** layer 4, When something goes wrong
+- **From:** “couldn't we just add a lint or something?” [Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95) · “Yes, add the lint” [Dec 26, 1:55 AM](chat/2026-12-26.md#73LWp3BpcTUwuLVM8JkMVz) · “the option of having it only apply to our code or apply to everything” [Dec 26, 2:13 AM](chat/2026-12-26.md#VvgH4eMxU33uxX4YcXRHTL) · “merge for now” [Dec 26, 2:37 AM](chat/2026-12-26.md#JG31GEZa7GAAv68CThHnJu)
+
+#### The build catches faked proofs
+
+It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request.
+
+- **Why:** None of our proofs cheated, but the build had three gaps.
+- **README:** Build it
+- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n)
+
+#### Look for claims that rest on made-up answers
+
+A search through every definition under our main claims, for places where a number wraps around, stops at zero or gets a default. Lean checks that a proof proves its claim, but not that the claim says what we meant.
+
+- **Why:** A sum that wraps around can make something “fit” that doesn’t.
+- **State:** started
+- **From:** “we should check that none of our proofs are cheating somehow by doing something like this” [Dec 26, 2:40 AM](chat/2026-12-26.md#PJkACsb6LuLDkuxAEQzhpq)
+
+#### A failed build blocks the merge
+
+Nothing gets into `main` until GitHub’s build has passed.
+
+- **From:** “yes to the block too” [Dec 25, 11:18 PM](chat/2026-12-25.md#V6DHRGw34jcohGWwwj5RTp) · “I turned on the block” [Dec 25, 11:30 PM](chat/2026-12-25.md#KpF2SkJdWbfRa16zWbdMFs)
+
+### Programs and what they may reach
+
+#### A program reaches only what it’s handed
+
+The default is nothing. Whoever starts a program decides what it gets, and can’t hand over more than they have.
+
+- **Why:** If a program picks its own limits, a bad one picks everything.
+- **Before:** My first version, where a program asks for less and plain `IO` means “handed everything” ([Dec 25, 3:11 AM](chat/2026-12-25.md#Dv6pwkYxZb2ghYKao1MKMq)).
+- **State:** not built yet
+- **README:** rule 4 and layer 6
+- **From:** “the only part that rubs me the wrong way is the asking to run at lower perms/caps vs being limited to running with lower perms/caps” [Dec 25, 3:15 AM](chat/2026-12-25.md#8868wkm8DuHAAj6oCm4ZpS) · “Yes, that's it” [Dec 25, 3:16 AM](chat/2026-12-25.md#9eQvvYBP3DJJXxb4k5PVn7)
+
+### The repo, the design and the site
+
+#### A new repo, with the old one kept
+
+LeanLean started empty. The old `troth` repo stays as it was, to copy proofs from.
+
+- **Before:** “Reset the old one”, two minutes before ([Dec 25, 2:58 AM](chat/2026-12-25.md#94QRWiziJ7GwYqyo384Lc8)).
+- **README:** From the old repo
+- **From:** “now that we are actually on the same page regarding what we're trying to build” [Dec 25, 2:56 AM](chat/2026-12-25.md#AfCTsGd1tEqxw5ssYBM3AG) · “nah nvm just make a new repo called leanlean” [Dec 25, 2:59 AM](chat/2026-12-25.md#58EF5yQWmBfPgu96mDMe4h)
+
+#### Public, under Apache 2.0
+
+Anyone can read it and reuse it.
+
+- **Why:** It’s the license that Lean uses.
+- **README:** License
+- **From:** “i made the repo public” [Dec 25, 11:17 PM](chat/2026-12-25.md#KcuxQ37Z3PVr9FBKssAeLQ) · “Yes, add it” [Dec 25, 11:18 PM](chat/2026-12-25.md#SSR4QZjiM3fkKnhVB6B1xe)
+
+#### The README is the design
+
+One document with all the definitions, changed in the same pull request as the code.
+
+- **Before:** A separate design page, and my idea of three tabs.
+- **From:** “Keep it as one” [Dec 25, 9:19 PM](chat/2026-12-25.md#AFJvBCRSDRQchhrSrvQgsT) · “this document and should just be the readme” [Dec 25, 9:19 PM](chat/2026-12-25.md#NLwh1R5rjrnHN55NutfNX1) · “Yes, merge it” [Dec 25, 9:35 PM](chat/2026-12-25.md#MixvuWKQpNq1BZ19r4FSwn)
+
+#### A map of LeanLean, always up to date
+
+It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. The links between built parts come from Lean, and the page loads the newest graph when you open it.
+
+- **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
+- **State:** being built
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU)
+
+#### A public site, as a private page first
+
+The map becomes part of a site about the project, with a tab for the chat log. It’s a private page for now and moves to its own address later. The map gets its own tab, and the site looks hand-drawn, like a whiteboard.
+
+- **Before:** A plain look like a business page, with the map on the front.
+- **State:** being built
+- **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](chat/2026-12-26.md#2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](chat/2026-12-26.md#GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH)
+
+#### This log
+
+The design log and the chat, word for word, in the repo and updated after every merge.
+
+- **Before:** My first plans: a private log updated once a day, and then a cleaned chat without names.
+- **From:** “might be useful to keep a log of this channel since that's where we're discussing design” [Dec 26, 2:15 AM](chat/2026-12-26.md#WuS1YmX3yk6ndCciVi46h2) · “update the log+commit+push after every merge” [Dec 26, 2:24 AM](chat/2026-12-26.md#34K6ufBEsseYNDHrXH8LMJ) · “i was leaning verbatim since i think that is really interesting to share” [Dec 26, 2:26 AM](chat/2026-12-26.md#H2NxqQptAPVYvi4rVuWhzz) · “you can push the log to the repo” [Dec 26, 2:44 AM](chat/2026-12-26.md#JYxKCtemSAuF2wiwddCj9j)
+
+## For later
+
+Agreed as ideas or open points. Nothing here has started.
+
+- **A box for code without a proof:** Compiled Rust or C runs in a box that’s proved once, and touches only what it was handed. Ideally it can’t tell that it’s in a box. I think there would be two kinds, a WebAssembly sandbox and the chip’s own virtualization, with the same promise.
+  “microvirtualization for unproven code especially compiled code from other languages” [Dec 25, 10:34 PM](chat/2026-12-25.md#XhC2YX69fd7oZizUKQU9wa) · “the thing running in the box would have no way of knowing it was in the box” [Dec 25, 10:45 PM](chat/2026-12-25.md#4EaJzVULaCnRcPRaL9XjL7) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
+- **Faster code with a proof:** Any version of a function can be swapped for a faster one that’s proved equal. That goes for machine code too.
+  “impl functions can be swapped out at will as long as we're able to prove the behaivor doesn't change” [Dec 25, 11:26 PM](chat/2026-12-25.md#JJTzkgBN8t48JE9qsb2HXV) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
+- **Changing a program while it runs, with a live view:** Calls always go to a function’s newest version, and a patch gets in only with a proof. Layouts would let the view show values and not bytes.
+  “a live view into the running program + versioned functions where each call always uses the newest version” [Dec 25, 11:32 PM](chat/2026-12-25.md#WdyPAxpZP9kYzn6MpTM9e8) · “it's just an idea for now” [Dec 25, 11:36 PM](chat/2026-12-25.md#VwQDNp9J59EWs5AVLxfzwp) · “well still a thing for later” [Dec 26, 12:33 AM](chat/2026-12-26.md#FiDdgnrjoD58muwFG7dpFe)
+- **C’s own layout:** The real second layout, once something needs it, like passing a structure to C. Until then a small made-up one checks that Lean’s habits don’t slip in.
+  “we should pick the next most useful one no?” [Dec 26, 1:02 AM](chat/2026-12-26.md#CFsWH2AmHBGWThUot81eTr) · “maybe not as necessary to start on asap” [Dec 26, 1:07 AM](chat/2026-12-26.md#4Ar8U4yM5BaJtydew7jjb2) · “perfect” [Dec 26, 1:08 AM](chat/2026-12-26.md#68MgTQuCDTndHLeoYSt9gK)
+- **Layouts for files, networks and devices:** The same `Layout` could one day describe a PNG or a device.
+  “nice, that would be cool” [Dec 26, 12:30 AM](chat/2026-12-26.md#P9qjWX4Drvhx3wpZcAavvS)
+- **Devices:** Using a device by its address, which is what C has `volatile` for. It’s on the README’s open list.
+  “did we miss the "volatile" concept?” [Dec 25, 10:17 PM](chat/2026-12-25.md#JnPR1FFpgA5B2vhfzKKT4V) · “Add it to the open list” [Dec 25, 10:19 PM](chat/2026-12-25.md#D9wwQNTEzh8y8cSr89WsWj)
+- **Hardware that breaks without saying so:** A flipped bit, or a chip that adds wrong. It’s on the README’s open list.
+  “Yes, add both” [Dec 25, 7:20 PM](chat/2026-12-25.md#GLQJ2Bd2DmjzpktsQuVMQW)
+- **A kernel, and running with no operating system:** Moved to “maybe later” when the target became Linux.
+  “a much better target direction than trying to create a kernel or emulator” [Dec 25, 5:57 AM](chat/2026-12-25.md#2PDEfwU8Pxxy2g9nPPk2CB) · “Yes, go with that” [Dec 25, 5:59 AM](chat/2026-12-25.md#GF5AbPtoQBVVGnMRzQ3ZHr)
+
+## Dropped
+
+Decided against, in LeanLean’s own time.
+
+- **A layer called Correct:** First a layer for things whose proof matches what was meant, then a shared dictionary of meanings like `Sorts`. A proof can’t check what someone meant, and nothing in LeanLean needs it.
+  “another layer i was thinking could be interesting is Correct” [Dec 25, 3:22 AM](chat/2026-12-25.md#HJvjPYk188fJ1QLoTkVM3m) · “fast is context/situation/data/size dependent right?” [Dec 25, 3:24 AM](chat/2026-12-25.md#LWje9swLv5pe6GtSNTL6Sx) · “this doesn't feel like a foundational concept for leanlean” [Dec 25, 3:28 AM](chat/2026-12-25.md#8utEGEdgqiCKdcJfoTV7H4)
+- **Step limits as a promise about speed:** A claim like “never more than this many steps”. Speed is measured, not proved.
+  “nah nah i don't think i like that. i still like the dictionary idea though” [Dec 25, 3:26 AM](chat/2026-12-25.md#JLcaP4wVwkPb6dS2yFHVrM)
+- **Abilities that a chip proves it has:** One core that can call functions doesn’t need a list of abilities.
+  “not opposed but let's reconsider our target architecture” [Dec 25, 3:30 AM](chat/2026-12-25.md#NfPntEay4e9kQXQXThbjEz)
+- **RISC-V on an open board first:** It would have allowed proving the chip itself.
+  “i think the arm route tbh, barely anyone is using riscv” [Dec 25, 3:36 AM](chat/2026-12-25.md#ATmUUiMdLVe12Gjb8ZTwCk)
+- **Arm without an operating system first:** Replaced by x86-64 Linux about two hours after it was chosen. The Arm work itself stayed.
+  “i think the arm route tbh” [Dec 25, 3:36 AM](chat/2026-12-25.md#ATmUUiMdLVe12Gjb8ZTwCk) · “Yes, go with that” [Dec 25, 5:59 AM](chat/2026-12-25.md#GF5AbPtoQBVVGnMRzQ3ZHr)
+- **A made-up second layout:** Cole wanted a useful second one instead. It was built already and stays only as a check.
+  “rather than a made up layout as a secondary” [Dec 26, 1:02 AM](chat/2026-12-26.md#CFsWH2AmHBGWThUot81eTr)
+- **Resetting the old repo:** A new repo took its place.
+  “Reset the old one” [Dec 25, 2:58 AM](chat/2026-12-25.md#94QRWiziJ7GwYqyo384Lc8) · “nah nvm” [Dec 25, 2:59 AM](chat/2026-12-25.md#58EF5yQWmBfPgu96mDMe4h)
+
+## Earlier directions
+
+Decided for the project’s earlier forms. The last column says what became of each one.
+
+### Lean+ and leanception, December 23 and 24
+
+| Decided | From | What became of it |
+| --- | --- | --- |
+| A library inside Lean for writing new programs, not a fork | [Dec 23, 11:08 PM](chat/2026-12-23.md#UW4xaXDtUvSYuvTMdhYcAJ) | A library it still is. The separate language inside it is gone. |
+| The whole stack down to the metal, on 64-bit Arm | [Dec 23, 11:10 PM](chat/2026-12-23.md#RkZuLP9pLNFziuTW3HQkWD) | Replaced by x86-64 Linux. |
+| Several architectures, Arm first with RISC-V next to it | [Dec 23, 11:33 PM](chat/2026-12-23.md#LjA6jUkLyV3kSD6urpSFJx) | LeanLean goes one chip at a time. |
+| Replace only the C and C++ under Lean | [Dec 24, 12:02 AM](chat/2026-12-24.md#7C74anU3QjDoDFCLd7JXX3) | Still the plan. |
+| Constant time as something you can prove | [Dec 23, 11:49 PM](chat/2026-12-23.md#A1aixjTZbZ2DasFJHh69EZ) | Not settled for LeanLean, see below. |
+| Four more built-in properties: progress, isolation, secret erasure and bounded memory | [Dec 23, 11:52 PM](chat/2026-12-23.md#85yzi8trQsP2LvBHGMZRsa) | Set aside with the old repo. `Safe` took over part of bounded memory. |
+| The base definitions have to say what we mean | [Dec 24, 12:23 AM](chat/2026-12-24.md#6A1jGfwn2awXH283ozFyZq) | Still true in spirit. It started the cheating rounds. |
+| Build properties on top of properties | [Dec 24, 12:28 AM](chat/2026-12-24.md#D3fTy5Hr7znKz9noDkwP2p) | Became “build up from the smallest parts”. |
+| A public repo under Apache 2.0 | [Dec 24, 1:04 AM](chat/2026-12-24.md#CvFUdUoZEiJtiUxfyDUhSQ) | Decided again for the new repo. |
+| “Never panics” as a named property | [Dec 24, 1:53 AM](chat/2026-12-24.md#1nNksMkh8HF8PpWL8qfDsG) | Set aside. The lint covers part of the same worry. |
+| Our own simple memory rules on top of each chip’s real ones | [Dec 24, 1:40 AM](chat/2026-12-24.md#PzS7KeUN3WcVNpznFexQ1H) | Set aside until LeanLean has threads. |
+| CHERIoT as the third target, with pointers as their own type | [Dec 24, 1:25 AM](chat/2026-12-24.md#VignAZwXq6jACRUWys2KTq) | Set aside. The split into address and permission does the pointers’ job. |
+| Isolation leaves timing out, CHERIoT comes before Arm page tables, and what bounded memory and erasure mean | [Dec 24, 2:06 AM](chat/2026-12-24.md#WZs9JJ2pjMGD3cDydHhpkq) | Set aside with the old repo. |
+| Constant time means what cryptographers mean by it | [Dec 24, 2:39 AM](chat/2026-12-24.md#LBSeP73aqMZU4nmnCR3Nq3) | Set aside with the old repo. |
+| Never stop looking for cheats | [Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2) | Not settled for LeanLean, see below. |
+| Hardware facts at four levels: verified, attested, measured, assumed | [Dec 24, 2:56 AM](chat/2026-12-24.md#81gGwPG1anXpU6zvXf8CiW) | Set aside. `#trusts` lists what a claim takes on trust. |
+| Profiles of exact chip models | [Dec 24, 2:55 AM](chat/2026-12-24.md#CZ6KnJLZ1JTYhYnWZ7VJyR) | Paused on December 25, then set aside. |
+| Our own emulator, not tuned for speed | [Dec 24, 3:30 AM](chat/2026-12-24.md#G2sHPw96KQwTjG88zmf4bX) | Set aside. Code runs on real chips now. |
+| A language written and read mostly by AI, and readable by people | [Dec 24, 2:26 AM](chat/2026-12-24.md#4fcDoKn2svGieKSBv4VC7j) | Lives on as “clear for people and agents”. |
+| A Lisp-like syntax, with a math view for reading | [Dec 24, 3:06 AM](chat/2026-12-24.md#9fV5mnHUBSBgAF4WwDyMKs) | Replaced by Lean-like, then by Lean itself. |
+| The names leanception and `import Leanception` | [Dec 24, 2:22 AM](chat/2026-12-24.md#UcC2sRQf67kizdjG5aHAmq) | Replaced by Troth. |
+
+### Troth, from December 24, 7:33 AM
+
+| Decided | From | What became of it |
+| --- | --- | --- |
+| The name Troth | [Dec 24, 7:33 AM](chat/2026-12-24.md#CDPgQybgfoaaPx6x7Aaein) | Replaced by leanlean. |
+| A Lean-like syntax | [Dec 24, 8:07 AM](chat/2026-12-24.md#N9mRB1cAymkU48vCvvLjqB) | Replaced by real Lean. |
+| Property for what you name, fact for what’s proved | [Dec 24, 7:51 AM](chat/2026-12-24.md#W9rtNGoXqvmsRtQEUonk2x) | Not used in LeanLean. |
+| Hot patching, live inspection, and a program that speeds itself up | [Dec 24, 7:27 AM](chat/2026-12-24.md#F3KfcNnz1yQVN8ewURCDwC) | An idea for later now. |
+| Learn chip bugs and timings from LLVM and GCC | [Dec 24, 7:41 AM](chat/2026-12-24.md#SkBYi2GtJEGLyiBtyF8wLq) | Set aside. Facts only, no copied code. |
+| Call graphs of programs and proofs | [Dec 24, 8:59 AM](chat/2026-12-24.md#B3mmSpSZw665Fin3MjxgDj) | Set aside. The map does something close for proofs. |
+| “Same behavior” and “only after” as properties | [Dec 24, 8:57 AM](chat/2026-12-24.md#5DEwnERgFxhoTwHcvocXEz) | Set aside with the old repo. |
+| Every function states its effects, the AI writes them and the compiler checks them | [Dec 24, 9:06 AM](chat/2026-12-24.md#F38YZw2D5uQy91Mk3WFtys) | Lives on in `New` in a function’s type, and in the plan for devices. |
+| A leftover word in an effects line stops the build | [Dec 25, 12:01 AM](chat/2026-12-25.md#WDghVgTnkN14QhMF3Nnidg) | Went with the effects lines. |
+| A checklist that every new definition answers | [Dec 25, 12:00 AM](chat/2026-12-25.md#TUCuNYM4BMv7hhEfV4kJEA) | In the old repo only. |
+| Progress keeps its meaning, with no optional time limit | [Dec 25, 12:04 AM](chat/2026-12-25.md#SvkA1VuQJD1ZvEFsLHCPAq) | Set aside. A hanging program counts as safe now. |
+| All work goes to memory, building blocks and Lean’s runtime | [Dec 25, 12:07 AM](chat/2026-12-25.md#5foDJcA6SVaJG6kfD3yM35) | The same road, in LeanLean’s own order of work. |
+| Use con-leche and write no checker of our own | [Dec 25, 12:21 AM](chat/2026-12-25.md#KAvdsJmcNqhDW1yYpkwUr2) | Still true. The README names it as a second check. |
+| Arm only, take RISC-V out | [Dec 25, 2:08 AM](chat/2026-12-25.md#WD3H6Y4e4xMCRNhoWz3kF5) | Half done when everything stopped. The old repo still has both. |
+| Stop all running tasks | [Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5) | The turning point: the talk after it became LeanLean. |
+
+## Not settled
+
+- **Two ways to be safe:** Simple rules that Lean checks by itself, and your own proof when those say no. I proposed it ([Dec 25, 2:36 AM](chat/2026-12-25.md#2nvwJiJtxBUw2gU58MAsok)) and it went onto the design page that Cole asked for ([Dec 25, 3:17 AM](chat/2026-12-25.md#CLEXUs6oECTBZL3hTLEkZt)). It’s in the README, but Cole never said yes to this part by itself.
+- **Permissions inside, capabilities at the border:** Proved code uses permissions, and unproved code gets a ticket that a kernel checks on every use. Cole asked how the two fit together ([Dec 25, 3:05 AM](chat/2026-12-25.md#3xFvwcYnJwBecwNKbwA3K9), [Dec 25, 3:09 AM](chat/2026-12-25.md#Hck3YyxnCTsTys7Rogr3qu)) and the answer is mine ([Dec 25, 3:09 AM](chat/2026-12-25.md#LYfBrAK9FdZfs8V88c7Vhh)). It’s in the README the same way.
+- **What happens to the work on secrets:** In the first hour, constant time was “an important property that i want to be provable” ([Dec 23, 11:49 PM](chat/2026-12-23.md#A1aixjTZbZ2DasFJHh69EZ)). LeanLean promises nothing about time or secrets, and the README lists those proofs as waiting for a place. Nobody has said if they come back.
+- **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little.
+- **A stricter mode for later:** It was “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)) a moment before the lint took its place ([Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95)). The lint can already be turned into an error, so this may be done.
+- **Changing Lean’s own compiler:** Cole meant Lean’s compiler ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)) and I advised against it ([Dec 26, 1:50 AM](chat/2026-12-26.md#AemjqzrcTKoh8pmp7e8pUa)). The lint made it unnecessary for now, but nobody ruled it out.
+- **A warning for answers that are made up without a `!`:** On natural numbers, `3 - 5` is 0. Cole called this kind of thing “footguny from a correctness standpoint” ([Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J)). My idea is to warn only where Lean can’t show that the odd case is impossible ([Dec 26, 2:38 AM](chat/2026-12-26.md#SozHdQ9ZeBkNfKhz68B3Cv)). It’s being tried on real code before anything is decided.
+- **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](chat/2026-12-26.md#RCFeD1MZft1GMohCYu3hfg)). No answer yet.
+- **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
+- **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
+- **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
+- **When the site goes public:** It’s private until Cole says so ([Dec 26, 2:03 AM](chat/2026-12-26.md#GMd9ep2c6zFoSW2CxapknC)).
+
+## Where the README says something different
+
+Compared with the README on `main` at `6373b09`, December 26. I changed neither.
+
+- **The word `make`:** The plan with `make` was agreed on December 26 ([Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)). The README doesn’t mention it. Its open list still plans that functions like `List.map` pass the error up by themselves.
+- **The pieces for ordinary values:** The agreed plan has five ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)). The README’s order of work has three, and leaves out arrays and strings, big numbers, and functions as values as steps of their own.
+- **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
