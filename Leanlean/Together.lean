@@ -7,15 +7,15 @@ time. Here is what the rule is worth when many of them share one memory.
 -/
 
 namespace Leanlean
-variable {Event ι : Type}
+variable {bits : Nat} {Event ι : Type}
 
 /-- **Math:** states are pairs (c, m) with a core cᵢ for every i ∈ ι. A step picks an i, and takes (cᵢ, m) to (cᵢ', m').
 
 **English:** many programs, each with a core of its own, in one memory. They take turns in any order, one step at a time. `ι` is the set of
 their names, and there can be any number of them. -/
-inductive Together (h : ι → Hardware Event) (start : ((i : ι) → (h i).Core) × Mem) : ((i : ι) → (h i).Core) × Mem → Prop where
+inductive Together (h : ι → Hardware bits Event) (start : ((i : ι) → (h i).Core) × Mem bits) : ((i : ι) → (h i).Core) × Mem bits → Prop where
   | here : Together h start start
-  | next {c c' : (i : ι) → (h i).Core} {m m' : Mem} {es : List Event} : Together h start (c, m) → (i : ι) →
+  | next {c c' : (i : ι) → (h i).Core} {m m' : Mem bits} {es : List Event} : Together h start (c, m) → (i : ι) →
       (h i).step (c i, m) = some ((c' i, m'), es) → (∀ j, j ≠ i → c' j = c j) → Together h start (c', m')
 
 /-- **One writer or any number of readers.**
@@ -25,11 +25,11 @@ that agrees with m on lentᵢ and on what i owns.
 
 **English:** start any number of safe programs in one memory. The same memory may be lent to as many of them as you like. But what one of them
 may write to, nobody else may write to or look at. Then each one runs just as if it were alone, whatever order they take turns in. -/
-theorem side_by_side {h : ι → Hardware Event} {handed lent : ι → Word → Prop} {done : (i : ι) → (h i).S → Prop}
-    {start : ((i : ι) → (h i).Core) × Mem} {own : (i : ι) → (h i).S → Word → Prop}
+theorem side_by_side {h : ι → Hardware bits Event} {handed lent : ι → Address bits → Prop} {done : (i : ι) → (h i).S → Prop}
+    {start : ((i : ι) → (h i).Core) × Mem bits} {own : (i : ι) → (h i).S → Address bits → Prop}
     (safe : ∀ i, Safe (h i) (handed i) (lent i) nothing (done i) (start.1 i, start.2) (own i))
     (rule : ∀ i j, i ≠ j → ∀ a, handed i a → ¬ handed j a ∧ ¬ lent j a)
-    {now : ((i : ι) → (h i).Core) × Mem} (run : Together h start now) (i : ι) :
+    {now : ((i : ι) → (h i).Core) × Mem bits} (run : Together h start now) (i : ι) :
     ∃ m, (h i).Reaches (start.1 i, start.2) (now.1 i, m) ∧
       (h i).LooksSame (may (own i (now.1 i, m)) (lent i)) (now.1 i, m) (now.1 i, now.2) := by
   induction run generalizing i with

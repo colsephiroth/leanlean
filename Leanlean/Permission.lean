@@ -1,5 +1,6 @@
 import Leanlean.Memory
 import Leanlean.Once
+import Leanlean.Show
 
 /-!
 # Layer 2, second half: pointers and permissions
@@ -9,6 +10,8 @@ there.
 -/
 
 namespace Leanlean
+
+variable {bits : Nat}
 
 /-- How a value sits in memory: how many bytes it takes, which bytes they are, and how to get the value back from them. -/
 class Stored (α : Type) where
@@ -25,8 +28,9 @@ instance : Stored UInt8 where
 
 /-- **Math:** byte k of x is ⌊x / 2⁸ᵏ⌋ mod 2⁸
 
-**English:** eight bytes, lowest first. That's how Intel and AMD chips do it. -/
-instance : Stored UInt64 where
+**English:** a number as eight bytes, the lowest one first. Somebody else may want them the other way around, so Lean doesn't pick this by itself: whoever looks at the
+bytes of a number has to say in which order. That way a function gives the same answers on every chip, whatever order that chip likes best. -/
+@[instance_reducible] def lowestFirst : Stored UInt64 where
   size := 8
   toBytes x i := x.toBitVec.extractLsb' (8 * i) 8
   ofBytes f := ⟨f 7 ++ f 6 ++ f 5 ++ f 4 ++ f 3 ++ f 2 ++ f 1 ++ f 0⟩
@@ -47,44 +51,44 @@ instance {n : Nat} : Stored (Vector UInt8 n) where
 memory. A block that you own is two numbers, how long it is and where it is, and its bytes come along. `memory` comes along to keep and
 to change. `lent` is only there to look at, one piece for each thing on loan, and nearly nothing has any of that: see `Lent`. `whole` says that nothing
 gets lost when the value becomes 64-bit numbers. That can only happen to a `Nat`, or if two parts of one value had the same box. -/
-class Passed (α : Type) where
+class Passed (α : Type) (bits : Nat := 64) where
   words : α → List Word
-  memory : α → Piece
-  lent : α → List Piece := fun _ => []
+  memory : α → Piece bits
+  lent : α → List (Piece bits) := fun _ => []
   whole : α → Prop := fun _ => True
 
 /-- **Math:** a ∈ lent₁(x) ∪ lent₂(x) ∪ …
 
 **English:** this box is in something that's only lent. -/
-def Passed.Lends {α : Type} [Passed α] (x : α) (a : Word) : Prop := ∃ c ∈ Passed.lent x, c.Has a
+def Passed.Lends {α : Type} [Passed α bits] (x : α) (a : Address bits) : Prop := ∃ c ∈ (Passed.lent x : List (Piece bits)), c.Has a
 
-instance : Passed UInt64 where
+instance : Passed UInt64 bits where
   words x := [x.toBitVec]
   memory _ := .empty
 
-/-- An address is a number too. -/
-instance : Passed Word where
+/-- A number the way it is in a register. On a computer with 64-bit addresses, an address is one of those too. -/
+instance : Passed Word bits where
   words x := [x]
   memory _ := .empty
 
 /-- A byte takes up a whole register, and the rest of that is 0. Not every C compiler makes sure of the zeros when it calls a function. -/
-instance : Passed UInt8 where
+instance : Passed UInt8 bits where
   words x := [x.toBitVec.setWidth 64]
   memory _ := .empty
 
 /-- Yes is 1 and no is 0, as in C and in Lean's own programs. -/
-instance : Passed Bool where
+instance : Passed Bool bits where
   words x := [if x then 1 else 0]
   memory _ := .empty
 
 /-- Nothing at all: no number and no memory. -/
-instance : Passed Unit where
+instance : Passed Unit bits where
   words _ := []
   memory _ := .empty
 
 /-- A `Nat` can be as big as you like, and a register can't. So there's a condition: it has to be below 2⁶⁴. Every claim about a function on a `Nat`
 says so in front, where everyone can see it. -/
-instance : Passed Nat where
+instance : Passed Nat bits where
   words n := [BitVec.ofNat 64 n]
   memory _ := .empty
   whole n := n < 2 ^ 64
@@ -96,11 +100,11 @@ and dom(memory(x)) ∩ dom(memory(y)) = ∅
 
 **English:** first the numbers of the first one, then those of the second. All the memory comes along, and each loan stays a loan of its own. So one block
 can be lent twice in the same call. But nobody can own a block twice: if both have memory to keep, then those are different boxes. If one of them has none, that's always so. -/
-instance {α β : Type} [Passed α] [Passed β] : Passed (α × β) where
-  words x := Passed.words x.1 ++ Passed.words x.2
+instance {α β : Type} [Passed α bits] [Passed β bits] : Passed (α × β) bits where
+  words x := Passed.words bits x.1 ++ Passed.words bits x.2
   memory x := (Passed.memory x.1).join (Passed.memory x.2)
   lent x := Passed.lent x.1 ++ Passed.lent x.2
-  whole x := Passed.whole x.1 ∧ Passed.whole x.2 ∧ (Passed.memory x.1).Apart (Passed.memory x.2)
+  whole x := Passed.whole bits x.1 ∧ Passed.whole bits x.2 ∧ (Passed.memory x.1 : Piece bits).Apart (Passed.memory x.2)
 
 /-- An argument that's only lent to a function. This is what Lean's `@&` means once a program runs: `f (b : @& Buf)` gets `Lent.mk b`.
 
@@ -111,37 +115,39 @@ is over when the function comes back. You never write this yourself. Lean progra
 structure Lent (α : Type) where
   value : α
 
-instance {α : Type} [Passed α] : Passed (Lent α) where
-  words x := Passed.words x.value
+instance {α : Type} [Passed α bits] : Passed (Lent α) bits where
+  words x := Passed.words bits x.value
   memory _ := .empty
   lent x := [Passed.memory x.value]
-  whole x := Passed.whole x.value
+  whole x := Passed.whole bits x.value
 
 /-- **English:** there's one thing on loan, and that's all of its memory. -/
-theorem Lent.lends {α : Type} [Passed α] {x : α} {a : Word} : Passed.Lends (Lent.mk x) a ↔ (Passed.memory x).Has a :=
+theorem Lent.lends {α : Type} [Passed α bits] {x : α} {a : Address bits} : Passed.Lends (Lent.mk x) a ↔ (Passed.memory x).Has a :=
   ⟨fun ⟨_, h, h'⟩ => List.mem_singleton.1 h ▸ h', fun h => ⟨_, List.mem_singleton.2 rfl, h⟩⟩
-theorem Lent.in_ {α : Type} [Passed α] {x : α} {m : Mem} : (∀ c ∈ Passed.lent (Lent.mk x), c.In m) ↔ (Passed.memory x).In m :=
+theorem Lent.in_ {α : Type} [Passed α bits] {x : α} {m : Mem bits} : (∀ c ∈ Passed.lent (Lent.mk x), c.In m) ↔ (Passed.memory x).In m :=
   ⟨fun h => h _ (List.mem_singleton.2 rfl), fun h _ h' => List.mem_singleton.1 h' ▸ h⟩
 
 /-- **Math:** {x ∈ α : p(x)} has the words and the memory of α
 
 **English:** a proof about a value isn't there when a program runs, so nothing changes. -/
-instance {α : Type} [Passed α] {p : α → Prop} : Passed {x : α // p x} where
-  words x := Passed.words x.1
+instance {α : Type} [Passed α bits] {p : α → Prop} : Passed {x : α // p x} bits where
+  words x := Passed.words bits x.1
   memory x := Passed.memory x.1
   lent x := Passed.lent x.1
-  whole x := Passed.whole x.1
+  whole x := Passed.whole bits x.1
 
 /-- **English:** just a number. It lets you do nothing by itself. -/
-structure Ptr (α : Type) where
-  addr : Word
+structure Ptr (α : Type) (bits : Nat := 64) where
+  addr : Address bits
+
+attribute [app_delab Passed.memory, app_delab Passed.lent, app_delab Ptr.addr] withoutSize
 
 variable {α : Type} [Stored α]
 
 /-- **Math:** p ↦ x, as a piece: the box at p + i has byte i of x in it, for every i < size(α).
 
 **English:** the boxes at `p`, with `x` in them. -/
-def Ptr.holds (p : Ptr α) (x : α) : Piece := fun a =>
+def Ptr.holds (p : Ptr α bits) (x : α) : Piece bits := fun a =>
   if h : (a - p.addr).toNat < Stored.size α then some (Stored.toBytes x ⟨_, h⟩) else none
 
 /-- The right to use the boxes of one piece of memory, and the knowledge of what's in them.
@@ -149,26 +155,26 @@ def Ptr.holds (p : Ptr α) (x : α) : Piece := fun a =>
 It has no content, because it's only there for the proof. So is the piece: `Erased` is Lean's own word for that, and Lean
 refuses to run code that uses an erased value. The constructor is private, so other files get a permission only from somebody
 who has one, and `NoCopy` tells the use-it-once check that nobody may use one twice. -/
-structure Permission (c : Erased Piece) : Type where
+structure Permission (c : Erased (Piece bits)) : Type where
   private mk ::
 
-instance (c : Erased Piece) : NoCopy (Permission c) where
+instance (c : Erased (Piece bits)) : NoCopy (Permission c) where
 
 /-- **English:** one permission becomes two. `a` has to be a part of what you had. -/
-def Permission.cut {c : Erased Piece} (_own : Permission c) (a : Erased Piece) (_h : a.out.PartOf c.out) :
+def Permission.cut {c : Erased (Piece bits)} (_own : Permission c) (a : Erased (Piece bits)) (_h : a.out.PartOf c.out) :
     Permission a × Permission (.mk (c.out.without a.out)) := (⟨⟩, ⟨⟩)
 
 /-- **English:** two permissions become one. You have to show that they share no box. -/
-def Permission.join {a b : Erased Piece} (_own : Permission a) (_own' : Permission b) (_h : a.out.Apart b.out) :
+def Permission.join {a b : Erased (Piece bits)} (_own : Permission a) (_own' : Permission b) (_h : a.out.Apart b.out) :
     Permission (.mk (a.out.join b.out)) := ⟨⟩
 
 /-- **English:** the same permission, with its piece written another way. -/
-def Permission.as {c : Erased Piece} (_own : Permission c) (d : Erased Piece) (_h : c.out = d.out) : Permission d := ⟨⟩
+def Permission.as {c : Erased (Piece bits)} (_own : Permission c) (d : Erased (Piece bits)) (_h : c.out = d.out) : Permission d := ⟨⟩
 
 /-- **Math:** p ↦ x
 
 **English:** `p` holds `x`, and I own it. -/
-abbrev Owns (p : Ptr α) (x : Erased α) : Type := Permission (.mk (p.holds x.out))
+abbrev Owns (p : Ptr α bits) (x : Erased α) : Type := Permission (.mk (p.holds x.out))
 
 /-- **Lending, from the smallest part up.** `@&` is Lean's own mark for an argument that's only lent. You show a permission and keep it. So you
 can show it again, to as many functions as you like, and once they're all back it's still yours to write with.
@@ -181,12 +187,12 @@ There's no need to cut anything, which would use the permission up.
 In a proof the answer comes from the permission. In a running program it has to come from memory. Lean's own compiler can't
 do that, and `extern` tells it that the code comes from somewhere else. Our compiler loads it. -/
 @[extern "leanlean_read"]
-def Ptr.readIn (p : Ptr α) (x : Erased α) {c : Erased Piece} (_own : @& Permission c) (_h : (p.holds x.out).PartOf c.out) : α := x.out
+def Ptr.readIn (p : Ptr α bits) (x : Erased α) {c : Erased (Piece bits)} (_own : @& Permission c) (_h : (p.holds x.out).PartOf c.out) : α := x.out
 
 /-- **Math:** if p ↦ x, then read(p) = x
 
 **English:** the same, with a permission for just that. -/
-def Ptr.read (p : Ptr α) {x : Erased α} (own : @& Owns p x) : α := p.readIn x own (by intro _ _ h; simpa using h)
+def Ptr.read (p : Ptr α bits) {x : Erased α} (own : @& Owns p x) : α := p.readIn x own (by intro _ _ h; simpa using h)
 
 /-- **Math:** p ↦ x becomes p ↦ y
 
@@ -195,31 +201,30 @@ def Ptr.read (p : Ptr α) {x : Erased α} (own : @& Owns p x) : α := p.readIn x
 Don't run this through Lean's own compiler. It sees that a permission has no content, and then it throws away the write that
 made the permission. Our compiler starts from the definitions here, and not from what Lean's compiler makes of them. -/
 @[extern "leanlean_write"]
-def Ptr.write (p : Ptr α) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (.mk y) := ⟨⟩
+def Ptr.write (p : Ptr α bits) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (.mk y) := ⟨⟩
 
 /-- **Math:** load(p, m) = the value whose byte i is m(p + i)
 
 **English:** what a machine finds when it really looks at `p`. -/
-def Ptr.load (p : Ptr α) (m : Mem) : α := Stored.ofBytes fun i => m (p.addr + BitVec.ofNat 64 i)
+def Ptr.load (p : Ptr α bits) (m : Mem bits) : α := Stored.ofBytes fun i => m (p.addr + BitVec.ofNat bits i)
 
 /-- What's in memory, bigger piece or not, is in memory for every part of it. -/
-theorem Piece.PartOf.in_ {a c : Piece} (part : a.PartOf c) {m : Mem} (h : c.In m) : a.In m := fun x v hv => h x v (part x v hv)
+theorem Piece.PartOf.in_ {a c : Piece bits} (part : a.PartOf c) {m : Mem bits} (h : c.In m) : a.In m := fun x v hv => h x v (part x v hv)
 
 /-- Reading from the permission and reading from memory give the same answer, as long as the memory has in it what the
 permission says. That's what our compiler has to keep true. -/
-theorem Ptr.read_eq_load (p : Ptr α) (x : Erased α) {c : Erased Piece} (own : Permission c) (part : (p.holds x.out).PartOf c.out)
-    (m : Mem) (fits : Stored.size α ≤ 2 ^ 64) (mem : c.out.In m) : p.readIn x own part = p.load m := by
+theorem Ptr.read_eq_load (p : Ptr α bits) (x : Erased α) {c : Erased (Piece bits)} (own : Permission c) (part : (p.holds x.out).PartOf c.out)
+    (m : Mem bits) (fits : Stored.size α ≤ 2 ^ bits) (mem : c.out.In m) : p.readIn x own part = p.load m := by
   have h := part.in_ mem
-  have : (fun i : Fin (Stored.size α) => m (p.addr + BitVec.ofNat 64 i)) = Stored.toBytes x.out := by
+  have : (fun i : Fin (Stored.size α) => m (p.addr + BitVec.ofNat bits i)) = Stored.toBytes x.out := by
     funext i
     apply h
-    have e : (p.addr + BitVec.ofNat 64 i - p.addr).toNat = i := by
-      rw [BitVec.add_comm, BitVec.add_sub_cancel]; simp; omega
+    have e : (p.addr + BitVec.ofNat bits i - p.addr).toNat = i := Address.from_start _ (by omega)
     simp [holds, e]
   rw [load, this, Stored.back]; rfl
 
 /-- Writing keeps you in the same boxes: `y` takes up exactly the boxes that `x` did. -/
-theorem Ptr.same_boxes (p : Ptr α) (x y : α) (a : Word) : p.holds x a = none ↔ p.holds y a = none := by
+theorem Ptr.same_boxes (p : Ptr α bits) (x y : α) (a : Address bits) : p.holds x a = none ↔ p.holds y a = none := by
   simp only [holds]; split <;> simp
 
 end Leanlean

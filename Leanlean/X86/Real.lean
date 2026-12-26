@@ -16,10 +16,10 @@ private theorem known {s : chip.S} (goes : (chip.step s).isSome) : ∃ i, here s
   obtain ⟨i, is, -⟩ := Option.map_eq_some_iff.1 st
   exact ⟨i, is⟩
 
-theorem fine_on_real (real : RealChip) (r : real.Rest) {c : Core} {m : Mem} (f : Fine linux code mine lent (c, m)) :
+theorem fine_on_real (real : RealChip) (r : real.Rest) {c : Core} {m : Mem 64} (f : Fine linux code mine lent (c, m)) :
     Fine (linuxOn real) code mine lent ((c, r), m) := by
   -- Whatever is in the memory that it can't see, it's an instruction that we know.
-  have again (m' : Mem) (same : ∀ a, may mine lent a → m a = m' a) : ∃ i, here c m' = some i := by
+  have again (m' : Mem 64) (same : ∀ a, may mine lent a → m a = m' a) : ∃ i, here c m' = some i := by
     rcases f.blind.2 (c, m') ⟨rfl, same⟩ with ⟨no, -⟩ | ⟨t, t', es, -, st, -⟩
     · have := f.goes; rw [no] at this; cases this
     · exact known (s := (c, m')) (by rw [st]; rfl)

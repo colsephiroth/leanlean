@@ -288,13 +288,13 @@ def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if
 /-- **Math:** Σ m(a + k) · 2⁸ᵏ for k from 0 to 7
 
 **English:** the eight bytes at an address, as one number, lowest first. -/
-def wordAt (m : Mem) (a : Word) : Word :=
+def wordAt (m : Mem 64) (a : Word) : Word :=
   m (a + 7) ++ m (a + 6) ++ m (a + 5) ++ m (a + 4) ++ m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a
 
 /-- **Math:** m[a + k ↦ byte k of w] for k from 0 to 7
 
 **English:** put a number in the eight boxes from an address on, lowest byte first. -/
-def putWord (m : Mem) (a w : Word) : Mem := fun b => if (b - a).toNat < 8 then w.extractLsb' (8 * (b - a).toNat) 8 else m b
+def putWord (m : Mem 64) (a w : Word) : Mem 64 := fun b => if (b - a).toNat < 8 then w.extractLsb' (8 * (b - a).toNat) 8 else m b
 
 /-- **Math:** rsp := rsp - 8, and wrote := wrote ∪ {rsp - 8, …, rsp - 1}
 
@@ -322,7 +322,7 @@ def Core.pushed (c : Core) : Core :=
 - jae: pc := next + i if carry is off
 
 **English:** what each instruction does. A load clears the rest of the register. -/
-def Core.exec (c : Core) (m : Mem) (i : Instr) : Core × Mem :=
+def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
   let c' := { c with pc := c.pc + BitVec.ofNat 64 i.bytes.length }
   match i with
   | .mov d s => (c'.set d (c.r s), m)
@@ -367,9 +367,9 @@ def Core.Fresh (c : Core) (i : Instr) : Prop := ∀ k < i.bytes.length, c.wrote 
 instance (c : Core) (i : Instr) : Decidable (c.Fresh i) := by unfold Core.Fresh; infer_instance
 
 /-- The instruction at `pc`, if there is one that the core can run. -/
-def here (c : Core) (m : Mem) : Option Instr := (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).filter fun i => c.Fresh i
+def here (c : Core) (m : Mem 64) : Option Instr := (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).filter fun i => c.Fresh i
 
-theorem here_eq {c : Core} {m : Mem} {i : Instr} (is : Instr.decode (fun k => m (c.pc + BitVec.ofNat 64 k)) = some i)
+theorem here_eq {c : Core} {m : Mem 64} {i : Instr} (is : Instr.decode (fun k => m (c.pc + BitVec.ofNat 64 k)) = some i)
     (fresh : c.Fresh i) : here c m = some i := by
   rw [here, is]; simp [fresh]
 
@@ -378,7 +378,7 @@ instruction is in and whatever it loads, and writes to whatever it stores to.
 
 **English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. None of
 these instructions shows anything to the outside, so there are no events. -/
-def chip : Hardware Empty where
+def chip : Hardware 64 Empty where
   Core := Core
   step := fun (c, m) => (here c m).map fun i => (c.exec m i, [])
   reads := fun (c, m) a => ∃ i, here c m = some i ∧ (row c.pc i.bytes.length a ∨ c.loads i a)
@@ -387,7 +387,7 @@ def chip : Hardware Empty where
   gets := nofun
 
 /-- An instruction changes nothing in memory but what's on the list. -/
-theorem Core.exec_other {c : Core} {m : Mem} {i : Instr} {a : Word} (h : ¬ c.stores i a) : (c.exec m i).2 a = m a := by
+theorem Core.exec_other {c : Core} {m : Mem 64} {i : Instr} {a : Word} (h : ¬ c.stores i a) : (c.exec m i).2 a = m a := by
   cases i <;> first
     | rfl
     | exact ite_eq_right h

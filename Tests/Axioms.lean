@@ -9,6 +9,7 @@ import Tests.Arm.Lending
 import Tests.Once
 import Tests.Permissions
 import Tests.Gaps
+import Tests.Sizes
 import Lean
 
 /-! The build fails here if anything in the project rests on more than Lean's own three axioms. An unfinished proof (`sorry`)

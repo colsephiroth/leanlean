@@ -224,7 +224,8 @@ The files follow the layers of the design. Every definition has its meaning in m
 | ----- | ---- | ------------ |
 | 2 | `Leanlean/Memory.lean` | memory, and pieces of it that you can cut and join |
 | 2 | `Leanlean/Permission.lean` | pointers, and the right to use what they point at |
-| 3 | `Leanlean/Hardware.lean` | what a machine is, and what it says about its own steps |
+| | `Leanlean/Show.lean` | how Lean prints a few of these things |
+| 3 | `Leanlean/Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
 | 4 | `Leanlean/Safe.lean` | what Safe means, and three proofs of what it's worth |
 | 4 | `Leanlean/Together.lean` | many programs at once: one writer or any number of readers |
 | 4 | `Leanlean/Buf.lean` | a block of memory that you own |
@@ -242,7 +243,7 @@ The files follow the layers of the design. Every definition has its meaning in m
 | 5 | `Leanlean/ReadNew.lean` | going through such a function |
 | 5 | `Leanlean/Compile.lean` | the command `compile_def` |
 
-Those work for any chip. Then there's a set of files for each kind of computer:
+Those work for any chip, and for any size of address up to 64 bits: the description of the hardware says how big one is. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | ----- | ----------------- | --- | ------------ |
@@ -271,13 +272,14 @@ To know what the compiler promises, read the chip, the target and `Call.lean`, a
 - `New.lean` and `X86/New.lean`: functions that ask for memory, proofs about them, and their machine code.
 - `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
-- `Before.lean`: the promise as it was before calls and several arguments, word for word, and the proof that none of it got lost.
+- `Before.lean`: the promise as it was before calls and several arguments, and as it was when every address had 64 bits, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
+- `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Axioms.lean`: stops the build if any proof is unfinished or rests on more than Lean's own three axioms.
 
 ## What Safe is worth
@@ -314,6 +316,11 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
   put the bytes in the program as they are, and call them by the rules. For a function on numbers that's all. For one on a block there's also a
   bit of C that finds the bytes of a Lean array. It's in `Tests/X86/Native.lean`.
 - `use_compiled` works in programs that are compiled. `#eval` can't run a function after that.
+- The size of an address comes from the hardware, but the numbers in registers have 64 bits everywhere. That fits x86-64, 64-bit Arm, 64-bit RISC-V and WebAssembly, where addresses have
+  32 bits and numbers can still have 64. A chip whose registers are smaller than that doesn't fit yet. `Buf`, `Heap` and `New` alone mean 64-bit addresses, and `Buf bits` means any size.
+- `compile_def` can so far only work out addresses that are as wide as a register. Both kinds of computer that it makes code for are like that. It says no to anything else.
+- A number in memory has its lowest byte first, `lowestFirst`. Lean doesn't pick that by itself: a function that looks at the bytes of a number has to name the order. The heap's own notes
+  and `compile_def`'s account of eight bytes at once use that order on every computer, so a chip that does it the other way around has to turn them, and the answers stay the same.
 - What a `Buf` is in a running program (its length in one register, its address in the next, and its bytes in memory) is part of the
   claim. That's `Passed Buf` in `Buf.lean`.
 - All new memory comes from one heap, and that comes from a block that somebody brings when the program starts. In `Tests/X86/Native.lean` that's a bit of C that asks Linux, `boxesFromLinux`

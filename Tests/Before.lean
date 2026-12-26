@@ -13,14 +13,14 @@ namespace Tests.Before
 open Leanlean
 
 /-- The one piece that's lent, or nothing. -/
-def onLoan {α : Type} [Passed α] (x : α) : Piece := (Passed.lent x).headD .empty
+def onLoan {α : Type} [Passed α] (x : α) : Piece := (Passed.lent x : List Piece).headD .empty
 
-structure Holds {α : Type} [Passed α] {T : Target} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
-  words  : ∀ i (h : i < (Passed.words v).length), registers[i]?.map (· s.1) = some (Passed.words v)[i]
+structure Holds {α : Type} [Passed α] {T : Target 64} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words 64 v).length), registers[i]?.map (· s.1) = some (Passed.words 64 v)[i]
   memory : (Passed.memory v).In s.2
   lent   : (onLoan v).In s.2
 
-structure Call (T : Target) (few : Nat) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) : Prop where
+structure Call (T : Target 64) (few : Nat) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) : Prop where
   loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
   begins   : T.pc s.1 = place
   argument : Holds (T.argument.take few) x s
@@ -28,37 +28,37 @@ structure Call (T : Target) (few : Nat) {α : Type} [Passed α] (code : List Byt
   apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ (onLoan x).Has a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
 
-structure Returns (T : Target) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
+structure Returns (T : Target 64) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) : Prop where
   answers : ∀ place back s, Call T few code place back x s →
     ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧ (∀ a, ¬ (Passed.memory x).Has a → t.2 a = s.2 a) ∧
       T.kept s.1 t.1
   safe : ∀ place back s, Call T few code place back x s →
     ∃ own, Safe (T.until back) (Passed.memory x).Has (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) nothing
       (T.BackAt back) s own
-  yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
+  yours : ∀ a : Word, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : onLoan y = .empty
-  fits : (Passed.words x).length ≤ (T.argument.take few).length
+  fits : (Passed.words 64 x).length ≤ (T.argument.take few).length
 
 /-- What's new: until it's back, the core is in the function's own bytes. -/
-def Stays (T : Target) (few : Nat) {α : Type} [Passed α] (code : List Byte) (x : α) : Prop :=
+def Stays (T : Target 64) (few : Nat) {α : Type} [Passed α] (code : List Byte) (x : α) : Prop :=
   ∀ place back s, Call T few code place back x s → ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
 
 /-- A value from before: at most one thing in it is on loan, and nothing in it gets lost in a register. -/
 structure Old {α : Type} [Passed α] (x : α) : Prop where
-  one   : (Passed.lent x).length ≤ 1
-  whole : Passed.whole x
+  one   : (Passed.lent x : List Piece).length ≤ 1
+  whole : Passed.whole 64 x
 
-theorem lends {α : Type} [Passed α] {x : α} (one : (Passed.lent x).length ≤ 1) (a : Word) : (onLoan x).Has a ↔ Passed.Lends x a := by
+theorem lends {α : Type} [Passed α] {x : α} (one : (Passed.lent x : List Piece).length ≤ 1) (a : Word) : (onLoan x).Has a ↔ Passed.Lends x a := by
   unfold onLoan Passed.Lends
-  match Passed.lent x, one with
+  match (Passed.lent x : List Piece), one with
   | [], _ => exact ⟨fun h => (h rfl).elim, fun ⟨_, h, _⟩ => nomatch h⟩
   | [c], _ => exact ⟨fun h => ⟨c, .head _, h⟩, fun ⟨_, h, h'⟩ => by cases h with | head => exact h' | tail _ h => cases h⟩
 
-theorem holds {α : Type} [Passed α] {T : Target} {registers more : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} (one : (Passed.lent v).length ≤ 1)
-    (same : ∀ i < (Passed.words v).length, registers[i]? = more[i]?) : Holds registers v s ↔ Leanlean.Holds more v s := by
-  have loan : (onLoan v).In s.2 ↔ ∀ c ∈ Passed.lent v, c.In s.2 := by
+theorem holds {α : Type} [Passed α] {T : Target 64} {registers more : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} (one : (Passed.lent v : List Piece).length ≤ 1)
+    (same : ∀ i < (Passed.words 64 v).length, registers[i]? = more[i]?) : Holds registers v s ↔ Leanlean.Holds more v s := by
+  have loan : (onLoan v).In s.2 ↔ ∀ c ∈ (Passed.lent v : List Piece), c.In s.2 := by
     unfold onLoan
-    match Passed.lent v, one with
+    match (Passed.lent v : List Piece), one with
     | [], _ => exact ⟨fun _ _ h => (nomatch h), fun _ _ _ h => nomatch h⟩
     | [c], _ =>
       refine ⟨fun h _ h' => ?_, fun h => h c (.head _)⟩
@@ -70,8 +70,8 @@ theorem holds {α : Type} [Passed α] {T : Target} {registers more : List (T.chi
 /-- **Math:** Returns(code, x, y, 0) ⇔ the old Returns(code, x, y), and pc stays in the code
 
 **English:** nothing got weaker. -/
-theorem same_as_before {T : Target} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
-    (hx : Old x) (hy : Passed.lent y = [] ∧ Passed.whole y) (short : (Passed.words x).length ≤ few) :
+theorem same_as_before {T : Target 64} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
+    (hx : Old x) (hy : (Passed.lent y : List Piece) = [] ∧ Passed.whole 64 y) (short : (Passed.words 64 x).length ≤ few) :
     Leanlean.Returns T code x y ↔ Returns T few code x y ∧ Stays T few code x := by
   have call {place back s} : Leanlean.Call T code place back x s ↔ Call T few code place back x s := by
     have arg := holds (s := s) hx.one (registers := T.argument.take few) (more := T.argument) fun i h => List.getElem?_take_of_lt (by omega)
@@ -83,7 +83,7 @@ theorem same_as_before {T : Target} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : N
   have theirs (place : Word) (s : T.chip.S) : (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) =
       fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a := funext fun a => by rw [propext (lends hx.one a)]
   have answer {t} : Holds T.answer y t ↔ Leanlean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
-  have fits : (Passed.words x).length ≤ (T.argument.take few).length ↔ (Passed.words x).length ≤ T.argument.length := by rw [List.length_take]; omega
+  have fits : (Passed.words 64 x).length ≤ (T.argument.take few).length ↔ (Passed.words 64 x).length ≤ T.argument.length := by rw [List.length_take]; omega
   constructor
   · rintro ⟨answers, safe, yours, -, fits', stays, -, -⟩
     refine ⟨⟨fun p b s h => ?_, fun p b s h => ?_, yours, by rw [onLoan, hy.1]; rfl, fits.2 fits'⟩, fun p b s h => stays p b s (call.2 h)⟩
@@ -96,10 +96,10 @@ theorem same_as_before {T : Target} (none_ : ∀ c a, ¬ T.stack c 0 a) (few : N
       exact ⟨t, r, h1, answer.1 h2, fun a ha _ => h3 a ha, h4⟩
     · rw [mine, ← theirs]; exact safe p b s (call.1 h)
 
-theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words x).length ≤ 2) (one : (Passed.lent x).length ≤ 1)
+theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words 64 x).length ≤ 2) (one : (Passed.lent x : List Piece).length ≤ 1)
     (r : Leanlean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
   ((same_as_before (fun _ _ => X86.no_stack) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 r).1
-theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (one : (Passed.lent x).length ≤ 1)
+theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (one : (Passed.lent x : List Piece).length ≤ 1)
     (r : Leanlean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
   ((same_as_before (fun _ _ => Arm.no_stack) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ r.fits).1 r).1
 
@@ -111,3 +111,59 @@ example (x : UInt64) : Returns Arm.bare 8 double.arm.code x (double x) := on_arm
 example (b : Buf) (h : 0 < b.size) : Returns Arm.bare 8 good.arm.code b (good b h) := on_arm (Nat.zero_le _) (Arm.good_compiled b h)
 
 end Tests.Before
+
+/-! ## The promise as it was when every address had 64 bits, word for word
+
+The hardware says now how big an address is. For a chip that says 64 it's the same promise, with nothing left out and nothing added. -/
+
+namespace Tests.AllOf64
+open Leanlean
+
+structure Holds {α : Type} [Passed α] {T : Target 64} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words 64 v).length), registers[i]?.map (· s.1) = some (Passed.words 64 v)[i]
+  memory : (Passed.memory v).In s.2
+  lent   : ∀ c ∈ Passed.lent v, c.In s.2
+
+structure Call (T : Target 64) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) (stack : Nat := 0) : Prop where
+  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
+  begins   : T.pc s.1 = place
+  argument : Holds T.argument x s
+  called   : T.called code place back s
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
+  outside  : ¬ row place code.length back
+  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+
+structure Returns (T : Target 64) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
+  answers : ∀ place back s, Call T code place back x s stack →
+    ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
+  safe : ∀ place back s, Call T code place back x s stack →
+    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
+      (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
+  yours : ∀ a : Word, (Passed.memory y).Has a → (Passed.memory x).Has a
+  over : (Passed.lent y : List Piece) = []
+  fits : (Passed.words 64 x).length ≤ T.argument.length
+  stays : ∀ place back s, Call T code place back x s stack →
+    ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
+  small : stack < 2 ^ 31
+  whole : Passed.whole 64 x ∧ Passed.whole 64 y
+
+variable {T : Target 64} {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat}
+
+theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ Leanlean.Holds registers v s :=
+  ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
+
+theorem call {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ Leanlean.Call T code place back x s stack :=
+  ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, holds.1 c, d, e, f, g⟩, fun ⟨a, b, c, d, e, f, g⟩ => ⟨a, b, holds.2 c, d, e, f, g⟩⟩
+
+/-- **Math:** Returns(code, x, y, n) ⇔ the last Returns(code, x, y, n) -/
+theorem same : Leanlean.Returns T code x y stack ↔ Returns T code x y stack := by
+  constructor
+  · rintro ⟨a, b, c, d, e, f, g, h⟩
+    refine ⟨fun p k s i => ?_, fun p k s i => b p k s (call.1 i), c, d, e, fun p k s i => f p k s (call.1 i), g, h⟩
+    obtain ⟨t, r, j, l, m⟩ := a p k s (call.1 i); exact ⟨t, r, j, holds.2 l, m⟩
+  · rintro ⟨a, b, c, d, e, f, g, h⟩
+    refine ⟨fun p k s i => ?_, fun p k s i => b p k s (call.2 i), c, d, e, fun p k s i => f p k s (call.2 i), g, h⟩
+    obtain ⟨t, r, j, l, m⟩ := a p k s (call.2 i); exact ⟨t, r, j, holds.1 l, m⟩
+
+end Tests.AllOf64

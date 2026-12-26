@@ -16,7 +16,7 @@ what the rules say for arguments of one or two numbers each. If there are more t
 gets more than six. A call puts the address to go back to on the stack,
 so `rsp` points at it. Those eight boxes are the slip. The stack grows down, so the next `n` boxes of it are the ones right below `rsp`. When the function is done they're off the stack: `rsp` is 8 higher. A function leaves the
 registers in `theirs` alone. The core didn't write the code itself just before. -/
-abbrev linux : Target where
+abbrev linux : Target 64 where
   chip := chip
   pc c := c.pc
   argument := [fun c => c.r rdi, fun c => c.r rsi, fun c => c.r rdx, fun c => c.r rcx, fun c => c.r 8, fun c => c.r 9]
@@ -42,15 +42,15 @@ here is how we say what we know about it: it does what our description says wher
 structure RealChip where
   Rest   : Type
   ready  : Rest → Prop
-  step   : (Core × Rest) × Mem → Option ((Core × Rest) × Mem)
-  reads  : (Core × Rest) × Mem → Word → Prop
-  writes : (Core × Rest) × Mem → Word → Prop
+  step   : (Core × Rest) × Mem 64 → Option ((Core × Rest) × Mem 64)
+  reads  : (Core × Rest) × Mem 64 → Word → Prop
+  writes : (Core × Rest) × Mem 64 → Word → Prop
   notes  : ∀ s t a, step s = some t → t.1.1.wrote a = true → s.1.1.wrote a = true ∨ writes s a
 
 /-- **Math:** step((c, r), m) = ((c', r), m') if our chip goes from (c, m) to (c', m'), and real.step((c, r), m) if our chip has no next step
 
 **English:** it does what our description says, and leaves the rest alone. Where our description has no meaning, it does what the real chip does. -/
-def RealChip.chip (real : RealChip) : Hardware Empty where
+def RealChip.chip (real : RealChip) : Hardware 64 Empty where
   Core := Core × real.Rest
   step := fun ((c, r), m) => match here c m with
     | some i => some ((((c.exec m i).1, r), (c.exec m i).2), [])
@@ -68,7 +68,7 @@ def RealChip.chip (real : RealChip) : Hardware Empty where
 multiple of 16 when a function starts, and the rest of the chip is ready, before and after.
 
 A function that's proved for `linux` keeps its promise here too, on every real chip: see `on_real`. -/
-abbrev linuxOn (real : RealChip) : Target where
+abbrev linuxOn (real : RealChip) : Target 64 where
   chip := real.chip
   pc c := c.1.pc
   argument := [fun c => c.1.r rdi, fun c => c.1.r rsi, fun c => c.1.r rdx, fun c => c.1.r rcx, fun c => c.1.r 8, fun c => c.1.r 9]

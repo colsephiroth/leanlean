@@ -9,16 +9,18 @@ compiler's proof is built on this. Nobody has to read it to know what the compil
 
 namespace Leanlean.Compile
 
-theorem in_row (place : Word) (n i : Nat) (h : i < n) : row place n (place + BitVec.ofNat 64 i) := by
-  have : place + BitVec.ofNat 64 i - place = BitVec.ofNat 64 i := by rw [BitVec.add_comm, BitVec.add_sub_cancel]
+variable {bits : Nat}
+
+theorem in_row (place : Address bits) (n i : Nat) (h : i < n) : row place n (place + BitVec.ofNat bits i) := by
+  have : place + BitVec.ofNat bits i - place = BitVec.ofNat bits i := by rw [BitVec.add_comm, BitVec.add_sub_cancel]
   rw [row, this, BitVec.toNat_ofNat]; exact Nat.lt_of_le_of_lt (Nat.mod_le ..) h
 
 /-- Every box of a row is some number of boxes after the first one. -/
-theorem of_row {place a : Word} {n : Nat} (h : row place n a) : ∃ i < n, a = place + BitVec.ofNat 64 i :=
+theorem of_row {place a : Address bits} {n : Nat} (h : row place n a) : ∃ i < n, a = place + BitVec.ofNat bits i :=
   ⟨_, h, by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]⟩
 
 /-- **English:** from here, the core runs an instruction of `code`, the step writes only to `mine`, and it looks only at that and at `lent`. -/
-structure Fine (T : Target) (code mine lent : Word → Prop) (s : T.chip.S) : Prop where
+structure Fine (T : Target bits) (code mine lent : Address bits → Prop) (s : T.chip.S) : Prop where
   here : code (T.pc s.1)
   goes : (T.chip.step s).isSome
   alone : ∀ s', T.chip.LooksSame (may mine lent) s s' → T.chip.LeavesAlone mine s'
@@ -26,14 +28,14 @@ structure Fine (T : Target) (code mine lent : Word → Prop) (s : T.chip.S) : Pr
 
 /-- A step that's fine for a function is fine for its caller too, if the caller has everything that the function has. What the function owns may be
 something that the caller owns, and what it's lent may be something that the caller owns or was lent itself. -/
-theorem Fine.mono {T : Target} {code code' mine mine' lent lent' : Word → Prop} {s : T.chip.S} (f : Fine T code mine lent s)
+theorem Fine.mono {T : Target bits} {code code' mine mine' lent lent' : Address bits → Prop} {s : T.chip.S} (f : Fine T code mine lent s)
     (hc : ∀ a, code a → code' a) (hm : ∀ a, mine a → mine' a) (hl : ∀ a, lent a → may mine' lent' a) : Fine T code' mine' lent' s where
   here := hc _ f.here
   goes := f.goes
   alone s' look t es st a ha :=
     f.alone s' ⟨look.1, fun a h => look.2 a (h.elim (.inl ∘ hm a) (hl a))⟩ t es st a fun h => ha (hm a h)
   blind := by
-    have wide (a : Word) (h : may mine lent a) : may mine' lent' a := h.elim (.inl ∘ hm a) (hl a)
+    have wide (a : Address bits) (h : may mine lent a) : may mine' lent' a := h.elim (.inl ∘ hm a) (hl a)
     refine ⟨fun a go r => wide a (f.blind.1 a go r), fun s' look => ?_⟩
     have look₁ : T.chip.LooksSame (may mine lent) s s' := ⟨look.1, fun a h => look.2 a (wide a h)⟩
     refine (f.blind.2 s' look₁).imp id ?_
@@ -45,18 +47,18 @@ theorem Fine.mono {T : Target} {code code' mine mine' lent lent' : Word → Prop
       exact look.2 a h
 
 /-- **English:** the machine gets from `s` to `t`, and every step on the way is fine. -/
-inductive Path (T : Target) (code mine lent : Word → Prop) : T.chip.S → T.chip.S → Prop where
+inductive Path (T : Target bits) (code mine lent : Address bits → Prop) : T.chip.S → T.chip.S → Prop where
   | here {s} : Path T code mine lent s s
   | step {s t u} (fine : Fine T code mine lent s) (st : T.chip.step s = some (t, [])) (rest : Path T code mine lent t u) : Path T code mine lent s u
 
-variable {T : Target} {code mine lent : Word → Prop}
+variable {T : Target bits} {code mine lent : Address bits → Prop}
 
 theorem Path.trans {s t u : T.chip.S} (p : Path T code mine lent s t) (q : Path T code mine lent t u) : Path T code mine lent s u := by
   induction p with
   | here => exact q
   | step f st _ ih => exact .step f st (ih q)
 
-theorem Path.mono {code' mine' lent' : Word → Prop} {s t : T.chip.S} (p : Path T code mine lent s t)
+theorem Path.mono {code' mine' lent' : Address bits → Prop} {s t : T.chip.S} (p : Path T code mine lent s t)
     (hc : ∀ a, code a → code' a) (hm : ∀ a, mine a → mine' a) (hl : ∀ a, lent a → may mine' lent' a) : Path T code' mine' lent' s t := by
   induction p with
   | here => exact .here
@@ -65,10 +67,10 @@ theorem Path.mono {code' mine' lent' : Word → Prop} {s t : T.chip.S} (p : Path
 theorem no_events : ∀ es : List Empty, es = []
   | [] => rfl
 
-theorem until_same {back : Word} {s : T.chip.S} (h : ¬ T.BackAt back s) : (T.until back).step s = T.chip.step s := ite_eq_right h
+theorem until_same {back : Address bits} {s : T.chip.S} (h : ¬ T.BackAt back s) : (T.until back).step s = T.chip.step s := ite_eq_right h
 
 /-- **English:** if a path ends at the caller, and the way back isn't in the code, then that's a whole run, and it's Safe. -/
-theorem Path.whole {back : Word} {s t : T.chip.S} (p : Path T code mine lent s t) (home : T.BackAt back t) (outside : ¬ code back) :
+theorem Path.whole {back : Address bits} {s t : T.chip.S} (p : Path T code mine lent s t) (home : T.BackAt back t) (outside : ¬ code back) :
     (T.until back).Reaches s t ∧ (∃ own, Safe (T.until back) mine lent nothing (T.BackAt back) s own) ∧
       ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ code (T.pc u.1) := by
   have away {u : T.chip.S} (f : Fine T code mine lent u) : ¬ T.BackAt back u := fun h => outside (h ▸ f.here)
@@ -113,8 +115,8 @@ theorem Path.whole {back : Word} {s t : T.chip.S} (p : Path T code mine lent s t
   · intro u v es _ _ a h; cases no_events es; simp [Hardware.given] at h
 
 /-- **English:** the other way around. Whoever calls some code needs only its promise to know that every step of it is fine. -/
-theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n)
-    {place back : Word} {s : T.chip.S} (call : Call T bytes place back x s n) :
+theorem path_of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n)
+    {place back : Address bits} {s : T.chip.S} (call : Call T bytes place back x s n) :
     ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
         (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 := by
@@ -125,7 +127,7 @@ theorem path_of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byt
   intro u v es hu st p
   have away : ¬ T.BackAt back u := fun h => by rw [show (T.until back).step u = none from ite_eq_left (c := T.BackAt back u) h] at st; cases st
   have away' {u' : T.chip.S} (h : u.1 = u'.1) : ¬ T.BackAt back u' := by unfold Target.BackAt at *; rwa [← h]
-  have mine (a : Word) (h : own u a) := (safe.owns_only hu a h).elim id False.elim
+  have mine (a : Address bits) (h : own u a) := (safe.owns_only hu a h).elim id False.elim
   cases no_events es
   have f : Fine T (row place bytes.length) (own u) (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) u := by
     refine ⟨(r.stays _ _ _ call u hu).resolve_left away, ?_, ?_, ?_⟩
@@ -145,35 +147,35 @@ come by there more than once: each inner call goes back to the same place. So th
 end that this is a run in the sense of `Returns`. -/
 
 /-- A call as in `Call`, only that the place to go back to may be in the code itself. -/
-structure Enters (T : Target) {α : Type} [Passed α] (code : List Byte) (place back : Word) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
-  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i]
+structure Enters (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
+  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat bits i) = code[i]
   begins   : T.pc s.1 = place
   argument : Holds T.argument x s
   called   : T.called code place back s
   apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
   room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
 
-theorem Enters.of_call {α : Type} [Passed α] {bytes : List Byte} {place back : Word} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
+theorem Enters.of_call {α : Type} [Passed α bits] {bytes : List Byte} {place back : Address bits} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
     Enters T bytes place back x s n := ⟨c.loaded, c.begins, c.argument, c.called, c.apart, c.room⟩
 
 /-- **English:** the same as `Returns`, said about the path. If `far` holds, that's only for callers whose own place isn't in the code. -/
-structure Works (T : Target) {α β : Type} [Passed α] [Passed β] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
+structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
   runs : ∀ place back s, Enters T bytes place back x s n → (far → ¬ row place bytes.length back) →
     ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
         (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
-  yours : ∀ a, (Passed.memory y).Has a → (Passed.memory x).Has a
-  over : Passed.lent y = []
+  yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
+  over : (Passed.lent y : List (Piece bits)) = []
 
-theorem Works.of_returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n) :
+theorem Works.of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n) :
     Works T bytes x y n True where
   runs _ _ _ e out := path_of_returns r ⟨e.loaded, e.begins, e.argument, e.called, e.apart, out trivial, e.room⟩
   yours := r.yours
   over := r.over
 
 /-- **English:** a caller is never inside the code that it calls, so that's all it takes. -/
-theorem Works.returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (w : Works T bytes x y n far)
-    (fits : (Passed.words x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole x ∧ Passed.whole y) : Returns T bytes x y n := by
+theorem Works.returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (w : Works T bytes x y n far)
+    (fits : (Passed.words bits x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole bits x ∧ Passed.whole bits y) : Returns T bytes x y n := by
   have go {place back s} (call : Call T bytes place back x s n) := w.runs place back s (.of_call call) fun _ => call.outside
   refine ⟨fun place back s call => ?_, fun place back s call => ?_, w.yours, w.over, fits, fun place back s call => ?_, small, whole⟩ <;>
     obtain ⟨t, path, home, holds, rest, kept⟩ := go call
@@ -183,9 +185,9 @@ theorem Works.returns {α β : Type} [Passed α] [Passed β] {bytes : List Byte}
 
 /-- A path whose steps are all known: the cores one after the other, and what each step stores. Every store goes to `mine`, and every
 step looks only at `mine` and `lent`. -/
-theorem follow {s : T.chip.S} (n : Nat) (core : Nat → T.chip.Core) (w : Nat → List Store) (first : core 0 = s.1)
+theorem follow {s : T.chip.S} (n : Nat) (core : Nat → T.chip.Core) (w : Nat → List (Store bits)) (first : core 0 = s.1)
     (there : ∀ k < n, code (T.pc (core k)))
-    (step : ∀ k < n, ∀ m : Mem, (∀ a, may mine lent a → m a = put s.2 ((List.range k).flatMap w) a) →
+    (step : ∀ k < n, ∀ m : Mem bits, (∀ a, may mine lent a → m a = put s.2 ((List.range k).flatMap w) a) →
       T.chip.step (core k, m) = some ((core (k + 1), put m (w k)), []) ∧
       (∀ a, T.chip.reads (core k, m) a → may mine lent a) ∧ ∀ a, T.chip.writes (core k, m) a → mine a)
     (inside : ∀ k < n, ∀ v ∈ w k, mine v.1) :

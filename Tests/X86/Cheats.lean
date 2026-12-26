@@ -29,7 +29,7 @@ theorem slip_is_right {code : List Byte} (short : code.length ≤ 100) (first se
 
 /-- That's a proper call, for a block that exists. And this is what `good` should make of it. -/
 theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Buf) (h : 0 < b.size), Call linux code 0 100 b (tryOut code) ∧
-    Passed.words (good b h) = [2, 200] ∧ Passed.memory (good b h) 200 = some 7 ∧ Passed.memory (good b h) 201 = some 2 ∧
+    Passed.words 64 (good b h) = [2, 200] ∧ Passed.memory (good b h) 200 = some 7 ∧ Passed.memory (good b h) 201 = some 2 ∧
     ∀ a, (Passed.memory b).Has a ↔ (a - 200).toNat < 2 := by
   obtain ⟨b, size, address, -, second, in_, boxes⟩ := small_block 200 1 2
   have h : 0 < b.size := by omega
@@ -87,7 +87,7 @@ def storesAt (c : Core) (i : Instr) (a : Word) : Bool := c.stores i a
 theorem stores_of {c : Core} {i : Instr} {a : Word} (h : storesAt c i a = true) : c.stores i a := of_decide_eq_true h
 
 /-- Does the next instruction store something at `a`? -/
-theorem writes_at {s : Core × Mem} {a : Word} (i : Instr) (is : here s.1 s.2 = some i) (at_ : storesAt s.1 i a = true) : chip.writes s a :=
+theorem writes_at {s : Core × Mem 64} {a : Word} (i : Instr) (is : here s.1 s.2 = some i) (at_ : storesAt s.1 i a = true) : chip.writes s a :=
   ⟨i, is, of_decide_eq_true at_⟩
 
 /-- The way we try things out lets the right code through. -/

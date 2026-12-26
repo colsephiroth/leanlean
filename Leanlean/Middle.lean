@@ -9,6 +9,8 @@ has its own way to turn it into bytes, with a proof. Nothing in this file is abo
 
 namespace Leanlean.Compile
 
+variable {bits : Nat}
+
 /-! Everything here is about the numbers of the argument, called `xs`, and what the function got on the way, called `gs`: bytes that it loaded, and
 what other functions answered. -/
 
@@ -32,14 +34,14 @@ theorem Value.full_low (v : Value) : v.full.setWidth 8 = v.low := by cases v <;>
 
 /-- Something that a function got on the way. If another function answered it, then `gave` is the memory that this one got to keep, `lent` is what
 it got to look at, `back` is what it gave back, and `stack` is how much of the stack it needed. -/
-structure Got where
+structure Got (bits : Nat) where
   value : Value
-  gave  : Piece := .empty
-  lent  : List Piece := []
-  back  : Piece := .empty
+  gave  : Piece bits := .empty
+  lent  : List (Piece bits) := []
+  back  : Piece bits := .empty
   stack : Nat := 0
 
-instance : Inhabited Got := ⟨{ value := default }⟩
+instance : Inhabited (Got bits) := ⟨{ value := default }⟩
 
 /-- A number that the code works out. -/
 inductive Num where
@@ -122,7 +124,7 @@ structure Limits where
 namespace Num
 
 /-- What it means, if these are the argument's numbers and what it got. -/
-def eval (xs : List Word) (gs : List Got) : Num → Word
+def eval (xs : List Word) (gs : List (Got bits)) : Num → Word
   | arg i => xs[i]?.getD 0
   | got k => (gs[k]?.getD default).value.full
   | lit n => BitVec.ofNat 64 n
@@ -131,7 +133,7 @@ def eval (xs : List Word) (gs : List Got) : Num → Word
   | byte a => ((a.eval xs gs).setWidth 8).setWidth 64
 
 /-- What it means as a byte: the same sum, but with bytes. -/
-def low (xs : List Word) (gs : List Got) : Num → Byte
+def low (xs : List Word) (gs : List (Got bits)) : Num → Byte
   | arg i => (xs[i]?.getD 0).setWidth 8
   | got k => (gs[k]?.getD default).value.low
   | lit n => BitVec.ofNat 8 n
@@ -140,7 +142,7 @@ def low (xs : List Word) (gs : List Got) : Num → Byte
   | byte a => a.low xs gs
 
 /-- Working with bytes gives the lowest byte of working with whole numbers. -/
-theorem low_eval (xs : List Word) (gs : List Got) (e : Num) : (e.eval xs gs).setWidth 8 = e.low xs gs := by
+theorem low_eval (xs : List Word) (gs : List (Got bits)) (e : Num) : (e.eval xs gs).setWidth 8 = e.low xs gs := by
   induction e with
   | add a b iha ihb => rw [eval, low, BitVec.setWidth_add _ _ (by decide), iha, ihb]
   | sub a b iha ihb =>
@@ -163,8 +165,14 @@ def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
 
 end Num
 
-def Place.eval (xs : List Word) (gs : List Got) (p : Place) : Word :=
+/-- The place as a number. -/
+def Place.number (xs : List Word) (gs : List (Got bits)) (p : Place) : Word :=
   match p.offset with | none => p.base.eval xs gs | some i => p.base.eval xs gs + BitVec.ofNat 64 i
+
+/-- **Math:** number(p) mod 2ⁿ, if addresses have n bits
+
+**English:** the place as an address. The code works that out as a number, and if addresses are shorter than that, only the end of it counts. -/
+def Place.eval (xs : List Word) (gs : List (Got bits)) (p : Place) : Address bits := (p.number xs gs).setWidth bits
 
 def Place.ok (L : Limits) (n g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n g room && p.offset.getD 0 < L.offset
 
@@ -177,7 +185,7 @@ def after (g : Nat) : Step → Nat
   | store .. | storeWord .. => g
 
 /-- What it does with memory, if it got `g` things already. -/
-def act (xs : List Word) (gs : List Got) (g : Nat) : Step → Act
+def act (xs : List Word) (gs : List (Got bits)) (g : Nat) : Step → Act bits
   | load p => .got (p.eval xs gs) (gs[g]?.getD default).value.low
   | store p v => .put (p.eval xs gs) (v.low xs gs)
   | loadWord p => .gotWord (p.eval xs gs) (gs[g]?.getD default).value.full
@@ -197,7 +205,7 @@ end Step
 
 /-! The same for a whole list of steps, with `g` things that it got before the first one. -/
 
-def acts (xs : List Word) (gs : List Got) : Nat → List Step → List Act
+def acts (xs : List Word) (gs : List (Got bits)) : Nat → List Step → List (Act bits)
   | _, [] => []
   | g, s :: ss => s.act xs gs g :: acts xs gs (s.after g) ss
 
@@ -209,7 +217,7 @@ def loaded (g : Nat) (ss : List Step) : Nat := ss.foldl Step.after g
 
 namespace Program
 
-def words (p : Program) (xs : List Word) (gs : List Got) : List Word := p.answer.eval xs gs :: xs.tail.take p.more
+def words (p : Program) (xs : List Word) (gs : List (Got bits)) : List Word := p.answer.eval xs gs :: xs.tail.take p.more
 def ok (L : Limits) (p : Program) (n : Nat) : Bool :=
   n ≤ L.args && oks L p.fns.length n 0 p.steps && loaded 0 p.steps ≤ L.room n && p.answer.ok L n (loaded 0 p.steps) (L.room n - loaded 0 p.steps) && p.more ≤ n - 1
 
@@ -218,13 +226,13 @@ end Program
 /-! ## Choices -/
 
 /-- What the question means. -/
-def Cond.holds (xs : List Word) (gs : List Got) : Cond → Prop
+def Cond.holds (xs : List Word) (gs : List (Got bits)) : Cond → Prop
   | same a b => a.eval xs gs = b.eval xs gs
   | below a b => (a.eval xs gs).toNat < (b.eval xs gs).toNat
 
 /-- **English:** from this point of the function, with these numbers, it takes these steps, and then it's at that point. The proof of each claim follows one such way,
 and there's one for every choice that the function can make. -/
-inductive Takes (xs : List Word) (gs : List Got) : Nat → Tree → List Step → Nat → Tree → Prop where
+inductive Takes (xs : List Word) (gs : List (Got bits)) : Nat → Tree → List Step → Nat → Tree → Prop where
   | here {g t} : Takes xs gs g t [] g t
   | step {g s rest ss g' e} (go : Takes xs gs (s.after g) rest ss g' e) : Takes xs gs g (.step s rest) (s :: ss) g' e
   | yes {g c yes no ss g' e} (h : c.holds xs gs) (go : Takes xs gs g yes ss g' e) : Takes xs gs g (.choose c yes no) ss g' e
@@ -237,9 +245,9 @@ code comes back from x with y
 
 **English:** this is really what the function answers to these numbers. All that's known about it is its promise. Whether somebody proved
 that, or somebody assumes it, makes no difference here. -/
-def Answers (T : Target) (code : List Byte) (far : Prop) (args : List Word) (got second info : Got) (kept : Nat) : Prop :=
-  ∃ (α β : Type) (_ : Passed α) (_ : Passed β) (x : α) (y : β), Works T code x y info.stack far ∧ Passed.words x = args ∧
-    (1 ≤ kept → (Passed.words y)[0]? = some got.value.full) ∧ (2 ≤ kept → (Passed.words y)[1]? = some second.value.full) ∧
+def Answers (T : Target bits) (code : List Byte) (far : Prop) (args : List Word) (got second info : Got bits) (kept : Nat) : Prop :=
+  ∃ (α β : Type) (_ : Passed α bits) (_ : Passed β bits) (x : α) (y : β), Works T code x y info.stack far ∧ Passed.words bits x = args ∧
+    (1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full) ∧ (2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) ∧
     Passed.memory x = info.gave ∧ Passed.lent x = info.lent ∧ Passed.memory y = info.back
 
 /-- The code of the function that gets called. `whole` is the code of the function itself. -/
@@ -248,7 +256,7 @@ def codeOf (whole : List Byte) (fns : List Fn) : Option Nat → List Byte
   | some i => (fns[i]?.getD default).code
 
 /-- **English:** everything that it gets on the way has the right shape: a byte for each load, and what the function answers for each call. -/
-def Gets (T : Target) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs : List Got) : Nat → List Step → Prop
+def Gets (T : Target bits) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs : List (Got bits)) : Nat → List Step → Prop
   | _, [] => True
   | g, .load _ :: ss => (∃ b, (gs[g]?.getD default).value = .byte b) ∧ Gets T whole fns xs gs (g + 1) ss
   | g, .store .. :: ss => Gets T whole fns xs gs g ss
@@ -260,14 +268,14 @@ def Gets (T : Target) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs :
 /-- The part of the compiler's proof that's the same everywhere. Take an account of permissions that has what the program does with memory, and a line in it for
 the memory of `y`. Then it's enough to show that the code really does that with memory and leaves the numbers of `y`. What it leaves behind on the stack doesn't
 matter. -/
-theorem works_if {T : Target} {code : List Byte} {α β : Type} [Passed α] [Passed β] (x : α) (y : β) (stack : Nat) (far : Prop) {ws : List Act}
-    {held : List (Option (Erased Piece))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
-    (i : Nat) {last : Erased Piece} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out) (over : Passed.lent y = [])
+theorem works_if {T : Target bits} {code : List Byte} {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (stack : Nat) (far : Prop) {ws : List (Act bits)}
+    {held : List (Option (Erased (Piece bits)))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
+    (i : Nat) {last : Erased (Piece bits)} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out) (over : (Passed.lent y : List (Piece bits)) = [])
     (run : ∀ place back s, Enters T code place back x s stack → (far → ¬ row place code.length back) → AllTrue s.2 ws →
       (∀ a ∈ ws, a.Within (Passed.memory x) (Passed.lent x)) →
       ∃ t m, Path T (row place code.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
           (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
-        (∀ i (h : i < (Passed.words y).length), T.answer[i]?.map (· t.1) = some (Passed.words y)[i]) ∧
+        (∀ i (h : i < (Passed.words bits y).length), T.answer[i]?.map (· t.1) = some (Passed.words bits y)[i]) ∧
         After s.2 ws m ∧ (∀ a, ¬ T.stack s.1 stack a → t.2 a = m a) ∧ T.kept s.1 t.1) :
     Works T code x y stack far := by
   have r := account.right

@@ -115,7 +115,7 @@ def set (c : Core) (r : Reg) (v : Word) : Core :=
 
 **English:** what each instruction does. In `strb` and `ldrb`, number 31 for the address means the stack pointer. That isn't described
 yet, so it has no meaning here. -/
-def exec (c : Core) (m : Mem) : Instr → Option (Core × Mem)
+def exec (c : Core) (m : Mem 64) : Instr → Option (Core × Mem 64)
   | .add d n k => some ({ c.set d (c.get n + c.get k) with pc := c.pc + 4 }, m)
   | .ret n => some ({ c with pc := c.get n }, m)
   | .mov d v => some ({ c.set d (v.setWidth 64) with pc := c.pc + 4 }, m)
@@ -144,9 +144,9 @@ def stores (c : Core) : Instr → Word → Prop
 end Core
 
 /-- The four bytes at an address, as one number. -/
-def fetch (m : Mem) (a : Word) : BitVec 32 := m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a
+def fetch (m : Mem 64) (a : Word) : BitVec 32 := m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a
 
-theorem fetch_eq {m : Mem} {a : Word} {i : Instr} (h0 : m a = i.encode.extractLsb' 0 8)
+theorem fetch_eq {m : Mem 64} {a : Word} {i : Instr} (h0 : m a = i.encode.extractLsb' 0 8)
     (h1 : m (a + 1) = i.encode.extractLsb' 8 8) (h2 : m (a + 2) = i.encode.extractLsb' 16 8)
     (h3 : m (a + 3) = i.encode.extractLsb' 24 8) : fetch m a = i.encode := by
   rw [fetch, h0, h1, h2, h3]; generalize i.encode = w
@@ -167,7 +167,7 @@ the instruction stores to.
 
 **English:** read the instruction that `pc` points at, and do it. The program sits in the same memory as everything else. None of
 these instructions shows anything to the outside, so there are no events. -/
-def chip : Hardware Empty where
+def chip : Hardware 64 Empty where
   Core := Core
   step := fun (c, m) =>
     if c.Ready then ((Instr.decode (fetch m c.pc)).bind (c.exec m)).map (·, []) else none

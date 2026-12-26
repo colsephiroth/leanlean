@@ -21,67 +21,72 @@ then somebody could own one block twice. So the type says that a function asks f
 
 namespace Leanlean
 
+variable {bits : Nat}
+
 /-- A function's answer, if it may ask for new memory on the way.
 
 - `done`: here's the answer.
 - `fail`: it stops with an error.
 - `ask`: it asks for `n` boxes, and goes on with what it gets, or with the error.
 - `back`: it gives a block back, and goes on. -/
-inductive New (α : Type) : Type where
+inductive Asks (bits : Nat) (α : Type) : Type where
   | done (answer : α)
   | fail (error : OutOfMemory)
-  | ask (n : Nat) (then_ : Except OutOfMemory {b : Buf // b.New n} → New α)
-  | back (b : Buf) (then_ : New α)
+  | ask (n : Nat) (then_ : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits α)
+  | back (b : Buf bits) (then_ : Asks bits α)
 
-namespace New
+/-- How you write that. It's for a computer with 64-bit addresses, unless you say something else after `α`. -/
+abbrev New (α : Type) (bits : Nat := 64) := Asks bits α
+
+namespace Asks
 variable {α β : Type}
 
 /-- Do one thing, and then another one with what came of it. An error skips the rest. -/
-protected def bind : New α → (α → New β) → New β
+protected def bind : Asks bits α → (α → Asks bits β) → Asks bits β
   | done a, f => f a
   | fail e, _ => fail e
   | ask n k, f => ask n fun r => (k r).bind f
   | back b k, f => back b (k.bind f)
 
 /-- If there's an error, go on with `f`. -/
-protected def orElse : New α → (OutOfMemory → New α) → New α
+protected def orElse : Asks bits α → (OutOfMemory → Asks bits α) → Asks bits α
   | done a, _ => done a
   | fail e, f => f e
   | ask n k, f => ask n fun r => (k r).orElse f
   | back b k, f => back b (k.orElse f)
 
-instance : Monad New where
+instance : Monad (Asks bits) where
   pure := done
-  bind := New.bind
+  bind := Asks.bind
 
-instance : MonadExceptOf OutOfMemory New where
+instance : MonadExceptOf OutOfMemory (Asks bits) where
   throw := fail
-  tryCatch := New.orElse
+  tryCatch := Asks.orElse
 
 /-- A block of `n'` boxes is one of `n` boxes, if that's the same number. -/
-def recount {n n' : Nat} (e : n = n') : Except OutOfMemory {b : Buf // b.New n'} → Except OutOfMemory {b : Buf // b.New n}
+def recount {n n' : Nat} (e : n = n') : Except OutOfMemory {b : Buf bits // b.New n'} → Except OutOfMemory {b : Buf bits // b.New n}
   | .ok b => .ok ⟨b.1, e ▸ b.2⟩
   | .error e => .error e
 
-theorem ask_is {n n' : Nat} (e : n = n') (k : Except OutOfMemory {b : Buf // b.New n} → New α) : ask n k = ask n' fun r => k (recount e r) := by
+theorem ask_is {n n' : Nat} (e : n = n') (k : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits α) : ask n k = ask n' fun r => k (recount e r) := by
   subst e; congr 1; funext r; cases r <;> rfl
 
 /-- The end of a function that has this answer, or this error. -/
-def ofExcept : Except OutOfMemory α → New α
+def ofExcept : Except OutOfMemory α → Asks bits α
   | .ok a => done a
   | .error e => fail e
 
-end New
+end Asks
 
 /-- **Ask for a block of `n` boxes.** It's full of zeros, and it's yours. If there isn't enough memory, that's an error, and you can catch it.
 
 You get at least 16 boxes. The second part is the proof of what you got: `h.size : b.size = max n 16`, and `h.zero` says that it's all zeros. -/
-def Buf.new (n : Nat) : Leanlean.New {b : Buf // b.New n} := .ask n New.ofExcept
+def Buf.new (n : Nat) : Leanlean.New {b : Buf bits // b.New n} bits := .ask n Asks.ofExcept
 
 /-- **Give a block back now.** You never have to: what you don't use any more goes back by itself. -/
-def Buf.free (b : Buf) : Leanlean.New Unit := .back b (.done ())
+def Buf.free (b : Buf bits) : Leanlean.New Unit bits := .back b (.done ())
 
-namespace New
+namespace Asks
 variable {α β : Type}
 
 /-! ## What comes of it
@@ -101,13 +106,13 @@ one, and the error only if there's none.
 The last line is about blocks that the function has forgotten. In Lean you can simply stop using something, and nothing in `m` says so. That block goes back too, and this
 relation doesn't say when: at once, or at the end. That's the only thing it leaves open. `all` is all the memory that there was at the start: the function's argument and the heap.
 A forgotten block has to be from there, and it isn't in the heap yet, so it's one that the function had. That nobody has it after that, `Runs` says. -/
-inductive Goes (all : Word → Prop) : New β → Heap → Except OutOfMemory β → Heap → Prop where
+inductive Goes (all : Address bits → Prop) : Asks bits β → Heap bits → Except OutOfMemory β → Heap bits → Prop where
   | done {a h} : Goes all (.done a) h (.ok a) h
   | fail {e h} : Goes all (.fail e) h (.error e) h
   | ask {n k h r h'} (go : Goes all (k (h.new n).answer) (h.new n).heap r h') : Goes all (.ask n k) h r h'
-  | back {b m h r h'} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) (go : Goes all m (h.back b apart keep) r h') :
+  | back {b m h r h'} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) (go : Goes all m (h.back b apart keep) r h') :
       Goes all (.back b m) h r h'
-  | forget {m h r h'} (b : Buf) (mine : ∀ a, (Passed.memory b).Has a → all a) (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) (go : Goes all m (h.back b apart keep) r h') :
+  | forget {m h r h'} (b : Buf bits) (mine : ∀ a : Address bits, (Passed.memory b).Has a → all a) (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) (go : Goes all m (h.back b apart keep) r h') :
       Goes all m h r h'
 
 /-- The machine code of a function in `New` does what it says.
@@ -120,26 +125,26 @@ another way to end.
 
 Either way, no box is lost. What the function was given, and what it took from the heap, is in its answer or back in the heap. If it's an error, there's nothing in the answer,
 so then it's all in the heap. And no box is in both, because `Returns` says so. -/
-structure _root_.Leanlean.Runs (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (code : List Byte) (x : α) (m : New β) (h : Heap) (stack : Nat := 0) : Prop where
-  ends : ∃ (r : Except OutOfMemory β) (h' : Heap), m.Goes (Passed.memory (x, h)).Has h r h' ∧ Returns T code (x, h) (WithHeap.mk r h') stack ∧ h'.head = h.head ∧
-    ∀ a, (Passed.memory x).Has a ∨ (Passed.memory h).Has a → (Passed.memory r).Has a ∨ (Passed.memory h').Has a
+structure _root_.Leanlean.Runs (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat := 0) : Prop where
+  ends : ∃ (r : Except OutOfMemory β) (h' : Heap bits), m.Goes (Passed.memory (x, h)).Has h r h' ∧ Returns T code (x, h) (WithHeap.mk r h') stack ∧ h'.head = h.head ∧
+    ∀ a : Address bits, (Passed.memory x).Has a ∨ (Passed.memory h).Has a → (Passed.memory r).Has a ∨ (Passed.memory h').Has a
 
-end New
+end Asks
 
 namespace Runs
-variable {T : Target} {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {stack : Nat}
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat}
 
 /-- What a run comes to: the answer and the heap. -/
-structure Is (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (code : List Byte) (x : α) (m : New β) (h : Heap) (stack : Nat)
-    (y : WithHeap (Except OutOfMemory β)) : Prop where
+structure Is (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat)
+    (y : WithHeap (Except OutOfMemory β) bits) : Prop where
   goes    : m.Goes (Passed.memory (x, h)).Has h y.answer y.heap
   returns : Returns T code (x, h) y stack
   head    : y.heap.head = h.head
-  keeps   : Compile.Keeps (x, h) y
+  keeps   : Compile.Keeps bits (x, h) y
 
 /-- What came of it. -/
-noncomputable def result (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (code : List Byte) (x : α) (m : New β) (h : Heap) (stack : Nat) :
-    WithHeap (Except OutOfMemory β) := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Is T code x m h stack)
+noncomputable def result (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (code : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat) :
+    WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Is T code x m h stack)
 
 theorem is (r : Runs T code x m h stack) : Is T code x m h stack (result T code x m h stack) :=
   let ⟨a, h', goes, returns, head, keeps⟩ := r.ends
@@ -148,46 +153,46 @@ theorem is (r : Runs T code x m h stack) : Is T code x m h stack (result T code 
 theorem goes (r : Runs T code x m h stack) : m.Goes (Passed.memory (x, h)).Has h (result T code x m h stack).answer (result T code x m h stack).heap := r.is.goes
 theorem returns (r : Runs T code x m h stack) : Returns T code (x, h) (result T code x m h stack) stack := r.is.returns
 theorem head (r : Runs T code x m h stack) : (result T code x m h stack).heap.head = h.head := r.is.head
-theorem keeps (r : Runs T code x m h stack) : Compile.Keeps (x, h) (result T code x m h stack) := r.is.keeps
+theorem keeps (r : Runs T code x m h stack) : Compile.Keeps bits (x, h) (result T code x m h stack) := r.is.keeps
 
 end Runs
 
-namespace New
+namespace Asks
 variable {α β : Type}
 
 /-! ## Small steps, for the command -/
 
 /-- `h.back b` without the proofs, so that nobody has to write them down each time. -/
-noncomputable def _root_.Leanlean.Heap.after (h : Heap) (b : Buf) : Heap :=
-  @dite _ ((Passed.memory h).Apart (Passed.memory b) ∧ Heap.Keepable b.address b.size) (Classical.propDecidable _) (fun k => h.back b k.1 k.2) fun _ => h
-theorem _root_.Leanlean.Heap.after_is {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) : h.back b apart keep = h.after b := by
+noncomputable def _root_.Leanlean.Heap.after (h : Heap bits) (b : Buf bits) : Heap bits :=
+  @dite _ ((Passed.memory h : Piece bits).Apart (Passed.memory b) ∧ Heap.Keepable b.address b.size) (Classical.propDecidable _) (fun k => h.back b k.1 k.2) fun _ => h
+theorem _root_.Leanlean.Heap.after_is {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) : h.back b apart keep = h.after b := by
   unfold Heap.after; split
   · rfl
   · rename_i no; exact absurd ⟨apart, keep⟩ no
-theorem _root_.Leanlean.Heap.after_head {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+theorem _root_.Leanlean.Heap.after_head {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     (h.after b).head = h.head := Heap.after_is apart keep ▸ (h.back_right b apart keep).1
 
 
-variable {all : Word → Prop}
+variable {all : Address bits → Prop}
 
 namespace Goes
 
 /-- The other way around: what a run says about each kind of start. The heap may be bigger by then, because of blocks that nobody uses any more. -/
-theorem of_done {a : β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.done a).Goes all h r h') : r = .ok a := by
-  generalize e : New.done a = m at g
+theorem of_done {a : β} {h h' : Heap bits} {r : Except OutOfMemory β} (g : (Asks.done a).Goes all h r h') : r = .ok a := by
+  generalize e : Asks.done a = m at g
   induction g with
   | done => cases e; rfl
   | forget _ _ _ _ _ ih => exact ih e
   | _ => cases e
-theorem of_fail {x : OutOfMemory} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.fail x : New β).Goes all h r h') : r = .error x := by
-  generalize e : New.fail x = m at g
+theorem of_fail {x : OutOfMemory} {h h' : Heap bits} {r : Except OutOfMemory β} (g : (Asks.fail x : Asks bits β).Goes all h r h') : r = .error x := by
+  generalize e : Asks.fail x = m at g
   induction g with
   | fail => cases e; rfl
   | forget _ _ _ _ _ ih => exact ih e
   | _ => cases e
-theorem of_ask {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.ask n k).Goes all h r h') :
-    ∃ h₁ : Heap, h₁.head = h.head ∧ (∀ a, (Passed.memory h).Has a → (Passed.memory h₁).Has a) ∧ (k (h₁.new n).answer).Goes all (h₁.new n).heap r h' := by
-  generalize e : New.ask n k = m at g
+theorem of_ask {n : Nat} {k : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits β} {h h' : Heap bits} {r : Except OutOfMemory β} (g : (Asks.ask n k).Goes all h r h') :
+    ∃ h₁ : Heap bits, h₁.head = h.head ∧ (∀ a : Address bits, (Passed.memory h).Has a → (Passed.memory h₁).Has a) ∧ (k (h₁.new n).answer).Goes all (h₁.new n).heap r h' := by
+  generalize e : Asks.ask n k = m at g
   induction g with
   | ask go => cases e; exact ⟨_, rfl, fun _ h => h, go⟩
   | forget b _ apart keep _ ih =>
@@ -196,7 +201,7 @@ theorem of_ask {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β
   | _ => cases e
 
 /-- If a function did all that, and more blocks went back after that, it still did what it says. -/
-theorem later {m : New β} {h h₁ h' : Heap} {r₁ r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁) (g' : (ofExcept r₁).Goes all h₁ r h') : m.Goes all h r h' := by
+theorem later {m : Asks bits β} {h h₁ h' : Heap bits} {r₁ r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁) (g' : (ofExcept r₁).Goes all h₁ r h') : m.Goes all h r h' := by
   induction g with
   | done => exact g'
   | fail => exact g'
@@ -204,7 +209,7 @@ theorem later {m : New β} {h h₁ h' : Heap} {r₁ r : Except OutOfMemory β} (
   | back a k _ ih => exact .back a k (ih g')
   | forget b i a k _ ih => exact .forget b i a k (ih g')
 
-theorem bind {m : New α} {f : α → New β} {h h₁ h' : Heap} {r₁ : Except OutOfMemory α} {r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁)
+theorem bind {m : Asks bits α} {f : α → Asks bits β} {h h₁ h' : Heap bits} {r₁ : Except OutOfMemory α} {r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁)
     (g' : ((ofExcept r₁).bind f).Goes all h₁ r h') : (m.bind f).Goes all h r h' := by
   induction g with
   | done => exact g'
@@ -213,7 +218,7 @@ theorem bind {m : New α} {f : α → New β} {h h₁ h' : Heap} {r₁ : Except 
   | back a k _ ih => exact .back a k (ih g')
   | forget b i a k _ ih => exact .forget b i a k (ih g')
 
-theorem orElse {m : New β} {f : OutOfMemory → New β} {h h₁ h' : Heap} {r₁ r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁)
+theorem orElse {m : Asks bits β} {f : OutOfMemory → Asks bits β} {h h₁ h' : Heap bits} {r₁ r : Except OutOfMemory β} (g : m.Goes all h r₁ h₁)
     (g' : ((ofExcept r₁).orElse f).Goes all h₁ r h') : (m.orElse f).Goes all h r h' := by
   induction g with
   | done => exact g'
@@ -223,7 +228,7 @@ theorem orElse {m : New β} {f : OutOfMemory → New β} {h h₁ h' : Heap} {r�
   | forget b i a k _ ih => exact .forget b i a k (ih g')
 
 /-- If it may use that much memory, it may use more. -/
-theorem mono {less : Word → Prop} {m : New β} {h h' : Heap} {r : Except OutOfMemory β} (g : m.Goes less h r h') (le : ∀ a, less a → all a) : m.Goes all h r h' := by
+theorem mono {less : Address bits → Prop} {m : Asks bits β} {h h' : Heap bits} {r : Except OutOfMemory β} (g : m.Goes less h r h') (le : ∀ a, less a → all a) : m.Goes all h r h' := by
   induction g with
   | done => exact .done
   | fail => exact .fail
@@ -232,64 +237,64 @@ theorem mono {less : Word → Prop} {m : New β} {h h' : Heap} {r : Except OutOf
   | forget b i a k _ ih => exact .forget b (fun x h => le x (i x h)) a k ih
 
 /-- The first part of a function in `New` ends somewhere, and the rest goes on from there. -/
-theorem of_bind {m : New α} {f : α → New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (m.bind f).Goes all h r h') :
+theorem of_bind {m : Asks bits α} {f : α → Asks bits β} {h h' : Heap bits} {r : Except OutOfMemory β} (g : (m.bind f).Goes all h r h') :
     ∃ r₁ h₁, m.Goes all h r₁ h₁ ∧ ((ofExcept r₁).bind f).Goes all h₁ r h' := by
   generalize e : m.bind f = n at g
   induction g generalizing m with
   | done => cases m with
     | done a => exact ⟨.ok a, _, .done, e ▸ .done⟩
-    | _ => simp [New.bind] at e
+    | _ => simp [Asks.bind] at e
   | fail => cases m with
     | done a => exact ⟨.ok a, _, .done, e ▸ .fail⟩
     | fail _ => exact ⟨.error _, _, .fail, e ▸ .fail⟩
-    | _ => simp [New.bind] at e
+    | _ => simp [Asks.bind] at e
   | ask go ih => cases m with
     | done a => exact ⟨.ok a, _, .done, e ▸ .ask go⟩
     | ask n k =>
-      simp only [New.bind, New.ask.injEq] at e
+      simp only [Asks.bind, Asks.ask.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
       obtain ⟨r₁, h₁, g, g'⟩ := ih rfl
       exact ⟨r₁, h₁, .ask g, g'⟩
-    | _ => simp [New.bind] at e
+    | _ => simp [Asks.bind] at e
   | back a k go ih => cases m with
     | done x => exact ⟨.ok x, _, .done, e ▸ .back a k go⟩
     | back b m =>
-      simp only [New.bind, New.back.injEq] at e
+      simp only [Asks.bind, Asks.back.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
       obtain ⟨r₁, h₁, g, g'⟩ := ih rfl
       exact ⟨r₁, h₁, .back a k g, g'⟩
-    | _ => simp [New.bind] at e
+    | _ => simp [Asks.bind] at e
   | forget b i a k _ ih =>
     obtain ⟨r₁, h₁, g, g'⟩ := ih e
     exact ⟨r₁, h₁, .forget b i a k g, g'⟩
 
-theorem of_orElse {m : New β} {f : OutOfMemory → New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (m.orElse f).Goes all h r h') :
+theorem of_orElse {m : Asks bits β} {f : OutOfMemory → Asks bits β} {h h' : Heap bits} {r : Except OutOfMemory β} (g : (m.orElse f).Goes all h r h') :
     ∃ r₁ h₁, m.Goes all h r₁ h₁ ∧ ((ofExcept r₁).orElse f).Goes all h₁ r h' := by
   generalize e : m.orElse f = n at g
   induction g generalizing m with
   | done => cases m with
     | done a => exact ⟨.ok a, _, .done, e ▸ .done⟩
     | fail _ => exact ⟨.error _, _, .fail, e ▸ .done⟩
-    | _ => simp [New.orElse] at e
+    | _ => simp [Asks.orElse] at e
   | fail => cases m with
     | fail _ => exact ⟨.error _, _, .fail, e ▸ .fail⟩
-    | _ => simp [New.orElse] at e
+    | _ => simp [Asks.orElse] at e
   | ask go ih => cases m with
     | fail _ => exact ⟨.error _, _, .fail, e ▸ .ask go⟩
     | ask n k =>
-      simp only [New.orElse, New.ask.injEq] at e
+      simp only [Asks.orElse, Asks.ask.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
       obtain ⟨r₁, h₁, g, g'⟩ := ih rfl
       exact ⟨r₁, h₁, .ask g, g'⟩
-    | _ => simp [New.orElse] at e
+    | _ => simp [Asks.orElse] at e
   | back a k go ih => cases m with
     | fail _ => exact ⟨.error _, _, .fail, e ▸ .back a k go⟩
     | back b m =>
-      simp only [New.orElse, New.back.injEq] at e
+      simp only [Asks.orElse, Asks.back.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
       obtain ⟨r₁, h₁, g, g'⟩ := ih rfl
       exact ⟨r₁, h₁, .back a k g, g'⟩
-    | _ => simp [New.orElse] at e
+    | _ => simp [Asks.orElse] at e
   | forget b i a k _ ih =>
     obtain ⟨r₁, h₁, g, g'⟩ := ih e
     exact ⟨r₁, h₁, .forget b i a k g, g'⟩
@@ -300,13 +305,13 @@ end Goes
 
 **English:** this is how you prove something about a function in `New`: go through it, and don't trust the heap with anything but what `Buf.New` says about a new block. If it ends with
 an error, there's nothing to show. -/
-def Always (p : β → Prop) : New β → Prop
+def Always (p : β → Prop) : Asks bits β → Prop
   | .done a => p a
   | .fail _ => True
   | .ask _ k => ∀ r, (k r).Always p
   | .back _ m => m.Always p
 
-theorem Goes.always {p : β → Prop} {m : New β} {h h' : Heap} {a : β} (g : m.Goes all h (.ok a) h') (is : m.Always p) : p a := by
+theorem Goes.always {p : β → Prop} {m : Asks bits β} {h h' : Heap bits} {a : β} (g : m.Goes all h (.ok a) h') (is : m.Always p) : p a := by
   generalize e : Except.ok a = r at g
   induction g with
   | done => cases e; exact is
@@ -315,68 +320,68 @@ theorem Goes.always {p : β → Prop} {m : New β} {h h' : Heap} {a : β} (g : m
   | back _ _ _ ih | forget _ _ _ _ _ ih => exact ih is e
 
 /-- **English:** from `m` with the heap `h`, you can get to `m'` with the heap `h'`. Whatever comes of that comes of `m` too. -/
-def Leads (all : Word → Prop) (m : New β) (h : Heap) (m' : New β) (h' : Heap) : Prop := ∀ r h'', m'.Goes all h' r h'' → m.Goes all h r h''
+def Leads (all : Address bits → Prop) (m : Asks bits β) (h : Heap bits) (m' : Asks bits β) (h' : Heap bits) : Prop := ∀ r h'', m'.Goes all h' r h'' → m.Goes all h r h''
 
 namespace Leads
-theorem here {m : New β} {h : Heap} : m.Leads all h m h := fun _ _ g => g
-theorem trans {m m' m'' : New β} {h h' h'' : Heap} (l : m.Leads all h m' h') (l' : m'.Leads all h' m'' h'') : m.Leads all h m'' h'' := fun r h₁ g => l r h₁ (l' r h₁ g)
-theorem same {m m' : New β} {h : Heap} (e : m = m') : m.Leads all h m' h := e ▸ here
-theorem ask {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {h : Heap} : (New.ask n k).Leads all h (k (h.new n).answer) (h.new n).heap := fun _ _ g => .ask g
+theorem here {m : Asks bits β} {h : Heap bits} : m.Leads all h m h := fun _ _ g => g
+theorem trans {m m' m'' : Asks bits β} {h h' h'' : Heap bits} (l : m.Leads all h m' h') (l' : m'.Leads all h' m'' h'') : m.Leads all h m'' h'' := fun r h₁ g => l r h₁ (l' r h₁ g)
+theorem same {m m' : Asks bits β} {h : Heap bits} (e : m = m') : m.Leads all h m' h := e ▸ here
+theorem ask {n : Nat} {k : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits β} {h : Heap bits} : (Asks.ask n k).Leads all h (k (h.new n).answer) (h.new n).heap := fun _ _ g => .ask g
 /-- The heap answered, and it's known what. -/
-theorem asked {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {h : Heap} {y : WithHeap (Except OutOfMemory {b : Buf // b.New n})} (e : h.new n = y) :
-    (New.ask n k).Leads all h (k y.answer) y.heap := e ▸ ask
-theorem back {b : Buf} {m : New β} {h : Heap} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
-    (New.back b m).Leads all h m (h.after b) := fun _ _ g => .back apart keep (Heap.after_is apart keep ▸ g)
-theorem forget {m : New β} {h : Heap} (b : Buf) (mine : ∀ a, (Passed.memory b).Has a → all a) (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+theorem asked {n : Nat} {k : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits β} {h : Heap bits} {y : WithHeap (Except OutOfMemory {b : Buf bits // b.New n}) bits} (e : h.new n = y) :
+    (Asks.ask n k).Leads all h (k y.answer) y.heap := e ▸ ask
+theorem back {b : Buf bits} {m : Asks bits β} {h : Heap bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+    (Asks.back b m).Leads all h m (h.after b) := fun _ _ g => .back apart keep (Heap.after_is apart keep ▸ g)
+theorem forget {m : Asks bits β} {h : Heap bits} (b : Buf bits) (mine : ∀ a : Address bits, (Passed.memory b).Has a → all a) (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     m.Leads all h m (h.after b) := fun _ _ g => .forget b mine apart keep (Heap.after_is apart keep ▸ g)
 /-- Another function did its part. -/
-theorem call {m : New β} {h : Heap} {y y' : WithHeap (Except OutOfMemory β)} (g : m.Goes all h y.answer y.heap) (e : y = y') : m.Leads all h (ofExcept y'.answer) y'.heap :=
+theorem call {m : Asks bits β} {h : Heap bits} {y y' : WithHeap (Except OutOfMemory β) bits} (g : m.Goes all h y.answer y.heap) (e : y = y') : m.Leads all h (ofExcept y'.answer) y'.heap :=
   e ▸ fun _ _ g' => g.later g'
-theorem bind {m m' : New α} {h h' : Heap} (f : α → New β) (l : m.Leads all h m' h') : (m.bind f).Leads all h (m'.bind f) h' := fun _ _ g =>
+theorem bind {m m' : Asks bits α} {h h' : Heap bits} (f : α → Asks bits β) (l : m.Leads all h m' h') : (m.bind f).Leads all h (m'.bind f) h' := fun _ _ g =>
   let ⟨_, _, g₁, g₂⟩ := g.of_bind; (l _ _ g₁).bind g₂
-theorem orElse {m m' : New β} {h h' : Heap} (f : OutOfMemory → New β) (l : m.Leads all h m' h') : (m.orElse f).Leads all h (m'.orElse f) h' := fun _ _ g =>
+theorem orElse {m m' : Asks bits β} {h h' : Heap bits} (f : OutOfMemory → Asks bits β) (l : m.Leads all h m' h') : (m.orElse f).Leads all h (m'.orElse f) h' := fun _ _ g =>
   let ⟨_, _, g₁, g₂⟩ := g.of_orElse; (l _ _ g₁).orElse g₂
-theorem done {m : New β} {h h' : Heap} {a : β} (l : m.Leads all h (.done a) h') : m.Goes all h (.ok a) h' := l _ _ .done
-theorem fail {m : New β} {h h' : Heap} {e : OutOfMemory} (l : m.Leads all h (.fail e) h') : m.Goes all h (.error e) h' := l _ _ .fail
+theorem done {m : Asks bits β} {h h' : Heap bits} {a : β} (l : m.Leads all h (.done a) h') : m.Goes all h (.ok a) h' := l _ _ .done
+theorem fail {m : Asks bits β} {h h' : Heap bits} {e : OutOfMemory} (l : m.Leads all h (.fail e) h') : m.Goes all h (.error e) h' := l _ _ .fail
 end Leads
 
 /-- **English:** what the command proves about a function in `New`: the code works, and this is what comes of it. -/
-structure Ends (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (bytes : List Byte) (x : α) (m : New β) (h : Heap) (n : Nat)
-    (y : WithHeap (Except OutOfMemory β)) : Prop where
+structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat)
+    (y : WithHeap (Except OutOfMemory β) bits) : Prop where
   works : Compile.Works T bytes (x, h) y n False
-  whole : Passed.whole y
-  keeps : Compile.Keeps (x, h) y
+  whole : Passed.whole bits y
+  keeps : Compile.Keeps bits (x, h) y
   goes  : m.Goes (Passed.memory (x, h)).Has h y.answer y.heap
   head  : y.heap.head = h.head
 
 namespace Ends
-variable {T : Target} {α β : Type} [Passed α] [Passed β] [CanFail β] {bytes : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {bytes : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {n : Nat}
 
 /-- One of the ways that it can end, if there is one. -/
-noncomputable def pick (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (bytes : List Byte) (x : α) (m : New β) (h : Heap) (n : Nat) :
-    WithHeap (Except OutOfMemory β) := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Ends T bytes x m h n)
+noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat) :
+    WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Ends T bytes x m h n)
 
 theorem picked (e : ∃ y, Ends T bytes x m h n y) : Ends T bytes x m h n (pick T bytes x m h n) := Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ e
 
-theorem runs {code : List Byte} (e : ∃ y, Ends T bytes x m h n y) (named : bytes = code) (fits : (Passed.words (x, h)).length ≤ T.argument.length) (small : n < 2 ^ 31)
-    (whole : Passed.whole (x, h)) : Runs T code x m h n := by
+theorem runs {code : List Byte} (e : ∃ y, Ends T bytes x m h n y) (named : bytes = code) (fits : (Passed.words bits (x, h)).length ≤ T.argument.length) (small : n < 2 ^ 31)
+    (whole : Passed.whole bits (x, h)) : Runs T code x m h n := by
   subst named
   obtain ⟨y, e⟩ := e
   exact ⟨y.answer, y.heap, e.goes, e.works.returns fits small ⟨whole, e.whole⟩, e.head, fun a ha => (Piece.has_join a).1 (e.keeps a ((Piece.has_join a).2 ha))⟩
 
 end Ends
-end New
+end Asks
 
-theorem Heap.new_head (h : Heap) (n : Nat) : (h.new n).heap.head = h.head := (h.new_right n).1
+theorem Heap.new_head (h : Heap bits) (n : Nat) : (h.new n).heap.head = h.head := (h.new_right n).1
 
-theorem Heap.after_returns {T : Target} {code : List Byte} {stack : Nat} {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b))
+theorem Heap.after_returns {T : Target bits} {code : List Byte} {stack : Nat} {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b))
     (keep : Heap.Keepable b.address b.size) (r : Returns T code (h, b) (h.back b apart keep) stack) : Returns T code (h, b) (h.after b) stack := after_is apart keep ▸ r
-theorem Heap.after_keeps {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
-    Compile.Keeps (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
+theorem Heap.after_keeps {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+    Compile.Keeps bits (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 
 /-- So what you proved about the function is true of what the machine code gives back. -/
-theorem Runs.always {T : Target} {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
-    ∃ (y : Except OutOfMemory β) (h' : Heap), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, y = .ok a → p a :=
+theorem Runs.always {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
+    ∃ (y : Except OutOfMemory β) (h' : Heap bits), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, y = .ok a → p a :=
   let ⟨y, h', goes, returns, _⟩ := r.ends
   ⟨y, h', returns, fun _ e => (e ▸ goes).always is⟩
 
