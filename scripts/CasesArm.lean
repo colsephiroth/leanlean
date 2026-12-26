@@ -5,6 +5,7 @@ import Tests.Arm.Choices
 import Tests.Arm.New
 import Tests.Arm.Numbers
 import Tests.Arm.Values
+import Tests.Arm.Rules
 import Tests.Arm.Making
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
@@ -133,7 +134,8 @@ def main : IO Unit := do
       ("product", ``product, product.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
       ("addEight", ``addEight, addEight.arm.code), ("byteAt", ``byteAt, byteAt.arm.code), ("minusEach", ``Tests.Arm.minusEach, Tests.Arm.minusEach.arm.code),
       ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code),
-      ("triple", ``triple, triple.arm.code), ("area", ``area, area.arm.code), ("divide", ``Tests.divide, Tests.divide.arm.code), ("average", ``average, average.arm.code), ("roundUp", ``roundUp, roundUp.arm.code), ("euclid", ``euclid, euclid.arm.code), ("digits", ``digits, digits.arm.code), ("power", ``power, power.arm.code), ("blend", ``blend, blend.arm.code), ("rotate", ``rotate, rotate.arm.code), ("ones", ``ones, ones.arm.code), ("twoBytes", ``twoBytes, twoBytes.arm.code), ("fnv", ``fnv, fnv.arm.code), ("bytes", ``Tests.bytes, Tests.bytes.arm.code), ("hexDigit", ``hexDigit, hexDigit.arm.code), ("shiftRight", ``Tests.shiftRight, Tests.shiftRight.arm.code), ("shiftBoth", ``shiftBoth, shiftBoth.arm.code), ("natBits", ``natBits, natBits.arm.code), ("natMix", ``natMix, natMix.arm.code)] do
+      ("triple", ``triple, triple.arm.code), ("area", ``area, area.arm.code), ("divide", ``Tests.divide, Tests.divide.arm.code), ("average", ``average, average.arm.code), ("roundUp", ``roundUp, roundUp.arm.code), ("euclid", ``euclid, euclid.arm.code), ("digits", ``digits, digits.arm.code), ("power", ``power, power.arm.code), ("blend", ``blend, blend.arm.code), ("rotate", ``rotate, rotate.arm.code), ("ones", ``ones, ones.arm.code), ("twoBytes", ``twoBytes, twoBytes.arm.code), ("fnv", ``fnv, fnv.arm.code), ("bytes", ``Tests.bytes, Tests.bytes.arm.code), ("hexDigit", ``hexDigit, hexDigit.arm.code), ("shiftRight", ``Tests.shiftRight, Tests.shiftRight.arm.code), ("shiftBoth", ``shiftBoth, shiftBoth.arm.code), ("natBits", ``natBits, natBits.arm.code), ("natMix", ``natMix, natMix.arm.code),
+      ("exactChange", ``exactChange, exactChange.arm.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.arm.code), ("discount", ``discount, discount.arm.code), ("quarterOf", ``quarterOf, quarterOf.arm.code), ("percentAtMost", ``percentAtMost, percentAtMost.arm.code), ("upTo", ``upTo, upTo.arm.code), ("itemAt", ``itemAt, itemAt.arm.code)] do
     IO.println s!"code;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, bytes) in [("make", ``Heap.make, Heap.make.arm.code), ("new", ``Heap.new, Heap.new.arm.code), ("back", ``Heap.back, Heap.back.arm.code), ("copy", ``Tests.copy, Tests.copy.arm.code),

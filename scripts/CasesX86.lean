@@ -2,6 +2,7 @@ import Tests.X86.Choices
 import Tests.X86.New
 import Tests.X86.Numbers
 import Tests.X86.Values
+import Tests.X86.Rules
 import Tests.X86.Making
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
@@ -161,7 +162,8 @@ def main : IO Unit := do
       ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
       ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
-      ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``natBits, natBits.code), ("natMix", ``natMix, natMix.code)] do
+      ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``natBits, natBits.code), ("natMix", ``natMix, natMix.code),
+      ("exactChange", ``exactChange, exactChange.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.code), ("discount", ``discount, discount.code), ("quarterOf", ``quarterOf, quarterOf.code), ("percentAtMost", ``percentAtMost, percentAtMost.code), ("upTo", ``upTo, upTo.code), ("itemAt", ``itemAt, itemAt.code)] do
     IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
