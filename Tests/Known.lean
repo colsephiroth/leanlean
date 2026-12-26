@@ -138,6 +138,22 @@ structure Till where
 def Till.take (t : Till) (n : {n : Nat // n ≤ t.money}) : Till := ⟨t.money - n⟩
 def takeIfThere (t : Till) (n : Nat) : Option Till := if n ≤ t.money then some (t.take n) else none
 
+/-- A rule can be about the parts of a structure. -/
+structure Order where
+  paid  : Nat
+  price : Nat
+  ok    : price ≤ paid := by known
+def Order.change (o : Order) : Nat := exactChange o.paid o.price o.ok
+def order? (paid price : Nat) : Option Order := if price ≤ paid then some { paid, price } else none
+
+/--
+error: Lean can't show this here:
+  8 ≤ 5
+Put an `if` around it that checks this, or prove it above with a `have`.
+-/
+#guard_msgs in
+example : Order := { paid := 5, price := 8 }
+
 inductive Offer where
   | less (off : Percent)
   | free

@@ -52,7 +52,7 @@ syntax (name := known) "known" : tactic
   let message := m!"Lean can't show this here:{indentExpr what}\nPut an `if` around it that checks this, or prove it above with a `have`."
   -- If this runs because a function asks for a proof, Lean would put a line of its own in front, with a name that nobody wrote.
   let alone := match (← getThe Term.State).syntheticMVars.get? goal with
-    | some { kind := .tactic code ctx (.autoParam _) _, .. } => ctx.errToSorry && code[1][0][0].getArgs.size == 1
+    | some { kind := .tactic code ctx why _, .. } => ctx.errToSorry && (why matches .autoParam .. | .fieldAutoParam ..) && code[1][0][0].getArgs.size == 1
     | _ => false
   unless (← read).recover || alone do throwError message
   logError message
