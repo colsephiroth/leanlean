@@ -1,6 +1,7 @@
-# Builds everything from nothing, which checks every proof: on each pull request, and on main after a merge.
-name: Check every proof
+# On each pull request, and on main after a merge: builds everything from nothing, which checks every proof, and runs the compiled code on real chips.
+name: Check the proofs and run the code
 
+# With `pull_request`, code from somebody else's copy of the repository gets no secrets and can only read. `pull_request_target` would change that.
 on:
   pull_request:
   push:
@@ -14,6 +15,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The rule for main on GitHub knows these jobs by their names.
 jobs:
   build:
     name: lake build
@@ -23,14 +25,45 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Get the Lean that lean-toolchain asks for
+      - &lean
+        name: Get the Lean that lean-toolchain asks for
         run: |
           version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+          if [ "$RUNNER_ARCH" = ARM64 ]; then computer=linux_aarch64; else computer=linux; fi
           mkdir ~/lean
-          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-$computer.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
       - name: Build, and check every proof
         run: lake build
+
+  run:
+    name: run on ${{ matrix.chip }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: x86-64, computer: ubuntu-24.04, cases: CasesX86, compare: compare_x86.py}
+          - {chip: Arm, computer: ubuntu-24.04-arm, cases: CasesArm, compare: compare_arm.py}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *lean
+      - name: Get LLVM, which reads the same bytes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm
+      - name: Compile the functions
+        run: lake build ${{ matrix.cases }}
+      - name: Compare our description with this chip, and run the compiled functions
+        run: lake env lean --run scripts/${{ matrix.cases }}.lean | scripts/${{ matrix.compare }}
+      - name: Call the compiled functions from a normal Lean program
+        if: matrix.chip == 'x86-64'
+        run: lake exe native
