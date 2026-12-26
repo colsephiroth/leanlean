@@ -391,12 +391,11 @@ If you want math that wraps around, stops at the biggest number or says `none`, 
 
 #### Refinement types that are easy to use
 
-A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call. There are two ways to write a rule: next to the value, with `by known`, or in the type, where it gets a name.
+A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new in LeanLean is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call. There are two ways to write a rule: next to the value, with `by known`, or in the type, where it gets a name.
 
 - **Why:** With the rule in the type, a wrong value is an error before the program runs, and nothing gets made up. The rule is gone once it’s compiled, so it costs nothing.
-- **State:** being built
-- **README:** not there yet
-- **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra) · “Both” [Dec 26, 4:29 PM](chat/2026-12-26.md#8F9AtnU32BizBsSXHLvggy)
+- **README:** layer 4, Rules for values
+- **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra) · “Both” [Dec 26, 4:29 PM](chat/2026-12-26.md#8F9AtnU32BizBsSXHLvggy) · “Merge 26” [Dec 26, 5:32 PM](chat/2026-12-26.md#7bnBSXTeAFHCxBFPS5D3WB)
 
 #### Look for claims that rest on made-up answers
 
@@ -576,7 +575,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `e162785`, December 26. I changed neither.
+Compared with the README on `main` at `650aa2f`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
