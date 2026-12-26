@@ -94,6 +94,46 @@ error: It calls itself, and it also calls a function whose stack depends on what
 #guard_msgs in
 compile_def build
 
+/-! ## In `New` -/
+
+def noMake (xs : List UInt64) : New (List UInt64) := return half xs
+/--
+error: This may need new memory, and in a function in `New` that has to be inside of a `make`, so that everybody can see where it can go wrong:
+  List.mapTR.loop (fun x => x / 2) x✝ v✝
+Write `make (…)` around the value, and use what comes of it, like `let ys ← make (…)`.
+-/
+#guard_msgs in
+compile_def noMake
+
+def again (n : Nat) (xs : List UInt64) : New (List UInt64) := match n with
+  | 0 => return xs
+  | n + 1 => do again n (← make (0 :: xs))
+/--
+error: So far a function in `New` that works with values can't call itself, or another one that does:
+  again (n - 1) v✝
+Put the part that calls itself in an ordinary function, and `make` around the call.
+-/
+#guard_msgs in
+compile_def again
+
+def withBlock (xs : List UInt64) : New (List UInt64) := do
+  let _ ← Buf.new 16
+  return xs
+/--
+error: So far a function in `New` can work with blocks or with values like lists, and not with both.
+-/
+#guard_msgs in
+compile_def withBlock
+
+def howLong (xs : @& List UInt64) : New UInt64 := do
+  let ys ← make (0 :: xs)
+  return ys.length.toUInt64
+/--
+error: So far only a function that answers with a value in memory, like a list, can use `make`. The answer here is something else.
+-/
+#guard_msgs in
+compile_def howLong
+
 /-! ## Using it
 
 Lean's own values come from Lean's own memory, and these functions need a pool. -/

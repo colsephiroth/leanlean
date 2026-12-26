@@ -855,12 +855,13 @@ inductive Asks (bits : Nat) (α : Type) : Type where
   | fail (error : OutOfMemory)
   | ask (n : Nat) (then_ : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits α)
   | back (b : Buf bits) (then_ : Asks bits α)
+  | make (then_ : Bool → Asks bits α)
 
 abbrev New (α : Type) (bits : Nat := 64) := Asks bits α
 ```
 
-- **Math:** New(α) is the smallest set with done(a), fail(e), ask(n, k), where k maps each answer to the rest, and back(b, m).
-- **English:** it says nothing about a heap. What comes of it depends on the heap that's there when it runs.
+- **Math:** New(α) is the smallest set with done(a), fail(e), ask(n, k), where k maps each answer to the rest, back(b, m), and make(k), where k maps yes and no to the rest.
+- **English:** it says nothing about a heap. What comes of it depends on the heap that's there when it runs. `make` is for lists and other values, further down.
 
 This is how it goes on a heap:
 
@@ -1107,6 +1108,40 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
 - **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip.
 
+**Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
+
+```lean
+def orNothing (xs : List UInt64) : New (List UInt64) := do
+  try make (half xs) catch _ => return []
+
+compile_def orNothing
+
+theorem orNothing_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
+    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 192
+
+theorem orNothing_says (xs : List UInt64) (enough : Prop) (r : Except OutOfMemory (List UInt64)) :
+    (orNothing xs).Comes enough r ↔ r = .ok (half xs) ∨ ¬ enough ∧ r = .ok []
+```
+
+- **Math:** let *enough* say that 64 · |xs| boxes in a row are free at the start. The code always comes back with a word for some r that orNothing(xs) can come to. That's [⌊x / 2⌋ : x ∈ xs], or [] if not *enough*. The others hold what they held, and no memory is lost.
+- **English:** `make (half xs)` works the list out now, and says so if there's no room. It's the same `New` as for blocks, with the same `try`, `catch` and `throw`. What the function had is cleaned up on the way to the `catch`, except for what's needed there. If the `catch` uses `xs` again, `half` can't change it in place, because then somebody else still needs it.
+
+What a function in `New` can come to is ordinary math, with no pool in it:
+
+```lean
+inductive Comes (enough : Prop) : Asks bits β → Except OutOfMemory β → Prop where
+  | done {a} : Comes enough (.done a) (.ok a)
+  | fail {e} : Comes enough (.fail e) (.error e)
+  | yes {k r} (go : Comes enough (k true) r) : Comes enough (.make k) r
+  | no {k r} (few : ¬ enough) (go : Comes enough (k false) r) : Comes enough (.make k) r
+```
+
+- **Math:** done(a) ⇝ ok a, and fail(e) ⇝ error e. If k(yes) ⇝ r, then make(k) ⇝ r. If k(no) ⇝ r and not *enough*, then make(k) ⇝ r.
+- **English:** if there was enough memory at the start, no `make` fails, and there's only one answer. If there wasn't, any of them can fail, and the claim doesn't say which. So it doesn't promise that a smaller second try works.
+
+Inside of `New`, every value that may need memory has to be in a `make`. `compile_def` says so if one isn't.
+
 **How fast it is.** Nobody has proved anything about time, so this is only measured: nanoseconds for each element, on one x86-64 server, next to what Lean's own compiler makes from the same functions.
 
 | | Ours | Lean's |
@@ -1118,12 +1153,12 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 | `insert`, 100,000 numbers into a tree, for each one | 221 | 241 |
 | A tree of 100,000 into a list | 28 | 55 |
 
-So making new cells is still slow, and that's what a faster way to hand out memory is for.
+Handing out a cell takes a few instructions, however much memory there is, because there's a list of free cells for each size. A list that somebody else has is slow for another reason: that's 323 instructions for each element, and many of them only put a constant in a register. Our compiler can't write a constant into an instruction yet.
 
 **What doesn't work yet:**
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
-- Catching the error halfway with `New`. For now it goes to whoever called.
+- In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - A `Nat` from 2⁶³ on. Lean has a cell of another kind for those, and here it's the same error as for no memory. It's never a wrong number.
 - One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. Strings and arrays, as before.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
@@ -1256,7 +1291,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 8. Teach the compiler to multiply, divide and work with bits. This is done.
 9. Teach the compiler ordinary Lean values, in five pieces:
    1. Look at lists, `Option` and types of your own. This is done.
-   2. Make new ones, and clean up those that nobody needs any more. This is done, apart from `make`, a word that catches running out of memory halfway.
+   2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings.
    4. Numbers of any size.
    5. Functions as values.

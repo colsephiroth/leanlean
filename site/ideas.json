@@ -860,15 +860,38 @@
   {
    "id": "make",
    "name": "Catch it when there's no room",
-   "state": "scope",
+   "state": "built",
    "does": "A word, `make`, for functions that ask for memory: it makes an ordinary value, and if there's no room for it, the function can catch that and go on.",
-   "why": "A list function's type doesn't say that it can run out of memory. Today that error goes to whoever called. With `make`, a function can handle it halfway.",
-   "sorted": "It's the rest of the second piece in the plan for ordinary Lean values.",
-   "sketch": {
-    "from": "From the plan for ordinary Lean values",
-    "lean": "let ys ← make (halve xs)",
-    "math": "ys = halve(xs), or the error that there's no room"
-   },
+   "why": "To Lean, a list is simply there, and nothing can go wrong with it. `make` says where it can go wrong, so a function can do something else when there's no room.",
+   "gap": "A smaller second try may also fail, because the promise doesn't say when it works. And a function that uses `make` can't call itself yet.",
+   "more": [
+    "Tests.Making.both.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/New.lean | def make",
+    "LeanLean/Steps.lean | def MakesNew",
+    "Tests/X86/Catching.lean",
+    "Tests/Arm/Catching.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Making.orNothing",
+     "name": "orNothing",
+     "purpose": "The smallest function that catches it.",
+     "math": "orNothing(xs) is [⌊x / 2⌋ : x ∈ xs] if there's room, and [] if there isn't",
+     "english": "Halve every number in a list. If there's no room for that, answer with an empty list."
+    },
+    {
+     "lean": "LeanLean.MakesNew",
+     "name": "MakesNew",
+     "purpose": "It's the promise for such a function: whatever comes out is something that the function says can come out."
+    },
+    {
+     "lean": "Tests.Making.orNothing_says",
+     "name": "orNothing_says",
+     "purpose": "Says everything that can come of it."
+    }
+   ],
    "kids": [
     "make-values",
     "new-memory"

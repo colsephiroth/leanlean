@@ -1,4 +1,5 @@
 import Tests.X86.Making
+import Tests.X86.Catching
 import Tests.X86.MakingMore
 
 /-! What the claims about functions that make values look like, and how much memory some of them need. `half.room` and the like are functions that `compile_def` writes, so here are proofs that they're
@@ -53,6 +54,46 @@ example (xs : List UInt64) (desk w : Word) (P : Pool) (h : Fine leanCounts desk 
   obtain ⟨r, runs, gives, -⟩ := half_compiled xs desk w [] P h
   have : r.1 ≠ 0 := fun z => by have := (gives.none z).2; omega
   exact ⟨r, runs, half_compiled _ desk r.1 [] r.2 (gives.found this).1⟩
+
+/-! ## With an error that you can catch -/
+
+-- It has its own copy of the loop.
+theorem orNothing_turn (xs out : List UInt64) : orNothing.making_reverseAux.room xs out = 24 * xs.length := by
+  induction xs generalizing out with
+  | nil => exact orNothing.making_reverseAux.room.does [] out
+  | cons x xs ih => rw [orNothing.making_reverseAux.room.does]; simp only [ih, List.length_cons]; omega
+theorem orNothing_loop (xs out : List UInt64) : orNothing.making_loop.room xs out = 64 * xs.length + 24 * out.length := by
+  induction xs generalizing out with
+  | nil => exact (orNothing.making_loop.room.does [] out).trans ((orNothing_turn out []).trans (by simp))
+  | cons x xs ih => rw [orNothing.making_loop.room.does]; simp only [ih, List.length_cons]; omega
+theorem orNothing_room (xs : List UInt64) : orNothing.room xs = 64 * xs.length := orNothing_loop xs []
+
+theorem orNothing_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
+    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 192 := by
+  rw [← orNothing_room]; exact orNothing.compiled xs desk w others P h
+
+/-- What can come of it, whatever the pool looks like. -/
+theorem orNothing_says (xs : List UInt64) (enough : Prop) (r : Except OutOfMemory (List UInt64)) :
+    (orNothing xs).Comes enough r ↔ r = .ok (half xs) ∨ ¬ enough ∧ r = .ok [] := by
+  constructor
+  · intro c
+    cases c with
+    | yes c => cases c; exact .inl rfl
+    | no few c => cases c; exact .inr ⟨few, rfl⟩
+  · rintro (rfl | ⟨few, rfl⟩)
+    · exact .yes .done
+    · exact .no few .done
+
+/-- The usual ways to write a `do` block, and one `catch` inside of another. -/
+def halfAndOne (o : Option (List UInt64)) (zs : List UInt64) : New (List UInt64) := do
+  let some xs := o | return zs
+  let mut ys := xs
+  try
+    ys ← make (half ys) <|> make (ys ++ ys)
+  catch e => if zs.isEmpty then throw e else return zs
+  unless ys.isEmpty do ys ← make (1 :: ys)
+  return ys
+compile_def halfAndOne
 
 /-- The code of a function has in it what it calls, and here that's a lot: two loops, and what they need. -/
 def bothMaps (xs : List UInt64) : List UInt64 := (xs.map (· / 2)).map (· + 1)
