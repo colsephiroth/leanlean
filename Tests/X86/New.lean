@@ -26,7 +26,7 @@ compile_def readThenFree
 /-! This is what the claims look like. `Runs` says that it ends with an answer or an error, that the heap decides which one, and that nothing is lost. The last number is how much of the
 stack it needs. -/
 
-example (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : Runs linux copy.code (Lent.mk b) (copy b) h 120 := copy.compiled b h small
+theorem copy_compiled (b : Buf) (heap : Heap) (b_size_fits : b.size < 2 ^ 64) : Runs linux copy.code (Lent.mk b) (copy b) heap 120 := copy.compiled b heap b_size_fits
 example (n k : Nat) (h : Heap) (hn : n < 2 ^ 64) (hk : k < 2 ^ 64) : Runs linux many.code (n, k) (many n k) h 120 := many.compiled n k h hn hk
 
 /-- A block that the function gets to keep has to be one that can go back to the heap, and it's apart from the heap. All blocks that come from there are like that. -/
