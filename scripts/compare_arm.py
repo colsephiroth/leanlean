@@ -23,17 +23,17 @@ import sys
 import tempfile
 import time
 
-from functions import BLOCKS, SIZE, check, check_heap
+from functions import BLOCKS, SIZE, check, check_heap, check_values
 
-cases, words, codes, heap_codes = [], [], {}, {}
+cases, words, codes, heap_codes, value_codes = [], [], {}, {}, {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], int(parts[1]), *([int(n) for n in p.split()] for p in parts[2:])))
     elif kind == "word":
         words.append((int(parts[0]), parts[1]))
-    elif kind in ("code", "heap"):
-        (codes if kind == "code" else heap_codes)[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind in ("code", "heap", "value"):
+        {"code": codes, "heap": heap_codes, "value": value_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not (words and codes and heap_codes):
     sys.exit("The cases from Lean are missing.")
 random.seed(1)
@@ -48,7 +48,7 @@ SINGLE = b"".join(word.to_bytes(4, "little") for _, word, *_ in cases)
 if any(before[0] != CODE + 4 * i for i, (_, _, before, *_) in enumerate(cases)):
     sys.exit("The single instructions aren't where they should be.")
 PLACE, functions = {}, b""
-for name, (_, code) in {**codes, **heap_codes}.items():
+for name, (_, code) in {**codes, **heap_codes, **value_codes}.items():
     PLACE[name] = READ_ONLY + len(functions)
     functions += code.ljust(-(-(len(code) + 1) // PAGE) * PAGE, b"\0")
 BACK = READ_ONLY + len(functions)
@@ -309,3 +309,4 @@ def same_memory(name):
 
 check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, machine.on)
 check_heap(heap_codes, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_values(value_codes, call, memory[BLOCKS], same_memory, machine.on)

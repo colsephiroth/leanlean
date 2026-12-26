@@ -1,0 +1,276 @@
+import LeanLean.New
+
+/-! Functions that look at lists, at an `Option` and at types of their own, in ordinary Lean. What their machine code does is in `X86/Values.lean` and `Arm/Values.lean`, and `Layouts.lean` has it
+for a made-up layout too. -/
+
+namespace Tests.Values
+open LeanLean
+
+/-! ## Lists -/
+
+/-- All of them together, the way everyone writes it. It calls itself and then still has something to do, so it needs stack for every one. -/
+def total (xs : @& List UInt64) : UInt64 :=
+  match xs with
+  | [] => 0
+  | x :: xs => x + total xs
+
+/-- The same, but it calls itself as the very last thing, and that takes no stack. -/
+def addUp (xs : @& List UInt64) (sum : UInt64) : UInt64 :=
+  match xs with
+  | [] => sum
+  | x :: xs => addUp xs (sum + x)
+
+/-- How many there are. It never looks at one, so it doesn't matter what they are. -/
+def count (xs : @& List String) (n : UInt64) : UInt64 :=
+  match xs with
+  | [] => n
+  | _ :: xs => count xs (n + 1)
+
+def member (x : UInt64) (xs : @& List UInt64) : Bool :=
+  match xs with
+  | [] => false
+  | y :: ys => x == y || member x ys
+
+/-- Two things get smaller at once. -/
+def nth (xs : @& List UInt64) (n : Nat) (other : UInt64) : UInt64 :=
+  match xs, n with
+  | [], _ => other
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => nth xs n other
+
+/-- Looking two steps ahead. -/
+def everyOther (xs : @& List UInt64) (sum : UInt64) : UInt64 :=
+  match xs with
+  | [] => sum
+  | [x] => sum + x
+  | x :: _ :: xs => everyOther xs (sum + x)
+
+/-- Something else than the structure gets smaller. The list that stays goes on whole. -/
+def longer (xs ys : @& List UInt64) : Bool :=
+  match xs, ys with
+  | [], _ => false
+  | _ :: _, [] => true
+  | _ :: xs, _ :: ys => longer ys xs == false && !sameLength xs ys
+termination_by xs.length + ys.length
+where
+  sameLength (xs ys : @& List UInt64) : Bool :=
+    match xs, ys with
+    | [], [] => true
+    | _ :: xs, _ :: ys => sameLength xs ys
+    | _, _ => false
+
+def bytes (xs : @& List UInt8) (sum : UInt64) : UInt64 :=
+  match xs with
+  | [] => sum
+  | x :: xs => bytes xs (sum + x.toUInt64)
+
+def allTrue (xs : @& List Bool) : Bool :=
+  match xs with
+  | [] => true
+  | x :: xs => x && allTrue xs
+
+/-- The numbers in here can be any size to Lean. The claim is for a list where each one fits. -/
+def biggest (xs : @& List Nat) (n : Nat) : Nat :=
+  match xs with
+  | [] => n
+  | x :: xs => if n < x then biggest xs x else biggest xs n
+
+/-- Lean's own functions work too, as long as they don't call themselves. -/
+def second (xs : @& List UInt64) (other : UInt64) : UInt64 := xs.tail.headD other
+
+/-- The proof says that there's a first one. It's gone when the program runs, and the code still never looks where nothing is. -/
+def first (xs : @& List UInt64) (h : xs ≠ []) : UInt64 := xs.head h
+
+/-- What two lists come to. It lends the same memory twice, one after the other. -/
+def both (xs ys : @& List UInt64) : UInt64 := total xs * total ys
+
+/-- An empty list takes no memory, so it can be written down. -/
+def withEmpty (xs : @& List UInt64) (more : Bool) : UInt64 := addUp (if more then xs else []) 1
+
+/-- A loop that goes through the list each time. -/
+def often (xs : @& List UInt64) (n : Nat) : UInt64 := Id.run do
+  let mut sum := 0
+  for i in [0:n] do
+    sum := addUp xs (sum * i.toUInt64)
+  return sum
+
+@[noinline] def times (p : @& (UInt64 × UInt64)) : UInt64 := p.1 * p.2
+
+/-- **Math:** Σ aᵢ · bᵢ -/
+def pairs (xs : @& List (UInt64 × UInt64)) (sum : UInt64) : UInt64 :=
+  match xs with
+  | [] => sum
+  | p :: xs => pairs xs (sum + times p)
+
+/-- Put the bytes of a list into a block, from box `i` on. This one has memory of its own and changes that, while it looks at something on loan. -/
+def fill (xs : @& List UInt8) (b : Buf) (i : Nat) : Buf :=
+  match xs with
+  | [] => b
+  | x :: xs => if h : i < b.size then fill xs (b.set i x) (i + 1) else b
+
+/-- A new block with the bytes of a list in it. -/
+def block (xs : @& List UInt8) (n : Nat) : New Buf := do
+  let ⟨b, _⟩ ← Buf.new n
+  return fill xs b 0
+
+/-! ## Option -/
+
+def orElse (x : @& Option UInt64) (other : UInt64) : UInt64 :=
+  match x with
+  | none => other
+  | some x => x
+
+def isThere (x : @& Option (Option UInt64)) : UInt64 :=
+  match x with
+  | none => 0
+  | some none => 1
+  | some (some x) => x
+
+/-! ## Types of our own -/
+
+inductive Color where
+  | red | green | blue
+  deriving DecidableEq, Repr
+
+/-- It gives one of the names back. -/
+def Color.next : Color → Color
+  | red => green
+  | green => blue
+  | blue => red
+
+def Color.isLast (c : Color) : Bool := c = .blue
+
+/-- Numbers of several sizes, a name, a proof and something that nobody can look at yet. -/
+structure Point where
+  small : Bool
+  x : UInt64
+  n : Nat
+  color : Color
+  y : UInt64
+  below : x ≤ y
+  name : String
+  byte : UInt8
+
+def Point.sum (p : @& Point) : UInt64 := p.x + p.y
+def Point.pick (p : @& Point) : UInt64 :=
+  if p.small then p.byte.toUInt64 else
+  match p.color with
+  | .red => p.x
+  | .green => .ofNat p.n
+  | .blue => p.y
+
+/-- One without a `Nat`, for `use_compiled`. Its parts have every size that there is, so each one sits in a place of its own. -/
+structure Pixel where
+  bright : Bool
+  x : UInt64
+  name : String
+  half : UInt32
+  color : Color
+  next : Option UInt64
+  y : UInt64
+  quarter : UInt16
+  byte : UInt8
+
+def Pixel.sum (p : @& Pixel) : UInt64 := p.x + 3 * p.y + p.byte.toUInt64
+def Pixel.pick (p : @& Pixel) : UInt64 :=
+  if p.bright then orElse p.next 5 else
+  match p.color with
+  | .red => p.x
+  | .green => p.byte.toUInt64
+  | .blue => p.y
+
+/-- Several constructors, some with nothing in them. -/
+inductive Shape where
+  | dot
+  | circle (r : UInt64)
+  | box (w h : UInt64)
+  | painted (color : Color) (shape : Shape)
+  | nothing
+  | two (a b : Shape)
+
+def Shape.area (s : @& Shape) : UInt64 :=
+  match s with
+  | dot => 1
+  | circle r => 3 * r * r
+  | box w h => w * h
+  | painted _ s => s.area
+  | nothing => 0
+  | two a b => a.area + b.area
+
+def Shape.isRed (s : @& Shape) : Bool :=
+  match s with
+  | painted .red _ => true
+  | _ => false
+
+inductive Tree (α : Type) where
+  | leaf
+  | node (left : Tree α) (x : α) (right : Tree α)
+
+def Tree.sum (t : @& Tree UInt64) : UInt64 :=
+  match t with
+  | leaf => 0
+  | node l x r => l.sum + x + r.sum
+
+/-- It goes down only one way, so it takes no stack. -/
+def Tree.has (t : @& Tree UInt64) (y : UInt64) : Bool :=
+  match t with
+  | leaf => false
+  | node l x r => if y < x then l.has y else if x < y then r.has y else true
+
+/-- A small language. -/
+inductive Term where
+  | num (n : UInt64)
+  | var (i : UInt8)
+  | add (a b : Term)
+  | mul (a b : Term)
+  | neg (a : Term)
+
+def Term.eval (x y : UInt64) (t : @& Term) : UInt64 :=
+  match t with
+  | num n => n
+  | var 0 => x
+  | var _ => y
+  | add a b => a.eval x y + b.eval x y
+  | mul a b => a.eval x y * b.eval x y
+  | neg a => 0 - a.eval x y
+
+/-- With only one thing in it, a structure is that thing. -/
+structure Meters where
+  meters : UInt64
+
+def Meters.add (a b : Meters) : Meters := ⟨a.meters + b.meters⟩
+
+def far (xs : @& List Meters) (sum : Meters) : Meters :=
+  match xs with
+  | [] => sum
+  | x :: xs => far xs (sum.add x)
+
+structure Path where
+  steps : List Meters
+
+def Path.length (p : @& Path) : Meters := far p.steps ⟨0⟩
+
+/-! Two types with each other in them, and one that has a list of itself. -/
+
+mutual
+inductive Even where
+  | zero
+  | next (x : UInt64) (n : Odd)
+inductive Odd where
+  | next (x : UInt64) (n : Even)
+end
+
+def Even.sum (n : @& Even) : UInt64 :=
+  match n with
+  | zero => 0
+  | next x (.next y n) => x + y + n.sum
+
+inductive Rose where
+  | node (x : UInt64) (more : List Rose)
+
+def Rose.child (t : @& Rose) : UInt64 :=
+  match t with
+  | node x [] => x
+  | node _ (node y _ :: _) => y
+
+end Tests.Values

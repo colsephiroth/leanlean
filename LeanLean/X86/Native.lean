@@ -49,42 +49,111 @@ there's none left by then, it stops a program. No program can see that coming, w
 @[extern c inline "({ void* mmap(void*, size_t, int, int, int, long); void* p = mmap(0, #1, 3, 0x22, -1, 0); p == (void*)-1 ? (uint64_t)0 : (uint64_t)p; })"]
 opaque boxesFromLinux (n : UInt64) : BaseIO UInt64
 
-/-- How much of the stack a claim about some code asks for. -/
-private def stackIn : Expr → Expr
-  | .forallE _ _ b _ => stackIn b
-  | .mdata _ e => stackIn e
-  | .app _ n => n
-  | e => e
+/-! ## In place of the function itself -/
+
+/-- How C sees an argument, or an answer. For a normal Lean program that's all decided by the type.
+
+- `UInt64` is a `uint64_t`. A `UInt8`, a `Bool` and a name out of a few are a `uint8_t`, and they go in as a `uint64_t`, because the claims want zeros in front of them.
+- A list or a value of your own type is a `lean_object*`: that's the word that stands for it in `leanLayout`. It has to be marked `@&`, because the code doesn't clean up. -/
+partial def seenByC (type : Expr) (borrowed : Bool) : MetaM (Option String) := do
+  let type ← Meta.whnf type
+  let some c := type.getAppFn.constName? | return none
+  if c == ``UInt64 then return some "uint64_t"
+  if c == ``UInt8 || c == ``Bool || (← isChoice c) then return some "uint8_t"
+  if ← isValueType type then return if borrowed then some "lean_object*" else none
+  if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do seenByC (← Meta.inferType (.proj c i x)) borrowed
+  return none
+
+/-- Can there be a `Nat` in a value of this type, where a function can look at it? In a normal program that one could be too big for a register. -/
+partial def hasNat (type : Expr) : StateRefT (Std.HashSet Expr) MetaM Bool := do
+  if ← isGoneType type then return false
+  let type ← Meta.whnf type
+  if (← get).contains type then return false
+  modify (·.insert type)
+  let .const c us := type.getAppFn | return false
+  if c == ``Nat then return true
+  if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return false
+  let some (.inductInfo info) := (← getEnv).find? c | return false
+  if info.numIndices > 0 then return false
+  info.ctors.anyM fun ctor => do
+    let mut t ← Meta.inferType (mkAppN (mkConst ctor us) type.getAppArgs)
+    let mut found := false
+    while !found do
+      let .forallE n d b _ := t | break
+      found ← hasNat d
+      t ← Meta.withLocalDeclD n d fun x => return b.instantiate1 x
+      if t.hasFVar then break
+    return found
 
 /-- What `use_compiled` does. -/
 def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
   let trusting ← trusting.mapM fun c => liftCoreM <| realizeGlobalConstNoOverloadWithInfo c
   let code := name ++ `code
-  liftTermElabM do
-    let number := mkConst ``UInt64
-    unless ← Meta.isDefEq (← getConstInfo name).type (← mkArrow number number) do
-      throwErrorAt f "So far this is only for functions from UInt64 to UInt64, and '{name}' has type{indentExpr (← getConstInfo name).type}"
-    unless (← getEnv).contains code do throwErrorAt f "Compile it first, with compile_def."
+  let c ← liftTermElabM <| withRef f do
+    let type := (← getConstInfo name).type
+    -- The types first: how does C see each one?
+    let (args, answer) ← Meta.forallTelescope type fun xs result => do
+      let args ← (← realArgs xs).mapM fun (x, i) => do
+        let α ← Meta.inferType x
+        if (← Meta.whnf α).isSort then throwError "So far this is only for functions with one fixed type, and '{name}' has type{indentExpr type}"
+        if ← (hasNat α).run' {} then
+          throwError "A Nat can be any size in a normal Lean program, and the code is only right if it fits in a register. Use a UInt64 in{indentExpr type}"
+        let some c ← seenByC α (isMarkedBorrowed (argument type i)) | throwError "So far I can't hand over something of this type:{indentExpr α}"
+        return (i, c)
+      if ← (hasNat result).run' {} then throwError "A Nat isn't a plain number in a normal Lean program. So far '{name}' can't answer with one. Use a UInt64."
+      let some answer ← seenByC result false | throwError "So far I can't take an answer of this type:{indentExpr result}"
+      return (args, answer)
+    unless (← getEnv).contains code do throwError "Compile it first, with compile_def."
+    -- Then the claim: it has to be about this function and this code, for every argument.
     let claim := (← getConstInfo (name ++ `compiled)).type
     let trusts := (trusted claim).toArray.map (·.getPrefix)
-    let ends (target : Expr) := Meta.withLocalDeclD `x number fun x => do
-      Meta.mkForallFVars #[x] (← Meta.mkAppM ``Returns #[target, mkConst code, x, .app (mkConst name) x, stackIn claim])
-    let right ← if trusts.isEmpty then ends (mkConst ``linux) else
-      Meta.withLocalDeclD `real (mkConst ``RealChip) fun real => do
-        let conditions ← trusts.mapM fun c => do
-          let some callee := x64.callee? (← getEnv) c | throwErrorAt f "The claim trusts '{c}', and I don't know what that is."
-          return (c, ← conditionAt real c callee.stack)
-        Meta.withLocalDeclsDND conditions fun that => do Meta.mkForallFVars (#[real] ++ that) (← ends (mkApp (mkConst ``linuxOn) real))
-    unless ← Meta.isDefEq claim right do throwErrorAt f "There's no proof that the code is right."
+    let no {α : Type} : MetaM α := throwError "There's no proof that the code is right."
+    Meta.forallTelescope claim fun ys said => do
+      let mut ys := ys.toList
+      let mut target := mkConst ``linux
+      unless trusts.isEmpty do
+        let real :: rest := ys | no
+        unless (← Meta.inferType real).isConstOf ``RealChip do no
+        ys := rest
+        target := mkApp (mkConst ``linuxOn) real
+        for c in trusts do
+          let some callee := x64.callee? (← getEnv) c | throwError "The claim trusts '{c}', and I don't know what that is."
+          let h :: rest := ys | no
+          unless ← Meta.isDefEq (← Meta.inferType h) (← conditionAt real c callee.stack) do no
+          ys := rest
+      let count ← Meta.forallTelescope type fun xs _ => return xs.size
+      let params := (ys.take count).toArray
+      ys := ys.drop count
+      let y := mkAppN (mkConst name) params
+      unless ← Meta.isTypeCorrect y do no
+      let mut came := #[]
+      for (i, c) in args do
+        let x := params[i]!
+        unless c == "lean_object*" do came := came.push x; continue
+        let place :: rest := ys | no
+        let at_ ← Meta.inferType place
+        unless at_.isAppOfArity ``At 5 do no
+        if let some c ← byHand? at_.getAppArgs[2]! then
+          throwError "'{c}' says what a value is made of, and somebody wrote that by hand. So I can't tell if Lean's own values look like that."
+        unless ← Meta.isDefEq at_ (← Meta.mkAppOptM ``At #[mkConst ``leanLayout, none, at_.getAppArgs[2]!, x, mkNatLit 64]) do no
+        ys := rest
+        came := came.push place
+      -- The stack is the only thing that it can still ask for.
+      let stack := said.appArg!
+      for h in ys do unless ← Meta.isDefEq (← Meta.inferType h) (← Meta.mkAppM ``LT.lt #[stack, mkRawNatLit (2 ^ 31)]) do no
+      unless ← Meta.isDefEq said (← Meta.mkAppM ``Returns #[target, mkConst code, ← together came.toList, y, stack]) do no
     for c in trusts do
       unless trusting.contains c do
-        throwErrorAt f "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
+        throwError "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
+    let types := ", ".intercalate (args.toList.map fun (_, c) => if c == "uint8_t" then "uint64_t" else c)
+    return asC s!"{answer} (*)({types})" (← bytesOf code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
   let named (n : Name) := mkIdentFrom f (`_root_ ++ n)
-  elabCommand (← `(run_code $(named code) in "uint64_t (*)(uint64_t)" "CODE(#1)" def $(named (name ++ `native)) (x : UInt64) : UInt64 := $(named name) x))
+  let text := Syntax.mkStrLit c
+  elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $(named (name ++ `native)) : type_of% @$(named name) := @$(named name)))
   elabCommand (← `(@[csimp] theorem $(named (name ++ `native_eq)) : @$(named name) = @$(named (name ++ `native)) := rfl))
 
-/-- `use_compiled f` means that every Lean program after this runs `f.code` where it says `f`. This is for functions from a number to a number.
+/-- `use_compiled f` means that every Lean program after this runs `f.code` where it says `f`. This is for functions on numbers, and on lists and values of your own types that are marked `@&`.
 
 It takes the proof as a condition: without `f.compiled` there's an error. If that claim rests on C that nobody has proved, there's an error too, unless
 you say `use_compiled f trusting g`. It only works in programs that are compiled, not with `#eval`.

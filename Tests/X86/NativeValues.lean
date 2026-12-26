@@ -1,0 +1,201 @@
+import Tests.X86.Values
+import LeanLean.X86.Native
+
+/-! A normal Lean program that hands its own lists, trees and structures to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing: if a part was
+somewhere else, or a constructor had another number, the answers would be wrong. It's part of `lake exe native`. -/
+
+namespace Tests.Values
+open LeanLean Compile LeanLean.X86
+
+/-! ## What Lean's own compiler makes of the same functions
+
+These are here before `use_compiled`, so they still run Lean's code. -/
+
+namespace Plain
+def total := Values.total
+def addUp := Values.addUp
+def count := Values.count
+def member := Values.member
+def everyOther := Values.everyOther
+def longer := Values.longer
+def bytes := Values.bytes
+def allTrue := Values.allTrue
+def both := Values.both
+def withEmpty := Values.withEmpty
+def pairs := Values.pairs
+def pick := Pixel.pick
+def sum := Pixel.sum
+def area := Shape.area
+def isRed := Shape.isRed
+def treeSum := Tree.sum
+def has := Tree.has
+def eval := Term.eval
+def even := Even.sum
+def child := Rose.child
+end Plain
+
+use_compiled total
+use_compiled addUp
+use_compiled count
+use_compiled member
+use_compiled everyOther
+use_compiled longer
+use_compiled bytes
+use_compiled allTrue
+use_compiled second
+use_compiled first
+use_compiled both
+use_compiled withEmpty
+use_compiled pairs
+use_compiled orElse
+use_compiled isThere
+use_compiled Color.next
+use_compiled Color.isLast
+use_compiled Pixel.sum
+use_compiled Pixel.pick
+use_compiled Shape.area
+use_compiled Shape.isRed
+use_compiled Tree.sum
+use_compiled Tree.has
+use_compiled Term.eval
+use_compiled Meters.add
+use_compiled far
+use_compiled Path.length
+use_compiled Even.sum
+use_compiled Rose.child
+
+/-! ## What it says no to -/
+
+/--
+error: A Nat can be any size in a normal Lean program, and the code is only right if it fits in a register. Use a UInt64 in
+  List Nat → Nat → Nat
+-/
+#guard_msgs in
+use_compiled biggest
+
+/-! Here somebody wrote down by hand what's in a value, and got it wrong. The proof is fine, because the claim is about what they wrote. But it says nothing about Lean's own values. -/
+
+structure Pair where
+  a : UInt64
+  b : UInt64
+
+/-- In memory, the two are the other way around. -/
+instance madeUp : MadeOf Pair where
+  made x := .cell 0 [.inside 8 x.b.toNat, .inside 8 x.a.toNat]
+
+def pairCount (xs : @& List Pair) (n : UInt64) : UInt64 := match xs with | [] => n | _ :: xs => pairCount xs (n + 1)
+compile_def pairCount
+/--
+error: 'Tests.Values.madeUp' says what a value is made of, and somebody wrote that by hand. So I can't tell if Lean's own values look like that.
+-/
+#guard_msgs in
+use_compiled pairCount
+
+def Pair.first (x : @& Pair) : UInt64 := x.a
+/--
+error: I can't turn this into x86-64 code yet:
+  x
+'Tests.Values.madeUp' says what this is made of, and somebody wrote that by hand. I can only look into a value if I worked that out myself.
+-/
+#guard_msgs in
+compile_def Pair.first
+
+/-! ## The program -/
+
+private def check (name : String) (right : Bool) : IO Unit := unless right do throw (.userError s!"{name} went wrong")
+private def number : IO UInt64 := return .ofNat (← IO.rand 0 (2 ^ 64 - 1))
+private def few (n : Nat) : IO UInt64 := return .ofNat (← IO.rand 0 n)
+private def coin : IO Bool := return (← IO.rand 0 1) == 1
+private def list {α : Type} (most : Nat) (one : IO α) : IO (List α) := do
+  let mut xs := []
+  for _ in [0:← IO.rand 0 most] do xs := (← one) :: xs
+  return xs
+private def color : IO Color := return match ← IO.rand 0 2 with | 0 => .red | 1 => .green | _ => .blue
+
+private def shape : Nat → IO Shape
+  | 0 => return if ← coin then .dot else .nothing
+  | n + 1 => do match ← IO.rand 0 5 with
+    | 0 => return .dot
+    | 1 => return .circle (← number)
+    | 2 => return .box (← number) (← number)
+    | 3 => return .painted (← color) (← shape n)
+    | 4 => return .nothing
+    | _ => return .two (← shape n) (← shape n)
+private def term : Nat → IO Term
+  | 0 => do if ← coin then return .num (← number) else return .var (.ofNat (← IO.rand 0 3))
+  | n + 1 => do match ← IO.rand 0 4 with
+    | 0 => return .num (← number)
+    | 1 => return .var (.ofNat (← IO.rand 0 3))
+    | 2 => return .add (← term n) (← term n)
+    | 3 => return .mul (← term n) (← term n)
+    | _ => return .neg (← term n)
+/-- A tree with everything in order. -/
+private def insert (t : Tree UInt64) (y : UInt64) : Tree UInt64 := match t with
+  | .leaf => .node .leaf y .leaf
+  | .node l x r => if y < x then .node (insert l y) x r else if x < y then .node l x (insert r y) else t
+private def even : Nat → IO Even
+  | 0 => return .zero
+  | n + 1 => return .next (← number) (.next (← number) (← even n))
+
+/-- This list is there before the program starts. Lean puts it in the program's file, and that has to look the same. -/
+private def fixed : List UInt64 := [3, 1, 4, 1, 5, 9, 2, 6]
+
+def main : IO Unit := do
+  for i in [0:2000] do
+    let xs ← list 40 (if i % 2 = 0 then number else few 30)
+    let ys ← list 40 (few 30)
+    let x ← few 30
+    check "total" (total xs == Plain.total xs)
+    check "addUp" (addUp xs x == Plain.addUp xs x)
+    check "count" (count (xs.map toString) x == Plain.count (xs.map toString) x)
+    check "member" (member x xs == Plain.member x xs && member x ys == Plain.member x ys)
+    check "everyOther" (everyOther xs x == Plain.everyOther xs x)
+    check "longer" (longer xs ys == Plain.longer xs ys && !longer xs xs)
+    check "both" (both xs ys == Plain.both xs ys)
+    check "withEmpty" (withEmpty xs true == Plain.withEmpty xs true && withEmpty xs false == 1)
+    check "second" (second xs x == (xs[1]?).getD x)
+    if h : xs ≠ [] then check "first" (first xs h == xs.head h)
+    check "pairs" (pairs (xs.zip ys) x == Plain.pairs (xs.zip ys) x)
+    check "far" ((far (xs.map (⟨·⟩)) ⟨x⟩).meters == Plain.addUp xs x && (Path.length ⟨ys.map (⟨·⟩)⟩).meters == Plain.addUp ys 0)
+    let bs ← list 40 (return UInt8.ofNat (← IO.rand 0 255))
+    check "bytes" (bytes bs x == Plain.bytes bs x)
+    let bs ← list 5 (return (← IO.rand 0 9) != 0)
+    check "allTrue" (allTrue bs == Plain.allTrue bs)
+    -- Nothing that a function looked at has changed.
+    check "what the lists have in them now" (xs == xs.map id && Plain.total xs == total xs)
+  IO.println "total, addUp, count, member, everyOther, longer, both, withEmpty, second, first, pairs, far, bytes, allTrue: right for 2000 lists that Lean made"
+  check "a list from the program's file" (total fixed == 31 && member 9 fixed && !member 8 fixed)
+  -- A value that two threads have looks a bit different: its count is another kind of number.
+  let task := Task.spawn fun _ => total fixed + total [1, 2, 3]
+  let shared := (List.range 1000).map UInt64.ofNat
+  let tasks := (List.range 8).map fun i => Task.spawn fun _ => total shared + i.toUInt64
+  check "several threads" (task.get == 37 && tasks.map (·.get) == (List.range 8).map fun i => 499500 + i.toUInt64)
+  -- 48 bytes of stack each.
+  let long := (List.range 100000).map UInt64.ofNat
+  check "a long list" (total long == 4999950000 && addUp long 1 == 4999950001)
+  IO.println "total: right for a list from the program's file, for one that 8 threads look at, and for 100000 numbers"
+  for _ in [0:2000] do
+    let x ← number
+    let y ← number
+    check "orElse" (orElse none x == x && orElse (some y) x == y)
+    check "isThere" (isThere none == 0 && isThere (some none) == 1 && isThere (some (some x)) == x)
+    let c ← color
+    check "next" (c.next == (match c with | .red => Color.green | .green => .blue | .blue => .red) && c.isLast == (c == .blue))
+    let p : Pixel := {
+      bright := ← coin, x, name := toString y, half := x.toUInt32, color := c, next := if ← coin then some y else none, y, quarter := y.toUInt16, byte := (x + y).toUInt8 }
+    check "Pixel" (p.sum == Plain.sum p && p.pick == Plain.pick p)
+    check "Meters" (((⟨x⟩ : Meters).add ⟨y⟩).meters == x + y)
+    let s ← shape 6
+    check "Shape" (s.area == Plain.area s && s.isRed == Plain.isRed s)
+    let t ← term 6
+    check "Term" (t.eval x y == Plain.eval x y t)
+    let t := (← list 60 (few 100)).foldl insert .leaf
+    let z ← few 100
+    check "Tree" (t.sum == Plain.treeSum t && t.has z == Plain.has t z)
+    let n ← even (← IO.rand 0 20)
+    check "Even" (n.sum == Plain.even n)
+    let r : Rose := .node x (← list 3 (return .node (← number) []))
+    check "Rose" (r.child == Plain.child r)
+  IO.println "Option, Color, Pixel, Meters, Shape, Term, Tree, Even, Rose: right for 2000 values of each that Lean made"
+
+end Tests.Values

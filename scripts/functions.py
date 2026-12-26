@@ -350,3 +350,233 @@ def check_heap(heap_codes, call, blocks_memory, now, same_memory, on):
         sys.exit(f"That wasn't a good test: {asked}, and memory ran out {ran_out} times.")
     print(f"The heap and {len(heap_codes) - 3} functions that ask for memory ({', '.join(f'{n} {len(c)}' for n, (_, c) in heap_codes.items())} bytes): right {sum(asked.values())} times "
           f"{on}. Memory ran out in {ran_out} of them, and nothing was lost.")
+
+
+# Values the way Lean puts them in memory: what `LeanLayout.lean` says, written once more by hand. A cell can be anywhere in BLOCKS, often right at the end, and everything around it is random. So
+# are its first seven boxes, which are Lean's own business: no function may count on them.
+NIL = 1
+
+
+def bare(n):
+    """A small number, or a constructor without parts."""
+    return 2 * n + 1
+
+
+class Values:
+    def __init__(self, memory):
+        self.memory, self.used, self.last = memory, bytearray(SIZE), True
+
+    def cell(self, tag, links=(), numbers=()):
+        """`numbers` are pairs of how many boxes and what's in there, in the order in which they were written down. In memory the big ones come first."""
+        data = random.randbytes(7) + bytes([tag]) + b"".join(w.to_bytes(8, "little") for w in links)
+        data += b"".join(n.to_bytes(s, "little") for s, n in sorted(numbers, key=lambda x: -x[0]))
+        n, tries = len(data), 0
+        while True:
+            at_ = (SIZE - n) // 8 * 8 if self.last else random.randrange((SIZE - n) // 8 + 1) * 8
+            self.last, tries = False, tries + 1
+            if not any(self.used[at_:at_ + n]):
+                break
+            if tries > 10000:
+                sys.exit("There's no room for this many cells.")
+        self.used[at_:at_ + n] = b"\1" * n
+        self.memory[at_:at_ + n] = data
+        return BLOCKS + at_
+
+    def number(self, x):
+        return self.cell(0, (), [(8, x)])
+
+    def list(self, xs, one):
+        out = NIL
+        for x in reversed([one(x) for x in xs]):
+            out = self.cell(1, [x, out])
+        return out
+
+    def numbers(self, xs):
+        return self.list(xs, self.number)
+
+    def option(self, x, one):
+        return NIL if x is None else self.cell(1, [one(x[0])])
+
+    def point(self, small, x, n, color, y, byte):
+        # The sixth part in Lean is a proof, and that's gone. Nobody can look at the name, so it can be anything.
+        return self.cell(0, [bare(n), anything()], [(1, small), (8, x), (1, color), (8, y), (1, byte)])
+
+    def pixel(self, bright, x, color, next_, y, byte):
+        return self.cell(0, [anything(), self.option(next_, self.number)],
+                         [(1, bright), (8, x), (4, random.getrandbits(32)), (1, color), (8, y), (2, random.getrandbits(16)), (1, byte)])
+
+    def tree(self, t):
+        return NIL if t is None else self.cell(1, [self.tree(t[0]), self.number(t[1]), self.tree(t[2])])
+
+    def shape(self, s):
+        kind, *parts = s
+        return {"dot": lambda: bare(0), "circle": lambda r: self.cell(1, (), [(8, r)]), "box": lambda w, h: self.cell(2, (), [(8, w), (8, h)]),
+                "painted": lambda c, s: self.cell(3, [self.shape(s)], [(1, c)]), "nothing": lambda: bare(4), "two": lambda a, b: self.cell(5, [self.shape(a), self.shape(b)])}[kind](*parts)
+
+    def term(self, t):
+        kind, *parts = t
+        if kind in ("num", "var"):
+            return self.cell(*((0, (), [(8, *parts)]) if kind == "num" else (1, (), [(1, *parts)])))
+        return self.cell({"add": 2, "mul": 3, "neg": 4}[kind], [self.term(p) for p in parts])
+
+    def even(self, xs):
+        """Pairs of numbers, one in each of the two types."""
+        return NIL if not xs else self.cell(1, [self.cell(0, [self.even(xs[1:])], [(8, xs[0][1])])], [(8, xs[0][0])])
+
+    def rose(self, t):
+        return self.cell(0, [self.list(t[1], self.rose)], [(8, t[0])])
+
+
+def tree(items):
+    """A tree with everything in order, and where the two sides are never deeper than they have to be."""
+    if not items:
+        return None
+    i = random.randrange(len(items)) if len(items) < 20 else len(items) // 2
+    return tree(items[:i]), items[i], tree(items[i + 1:])
+
+
+def shape(n):
+    kind = random.choice(["dot", "circle", "box", "painted", "nothing", "two"] if n else ["dot", "nothing"])
+    return kind, *{"circle": lambda: [anything()], "box": lambda: [anything(), anything()], "painted": lambda: [random.randrange(3), shape(n - 1)],
+                   "two": lambda: [shape(n - 1), shape(n - 1)]}.get(kind, list)()
+
+
+def term(n):
+    kind = random.choice(["num", "var", "add", "mul", "neg"] if n else ["num", "var"])
+    return kind, *{"num": lambda: [anything()], "var": lambda: [random.choice([0, 1, 255])], "add": lambda: [term(n - 1), term(n - 1)], "mul": lambda: [term(n - 1), term(n - 1)],
+                   "neg": lambda: [term(n - 1)]}[kind]()
+
+
+def deep(t):
+    """How many cells of the same type sit one in another. A cell without another one of its own type is 0 deep."""
+    inside = [deep(p) for p in t or () if p is None or isinstance(p, tuple)]
+    return 1 + max(inside) if inside else 0
+
+
+def area(s):
+    kind, *p = s
+    return {"dot": lambda: 1, "circle": lambda r: 3 * r * r, "box": lambda w, h: w * h, "painted": lambda _, s: area(s), "nothing": lambda: 0, "two": lambda a, b: area(a) + area(b)}[kind](*p)
+
+
+def evaluate(t, x, y):
+    kind, *p = t
+    if kind in ("num", "var"):
+        return p[0] if kind == "num" else y if p[0] else x
+    p = [evaluate(q, x, y) for q in p]
+    return p[0] + p[1] if kind == "add" else p[0] * p[1] if kind == "mul" else -p[0]
+
+
+def longer(xs, ys):
+    """What it says in Lean, step by step. That's a strange question to ask, but it uses everything at once."""
+    if not xs or not ys:
+        return len(xs) > 0
+    return not longer(ys[1:], xs[1:]) and len(xs) != len(ys)
+
+
+def check_values(codes, call, blocks_memory, same_memory, on):
+    """The same for functions that look at lists and at types of their own, 300 times each. Each one gets values that nobody has seen before, and all of the memory has to stay as it was."""
+    word = lambda n=40: [anything() for _ in range(random.choice([0, 1, 2, random.randrange(n)]))]
+    few = lambda n=30: [random.randrange(6) for _ in range(random.randrange(n))]
+    some = lambda: (anything(),)
+
+    def one(name, v):
+        """The arguments, the answer, and which claim about the stack it is."""
+        x, y = anything(), anything()
+        if name in ("total", "addUp", "count", "everyOther", "often", "far", "Path.length"):
+            xs = word()
+            at_ = v.numbers(xs)
+            if name == "often":
+                n, total = random.randrange(6), 0
+                for i in range(n):
+                    total = total * i + sum(xs)
+                return [at_, n], total, 0
+            return {"total": ([at_], sum(xs), len(xs)), "addUp": ([at_, x], x + sum(xs), 0), "count": ([at_, x], x + len(xs), 0), "everyOther": ([at_, x], x + sum(xs[::2]), 0),
+                    "far": ([at_, x], x + sum(xs), 0), "Path.length": ([at_], sum(xs), 0)}[name]
+        if name == "member":
+            xs = few()
+            return [y % 7, v.numbers(xs)], y % 7 in xs, 0
+        if name in ("nth", "second", "first"):
+            xs = word() or [x] * (name == "first")
+            i = {"nth": random.choice([random.randrange(len(xs) + 2), 2**64 - 1]), "second": 1, "first": 0}[name]
+            return [v.numbers(xs), *([i] if name == "nth" else []), *([y] if name != "first" else [])], xs[i] if i < len(xs) else y, 0
+        if name in ("longer", "longer.sameLength", "both"):
+            xs, ys = word(20), word(20)
+            if random.random() < 0.3:
+                ys = ys[:len(xs)] + [0] * (len(xs) - len(ys))
+            at_, place = v.numbers(xs), v.numbers(ys)
+            return [at_, place], {"longer": lambda: longer(xs, ys), "longer.sameLength": lambda: len(xs) == len(ys), "both": lambda: sum(xs) * sum(ys)}[name](), 40 * len(xs) + len(ys) if name != "longer.sameLength" else 0
+        if name == "bytes":
+            xs = [random.randrange(256) for _ in word()]
+            return [v.list(xs, bare), x], x + sum(xs), 0
+        if name == "allTrue":
+            xs = [random.random() < 0.9 for _ in word(8)]
+            return [v.list(xs, bare)], all(xs), 0
+        if name == "biggest":
+            xs = [anything() % 2**63 for _ in word()]
+            return [v.list(xs, bare), x], max([x, *xs]), 0
+        if name == "withEmpty":
+            xs, more = word(), random.randrange(2)
+            return [v.numbers(xs), more], 1 + sum(xs) * more, 0
+        if name == "times":
+            return [v.cell(0, [v.number(x), v.number(y)])], x * y, 0
+        if name == "pairs":
+            xs = [(anything(), anything()) for _ in word()]
+            return [v.list(xs, lambda p: v.cell(0, [v.number(p[0]), v.number(p[1])])), x], x + sum(a * b for a, b in xs), 0
+        if name in ("orElse", "isThere"):
+            o = random.choice([None, some()])
+            if name == "orElse":
+                return [v.option(o, v.number), y], o[0] if o else y, 0
+            o = random.choice([None, (o,)])
+            return [v.option(o, lambda p: v.option(p, v.number))], 0 if o is None else 1 if o[0] is None else o[0][0], 0
+        if name in ("Color.next", "Color.isLast"):
+            c = random.randrange(3)
+            return [c], (c + 1) % 3 if name == "Color.next" else c == 2, 0
+        if name.startswith("Point"):
+            small, n, color, byte = random.randrange(2), y % 2**63, random.randrange(3), random.randrange(256)
+            return [v.point(small, x, n, color, y, byte)], x + y if name == "Point.sum" else byte if small else [x, n, y][color], 0
+        if name.startswith("Pixel"):
+            bright, color, o, byte = random.randrange(2), random.randrange(3), random.choice([None, some()]), random.randrange(256)
+            return [v.pixel(bright, x, color, o, y, byte)], x + 3 * y + byte if name == "Pixel.sum" else (o[0] if o else 5) if bright else [x, byte, y][color], 0
+        if name.startswith("Shape"):
+            s = shape(random.randrange(6))
+            return [v.shape(s)], area(s) if name == "Shape.area" else s[0] == "painted" and s[1] == 0, deep(s) if name == "Shape.area" else 0
+        if name.startswith("Tree"):
+            items = sorted({anything() if random.random() < 0.5 else random.randrange(20) for _ in word()})
+            t, y = tree(items), random.choice(items + [y, 5])
+            return ([v.tree(t)], sum(items), deep(t)) if name == "Tree.sum" else ([v.tree(t), y], y in items, 0)
+        if name == "Term.eval":
+            t = term(random.randrange(6))
+            return [x, y, v.term(t)], evaluate(t, x, y), deep(t)
+        if name == "Meters.add":
+            return [x, y], x + y, 0
+        if name == "Even.sum":
+            xs = [(anything(), anything()) for _ in range(random.randrange(19))]
+            return [v.even(xs)], sum(map(sum, xs)), 2 * len(xs)
+        if name == "Rose.child":
+            more = [(anything(), []) for _ in word(4)]
+            return [v.rose((x, more))], more[0][0] if more else x, 0
+        sys.exit(f"This script doesn't know {name}.")
+
+    for full, (stacks, code) in codes.items():
+        name = full.removeprefix("Values.")
+        for _ in range(300):
+            blocks_memory[:] = random.randbytes(SIZE)
+            v = Values(blocks_memory)
+            if name == "fill":
+                # This one changes a block of its own, in between all the cells. Only that may be different afterwards.
+                xs, size = [random.randrange(256) for _ in word()], random.randrange(200)
+                at_ = 8 * random.randrange(SIZE // 16)
+                v.used[at_:at_ + size] = b"\1" * size
+                i, before = random.randrange(size + 2), v.list(xs, bare)
+                right = call(full, stacks[0], code, before, size, BLOCKS + at_, i) == (size, BLOCKS + at_)
+                for k, b in enumerate(xs[:max(size - i, 0)]):
+                    blocks_memory[at_ + i + k] = b
+            else:
+                args, want, which = one(name, v)
+                right = number(call(full, stacks[which], code, *args), want)
+            if not right:
+                sys.exit(f"{name} gave a wrong answer.")
+            same_memory(name)
+    if len(codes) != 37:
+        sys.exit("The functions on values aren't the ones that this script knows.")
+    print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")

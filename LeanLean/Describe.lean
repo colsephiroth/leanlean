@@ -1,0 +1,295 @@
+import LeanLean.Layout
+import LeanLean.LeanLayout
+import Lean.Compiler.LCNF.ToImpureType
+
+/-! # Layer 5: what the values of a type are made of
+
+`compile_def` works out for each type which cells its values have. This file does that for a type of your own, and writes down the `MadeOf` for it.
+
+Which cells there are has to be the same as in Lean's own programs, because that's where the values come from. So once it's done, it asks Lean's compiler where it puts each part, and there's
+an error if that's not what `leanLayout` says. A mistake in here can't make a wrong claim: every claim says which `MadeOf` it's about. -/
+
+namespace LeanLean.Compile.Command
+open Lean Meta
+
+/-- What a field of a constructor is. -/
+inductive Role where
+  /-- A proof or a type. That's gone when the program runs. -/
+  | gone
+  /-- A number that sits in the cell. -/
+  | inside (size : Nat)
+  | linked
+  deriving Inhabited, BEq, Repr
+
+/-- Numbers that come with Lean, and how many boxes they take. -/
+def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``UInt64, 8)]
+
+/-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
+def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int]
+
+/-- Is there nothing of this left when the program runs? -/
+def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type
+
+mutual
+
+/-- What the fields of a constructor are. That comes from how the type was written down, so what a type like `List` holds is always a link. -/
+partial def rolesOf (ctor : Name) : MetaM (Array Role) := do
+  let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  forallTelescopeReducing info.type fun xs _ => (xs[info.numParams:].toArray).mapM fun x => do roleOf (← inferType x)
+
+partial def roleOf (type : Expr) : MetaM Role := do
+  if ← isGoneType type then return .gone
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | return .linked
+  if let some (_, size) := sizeOfNumber.find? (·.1 == c) then return .inside size
+  if [``USize, ``Float, ``Float32].contains c then throwError "So far I can't describe a cell with something of this type in it:{indentExpr type}"
+  if ownWay.contains c || c == ``Nat then return .linked
+  if ← isChoice c then return .inside 1
+  if let some i ← onlyField? c then
+    let .inductInfo info ← getConstInfo c | return .linked
+    let ctor := mkAppN (mkConst info.ctors.head! type.getAppFn.constLevels!) type.getAppArgs[:info.numParams]
+    return ← forallTelescopeReducing (← inferType ctor) fun xs _ => do roleOf (← inferType xs[i]!)
+  return .linked
+
+/-- Is this type only a choice between two names or more? -/
+partial def isChoice (c : Name) : MetaM Bool := do
+  if ownWay.contains c then return false
+  let .inductInfo info ← getConstInfo c | return false
+  if info.ctors.length < 2 || info.numIndices > 0 then return false
+  let empty ← info.ctors.allM fun ctor => return (← rolesIn ctor).isEmpty
+  unless empty do return false
+  if info.ctors.length ≥ 256 then throwError "So far I can only describe a type with fewer than 256 names, and '{c}' has {info.ctors.length}."
+  return true
+
+/-- The fields that are there when the program runs, each with its place. This doesn't look at what they are. -/
+partial def rolesIn (ctor : Name) : MetaM (Array Nat) := do
+  let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  forallTelescopeReducing info.type fun xs _ => do
+    return (← (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!)))
+
+/-- A structure with only one thing in it, apart from proofs, is that thing. Lean's compiler does it this way, and it's the number of the field. -/
+partial def onlyField? (c : Name) : MetaM (Option Nat) := do
+  if ownWay.contains c || sizeOfNumber.any (·.1 == c) || c == ``Nat then return none
+  let .inductInfo info ← getConstInfo c | return none
+  let [ctor] := info.ctors | return none
+  if info.numIndices > 0 || info.isRec then return none
+  let #[i] ← rolesIn ctor | return none
+  return some i
+
+end
+
+theorem same_back {α : Type} {which : α → Nat} {back : Nat → α} (h : ∀ x, back (which x) = x) (x y : α) (e : which x = which y) : x = y :=
+  (h x).symm.trans ((congrArg back e).trans (h y))
+
+def partType (α : Expr) : Expr := mkApp (mkConst ``Part) α
+def madeType : Expr := mkConst ``Made
+def partOf (α : Expr) (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (partType α) p r) (mkApp (mkConst ``List.nil [0]) (partType α))
+def cellOf (tag : Nat) (parts : List Expr) : Expr := mkApp2 (mkConst ``Made.cell) (mkNatLit tag) (partOf madeType parts)
+def insidePart (size : Nat) (n : Expr) : Expr := mkApp3 (mkConst ``Part.inside) madeType (mkNatLit size) n
+def linkedPart (m : Expr) : Expr := mkApp2 (mkConst ``Part.linked) madeType m
+
+/-- What this file wrote down about types, in this file and in all that it imports. Somebody can write a `MadeOf` by hand too, and then nobody knows if it's true of Lean's own values. -/
+initialize described : SimplePersistentEnvExtension Name NameSet ←
+  registerSimplePersistentEnvExtension { addEntryFn := NameSet.insert, addImportedFn := fun es => es.foldl (fun s e => e.foldl NameSet.insert s) {} }
+
+/-- Define something for the compiler's own use. Two files can both do that for the same type, so the name has the file in it. -/
+def define (name : Name) (type value : Expr) : MetaM Name := do
+  let name := mkPrivateName (← getEnv) name
+  addDecl <| .defnDecl { name, levelParams := [], type := ← instantiateMVars type, value := ← instantiateMVars value, hints := .abbrev, safety := .safe }
+  setReducibleAttribute name
+  modifyEnv (described.addEntry · name)
+  return name
+
+/-- Something in here that somebody wrote down by hand. Then it may not be true of Lean's own values. -/
+def byHand? (inst : Expr) : MetaM (Option Name) := do
+  let env ← getEnv
+  inst.getUsedConstants.findM? fun c => do
+    let ends := (← getConstInfo c).type.getForallBody.getAppFn
+    return (ends.isConstOf ``MadeOf || ends.isConstOf ``Choice) && !(described.getState env).contains c && env.getModuleIdxFor? c != env.getModuleIdxFor? ``MadeOf
+
+/-- What Lean's own compiler says: where each field is, counted from the start of the cell. -/
+def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
+  let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
+  let links := layout.ctorInfo.size + layout.ctorInfo.usize
+  layout.fieldInfo.filterMapM fun
+    | .object i _ => return some (8 + 8 * i)
+    | .scalar _ offset _ => return some (8 + 8 * links + offset)
+    | .erased | .void => return none
+    | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
+
+/-- Go through the cases of a type: `f` says what to answer for each constructor, from its fields and the answers for those of them that are built the same way.
+
+Types can have each other in them, like a tree with a list of trees in it. Then this answers for all of them at once. What comes back is each of those types, with the function for it. -/
+def byCases (info : InductiveVal) (us : List Level) (params : Array Expr) (answer : Expr) (f : Name → Array Expr → (Expr → Option Expr) → MetaM Expr) : MetaM (Array (Expr × Expr)) := do
+  let .recInfo r ← getConstInfo (mkRecName info.name) | throwError "no recursor"
+  let u ← getLevel answer
+  let recursor (name : Name) := mkAppN (mkConst name (u :: us)) params
+  forallBoundedTelescope (← inferType (recursor (mkRecName info.name))) (some r.numMotives) fun motives rest => do
+    let theirs ← motives.mapM fun m => do forallTelescope (← inferType m) fun ys _ => mkLambdaFVars ys answer
+    let minors ← forallBoundedTelescope rest (some r.numMinors) fun minors _ => minors.mapM fun minor => do
+      forallTelescope (← inferType minor) fun ys result => do
+        let ctor := result.appArg!
+        let some (.ctorInfo c) := ctor.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
+        let recs ← ys.filterMapM fun y => do
+          let type ← inferType y
+          return if type.isApp && motives.contains type.getAppFn then some (type.appArg!, y) else none
+        let v ← f c.name ctor.getAppArgs[c.numParams:].toArray fun x => (recs.find? (·.1 == x)).map (·.2)
+        return (← mkLambdaFVars ys v).replaceFVars motives theirs
+    motives.zipIdx.filterMapM fun (m, j) => do
+      let .forallE _ type (.sort _) _ ← inferType m | return none
+      let name := if h : j < info.all.length then mkRecName info.all[j] else info.all.head! ++ .mkSimple s!"rec_{j - info.all.length + 1}"
+      unless (← getEnv).contains name do return none
+      return some (type, ← withLocalDeclD `x type fun x => mkLambdaFVars #[x] (mkApp (mkAppN (mkAppN (recursor name) theirs) minors) x))
+
+/-- The fields of this constructor that are built the same way as the value itself. -/
+def fieldsLikeIt (ctor : Name) : MetaM (Array Nat) := do
+  let .ctorInfo c ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  let .recInfo r ← getConstInfo (mkRecName c.induct) | throwError "no recursor"
+  forallTelescope r.type fun xs _ => do
+    let motives := xs[r.numParams:r.numParams + r.numMotives].toArray
+    for minor in xs[r.numParams + r.numMotives:r.numParams + r.numMotives + r.numMinors].toArray do
+      let found? ← forallTelescope (← inferType minor) fun ys result => do
+        unless result.appArg!.isAppOf ctor do return none
+        let fields := result.appArg!.getAppArgs[c.numParams:].toArray
+        return some <| ← ys.filterMapM fun y => do
+          let type ← inferType y
+          return if type.isApp && motives.contains type.getAppFn then fields.findIdx? (· == type.appArg!) else none
+      if let some found := found? then return found
+    return #[]
+
+/-- Say something about a type with all its parameters: `k` gets those, and the type. For every parameter that's a type, there's something known about what it's made of. -/
+def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM α := do
+  let type := info.type.instantiateLevelParams info.levelParams us
+  forallBoundedTelescope type (some info.numParams) fun params result => do
+    unless ← isDefEq result (.sort 1) do throwError "So far I can't describe values of type '{info.name}'."
+    let types ← params.filterM fun p => return (← inferType p) == .sort 1
+    withLocalDeclsD (← types.mapM fun p => return (`made, .instImplicit, fun _ => mkAppM ``MadeOf #[p])) fun insts =>
+      k params insts (mkAppN (mkConst info.name us) params)
+where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
+
+mutual
+
+/-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe. -/
+partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Expr) := do
+  let goal ← mkAppM ``MadeOf #[type]
+  if let some i ← synthInstance? goal then return some i
+  let some c := (← whnf type).getAppFn.constName? | return none
+  if working.contains c || ownWay.contains c || isClass (← getEnv) c then return none
+  let .inductInfo info ← getConstInfo c | return none
+  if info.numIndices > 0 || info.isUnsafe then return none
+  unless (← inferType type) == .sort 1 do return none
+  -- What's in it first.
+  for a in (← whnf type).getAppArgs do if (← inferType a) == .sort 1 then if (← madeOf? a working).isNone then return none
+  if let some i ← synthInstance? goal then return some i
+  describe info (← whnf type).getAppFn.constLevels! (c :: working)
+  synthInstance? goal
+
+/-- The number that a value is, for a type that `roleOf` calls `inside`. -/
+partial def numberIn (type x : Expr) : MetaM Expr := do
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | throwError "not a number"
+  if (sizeOfNumber.find? (·.1 == c)).isSome then return mkApp (mkConst (c ++ `toNat)) x
+  if let some i ← onlyField? c then return ← numberIn (← inferType (.proj c i x)) (.proj c i x)
+  discard <| madeOf? type
+  mkAppM ``Choice.which #[x]
+
+/-- What a field is, as a part of a cell. -/
+partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same : Expr → Option Expr := fun _ => none) : MetaM (Option Expr) := do
+  let type ← inferType x
+  match role with
+  | .gone => return none
+  | .inside size => return some (insidePart size (← numberIn type x))
+  | .linked =>
+    if let some m := same x then return some (linkedPart m)
+    match ← madeOf? type working with
+    | some i => return some (linkedPart (mkApp3 (mkConst ``MadeOf.made) type i x))
+    | none => return some (linkedPart (mkConst ``Made.other))
+
+/-- Write down what a type is made of. -/
+partial def describe (info : InductiveVal) (us : List Level) (working : List Name) : MetaM Unit := do
+  let name := info.name
+  let instanceFor (what : Name) (value : Expr) (params : Array Expr) : MetaM Unit := do
+    let value ← mkLambdaFVars params value
+    addInstance (← define (name ++ what) (← inferType value) value) .global (eval_prio default)
+  if ← isChoice name then
+    return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
+      let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)
+      let below ← mkAppM ``LT.lt #[mkApp which x |>.headBeta, mkNatLit 256]
+      let small ← mkFreshExprMVar below
+      for goal in ← small.mvarId!.cases x.fvarId! do goal.mvarId.assign (← mkDecideProof (← goal.mvarId.getType))
+      -- From the number, you get the name back. So two names with the same number are the same.
+      let nat := mkConst ``Nat
+      let ctors := info.ctors.toArray.map fun c => mkAppN (mkConst c us) params
+      let back ← withLocalDeclD `n nat fun n => do
+        mkLambdaFVars #[n] <| ctors.zipIdx.pop.foldr (init := ctors.back!) fun (c, i) rest =>
+          mkApp4 (mkConst ``cond [1]) type (mkApp2 (mkConst ``Nat.beq) n (mkNatLit i)) c rest
+      let isBack ← do
+        let motive ← mkLambdaFVars #[x] (mkApp3 (mkConst ``Eq [1]) type (mkApp back (mkApp which x)) x)
+        mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName name) (.zero :: us)) (params ++ #[motive, x] ++ ctors.map fun c => mkApp2 (mkConst ``rfl [1]) type c))
+      let same := mkAppN (mkConst ``same_back) #[type, which, back, isBack]
+      instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) (params ++ insts)
+  if let some i ← onlyField? name then
+    return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
+      let field ← mkProjection x (getStructureFields (← getEnv) name)[i]!
+      let made ← match ← madeOf? (← inferType field) working with
+        | some i => pure (mkApp3 (mkConst ``MadeOf.made) (← inferType field) i field)
+        | none => pure (mkConst ``Made.other)
+      instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
+      -- In a register it's the same as what's in it.
+      withLocalDeclD `bits (mkConst ``Nat) fun bits => do
+        let α ← inferType field
+        let some inner ← synthInstance? (mkApp2 (mkConst ``Passed) α bits) | return
+        if (← synthInstance? (mkApp2 (mkConst ``Passed) type bits)).isSome then return
+        let of (f : Name) : MetaM Expr := do mkLambdaFVars #[x] (mkApp4 (mkConst f) α bits inner field)
+        instanceFor `_passed (mkApp6 (mkConst ``Passed.mk) type bits (← of ``Passed.words) (← of ``Passed.memory) (← of ``Passed.lent) (← of ``Passed.whole)) ((params ++ insts).push bits)
+  if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
+  forType info us fun params insts _ => do
+    let all ← byCases info us params madeType fun c fields same => do
+      let .ctorInfo ctor ← getConstInfo c | throwError "no constructor"
+      if let some i ← onlyField? ctor.induct then
+        if let some m := same fields[i]! then return m
+        let α ← inferType fields[i]!
+        return match ← madeOf? α working with | some i' => mkApp3 (mkConst ``MadeOf.made) α i' fields[i]! | none => mkConst ``Made.other
+      let roles ← rolesOf c
+      -- Does Lean see it the same way?
+      let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
+      let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
+      unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{name}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
+      let parts ← (roles.zip fields).filterMapM fun (role, x) => partFor role x working same
+      return cellOf ctor.cidx parts.toList
+    for ((type, made), j) in all.zipIdx do
+      instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") (mkApp2 (mkConst ``MadeOf.mk) type made) (params ++ insts)
+
+end
+
+/-- Get ready for all the types in here that are only a choice between names, or only one thing: those can go in a register. -/
+partial def getReady (type : Expr) : MetaM Unit := do
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | return
+  for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
+  if (isClass (← getEnv) c) || (← synthInstance? (← mkAppM ``MadeOf #[type])).isSome then return
+  if (← isChoice c) || (← onlyField? c).isSome then discard <| madeOf? type
+
+/-- How deep a value is, if the parts of it that are built the same way are this deep. -/
+def deepWith (parts : Array Expr) : MetaM Expr := do
+  if parts.isEmpty then return mkNatLit 0
+  let max := (← mkAppM ``Max.max #[mkNatLit 0, mkNatLit 0]).appFn!.appFn!
+  return mkNatAdd (parts.pop.foldr (init := parts.back!) (mkApp2 max)) (mkNatLit 1)
+
+/-- How deep the values of a type are. If there's no `Deep` for it yet, this makes one. -/
+def deepOf? (type : Expr) : MetaM (Option Expr) := do
+  let goal ← mkAppM ``Deep #[type]
+  if let some i ← synthInstance? goal then return some i
+  let some c := (← whnf type).getAppFn.constName? | return none
+  let .inductInfo info ← getConstInfo c | return none
+  if info.numIndices > 0 || info.isUnsafe then return none
+  let nat := mkConst ``Nat
+  let us := (← whnf type).getAppFn.constLevels!
+  let t := info.type.instantiateLevelParams info.levelParams us
+  forallBoundedTelescope t (some info.numParams) fun params _ => do
+    for ((type, deep), j) in (← byCases info us params nat fun _ fields same => deepWith (fields.filterMap same)).zipIdx do
+      let value ← mkLambdaFVars params (mkApp2 (mkConst ``Deep.mk) type deep)
+      addInstance (← define (c ++ if j == 0 then `_deep else .mkSimple s!"_deep_{j}") (← inferType value) value) .global (eval_prio default)
+  synthInstance? goal
+
+end LeanLean.Compile.Command

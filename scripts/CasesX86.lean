@@ -1,6 +1,7 @@
 import Tests.X86.Choices
 import Tests.X86.New
 import Tests.X86.Numbers
+import Tests.X86.Values
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -158,7 +159,10 @@ def main : IO Unit := do
   -- The heap, and the functions that ask it for memory.
   for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
       ("twoBlocks", ``twoBlocks, twoBlocks.code), ("orSmaller", ``orSmaller, orSmaller.code), ("twoCopies", ``twoCopies, twoCopies.code), ("many", ``many, many.code),
-      ("deep", ``deep, deep.code), ("grow", ``grow, grow.code), ("replace", ``replace, replace.code), ("atMost", ``atMost, atMost.code),
+      ("deep", ``Tests.deep, Tests.deep.code), ("grow", ``grow, grow.code), ("replace", ``replace, replace.code), ("atMost", ``atMost, atMost.code),
       ("isThereRoom", ``isThereRoom, isThereRoom.code), ("sizeOnly", ``sizeOnly, sizeOnly.code), ("justSayNo", ``justSayNo, justSayNo.code),
       ("readThenFree", ``readThenFree, readThenFree.code)] do
     IO.println s!"heap;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
+  -- Functions that look at lists and at types of their own.
+  for (name, f, bytes) in codes_of_values do
+    IO.println s!"value;Values.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
