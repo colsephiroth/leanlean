@@ -1152,7 +1152,7 @@
     "Tests/Panic.lean | #underlines",
     "Tests/PanicElsewhere.lean"
    ],
-   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `[1, 2].idxOf 9`, which is 2.",
+   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`.",
    "defs": [
     {
      "lean": "LeanLean.Panic.isMarked",
@@ -1181,20 +1181,20 @@
    "id": "smart-lint",
    "name": "Warn only where it can go wrong",
    "state": "built",
-   "does": "On a `Nat`, `3 - 5` and `7 / 0` are 0 in Lean. Your editor marks math like that, unless Lean can work out by itself that the odd case never happens.",
+   "does": "On a `Nat`, `3 - 5` and `7 / 0` are 0 in Lean, and `[1, 2].idxOf 9` is 2 although there's no 9. Your editor marks spots like that, unless Lean can work out by itself that the odd case never happens.",
    "why": "A warning about something that can't happen teaches you to ignore warnings.",
    "on": [
     "LeanLean/PanicMath.lean | addLinter",
     "Tests/PanicMath.lean | #underlines"
    ],
-   "gap": "It gets only a little time at each spot, so it also warns about some math that's fine. `xs[i]!` always gets a warning, even if Lean could work out that nothing can go wrong.",
+   "gap": "It gets only a little time at each spot, so it also warns about some spots that are fine. `xs[i]!` always gets a warning, even if Lean could work out that nothing can go wrong.",
    "defs": [
     {
      "lean": "LeanLean.Panic.odd?",
      "name": "odd?",
-     "purpose": "It knows which math can have no answer, and what would rule that out.",
-     "math": "odd?(a - b) = (b ≤ a), odd?(a / b) = odd?(a % b) = (b ≠ 0), and none for anything else",
-     "english": "Is this math that can have no answer? If it is, say what has to hold so that it does have one."
+     "purpose": "It knows which math can have no answer and which searches can find nothing, and what would rule that out.",
+     "math": "odd?(a - b) = (b ≤ a), odd?(a / b) = odd?(a % b) = (b ≠ 0), odd?(idxOf(xs, a)) = (idxOf(xs, a) < |xs|), and none for anything else",
+     "english": "Is this math that can have no answer, or a search that can find nothing? If it is, say what has to hold so that there is an answer."
     },
     {
      "lean": "LeanLean.Panic.walk",
