@@ -12,7 +12,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide and work with bits. All of that compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip as well, but normal Lean programs can't call it yet.
+**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide, work with bits, and look at lists, `Option` and types of your own. All of that compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip as well, but normal Lean programs can't call it yet.
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -44,7 +44,7 @@ use_compiled double
 
 The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
 
-`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions from `UInt64` to `UInt64`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
+`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
 ## Build it
 
@@ -426,7 +426,7 @@ What can fail says so in its type, as in Lean today. That includes asking for me
 
 This is where the hard proving goes. We do it once, and every program gets it for free. If the compiler ever misses something, there's no proof and so no program, never a wrong one.
 
-To know what it promises, read the chip (`X86.lean` or `Arm.lean`), the target (`X86/Target.lean` or `Arm/Target.lean`) and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of this layer.
+To know what it promises, read the chip (`X86.lean` or `Arm.lean`), the target (`X86/Target.lean` or `Arm/Target.lean`) and `Call.lean`. For functions that ask for memory there's also `Goes` and `Runs` in `New.lean`, and for those that look at a list or a type of your own, `Layout.lean` and `LeanLayout.lean`. Nobody has to read the rest of this layer.
 
 ### What a value is in a running program
 
@@ -584,6 +584,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. Powers don't work yet, nor does a number from 2³² on that's written in the code.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
+- **Values:** look at a list, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Not make a new one yet.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
@@ -801,6 +802,127 @@ theorem never_the_same_block (h : Heap bits) (n m : Nat) (b : {b : Buf bits // b
 
 A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that. In `X86/Native.lean`, a bit of C called `boxesFromLinux` does the asking.
 
+### Lists and types of your own
+
+Here too, you write what you'd write anyway:
+
+```lean
+def total (xs : @& List UInt64) : UInt64 :=
+  match xs with
+  | [] => 0
+  | x :: xs => x + total xs
+
+inductive Shape where
+  | dot
+  | circle (r : UInt64)
+  | box (w h : UInt64)
+  | painted (color : Color) (shape : Shape)
+  | nothing
+  | two (a b : Shape)
+
+def Shape.area (s : @& Shape) : UInt64 :=
+  match s with
+  | dot => 1
+  | circle r => 3 * r * r
+  | box w h => w * h
+  | painted _ s => s.area
+  | nothing => 0
+  | two a b => a.area + b.area
+
+compile_def total
+compile_def Shape.area
+use_compiled total
+use_compiled Shape.area
+
+theorem total_compiled (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 * xs.length < 2 ^ 31) :
+    Returns linux total.code xs_at (total xs) (48 * xs.length)
+```
+
+- **Math:** for every list xs and every place in memory where xs is, the code always comes back with x₁ + … + xₙ mod 2⁶⁴, in 48n boxes of stack, and mem′ = mem outside of those
+- **English:** it doesn't matter where the list is, only that it's there. `xs_at` says that. After `use_compiled`, a normal Lean program hands its own lists to these 84 bytes, without copying anything. The function was only lent the list, so it can't change a single box of it. How much stack it takes depends on how long the list is. For a type of your own, that's how deep the value is, and the claim says `deep s`.
+
+A function that calls itself as the very last thing needs no stack here either, so that's the way to go through a very long list.
+
+**What a value is made of.** This comes from the type alone, and there's nothing in it about bytes:
+
+```lean
+inductive Part (α : Type) where
+  | inside (size n : Nat)
+  | linked (x : α)
+  deriving Inhabited
+
+inductive Made where
+  | number (size n : Nat)
+  | nat (n : Nat)
+  | cell (tag : Nat) (parts : List (Part Made))
+  | other
+
+class MadeOf (α : Type) where
+  made : α → Made
+```
+
+- **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. `other` is for what we can't describe yet, like a string: a list can have strings in it, but a function that looks at one gets an error.
+
+**Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
+
+```lean
+structure Layout where
+  size   : List Kind → Nat
+  tagAt  : Nat
+  partAt : List Kind → Nat → Nat
+  bare   : Nat → Word
+  alone  : (size : Nat) → Option InWord
+  nat    : InWord
+  real   : Word → Prop
+  tag_inside  : ∀ ks, tagAt < size ks
+  part_inside : ∀ ks i k, ks[i]? = some k → partAt ks i + k.size ≤ size ks
+  tag_apart   : ∀ ks i k, ks[i]? = some k → tagAt < partAt ks i ∨ partAt ks i + k.size ≤ tagAt
+  parts_apart : ∀ ks i j k l, i ≠ j → ks[i]? = some k → ks[j]? = some l → partAt ks i + k.size ≤ partAt ks j ∨ partAt ks j + l.size ≤ partAt ks i
+  bare_once   : ∀ i j, i < 256 → j < 256 → bare i = bare j → i = j
+  bare_unreal : ∀ i, i < 256 → ¬ real (bare i)
+```
+
+- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, and the set real of words that can be the address of a cell. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
+- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. The last six lines are proofs that two things never land in the same box and that nobody takes a number for an address.
+
+`leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes.
+
+The two together say what it means that a value is in memory:
+
+```lean
+inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
+  | number {w : Word} {s n : Nat} (i : InWord) (is : L.alone s = some i) (small : i.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (i.of n)) : Stands L c w (.number s n)
+  | boxed {w : Word} {s n : Nat} (is : L.alone s = none) (real : L.real w) (room : L.size [.inside s] ≤ 2 ^ bits)
+      (there : (L.bytes (w.setWidth bits) ⟨0, [.inside s n]⟩).PartOf c) : Stands L c w (.number s n)
+  | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Stands L c w (.nat n)
+  | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
+  | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
+      (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
+      (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
+  | other {w : Word} : Stands L c w .other
+
+structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) where
+  piece : Piece bits
+  word  : Word
+  is    : Stands L piece word (made v)
+```
+
+- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. An At(v) is a piece c and a word w that stands for made(v) in it.
+- **English:** the cell is there, and so is everything that it links to. Two values can share a cell, and the piece can be bigger than the value. A function gets the word, and may look at the piece.
+
+A program uses one layout all the way through, and every claim says which one. The facts that the compiler uses about it are proved once for all layouts, and it asks a layout only where something gets loaded. So a layout costs nothing when a program runs. `Tests/Layouts.lean` has a tiny made-up one that's different wherever it can be: the constructor's number comes first, the parts follow with no gaps, and every number sits in the link. The same functions compile with it, on both kinds of chip, without a change anywhere else.
+
+**What doesn't work yet:**
+
+- Making a value, giving one back, or taking one without `@&`. That's the next step.
+- Looking at a `String`, an `Array`, an `Int`, a float, a `UInt16`, a `UInt32`, a function, or a type that depends on a number.
+- A `Nat` in a value that's too big to go into the link. Lean gives those a cell of another kind, and there's no word for that here. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
+- Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs`. Write a function that calls itself.
+- Comparing two lists with `==`. Names out of a few can be compared.
+- A function that calls itself and also calls another one whose stack depends on its input.
+- Remembering much at once. Everything that a function loads takes a register until the end, and there are seven of those for two arguments on x86-64. The error says so. A small function of its own, marked `@[noinline]`, helps.
+
 ### Calling C
 
 The compiler refuses C unless you name it. Then what the C should do becomes a condition of the claim:
@@ -862,7 +984,8 @@ Memory, devices, files, the network and processor time all work the same way: th
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **What's around our bytes when normal Lean calls them.** That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
-6. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, and what a block is in a running program: `Passed (Buf bits)` in `Buf.lean`.
+6. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no compiled function looks at them.
+7. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
 
@@ -874,6 +997,10 @@ Memory, devices, files, the network and processor time all work the same way: th
 6. Let each kind of hardware say how big an address is. This is done.
 7. Bring Arm level with x86-64: calls, choices, loops and new memory. This is done.
 8. Teach the compiler to multiply, divide and work with bits. This is done.
+9. Teach the compiler ordinary Lean values, in three steps:
+   1. Look at lists, `Option` and types of your own. This is done.
+   2. Make new ones, and clean up those that nobody needs any more.
+   3. Have the compiled code and Lean's own hand each other values both ways.
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
@@ -892,7 +1019,8 @@ The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in
 9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
 10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
-12. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
+12. **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
+13. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
 
 ## Ideas for later
 
@@ -931,6 +1059,10 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
 | 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
 | 5 | `LeanLean/ReadNew.lean` | going through such a function |
+| 5 | `LeanLean/Layout.lean` | what it means that a list or a type of your own is in memory, for any layout |
+| 5 | `LeanLean/LeanLayout.lean` | Lean's own layout |
+| 5 | `LeanLean/Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
+| 5 | `LeanLean/Look.lean` | part of the compiler's proof: small facts about looking at a value |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
@@ -960,6 +1092,11 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Arm/StackCheats.lean`: the same for Arm, and code that loses the return address or leaves the stack pointer wrong.
 - `New.lean`, `X86/New.lean` and `Arm/New.lean`: functions that ask for memory, proofs about them, and their machine code.
 - `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
+- `Values.lean`, `X86/Values.lean` and `Arm/Values.lean`: functions that look at lists, `Option` and types of their own, and their machine code.
+- `X86/ValueCheats.lean`: a value that's really there, box by box, and code that cheats when it looks at one, like using the link without asking if there is one.
+- `X86/NativeValues.lean`: a normal Lean program that hands its own lists, trees and structures to the bytes.
+- `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
+- `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
 - `Before.lean`: the promise as it was before calls and several arguments, and as it was when every address had 64 bits, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.

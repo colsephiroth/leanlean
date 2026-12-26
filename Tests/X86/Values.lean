@@ -47,7 +47,7 @@ compile_def Rose.child
 
 /-! This is what the claims look like. `At leanLayout xs` is a place where `xs` is. How much stack a function needs can depend on the value: on the length of a list, or on how deep a tree is. -/
 
-example (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 * xs.length < 2 ^ 31) : Returns linux total.code xs_at (total xs) (48 * xs.length) :=
+theorem total_compiled (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 * xs.length < 2 ^ 31) : Returns linux total.code xs_at (total xs) (48 * xs.length) :=
   total.compiled xs xs_at room
 example (xs : List UInt64) (sum : UInt64) (xs_at : At leanLayout xs) : Returns linux addUp.code (xs_at, sum) (addUp xs sum) := addUp.compiled xs sum xs_at
 example (t : Tree UInt64) (y : UInt64) (t_at : At leanLayout t) : Returns linux Tree.has.code (t_at, y) (t.has y) := Tree.has.compiled t y t_at
