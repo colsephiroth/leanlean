@@ -1,5 +1,6 @@
 import Tests.X86.Choices
 import Tests.X86.New
+import Tests.X86.Numbers
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -17,7 +18,8 @@ def room (pages : List Nat) (n : Nat) : IO Word := do
   let at_ ← if (← below 2) = 0 then pure (4096 - n) else below (4097 - n)
   return BitVec.ofNat 64 (pages[← below pages.length]! + at_)
 
-def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map Bool.toNat
+/-- A 2 stands for a flag that nobody knows anything about. -/
+def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map fun f => f.elim 2 Bool.toNat
 def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat)
 
 def name (q : Reg) : String := #["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"][q.toNat]!
@@ -44,6 +46,15 @@ def spelled : Instr → String
   | .jae i => s!"jae {i.toInt}"
   | .loadWord d b i => s!"mov {name d}, {place b i "qword"}"
   | .storeWord b i s => s!"mov {place b i "qword"}, {name s}"
+  | .mul d s => s!"imul {name d}, {name s}"
+  | .div s => s!"div {name s}"
+  | .and d s => s!"and {name d}, {name s}"
+  | .or d s => s!"or {name d}, {name s}"
+  | .xor d s => s!"xor {name d}, {name s}"
+  | .not d => s!"not {name d}"
+  | .shl d => s!"shl {name d}, cl"
+  | .shr d => s!"shr {name d}, cl"
+  | .movne d s => s!"cmovne {name d}, {name s}"
 
 def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
@@ -69,8 +80,12 @@ def tryOne (i : Instr) : IO Unit := do
     | .push _ | .call _ => do
       let a ← room dataPages 8
       pure (regs.set 4 (a + 8), a, ← (List.range 8).mapM fun _ => below 256)
+    | .div s =>
+      -- The chip only does this if the answer fits in one register, so if `rdx` is below the number that it divides by.
+      let regs := if regs[s.toNat]! = 0 then regs.set s.toNat 1 else regs
+      pure (regs.set 2 (regs[2]! % regs[s.toNat]!), 0, [])
     | _ => pure (regs, 0, [])
-  let bit := return (← below 2) = 0
+  let bit := return some ((← below 2) = 0)
   let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
   let m : Mem 64 := fun a =>
     if (a - pc).toNat < i.bytes.length then i.bytes[(a - pc).toNat]! else BitVec.ofNat 8 (there[(a - spot).toNat]?.getD 0xcc)
@@ -100,9 +115,20 @@ def main : IO Unit := do
         tryOne (.store a (← far) b)
         tryOne (.loadWord a b (← far))
         tryOne (.storeWord a (← far) b)
+        for _ in [0:2] do
+          tryOne (.mul a b)
+          tryOne (.and a b)
+          tryOne (.or a b)
+          tryOne (.xor a b)
+          tryOne (.movne a b)
       for _ in [0:4] do
         tryOne (.push a)
         tryOne (.pop a)
+      tryOne (.not a)
+      for _ in [0:16] do
+        unless a = rdx do tryOne (.div a)
+        tryOne (.shl a)
+        tryOne (.shr a)
     for _ in [0:200] do
       tryOne .ret
       tryOne (.call (← far))
@@ -126,7 +152,8 @@ def main : IO Unit := do
       ("fill", ``fill, fill.code), ("countDown", ``countDown, countDown.code), ("sumTo", ``sumTo, sumTo.code), ("fib", ``fib, fib.code),
       ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
-      ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code)] do
+      ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
+      ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``natBits, natBits.code), ("natMix", ``natMix, natMix.code)] do
     IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),

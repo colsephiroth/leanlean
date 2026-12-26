@@ -7,12 +7,12 @@ import LeanLean.Arm.Real
 /-! # Layer 5: the compiler, as far as it goes
 
 It starts from a Lean function, not from what Lean's own compiler makes of it. So far it knows functions with up to six numbers for an argument (eight on Arm), that add,
-subtract and compare, load and store in memory they own, load from memory they were lent, choose with `if` and `match`, call other functions, call themselves, and ask for new
-memory.
+subtract and compare, multiply, divide and work with bits (not on Arm yet), load and store in memory they own, load from memory they were lent, choose with `if` and `match`, call other
+functions, call themselves, and ask for new memory.
 
 There are three parts: a small language for the middle (`Middle.lean`), a way from there to bytes, and the command here, which reads a Lean function with the help of
 `Read.lean`. The way to bytes comes with one proof for every chip that has registers (`Chip.lean` and `Code.lean`), and each kind of computer says which instructions to use for the small
-steps, and proves that those do what they should (`X86/Code.lean` and `Arm/Code.lean`). Only the proofs matter for trust. If the command
+steps, and proves that those do what they should (`X86/Code.lean`, `X86/Numbers.lean` and `Arm/Code.lean`). Only the proofs matter for trust. If the command
 reads a function wrongly, the theorem doesn't check, and there's no code.
 
 It doesn't know what a `Buf` is. It opens up `Buf.get` and `Buf.set` like any other function, down to the steps with a permission in
@@ -730,7 +730,7 @@ where
       (always : Nat) (allWhole : Array Expr → Expr) (loop? : Option Loop) (body : Expr) (unfolds? : Option Expr) (ways : Ways) (fns : Array (Name × Fn)) (c : Common) (y : Expr)
       (program code compiled : Name) : MetaM Unit := do
     let p : Whole := { fns := (fns.map (·.2)).toList, count := c.count, tree := ways.tree }
-    unless backend.ok p do throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room c.count} registers for that, and each thing that it loads or gets back takes one.\n\
+    unless backend.ok p do throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room c.count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
       Put a part of it in a function of its own, and write @[noinline] in front of that."
     unless backend.fits p do throwError "'{name}' is too big, with everything that it calls."
     let stack ← stackOf backend loop? params c.count ways

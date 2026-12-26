@@ -1,5 +1,6 @@
 import Tests.X86.Choices
 import Tests.X86.New
+import Tests.X86.Numbers
 import LeanLean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -23,6 +24,9 @@ use_compiled nineTimes
 use_compiled thirteenTimes
 use_compiled eightyOneTimes
 
+use_compiled triple
+use_compiled ones
+
 /-! `polynomial` calls C. That has to be said here once more. -/
 
 /--
@@ -37,7 +41,7 @@ use_compiled polynomial trusting square
 
 /-- error: Compile it first, with compile_def. -/
 #guard_msgs in
-use_compiled triple
+use_compiled cube
 
 def trick (x : UInt64) : UInt64 := x + x
 abbrev trick.code := plusTen.code
@@ -246,9 +250,12 @@ def main : IO Unit := do
     check "thirteenTimes" (thirteenTimes x == 13 * x)
     check "eightyOneTimes" (eightyOneTimes x == 81 * x)
     check "polynomial" (polynomial x == x * x + 5 * x + 1)
+    check "triple" (triple x == x + x + x)
+    check "ones" (ones x == .ofNat ((List.range 64).countP x.toNat.testBit))
     if liar x != twice x then lies := lies + 1
   IO.println "double, quadruple, plusTen, plusMany: right for 100000 numbers"
   IO.println "nineTimes, thirteenTimes, eightyOneTimes, which call other functions, and polynomial, which calls C: right for 100000 numbers"
+  IO.println "triple and ones, which multiply and work with bits: right for 100000 numbers"
   check "the test itself: the wrong bytes" (lies > 99000)
   for _ in [0:1000] do
     let a ← bytes 3

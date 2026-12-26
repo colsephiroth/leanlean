@@ -24,7 +24,7 @@ theorem wrote_exec {c : Core} {m : Mem 64} {i : Instr} {a : Word} (h : (c.exec m
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.r rsp - 8)).toNat < 8) h)
     · exact .inl h
-  | jne | jae => simp only [Core.exec] at h; split at h <;> exact .inl h
+  | jne | jae | movne => simp only [Core.exec] at h; split at h <;> exact .inl h
   | _ => exact .inl h
 
 /-- What an instruction does to the core depends only on the boxes that it loads from. -/
@@ -40,8 +40,9 @@ theorem exec_same_mem {c : Core} {m m' : Mem 64} {i : Instr} {a : Word} (same : 
 /-- The same bytes are the same instruction. -/
 theorem here_same {c : Core} {m m' : Mem 64} {i : Instr} (is : here c m = some i) (same : ∀ a, row c.pc i.bytes.length a → m a = m' a) :
     here c m' = some i := by
-  obtain ⟨dec, fresh⟩ := Option.filter_eq_some_iff.1 is
-  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) (of_decide_eq_true fresh)
+  obtain ⟨dec, can⟩ := Option.filter_eq_some_iff.1 is
+  obtain ⟨fresh, able⟩ := of_decide_eq_true can
+  refine here_eq ((Instr.decode_iff _ i).2 fun k hk => ?_) fresh able
   exact (same _ (in_row _ _ _ hk)).symm.trans ((Instr.decode_iff _ i).1 dec k hk)
 
 theorem bytes_pos (i : Instr) : 0 < i.bytes.length := by cases i <;> simp [Instr.bytes]
@@ -49,7 +50,7 @@ theorem bytes_pos (i : Instr) : 0 < i.bytes.length := by cases i <;> simp [Instr
 /-- All the bytes of some instructions, one after the other. -/
 abbrev assemble (is : List Instr) : List Byte := is.flatMap Instr.bytes
 
-/-- This chip, as the compiler sees it. An instruction can start anywhere, and every instruction has a meaning in every state. -/
+/-- This chip, as the compiler sees it. An instruction can start anywhere. -/
 abbrev asChip : Compile.Chip where
   Reg    := Reg
   regEq  := inferInstance
@@ -64,7 +65,7 @@ abbrev asChip : Compile.Chip where
   exec   := Core.exec
   loads  := Core.loads
   stores := Core.stores
-  able _ _ := True
+  able   := Core.Able
   here   := here
   theirs := theirs
   even_divides := Nat.one_dvd _
@@ -75,7 +76,7 @@ abbrev asChip : Compile.Chip where
   exec_same_mem := exec_same_mem
   exec_wrote   := wrote_exec
   here_same    := here_same
-  here_is is fresh _ _ := here_eq ((Instr.decode_iff _ _).2 is) fresh
+  here_is is fresh _ able := here_eq ((Instr.decode_iff _ _).2 is) fresh able
 
 /-- The registers that the argument's numbers come in, in order. -/
 def params : List Reg := [rdi, rsi, rdx, rcx, 8, 9]
@@ -170,17 +171,16 @@ def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
 theorem set_other (c : Core) {d q : Reg} (v : Word) (h : q ≠ d) : (c.set d v).r q = c.r q := ite_eq_right h
 theorem set_same (c : Core) (d : Reg) (v : Word) : (c.set d v).r d = v := ite_eq_left rfl
 
-/-- An instruction that goes on to the next one. -/
+/-- An instruction that goes on to the next one, whatever the state. -/
 def Onward : Instr → Prop
-  | .ret | .call _ | .jmp _ | .jne _ | .jae _ => False
+  | .ret | .call _ | .jmp _ | .jne _ | .jae _ | .div _ | .movne _ _ => False
   | _ => True
 
 theorem onward_goes {is : List Instr} (h : ∀ i ∈ is, Onward i) (s : Core × Mem 64) : asChip.Goes s is := by
   induction is generalizing s with
   | nil => trivial
   | cons i is ih =>
-    refine ⟨⟨trivial, ?_⟩, ih (fun j hj => h j (.tail _ hj)) _⟩
-    have := h i (.head _); cases i <;> first | rfl | exact this.elim
+    refine ⟨⟨?_, ?_⟩, ih (fun j hj => h j (.tail _ hj)) _⟩ <;> have := h i (.head _) <;> cases i <;> first | trivial | rfl | exact this.elim
 
 /-! ## The stack -/
 

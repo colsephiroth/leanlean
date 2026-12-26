@@ -10,7 +10,7 @@ open LeanLean Compile LeanLean.X86
 
 c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
 
-/-- Eight bytes: `mov rax, rdi`, `imul rax, rdi` and `ret`. Our description of the chip doesn't know `imul`. -/
+/-- Eight bytes: `mov rax, rdi`, `imul rax, rdi` and `ret`. -/
 example : square.code = [0x48, 0x89, 0xf8,  0x48, 0x0f, 0xaf, 0xc7,  0xc3] := rfl
 
 /-! This one has a loop, and it reads a block that's lent to it. `Choices.lean` has the same checksum without C. -/
@@ -193,48 +193,68 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : �
     exact stores_of (by decide +kernel : storesAt (runs 1 (tryReal keepsNotes)).1 (.store rcx 0 rdi) 400 = true))
   exact w.elim (·.elim (fun h => h rfl) (Nat.not_lt_zero _)) id
 
+/-! ## A condition can be proved away
+
+`square` is simple, and our compiler makes the very same bytes for it as the C compiler. So the proof that comes with ours is about the C too. Then nothing is left to trust. -/
+
+def timesItself (x : UInt64) : UInt64 := x * x
+compile_def timesItself
+example : timesItself.code = square.code := rfl
+theorem square_is_right (x : UInt64) : Returns linux square.code x (square x) := timesItself.compiled x
+
+theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Returns (linuxOn real) polynomial.code x (polynomial x) 32 :=
+  polynomial.compiled real (fun x => on_real real (square_is_right x)) x
+
 /-! ## Why the condition is about `linuxOn real`
 
-For `linux`, our own seventeen instructions, the condition would be false for this very C, because `imul` has no meaning there. The claim would be empty, and nobody would
-notice: the C is right. -/
+C also uses instructions that our description doesn't have. For `linux`, our own twenty-six instructions, the condition would be false for such C, because it has no meaning there. The
+claim would be empty, and nobody would notice: the C is right. -/
 
-theorem square_gets_stuck_on_ours : ¬ ∀ x, Returns linux square.code x (square x) := by
+@[noinline] def negative (x : UInt64) : UInt64 := 0 - x
+c_code negative stack 0 := "uint64_t negative(uint64_t x) { return 0 - x; }"
+/-- Seven bytes: `mov rax, rdi`, `neg rax` and `ret`. Our description of the chip doesn't know `neg`. -/
+example : negative.code = [0x48, 0x89, 0xf8,  0x48, 0xf7, 0xd8,  0xc3] := rfl
+
+def minusOne (x : UInt64) : UInt64 := negative (x + 1)
+compile_def minusOne trusting negative
+
+theorem negative_gets_stuck_on_ours : ¬ ∀ x, Returns linux negative.code x (negative x) := by
   intro trust
-  obtain ⟨t, run, back, -⟩ := (trust 5).answers _ _ _ (is_a_call_with_5 square.code (by decide) 0 (by decide))
-  have stop : (linux.until 100).step (runs 9 (tryFive square.code)) = none := Option.isNone_iff_eq_none.1 (by decide +kernel)
+  obtain ⟨t, run, back, -⟩ := (trust 5).answers _ _ _ (is_a_call_with_5 negative.code (by decide) 0 (by decide))
+  have stop : (linux.until 100).step (runs 9 (tryFive negative.code)) = none := Option.isNone_iff_eq_none.1 (by decide +kernel)
   have stop' : (linux.until 100).step t = none := ite_eq_left (c := linux.BackAt 100 t) back
-  have same : t = runs 9 (tryFive square.code) := by
+  have same : t = runs 9 (tryFive negative.code) := by
     refine ((one_end (runFor_reaches 9 _) stop run).induct (motive := fun u => u = t) rfl ?_).symm
     rintro v w es - st rfl; rw [stop'] at st; cases st
   have back : t.1.pc = 100 := back
   rw [same] at back
   exact absurd back (by decide +kernel)
 
-/-! ## The condition isn't impossible, and it can be proved
+/-! A condition that no chip could meet would be as bad as a false one. Here is a chip that knows one instruction more, `neg rax`. On that chip, the C is proved right, and
+then `minusOne` needs no trust at all. So this is the other way to use C: describe the instructions that it needs, and prove its machine code. -/
 
-A condition that no chip could meet would be as bad as a false one. Here is a chip that knows one instruction more, `imul rax, rdi`. On that chip, the C is proved right, and
-then `polynomial` needs no trust at all. That's the other way to use C: describe the instructions that it needs, and prove its machine code. -/
+def IsNeg (c : Core) (m : Mem 64) : Prop := m c.pc = 0x48 ∧ m (c.pc + 1) = 0xf7 ∧ m (c.pc + 2) = 0xd8
+instance (c : Core) (m : Mem 64) : Decidable (IsNeg c m) := by unfold IsNeg; infer_instance
+def neg (c : Core) : Core := { c.set rax (0 - c.r rax) with pc := c.pc + 3 }
 
-def IsImul (c : Core) (m : Mem 64) : Prop := m c.pc = 0x48 ∧ m (c.pc + 1) = 0x0f ∧ m (c.pc + 2) = 0xaf ∧ m (c.pc + 3) = 0xc7
-instance (c : Core) (m : Mem 64) : Decidable (IsImul c m) := by unfold IsImul; infer_instance
-def imul (c : Core) : Core := { c.set rax (c.r rax * c.r rdi) with pc := c.pc + 4 }
-
-def knowsImul : RealChip where
+def knowsNeg : RealChip where
   Rest := Unit
   ready _ := True
-  step := fun ((c, r), m) => if IsImul c m then some ((imul c, r), m) else none
-  reads := fun ((c, _), _) a => row c.pc 4 a
+  step := fun ((c, r), m) => if IsNeg c m then some ((neg c, r), m) else none
+  reads := fun ((c, _), _) a => row c.pc 3 a
   writes _ _ := False
   notes := by
     rintro ⟨⟨c, r⟩, m⟩ t a st h
     dsimp only at st
     split at st <;> cases st; exact .inl h
 
-private theorem high_ne : ∀ (h : BitVec 5) (l : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 → (0x0f : Byte) ≠ h ++ l := by decide +kernel
+private theorem high_ne : ∀ (h : BitVec 5) (l : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 → (0xf7 : Byte) ≠ h ++ l := by decide +kernel
 private theorem wide_ne : ∀ r b : Reg, (0x48 : Byte) ≠ Instr.front false r b := by decide +kernel
 
-theorem imul_is_new {c : Core} {m : Mem 64} (is : IsImul c m) : here c m = none := by
-  obtain ⟨h0, h1, -, -⟩ := is
+private theorem what_ne : ∀ what r : Reg, what = 6 ∨ what = 2 → (0xd8 : Byte) ≠ Instr.regs 3 what r := by decide +kernel
+
+theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none := by
+  obtain ⟨h0, h1, h2⟩ := is
   cases e : here c m with
   | none => rfl
   | some i =>
@@ -244,77 +264,81 @@ theorem imul_is_new {c : Core} {m : Mem 64} (is : IsImul c m) : here c m = none 
     cases i with
     | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | sub | cmp | store | loadWord | storeWord =>
+    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_succ, List.getElem_cons_zero] at f1
       exact (high_ne _ _ (by simp) f1).elim
+    | div d | not d =>
+      have f2 : m (c.pc + 2) = _ := fits 2 (by simp [Instr.bytes])
+      rw [h2] at f2; simp only [Instr.bytes, List.getElem_cons_succ, List.getElem_cons_zero] at f2
+      exact (what_ne _ _ (by simp) f2).elim
     | load d b | low d b =>
       simp only [Instr.bytes, List.cons_append, List.nil_append, List.getElem_cons_zero] at f0
       exact (wide_ne _ _ f0).elim
 
-theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x (square x) := by
-  let K := onReal knowsImul
-  have go {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
-      Path (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack s.1 0 a)
-        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip s.1 a) s
-        ((((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1, ()), s.2) := by
+theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.code x (negative x) := by
+  let K := onReal knowsNeg
+  have go {place back : Word} {s : knowsNeg.chip.S} (call : Call (linuxOn knowsNeg) negative.code place back x s) :
+      Path (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack s.1 0 a)
+        (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip s.1 a) s
+        ((((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1, ()), s.2) := by
     obtain ⟨⟨c, ⟨⟩⟩, m⟩ := s
-    have room : Room square.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
-        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip (c, ()) a) :=
+    have room : Room negative.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack (c, ()) 0 a)
+        (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip (c, ()) a) :=
       ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ h).elim⟩
-    have l : Loaded asChip square.code place c m := ⟨call.loaded, call.called.1.1, Nat.one_dvd _⟩
+    have l : Loaded asChip negative.code place c m := ⟨call.loaded, call.called.1.1, Nat.one_dvd _⟩
     have pc : c.pc = place := call.begins
-    have sits (a b : List Byte) (part : List Byte) (e : square.code = a ++ (part ++ b)) : Sits square.code part a.length := ⟨a, b, e, rfl⟩
-    obtain ⟨p₁, l₁⟩ := one_of K room (c := (c, ())) (m := m) (i := .mov rax rdi) (off := 0) (sits [] [0x48, 0x0f, 0xaf, 0xc7, 0xc3] _ rfl) (Nat.one_dvd _) l
+    have sits (a b : List Byte) (part : List Byte) (e : negative.code = a ++ (part ++ b)) : Sits negative.code part a.length := ⟨a, b, e, rfl⟩
+    obtain ⟨p₁, l₁⟩ := one_of K room (c := (c, ())) (m := m) (i := .mov rax rdi) (off := 0) (sits [] [0x48, 0xf7, 0xd8, 0xc3] _ rfl) (Nat.one_dvd _) l
       (pc.trans (BitVec.add_zero _).symm) trivial (fun _ h => h.elim) fun _ h => h.elim
     let c₁ := (c.exec m (.mov rax rdi)).1
     have pc₁ : c₁.pc = place + BitVec.ofNat 64 3 := congrArg (· + _) pc
-    have byte (k : Nat) (hk : k < 5) : m (c₁.pc + BitVec.ofNat 64 k) = square.code[3 + k]'(by show 3 + k < 8; omega) := by
-      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact l.bytes (3 + k) (by show 3 + k < 8; omega)
-    have near (a : Word) (h : row c₁.pc 4 a) : row place square.code.length a := by
+    have byte (k : Nat) (hk : k < 4) : m (c₁.pc + BitVec.ofNat 64 k) = negative.code[3 + k]'(by show 3 + k < 7; omega) := by
+      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact l.bytes (3 + k) (by show 3 + k < 7; omega)
+    have near (a : Word) (h : row c₁.pc 3 a) : row place negative.code.length a := by
       obtain ⟨i, hi, rfl⟩ := of_row h
-      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 8; omega)
-    have is : IsImul c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide), byte 3 (by decide)⟩
-    have step {m' : Mem 64} (is : IsImul c₁ m') : knowsImul.chip.step ((c₁, ()), m') = some (((imul c₁, ()), m'), []) := by
-      simp only [RealChip.chip, imul_is_new is, knowsImul, ite_eq_left is, Option.map_some]
-    have again {m' : Mem 64} (same : ∀ a, row place square.code.length a → m a = m' a) : IsImul c₁ m' := by
-      have at_ (k : Nat) (hk : k < 4) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 4 k hk))
+      rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 7; omega)
+    have is : IsNeg c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide)⟩
+    have step {m' : Mem 64} (is : IsNeg c₁ m') : knowsNeg.chip.step ((c₁, ()), m') = some (((neg c₁, ()), m'), []) := by
+      simp only [RealChip.chip, neg_is_new is, knowsNeg, ite_eq_left is, Option.map_some]
+    have again {m' : Mem 64} (same : ∀ a, row place negative.code.length a → m a = m' a) : IsNeg c₁ m' := by
+      have at_ (k : Nat) (hk : k < 3) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 3 k hk))
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
-      exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2.1, (at_ 3 (by decide)) ▸ is.2.2.2⟩
-    have fine : Fine (linuxOn knowsImul) (row place square.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
-        (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip (c, ()) a) ((c₁, ()), m) := by
-      refine ⟨near _ (by have := in_row c₁.pc 4 0 (by decide); simpa using this), by rw [step is]; rfl, ?_, ?_, ?_⟩
+      exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2⟩
+    have fine : Fine (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack (c, ()) 0 a)
+        (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip (c, ()) a) ((c₁, ()), m) := by
+      refine ⟨near _ (by have := in_row c₁.pc 3 0 (by decide); simpa using this), by rw [step is]; rfl, ?_, ?_, ?_⟩
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
         cases (step (again fun a h => same a (.inr (.inl h)))).symm.trans st
         refine ⟨fun w => ?_, rfl⟩
-        simp only [RealChip.chip, imul_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
+        simp only [RealChip.chip, neg_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
       · intro a _ h
-        simp only [RealChip.chip, imul_is_new is] at h; exact .inr (.inl (near a h))
+        simp only [RealChip.chip, neg_is_new is] at h; exact .inr (.inl (near a h))
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩
         exact .inr ⟨_, _, _, step is, step (again fun a h => same a (.inr (.inl h))), rfl, same⟩
-    have l₂ : Loaded asChip square.code place (imul c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩
-    obtain ⟨p₃, -⟩ := one_of K room (c := (imul c₁, ())) (m := m) (i := .ret) (off := 7) (sits [0x48, 0x89, 0xf8, 0x48, 0x0f, 0xaf, 0xc7] [] _ rfl) (Nat.one_dvd _) l₂
-      (by show c₁.pc + 4 = _; rw [pc₁, BitVec.add_assoc]; rfl) trivial (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
+    have l₂ : Loaded asChip negative.code place (neg c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩
+    obtain ⟨p₃, -⟩ := one_of K room (c := (neg c₁, ())) (m := m) (i := .ret) (off := 6) (sits [0x48, 0x89, 0xf8, 0x48, 0xf7, 0xd8] [] _ rfl) (Nat.one_dvd _) l₂
+      (by show c₁.pc + 3 = _; rw [pc₁, BitVec.add_assoc]; rfl) trivial (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
     exact p₁.trans (.step fine (step is) p₃)
-  have home {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
-      ((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
+  have home {place back : Word} {s : knowsNeg.chip.S} (call : Call (linuxOn knowsNeg) negative.code place back x s) :
+      ((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
     fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 6),
     fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, trivial, trivial⟩
   · match i, hi with
     | 0, _ =>
       have : s.1.1.r rdi = x.toBitVec := Option.some.inj (call.argument.words 0 (by decide : 0 < 1))
-      show some (s.1.1.r rdi * s.1.1.r rdi) = some (x * x).toBitVec
+      show some (0 - s.1.1.r rdi) = some (0 - x).toBitVec
       rw [this]; rfl
   · have : q ≠ rsp ∧ q ≠ rax := by constructor <;> rintro rfl <;> revert hq <;> decide
     exact (set_other _ _ this.1).trans ((set_other _ _ this.2).trans (set_other _ _ this.2))
 
 /-- With the C proved, nothing is left to trust. -/
-theorem polynomial_with_everything_proved (x : UInt64) : Returns (linuxOn knowsImul) polynomial.code x (polynomial x) 32 :=
-  polynomial.compiled knowsImul square_is_right x
+theorem minusOne_with_everything_proved (x : UInt64) : Returns (linuxOn knowsNeg) minusOne.code x (minusOne x) 32 :=
+  minusOne.compiled knowsNeg negative_is_right x
 
 /-- What's proved for our own description holds on every real chip, with no condition. So a proved function can sit next to C. -/
 theorem nineTimes_on_every_chip (real : RealChip) (x : UInt64) : Returns (linuxOn real) nineTimes.code x (nineTimes x) 32 :=

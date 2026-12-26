@@ -43,6 +43,28 @@ structure Got (bits : Nat) where
 
 instance : Inhabited (Got bits) := ⟨{ value := default }⟩
 
+/-- What can be done with two numbers. -/
+inductive Op where
+  | add | sub | mul | div | mod | and | or | xor | shl | shr
+  deriving Lean.ToExpr, Inhabited, BEq, DecidableEq
+
+/-- **Math:** a + b, a - b, a · b mod 2⁶⁴, ⌊a / b⌋ with a / 0 = 0, a mod b with a mod 0 = a, the bits that are in both, in either or in exactly one of them,
+a · 2^(b mod 64) mod 2⁶⁴, and ⌊a / 2^(b mod 64)⌋
+
+**English:** what comes out of it. Dividing by zero gives 0 and leaves everything as the rest, because that's what Lean says. For how far the bits move, only the lowest six bits of `b`
+count. That's how the chips do it, and Lean does the same with a `UInt64`. -/
+def Op.eval (a b : Word) : Op → Word
+  | add => a + b
+  | sub => a - b
+  | mul => a * b
+  | div => a / b
+  | mod => a % b
+  | and => a &&& b
+  | or  => a ||| b
+  | xor => a ^^^ b
+  | shl => a <<< (b % 64)
+  | shr => a >>> (b % 64)
+
 /-- A number that the code works out. -/
 inductive Num where
   /-- One of the numbers that the argument is made of. -/
@@ -50,10 +72,11 @@ inductive Num where
   /-- Something that the function got on the way. The first one has number 0. -/
   | got (k : Nat)
   | lit (n : Nat)
-  | add (a b : Num)
-  | sub (a b : Num)
+  | two (op : Op) (a b : Num)
   /-- The lowest byte of a number, with zeros in front. -/
   | byte (a : Num)
+  /-- The same bits, but each one the other way around. -/
+  | not (a : Num)
   deriving Lean.ToExpr, Inhabited, BEq, DecidableEq
 
 /-- The address `base`, or a bit further on. -/
@@ -111,6 +134,11 @@ structure Limits where
   wide   : Nat → Bool
   /-- How many registers there are to work in, for an argument of so many numbers. -/
   room   : Nat → Nat
+  /-- How many more registers it takes to do this, apart from those with the two numbers and the answer. The `Bool` says that the second number is surely not 0. There's none if the compiler
+  can't do this on that computer yet. -/
+  extra  : Op → Bool → Option Nat
+  /-- Can the compiler turn all the bits of a number around there? -/
+  turns  : Bool
   deriving Inhabited
 
 namespace Num
@@ -120,40 +148,43 @@ def eval (xs : List Word) (gs : List (Got bits)) : Num → Word
   | arg i => xs[i]?.getD 0
   | got k => (gs[k]?.getD default).value.full
   | lit n => BitVec.ofNat 64 n
-  | add a b => a.eval xs gs + b.eval xs gs
-  | sub a b => a.eval xs gs - b.eval xs gs
+  | two op a b => op.eval (a.eval xs gs) (b.eval xs gs)
   | byte a => ((a.eval xs gs).setWidth 8).setWidth 64
+  | not a => ~~~ a.eval xs gs
 
-/-- What it means as a byte: the same sum, but with bytes. -/
-def low (xs : List Word) (gs : List (Got bits)) : Num → Byte
-  | arg i => (xs[i]?.getD 0).setWidth 8
-  | got k => (gs[k]?.getD default).value.low
-  | lit n => BitVec.ofNat 8 n
-  | add a b => a.low xs gs + b.low xs gs
-  | sub a b => a.low xs gs - b.low xs gs
-  | byte a => a.low xs gs
+/-- **Math:** eval(e) mod 2⁸
 
-/-- Working with bytes gives the lowest byte of working with whole numbers. -/
-theorem low_eval (xs : List Word) (gs : List (Got bits)) (e : Num) : (e.eval xs gs).setWidth 8 = e.low xs gs := by
-  induction e with
-  | add a b iha ihb => rw [eval, low, BitVec.setWidth_add _ _ (by decide), iha, ihb]
-  | sub a b iha ihb =>
-    rw [eval, low, ← iha, ← ihb]
-    apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.toNat_setWidth, BitVec.toNat_sub]; omega
-  | byte a ih => rw [eval, low, ← ih]; simp
-  | lit n => simp [eval, low]
-  | got k => exact Value.full_low _
-  | arg => rfl
+**English:** what it means as a byte: only the lowest eight bits. -/
+def low (xs : List Word) (gs : List (Got bits)) (e : Num) : Byte := (e.eval xs gs).setWidth 8
+
+/-- **Math:** sure(e) = 1 if e is a number n with n mod 2⁶⁴ ≠ 0, and 0 for everything else
+
+**English:** is this a number that's written in the code, and not 0? -/
+def sure : Num → Bool
+  | lit n => n % 2 ^ 64 ≠ 0
+  | _ => false
+
+theorem sure_right {xs : List Word} {gs : List (Got bits)} {e : Num} (h : e.sure = true) : e.eval xs gs ≠ 0 := by
+  cases e <;> simp only [sure, Bool.false_eq_true, decide_eq_true_eq] at h
+  rw [eval]; intro e; exact h ((BitVec.toNat_ofNat ..).symm.trans (congrArg BitVec.toNat e))
+
+/-- **Math:** takes(e) = 0 if e is an argument or something that a step before gave, and 1 for everything else
+
+**English:** how many registers it takes to have this number: none if it's in one already. -/
+def takes : Num → Nat
+  | arg _ | got _ => 0
+  | _ => 1
+
+theorem takes_le (e : Num) : e.takes ≤ 1 := by cases e <;> simp [takes]
 
 /-- Can we do this with `room` free registers, for an argument of `n` numbers, once it got `g` things? -/
 def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
   | arg i, _ => i < n
   | got k, _ => k < g
   | lit v, room => v < L.number && 1 ≤ room
-  | add a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1)
-  | sub a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1)
+  | two op a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1) && (L.extra op b.sure).any (1 + b.takes + · ≤ room)
   | byte a, room => 1 ≤ room && a.ok L n g room
+  | not a, room => 1 ≤ room && a.ok L n g room && L.turns
 
 end Num
 
