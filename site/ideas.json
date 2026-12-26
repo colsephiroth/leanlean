@@ -1319,23 +1319,6 @@
    ]
   },
   {
-   "id": "rules",
-   "name": "Rules for values",
-   "state": "progress",
-   "does": "A function can ask for more than a type says: a price that's at most what was paid, or a number up to 100. A wrong value is an error before the program runs.",
-   "why": "Without a rule, `paid - price` is 0 if the price is too high, and nobody notices. Other languages call this a refinement type.",
-   "sorted": "Decided on December 26, with both ways to write a rule.",
-   "covers": "A rule next to a value or in its type, and `known`, the word that has Lean look for the proof in what's known at that spot, like an `if` around the call.",
-   "sketch": {
-    "from": "From the chat on December 26",
-    "lean": "def moneyBack (paid price : Nat) (_ : price ≤ paid := by known) : Nat := paid - price\n\nabbrev Percent := {n : Nat // n ≤ 100}",
-    "math": "moneyBack(a, b) = a - b, given b ≤ a, and Percent = {n ∈ ℕ | n ≤ 100}"
-   },
-   "kids": [
-    "smart-lint"
-   ]
-  },
-  {
    "id": "strict",
    "name": "Names for made-up answers, and a strict mode",
    "state": "progress",
