@@ -664,6 +664,7 @@
      "lean": "LeanLean.Compile.Op.easier_right",
      "name": "easier_right",
      "purpose": "Says that moving bits gives the same answer as multiplying or dividing by a power of two.",
+     "math": "easier(op, v) does with a what op does with a and v, for every v < 2⁶⁴",
      "english": "Swap the instruction for the easier one, and the answer stays the same, whatever number you start from."
     }
    ],
