@@ -893,6 +893,14 @@ The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
 12. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
 
+## Ideas for later
+
+Nothing here is decided or started.
+
+1. **A box for code without a proof,** like compiled Rust or C. We'd prove the box once, and whatever runs in it touches only what it was handed. There could be two kinds with the same promise: checks in the code itself, put there by a proved compiler for WebAssembly, and the chip's own virtualization, for finished machine code. The code should run just as it would on a plain computer that has only what it was handed, so it can't tell that there's a box. Time is the hard part, so a clock is one more thing you hand over. And safety must never depend on the code not knowing.
+2. **Faster code with a proof.** You write the clear version, prove that a fast one is equal, and swap it in with Lean's own `@[csimp]`. Our compiler doesn't follow those swaps yet. The same could go for machine code: anyone or anything may suggest faster bytes, and they only get in with a proof. That proof is about what the code does and not how fast it is, so speed still has to be measured.
+3. **Changing a program while it runs, with a live view into it.** Each call to a function that you mark would go through a pointer to its newest version. A patch gets in with a proof that it keeps the promise, and one that really changes the promise waits for a quiet moment. Looking in and patching would each take a permission. This needs number 4 of the open list first, running code that was just written. The old repo had a trial of it.
+
 ## Where everything is
 
 The files follow the layers. Every definition has its meaning in math and in plain English above it.
