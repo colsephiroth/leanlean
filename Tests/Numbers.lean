@@ -10,6 +10,7 @@ open LeanLean
 def triple (x : UInt64) : UInt64 := 3 * x
 def area (width height : UInt64) : UInt64 := width * height
 
+set_option linter.panic false in
 /-- What comes out, and what's left over. Lean says that x / 0 is 0 and x % 0 is x, so the machine code has to say that too. -/
 def divide (x y : UInt64) : UInt64 × UInt64 := (x / y, x % y)
 example : divide 17 5 = (3, 2) ∧ divide 17 0 = (0, 17) := by decide +kernel
@@ -89,6 +90,7 @@ def fnv (b : @& Buf) : UInt64 := Id.run do
 
 /-! ## The other kinds of numbers -/
 
+set_option linter.panic false in
 /-- A single byte wraps around at 256, and all of this has to do that too. -/
 def bytes (a b : UInt8) : UInt8 := ((a * b + a / b) ^^^ ((~~~a <<< b) ||| ((a - b) >>> 3))) - (a % b &&& -b)
 
@@ -101,6 +103,7 @@ def shiftRight (a n : Nat) : Nat := a >>> n
 /-- The same for a `BitVec`, to both sides. -/
 def shiftBoth (a : BitVec 64) (n : Nat) : BitVec 64 × BitVec 64 := (a <<< n, a >>> n)
 
+set_option linter.panic false in
 /-- With a `Nat`, all of these fit whenever `a` and `b` do. -/
 def natBits (a b : Nat) : Nat := (a / b &&& b) + 0 * (a % b)
 

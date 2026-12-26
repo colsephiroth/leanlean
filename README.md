@@ -488,7 +488,28 @@ def greeting (names : Array String) (day : Nat) : String := "Happy " ++ weekday 
 - **Math:** weekday(names, d) is names_d if d < |names|, and otherwise "". So greeting(names, d) = "Happy " for every d ≥ |names|.
 - **English:** if there's no such day, nothing stops. The greeting just has no name in it. The first warning is about the spot itself, and the second one is about a function that you call.
 
-It's an ordinary Lean lint, so nothing stops building because of it. It knows everything in Lean's library that does this and has a `!` at the end, and also `panic!`, `unreachable!` and `assert!`. It says what to use instead, and for a call it says where it happens, however deep that is.
+The same goes for math that has no answer. On natural numbers, `3 - 5` is 0 in Lean, and so is `7 / 0`. Nearly every `-` in a program is fine, so there's only a warning if Lean can't rule the odd case out:
+
+```lean
+def moneyBack (paid price : Nat) : Nat := paid - price
+-- If `paid` is smaller than `price`, `paid - price` quietly gives 0. Lean can't rule that out here.
+
+def moneyBack? (paid price : Nat) : Option Nat := if price ≤ paid then some (paid - price) else none
+```
+
+- **Math:** moneyBack(a, b) = max(a - b, 0). moneyBack?(a, b) is a - b if b ≤ a, and otherwise none.
+- **English:** if you pay too little, `moneyBack` says that you get 0 back. `moneyBack?` says that something is wrong. Lean sees the `if`, so it knows that the `-` in there is fine.
+
+It's an ordinary Lean lint, so nothing stops building because of it. It says what to use instead. This is what it knows:
+
+| What | Example | When there's a warning |
+| --- | --- | --- |
+| Everything in Lean's library that uses a default and has a `!` at the end, and `panic!`, `unreachable!` and `assert!` | `xs[i]!` | always, and also in the functions that call yours, however deep |
+| A letter or a digit that nobody picked | `"".front` is `'A'` | the same |
+| Natural numbers that stop at 0 | `3 - 5`, `Nat.pred 0`, `Int.toNat (-3)` | if Lean can't rule it out |
+| Math that has no answer | `7 / 0`, `7 % 0`, `Nat.log2 0` | if Lean can't rule it out |
+
+To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, and a `have` above it. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
 
 | To get this | Write this in a file | Or in `lakefile.toml`, under `[leanOptions]` |
 | --- | --- | --- |
@@ -499,16 +520,17 @@ It's an ordinary Lean lint, so nothing stops building because of it. It knows ev
 
 With `in` behind it, a line like that is only for the next function. If you switch the warning off for a function, that means it's fine, so whoever calls it doesn't get one either.
 
-Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`. That's how Lean marks the ones that do this. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 9% of them: 1% have such a spot, and the rest call one of those. With everything, it's 29%. The extra ones that we looked at were nearly all for something that can't happen.
+Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`, which is how Lean marks the ones that do this, or it's one of the 13 that give a letter or a digit that nobody picked. For math, only the function that it's written in gets a warning. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 10% of them: 2% have such a spot, and the rest call one of those. Only 11 functions get one for their math. With everything, it's 41%. The extra ones that we looked at were nearly all for something that can't happen.
 
 What gets through:
 
-- a default that never had a `!`, like the `'A'` that `String.Pos.Raw.get` gives for a place that isn't there
+- other answers that nobody asked for: `[1, 2].idxOf 9` is 2, `200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `zip` cuts off the longer list
+- math in a function from another package, with either setting
 - a function that isn't written in Lean and doesn't come with Lean
 - a `!` in what a theorem says, because that doesn't run
 - in the normal setting, a function from another package that does this and doesn't have a `!` in its name
 
-Other surprises, like `x / 0` or `3 - 5` on a `Nat`, get no warning. They'd fit in the same place later. The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
+The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
 
 ## Layer 5: the compiler
 
@@ -1187,6 +1209,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
+| | `LeanLean/PanicMath.lean` | the same warning for math that has no answer |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
@@ -1253,6 +1276,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
+- `PanicMath.lean`: the same for math that has no answer, and what Lean can rule out.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.

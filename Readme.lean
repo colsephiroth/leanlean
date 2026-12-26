@@ -24,6 +24,8 @@ structure Item where
 /-- One space between words, and none around them. -/
 def tidy (s : String) : String := " ".intercalate ((s.split Char.isWhitespace).toStringList.filter (· ≠ ""))
 
+-- With a `-/` too many, `depth` just stays at 0.
+set_option linter.panic false in
 /-- The text without its `/- … -/`. -/
 def noComments (s : String) : String := Id.run do
   let mut out := ""

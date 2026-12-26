@@ -75,6 +75,26 @@ termination_by n
 def helper (xs : Array Nat) (n : Nat) : Nat := go n
 where go : Nat → Nat | 0 => xs[0]! | n + 1 => go n
 
+/-! ## Values that nobody picked
+
+These have no `!` in their names, and they give a letter that isn't in the text. -/
+
+example : "".front = 'A' ∧ String.Pos.Raw.get "" ⟨5⟩ = 'A' ∧ Char.ofNat 0xD800 = '\x00' ∧ Nat.digitChar 16 = '*' := by decide
+
+#underlines "front" "back" "String.Pos.Raw.get" in
+def letters (s : String) (i : String.Pos.Raw) : Char × Char × Char := (s.front, s.back, String.Pos.Raw.get s i)
+
+#underlines "Char.ofNat" "digitChar" in
+def fromNumber (n : Nat) : Char × Char := (Char.ofNat n, n.digitChar)
+
+/-! `'a'` is short for `Char.ofNat 97`, and `front?` says if there's nothing. -/
+
+#underlines in
+def fineLetters (s : String) : Char × Option Char := ('a', s.front?)
+
+#underlines "letters" in
+def callsLetters (s : String) : Char := (letters s 0).1
+
 /-! ## Calls -/
 
 #underlines "third" in
@@ -234,6 +254,23 @@ Note: This linter can be disabled with `set_option linter.panic false`
 -/
 #guard_msgs in
 def further (names : Array String) : String := greeting names 0
+
+/--
+warning: If there's nothing there, `String.front` quietly gives 'A'.
+Use `String.front?`, which gives back an `Option`.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+def initial (name : String) : Char := name.front
+
+/--
+warning: `initial` can quietly carry on with a default value. It uses `String.front`.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+def initials (first last : String) : String := s!"{initial first}{initial last}"
 
 /-! `warningAsError` is Lean's own way to make it strict, for a file or a whole project. -/
 

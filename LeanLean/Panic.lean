@@ -5,6 +5,8 @@ import Lean
 In Lean, `xs[i]!`, `xs.head!`, `unreachable!` and the like don't stop a program when something is missing. They print a message, and the program carries on with a default value.
 A proof about such a function is still true, because the default is part of what the function does. But nobody tells you that it's in there.
 
+A few functions do the same without a `!` in their names. `"".front` is 'A', for example. They're in the list `madeUp`. Math that has no answer, like `x / 0`, is in `PanicMath.lean`.
+
 So this is a lint, like the ones that Lean has itself. It warns at each spot where a function can end up with such a default, and at each call to a function that can, however deep
 that is. It never stops a build, unless you ask Lean to turn warnings into errors with `warningAsError`. `set_option linter.panic false` switches it off, and with `in` behind it only for
 one function. Then that function counts as settled, so the ones that call it don't get a warning either.
@@ -12,7 +14,7 @@ one function. Then that function counts as settled, so the ones that call it don
 There are two ways to look:
 
 - Only our own code, which is what happens if nobody says anything. Whatever comes from the same package is looked into. A function from anywhere else is trusted, unless there's a `!` at
-  the end of its name. That's how Lean marks the ones that do this.
+  the end of its name or it's in that list. A `!` is how Lean marks the ones that do this.
 - Everything, with `linter.panic.everything`. In Lean's own library, hundreds of functions have a `!` somewhere inside for something that can't happen, and `String.isPrefixOf` is one. So
   this warns about a lot that's fine.
 
@@ -64,6 +66,16 @@ def panics : List Name := [``panicCore, ``panic, ``panicWithPos, ``panicWithPosW
 def isEnd (env : Environment) (f : Name) : Bool :=
   f == ``panicCore || f == ``Array.get!Internal || f == `ByteSlice.get! ||
     (hasMark f && isLeans env f && (env.find? f).any fun i => i.hasValue && (isExtern env f || (i.type.find? (·.isConstOf ``Inhabited)).isSome))
+
+/-- These give a value that nobody picked, and their names don't say so. The list was made by going through Lean's library. With each one: when that happens, and the value. -/
+def madeUp : List (Name × String × String) :=
+  let chars := [``String.Pos.Raw.get, ``String.front, ``String.back, ``String.Slice.front, ``String.Slice.back, ``Substring.Raw.get, ``Substring.Raw.front, ``String.Legacy.Iterator.curr]
+  chars.map (·, "there's nothing there", "'A'") ++
+    [(``ByteArray.Iterator.curr, "there's nothing there", "0"), (``Char.ofNat, "there's no such character", "'\\x00'"), (``Nat.digitChar, "the number is 16 or more", "'*'"),
+      (``Nat.subDigitChar, "the number is 10 or more", "'*'"), (``Nat.superDigitChar, "the number is 10 or more", "'*'")]
+
+/-- `'a'` is short for `Char.ofNat 97`, and there's nothing made up about that. -/
+def isLetter (f : Name) (args : Array Lean.Expr) : Bool := f == ``Char.ofNat && args.any fun a => a.rawNatLit?.any (·.isValidChar)
 
 /-- A piece that Lean made while it worked out another function, like `f._unary`. It counts as a part of that one. -/
 def isPiece (f : Name) : Bool := match privateToUserName f with
@@ -122,7 +134,7 @@ partial def visit (e : Lean.Expr) : Uses Unit := do
         for h : k in [i.numParams:args.size] do
           unless gone[k]?.getD false || fields[k - i.numParams]?.any hasMark do visit args[k]
         return
-      | some (.defnInfo _) | some (.opaqueInfo _) => add { name := f }
+      | some (.defnInfo _) | some (.opaqueInfo _) => unless isLetter f args do add { name := f }
       | _ => pure ()
     for h : k in [skip:args.size] do unless gone[k]?.getD false do visit args[k]
   | _ => return
@@ -199,7 +211,7 @@ mutual
 /-- Can this one carry on with a default, and would its name tell you? -/
 partial def isMarked (u : Use) : M Bool := do
   let env ← getEnv
-  if panics.contains u.name || isEnd env u.name then return true
+  if panics.contains u.name || isEnd env u.name || madeUp.any (·.1 == u.name) then return true
   unless hasMark u.name do return false
   -- `xs[i]!` for a type that isn't known yet, or that comes with its own way to do it.
   if (env.getProjectionFnInfo? u.name).any (·.fromClass) then return true
@@ -248,10 +260,12 @@ def written (f : Name) : MessageData :=
 def instead (f : Name) : MetaM MessageData := do
   if f == ``GetElem?.getElem! || f == ``Array.get!Internal then
     return m!"Use `xs[i]`, which asks for a proof that it's there, or `xs[i]?`, which gives back an `Option`."
+  if f == ``Char.ofNat then return m!"Check it first: `n.isValidChar` says if there's a character for `n`."
+  if [``Nat.digitChar, ``Nat.subDigitChar, ``Nat.superDigitChar].contains f then return m!"Check the number first."
   let mut ways : Array MessageData := #[]
   if let .str p s := f then
-    let name := (s.dropEnd 1).copy
-    if (← getEnv).contains (.str p name) then
+    let name := if s.endsWith "!" then (s.dropEnd 1).copy else s
+    if name != s && (← getEnv).contains (.str p name) then
       if ← forallTelescopeReducing (← getConstVal (.str p name)).type fun xs _ => xs.anyM fun x => do isProp (← inferType x) then
         ways := ways.push m!"`{.ofConstName (.str p name)}`, which asks for a proof that it's there"
     if (← getEnv).contains (.str p (name ++ "?")) then ways := ways.push m!"`{.ofConstName (.str p (name ++ "?"))}`, which gives back an `Option`"
@@ -279,21 +293,27 @@ partial def spots (of : NameSet) (ctx? : Option ContextInfo) : InfoTree → IO (
           return (e, (type.isSort && !type.isProp) || (← isProp type))
         catch _ => return (i.expr, false)
       if gone then return #[]
-      if !i.isBinder && expr.getAppFn.constName?.any of.contains then mine? := i.stx.getRange?.map ({ expr, range := · })
+      if !i.isBinder && expr.getAppFn.constName?.any (fun f => of.contains f && !isLetter f expr.getAppArgs) then mine? := i.stx.getRange?.map ({ expr, range := · })
     let inner ← kids.toArray.flatMapM (spots of ctx?)
     let some mine := mine? | return inner
     -- `pick xs i` and the `pick` in it are the same spot.
     if inner.any fun s => s.expr == mine.expr || (s.expr.getAppFn == mine.expr.getAppFn && s.expr.getAppNumArgs < mine.expr.getAppNumArgs) then return inner
     return inner.push mine
 
+/-- The functions that this command made. -/
+def newFunctions : CommandElabM (Array Name) := do
+  let env ← getEnv
+  let mut names : Array Name := #[]
+  for tree in ← getInfoTrees do
+    for f in getNewDecls tree do
+      if !names.contains f && !isPiece f && (env.find? f).any (fun | .defnInfo _ | .opaqueInfo _ => true | _ => false) then names := names.push f
+  return names
+
 /-- Look at the functions in one command. This gives back the private ones that it's switched off for. -/
 def look (off : NameSet) : CommandElabM NameSet := do
   let env ← getEnv
   let trees ← getInfoTrees
-  let mut names : Array Name := #[]
-  for tree in trees do
-    for f in getNewDecls tree do
-      if !names.contains f && !isPiece f && (env.find? f).any (fun | .defnInfo _ | .opaqueInfo _ => true | _ => false) then names := names.push f
+  let names ← newFunctions
   if names.isEmpty then return off
   unless getLinterValue linter.panic (← getLinterOptions) do
     return names.foldl (init := off) fun off f => if isPrivateName f then off.insert f else off
@@ -339,7 +359,8 @@ def look (off : NameSet) : CommandElabM NameSet := do
       let shown := if panics.contains what && word.endsWith "!" then m!"`{word}`" else if text.endsWith "!" && text.length ≤ 40 then m!"`{text}`" else written what
       let say ← match found? with
         | none =>
-          let first := if panics.contains what then m!"{shown} doesn't stop the program. It quietly carries on with a default value."
+          let first := if let some (_, when_, value) := madeUp.find? (·.1 == what) then m!"If {when_}, {shown} quietly gives {value}."
+            else if panics.contains what then m!"{shown} doesn't stop the program. It quietly carries on with a default value."
             else if privateToUserName what matches .str _ "set!" then m!"If there's no such place, {shown} quietly changes nothing."
             else if what == ``GetElem?.getElem! then m!"If there's nothing there, {shown} quietly carries on with a default value."
             else m!"If there's no answer, {shown} quietly carries on with a default value."

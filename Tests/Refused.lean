@@ -204,6 +204,7 @@ This moves bits, and I can't see that it's by less than 64.
 #guard_msgs in
 compile_def farLeft
 
+set_option linter.panic false in
 /-- Every step on the way takes a register, and six arguments don't leave many. -/
 def busy (a b c d e f : UInt64) : UInt64 := a / (b + c * d) + e % (f + 1)
 /--
