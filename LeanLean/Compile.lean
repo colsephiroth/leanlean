@@ -617,10 +617,15 @@ where
   let new? := let r := (← whnfR result); if r.isAppOfArity ``Asks 2 then some r.appArg! else none
   let withHeapFor (params : Array Expr) (k : Array Expr → MetaM Unit) : MetaM Unit := if new?.isSome then withLocalDeclD `heap (sized ``Heap) fun h => k (params.push h) else k params
   let own := params
-  for (x, _) in ← realArgs own do getReady (← inferType x)
+  for (x, i) in ← realArgs own do
+    getReady (← inferType x)
+    -- To Lean, the mark in `@& A × B` is only about the `A`.
+    let d := argument type i
+    if !isMarkedBorrowed d && (← isValueType d) && d.getAppArgs.any isMarkedBorrowed then
+      throwError "The @& in front of '{← x.fvarId!.getUserName}' is only about the first part of its type. Put brackets around the whole type:{indentD m!"@& ({← inferType x})"}"
   getReady result
   -- For each value that it may look at, the claim says where that is.
-  let values ← (← realArgs own).filterM fun (_, i) => isValueArg type i
+  let values ← (← realArgs own).filterM fun (x, i) => isValueArg type x i
   let placesFor (k : Array Expr → MetaM Unit) : MetaM Unit := do
     let names ← values.mapM fun (x, _) => return Name.mkSimple s!"{(← x.fvarId!.getUserName).eraseMacroScopes}_at"
     withLocalDeclsD (names.zip values |>.map fun (n, x, _) => (n, fun _ => do

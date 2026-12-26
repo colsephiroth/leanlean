@@ -63,6 +63,7 @@ export MadeOf (made)
 class Choice (α : Type) where
   which : α → Nat
   small : ∀ x, which x < 256
+  same  : ∀ x y, which x = which y → x = y
 
 export Choice (which)
 

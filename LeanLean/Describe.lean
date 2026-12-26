@@ -78,6 +78,9 @@ partial def onlyField? (c : Name) : MetaM (Option Nat) := do
 
 end
 
+theorem same_back {α : Type} {which : α → Nat} {back : Nat → α} (h : ∀ x, back (which x) = x) (x y : α) (e : which x = which y) : x = y :=
+  (h x).symm.trans ((congrArg back e).trans (h y))
+
 def partType (α : Expr) : Expr := mkApp (mkConst ``Part) α
 def madeType : Expr := mkConst ``Made
 def partOf (α : Expr) (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (partType α) p r) (mkApp (mkConst ``List.nil [0]) (partType α))
@@ -102,14 +105,9 @@ def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
     | .erased | .void => return none
     | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
 
-/-- The universe levels that make this a type of ordinary values. For `Unit`, that isn't 0. -/
-def levelsFor (info : InductiveVal) : List Level :=
-  let at_ (l : Level) := info.levelParams.map fun _ => l
-  if (info.type.getForallBody.instantiateLevelParams info.levelParams (at_ .zero)).sortLevel!.normalize == .zero then at_ (.succ .zero) else at_ .zero
-
 /-- Go through the cases of a type: `f` says what to answer for each constructor, from its fields and the answers for those of them that have the same type. -/
-def byCases (info : InductiveVal) (params : Array Expr) (answer other : Expr) (f : Name → Array Expr → (Expr → Option Expr) → MetaM Expr) (x : Expr) : MetaM Expr := do
-  let recursor := mkConst (mkRecName info.name) ((← getLevel answer) :: levelsFor info)
+def byCases (info : InductiveVal) (us : List Level) (params : Array Expr) (answer other : Expr) (f : Name → Array Expr → (Expr → Option Expr) → MetaM Expr) (x : Expr) : MetaM Expr := do
+  let recursor := mkConst (mkRecName info.name) ((← getLevel answer) :: us)
   let recursor := mkAppN recursor params
   let .recInfo r ← getConstInfo (mkRecName info.name) | throwError "no recursor"
   forallBoundedTelescope (← inferType recursor) (some r.numMotives) fun motives rest => do
@@ -128,13 +126,13 @@ def byCases (info : InductiveVal) (params : Array Expr) (answer other : Expr) (f
     return mkApp (mkAppN (mkAppN recursor theirs) minors) x
 
 /-- Say something about a type with all its parameters: `k` gets those, and the type. For every parameter that's a type, there's something known about what it's made of. -/
-def forType {α : Type} [Inhabited α] (info : InductiveVal) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM α := do
-  let type := info.type.instantiateLevelParams info.levelParams (levelsFor info)
+def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM α := do
+  let type := info.type.instantiateLevelParams info.levelParams us
   forallBoundedTelescope type (some info.numParams) fun params result => do
     unless ← isDefEq result (.sort 1) do throwError "So far I can't describe values of type '{info.name}'."
     let types ← params.filterM fun p => return (← inferType p) == .sort 1
     withLocalDeclsD (← types.mapM fun p => return (`made, .instImplicit, fun _ => mkAppM ``MadeOf #[p])) fun insts =>
-      k params insts (mkAppN (mkConst info.name (levelsFor info)) params)
+      k params insts (mkAppN (mkConst info.name us) params)
 where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
 
 mutual
@@ -151,7 +149,7 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
   -- What's in it first.
   for a in (← whnf type).getAppArgs do if (← inferType a) == .sort 1 then if (← madeOf? a working).isNone then return none
   if let some i ← synthInstance? goal then return some i
-  describe info (c :: working)
+  describe info (← whnf type).getAppFn.constLevels! (c :: working)
   synthInstance? goal
 
 /-- The number that a value is, for a type that `roleOf` calls `inside`. -/
@@ -176,21 +174,31 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
     | none => return some (linkedPart (mkConst ``Made.other))
 
 /-- Write down what a type is made of. -/
-partial def describe (info : InductiveVal) (working : List Name) : MetaM Unit := do
+partial def describe (info : InductiveVal) (us : List Level) (working : List Name) : MetaM Unit := do
   let name := info.name
   let instanceFor (what : Name) (value : Expr) (params : Array Expr) : MetaM Unit := do
     let value ← mkLambdaFVars params value
     addInstance (← define (name ++ what) (← inferType value) value) .global (eval_prio default)
   if ← isChoice name then
-    return ← forType info fun params insts type => withLocalDeclD `x type fun x => do
-      let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) (levelsFor info)) params) x)
+    return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
+      let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)
       let below ← mkAppM ``LT.lt #[mkApp which x |>.headBeta, mkNatLit 256]
       let small ← mkFreshExprMVar below
       for goal in ← small.mvarId!.cases x.fvarId! do goal.mvarId.assign (← mkDecideProof (← goal.mvarId.getType))
-      instanceFor `_choice (← mkAppOptM ``Choice.mk #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small)]) (params ++ insts)
+      -- From the number, you get the name back. So two names with the same number are the same.
+      let nat := mkConst ``Nat
+      let ctors := info.ctors.toArray.map fun c => mkAppN (mkConst c us) params
+      let back ← withLocalDeclD `n nat fun n => do
+        mkLambdaFVars #[n] <| ctors.zipIdx.pop.foldr (init := ctors.back!) fun (c, i) rest =>
+          mkApp4 (mkConst ``cond [1]) type (mkApp2 (mkConst ``Nat.beq) n (mkNatLit i)) c rest
+      let isBack ← do
+        let motive ← mkLambdaFVars #[x] (mkApp3 (mkConst ``Eq [1]) type (mkApp back (mkApp which x)) x)
+        mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName name) (.zero :: us)) (params ++ #[motive, x] ++ ctors.map fun c => mkApp2 (mkConst ``rfl [1]) type c))
+      let same := mkAppN (mkConst ``same_back) #[type, which, back, isBack]
+      instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) (params ++ insts)
   if let some i ← onlyField? name then
-    return ← forType info fun params insts type => withLocalDeclD `x type fun x => do
-      let field := Expr.proj name i x
+    return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
+      let field ← mkProjection x (getStructureFields (← getEnv) name)[i]!
       let made ← match ← madeOf? (← inferType field) working with
         | some i => pure (mkApp3 (mkConst ``MadeOf.made) (← inferType field) i field)
         | none => pure (mkConst ``Made.other)
@@ -209,8 +217,8 @@ partial def describe (info : InductiveVal) (working : List Name) : MetaM Unit :=
     let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
     let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
     unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{name}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
-  forType info fun params insts type => withLocalDeclD `x type fun x => do
-    let made ← byCases info params madeType (mkConst ``Made.other) (x := x) fun c fields same => do
+  forType info us fun params insts type => withLocalDeclD `x type fun x => do
+    let made ← byCases info us params madeType (mkConst ``Made.other) (x := x) fun c fields same => do
       let some k := info.ctors.findIdx? (· == c) | throwError "no constructor"
       let parts ← (roles[k]!.2.zip fields).filterMapM fun (role, x) => partFor role x working same
       return cellOf k parts.toList
@@ -241,11 +249,12 @@ def deepOf? (type : Expr) : MetaM (Option Expr) := do
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none
   let nat := mkConst ``Nat
-  let t := info.type.instantiateLevelParams info.levelParams (levelsFor info)
+  let us := (← whnf type).getAppFn.constLevels!
+  let t := info.type.instantiateLevelParams info.levelParams us
   forallBoundedTelescope t (some info.numParams) fun params _ => do
-    let type := mkAppN (mkConst c (levelsFor info)) params
+    let type := mkAppN (mkConst c us) params
     withLocalDeclD `x type fun x => do
-      let deep ← byCases info params nat (mkNatLit 0) (x := x) fun _ fields same => do
+      let deep ← byCases info us params nat (mkNatLit 0) (x := x) fun _ fields same => do
         deepWith (mkConst ``id) (fields.filterMap same)
       let value ← mkLambdaFVars params (mkApp2 (mkConst ``Deep.mk) type (← mkLambdaFVars #[x] deep))
       addInstance (← define (c ++ `_deep) (← inferType value) value) .global (eval_prio default)

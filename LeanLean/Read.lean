@@ -886,6 +886,18 @@ def fits (n : Expr) : ReadM Expr := do
   let some h ← prove? (← fitsType n) | oops n "I can't see that this number is below 2⁶⁴, and a register can't hold more."
   return h
 
+/-- Is it only a choice between names? -/
+def isChoiceType (type : Expr) : MetaM Bool := do
+  let some c := (← whnf type).getAppFn.constName? | return false
+  isChoice c
+
+/-- The machine's number for a value that's only a choice between names, with the proof. -/
+def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
+  let n := ofNat64 (← mkAppM ``Choice.which #[v])
+  if let some found ← find? n (sameWord · n) then return found
+  if let some i ← literal? n.appArg! then return ← small v i
+  oops v onlyKnow
+
 mutual
 
 partial def word (e : Expr) : ReadM (Num × Expr) := do
@@ -956,7 +968,9 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   | (``UInt64.ofNat, #[n]) | (``Nat.toUInt64, #[n]) => return ← nat n
   | (``UInt64.ofBitVec, #[b]) => return ← word b
   | (``UInt8.toUInt64, #[b]) => return ← u8 b
-  | (``Bool.toUInt64, #[b]) => return ← bool b
+  | (``Bool.toUInt64, #[b]) =>
+    let (a, h) ← bool b
+    return (a, ← glue ``bool_u64 #[toExpr a, b, h])
   | _ => pure ()
   if let some u ← open? u then return ← u64 u
   oops u onlyKnow
@@ -987,6 +1001,7 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
   | (``HXor.hXor, #[_, _, _, _, a, b]) | (``Nat.xor, #[a, b]) => return ← two ``xor_nat .xor a b
   | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``Nat.shiftLeft, #[a, b]) => return ← two ``shl_nat .shl a b #[← near n b]
   | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``Nat.shiftRight, #[a, b]) => return ← two ``shr_nat .shr a b #[← near n b, ← fits a]
+  | (.str c "ctorIdx", _) => if ← isChoice c then return ← choiceNumber n.appArg!
   | (``UInt64.toNat, #[u]) =>
     addFact (mkApp (mkConst ``UInt64.toNat_lt) u)
     let (a, h) ← u64 u
@@ -1143,6 +1158,11 @@ def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
       let y ← nat b
       rule ``same_nat ``below_nat x y #[a, b] #[← fits a, ← fits b]
     | _ =>
+      if ← pure same <&&> isChoiceType type then
+        let (x, h) ← choiceNumber a
+        let (y, h') ← choiceNumber b
+        let some inst ← synthInstance? (← mkAppM ``Choice #[type]) | oops p onlyKnow
+        return ← ask { cond := .same x y, prop, flip := false } (← glue ``same_choice #[toExpr x, toExpr y, type, inst, a, b, h, h'])
       unless same && (← isDefEq type (mkConst ``Word)) do oops p "So far I can only compare numbers."
       rule ``same_word ``same_word (← word a) (← word b) #[a, b]
   ask { cond, prop, flip := false } is
@@ -1216,25 +1236,22 @@ def madeOf (type : Expr) : ReadM Expr := do
 def madeAs (type inst v : Expr) : Expr := mkApp3 (mkConst ``MadeOf.made) type inst v
 
 /-- Is this a type whose values sit in memory, in Lean's own programs? A number isn't, and neither is something with a permission in it. -/
-def isValueType (type : Expr) : MetaM Bool := do
+partial def isValueType (type : Expr) : MetaM Bool := do
   let type ← whnf type
   if ← isGoneType type then return false
   if type.isForall then return true
   let some c := type.getAppFn.constName? | return false
   unless (← getEnv).find? c matches some (.inductInfo _) do return false
   if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At].contains c || isClass (← getEnv) c then return false
-  if (← isChoice c) || (← onlyField? c).isSome then return false
-  return (← Once.atoms .copy type).isEmpty
-
-/-- Is it only a choice between names? -/
-def isChoiceType (type : Expr) : MetaM Bool := do
-  let some c := (← whnf type).getAppFn.constName? | return false
-  isChoice c
+  if ← isChoice c then return false
+  unless (← Once.atoms .copy type).isEmpty do return false
+  -- A structure with only one thing in it is that thing.
+  if let some i ← onlyField? c then return ← withLocalDeclD `x type fun x => do isValueType (← inferType (.proj c i x))
+  return true
 
 /-- Argument `i` of a function with this type is lent, and it's a value in memory. -/
-def isValueArg (fType : Expr) (i : Nat) : MetaM Bool := do
-  let d := argument fType i
-  return isMarkedBorrowed d && (← isValueType d)
+def isValueArg (fType x : Expr) (i : Nat) : MetaM Bool := do
+  return isMarkedBorrowed (argument fType i) && (← isValueType (← inferType x))
 
 /-- The parts of an `At`: the layout, the type and what's known about it, the value, the size of an address, the piece, the word and the proof. -/
 def atParts? (x : Expr) : MetaM (Option (Array Expr)) := do
@@ -1270,11 +1287,11 @@ def seenAt (x : Expr) : ReadM Expr := do
 
 /-- The same as `comesIn`, for an argument of another function. -/
 def comesInHere (fType x : Expr) (i : Nat) : ReadM Expr := do
-  if ← isValueArg fType i then seenAt x else comesIn fType x i
+  if ← isValueArg fType x i then seenAt x else comesIn fType x i
 
 /-- All the arguments of a function as its claim has them: after its own ones, it wants to know where each value is. -/
 def withPlaces (fType : Expr) (args : Array Expr) : ReadM (Array Expr) := do
-  return args ++ (← (← realArgs args).filterMapM fun (x, i) => do if ← isValueArg fType i then some <$> seenAt x else return none)
+  return args ++ (← (← realArgs args).filterMapM fun (x, i) => do if ← isValueArg fType x i then some <$> seenAt x else return none)
 
 /-- Load one box or eight, `offset` boxes after the start of a cell. `x` is what's there, and `there` proves it. This gives the number that it has in the list of all that the function got. -/
 def loadPart (loan : Nat) (piece word : Expr) (offset : Nat) (x there : Expr) (eight : Bool) : ReadM Nat := do
@@ -1369,13 +1386,6 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let at_ := rflOf (mkConst ``Nat) (mkNatLit offset)
       number word offset size n (← about (if size == 8 then ``Stands.box_word else ``Stands.box_byte) w.piece word #[n, mkNatLit offset, stands, isAlone, at_])
 
-/-- The machine's number for a value that's only a choice between names, with the proof. -/
-def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
-  let n := ofNat64 (← mkAppM ``Choice.which #[v])
-  if let some found ← find? n (sameWord · n) then return found
-  if let some i ← literal? n.appArg! then return ← small v i
-  oops v onlyKnow
-
 /-- Something to write for a field until it's done. `term` is what it is. -/
 partial def forField (type term : Expr) (role : Role) (wait : Expr → Expr → ReadM Unit) : ReadM Expr := do
   if role == .gone then return term
@@ -1400,6 +1410,22 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
   let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
   let inst ← madeOf type
+  if let some i ← onlyField? c then
+    -- That's the same word, for what's in it.
+    let field := Expr.proj c i v
+    let hole ← mkFreshExprSyntheticOpaqueMVar (← inferType field)
+    let make (x : Expr) (inside : Expr) : MetaM Expr := do
+      return mkAppN (mkConst info.ctors.head! us) (type.getAppArgs ++ (← (Array.range (getStructureFields (← getEnv) c).size).mapM fun j => return if j == i then inside else .proj c j x))
+    let now ← make v hole
+    let same ← withLocalDeclD `t type fun t => do
+      let motive ← mkLambdaFVars #[t] (mkApp3 (mkConst ``Eq [1]) type t (← make t (.proj c i t)))
+      let ctor := mkAppN (mkConst info.ctors.head! us) type.getAppArgs
+      let minor ← forallTelescope (← inferType ctor) fun ys _ => do mkLambdaFVars ys (mkApp2 (mkConst ``rfl [1]) type (mkAppN ctor ys))
+      return mkAppN (mkConst (mkCasesOnName c) (.zero :: us)) (type.getAppArgs ++ #[motive, v, minor])
+    modify fun r => { r with
+      holes := r.holes.push (hole, field)
+      seen := (r.seen.map fun s' => if s'.val == v then { s' with now? := some (now, same) } else s').push { s with val := hole, now? := none } }
+    return (now, same)
   if ownWay.contains c || (← whnf (madeAs type inst v)).isConstOf ``Made.other then oops v m!"I don't know yet what something of this type looks like in memory:{indentExpr type}"
   let params := type.getAppArgs
   let layout := (← read).backend.layout
@@ -2159,6 +2185,12 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let r' ← call r.val f (← afterSize f r.val.getAppArgs) last
     return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
   if privateToUserName f == `LeanLean.Permission.mk then oops e "This makes up a permission out of nothing."
+  if (f == ``False.elim || f == ``False.rec) && n ≥ 2 then
+    -- Nobody ever gets here, so it doesn't matter what the answer is.
+    let α ← inferType e
+    let zero ← if ← isNumber e then if (← whnfR α).isConstOf ``Bool then pure (mkConst ``false) else mkAppOptM ``OfNat.ofNat #[α, mkRawNatLit 0, none]
+      else oops e "The function never gets here, but so far I need a number to put in this place."
+    return { val := zero, same? := mkApp2 (mkConst ``False.elim [0]) (← mkEq e zero) args[1]! }
   if let some (.ctorInfo _) := (← getEnv).find? f then
     -- Is this put together again from the parts of a value that's there already? Then that's the one.
     for s in (← get).seen do if let some (now, same) := s.now? then if now == e then return { val := s.val, same? := ← mkEqSymm same }
@@ -2372,6 +2404,8 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
 partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
   let r ← read
   let fType ← typeAt f
+  for (x, _) in ← realArgs args do if (← whnf (← inferType x)) matches .sort .. | .forallE .. then
+    oops e m!"'{f}' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first."
   let parts ← (← realArgs args).mapM fun (x, i) => comesInHere fType x i
   let owned ← (← parts.filterM fun x => return !(← isLoan x)).flatMapM holesIn
   let loop? := if f == r.self then r.loop? else none

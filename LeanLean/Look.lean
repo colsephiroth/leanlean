@@ -123,6 +123,9 @@ theorem u64_from {x : UInt64} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.e
 theorem u8_from {x : UInt8} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toBitVec.setWidth 64 := by rw [h]; apply BitVec.eq_of_toNat_eq; simp
 theorem bool_from {x : Bool} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = if x then 1 else 0 := by rw [h]; cases x <;> rfl
 
+/-- As a number, `true` is 1. -/
+theorem bool_u64 {x : Bool} (h : a.eval xs gs = if x then 1 else 0) : a.eval xs gs = x.toUInt64.toBitVec := by rw [h]; cases x <;> rfl
+
 theorem word_from {x : Word} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x := by rw [h]; simp
 
 /-! ## Which constructor is it? -/
@@ -177,6 +180,11 @@ theorem Account.seeWord {start : Piece bits} {lent : List (Piece bits)} {ws : Li
 theorem Account.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Option (Erased (Piece bits)))} (h : Account start lent ws held) (i : Nat)
     {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt8 bits) (x : UInt8) (part : (p.holds x).PartOf l) : Account start lent (ws ++ [.got p.addr x.toBitVec]) held := by
   simpa using h.lookLent (c := .mk l) (on_loan i is) p (.mk x) (by simpa using part)
+
+/-- To compare two names, compare their numbers. -/
+theorem same_choice {b : Num} {α : Type} [Choice α] {x y : α} (ha : a.eval xs gs = BitVec.ofNat 64 (which x)) (hb : b.eval xs gs = BitVec.ofNat 64 (which y)) :
+    (Cond.same a b).holds xs gs ↔ x = y :=
+  (same_nat ha hb (Nat.lt_trans (Choice.small x) (by decide)) (Nat.lt_trans (Choice.small y) (by decide))).trans ⟨Choice.same x y, congrArg which⟩
 
 /-- `F` goes one way for some constructors and `other` for the rest. It's the same for a value that's equal. -/
 theorem same_other.{u, v} {α : Sort u} {β : Sort v} (P : α → Prop) (F : (t : α) → (P t → β) → β) {x y : α} (h : x = y) (other : P x → β) : F x other = F y fun p => other (h ▸ p) := by
