@@ -129,14 +129,26 @@ end New
 namespace Runs
 variable {T : Target} {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {stack : Nat}
 
-/-- What came of it. -/
-noncomputable def result (r : Runs T code x m h stack) : WithHeap (Except OutOfMemory β) := ⟨r.ends.choose, r.ends.choose_spec.choose⟩
+/-- What a run comes to: the answer and the heap. -/
+structure Is (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (code : List Byte) (x : α) (m : New β) (h : Heap) (stack : Nat)
+    (y : WithHeap (Except OutOfMemory β)) : Prop where
+  goes    : m.Goes (Passed.memory (x, h)).Has h y.answer y.heap
+  returns : Returns T code (x, h) y stack
+  head    : y.heap.head = h.head
+  keeps   : Compile.Keeps (x, h) y
 
-theorem goes (r : Runs T code x m h stack) : m.Goes (Passed.memory (x, h)).Has h r.result.answer r.result.heap := r.ends.choose_spec.choose_spec.1
-theorem returns (r : Runs T code x m h stack) : Returns T code (x, h) r.result stack := r.ends.choose_spec.choose_spec.2.1
-theorem head (r : Runs T code x m h stack) : r.result.heap.head = h.head := r.ends.choose_spec.choose_spec.2.2.1
-theorem keeps (r : Runs T code x m h stack) : Compile.Keeps (x, h) r.result := fun a ha =>
-  (Piece.has_join a).2 (r.ends.choose_spec.choose_spec.2.2.2 a ((Piece.has_join a).1 ha))
+/-- What came of it. -/
+noncomputable def result (T : Target) {α β : Type} [Passed α] [Passed β] [CanFail β] (code : List Byte) (x : α) (m : New β) (h : Heap) (stack : Nat) :
+    WithHeap (Except OutOfMemory β) := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Is T code x m h stack)
+
+theorem is (r : Runs T code x m h stack) : Is T code x m h stack (result T code x m h stack) :=
+  let ⟨a, h', goes, returns, head, keeps⟩ := r.ends
+  Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ ⟨⟨a, h'⟩, goes, returns, head, fun x hx => (Piece.has_join x).2 (keeps x ((Piece.has_join x).1 hx))⟩
+
+theorem goes (r : Runs T code x m h stack) : m.Goes (Passed.memory (x, h)).Has h (result T code x m h stack).answer (result T code x m h stack).heap := r.is.goes
+theorem returns (r : Runs T code x m h stack) : Returns T code (x, h) (result T code x m h stack) stack := r.is.returns
+theorem head (r : Runs T code x m h stack) : (result T code x m h stack).heap.head = h.head := r.is.head
+theorem keeps (r : Runs T code x m h stack) : Compile.Keeps (x, h) (result T code x m h stack) := r.is.keeps
 
 end Runs
 
@@ -144,6 +156,17 @@ namespace New
 variable {α β : Type}
 
 /-! ## Small steps, for the command -/
+
+/-- `h.back b` without the proofs, so that nobody has to write them down each time. -/
+noncomputable def _root_.Leanlean.Heap.after (h : Heap) (b : Buf) : Heap :=
+  @dite _ ((Passed.memory h).Apart (Passed.memory b) ∧ Heap.Keepable b.address b.size) (Classical.propDecidable _) (fun k => h.back b k.1 k.2) fun _ => h
+theorem _root_.Leanlean.Heap.after_is {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) : h.back b apart keep = h.after b := by
+  unfold Heap.after; split
+  · rfl
+  · rename_i no; exact absurd ⟨apart, keep⟩ no
+theorem _root_.Leanlean.Heap.after_head {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+    (h.after b).head = h.head := Heap.after_is apart keep ▸ (h.back_right b apart keep).1
+
 
 variable {all : Word → Prop}
 
@@ -262,9 +285,9 @@ theorem ask {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {
 theorem asked {n : Nat} {k : Except OutOfMemory {b : Buf // b.New n} → New β} {h : Heap} {y : WithHeap (Except OutOfMemory {b : Buf // b.New n})} (e : h.new n = y) :
     (New.ask n k).Leads all h (k y.answer) y.heap := e ▸ ask
 theorem back {b : Buf} {m : New β} {h : Heap} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
-    (New.back b m).Leads all h m (h.back b apart keep) := fun _ _ g => .back apart keep g
+    (New.back b m).Leads all h m (h.after b) := fun _ _ g => .back apart keep (Heap.after_is apart keep ▸ g)
 theorem forget {m : New β} {h : Heap} (b : Buf) (mine : ∀ a, (Passed.memory b).Has a → all a) (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
-    m.Leads all h m (h.back b apart keep) := fun _ _ g => .forget b mine apart keep g
+    m.Leads all h m (h.after b) := fun _ _ g => .forget b mine apart keep (Heap.after_is apart keep ▸ g)
 /-- Another function did its part. -/
 theorem call {m : New β} {h : Heap} {y y' : WithHeap (Except OutOfMemory β)} (g : m.Goes all h y.answer y.heap) (e : y = y') : m.Leads all h (ofExcept y'.answer) y'.heap :=
   e ▸ fun _ _ g' => g.later g'
@@ -304,7 +327,10 @@ end Ends
 end New
 
 theorem Heap.new_head (h : Heap) (n : Nat) : (h.new n).heap.head = h.head := (h.new_right n).1
-theorem Heap.back_head {h : Heap} {b : Buf} {apart : (Passed.memory h).Apart (Passed.memory b)} {keep : Heap.Keepable b.address b.size} :
-    (h.back b apart keep).head = h.head := (h.back_right b apart keep).1
+
+theorem Heap.after_returns {T : Target} {code : List Byte} {stack : Nat} {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b))
+    (keep : Heap.Keepable b.address b.size) (r : Returns T code (h, b) (h.back b apart keep) stack) : Returns T code (h, b) (h.after b) stack := after_is apart keep ▸ r
+theorem Heap.after_keeps {h : Heap} {b : Buf} (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
+    Compile.Keeps (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 
 end Leanlean

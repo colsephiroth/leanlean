@@ -105,8 +105,8 @@ theorem loadWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w)
     (Step.loadWord p).act xs gs g = .gotWord w v := by rw [Step.act, hp, hv]; rfl
 theorem storeWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w) (hv : a.eval xs gs = v) :
     (Step.storeWord p a).act xs gs g = .putWord w v := by rw [Step.act, hp, hv]
-theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {two : Bool} (got : Got) (h : gs[g]?.getD default = got) :
-    (Step.call f args two).act xs gs g = .called got.gave got.lent got.back := by rw [Step.act, h]
+theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} (got : Got) (h : gs[info]?.getD default = got) :
+    (Step.call f args kept info).act xs gs g = .called got.gave got.lent got.back := by rw [Step.act, h]
 
 theorem nothing_more (g : Nat) : acts xs gs g [] = [] := rfl
 theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act} {as : List Act} (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
@@ -121,15 +121,15 @@ theorem Gets.loadWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat}
     (is : (gs[g]?.getD default).value = .word w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.loadWord p :: ss) := ⟨⟨w, is⟩, rest⟩
 theorem Gets.storeWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.storeWord p a :: ss) := rest
-theorem Gets.call {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {two : Bool} {ss : List Step}
-    (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) two)
-    (rest : Gets T whole fns xs gs (g + if two then 2 else 1) ss) : Gets T whole fns xs gs g (.call f args two :: ss) := ⟨answers, rest⟩
+theorem Gets.call {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
+    (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
+    (rest : Gets T whole fns xs gs (g + kept) ss) : Gets T whole fns xs gs g (.call f args kept info :: ss) := ⟨answers, rest⟩
 
 /-- What a function answers is what its promise says. -/
-theorem Answers.of_works {T : Target} {code : List Byte} {far : Prop} {args : List Word} {got second : Got} {two : Bool} {α β : Type} [i : Passed α] [j : Passed β]
-    (x : α) (y : β) (w : Works T code x y got.stack far) (words : args = Passed.words x) (answer : (Passed.words y)[0]? = some got.value.full)
-    (more : two = true → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = got.gave) (lent : Passed.lent x = got.lent)
-    (back : Passed.memory y = got.back) : Answers T code far args got second two :=
+theorem Answers.of_works {T : Target} {code : List Byte} {far : Prop} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [i : Passed α] [j : Passed β]
+    (x : α) (y : β) (w : Works T code x y info.stack far) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code far args got second info kept :=
   ⟨α, β, i, j, x, y, w, words.symm, answer, more, gave, lent, back⟩
 
 /-! ## Memory that comes with several arguments -/
@@ -275,20 +275,21 @@ theorem loans_more {ls looks : List Piece} {l : Piece} (i : Nat) (h : ls[i]? = s
 
 /-- What the function got as number `k`. -/
 abbrev gotAt (gs : List Got) (k : Nat) : Got := gs[k]?.getD default
-theorem only_one (ws : List Word) (second : Got) : false = true → ws[1]? = some second.value.full := nofun
+theorem only_one (ws : List Word) (second : Got) : 2 ≤ 1 → ws[1]? = some second.value.full := fun h => absurd h (by decide)
+theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got) : k + 1 ≤ 0 → ws[i]? = some got.value.full := fun h => absurd h (Nat.not_succ_le_zero k)
 
-theorem Answers.of_returns {T : Target} {code : List Byte} {i : Nat} {args : List Word} {got second : Got} {two : Bool} {α β : Type} [Passed α] [Passed β]
-    (x : α) (y : β) (r : Returns T code x y got.stack) (words : args = Passed.words x) (answer : (Passed.words y)[0]? = some got.value.full)
-    (more : two = true → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = got.gave) (lent : Passed.lent x = got.lent)
-    (back : Passed.memory y = got.back) : Answers T code (some i ≠ none) args got second two :=
+theorem Answers.of_returns {T : Target} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [Passed α] [Passed β]
+    (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code (some i ≠ none) args got second info kept :=
   .of_works x y (far := some i ≠ none) ⟨fun place back s e out => (Works.of_returns r).runs place back s e fun _ => out nofun, r.yours, r.over⟩
     words answer more gave lent back
 
 /-- For a function that calls itself, the promise is the one about something smaller. -/
-theorem Answers.of_self {T : Target} {code : List Byte} {args : List Word} {got second : Got} {two : Bool} {α β : Type} [Passed α] [Passed β]
-    (x : α) (y : β) (w : Works T code x y got.stack False) (words : args = Passed.words x) (answer : (Passed.words y)[0]? = some got.value.full)
-    (more : two = true → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = got.gave) (lent : Passed.lent x = got.lent)
-    (back : Passed.memory y = got.back) : Answers T code ((none : Option Nat) ≠ none) args got second two :=
+theorem Answers.of_self {T : Target} {code : List Byte} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [Passed α] [Passed β]
+    (x : α) (y : β) (w : Works T code x y info.stack False) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code ((none : Option Nat) ≠ none) args got second info kept :=
   .of_works x y ⟨fun place back s e _ => w.runs place back s e nofun, w.yours, w.over⟩ words answer more gave lent back
 
 /-- What comes back is part of what was handed over. The others in the same call had no memory to hand over. -/

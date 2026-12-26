@@ -224,7 +224,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
   -- It's done. Now every placeholder becomes what it stands for.
   let s ← get
   let keeps? ← if owned.isEmpty || !s.backs.all (·.isSome) then pure none else some <$> lastLine s found.val finish
-  r.gs.mvarId!.assign (listOf (mkConst ``Got) (s.gotten.map (·.got)).toList)
+  r.gs.mvarId!.assign (listOf (mkConst ``Got) (s.everything (r.backend.limits.room r.words.size)).toList)
   for (hole, term) in s.holes do hole.mvarId!.assign term
   let all (e : Expr) : ReadM Expr := instantiateMVars e
   return {
@@ -332,7 +332,7 @@ def Leaf.needs (l : Leaf) : Array Need := Id.run do
   let mut out := #[]
   for e in l.events do
     if let .step s _ _ kind := e then
-      if let (.call _ args _, .call _ theirs) := (s, kind) then out := out.push { at_ := g, args, theirs }
+      if let (.call _ args _ _, .call _ theirs) := (s, kind) then out := out.push { at_ := g, args, theirs }
       g := s.after g
   return out
 
@@ -453,11 +453,11 @@ def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need
       gets := mkAppN (mkConst ``Gets.loadWord) #[c.xs, l.gs, c.target, whole, fns, g, toExpr p, ss, w, rflOf (mkConst ``Value) (wordValue w), gets]
     | .storeWord p v, _ => gets := mkAppN (mkConst ``Gets.storeWord) #[c.xs, l.gs, toExpr v, c.target, whole, fns, g, toExpr p, ss, gets]
     | .store p v, _ => gets := mkAppN (mkConst ``Gets.store) #[c.xs, l.gs, toExpr v, c.target, whole, fns, g, toExpr p, ss, gets]
-    | .call f args two, .call answers _ =>
-      gets := mkAppN (mkConst ``Gets.call) #[c.xs, l.gs, c.target, whole, fns, g, toExpr f, toExpr args, toExpr two, ss, answers, gets]
+    | .call f args kept info, .call answers _ =>
+      gets := mkAppN (mkConst ``Gets.call) #[c.xs, l.gs, c.target, whole, fns, g, toExpr f, toExpr args, toExpr kept, mkNatLit info, ss, answers, gets]
       k := k - 1
       if f.isNone then selves := selves - 1
-      room := mkAppN (mkConst ``X86.Enough.call) #[mkNatLit c.count, l.gs, stack, g, toExpr f, toExpr args, toExpr two, ss, ← enough i needs[k]! selves, room]
+      room := mkAppN (mkConst ``X86.Enough.call) #[mkNatLit c.count, l.gs, stack, g, toExpr f, toExpr args, toExpr kept, mkNatLit info, ss, ← enough i needs[k]! selves, room]
     | _, _ => throwError "this step isn't what it says"
     ss := mkApp3 (mkConst ``List.cons [0]) stepType (toExpr s) ss
     as := mkApp3 (mkConst ``List.cons [0]) (mkConst ``Act) act as
@@ -563,6 +563,9 @@ where
   -- A function that the reader makes stands on its own, so it's compiled with nothing around it but what's trusted.
   let (outside, instances) := (← getLCtx, ← getLocalInstances)
   let measure? ← if ← callsItself name then some <$> measureOf name info else pure none
+  let new ← forallTelescope info.type fun _ result => return (← whnfR result).isAppOfArity ``New 1
+  -- The heap comes last, and it has nothing to do with what gets smaller.
+  let measure? ← measure?.mapM fun m => if !new then pure m else lambdaTelescope m fun xs b => withLocalDeclD `heap (mkConst ``Heap) fun h => mkLambdaFVars (xs.push h) b
   if measure?.isSome && !backend.limits.more then throwError "'{name}' calls itself, and so far I can't do that on {backend.name}."
   forallTelescope info.type fun params result => do
   -- A function that may ask for new memory gets a heap too, after its own arguments.
@@ -720,7 +723,10 @@ where
     let does (came y n : Expr) := #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, came, y, n, W y, K came y]
     -- What it says about a function that may ask for memory: there's an answer and a heap that this comes to.
     let new? ← c.new?.mapM fun β => do
-      unless clear do throwError "'{name}' gives back a block, and I can't see that it came from the heap. Only such a block can be told from an error."
+      unless clear do
+        if (← whnfR β).isConstOf ``Nat then
+          throwError "'{name}' gives back a number, and I can't see that it always fits in a register, so below 2^64. Ask first, with `if`, whether what goes into it is small enough."
+        throwError "'{name}' gives back a block, and I can't see that it came from the heap. Only such a block can be told from an error."
       unless kept do throwError "'{name}' calls a function that nobody has proved to give back all the memory that it gets."
       let α := (← whnfR c.type).appFn!.appArg!
       return (β, α, ← synthInstance (← mkAppM ``Passed #[α]), ← synthInstance (← mkAppM ``Passed #[β]), ← synthInstance (← mkAppM ``CanFail #[β]))
@@ -833,7 +839,7 @@ where
         proofs := proofs.push <| mkAppN (mkConst ``X86.frame_theirs) #[mkNatLit c.count, mkNatLit n.at_, toExpr n.args, theirs, S, h, room]
       let proof := proof.replaceFVars marks proofs
       let proof := proof.replace fun e => if isSelf loop? e then some (stackFun.beta e.getAppArgs) else none
-      return if new?.isSome then proof.replaceFVars #[tidy] #[tidyIs] else proof
+      return proof
     let its := keep fitsAre
     let result (w : Expr) := fun (room : Expr) (answerFits : Array Expr) =>
       let (a, b) := (mkAppN (mkConst ``Does.works) ((does c.came y S).push w), mkAppN (mkConst ``Does.whole) ((does c.came y S).push w))
@@ -873,6 +879,8 @@ where
                     let rooms' := if stack.isFixed then #[] else #[mkAppN (mkConst ``Nat.lt_of_le_of_lt) #[S', S, mkRawNatLit (2 ^ 31), less, room]]
                     return mkAppN ih (#[m', h] ++ me.args ++ #[mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) m'] ++ (keep me.fits).map (·.get!) ++ rooms')
                   let w ← ways.prove goal (prove room (some it))
+                  -- What the function asks on the way can also be about an answer of its own.
+                  let w := if new?.isSome then w.replaceFVars #[tidy] #[tidyIs] else w
                   mkLambdaFVars (#[k, ih] ++ params ++ #[is] ++ its ++ rooms) w
             let m := measureAt params
             pure <| mkAppN (mkApp3 (mkConst ``climb) Pk step m) (params ++ #[mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) m] ++ its ++ rooms)

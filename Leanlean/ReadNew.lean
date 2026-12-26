@@ -81,7 +81,7 @@ def moveHead (w : Walk) (h head : Expr) : ReadM Expr := do
   let there := mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``Option [0]) word) (mkApp2 (mkConst ``some [0]) word (at_ w.h₀))
   let it ← glue ``arg_is #[mkNatLit i, at_ w.h₀, there]
   let it := mkApp6 (mkConst ``Eq.trans [1]) word (← glue ``Num.eval #[toExpr (Num.arg i)]) (at_ w.h₀) (at_ h) it (mkApp4 (mkConst ``Eq.symm [1]) word (at_ h) (at_ w.h₀) same)
-  modify fun s => { s with also := s.also.push (at_ h, .arg i, it) }
+  addAlso (at_ h) (.arg i) it
   return same
 
 end Walk
@@ -119,14 +119,25 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
     throwError "'{r.self}' gives this block to the heap, but I can't see that it came from there:{indentExpr (← known b)}\n\
       A block that went through another function has to come back whole. For your own argument, the claim says it in front."
   let some apart ← apart? w.heap b | oops b "I can't see that this isn't in the heap already."
-  let e := mkApp4 (mkConst ``Heap.back) w.heap b apart keep
-  let f ← call e ``Heap.back e.getAppArgs false
+  let e := mkApp2 (mkConst ``Heap.after) w.heap b
+  let came ← mkAppM ``Prod.mk #[w.heap, b]
+  let inst (v : Expr) := do synthInstance (← mkAppM ``Passed #[← inferType v])
+  let (fn, h, stack) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
+  let theirs := mkConst (``Heap.back ++ `code)
+  let promise := mkAppN (mkConst ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
+  let common := #[r.target, ← inferType came, mkConst ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
+  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (mkConst ``Returns.whole) common)
+                                           yours := mkAppN (mkConst ``Returns.yours) common, keeps? := some (mkApp4 (mkConst ``Heap.after_keeps) w.heap b apart keep)
+                                           known := true }
   return (f.val, apart, keep)
+
+/-- What the reader writes for the heap's own permission. -/
+def heapHole (w : Walk) : ReadM Expr := return (← holesIn w.heap)[0]!
 
 /-- Is this permission still in something that's to come? -/
 def isUsed (w : Walk) (hole : Expr) : Bool :=
   let used (e : Expr) := (e.find? (· == hole)).isSome
-  used w.now || w.frames.any (used ·.after) || used w.heap
+  used w.now || w.frames.any (used ·.after)
 
 /-- Everything that nobody will use any more goes back to the heap. `kept` are the lines that somebody still needs. -/
 def forget (w : Walk) (kept : Nat → Token → Bool) : ReadM Walk := do
@@ -134,7 +145,7 @@ def forget (w : Walk) (kept : Nat → Token → Bool) : ReadM Walk := do
   for i in [0:(← get).tokens.size] do
     let t := (← get).tokens[i]!
     unless t.live && t.hole.isMVar && !kept i t do continue
-    if (w.heap.find? (· == t.hole)).isSome then continue
+    if t.hole == (← heapHole w) then continue
     let some b ← blockOn? i |
       throwError "'{(← read).self}' forgets memory that can't go back to the heap:{indentExpr (← known t.term)}\n\
         Only a whole block can do that, and only one that came from the heap."
@@ -142,7 +153,7 @@ def forget (w : Walk) (kept : Nat → Token → Bool) : ReadM Walk := do
     let mine := mkAppN (mkConst ``Account.mine) #[(← read).start, (← read).lent, listOf (mkConst ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, t.piece, isThere t.piece,
       ← memoryPiece b, ← pieceIs (← memoryPiece b) t.piece]
     let (h, apart, keep) ← giveBack w b
-    let head ← w.moveHead h (mkAppN (mkConst ``Heap.back_head) #[w.heap, b, apart, keep])
+    let head ← w.moveHead h (mkAppN (mkConst ``Heap.after_head) #[w.heap, b, apart, keep])
     w := { w.step w.now h (mkAppN (mkConst ``New.Leads.forget) #[w.γ, w.all, w.now, w.heap, b, mine, apart, keep]) with head }
   return w
 
@@ -178,7 +189,7 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
       let theirs := mkConst (f ++ `code)
       let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← mkAppM ``Passed #[γ]), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (mkConst n) common
-      let y := of ``Runs.result
+      let y := mkAppN (mkConst ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, theirs, x, e, w.heap, stack]
       let promise := of ``Runs.returns
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y, theirs, came, y, stack, promise]
       pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (mkConst ``Returns.whole) common), yours := mkAppN (mkConst ``Returns.yours) common,
@@ -223,7 +234,7 @@ partial def walk (w : Walk) : ReadM End := do
     | .bind _ _ f :: frames => walk { w with now := f.beta #[r.val], frames }
     | .orElse .. :: frames => walk { w with frames }
     | [] =>
-      let kept ← keptBy r.val
+      let kept ← (← holesIn r.val).mapM line
       let w ← forget w fun i _ => kept.contains i
       let answer := mkApp3 (mkConst ``Except.ok [0, 0]) (mkConst ``OutOfMemory) β r.val
       return .done w answer (mkAppN (mkConst ``New.Leads.done) #[w.β, w.all, w.m₀, w.h₀, w.heap, r.val, w.leads])
@@ -254,7 +265,7 @@ partial def walk (w : Walk) : ReadM End := do
     if r.same?.isSome then oops now "So far I can't choose between two blocks here."
     let w := { w with now := mkApp3 now.getAppFn β r.val k }
     let (h, apart, keep) ← giveBack w r.val
-    let head ← w.moveHead h (mkAppN (mkConst ``Heap.back_head) #[w.heap, r.val, apart, keep])
+    let head ← w.moveHead h (mkAppN (mkConst ``Heap.after_head) #[w.heap, r.val, apart, keep])
     walk { w.step k h (mkAppN (mkConst ``New.Leads.back) #[β, w.all, r.val, k, w.heap, apart, keep]) with head }
   | some ``ForIn.forIn, _ | some ``ForIn'.forIn', _ =>
     throwError "So far I can't do a `for` loop that asks for memory. Write a function that calls itself. A loop that asks for none can go in an `Id.run do` of its own."
@@ -265,7 +276,7 @@ partial def walk (w : Walk) : ReadM End := do
     let args := r.val.getAppArgs
     let w := { w with now := r.val }
     let me ← read
-    let own ← keptBy r.val
+    let own ← (← (← realArgs args).flatMapM fun (x, _) => holesIn x).filterM (fun h => return !(← get).loans.any (·.1 == h)) >>= (·.mapM line)
     if let (some l, []) := (if f == me.self then me.loop? else none, w.frames) then
       let lent ← (← realArgs args).filterMapM fun (x, i) => do
         let y ← comesIn (← getConstInfo f).type x i
@@ -279,10 +290,5 @@ partial def walk (w : Walk) : ReadM End := do
     let w ← forget w fun i t => own.contains i || isUsed w t.hole
     walk (← callNew w f args)
   | none, _ => other
-where
-  /-- The lines of the account that this still needs. -/
-  keptBy (e : Expr) : ReadM (Array Nat) := do
-    let holes := (← get).tokens.zipIdx.filter fun (t, _) => t.live && t.hole.isMVar && (e.find? (· == t.hole)).isSome
-    return holes.map (·.2)
 
 end Leanlean.Compile.Command

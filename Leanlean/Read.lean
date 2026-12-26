@@ -155,6 +155,8 @@ structure Reading where
   loans   : Array (Expr × Expr) := #[]
   events  : Array Event := #[]
   gotten  : Array Gotten := #[]
+  /-- For each call: what the other function got and what it gave back. In the list of everything that the function got, these come after the numbers. -/
+  infos   : Array Expr := #[]
   acts    : Array Expr := #[]
   /-- The functions that it calls. -/
   fns     : Array (Name × Fn) := #[]
@@ -189,6 +191,11 @@ structure Reading where
   /-- The functions that the reader made out of `for`. -/
   made    : Array (Expr × Name) := #[]
 
+/-- Everything that the function got: the numbers first, one for each register that there is for that, and then the calls. -/
+def Reading.everything (s : Reading) (room : Nat) : Array Expr :=
+  let numbers := s.gotten.map (·.got)
+  if s.infos.isEmpty then numbers else numbers ++ Array.replicate (room - numbers.size) (mkApp2 (mkConst ``default [1]) (mkConst ``Got) (mkConst ``instInhabitedGot)) ++ s.infos
+
 abbrev ReadM := ReaderT Reader (StateRefT Reading MetaM)
 
 /-- What something comes to, and the proof that it's the same. There's no proof if it's the same by definition. -/
@@ -202,8 +209,9 @@ structure Found where
 /-- Put back what the placeholders stand for. -/
 def known (e : Expr) : ReadM Expr := do
   let s ← get
-  let e := e.replace fun x => s.opened.findSome? fun (opened, x') => if x == opened then some x' else none
-  return s.holes.foldr (fun (hole, term) e => e.replace fun x => if x == hole then some term else none) e
+  let close (e : Expr) : Expr := e.replace fun x => s.opened.findSome? fun (opened, x') => if x == opened then some x' else none
+  -- What a placeholder stands for can have older ones in it.
+  return s.holes.foldr (fun (hole, term) e => if (e.find? (· == hole)).isSome then e.replace (fun x => if x == hole then some (close term) else none) else e) (close e)
 
 def oops {α : Type} (e : Expr) (why : MessageData) : ReadM α := do
   throwError "I can't turn this into {(← read).backend.name} code yet:{indentExpr (← known (← instantiateMVars e))}\n{why}"
@@ -256,6 +264,8 @@ structure Callee where
   /-- The proof that what it gives back is part of what it got, and the other way around, if somebody promised that. -/
   yours   : Expr
   keeps?  : Option Expr
+  /-- Its answer says nothing new. So there's no need to keep it. -/
+  known   : Bool := false
 
 /-- Which line of the account a permission is on. It has to be there still. -/
 def line (own : Expr) : ReadM Nat := do
@@ -578,10 +588,42 @@ def sameWord (x e : Expr) : MetaM Bool := do
   | (``BitVec.setWidth, #[_, _, m]), (``BitVec.setWidth, #[_, _, n]) => return m == n
   | _, _ => return false
 
+/-- A field of a field, always written the same way. -/
+partial def plainField (e : Expr) : MetaM Expr := do
+  let e ← whnfCore e
+  let of (c : Name) (i : Nat) (s : Expr) : MetaM Expr := do
+    let s ← plainField s
+    if let some e ← projectCore? s i then plainField e else return .proj c i s
+  match e with
+  | .proj c i s => of c i s
+  | _ =>
+    let some f := e.getAppFn.constName? | return e
+    let some (c, params, i) ← Once.fieldOf? f | return e
+    if e.getAppNumArgs = params + 1 then of c i e.appArg! else return e
+
+/-- The same for a number in a register, like the address of a block. -/
+def plainWord (w : Expr) : MetaM Expr := do
+  match w.getAppFnArgs with
+  | (``BitVec.ofNat, #[k, n]) => return mkApp2 w.getAppFn k (← plainField n)
+  | (``UInt64.toBitVec, #[u]) => return mkApp w.getAppFn (← plainField u)
+  | (``Buf.address, _) | (``Heap.head, _) => return ← plainField ((← unfoldDefinition? w).getD w)
+  | _ => plainField w
+
+/-- A number that the function has under another name. -/
+def also? (w : Expr) : ReadM (Option (Num × Expr)) := do
+  if (← get).also.isEmpty then return none
+  let w ← plainWord w
+  return (← get).also.find? (·.1 == w) |>.map (·.2)
+
+/-- `n` is the number `w`, and `h` proves it. -/
+def addAlso (w : Expr) (n : Num) (h : Expr) : ReadM Unit := do
+  let w ← plainWord w
+  modify fun s => { s with also := s.also.push (w, n, h) }
+
 /-- The number `e`, if it came in with the argument, or if the function got it on the way. -/
 def find? (e : Expr) (same : Expr → MetaM Bool) : ReadM (Option (Num × Expr)) := do
   let r ← read
-  if let some (_, n, h) ← (← get).also.findM? fun (x, _) => same x then return some (n, h)
+  if let some n ← also? e then return some n
   if let some i ← r.words.findIdxM? fun x => same x then
     return some (.arg i, ← glue ``arg_is #[mkNatLit i, e, rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Word)) (mkApp2 (mkConst ``some [0]) (mkConst ``Word) e)])
   if let some k ← (← get).gotten.findIdxM? fun g => do if g.hole?.isSome then return false else same g.word then
@@ -635,7 +677,12 @@ def small (e : Expr) (n : Nat) : ReadM (Num × Expr) := do
 /-- Something that the function got, as a number with 64 bits. `w` is the number. -/
 def gotWord (k : Nat) (w : Expr) : ReadM (Num × Expr) := return (.got k, ← glue ``word_is #[mkNatLit k, w, rflOf (mkConst ``Value) (wordValue w)])
 
+/-- A proof, with the type that it should have. -/
+def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
+
 def addFact (h : Expr) : ReadM Unit := modify fun s => if s.facts.contains h then s else { s with facts := s.facts.push h }
+
+def addFactOf (type h : Expr) : ReadM Unit := addFact (hinted type h)
 
 /-- Two numbers added up or taken away from each other. -/
 def both (rule : Name) (make : Num → Num → Num) (a b : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) :=
@@ -686,7 +733,7 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
 
 partial def nat (n : Expr) : ReadM (Num × Expr) := do
   let n ← whnfCore (← instantiateMVars n).consumeMData
-  if let some (_, k, h) := (← get).also.find? (·.1 == ofNat64 n) then return (k, h)
+  if let some n ← also? (ofNat64 n) then return n
   if let some n' ← literal? n then return ← small n n'
   if let some k ← gotIt? n then return ← gotWord k (ofNat64 n)
   match n.getAppFnArgs with
@@ -945,19 +992,6 @@ def lineFor? (i : Nat) (c : Expr) : ReadM (Option Nat) := do
 /-- `Heap.Keepable b.address b.size` -/
 def keepType (b : Expr) : Expr := mkApp2 (mkConst ``Heap.Keepable) (mkApp (mkConst ``Buf.address) b) (mkApp (mkConst ``Buf.size) b)
 
-/-- A field of a field, always written the same way. -/
-partial def plainField (e : Expr) : MetaM Expr := do
-  let e ← whnfCore e
-  let of (c : Name) (i : Nat) (s : Expr) : MetaM Expr := do
-    let s ← plainField s
-    if let some e ← projectCore? s i then plainField e else return .proj c i s
-  match e with
-  | .proj c i s => of c i s
-  | _ =>
-    let some f := e.getAppFn.constName? | return e
-    let some (c, params, i) ← Once.fieldOf? f | return e
-    if e.getAppNumArgs = params + 1 then of c i e.appArg! else return e
-
 /-- Where a block is, and how long: only what's behind the names. -/
 def homeOf (b : Expr) : ReadM (Expr × Expr) := do
   let b ← instantiateMVars (← known b)
@@ -967,6 +1001,7 @@ def homeOf (b : Expr) : ReadM (Expr × Expr) := do
 def addHome (b h : Expr) : ReadM Unit := do
   let (p, n) ← homeOf b
   modify fun s => { s with homes := s.homes.push (p, n, h) }
+  addFactOf (← fitsType n) (mkApp3 (mkConst ``Heap.Keepable.small) (.proj ``Ptr 0 p) n h)
 
 /-- The proof that a block can go back to the heap. -/
 def home? (b : Expr) : ReadM (Option Expr) := do
@@ -981,6 +1016,11 @@ partial def split (i : Nat) (v whole : Expr) : ReadM (Array (Expr × Nat × Expr
       let block := if (← whnfR (← inferType a)).isAppOf ``Subtype then .proj ``Subtype 0 a else a
       if (← whnfR (← inferType block)).isConstOf ``Buf then
         addHome block (.proj ``And 1 whole)
+        -- A new block says how long it is.
+        if let (``Subtype, #[_, p]) := (← whnfR (← inferType a)).getAppFnArgs then
+          if let (``Buf.New, #[n]) := p.eta.getAppFnArgs then
+            let (_, size) ← homeOf block
+            addFactOf (← mkEq size (← mkAppM ``Max.max #[n, mkNatLit 16])) (mkApp3 (mkConst ``Buf.New.size) n block (.proj ``Subtype 1 a))
     return ← split i a (.proj ``And 0 whole)
   let some t ← two? v | return if (← noMemory? v).isSome then #[] else #[(v, i, whole)]
   let (ma, mb) := (← memoryPiece t.first, ← memoryPiece t.second)
@@ -1708,36 +1748,47 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
   -- If the second number of the answer is one that the function has already, there's no need to keep it.
   let two ← match answers[1]? with
     | none => pure false
-    | some w => if error?.isSome then pure true else do
+    | some w => if c.known then pure false else if error?.isSome then pure true else do
       let s ← get
       let known ← try pure ((← word w).1 matches .arg _ | .got _) catch ex => if ex.isInterrupt then throw ex else pure false
       set s
       pure !known
+  let kept := if c.known then 0 else if two then 2 else 1
   let k := (← get).gotten.size
+  let place := r.backend.limits.room r.words.size + (← get).infos.size
   let type ← inferType y
   let isByte := (← whnfR type).isConstOf ``UInt8
   let value := if isByte then mkApp (mkConst ``Value.byte) (toBits8 y) else wordValue first
-  let got := mkAppN (mkConst ``Got.mk) #[value, gave, looks, back, c.stack]
-  let second := mkApp5 (mkConst ``Got.mk) (wordValue (answers[1]?.getD first)) noPiece (pieces []) noPiece (mkNatLit 0)
+  let gotOf (value : Expr) := mkApp5 (mkConst ``Got.mk) value noPiece (pieces []) noPiece (mkNatLit 0)
+  let got := gotOf value
+  let second := gotOf (wordValue (answers[1]?.getD first))
+  let info := mkAppN (mkConst ``Got.mk) #[value, gave, looks, back, c.stack]
+  modify fun s => { s with infos := s.infos.push info }
   let word? := mkApp (mkConst ``Option [0]) (mkConst ``Word)
   let someWord (w : Expr) := mkApp2 (mkConst ``some [0]) (mkConst ``Word) w
   let ys ← mkAppM ``Passed.words #[y]
-  let more := if two then .lam `h (mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkConst ``true) (mkConst ``true)) (rflOf word? (someWord answers[1]!)) .default
-    else mkApp2 (mkConst ``only_one) ys (secondOf r.gs k)
+  let gotAt (k : Nat) := mkApp2 (mkConst ``gotAt) r.gs (mkNatLit k)
+  -- The numbers of the answer that the function keeps are what the list says they are.
+  let is (i : Nat) (answer : Option Expr) : Expr :=
+    if i < kept then
+      let le := mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) (mkNatLit (i + 1)) (mkNatLit kept)
+      .lam `h le (rflOf word? (someWord (answer.getD first))) .default
+    else if kept = 0 then mkApp4 (mkConst ``none_kept) ys (mkNatLit i) (mkNatLit i) (gotAt (k + i))
+    else mkApp2 (mkConst ``only_one) ys (gotAt (k + i))
   let argsWords := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Num) (mkConst ``Word)
     (.lam `n (mkConst ``Num) (mkApp3 (mkConst ``Num.eval) r.xs r.gs (.bvar 0)) .default) (toExpr nums)
   let head := match c.fn with | some i => #[r.target, c.theirs, mkNatLit i] | none => #[r.target, c.theirs]
   let backIs ← if line?.isSome then pure (rflPiece back) else do pure (← memoryOf (← partsOf y) none).2
-  let answered := mkAppN (mkConst (if c.fn.isSome then ``Answers.of_returns else ``Answers.of_self)) (head ++ #[argsWords, got, secondOf r.gs k, toExpr two,
-    ← inferType came, type, common[3]!, common[4]!, came, y, c.promise, numsAre, rflOf word? (someWord first), more, gaveIs, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Piece)) looks, backIs])
+  let answered := mkAppN (mkConst (if c.fn.isSome then ``Answers.of_returns else ``Answers.of_self)) (head ++ #[argsWords, gotAt k, gotAt (k + 1), info, toExpr kept,
+    ← inferType came, type, common[3]!, common[4]!, came, y, c.promise, numsAre, is 0 answers[0]?, is 1 answers[1]?, gaveIs, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Piece)) looks, backIs])
   let act := mkApp3 (mkConst ``Act.called) gave looks back
-  let step := Step.call c.fn nums two
-  let does ← glue ``call_does #[mkNatLit k, toExpr c.fn, toExpr nums, toExpr two, got, rflOf (mkConst ``Got) got]
+  let step := Step.call c.fn nums kept place
+  let does ← glue ``call_does #[mkNatLit k, toExpr c.fn, toExpr nums, toExpr kept, mkNatLit place, info, rflOf (mkConst ``Got) info]
   modify fun s => { s with acts := s.acts.push act, events := s.events.push (.step step act does (.call answered c.stack)) }
   let push (hole? : Option Expr) (word got : Expr) := modify fun s => { s with gotten := s.gotten.push { hole?, word, got } }
   -- What the answer is made of.
   if line?.isSome || error?.isSome then
-    push none first got
+    if kept > 0 then push none first got
     if two then push none answers[1]! second
     let newest := (← get).tokens.size - 1
     let line? := line?.map fun _ => newest
@@ -1773,8 +1824,12 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
           let words ← numbers v
           for (w, which, rule, j) in words.zip #[(``CanFail.first, ``valueOf_first, k), (``CanFail.second, ``valueOf_second, k + 1)] do
             let same ← mkEqTrans (← wordIs j (number which)) (mkAppN (mkConst rule) #[α, canFail, answer, h])
-            modify fun s => { s with also := s.also.push (w, .got j, same) }
+            addAlso w (.got j) same
           modify fun s => { s with called := s.called.push v }
+          -- A number that came out of a register fits in one.
+          if (← whnfR α).isConstOf ``Nat then
+            let is := mkAppN (mkConst ``whole_is) #[← inferType answer, ← inst answer, answer, mkApp3 (mkConst ``Except.ok [0, 0]) (mkConst ``OutOfMemory) α v, mkAppN (mkConst ``is_ok) #[α, canFail, answer, h], wholeAnswer]
+            addFact (mkApp2 (mkConst ``id [0]) (← fitsType v) (.proj ``And 0 is))
           pure (mkApp3 (mkConst ``Except.ok [0, 0]) (mkConst ``OutOfMemory) α v, mkAppN (mkConst ``is_ok) #[α, canFail, answer, h])
       let (now, same) ← if withHeap then do
           let β ← inferType answer
@@ -1807,8 +1862,6 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
     modify fun s => { s with called := s.called.push y }
     return { val := y }
 where
-  /-- `gs[k + 1]?.getD default` -/
-  secondOf (gs : Expr) (k : Nat) : Expr := mkApp2 (mkConst ``gotAt) gs (mkNatLit (k + 1))
   /-- Can this answer be an error? Then the type that it has otherwise, the part that could be the error, and whether a heap comes with it. -/
   errorIn? (y : Expr) : MetaM (Option (Expr × Expr × Bool)) := do
     let of (type e : Expr) (h : Bool) : MetaM (Option (Expr × Expr × Bool)) := do

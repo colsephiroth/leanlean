@@ -820,6 +820,8 @@ theorem _root_.Leanlean.Buf.same_place {b c : Buf} (k : 1 ≤ b.size ∧ b.size 
 
 theorem Keepable.fits {a : Word} {n : Nat} (k : Keepable a n) : n ≤ 2 ^ 64 := by have := k.2.2; omega
 
+theorem Keepable.small {a : Word} {n : Nat} (k : Keepable a n) : n < 2 ^ 64 := by have := k.2.2; omega
+
 theorem Keepable.of_same {b c : Buf} (k : Keepable b.address b.size) (h : ∀ a, (Passed.memory c).Has a → (Passed.memory b).Has a)
     (h' : ∀ a, (Passed.memory b).Has a → (Passed.memory c).Has a) : Keepable c.address c.size := by
   obtain ⟨k₁, k₂, k₃⟩ := k
