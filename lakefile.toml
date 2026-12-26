@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Leanlean", "Tests", "scripts", "Checks"]
+defaultTargets = ["Leanlean", "Tests", "scripts", "Readme", "Checks"]
 
 [leanOptions]
 autoImplicit = false
@@ -22,12 +22,22 @@ roots = ["CasesX86", "CasesArm"]
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "Leanlean", "Tests", "scripts"]
+needs = ["sources", "Leanlean", "Tests", "scripts", "Readme"]
 
 [[input_dir]]
 name = "sources"
 path = "."
 filter = {extension = ["lean"]}
+text = true
+
+# Is the Lean in README.md what's in the code? This looks again whenever one of the two changes.
+[[lean_lib]]
+name = "Readme"
+needs = ["design"]
+
+[[input_file]]
+name = "design"
+path = "README.md"
 text = true
 
 # A program that runs the compiled bytes on this computer: `lake exe native`. It needs Linux on an Intel or AMD chip.

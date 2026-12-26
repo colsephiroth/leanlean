@@ -1,0 +1,110 @@
+import Tests
+import Tests.X86.Native
+
+/-! README.md is the design, and it shows a lot of Lean. This file stops the build if that Lean isn't what's in the code. It goes through every block that's marked `lean`:
+
+- A definition, a theorem or a command has to stand in the code word for word. Only the attribute in front may be missing, and a theorem or a definition may stop where the proof or the
+  body begins. How the lines are broken makes no difference.
+- If there's a comment behind it, Lean runs it, and the comment has to be a part of what Lean says. So a comment in those blocks is only for that.
+- After each block there has to be a line with the math and one with the English.
+
+It compares texts, so it isn't a proof. What the README says around the blocks is for people to check. -/
+
+namespace Readme
+open Lean Elab Command
+
+/-- A command from a text: the first line isn't indented, and the rest is. -/
+structure Item where
+  text    : String
+  comment : String := ""
+  /-- The namespace that it stands in. -/
+  inside  : String := ""
+
+/-- One space between words, and none around them. -/
+def tidy (s : String) : String := " ".intercalate ((s.split Char.isWhitespace).toStringList.filter (· ≠ ""))
+
+/-- The text without its `/- … -/`. -/
+def noComments (s : String) : String := Id.run do
+  let mut out := ""
+  let mut depth := 0
+  for part in s.splitOn "/-", i in 0...* do
+    if 0 < i then depth := depth + 1
+    for piece in part.splitOn "-/", j in 0...* do
+      if 0 < j then depth := depth - 1
+      if depth = 0 then out := out ++ piece
+  return out
+
+/-- Cut a text into its commands. -/
+def items (s : String) : Array Item := Id.run do
+  let mut out : Array Item := #[]
+  let mut inside : List String := []
+  for line in (noComments s).splitOn "\n" do
+    let (code, comment) := match line.splitOn "--" with
+      | code :: c :: cs => if code = "" || code.endsWith " " then (code, "--".intercalate (c :: cs)) else (line, "")
+      | _ => (line, "")
+    let words := tidy code
+    -- An attribute on a line of its own belongs to what comes after it.
+    let open_ := out.back?.any fun i => i.text.startsWith "@[" && i.text.endsWith "]"
+    if words = "" || code.startsWith " " || code.startsWith "termination_by" || code.startsWith "decreasing_by" || open_ then
+      if let some last := out.back? then
+        out := out.pop.push { last with text := tidy (last.text ++ " " ++ words), comment := tidy (last.comment ++ " " ++ comment) }
+    else
+      if let some name := words.dropPrefix? "namespace " then inside := inside ++ name.copy.splitOn "."
+      if let some name := words.dropPrefix? "end " then
+        let name := name.copy.splitOn "."
+        if name.isSuffixOf inside then inside := inside.take (inside.length - name.length)
+      out := out.push { text := words.replace "_root_.Leanlean." "", comment := tidy comment, inside := ".".intercalate inside }
+  return out
+
+/-- The ways to write a command: `def A.b …` is also `def b …` in the namespace `A`. -/
+def ways (text : String) : List (String × String) := Id.run do
+  let words := text.splitOn " "
+  let some k := words.findIdx? (["def", "theorem", "structure", "abbrev", "inductive", "class"].contains ·) | return [("", text)]
+  let name := (words[k + 1]?.getD "").splitOn "."
+  return (List.range name.length).map fun n =>
+    (".".intercalate (name.take n), " ".intercalate (words.take (k + 1) ++ [".".intercalate (name.drop n)] ++ words.drop (k + 2)))
+
+/-- Is that what the code says here? -/
+def Item.says (code : Item) (inside text : String) : Bool :=
+  let bare := if code.text.startsWith "@[" then "] ".intercalate ((code.text.splitOn "] ").drop 1) else code.text
+  -- Nothing may be missing at the end of these.
+  let whole := ["structure ", "class ", "inductive "].any (text.startsWith ·)
+  (inside = "" || code.inside = inside || code.inside.endsWith ("." ++ inside)) &&
+    [code.text, bare].any fun t => t = text || !whole && (t.startsWith (text ++ " :=") || t.startsWith (text ++ " where"))
+
+/-- What Lean says to a command, without the names of our namespaces for tests. -/
+def answer (text : String) : CommandElabM String := do
+  let command ← match Parser.runParserCategory (← getEnv) `command text with
+    | .ok c => pure c
+    | .error e => throwError "README.md has something that Lean can't read:\n{text}\n{e}"
+  let before ← get
+  let said ← Tactic.GuardMsgs.runAndCollectMessages command
+  set before
+  let said ← said.toList.mapM fun m => do return (if m.severity matches .error then "error: " else "") ++ (← m.data.toString)
+  return tidy ((" ".intercalate said).replace "Tests." "")
+
+open Leanlean Leanlean.X86 Tests in
+variable {bits : Nat} in
+run_cmd do
+  let root := ((System.FilePath.mk (← getFileName)).parent.getD ".")
+  -- Every file of ours that the build has checked by now.
+  let mut code : Array Item := #[]
+  for file in (← getEnv).header.moduleNames do
+    if [`Leanlean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath root file "lean"))
+  let mut seen := 0
+  for part in ((← IO.FS.readFile (root / "README.md")).splitOn "\n```lean\n").drop 1 do
+    let block :: rest := part.splitOn "\n```\n" | unreachable!
+    for item in items block do
+      seen := seen + 1
+      if item.comment = "" then
+        unless (ways item.text).any fun (inside, text) => code.any (·.says inside text) do
+          logError m!"README.md shows this, and the code doesn't have it, or not like this:\n{item.text}"
+      else
+        let said ← answer item.text
+        unless said.contains item.comment do
+          logError m!"README.md shows this:\n{item.text}\nand says that Lean answers:\n{item.comment}\nbut Lean answers:\n{said}"
+    unless ("\n```\n".intercalate rest).startsWith "\n- **Math:** " && ((rest.headD "").splitOn "\n").any (·.startsWith "- **English:** ") do
+      logError m!"In README.md there's no math or no English under this:\n{block}"
+  if seen < 50 then logError m!"There are only {seen} pieces of Lean in README.md, so this check isn't looking in the right place."
+
+end Readme
