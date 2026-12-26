@@ -82,6 +82,8 @@ def behind (n g : Nat) (two : Bool) : List Instr := keep n g two ++ (saved n g).
 def stepCode (start : Option Nat → Nat) (n off g : Nat) : Step → List Instr
   | .load p => code n p.base g ++ [.load (work n g) (reg n p.base g) (rest p)]
   | .store p v => code n v g ++ code n p.base (g + 1) ++ [.store (reg n p.base (g + 1)) (rest p) (reg n v g)]
+  | .loadWord p => code n p.base g ++ [.loadWord (work n g) (reg n p.base g) (rest p)]
+  | .storeWord p v => code n v g ++ code n p.base (g + 1) ++ [.storeWord (reg n p.base (g + 1)) (rest p) (reg n v g)]
   | .call f args two => before n g args ++ [.call (far (start f) (off + (assemble (before n g args)).length + 5))] ++ behind n g two
 
 /-- Work out both numbers of a question, and compare them. -/
@@ -955,6 +957,9 @@ theorem call_right {gs : List Got} {g off : Nat} {c : T.chip.Core} {m M : Mem} (
     rw [off' a fun h => (free a h).1 (giveMine a (backPart a has))]
     exact holds.memory a v hv
 
+theorem wordAt_is {m : Mem} {a w : Word} (h : ∀ b, row a 8 b → m b = w.extractLsb' (8 * (b - a).toNat) 8) : wordAt m a = w :=
+  (wordAt_same fun b hb => (h b hb).trans (ite_eq_left (show (b - a).toNat < 8 from hb)).symm).trans (wordAt_putWord m a w)
+
 /-- What a step does to memory, and to what the function got. -/
 theorem step_right {gs : List Got} {g off : Nat} {c : T.chip.Core} {m M : Mem} (b : Between K x whole place n s₀ gs g off c m M)
     (room : Room whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
@@ -1048,7 +1053,87 @@ theorem step_right {gs : List Got} {g off : Nat} {c : T.chip.Core} {m M : Mem} (
     · exact b.has.keep count same
     · exact b.got.keep count le (Nat.le_refl _) same
     · rw [mem]; dsimp only; rw [b.off_ a h]
-
+  | loadWord p =>
+    simp only [Step.ok, limits, Bool.and_eq_true, decide_eq_true_eq, true_and] at ok
+    have okb := ok.2; simp only [Place.ok, Bool.and_eq_true] at okb
+    obtain ⟨qb, vb, rb, kb⟩ := code_right count p.base g (limits.room (Passed.words x).length - g) (K.get c, m) le (Nat.le_refl _) (by omega) okb.1 b.has b.got
+    have at_ := place_right ok.2 vb
+    have rg := rank_work (Passed.words x).length count g ok.1
+    obtain ⟨⟨v, is⟩, -⟩ := gets
+    have seen : wordAt m (p.eval (Passed.words x) gs) = v := by
+      refine wordAt_is fun a ha => ?_
+      rw [b.off_ _ fun h => ((within a ha).elim (free _ h).1 (free _ h).2)]
+      exact (true_ a ha).trans (by rw [is]; rfl)
+    have quiet (a : Word) : ¬ Stores (K.get c, m) (stepCode start (Passed.words x).length off g (.loadWord p)) a := by
+      rw [stepCode, stores_append]; rintro (h | h | h)
+      · exact Quiet.stores qb _ _ h
+      · exact h
+      · exact h
+    have regs (q : Reg) (hq : q ≠ work (Passed.words x).length g) : (run (K.get c, m) (stepCode start (Passed.words x).length off g (.loadWord p))).1.r q = (run (K.get c, m) (code (Passed.words x).length p.base g)).1.r q := by
+      rw [stepCode, run_append]; exact set_other _ _ hq
+    refine Exists.elim (b.go room (is := stepCode start (Passed.words x).length off g (.loadWord p)) (g' := g + 1) (M' := M) ?_ sits ?_ (fun a h => (quiet a h).elim) ?_ ?_
+      fun a h => (run_other (quiet a)).trans (b.off_ a h)) fun c' ⟨m', path, b', _⟩ => ⟨c', m', M, path, b', rfl⟩
+    · intro i hi
+      rcases List.mem_append.1 hi with hi | hi
+      · exact (qb i hi).plain
+      · cases List.mem_singleton.1 hi; exact work_plain (Passed.words x).length count g ok.1
+    · intro a ha
+      rcases (looks_append ..).1 ha with ha | ha | ha
+      · exact (Quiet.looks qb _ _ ha).elim
+      · have ha : row (_ + _) 8 a := ha
+        rw [at_] at ha; exact within a ha
+      · exact ha.elim
+    · exact b.has.keep count (d := g) fun q hq => (regs q (by rintro rfl; omega)).trans (kb q hq)
+    · intro k hk
+      by_cases e : k = g
+      · subst e
+        rw [stepCode, run_append]
+        refine (set_same ..).trans ?_
+        rw [at_, Quiet.mem qb, show wordAt (K.get c, m).2 _ = v from seen, is]; rfl
+      · have rk := rank_work (Passed.words x).length count k (by omega)
+        exact (regs _ fun e' => by rw [e', rg] at rk; omega).trans ((kb _ (by omega)).trans (b.got k (by omega)))
+  | storeWord p v =>
+    simp only [Step.ok, limits, Bool.and_eq_true, true_and] at ok
+    have okb := ok.2; simp only [Place.ok, Bool.and_eq_true] at okb
+    obtain ⟨qv, vv, rv, kv⟩ := code_right count v g (limits.room (Passed.words x).length - g) (K.get c, m) le (Nat.le_refl _) (by omega) ok.1 b.has b.got
+    have got' := b.got.keep count le (Nat.le_refl _) kv
+    obtain ⟨qb, vb, rb, kb⟩ := code_right count p.base (g + 1) (limits.room (Passed.words x).length - g - 1) (run (K.get c, m) (code (Passed.words x).length v g)) le (by omega) (by omega) okb.1 (b.has.keep count kv) got'
+    have at_ := place_right ok.2 vb
+    have split : run (K.get c, m) (stepCode start (Passed.words x).length off g (.storeWord p v)) =
+        run (run (run (K.get c, m) (code (Passed.words x).length v g)) (code (Passed.words x).length p.base (g + 1))) [.storeWord (reg (Passed.words x).length p.base (g + 1)) (rest p) (reg (Passed.words x).length v g)] := by
+      rw [stepCode, run_append, run_append]
+    have same : ∀ q, rank (Passed.words x).length q ≤ g → (run (K.get c, m) (stepCode start (Passed.words x).length off g (.storeWord p v))).1.r q = (K.get c).r q := by
+      intro q hq; rw [split]; exact (kb q (by omega)).trans (kv q hq)
+    have mem : (run (K.get c, m) (stepCode start (Passed.words x).length off g (.storeWord p v))).2 =
+        putWord m (p.eval (Passed.words x) gs) (v.eval (Passed.words x) gs) := by
+      rw [split]
+      show putWord _ (_ + _) _ = _
+      rw [at_, kb _ (by omega), vv, Quiet.mem qb, Quiet.mem qv]
+    refine Exists.elim (b.go room (is := stepCode start (Passed.words x).length off g (.storeWord p v)) (g' := g)
+      (M' := putWord M (p.eval (Passed.words x) gs) (v.eval (Passed.words x) gs)) ?_ sits ?_ ?_ ?_ ?_ fun a h => ?_)
+      fun c' ⟨m', path, b', _⟩ => ⟨c', m', _, path, b', rfl⟩
+    · intro i hi
+      rcases List.mem_append.1 hi with hi | hi
+      · exact ((List.mem_append.1 hi).elim (qv i) (qb i)).plain
+      · cases List.mem_singleton.1 hi; trivial
+    · intro a ha
+      rcases (looks_append ..).1 ha with ha | ha
+      · rcases (looks_append ..).1 ha with ha | ha
+        · exact (Quiet.looks qv _ _ ha).elim
+        · exact (Quiet.looks qb _ _ ha).elim
+      · exact (ha.elim id id).elim
+    · intro a ha
+      rcases (stores_append ..).1 ha with ha | ha
+      · rcases (stores_append ..).1 ha with ha | ha
+        · exact (Quiet.stores qv _ _ ha).elim
+        · exact (Quiet.stores qb _ _ ha).elim
+      · rcases ha with ha | ha
+        · have ha : row (_ + _) 8 a := ha
+          rw [run_append, at_] at ha; exact within a ha
+        · exact ha.elim
+    · exact b.has.keep count same
+    · exact b.got.keep count le (Nat.le_refl _) same
+    · rw [mem]; simp only [putWord]; rw [b.off_ a h]
 
 /-! ### Choosing -/
 
@@ -1177,6 +1262,13 @@ theorem walk {gs : List Got} {start : Option Nat → Nat} {fns : List Fn} (even 
         have := ok.1; simp only [Step.ok, Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1
       | store p v =>
         obtain ⟨c', m', M', path, b', does⟩ := step_right b room free count (fns := fns) (.store p v) nofun sits₁ le ok.1 trivial true_.1 w
+        exact ⟨c', m', M', path, b', does, le, gets, enough⟩
+      | loadWord p =>
+        obtain ⟨c', m', M', path, b', does⟩ := step_right b room free count (fns := fns) (.loadWord p) nofun sits₁ le ok.1 ⟨gets.1, trivial⟩ true_.1 w
+        refine ⟨c', m', M', path, b', does, ?_, gets.2, enough⟩
+        have := ok.1; simp only [Step.ok, Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1.2
+      | storeWord p v =>
+        obtain ⟨c', m', M', path, b', does⟩ := step_right b room free count (fns := fns) (.storeWord p v) nofun sits₁ le ok.1 trivial true_.1 w
         exact ⟨c', m', M', path, b', does, le, gets, enough⟩
       | call f args two =>
         have o := ok.1

@@ -49,6 +49,10 @@ theorem wrote_exec {c : Core} {m : Mem} {i : Instr} {a : Word} (h : (c.exec m i)
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := a = c.r b + k.signExtend 64) h)
     · exact .inl h
+  | storeWord b k =>
+    rcases (Bool.or_eq_true ..).mp h with h | h
+    · exact .inr (of_decide_eq_true (p := (a - (c.r b + k.signExtend 64)).toNat < 8) h)
+    · exact .inl h
   | push | call =>
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.r rsp - 8)).toNat < 8) h)
@@ -164,7 +168,7 @@ theorem wordAt_putWord (m : Mem) (a w : Word) : wordAt (putWord m a w) a = w := 
 theorem exec_same {c : Core} {m m' : Mem} {i : Instr} (same : ∀ a, c.loads i a → m a = m' a) : (c.exec m i).1 = (c.exec m' i).1 := by
   cases i with
   | load d b i => simp only [Core.exec]; rw [same _ rfl]
-  | ret | pop => simp only [Core.exec]; rw [wordAt_same same]
+  | loadWord | ret | pop => simp only [Core.exec]; rw [wordAt_same same]
   | _ => rfl
 
 theorem exec_same_mem {c : Core} {m m' : Mem} {i : Instr} {a : Word} (same : m a = m' a) : (c.exec m i).2 a = (c.exec m' i).2 a := by
@@ -246,8 +250,8 @@ def Onward : Instr → Prop
 
 /-- An instruction that goes on to the next one, and leaves alone the stack pointer and the registers that belong to the caller. -/
 def Plain : Instr → Prop
-  | .mov d _ | .num d _ | .add d _ | .load d _ _ | .sub d _ | .low d _ => d ≠ rsp ∧ d ∉ theirs
-  | .store .. | .cmp .. => True
+  | .mov d _ | .num d _ | .add d _ | .load d _ _ | .loadWord d _ _ | .sub d _ | .low d _ => d ≠ rsp ∧ d ∉ theirs
+  | .store .. | .storeWord .. | .cmp .. => True
   | _ => False
 
 theorem Plain.onward {i : Instr} (h : Plain i) : Onward i := by cases i <;> first | trivial | exact h
@@ -280,7 +284,7 @@ theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem
     have p := h i (.head _)
     cases i with
     | ret | push | pop | call | jmp | jne | jae => exact p.elim
-    | store | cmp => rfl
+    | store | storeWord | cmp => rfl
     | _ => exact set_other _ _ (by rintro rfl; exact hq.elim p.1 p.2)
 
 /-! ## From bytes in memory to instructions -/

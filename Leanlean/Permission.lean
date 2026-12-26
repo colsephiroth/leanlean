@@ -23,6 +23,16 @@ instance : Stored UInt8 where
   ofBytes f := ⟨f 0⟩
   back _ := rfl
 
+/-- **Math:** byte k of x is ⌊x / 2⁸ᵏ⌋ mod 2⁸
+
+**English:** eight bytes, lowest first. That's how Intel and AMD chips do it. -/
+instance : Stored UInt64 where
+  size := 8
+  toBytes x i := x.toBitVec.extractLsb' (8 * i) 8
+  ofBytes f := ⟨f 7 ++ f 6 ++ f 5 ++ f 4 ++ f 3 ++ f 2 ++ f 1 ++ f 0⟩
+  back x := by
+    cases x with | ofBitVec x => exact congrArg UInt64.ofBitVec (by simp only [Fin.isValue]; bv_decide)
+
 instance {n : Nat} : Stored (Vector UInt8 n) where
   size := n
   toBytes xs i := xs[i].toBitVec

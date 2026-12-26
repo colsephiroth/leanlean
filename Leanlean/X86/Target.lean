@@ -28,7 +28,7 @@ abbrev linux : Target where
 
 /-! ## The real chip
 
-Our description knows fifteen instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
+Our description knows seventeen instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
 here is how we say what we know about it: it does what our description says wherever that says something, and anything else can be anything. -/
 
 /-- What a real chip has on top of our description. Nobody has to fill this in: a claim about a program that calls C holds for every one of these.

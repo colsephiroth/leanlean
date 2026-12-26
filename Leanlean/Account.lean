@@ -45,16 +45,20 @@ theorem put_other (m : Mem) {a : Word} {ws : List Store} (h : ∀ w ∈ ws, w.1 
 
 /-! ## The account -/
 
-/-- Something that a function does with memory: it got this byte from there, it put this byte there, or it called another function. That one got
+/-- Something that a function does with memory: it got this byte from there, it put this byte there, the same with eight bytes that make up a number, or it called another function. That one got
 `gave` to keep and each piece in `lent` to look at, and gave `back` back. -/
 inductive Act where
   | got (a : Word) (v : Byte)
   | put (a : Word) (v : Byte)
+  | gotWord (a w : Word)
+  | putWord (a w : Word)
   | called (gave : Piece) (lent : List Piece) (back : Piece)
 
 /-- **Math:** a relation between the memory m before and the memory m' after.
 - got: m' = m
 - put: m' = m[a ↦ v]
+- gotWord: m' = m
+- putWord: m' = m[a + k ↦ byte k of w] for k from 0 to 7
 - called: m'(b) = m(b) for every b ∉ dom(gave), and back ⊆ m'
 
 **English:** what an act can do to memory. For a call that's only what the other function promises: nothing changes apart from what it was given to
@@ -62,12 +66,16 @@ keep, and what it gives back is there. If it doesn't give everything back, nobod
 def Act.Does (m : Mem) : Act → Mem → Prop
   | .got _ _, m' => m' = m
   | .put a v, m' => m' = fun b => if b = a then v else m b
+  | .gotWord _ _, m' => m' = m
+  | .putWord a w, m' => m' = fun b => if (b - a).toNat < 8 then w.extractLsb' (8 * (b - a).toNat) 8 else m b
   | .called gave _ back, m' => (∀ b, ¬ gave.Has b → m' b = m b) ∧ back.In m'
 
 /-- **English:** in this memory, that's true: a byte that it got is really there, and so is everything that it hands to another function. -/
 def Act.Right (m : Mem) : Act → Prop
   | .got a v => m a = v
   | .put _ _ => True
+  | .gotWord a w => ∀ b, row a 8 b → m b = w.extractLsb' (8 * (b - a).toNat) 8
+  | .putWord _ _ => True
   | .called gave lent _ => gave.In m ∧ ∀ l ∈ lent, l.In m
 
 /-- **English:** do all that, one after the other, and memory can be `m'` in the end. -/
@@ -106,6 +114,8 @@ back is part of what it got, and nobody hands over the same box twice. -/
 def Act.Within (start : Piece) (lent : List Piece) : Act → Prop
   | .got a _ => start.Has a ∨ Among lent a
   | .put a _ => start.Has a
+  | .gotWord a _ => ∀ b, row a 8 b → start.Has b ∨ Among lent b
+  | .putWord a _ => ∀ b, row a 8 b → start.Has b
   | .called gave look back => (∀ a, gave.Has a → start.Has a) ∧ (∀ a, Among look a → start.Has a ∨ Among lent a) ∧
       (∀ a, back.Has a → gave.Has a) ∧ ∀ a, gave.Has a → ¬ Among look a
 
@@ -120,12 +130,14 @@ theorem after_rest {start : Piece} {lent : List Piece} {as : List Act} (h : ∀ 
     cases a with
     | got => rw [show u = m from does]
     | put a v => rw [show u = _ from does]; exact ite_eq_right fun e : b = a => hb (by rw [e]; exact w)
+    | gotWord => rw [show u = m from does]
+    | putWord a v => rw [show u = _ from does]; exact ite_eq_right fun e => hb (w b e)
     | called => exact does.1 b fun h => hb (w.1 b h)
 
-/-! For computers where a function can't call another one yet, all of that comes down to a list of stores. -/
+/-! For computers where a function can't call another one yet, or work with eight bytes at once, all of that comes down to a list of stores. -/
 
 def Act.IsCall : Act → Prop
-  | .called .. => True
+  | .called .. | .gotWord .. | .putWord .. => True
   | _ => False
 
 /-- What gets stored on the way. -/
@@ -155,7 +167,7 @@ theorem after_stored {as : List Act} (h : ∀ a ∈ as, ¬ a.IsCall) (m : Mem) :
     cases a with
     | got => exact ⟨m, rfl, ih m⟩
     | put a v => exact ⟨_, rfl, ih _⟩
-    | called => exact (h _ (.head _) trivial).elim
+    | gotWord | putWord | called => exact (h _ (.head _) trivial).elim
 
 /-- Something that a function can lend to another one: something that it was lent itself, or what's in a line of the account.
 
@@ -181,12 +193,19 @@ inductive Account (start : Piece) (lent : List Piece) : List Act → List (Optio
   | write {ws held} (h : Account start lent ws held) (i : Nat) (p : Ptr UInt8) {x : UInt8}
       (hi : held[i]? = some (some (.mk (p.holds x)))) (y : UInt8) :
       Account start lent (ws ++ [.put p.addr y.toBitVec]) (held.set i none ++ [some (.mk (p.holds (Erased.mk y).out))])
+  | writeWord {ws held} (h : Account start lent ws held) (i : Nat) (p : Ptr UInt64) {x : UInt64}
+      (hi : held[i]? = some (some (.mk (p.holds x)))) (y : UInt64) :
+      Account start lent (ws ++ [.putWord p.addr y.toBitVec]) (held.set i none ++ [some (.mk (p.holds (Erased.mk y).out))])
   /-- Look at a part of what you have. You still have it. -/
   | look {ws held} (h : Account start lent ws held) (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) (p : Ptr UInt8)
       (x : Erased UInt8) (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.got p.addr x.out.toBitVec]) held
   /-- Look at a part of something that you were lent. There's no rule for doing anything else with it, apart from lending it on. -/
   | lookLent {ws held} (h : Account start lent ws held) {c : Erased Piece} (loan : c.out ∈ lent) (p : Ptr UInt8) (x : Erased UInt8)
       (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.got p.addr x.out.toBitVec]) held
+  | lookWord {ws held} (h : Account start lent ws held) (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) (p : Ptr UInt64)
+      (x : Erased UInt64) (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.gotWord p.addr x.out.toBitVec]) held
+  | lookLentWord {ws held} (h : Account start lent ws held) {c : Erased Piece} (loan : c.out ∈ lent) (p : Ptr UInt64) (x : Erased UInt64)
+      (part : (p.holds x.out).PartOf c.out) : Account start lent (ws ++ [.gotWord p.addr x.out.toBitVec]) held
   /-- Call a function that gets no memory to keep. It may be lent things. The loans are over when it comes back, so nothing is crossed off. -/
   | call {ws held} (h : Account start lent ws held) (looks : List Piece) (can : ∀ l ∈ looks, CanLend lent held l) :
       Account start lent (ws ++ [.called .empty looks .empty]) held
@@ -323,6 +342,15 @@ theorem Right.swap {start : Piece} {lent : List Piece} {ws : List Act} {held : L
     · generalize j - held.length = k at hj
       match k, hj with | 0, hj => cases hj; exact now u m' does
 
+theorem holds_word (p : Ptr UInt64) (x : UInt64) (a : Word) :
+    p.holds x a = if (a - p.addr).toNat < 8 then some (x.toBitVec.extractLsb' (8 * (a - p.addr).toNat) 8) else none := by
+  by_cases h : (a - p.addr).toNat < 8
+  · rw [ite_eq_left h]; exact dite_eq_left h
+  · rw [ite_eq_right h]; exact dite_eq_right h
+
+theorem at_word {p : Ptr UInt64} {x : UInt64} {c : Piece} (part : (p.holds x).PartOf c) {b : Word} (h : row p.addr 8 b) :
+    c b = some (x.toBitVec.extractLsb' (8 * (b - p.addr).toNat) 8) := part _ _ (by rw [holds_word]; exact ite_eq_left h)
+
 theorem at_byte {p : Ptr UInt8} {x : UInt8} {c : Piece} (part : (p.holds x).PartOf c) : c p.addr = some x.toBitVec :=
   part _ _ (by simp [holds_byte])
 
@@ -423,6 +451,24 @@ theorem Account.right {start : Piece} {lent : List Piece} {ws : List Act}
       subst e
       simp only [Erased.out_mk, holds_byte, ite_true, Option.some.injEq] at hv
       exact (ite_eq_left rfl).trans hv
+  | @writeWord ws held _ i p x hi y r =>
+    have has {v : UInt64} (b : Word) : (Erased.mk (p.holds v)).out.Has b ↔ row p.addr 8 b := by
+      simp only [Erased.out_mk, Piece.Has, holds_word]
+      by_cases h : (b - p.addr).toNat < 8
+      · rw [ite_eq_left h]; exact ⟨fun _ => h, fun _ => nofun⟩
+      · rw [ite_eq_right h]; exact ⟨fun h' => absurd rfl h', fun h' => absurd h' h⟩
+    refine r.swap hi (fun _ b hb => r.part i _ hi _ ((has _).2 hb)) (fun _ _ _ _ _ _ => trivial) (fun a ha => (has a).2 ((has a).1 ha)) ?_ ?_
+    · rintro m _ rfl a ha; exact ite_eq_right fun e => ha ((has a).2 e)
+    · rintro m _ rfl a v hv
+      have e := (has a).1 (by rw [Piece.Has, hv]; nofun)
+      simp only [Erased.out_mk, holds_word, show (a - p.addr).toNat < 8 from e, ite_true, Option.some.injEq] at hv
+      exact (ite_eq_left (show (a - p.addr).toNat < 8 from e)).trans hv
+  | @lookWord ws held _ i c hi p x part r =>
+    exact r.quiet (fun _ b hb => .inl (r.part i c hi _ (by rw [Piece.Has, at_word part hb]; nofun))) (fun _ _ h => h) fun _ m m' hm _ after b hb =>
+      r.true_ m m' hm after i c hi _ _ (at_word part hb)
+  | @lookLentWord ws held _ c there p x part r =>
+    exact r.quiet (fun _ b hb => .inr ⟨_, there, by rw [Piece.Has, at_word part hb]; nofun⟩) (fun _ _ h => h) fun loan m m' _ hl after b hb =>
+      r.lent_still loan hl after _ there _ _ (at_word part hb)
   | @look ws held _ i c hi p x part r =>
     have there := at_byte part
     exact r.quiet (fun _ => .inl (r.part i c hi _ (by rw [Piece.Has, there]; nofun))) (fun _ _ h => h) fun _ m m' hm _ after =>

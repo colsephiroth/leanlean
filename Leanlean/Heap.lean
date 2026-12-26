@@ -1,0 +1,1367 @@
+import Leanlean.Buf
+
+/-! # Layer 5: the heap
+
+This is the part that hands out memory and takes it back. It's a normal Lean function on memory that it owns, and it's compiled like any other one. So there's nothing
+here that anybody has to trust.
+
+Whoever starts the program hands over a block, and `Heap.make` turns that into a heap. The heap keeps its notes in the free memory itself: each free chunk says in its first
+eight bytes where the next one is, and in the next eight how big it is. The chunks are in order, and no two of them touch. So which boxes are free says all there is to say
+about a heap: give back everything that you took, and it's just as good as before.
+-/
+
+namespace Leanlean
+
+/-! ## Reading and writing eight bytes somewhere in a piece -/
+
+namespace Piece
+
+/-- **Math:** Σ c(a + k) · 2⁸ᵏ for k from 0 to 7
+
+**English:** the number that's in these eight boxes. -/
+noncomputable def word (c : Piece) (a : Word) : Word := (Stored.ofBytes (α := UInt64) fun i => (c (a + BitVec.ofNat 64 i)).getD 0).toBitVec
+
+/-- **Math:** c[a + k ↦ byte k of w] for k from 0 to 7 -/
+def putWord (c : Piece) (a w : Word) : Piece := fun x => if (x - a).toNat < 8 then some (w.extractLsb' (8 * (x - a).toNat) 8) else c x
+
+/-- **Math:** c restricted to {a, …, a + n - 1} -/
+def only (c : Piece) (a : Word) (n : Nat) : Piece := fun x => if (x - a).toNat < n then c x else none
+
+private theorem in_the_row {a x : Word} {n : Nat} (h : row a n x) : ∃ i < n, i < 2 ^ 64 ∧ x = a + BitVec.ofNat 64 i :=
+  ⟨_, h, (x - a).isLt, by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]⟩
+
+private theorem from_start (a : Word) {i : Nat} (h : i < 2 ^ 64) : (a + BitVec.ofNat 64 i - a).toNat = i := by
+  rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
+
+private theorem apart (b0 b1 b2 b3 b4 b5 b6 b7 : Byte) : let w := b7 ++ b6 ++ b5 ++ b4 ++ b3 ++ b2 ++ b1 ++ b0
+    w.extractLsb' 0 8 = b0 ∧ w.extractLsb' 8 8 = b1 ∧ w.extractLsb' 16 8 = b2 ∧ w.extractLsb' 24 8 = b3 ∧ w.extractLsb' 32 8 = b4 ∧
+      w.extractLsb' 40 8 = b5 ∧ w.extractLsb' 48 8 = b6 ∧ w.extractLsb' 56 8 = b7 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> bv_decide
+
+theorem word_part {c : Piece} {a : Word} (h : ∀ x, row a 8 x → c.Has x) : ((⟨a⟩ : Ptr UInt64).holds ⟨c.word a⟩).PartOf c := by
+  intro x v hv
+  simp only [Ptr.holds] at hv
+  split at hv <;> rename_i hx
+  · cases hv
+    obtain ⟨i, hi, hi', rfl⟩ := in_the_row hx
+    have e := from_start a hi'
+    simp only [e]
+    have := h _ hx
+    cases hc : c (a + BitVec.ofNat 64 i) with
+    | none => exact absurd hc this
+    | some b =>
+      congr 1
+      have sz : i < Stored.size UInt64 := hi
+      -- Take the number apart again.
+      have back : ∀ f : Fin 8 → Byte, ∀ k : Fin 8, (Stored.ofBytes (α := UInt64) f).toBitVec.extractLsb' (8 * k) 8 = f k := by
+        intro f k
+        have := apart (f 0) (f 1) (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
+        match k with
+        | 0 => exact this.1
+        | 1 => exact this.2.1
+        | 2 => exact this.2.2.1
+        | 3 => exact this.2.2.2.1
+        | 4 => exact this.2.2.2.2.1
+        | 5 => exact this.2.2.2.2.2.1
+        | 6 => exact this.2.2.2.2.2.2.1
+        | 7 => exact this.2.2.2.2.2.2.2
+      have := back (fun i => (c (a + BitVec.ofNat 64 i)).getD 0) ⟨i, hi⟩
+      simp only [hc, Option.getD_some] at this
+      exact this.symm
+  · cases hv
+
+theorem word_congr {c d : Piece} {a : Word} (h : ∀ x, row a 8 x → c x = d x) : c.word a = d.word a := by
+  unfold word; congr 2; funext i
+  have hi : i.val < 8 := i.2
+  rw [h _ (by rw [row, from_start a (by omega)]; exact hi)]
+
+theorem has_putWord {c : Piece} {a w : Word} (h : ∀ x, row a 8 x → c.Has x) (x : Word) : (c.putWord a w).Has x ↔ c.Has x := by
+  simp only [Has, putWord]; split <;> rename_i hx
+  · exact ⟨fun _ => h x hx, fun _ => nofun⟩
+  · exact Iff.rfl
+
+theorem word_putWord (c : Piece) (a w : Word) : (c.putWord a w).word a = w := by
+  have e (i : Nat) (hi : i < 8) : (c.putWord a w (a + BitVec.ofNat 64 i)).getD 0 = w.extractLsb' (8 * i) 8 := by
+    simp only [putWord, from_start a (show i < 2 ^ 64 by omega), hi, ite_true, Option.getD_some]
+  have : (fun i : Fin 8 => (c.putWord a w (a + BitVec.ofNat 64 i)).getD 0) = Stored.toBytes (⟨w⟩ : UInt64) := funext fun i => e i i.2
+  unfold word
+  exact congrArg UInt64.toBitVec ((congrArg _ this).trans (Stored.back (⟨w⟩ : UInt64)))
+
+theorem word_putWord_other {c : Piece} {a b w : Word} (h : ∀ x, row b 8 x → ¬ row a 8 x) : (c.putWord a w).word b = c.word b :=
+  word_congr fun x hx => ite_eq_right (h x hx)
+
+theorem only_part (c : Piece) (a : Word) (n : Nat) : (c.only a n).PartOf c := by intro x v h; simp only [only] at h; split at h <;> simp_all
+theorem has_only {c : Piece} {a : Word} {n : Nat} (x : Word) : (c.only a n).Has x ↔ row a n x ∧ c.Has x := by
+  simp only [Has, only]; split <;> rename_i h
+  · exact ⟨fun h' => ⟨h, h'⟩, fun h' => h'.2⟩
+  · exact ⟨fun h' => absurd rfl h', fun h' => absurd h'.1 h⟩
+theorem has_without {c a : Piece} (x : Word) : (c.without a).Has x ↔ c.Has x ∧ ¬ a.Has x := by
+  simp only [Has, without]; cases a x <;> simp
+theorem has_join {a b : Piece} (x : Word) : (a.join b).Has x ↔ a.Has x ∨ b.Has x := by
+  simp only [Has, join]; cases a x <;> simp
+
+end Piece
+
+/-- **Math:** loadWord(own, a) = the number that c has at a
+
+**English:** load eight bytes from somewhere in a piece that you have, or that somebody lent you. -/
+def Permission.loadWord {c : Erased Piece} (own : @& Permission c) (a : Word) (h : ∀ x, row a 8 x → c.out.Has x) : Word :=
+  ((⟨a⟩ : Ptr UInt64).readIn (.mk ⟨c.out.word a⟩) own (by simpa using Piece.word_part h)).toBitVec
+
+@[simp] theorem Permission.loadWord_eq {c : Erased Piece} (own : Permission c) (a : Word) (h : ∀ x, row a 8 x → c.out.Has x) :
+    own.loadWord a h = c.out.word a := by simp [loadWord, Ptr.readIn]
+
+/-- **Math:** c becomes c[a ↦ w]
+
+**English:** store eight bytes somewhere in a piece that you have. -/
+def Permission.storeWord {c : Erased Piece} (own : Permission c) (a w : Word) (h : ∀ x, row a 8 x → c.out.Has x) : Permission (.mk (c.out.putWord a w)) :=
+  let p : Ptr UInt64 := ⟨a⟩
+  let (one, rest) := own.cut (.mk (p.holds ⟨c.out.word a⟩)) (by simpa using Piece.word_part h)
+  let one := p.write (x := .mk ⟨c.out.word a⟩) (one.as _ (by simp)) ⟨w⟩
+  (one.join rest (by
+    intro x
+    simp only [Erased.out_mk, Piece.without, Ptr.holds]
+    split <;> simp_all)).as _ (by
+    funext x
+    simp only [Erased.out_mk, Piece.join, Piece.without, Piece.putWord, Ptr.holds]
+    by_cases hx : (x - a).toNat < 8
+    · have : (x - p.addr).toNat < Stored.size UInt64 := hx
+      simp only [this, hx, dite_true, ite_true]; rfl
+    · have : ¬ (x - p.addr).toNat < Stored.size UInt64 := hx
+      simp only [this, hx, dite_false, ite_false, Option.none_or, Option.isSome_none, Bool.false_eq_true])
+
+/-! ## Chunks -/
+
+/-- A row of free boxes: where it starts, and how long it is. -/
+structure Chunk where
+  start : Word
+  size  : Nat
+
+namespace Heap
+
+/-- **English:** this box is one of the chunk's. -/
+def _root_.Leanlean.Chunk.Has (x : Chunk) (a : Word) : Prop := x.start.toNat ≤ a.toNat ∧ a.toNat < x.start.toNat + x.size
+
+theorem row_iff {a x : Word} {n : Nat} (h : a.toNat + n ≤ 2 ^ 64) : row a n x ↔ a.toNat ≤ x.toNat ∧ x.toNat < a.toNat + n := by
+  have := a.isLt; have := x.isLt
+  simp only [row, BitVec.toNat_sub]; omega
+
+/-- **Math:** f →ᶜ x₁ →ᶜ x₂ →ᶜ … →ᶜ g
+
+**English:** the notes in memory say: the first chunk is at `f`, each one says where the next one is and how big it is itself, and the last one says `g`. -/
+def Linked (c : Piece) : Word → List Chunk → Word → Prop
+  | f, [], g => f = g
+  | f, x :: l, g => f = x.start ∧ c.word (x.start + 8) = BitVec.ofNat 64 x.size ∧ Linked c (c.word x.start) l g
+
+/-- **Math:** lo ≤ x₁, x₁ + |x₁| ≤ x₂, x₂ + |x₂| ≤ x₃, …, and all of it is below 2⁶⁴ and every |xᵢ| ≥ 16
+
+**English:** the chunks are in order, they share no box, and each one has room for its notes. -/
+def Rising : Nat → List Chunk → Prop
+  | _, [] => True
+  | lo, x :: l => lo ≤ x.start.toNat ∧ 16 ≤ x.size ∧ x.start.toNat + x.size < 2 ^ 64 ∧ Rising (x.start.toNat + x.size) l
+
+/-- **English:** no chunk ends where the next one starts. Otherwise the two would be one. -/
+def Tight : List Chunk → Prop
+  | x :: y :: l => x.start.toNat + x.size ≠ y.start.toNat ∧ Tight (y :: l)
+  | _ => True
+
+/-- Where it says where the chunk after these starts: in the last one of them, or in the heap's own eight boxes. -/
+def lastCell (head : Word) : List Chunk → Word
+  | [] => head
+  | x :: l => lastCell x.start l
+
+/-- Where the first one is. 0 means that there's none. -/
+def first : List Chunk → Word
+  | [] => 0
+  | x :: _ => x.start
+
+/-- What has to be true of a heap's memory. -/
+structure Good (head : Word) (c : Piece) (l : List Chunk) : Prop where
+  there  : head ≠ 0
+  linked : Linked c (c.word head) l 0
+  rising : Rising 1 l
+  off    : ∀ x ∈ l, ∀ a, row head 8 a → ¬ x.Has a
+  has    : ∀ a, c.Has a ↔ row head 8 a ∨ ∃ x ∈ l, x.Has a
+
+theorem linked_append {c : Piece} {f g : Word} {l k : List Chunk} : Linked c f (l ++ k) g ↔ ∃ m, Linked c f l m ∧ Linked c m k g := by
+  induction l generalizing f with
+  | nil => exact ⟨fun h => ⟨f, rfl, h⟩, fun ⟨m, h, h'⟩ => by rw [show f = m from h]; exact h'⟩
+  | cons x l ih =>
+    simp only [List.cons_append, Linked, ih]
+    exact ⟨fun ⟨a, b, m, h, h'⟩ => ⟨m, ⟨a, b, h⟩, h'⟩, fun ⟨m, ⟨a, b, h⟩, h'⟩ => ⟨a, b, m, h, h'⟩⟩
+
+theorem linked_first {c : Piece} {f : Word} {l : List Chunk} (h : Linked c f l 0) : f = first l := by
+  cases l with | nil => exact h | cons x l => exact h.1
+
+theorem linked_last {c : Piece} {head m : Word} {l : List Chunk} (h : Linked c (c.word head) l m) : c.word (lastCell head l) = m := by
+  induction l generalizing head with
+  | nil => exact h
+  | cons x l ih => exact ih h.2.2
+
+theorem rising_low {lo lo' : Nat} {l : List Chunk} (h : Rising lo l) (le : lo' ≤ lo) : Rising lo' l := by
+  cases l with | nil => trivial | cons x l => exact ⟨Nat.le_trans le h.1, h.2⟩
+
+theorem rising_mem {lo : Nat} {l : List Chunk} (h : Rising lo l) {x : Chunk} (hx : x ∈ l) :
+    lo ≤ x.start.toNat ∧ 16 ≤ x.size ∧ x.start.toNat + x.size < 2 ^ 64 := by
+  induction l generalizing lo with
+  | nil => cases hx
+  | cons y l ih =>
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨h.1, h.2.1, h.2.2.1⟩
+    · have := ih h.2.2.2 hx; have := h.1; have := h.2.1; omega
+
+/-- Everything before the middle ends before the middle starts, and the other way around. -/
+theorem rising_append {lo : Nat} {l k : List Chunk} : Rising lo (l ++ k) ↔ Rising lo l ∧ Rising lo k ∧ ∀ x ∈ l, ∀ y ∈ k, x.start.toNat + x.size ≤ y.start.toNat := by
+  induction l generalizing lo with
+  | nil => simp [Rising]
+  | cons x l ih =>
+    simp only [List.cons_append, Rising, ih]
+    constructor
+    · rintro ⟨a, b, c, h, h', h''⟩
+      refine ⟨⟨a, b, c, h⟩, rising_low h' (by omega), fun z hz y hy => ?_⟩
+      rcases List.mem_cons.1 hz with rfl | hz
+      · exact (rising_mem h' hy).1
+      · exact h'' z hz y hy
+    · rintro ⟨⟨a, b, c, h⟩, h', h''⟩
+      refine ⟨a, b, c, h, ?_, fun z hz y hy => h'' z (.tail _ hz) y hy⟩
+      cases k with
+      | nil => trivial
+      | cons y k => exact ⟨h'' x (.head _) y (.head _), h'.2⟩
+
+theorem lastCell_mem (head : Word) (l : List Chunk) : (l = [] ∧ lastCell head l = head) ∨ ∃ x ∈ l, lastCell head l = x.start := by
+  induction l generalizing head with
+  | nil => exact .inl ⟨rfl, rfl⟩
+  | cons x l ih =>
+    rcases ih x.start with ⟨-, h⟩ | ⟨y, hy, h⟩
+    · exact .inr ⟨x, .head _, h⟩
+    · exact .inr ⟨y, .tail _ hy, h⟩
+
+theorem lastCell_append (head : Word) (l : List Chunk) (x : Chunk) : lastCell head (l ++ [x]) = x.start := by
+  induction l generalizing head with
+  | nil => rfl
+  | cons y l ih => exact ih y.start
+
+/-- The first and the second note of a chunk are its own. -/
+theorem note₁ {x : Chunk} (h : 16 ≤ x.size) (h' : x.start.toNat + x.size < 2 ^ 64) {a : Word} (ha : row x.start 8 a) : x.Has a ∧ a.toNat < x.start.toNat + 8 := by
+  rw [row_iff (by omega)] at ha; exact ⟨⟨ha.1, by omega⟩, ha.2⟩
+theorem plus8 {w : Word} (h : w.toNat + 8 < 2 ^ 64) : (w + 8).toNat = w.toNat + 8 := by
+  rw [BitVec.toNat_add]; simp; omega
+theorem note₂ {x : Chunk} (h : 16 ≤ x.size) (h' : x.start.toNat + x.size < 2 ^ 64) {a : Word} (ha : row (x.start + 8) 8 a) :
+    x.Has a ∧ x.start.toNat + 8 ≤ a.toNat ∧ a.toNat < x.start.toNat + 16 := by
+  have e := plus8 (w := x.start) (by omega)
+  rw [row_iff (by omega), e] at ha; exact ⟨⟨by omega, by omega⟩, ha⟩
+
+/-- If nothing changes in the chunks' notes, they still say the same. -/
+theorem linked_same {c d : Piece} {f g : Word} {l : List Chunk} {lo : Nat} (r : Rising lo l) (same : ∀ x ∈ l, ∀ a, x.Has a → d a = c a) (h : Linked c f l g) :
+    Linked d f l g := by
+  induction l generalizing f lo with
+  | nil => exact h
+  | cons x l ih =>
+    have s := same x (.head _)
+    refine ⟨h.1, ?_, ?_⟩
+    · rw [Piece.word_congr fun a ha => s a (note₂ r.2.1 r.2.2.1 ha).1]; exact h.2.1
+    · rw [Piece.word_congr fun a ha => s a (note₁ r.2.1 r.2.2.1 ha).1]; exact ih r.2.2.2 (fun y hy => same y (.tail _ hy)) h.2.2
+
+/-- If only the last one of them changes where it says that the next one is, then they lead there. -/
+theorem relink {c d : Piece} {head m : Word} {l : List Chunk} {lo : Nat} (r : Rising lo l) (off : ∀ x ∈ l, ∀ a, row head 8 a → ¬ x.Has a)
+    (same : ∀ a, (row head 8 a ∨ ∃ x ∈ l, x.Has a) → ¬ row (lastCell head l) 8 a → d a = c a) (h : Linked c (c.word head) l m) :
+    Linked d (d.word head) l (d.word (lastCell head l)) := by
+  induction l generalizing head lo with
+  | nil => rfl
+  | cons x l ih =>
+    have mem := lastCell_mem x.start l
+    -- The cell that changes is the first note of one of the chunks.
+    have cell : ∃ y ∈ x :: l, lastCell x.start l = y.start := by
+      rcases mem with ⟨-, h⟩ | ⟨y, hy, h⟩
+      · exact ⟨x, .head _, h⟩
+      · exact ⟨y, .tail _ hy, h⟩
+    obtain ⟨y, hy, e⟩ := cell
+    have ry := rising_mem r hy
+    have r₂ := (rising_append (l := [x]) (k := l)).1 r
+    refine ⟨?_, ?_, ih r.2.2.2 (fun z hz a ha h' => ?_) (fun a ha no => same a ?_ no) h.2.2⟩
+    · rw [Piece.word_congr (d := c) fun a ha => same a (.inl ha) fun h' => off y hy a ha ?_]
+      · exact h.1
+      · have h' : row (lastCell x.start l) 8 a := h'
+        rw [e] at h'; exact (note₁ ry.2.1 ry.2.2 h').1
+    · rw [Piece.word_congr (d := c) fun a ha => ?_]
+      · exact h.2.1
+      · have n := note₂ r.2.1 r.2.2.1 ha
+        refine same a (.inr ⟨x, .head _, n.1⟩) fun h' => ?_
+        have h' : row (lastCell x.start l) 8 a := h'
+        rw [e] at h'
+        have k := note₁ ry.2.1 ry.2.2 h'
+        rcases List.mem_cons.1 hy with rfl | hy
+        · omega
+        · have := r₂.2.2 x (.head _) y hy; have := n.1.2; have := k.1.1; omega
+    · have := r₂.2.2 x (.head _) z hz
+      have k := (note₁ r.2.1 r.2.2.1 ha).1.2; have := h'.1; omega
+    · rcases ha with ha | ⟨z, hz, ha⟩
+      · exact .inr ⟨x, .head _, (note₁ r.2.1 r.2.2.1 ha).1⟩
+      · exact .inr ⟨z, .tail _ hz, ha⟩
+
+/-- The boxes of the cell that leads to what comes next. -/
+theorem cell_has {head : Word} {lo : Nat} {l : List Chunk} (r : Rising lo l) {a : Word} (h : row (lastCell head l) 8 a) : row head 8 a ∨ ∃ x ∈ l, x.Has a := by
+  rcases lastCell_mem head l with ⟨-, e⟩ | ⟨x, hx, e⟩
+  · exact .inl (e ▸ h)
+  · have := rising_mem r hx
+    exact .inr ⟨x, hx, (note₁ this.2.1 this.2.2 (e ▸ h)).1⟩
+
+/-- **Swap the middle of the list for something else.** Everything that isn't in the middle stays as it is, apart from the one place that says where the middle starts. -/
+theorem Good.splice {head : Word} {c : Piece} {before mid after : List Chunk} (g : Good head c (before ++ (mid ++ after))) (d : Piece) (mid' : List Chunk)
+    (same : ∀ a, c.Has a → (∀ x ∈ mid, ¬ x.Has a) → ¬ row (lastCell head before) 8 a → d a = c a)
+    (linked : Linked d (d.word (lastCell head before)) mid' (first after)) (rising : Rising 1 (before ++ (mid' ++ after)))
+    (off : ∀ x ∈ mid', ∀ a, row head 8 a → ¬ x.Has a) (has : ∀ a, d.Has a ↔ row head 8 a ∨ ∃ x ∈ before ++ (mid' ++ after), x.Has a) :
+    Good head d (before ++ (mid' ++ after)) := by
+  obtain ⟨there, l, r, o, h⟩ := g
+  have ⟨r₁, r₂, r₃⟩ := rising_append.1 r
+  have ⟨r₄, r₅, r₆⟩ := rising_append.1 r₂
+  obtain ⟨m, l₁, l₂⟩ := linked_append.1 l
+  obtain ⟨m', l₃, l₄⟩ := linked_append.1 l₂
+  -- What's in the middle is in nothing else.
+  have out {a : Word} (ha : row head 8 a ∨ ∃ x ∈ before, x.Has a) : ∀ x ∈ mid, ¬ x.Has a := by
+    intro x hx h'
+    rcases ha with ha | ⟨y, hy, ha⟩
+    · exact o x (by simp [hx]) a ha h'
+    · have := r₃ y hy x (by simp [hx]); have := ha.2; have := h'.1; omega
+  refine ⟨there, ?_, rising, fun x hx a ha => ?_, has⟩
+  · refine linked_append.2 ⟨_, relink (c := c) (m := m) r₁ (fun x hx => o x (by simp [hx])) (fun a ha no => same a ?_ (out ha) no) l₁, linked_append.2 ⟨_, linked, ?_⟩⟩
+    · exact (h a).2 (ha.imp id fun ⟨x, hx, k⟩ => ⟨x, by simp [hx], k⟩)
+    · rw [← linked_first l₄]
+      refine linked_same r₅ (fun x hx a ha => same a ((h a).2 (.inr ⟨x, by simp [hx], ha⟩)) (fun y hy k => ?_) fun k => ?_) l₄
+      · have := r₆ y hy x hx; have := ha.1; have := k.2; omega
+      · rcases cell_has r₁ k with k | ⟨y, hy, k⟩
+        · exact o x (by simp [hx]) a k ha
+        · have := r₃ y hy x (by simp [hx]); have := ha.1; have := k.2; omega
+  · simp only [List.mem_append] at hx
+    rcases hx with hx | hx | hx
+    · exact o x (by simp [hx]) a ha
+    · exact off x hx a ha
+    · exact o x (by simp [hx]) a ha
+
+/-! ### What the notes say, and where they are -/
+
+section
+variable {head : Word} {c : Piece} {before after : List Chunk} {x : Chunk}
+
+theorem Good.chunk (g : Good head c (before ++ x :: after)) : 1 ≤ x.start.toNat ∧ 16 ≤ x.size ∧ x.start.toNat + x.size < 2 ^ 64 :=
+  rising_mem g.rising (by simp)
+
+theorem Good.owns (g : Good head c (before ++ x :: after)) {a : Word} (h : x.Has a) : c.Has a := (g.has a).2 (.inr ⟨x, by simp, h⟩)
+
+theorem Good.has₁ (g : Good head c (before ++ x :: after)) : ∀ a, row x.start 8 a → c.Has a := fun _ h => g.owns (note₁ g.chunk.2.1 g.chunk.2.2 h).1
+theorem Good.has₂ (g : Good head c (before ++ x :: after)) : ∀ a, row (x.start + 8) 8 a → c.Has a := fun _ h => g.owns (note₂ g.chunk.2.1 g.chunk.2.2 h).1
+
+theorem Good.cell_has (g : Good head c (before ++ after)) : ∀ a, row (lastCell head before) 8 a → c.Has a := fun a h =>
+  (g.has a).2 ((Heap.cell_has (rising_append.1 g.rising).1 h).imp id fun ⟨x, hx, k⟩ => ⟨x, by simp [hx], k⟩)
+
+theorem Good.cell_says (g : Good head c (before ++ after)) : c.word (lastCell head before) = first after := by
+  obtain ⟨m, l, l'⟩ := linked_append.1 g.linked
+  rw [linked_last l, linked_first l']
+
+theorem Good.says₁ (g : Good head c (before ++ x :: after)) : c.word x.start = first after := by
+  obtain ⟨m, -, l⟩ := linked_append.1 g.linked
+  exact linked_first l.2.2
+
+theorem Good.says₂ (g : Good head c (before ++ x :: after)) : c.word (x.start + 8) = BitVec.ofNat 64 x.size := by
+  obtain ⟨m, -, l⟩ := linked_append.1 g.linked
+  exact l.2.1
+
+theorem Good.size_is (g : Good head c (before ++ x :: after)) : (c.word (x.start + 8)).toNat = x.size := by
+  rw [g.says₂, BitVec.toNat_ofNat]; have := g.chunk; omega
+
+theorem Good.cell_ne (g : Good head c (before ++ after)) : lastCell head before ≠ 0 := by
+  rcases lastCell_mem head before with ⟨-, e⟩ | ⟨y, hy, e⟩
+  · rw [e]; exact g.there
+  · rw [e]; intro h; have := (rising_mem g.rising (x := y) (by simp [hy])).1; rw [h] at this; simp at this
+
+/-- The cell that leads to the middle isn't in the middle, or in anything after it. -/
+theorem Good.cell_off (g : Good head c (before ++ after)) {a : Word} (h : row (lastCell head before) 8 a) : ∀ y ∈ after, ¬ y.Has a := by
+  intro y hy k
+  have ⟨r, _, r'⟩ := rising_append.1 g.rising
+  rcases Heap.cell_has r h with h | ⟨z, hz, h⟩
+  · exact g.off y (by simp [hy]) a h k
+  · have := r' z hz y hy; have := h.2; have := k.1; omega
+
+/-! ### Four ways to change a heap -/
+
+/-- Take a chunk out of the list. -/
+theorem Good.unlink (g : Good head c (before ++ x :: after)) :
+    let u := c.putWord (lastCell head before) (first after)
+    Good head (u.without (u.only x.start x.size)) (before ++ after) := by
+  intro u
+  have k := g.chunk
+  have cellHas := g.cell_has (after := x :: after)
+  have inx (a : Word) : (u.only x.start x.size).Has a ↔ x.Has a := by
+    rw [Piece.has_only, Piece.has_putWord cellHas, row_iff (by omega)]; exact ⟨fun h => h.1, fun h => ⟨h, g.owns h⟩⟩
+  have off (a : Word) (h : ¬ x.Has a) : u.without (u.only x.start x.size) a = u a := by
+    have : u.only x.start x.size a = none := Classical.not_not.1 fun h' => h ((inx a).1 h')
+    simp [Piece.without, this]
+  refine Good.splice (mid := [x]) (mid' := []) g _ (fun a _ no no' => ?_) ?_ ?_ nofun fun a => ?_
+  · rw [off a (no x (.head _))]; exact ite_eq_right no'
+  · show Piece.word _ _ = _
+    rw [Piece.word_congr (d := u) fun a h => off a (g.cell_off h x (.head _))]; exact Piece.word_putWord ..
+  · have ⟨r, r', r''⟩ := rising_append.1 g.rising
+    exact rising_append.2 ⟨r, rising_low r'.2.2.2 (by omega), fun y hy z hz => r'' y hy z (.tail _ hz)⟩
+  · rw [Piece.has_without, inx, Piece.has_putWord cellHas, g.has]
+    constructor
+    · rintro ⟨h | ⟨y, hy, h⟩, no⟩
+      · exact .inl h
+      · refine .inr ⟨y, ?_, h⟩
+        simp only [List.mem_append, List.mem_cons, List.nil_append] at hy ⊢
+        rcases hy with hy | rfl | hy
+        · exact .inl hy
+        · exact absurd h no
+        · exact .inr hy
+    · have ⟨r, r', r''⟩ := rising_append.1 g.rising
+      rintro (h | ⟨y, hy, h⟩)
+      · exact ⟨.inl h, g.off x (by simp) a h⟩
+      · simp only [List.mem_append, List.nil_append] at hy
+        refine ⟨.inr ⟨y, by simp only [List.mem_append, List.mem_cons]; exact hy.imp id .inr, h⟩, fun h' => ?_⟩
+        rcases hy with hy | hy
+        · have := r'' y hy x (.head _); have := h.2; have := h'.1; omega
+        · have := (rising_mem r'.2.2.2 hy).1; have := h.1; have := h'.2; omega
+
+/-- Cut the last `n` boxes off a chunk. -/
+theorem Good.shrink (g : Good head c (before ++ x :: after)) {n : Nat} (fits : n + 16 ≤ x.size) :
+    let u := c.putWord (x.start + 8) (BitVec.ofNat 64 (x.size - n))
+    Good head (u.without (u.only (x.start + BitVec.ofNat 64 (x.size - n)) n)) (before ++ ⟨x.start, x.size - n⟩ :: after) := by
+  intro u
+  have k := g.chunk
+  have at_ : (x.start + BitVec.ofNat 64 (x.size - n)).toNat = x.start.toNat + (x.size - n) := by rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+  have cut (a : Word) : (u.only (x.start + BitVec.ofNat 64 (x.size - n)) n).Has a ↔ x.start.toNat + (x.size - n) ≤ a.toNat ∧ a.toNat < x.start.toNat + x.size := by
+    rw [Piece.has_only, Piece.has_putWord g.has₂, row_iff (by omega), at_]
+    exact ⟨fun h => ⟨h.1.1, by omega⟩, fun h => ⟨⟨h.1, by omega⟩, g.owns ⟨by omega, h.2⟩⟩⟩
+  have off (a : Word) (h : ¬ (x.start.toNat + (x.size - n) ≤ a.toNat ∧ a.toNat < x.start.toNat + x.size)) :
+      u.without (u.only (x.start + BitVec.ofNat 64 (x.size - n)) n) a = u a := by
+    have : u.only (x.start + BitVec.ofNat 64 (x.size - n)) n a = none := Classical.not_not.1 fun h' => h ((cut a).1 h')
+    simp [Piece.without, this]
+  have ⟨r, r', r''⟩ := rising_append.1 g.rising
+  refine Good.splice (mid := [x]) (mid' := [⟨x.start, x.size - n⟩]) g _ (fun a _ no no' => ?_) ⟨?_, ?_, ?_⟩ ?_ ?_ fun a => ?_
+  · have no := no x (.head _)
+    rw [off a fun h => no ⟨by omega, h.2⟩]
+    exact ite_eq_right fun h => no (note₂ k.2.1 k.2.2 h).1
+  · rw [Piece.word_congr (d := c) fun a h => ?_]
+    · exact g.cell_says
+    · have no := g.cell_off h x (.head _)
+      rw [off a fun h => no ⟨by omega, h.2⟩]
+      exact ite_eq_right fun h => no (note₂ k.2.1 k.2.2 h).1
+  · rw [Piece.word_congr (d := u) fun a h => off a fun h' => ?_]
+    · exact Piece.word_putWord ..
+    · have := (note₂ k.2.1 k.2.2 h).2; omega
+  · show Piece.word _ _ = _
+    rw [Piece.word_congr (d := c) fun a h => ?_]
+    · exact g.says₁
+    · have h₁ := note₁ k.2.1 k.2.2 h
+      rw [off a fun h' => by omega]
+      exact ite_eq_right fun h => by have := note₂ k.2.1 k.2.2 h; omega
+  · refine rising_append.2 ⟨r, ⟨r'.1, by dsimp only; omega, by dsimp only; omega, rising_low r'.2.2.2 (by dsimp only; omega)⟩, fun y hy z hz => ?_⟩
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact r'' y hy x (.head _)
+    · exact r'' y hy z (.tail _ hz)
+  · intro y hy a ha h
+    obtain rfl := List.mem_singleton.1 hy
+    exact g.off x (by simp) a ha ⟨h.1, by have := h.2; dsimp only at this; omega⟩
+  · rw [Piece.has_without, cut, Piece.has_putWord g.has₂, g.has]
+    constructor
+    · rintro ⟨h | ⟨y, hy, h⟩, no⟩
+      · exact .inl h
+      · simp only [List.mem_append, List.mem_cons] at hy
+        rcases hy with hy | rfl | hy
+        · exact .inr ⟨y, by simp [hy], h⟩
+        · exact .inr ⟨⟨y.start, y.size - n⟩, by simp, h.1, by have := h.2; dsimp only; omega⟩
+        · exact .inr ⟨y, by simp [hy], h⟩
+    · rintro (h | ⟨y, hy, h⟩)
+      · exact ⟨.inl h, fun h' => g.off x (by simp) a h ⟨by omega, h'.2⟩⟩
+      · simp only [List.mem_append, List.mem_cons, List.cons_append, List.nil_append] at hy
+        rcases hy with hy | rfl | hy
+        · exact ⟨.inr ⟨y, by simp [hy], h⟩, fun h' => by have := r'' y hy x (.head _); have := h.2; omega⟩
+        · have := h.1; have := h.2; dsimp only at *
+          exact ⟨.inr ⟨x, by simp, h.1, by omega⟩, by omega⟩
+        · exact ⟨.inr ⟨y, by simp [hy], h⟩, fun h' => by have := (rising_mem r'.2.2.2 hy).1; have := h.1; omega⟩
+
+/-- Put a row of boxes in the list, at the right place. -/
+theorem Good.insert (g : Good head c (before ++ after)) {p : Piece} {n : Nat} (has : ∀ a, p.Has a ↔ x.Has a) (apart : c.Apart p) (low : 1 ≤ x.start.toNat) (big : 16 ≤ x.size)
+    (high : x.start.toNat + x.size < 2 ^ 64) (is : n = x.size) (left : ∀ y ∈ before, y.start.toNat ≤ x.start.toNat) (right : ∀ y ∈ after, x.start.toNat ≤ y.start.toNat) :
+    Good head ((((c.join p).putWord x.start (first after)).putWord (x.start + 8) (BitVec.ofNat 64 n)).putWord (lastCell head before) x.start) (before ++ x :: after) := by
+  subst is
+  have two {a : Word} (h : c.Has a) (h' : x.Has a) : False := (apart a).elim h ((has a).2 h')
+  have hj (a : Word) : (c.join p).Has a ↔ c.Has a ∨ x.Has a := by rw [Piece.has_join, has]
+  have h₁ (a : Word) (h : row x.start 8 a) : (c.join p).Has a := (hj a).2 (.inr (note₁ big high h).1)
+  have h₂ (a : Word) (h : row (x.start + 8) 8 a) : ((c.join p).putWord x.start (first after)).Has a := (Piece.has_putWord h₁ a).2 ((hj a).2 (.inr (note₂ big high h).1))
+  have h₃ (a : Word) (h : row (lastCell head before) 8 a) :
+      (((c.join p).putWord x.start (first after)).putWord (x.start + 8) (BitVec.ofNat 64 x.size)).Has a :=
+    (Piece.has_putWord h₂ a).2 ((Piece.has_putWord h₁ a).2 ((hj a).2 (.inl (g.cell_has a h))))
+  have ⟨r, r', r''⟩ := rising_append.1 g.rising
+  -- It really fits in between, because nobody has the same box twice.
+  have low₁ (y : Chunk) (hy : y ∈ before) : y.start.toNat + y.size ≤ x.start.toNat := by
+    have := left y hy
+    exact Classical.byContradiction fun no => two (a := x.start) ((g.has _).2 (.inr ⟨y, by simp [hy], this, by omega⟩)) ⟨Nat.le_refl _, by omega⟩
+  have high₁ (y : Chunk) (hy : y ∈ after) : x.start.toNat + x.size ≤ y.start.toNat := by
+    have := right y hy; have := (rising_mem r' hy).2.1
+    exact Classical.byContradiction fun no => two (a := y.start) ((g.has _).2 (.inr ⟨y, by simp [hy], Nat.le_refl _, by omega⟩)) ⟨by omega, by omega⟩
+  refine Good.splice (mid := []) (mid' := [x]) g _ (fun a ha _ no => ?_) ⟨?_, ?_, ?_⟩ ?_ (fun y hy a ha h => ?_) fun a => ?_
+  · have no₁ : ¬ row x.start 8 a := fun h => two ha (note₁ big high h).1
+    have no₂ : ¬ row (x.start + 8) 8 a := fun h => two ha (note₂ big high h).1
+    refine (ite_eq_right no).trans ((ite_eq_right no₂).trans ((ite_eq_right no₁).trans ?_))
+    simp only [Piece.join]; cases e : c a with
+    | none => exact absurd e ha
+    | some v => rfl
+  · exact Piece.word_putWord ..
+  · rw [Piece.word_putWord_other fun a h h' => two (g.cell_has a h') (note₂ big high h).1]; exact Piece.word_putWord ..
+  · show Piece.word _ _ = _
+    rw [Piece.word_putWord_other fun a h h' => two (g.cell_has a h') (note₁ big high h).1, Piece.word_putWord_other fun a h h' => by
+      have := note₁ big high h; have := note₂ big high h'; omega]
+    exact Piece.word_putWord ..
+  · refine rising_append.2 ⟨r, ⟨low, big, high, ?_⟩, fun y hy z hz => ?_⟩
+    · cases after with
+      | nil => trivial
+      | cons y l => exact ⟨high₁ y (.head _), r'.2⟩
+    · rcases List.mem_cons.1 hz with rfl | hz
+      · exact low₁ y hy
+      · exact r'' y hy z hz
+  · obtain rfl := List.mem_singleton.1 hy
+    exact two ((g.has a).2 (.inl ha)) h
+  · rw [Piece.has_putWord h₃, Piece.has_putWord h₂, Piece.has_putWord h₁, hj, g.has]
+    simp only [List.mem_append, List.mem_cons, List.cons_append, List.nil_append]
+    constructor
+    · rintro ((h | ⟨y, hy, h⟩) | h)
+      · exact .inl h
+      · exact .inr ⟨y, hy.imp id .inr, h⟩
+      · exact .inr ⟨x, .inr (.inl rfl), h⟩
+    · rintro (h | ⟨y, hy | rfl | hy, h⟩)
+      · exact .inl (.inl h)
+      · exact .inl (.inr ⟨y, .inl hy, h⟩)
+      · exact .inr h
+      · exact .inl (.inr ⟨y, .inr hy, h⟩)
+
+/-- Make one chunk out of two that touch. -/
+theorem Good.merge {y : Chunk} (g : Good head c (before ++ x :: y :: after)) (touch : x.start.toNat + x.size = y.start.toNat) :
+    Good head ((c.putWord (x.start + 8) (BitVec.ofNat 64 (x.size + y.size))).putWord x.start (first after)) (before ++ ⟨x.start, x.size + y.size⟩ :: after) := by
+  have k := g.chunk
+  have g' : Good head c ((before ++ [x]) ++ y :: after) := by simpa using g
+  have k' := g'.chunk
+  have h₁ (a : Word) (h : row x.start 8 a) : (c.putWord (x.start + 8) (BitVec.ofNat 64 (x.size + y.size))).Has a := (Piece.has_putWord g.has₂ a).2 (g.has₁ a h)
+  have ⟨r, r', r''⟩ := rising_append.1 g.rising
+  refine Good.splice (mid := [x, y]) (mid' := [⟨x.start, x.size + y.size⟩]) g _ (fun a _ no _ => ?_) ⟨?_, ?_, ?_⟩ ?_ (fun z hz a ha h => ?_) fun a => ?_
+  · have no := no x (.head _)
+    exact (ite_eq_right fun h => no (note₁ k.2.1 k.2.2 h).1).trans (ite_eq_right fun h => no (note₂ k.2.1 k.2.2 h).1)
+  · have no (a : Word) (h : row (lastCell head before) 8 a) := g.cell_off h x (.head _)
+    rw [Piece.word_putWord_other fun a h h' => no a h (note₁ k.2.1 k.2.2 h').1, Piece.word_putWord_other fun a h h' => no a h (note₂ k.2.1 k.2.2 h').1]
+    exact g.cell_says
+  · rw [Piece.word_putWord_other fun a h h' => by have := note₁ k.2.1 k.2.2 h'; have := note₂ k.2.1 k.2.2 h; omega]
+    exact Piece.word_putWord ..
+  · exact Piece.word_putWord ..
+  · refine rising_append.2 ⟨r, ⟨r'.1, by dsimp only; omega, by dsimp only; omega, rising_low r'.2.2.2.2.2.2 (by dsimp only; omega)⟩, fun z hz w hw => ?_⟩
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact r'' z hz x (.head _)
+    · exact r'' z hz w (.tail _ (.tail _ hw))
+  · obtain rfl := List.mem_singleton.1 hz
+    have := h.1; have := h.2; dsimp only at *
+    by_cases l : a.toNat < x.start.toNat + x.size
+    · exact g.off x (by simp) a ha ⟨h.1, l⟩
+    · exact g.off y (by simp) a ha ⟨by omega, by omega⟩
+  · rw [Piece.has_putWord h₁, Piece.has_putWord g.has₂, g.has]
+    simp only [List.mem_append, List.mem_cons, List.cons_append, List.nil_append]
+    constructor
+    · rintro (h | ⟨z, hz | rfl | rfl | hz, h⟩)
+      · exact .inl h
+      · exact .inr ⟨z, .inl hz, h⟩
+      · exact .inr ⟨_, .inr (.inl rfl), h.1, by have := h.2; dsimp only; omega⟩
+      · exact .inr ⟨_, .inr (.inl rfl), by have := h.1; dsimp only; omega, by have := h.2; dsimp only; omega⟩
+      · exact .inr ⟨z, .inr (.inr hz), h⟩
+    · rintro (h | ⟨z, hz | rfl | hz, h⟩)
+      · exact .inl h
+      · exact .inr ⟨z, .inl hz, h⟩
+      · have := h.1; have := h.2; dsimp only at *
+        by_cases l : a.toNat < x.start.toNat + x.size
+        · exact .inr ⟨x, .inr (.inl rfl), h.1, l⟩
+        · exact .inr ⟨y, .inr (.inr (.inl rfl)), by omega, by omega⟩
+      · exact .inr ⟨z, .inr (.inr (.inr hz)), h⟩
+
+end
+
+/-! ## The functions -/
+
+/-- The free memory and the notes in it. Two chunks may touch here: that's how it is for a moment while the heap takes something back. -/
+structure Raw where
+  head  : Word
+  bytes : Erased Piece
+  own   : Permission bytes
+  good  : ∃ l, Good head bytes.out l
+
+/-- **English:** the heap is at this point of its list: `before` has gone by, and `after` is still to come. `cell` is where it says where the next chunk is, and that's `cur`. -/
+def Raw.At (r : Raw) (cell cur : Word) (before after : List Chunk) : Prop :=
+  Good r.head r.bytes.out (before ++ after) ∧ lastCell r.head before = cell ∧ first after = cur
+
+theorem Raw.At.more {r : Raw} {cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (ne : cur ≠ 0) :
+    ∃ x l, after = x :: l ∧ x.start = cur ∧ Good r.head r.bytes.out (before ++ x :: l) := by
+  obtain ⟨g, -, e⟩ := h
+  cases after with
+  | nil => exact absurd e.symm ne
+  | cons x l => exact ⟨x, l, rfl, e, g⟩
+
+theorem Raw.At.next {r : Raw} {cell cur : Word} {before l : List Chunk} {x : Chunk} (h : r.At cell cur before (x :: l)) :
+    r.At cur (r.bytes.out.word cur) (before ++ [x]) l := by
+  obtain ⟨g, -, rfl⟩ := h
+  exact ⟨by simpa using g, lastCell_append .., g.says₁.symm⟩
+
+theorem Raw.At.has₁ {r : Raw} {cell cur : Word} (h : ∃ before after, r.At cell cur before after) (ne : cur ≠ 0) : ∀ a, row cur 8 a → r.bytes.out.Has a := by
+  obtain ⟨before, after, h⟩ := h; obtain ⟨x, l, rfl, rfl, g⟩ := h.more ne; exact g.has₁
+theorem Raw.At.has₂ {r : Raw} {cell cur : Word} (h : ∃ before after, r.At cell cur before after) (ne : cur ≠ 0) : ∀ a, row (cur + 8) 8 a → r.bytes.out.Has a := by
+  obtain ⟨before, after, h⟩ := h; obtain ⟨x, l, rfl, rfl, g⟩ := h.more ne; exact g.has₂
+
+/-- How far it is to the end of memory. The addresses in the list go up, so this goes down. -/
+def toGo (w : Word) : Nat := if w = 0 then 0 else 2 ^ 64 - w.toNat
+
+theorem Raw.At.less {r : Raw} {cell cur : Word} (h : ∃ before after, r.At cell cur before after) (ne : cur ≠ 0) : toGo (r.bytes.out.word cur) < toGo cur := by
+  obtain ⟨before, after, h⟩ := h
+  obtain ⟨x, l, rfl, rfl, g⟩ := h.more ne
+  have := x.start.isLt
+  rw [g.says₁]
+  cases l with
+  | nil => simp only [toGo, first, ite_true, ne, ite_false]; omega
+  | cons y l =>
+    rw [show first (y :: l) = y.start from rfl]
+    have := (rising_append.1 g.rising).2.1.2.2.2.1
+    have := g.chunk
+    simp only [toGo, ne, ite_false]
+    by_cases h : y.start = 0
+    · rw [ite_eq_left h]; omega
+    · rw [ite_eq_right h]; omega
+
+/-- **English:** a chunk is right for `n` boxes if it's exactly that big, or if what's left over has room for its notes. -/
+def Fits (n size : Nat) : Prop := size = n ∨ n ≤ size ∧ 16 ≤ size - n
+
+/-- Look for the first chunk that's right for `n` boxes. The answer is where it says where that chunk is, and 0 if there's none. -/
+def Raw.find (r : @& Raw) (n : Nat) (cell cur : Word) (at_ : ∃ before after, r.At cell cur before after) : Word :=
+  if ne : cur = 0 then 0
+  else
+    let size := (r.own.loadWord (cur + 8) (Raw.At.has₂ at_ ne)).toNat
+    if size = n ∨ n ≤ size ∧ 16 ≤ size - n then cell
+    else r.find n cur (r.own.loadWord cur (Raw.At.has₁ at_ ne)) (by
+      obtain ⟨before, after, h⟩ := at_
+      obtain ⟨x, l, rfl, -, -⟩ := h.more ne
+      exact ⟨_, _, by rw [Permission.loadWord_eq]; exact h.next⟩)
+termination_by toGo cur
+decreasing_by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
+
+theorem Raw.find_none {r : Raw} {n : Nat} {cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (none_ : r.find n cell cur ⟨_, _, h⟩ = 0) :
+    ∀ x ∈ after, ¬ Fits n x.size := by
+  induction after generalizing cell cur before with
+  | nil => nofun
+  | cons x l ih =>
+    have g := h.1
+    have ne : cur ≠ 0 := by rw [← h.2.2]; intro e; have := g.chunk.1; rw [show x.start = 0 from e] at this; simp at this
+    rw [find, dite_eq_right ne] at none_
+    simp only [Permission.loadWord_eq] at none_
+    have size : (r.bytes.out.word (cur + 8)).toNat = x.size := by rw [← h.2.2]; exact g.size_is
+    rw [size] at none_
+    split at none_
+    · exact absurd (h.2.1.trans none_) g.cell_ne
+    · rename_i no
+      intro y hy
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact no
+      · exact ih h.next none_ y hy
+
+theorem Raw.find_some {r : Raw} {n : Nat} {cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (some_ : r.find n cell cur ⟨_, _, h⟩ ≠ 0) :
+    ∃ before x after, Good r.head r.bytes.out (before ++ x :: after) ∧ lastCell r.head before = r.find n cell cur ⟨_, _, h⟩ ∧ Fits n x.size := by
+  induction after generalizing cell cur before with
+  | nil => rw [find, dite_eq_left (show cur = 0 from h.2.2.symm)] at some_; exact absurd rfl some_
+  | cons x l ih =>
+    have g := h.1
+    have ne : cur ≠ 0 := by rw [← h.2.2]; intro e; have := g.chunk.1; rw [show x.start = 0 from e] at this; simp at this
+    have size : (r.bytes.out.word (cur + 8)).toNat = x.size := by rw [← h.2.2]; exact g.size_is
+    have eq := find.eq_def r n cell cur ⟨_, _, h⟩
+    rw [dite_eq_right ne] at eq
+    simp only [Permission.loadWord_eq, size] at eq
+    rw [eq] at some_ ⊢
+    split
+    · exact ⟨before, x, l, g, h.2.1, ‹_›⟩
+    · rename_i no
+      rw [ite_eq_right no] at some_
+      exact ih h.next some_
+
+theorem Raw.At.start (r : Raw) : ∃ before after, r.At r.head (r.bytes.out.word r.head) before after :=
+  let ⟨l, g⟩ := r.good; ⟨[], l, g, rfl, (linked_first g.linked).symm⟩
+
+theorem Raw.head_has (r : Raw) : ∀ a, row r.head 8 a → r.bytes.out.Has a := fun a h => let ⟨_, g⟩ := r.good; (g.has a).2 (.inl h)
+
+/-- What `find` found. -/
+def Raw.Found (r : Raw) (n : Nat) (cell : Word) : Prop := ∃ before x after, Good r.head r.bytes.out (before ++ x :: after) ∧ lastCell r.head before = cell ∧ Fits n x.size
+
+theorem Raw.Found.cell_has {r : Raw} {n : Nat} {cell : Word} (f : r.Found n cell) : ∀ a, row cell 8 a → r.bytes.out.Has a := by
+  obtain ⟨before, x, after, g, rfl, -⟩ := f; exact g.cell_has
+theorem Raw.Found.chunk {r : Raw} {n : Nat} {cell : Word} (f : r.Found n cell) : ∃ before x after, Good r.head r.bytes.out (before ++ x :: after) ∧ lastCell r.head before = cell ∧
+    Fits n x.size ∧ r.bytes.out.word cell = x.start ∧ (r.bytes.out.word (x.start + 8)).toNat = x.size ∧ r.bytes.out.word x.start = first after := by
+  obtain ⟨before, x, after, g, rfl, h⟩ := f
+  exact ⟨before, x, after, g, rfl, h, g.cell_says, g.size_is, g.says₁⟩
+
+/-- Take `n` boxes out of the chunk that `find` found: all of it, or its last `n`. -/
+def Raw.takeAt (r : Raw) (n : Nat) (cell : Word) (f : r.Found n cell) : Buf × Raw :=
+  let cur := r.own.loadWord cell f.cell_has
+  have is : cur = r.bytes.out.word cell := Permission.loadWord_eq ..
+  let size := (r.own.loadWord (cur + 8) (by obtain ⟨_, x, _, g, _, _, e, _⟩ := f.chunk; rw [is, e]; exact g.has₂)).toNat
+  have is' : size = (r.bytes.out.word (cur + 8)).toNat := by simp only [size, Permission.loadWord_eq]
+  if all : size = n then
+    let next := r.own.loadWord cur (by obtain ⟨_, x, _, g, _, _, e, _⟩ := f.chunk; rw [is, e]; exact g.has₁)
+    have is'' : next = r.bytes.out.word cur := Permission.loadWord_eq ..
+    let (mine, rest) := (r.own.storeWord cell next f.cell_has).cut (.mk ((r.bytes.out.putWord cell next).only cur n)) (by rw [Erased.out_mk, Erased.out_mk]; exact Piece.only_part _ _ _)
+    (Buf.ofRow cur n (by obtain ⟨_, x, _, g, _, _, e, e', _⟩ := f.chunk; rw [← all, is', is, e, e']; have := g.chunk; omega) mine (by
+        obtain ⟨_, x, _, g, e₀, _, e, e', _⟩ := f.chunk
+        have k := g.chunk
+        intro a
+        rw [Erased.out_mk, Piece.has_only, Piece.has_putWord f.cell_has]
+        refine ⟨And.left, fun h => ⟨h, g.owns ?_⟩⟩
+        rw [← all, is', is, e, e'] at h
+        rwa [row_iff (by omega)] at h),
+      { head := r.head, bytes := _, own := rest, good := by
+          obtain ⟨before, x, after, g, e₀, _, e, e', e''⟩ := f.chunk
+          refine ⟨before ++ after, ?_⟩
+          have := g.unlink
+          simp only [Erased.out_mk]
+          rwa [is'', ← all, is', is, e, e', e'', ← e₀] })
+  else
+    let left := size - n
+    let own := r.own.storeWord (cur + 8) (BitVec.ofNat 64 left) (by obtain ⟨_, x, _, g, _, _, e, _⟩ := f.chunk; rw [is, e]; exact g.has₂)
+    let (mine, rest) := own.cut (.mk ((r.bytes.out.putWord (cur + 8) (BitVec.ofNat 64 left)).only (cur + BitVec.ofNat 64 left) n)) (by rw [Erased.out_mk, Erased.out_mk]; exact Piece.only_part _ _ _)
+    have some_ : ∃ before x after, Good r.head r.bytes.out (before ++ x :: after) ∧ cur = x.start ∧ size = x.size ∧ n + 16 ≤ x.size := by
+      obtain ⟨before, x, after, g, e₀, h, e, e', e''⟩ := f.chunk
+      have s : size = x.size := by rw [is', is, e, e']
+      refine ⟨before, x, after, g, is.trans e, s, ?_⟩
+      rcases h with h | h
+      · exact absurd (s.trans h) all
+      · omega
+    (Buf.ofRow (cur + BitVec.ofNat 64 left) n (by obtain ⟨_, x, _, g, _, _, _⟩ := some_; have := g.chunk; omega) mine (by
+        obtain ⟨_, x, _, g, e, e', _⟩ := some_
+        have k := g.chunk
+        have at_ : (cur + BitVec.ofNat 64 left).toNat = x.start.toNat + (x.size - n) := by simp only [left]; rw [e, e', BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+        intro a
+        rw [Erased.out_mk, Piece.has_only, Piece.has_putWord (e ▸ g.has₂)]
+        refine ⟨And.left, fun h => ⟨h, g.owns ?_⟩⟩
+        rw [row_iff (by omega), at_] at h
+        exact ⟨by omega, by omega⟩),
+      { head := r.head, bytes := _, own := rest, good := by
+          obtain ⟨before, x, after, g, e, e', h⟩ := some_
+          refine ⟨before ++ ⟨x.start, x.size - n⟩ :: after, ?_⟩
+          have := g.shrink h
+          simp only [Erased.out_mk, left]
+          rwa [e, e'] })
+
+/-- Look for the place in the list where a row that starts at `to` belongs. The answer is where it says where the chunk after it is. -/
+def Raw.spot (r : @& Raw) (to cell cur : Word) (at_ : ∃ before after, r.At cell cur before after) : Word :=
+  if ne : cur = 0 then cell
+  else if to.toNat < cur.toNat then cell
+  else r.spot to cur (r.own.loadWord cur (Raw.At.has₁ at_ ne)) (by
+    obtain ⟨before, after, h⟩ := at_
+    obtain ⟨x, l, rfl, -, -⟩ := h.more ne
+    exact ⟨_, _, by rw [Permission.loadWord_eq]; exact h.next⟩)
+termination_by toGo cur
+decreasing_by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
+
+theorem Raw.spot_right {r : Raw} {to cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (low : ∀ y ∈ before, y.start.toNat ≤ to.toNat) :
+    ∃ b a, b ++ a = before ++ after ∧ lastCell r.head b = r.spot to cell cur ⟨_, _, h⟩ ∧ (∀ y ∈ b, y.start.toNat ≤ to.toNat) ∧ ∀ y ∈ a, to.toNat ≤ y.start.toNat := by
+  induction after generalizing cell cur before with
+  | nil => rw [spot, dite_eq_left (show cur = 0 from h.2.2.symm)]; exact ⟨before, [], rfl, h.2.1, low, nofun⟩
+  | cons x l ih =>
+    have g := h.1
+    have ne : cur ≠ 0 := by rw [← h.2.2]; intro e; have := g.chunk.1; rw [show x.start = 0 from e] at this; simp at this
+    have eq := spot.eq_def r to cell cur ⟨_, _, h⟩
+    rw [dite_eq_right ne] at eq
+    simp only [Permission.loadWord_eq] at eq
+    rw [eq]
+    have e : cur = x.start := h.2.2.symm
+    split <;> rename_i lt
+    · rw [e] at lt
+      refine ⟨before, x :: l, rfl, h.2.1, low, fun y hy => ?_⟩
+      rcases List.mem_cons.1 hy with rfl | hy
+      · omega
+      · have := (rising_mem (rising_append.1 g.rising).2.1.2.2.2 hy).1; omega
+    · rw [e] at lt
+      obtain ⟨b, a, e, rest⟩ := ih h.next fun y hy => by
+        rcases List.mem_append.1 hy with hy | hy
+        · exact low y hy
+        · obtain rfl := List.mem_singleton.1 hy; omega
+      exact ⟨b, a, by simpa using e, rest⟩
+
+/-- **English:** the heap can take back a row like this: it isn't at address 0, there's room in it for the notes, and it doesn't go up to the very last box of all. -/
+def Keepable (a : Word) (n : Nat) : Prop := 1 ≤ a.toNat ∧ 16 ≤ n ∧ a.toNat + n < 2 ^ 64
+
+/-- `spot` found this place for a row that starts at `to`. -/
+def Raw.Place (r : Raw) (to cell : Word) (before after : List Chunk) : Prop :=
+  Good r.head r.bytes.out (before ++ after) ∧ lastCell r.head before = cell ∧ (∀ y ∈ before, y.start.toNat ≤ to.toNat) ∧ ∀ y ∈ after, to.toNat ≤ y.start.toNat
+
+theorem Raw.Place.cell_has {r : Raw} {to cell : Word} (h : ∃ b a, r.Place to cell b a) : ∀ a, row cell 8 a → r.bytes.out.Has a := by
+  obtain ⟨b, a, g, rfl, -⟩ := h; exact g.cell_has
+
+theorem keep_row₁ {to : Word} {n : Nat} (k : Keepable to n) {a : Word} (h : row to 8 a) : row to n a := by
+  have := k.2.1; unfold row at *; omega
+theorem keep_row₂ {to : Word} {n : Nat} (k : Keepable to n) {a : Word} (h : row (to + 8) 8 a) : row to n a := by
+  obtain ⟨k₁, k₂, k₃⟩ := k
+  have := plus8 (w := to) (by omega)
+  rw [row_iff (by omega)] at *; omega
+
+/-- Put a row in the list. -/
+def Raw.insert (r : Raw) (to : Word) (n : Nat) (cell : Word) {c : Erased Piece} (own : Permission c) (is : ∀ a, c.out.Has a ↔ row to n a) (apart : r.bytes.out.Apart c.out)
+    (keep : Keepable to n) (place : ∃ b a, r.Place to cell b a) : Raw :=
+  let next := r.own.loadWord cell (Raw.Place.cell_has place)
+  have is' : next = r.bytes.out.word cell := Permission.loadWord_eq ..
+  have h₁ (a : Word) (h : row to 8 a) : (r.bytes.out.join c.out).Has a := (Piece.has_join a).2 (.inr ((is a).2 (keep_row₁ keep h)))
+  have h₂ (a : Word) (h : row (to + 8) 8 a) : ((r.bytes.out.join c.out).putWord to next).Has a :=
+    (Piece.has_putWord h₁ a).2 ((Piece.has_join a).2 (.inr ((is a).2 (keep_row₂ keep h))))
+  have h₃ (a : Word) (h : row cell 8 a) : (((r.bytes.out.join c.out).putWord to next).putWord (to + 8) (BitVec.ofNat 64 n)).Has a :=
+    (Piece.has_putWord h₂ a).2 ((Piece.has_putWord h₁ a).2 ((Piece.has_join a).2 (.inl (Raw.Place.cell_has place a h))))
+  { head := r.head
+    bytes := .mk ((((r.bytes.out.join c.out).putWord to next).putWord (to + 8) (BitVec.ofNat 64 n)).putWord cell to)
+    own := ((((r.own.join own apart).storeWord to next (by simpa using h₁)).storeWord (to + 8) (BitVec.ofNat 64 n) (by simpa using h₂)).storeWord cell to (by simpa using h₃)).as _ (by simp)
+    good := by
+      obtain ⟨before, after, g, rfl, left, right⟩ := place
+      refine ⟨before ++ ⟨to, n⟩ :: after, ?_⟩
+      have := g.insert (x := ⟨to, n⟩) (p := c.out) (n := n) (fun a => by rw [is, row_iff (by have := keep.2.2; omega)]; rfl) apart keep.1 keep.2.1 keep.2.2 rfl left right
+      rwa [Erased.out_mk, is', g.cell_says] }
+
+theorem Raw.insert_right (r : Raw) (to : Word) (n : Nat) (cell : Word) {c : Erased Piece} (own : Permission c) (is : ∀ a, c.out.Has a ↔ row to n a) (apart : r.bytes.out.Apart c.out)
+    (keep : Keepable to n) {b a : List Chunk} (place : r.Place to cell b a) :
+    Good (r.insert to n cell own is apart keep ⟨b, a, place⟩).head (r.insert to n cell own is apart keep ⟨b, a, place⟩).bytes.out (b ++ ⟨to, n⟩ :: a) := by
+  obtain ⟨g, rfl, left, right⟩ := place
+  have := g.insert (x := ⟨to, n⟩) (p := c.out) (n := n) (fun a => by rw [is, row_iff (by have := keep.2.2; omega)]; rfl) apart keep.1 keep.2.1 keep.2.2 rfl left right
+  simp only [insert, Erased.out_mk, Permission.loadWord_eq]
+  rwa [g.cell_says]
+
+/-- The chunk at `x` and the one after it touch. -/
+def Raw.Touch (r : Raw) (x : Word) : Prop := ∃ before a b after, Good r.head r.bytes.out (before ++ a :: b :: after) ∧ a.start = x ∧ a.start.toNat + a.size = b.start.toNat
+
+theorem Raw.Touch.has {r : Raw} {x : Word} (t : r.Touch x) :
+    (∀ a, row x 8 a → r.bytes.out.Has a) ∧ (∀ a, row (x + 8) 8 a → r.bytes.out.Has a) ∧
+      (∀ a, row (r.bytes.out.word x) 8 a → r.bytes.out.Has a) ∧ ∀ a, row (r.bytes.out.word x + 8) 8 a → r.bytes.out.Has a := by
+  obtain ⟨before, a, b, after, g, rfl, -⟩ := t
+  have g' : Good r.head r.bytes.out ((before ++ [a]) ++ b :: after) := by simpa using g
+  rw [show r.bytes.out.word a.start = b.start from g.says₁]
+  exact ⟨g.has₁, g.has₂, g'.has₁, g'.has₂⟩
+
+/-- Make one chunk out of those two. -/
+def Raw.merge (r : Raw) (x : Word) (t : r.Touch x) : Raw :=
+  let y := r.own.loadWord x t.has.1
+  have is : y = r.bytes.out.word x := Permission.loadWord_eq ..
+  let size := r.own.loadWord (x + 8) t.has.2.1
+  let more := r.own.loadWord (y + 8) (by rw [is]; exact t.has.2.2.2)
+  let next := r.own.loadWord y (by rw [is]; exact t.has.2.2.1)
+  { head := r.head
+    bytes := .mk ((r.bytes.out.putWord (x + 8) (size + more)).putWord x next)
+    own := ((r.own.storeWord (x + 8) (size + more) t.has.2.1).storeWord x next (by simpa using fun a h => (Piece.has_putWord t.has.2.1 a).2 (t.has.1 a h))).as _ (by simp)
+    good := by
+      obtain ⟨before, a, b, after, g, rfl, touch⟩ := t
+      have g' : Good r.head r.bytes.out ((before ++ [a]) ++ b :: after) := by simpa using g
+      refine ⟨before ++ ⟨a.start, a.size + b.size⟩ :: after, ?_⟩
+      have := g.merge touch
+      simp only [Erased.out_mk, next, size, more, Permission.loadWord_eq, is]
+      rwa [show r.bytes.out.word a.start = b.start from g.says₁, g'.says₁, g.says₂, g'.says₂, ← BitVec.ofNat_add] }
+
+theorem Raw.merge_right (r : Raw) {before after : List Chunk} {a b : Chunk} (g : Good r.head r.bytes.out (before ++ a :: b :: after)) (touch : a.start.toNat + a.size = b.start.toNat) :
+    Good (r.merge a.start ⟨_, _, _, _, g, rfl, touch⟩).head (r.merge a.start ⟨_, _, _, _, g, rfl, touch⟩).bytes.out (before ++ ⟨a.start, a.size + b.size⟩ :: after) := by
+  have g' : Good r.head r.bytes.out ((before ++ [a]) ++ b :: after) := by simpa using g
+  have := g.merge touch
+  simp only [merge, Erased.out_mk, Permission.loadWord_eq]
+  rwa [show r.bytes.out.word a.start = b.start from g.says₁, g'.says₁, g.says₂, g'.says₂, ← BitVec.ofNat_add]
+
+/-! ### Chunks that touch -/
+
+/-- The end of the last chunk. -/
+def endOf : List Chunk → Option Nat
+  | [] => none
+  | [x] => some (x.start.toNat + x.size)
+  | _ :: y :: l => endOf (y :: l)
+
+theorem tight_append {l k : List Chunk} : Tight (l ++ k) ↔ Tight l ∧ Tight k ∧ ∀ e x, endOf l = some e → k.head? = some x → e ≠ x.start.toNat := by
+  induction l with
+  | nil => simp [Tight, endOf]
+  | cons x l ih =>
+    cases l with
+    | nil =>
+      cases k with
+      | nil => simp [Tight, endOf]
+      | cons y k => simp [Tight, endOf, and_comm]
+    | cons y l => simp only [List.cons_append, Tight, endOf] at ih ⊢; rw [ih, and_assoc]
+
+theorem endOf_le {lo b : Nat} {l : List Chunk} (r : Rising lo l) (h : ∀ x ∈ l, x.start.toNat + x.size ≤ b) {e : Nat} (he : endOf l = some e) : e ≤ b := by
+  induction l generalizing lo with
+  | nil => cases he
+  | cons x l ih =>
+    cases l with
+    | nil => cases he; exact h x (.head _)
+    | cons y l => exact ih r.2.2.2 (fun z hz => h z (.tail _ hz)) he
+
+theorem endOf_append (l : List Chunk) (x : Chunk) : endOf (l ++ [x]) = some (x.start.toNat + x.size) := by
+  induction l with
+  | nil => rfl
+  | cons y l ih => cases l with | nil => rfl | cons z l => exact ih
+
+theorem tight_remove {lo : Nat} {l k : List Chunk} {x : Chunk} (r : Rising lo (l ++ x :: k)) (t : Tight (l ++ x :: k)) : Tight (l ++ k) := by
+  obtain ⟨r₁, r₂, r₃⟩ := rising_append.1 r
+  obtain ⟨t₁, t₂, -⟩ := tight_append.1 t
+  refine tight_append.2 ⟨t₁, ?_, fun e y he hy => ?_⟩
+  · cases k with | nil => trivial | cons y k => exact t₂.2
+  · cases k with
+    | nil => cases hy
+    | cons z k =>
+      cases hy
+      have := endOf_le r₁ (fun w hw => r₃ w hw x (.head _)) he
+      have := r₂.2.1; have := r₂.2.2.2.1; omega
+
+theorem tight_shrink {lo : Nat} {l k : List Chunk} {x : Chunk} {n : Nat} (r : Rising lo (l ++ x :: k)) (t : Tight (l ++ x :: k)) (h : 1 ≤ n ∧ n ≤ x.size) :
+    Tight (l ++ ⟨x.start, x.size - n⟩ :: k) := by
+  obtain ⟨r₁, r₂, r₃⟩ := rising_append.1 r
+  obtain ⟨t₁, t₂, t₃⟩ := tight_append.1 t
+  refine tight_append.2 ⟨t₁, ?_, fun e y he hy => ?_⟩
+  · cases k with
+    | nil => trivial
+    | cons y k => refine ⟨?_, t₂.2⟩; have := r₂.2.2.2.1; dsimp only; omega
+  · cases hy; exact t₃ e x he rfl
+
+/-! ## The heap -/
+
+end Heap
+
+/-- All the free memory, as one thing that you own. Asking it for a block gives you the block and what's left of the heap.
+
+**Math:** a set of boxes, with the notes in them that say which rows are free
+
+**English:** there's a permission inside, for all of its boxes. Eight of them, at `head`, say where the first free row is. They stay where they are. Everything else in it is free. -/
+structure Heap where
+  private raw   : Heap.Raw
+  private tight : ∃ l, Heap.Good raw.head raw.bytes.out l ∧ Heap.Tight l
+
+namespace Heap
+
+instance : NoCopy Heap where
+
+/-- Where the heap's first note is. That's only a number. -/
+def head (h : @& Heap) : Word := h.raw.head
+
+/-- **Math:** words(h) = (head h) and memory(h) = all its boxes
+
+**English:** when a program runs, a heap is a single number, and all the free memory comes along. -/
+noncomputable instance : Passed Heap where
+  words h := [h.head]
+  memory h := h.raw.bytes.out
+
+/-- **English:** this box is free. The heap's own eight aren't. -/
+def Free (h : Heap) (a : Word) : Prop := (Passed.memory h).Has a ∧ ¬ row h.head 8 a
+
+/-- Where there's a chunk that's right for `n` boxes, or 0. -/
+private def look (h : @& Heap) (n : Nat) : Word :=
+  h.raw.find n h.raw.head (h.raw.own.loadWord h.raw.head h.raw.head_has) (by rw [Permission.loadWord_eq]; exact Raw.At.start h.raw)
+
+private theorem look_none (h : Heap) (n : Nat) (no : h.look n = 0) {l : List Chunk} (g : Good h.raw.head h.raw.bytes.out l) : ∀ x ∈ l, ¬ Fits n x.size := by
+  have at_ : h.raw.At h.raw.head (h.raw.bytes.out.word h.raw.head) [] l := ⟨g, rfl, (linked_first g.linked).symm⟩
+  refine Raw.find_none at_ ?_
+  simp only [look, Permission.loadWord_eq] at no; exact no
+
+private theorem look_some (h : Heap) (n : Nat) (yes : h.look n ≠ 0) : h.raw.Found n (h.look n) := by
+  obtain ⟨l, g, -⟩ := h.tight
+  have at_ : h.raw.At h.raw.head (h.raw.bytes.out.word h.raw.head) [] l := ⟨g, rfl, (linked_first g.linked).symm⟩
+  simp only [look, Permission.loadWord_eq] at yes ⊢
+  exact Raw.find_some at_ yes
+
+/-! ### Two heaps with the same free boxes are the same -/
+
+theorem in_first {lo : Nat} {x : Chunk} {l : List Chunk} (r : Rising lo (x :: l)) {a : Word} (h : ∃ y ∈ x :: l, y.Has a) : x.start.toNat ≤ a.toNat := by
+  obtain ⟨y, hy, h⟩ := h
+  rcases List.mem_cons.1 hy with rfl | hy
+  · exact h.1
+  · have := (rising_mem r.2.2.2 hy).1; have := h.1; omega
+
+private theorem size_le {lo lo' : Nat} {x y : Chunk} {l k : List Chunk} (r : Rising lo (x :: l)) (r' : Rising lo' (y :: k)) (t : Tight (x :: l)) (e : x.start = y.start)
+    (same : ∀ a, (∃ z ∈ y :: k, z.Has a) → ∃ z ∈ x :: l, z.Has a) : y.size ≤ x.size := by
+  refine Classical.byContradiction fun no => ?_
+  have := r'.2.2.1
+  have at_ : (BitVec.ofNat 64 (x.start.toNat + x.size)).toNat = x.start.toNat + x.size := by rw [BitVec.toNat_ofNat]; have := r.2.2.1; omega
+  obtain ⟨z, hz, h⟩ := same (BitVec.ofNat 64 (x.start.toNat + x.size)) ⟨y, .head _, by rw [at_, e]; omega, by rw [at_, e]; omega⟩
+  have h₁ := h.1; have h₂ := h.2; rw [at_] at h₁ h₂
+  rcases List.mem_cons.1 hz with rfl | hz
+  · omega
+  · cases l with
+    | nil => cases hz
+    | cons w l =>
+      have := t.1; have := r.2.2.2.1
+      have := in_first r.2.2.2 ⟨z, hz, h⟩; rw [at_] at this; omega
+
+/-- **English:** which boxes are free decides what the list looks like. -/
+theorem same_list {lo lo' : Nat} {l k : List Chunk} (r : Rising lo l) (r' : Rising lo' k) (t : Tight l) (t' : Tight k)
+    (same : ∀ a, (∃ z ∈ l, z.Has a) ↔ ∃ z ∈ k, z.Has a) : l = k := by
+  induction l generalizing k lo lo' with
+  | nil =>
+    cases k with
+    | nil => rfl
+    | cons y k => obtain ⟨z, hz, -⟩ := (same y.start).2 ⟨y, .head _, Nat.le_refl _, by have := r'.2.1; omega⟩; cases hz
+  | cons x l ih =>
+    cases k with
+    | nil => obtain ⟨z, hz, -⟩ := (same x.start).1 ⟨x, .head _, Nat.le_refl _, by have := r.2.1; omega⟩; cases hz
+    | cons y k =>
+      have e : x.start = y.start := by
+        apply BitVec.eq_of_toNat_eq
+        have := in_first r' ((same x.start).1 ⟨x, .head _, Nat.le_refl _, by have := r.2.1; omega⟩)
+        have := in_first r ((same y.start).2 ⟨y, .head _, Nat.le_refl _, by have := r'.2.1; omega⟩)
+        omega
+      have s := Nat.le_antisymm (size_le r' r t' e.symm fun a => (same a).1) (size_le r r' t e fun a => (same a).2)
+      obtain rfl : x = y := by cases x; cases y; simp_all
+      congr 1
+      have rest {lo : Nat} {l : List Chunk} (r : Rising lo (x :: l)) (a : Word) : (∃ z ∈ l, z.Has a) ↔ (∃ z ∈ x :: l, z.Has a) ∧ ¬ x.Has a := by
+        constructor
+        · rintro ⟨z, hz, h⟩
+          refine ⟨⟨z, .tail _ hz, h⟩, fun h' => ?_⟩
+          have := (rising_mem r.2.2.2 hz).1; have := h.1; have := h'.2; omega
+        · rintro ⟨⟨z, hz, h⟩, no⟩
+          rcases List.mem_cons.1 hz with rfl | hz
+          · exact absurd h no
+          · exact ⟨z, hz, h⟩
+      refine ih r.2.2.2 r'.2.2.2 (by cases l with | nil => trivial | cons => exact t.2) (by cases k with | nil => trivial | cons => exact t'.2) fun a => ?_
+      rw [rest r, rest r', same]
+
+theorem free_iff (h : Heap) {l : List Chunk} (g : Good h.raw.head h.raw.bytes.out l) (a : Word) : h.Free a ↔ ∃ x ∈ l, x.Has a := by
+  show h.raw.bytes.out.Has a ∧ ¬ row h.raw.head 8 a ↔ _
+  rw [g.has]
+  exact ⟨fun ⟨h, no⟩ => h.resolve_left no, fun ⟨x, hx, h⟩ => ⟨.inr ⟨x, hx, h⟩, fun h' => g.off x hx a h' h⟩⟩
+
+/-- A row of free boxes is all in one chunk. -/
+private theorem in_one {lo : Nat} {l : List Chunk} (r : Rising lo l) (t : Tight l) {a n : Nat} (pos : 0 < n) (all : ∀ b : Word, a ≤ b.toNat → b.toNat < a + n → ∃ x ∈ l, x.Has b)
+    (high : a + n ≤ 2 ^ 64) : ∃ x ∈ l, x.start.toNat ≤ a ∧ a + n ≤ x.start.toNat + x.size := by
+  have num (k : Nat) (h : k < 2 ^ 64) : (BitVec.ofNat 64 k).toNat = k := by rw [BitVec.toNat_ofNat]; omega
+  induction l generalizing lo with
+  | nil => obtain ⟨x, hx, -⟩ := all (BitVec.ofNat 64 a) (by rw [num _ (by omega)]; omega) (by rw [num _ (by omega)]; omega); cases hx
+  | cons x l ih =>
+    by_cases h : a < x.start.toNat + x.size
+    · refine ⟨x, .head _, ?_, Classical.byContradiction fun no => ?_⟩
+      · have := in_first r (all (BitVec.ofNat 64 a) (by rw [num _ (by omega)]; omega) (by rw [num _ (by omega)]; omega))
+        rwa [num _ (by omega)] at this
+      · -- The box right after it would have to be in another chunk, and that one would touch.
+        have e := num (x.start.toNat + x.size) r.2.2.1
+        obtain ⟨z, hz, k⟩ := all (BitVec.ofNat 64 (x.start.toNat + x.size)) (by omega) (by omega)
+        rcases List.mem_cons.1 hz with rfl | hz
+        · have := k.2; omega
+        · cases l with
+          | nil => cases hz
+          | cons y l =>
+            have := in_first r.2.2.2 ⟨z, hz, k⟩
+            have := r.2.2.2.1; have := t.1; omega
+    · obtain ⟨y, hy, k⟩ := ih r.2.2.2 (by cases l with | nil => trivial | cons => exact t.2) fun b hb hb' => by
+        obtain ⟨z, hz, k⟩ := all b hb hb'
+        rcases List.mem_cons.1 hz with rfl | hz
+        · have := k.2; omega
+        · exact ⟨z, hz, k⟩
+      exact ⟨y, .tail _ hy, k⟩
+
+/-- The notes can be read in only one way. -/
+theorem Good.unique {head : Word} {c : Piece} {l k : List Chunk} (g : Good head c l) (g' : Good head c k) : l = k := by
+  have go : ∀ {f : Word} {lo lo' : Nat} {l k : List Chunk}, 1 ≤ lo → 1 ≤ lo' → Linked c f l 0 → Linked c f k 0 → Rising lo l → Rising lo' k → l = k := by
+    intro f lo lo' l
+    induction l generalizing f lo lo' with
+    | nil =>
+      intro k _ h' l l' _ r'
+      cases k with
+      | nil => rfl
+      | cons y k => have := r'.1; rw [← l'.1, show f = 0 from l] at this; simp at this; omega
+    | cons x l ih =>
+      intro k h h' ln ln' r r'
+      cases k with
+      | nil => have := r.1; rw [← ln.1, show f = 0 from ln'] at this; simp at this; omega
+      | cons y k =>
+        have e : x.start = y.start := ln.1.symm.trans ln'.1
+        have s := congrArg BitVec.toNat (ln.2.1.symm.trans ((congrArg (fun w => c.word (w + 8)) e).trans ln'.2.1))
+        simp only [BitVec.toNat_ofNat] at s
+        have := r.2.2.1; have := r'.2.2.1
+        obtain rfl : x = y := by
+          cases x; cases y; simp only [Chunk.mk.injEq] at e ⊢; exact ⟨e, by dsimp only at *; omega⟩
+        have := r.2.1
+        rw [ih (by omega) (by omega) ln.2.2 ln'.2.2 r.2.2.2 r'.2.2.2]
+  exact go (Nat.le_refl _) (Nat.le_refl _) g.linked g'.linked g.rising g'.rising
+
+/-! ### Asking for a block -/
+
+/-- Everything there is to say about `takeAt`. -/
+theorem Raw.takeAt_right (r : Raw) (n : Nat) (cell : Word) (f : r.Found n cell) (big : 16 ≤ n) (tight : ∃ l, Good r.head r.bytes.out l ∧ Tight l) :
+    let t := r.takeAt n cell f
+    t.1.size = n ∧ Keepable t.1.address n ∧ t.2.head = r.head ∧ (∃ l, Good t.2.head t.2.bytes.out l ∧ Tight l) ∧
+      (∀ a, r.bytes.out.Has a ↔ t.2.bytes.out.Has a ∨ row t.1.address n a) ∧ ∀ a, row t.1.address n a → ¬ t.2.bytes.out.Has a := by
+  intro t
+  obtain ⟨before, x, after, g, e₀, h, e, e', e''⟩ := f.chunk
+  obtain ⟨l, gl, tl⟩ := tight
+  obtain rfl := gl.unique g
+  have k := g.chunk
+  by_cases all : x.size = n
+  · have is : t = r.takeAt n cell f := rfl
+    unfold takeAt at is
+    simp only [Permission.loadWord_eq, e, e', all, dite_true] at is
+    have address : t.1.address = x.start := by rw [is]; rfl
+    have bytes : t.2.bytes.out = (r.bytes.out.putWord cell (first after)).without ((r.bytes.out.putWord cell (first after)).only x.start n) := by rw [is]; simp only [Erased.out_mk, Permission.loadWord_eq, e, e'']
+    have g₂ := g.unlink
+    simp only [e₀, all] at g₂
+    rw [address, bytes]
+    refine ⟨by rw [is]; rfl, ⟨k.1, big, by omega⟩, by rw [is], ⟨_, by rw [is]; simpa using g₂, tight_remove g.rising tl⟩, fun a => ?_, fun a ha h => ?_⟩
+    · rw [Piece.has_without, Piece.has_only, Piece.has_putWord f.cell_has]
+      by_cases m : row x.start n a
+      · exact ⟨fun _ => .inr m, fun _ => g.owns ((row_iff (by omega)).1 (all ▸ m))⟩
+      · exact ⟨fun h => .inl ⟨h, fun h' => m h'.1⟩, fun h => h.elim And.left fun h => absurd h m⟩
+    · rw [Piece.has_without, Piece.has_only] at h; exact h.2 ⟨ha, h.1⟩
+  · have fit : n ≤ x.size ∧ 16 ≤ x.size - n := h.resolve_left all
+    have is : t = r.takeAt n cell f := rfl
+    unfold takeAt at is
+    simp only [Permission.loadWord_eq, e, e', all, dite_false] at is
+    have address : t.1.address = x.start + BitVec.ofNat 64 (x.size - n) := by rw [is]; rfl
+    have bytes : t.2.bytes.out = (r.bytes.out.putWord (x.start + 8) (BitVec.ofNat 64 (x.size - n))).without
+        ((r.bytes.out.putWord (x.start + 8) (BitVec.ofNat 64 (x.size - n))).only (x.start + BitVec.ofNat 64 (x.size - n)) n) := by rw [is]; simp only [Erased.out_mk, Permission.loadWord_eq, e, e']
+    have g₂ := g.shrink (n := n) (by omega)
+    have at_ : (x.start + BitVec.ofNat 64 (x.size - n)).toNat = x.start.toNat + (x.size - n) := by rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+    rw [address, bytes]
+    refine ⟨by rw [is]; rfl, ⟨by omega, big, by omega⟩, by rw [is], ⟨_, by rw [is]; simpa using g₂, tight_shrink g.rising tl (by omega)⟩, fun a => ?_, fun a ha h => ?_⟩
+    · rw [Piece.has_without, Piece.has_only, Piece.has_putWord g.has₂]
+      by_cases m : row (x.start + BitVec.ofNat 64 (x.size - n)) n a
+      · exact ⟨fun _ => .inr m, fun _ => g.owns (by rw [row_iff (by omega), at_] at m; exact ⟨by omega, by omega⟩)⟩
+      · exact ⟨fun h => .inl ⟨h, fun h' => m h'.1⟩, fun h => h.elim And.left fun h => absurd h m⟩
+    · rw [Piece.has_without, Piece.has_only] at h; exact h.2 ⟨ha, h.1⟩
+
+end Heap
+
+/-- What asking for memory says when there isn't enough of it. It's an ordinary error, like any other one in Lean. -/
+inductive OutOfMemory where
+  | outOfMemory
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Put a zero in every box, from box `i` on. -/
+def Buf.wipe (b : Buf) (i : Nat) : Buf := if h : i < b.size then (b.set i 0).wipe (i + 1) else b
+termination_by b.size - i
+
+theorem Buf.wipe_right (b : Buf) (i : Nat) : (b.wipe i).size = b.size ∧ (b.wipe i).address = b.address ∧
+    ∀ j (h : j < (b.wipe i).size) (h' : j < b.size), (b.wipe i)[j] = if i ≤ j then 0 else b[j] := by
+  fun_induction wipe b i with
+  | case1 b i h ih =>
+    obtain ⟨s, a, all⟩ := ih
+    refine ⟨s, a, fun j hj hj' => ?_⟩
+    rw [all j hj hj']
+    by_cases e : i = j
+    · subst e; rw [ite_eq_right (by omega), ite_eq_left (Nat.le_refl _)]
+      exact (Buf.getElem_set b i i 0 h h).trans (ite_eq_left rfl)
+    · by_cases l : i ≤ j
+      · rw [ite_eq_left (by omega), ite_eq_left l]
+      · rw [ite_eq_right (by omega), ite_eq_right l]
+        exact (Buf.getElem_set b i j 0 h hj').trans (ite_eq_right e)
+  | case2 b i h => exact ⟨rfl, rfl, fun j hj hj' => (ite_eq_right (by omega)).symm⟩
+
+/-- **Math:** |b| = max(n, 16), bᵢ = 0 for every i, and b can go back
+
+**English:** what you get when you ask for `n` boxes: a block of zeros, so nobody can see what was there before. It's never smaller than 16 boxes, because when it's free the heap keeps
+its notes in there. -/
+structure Buf.New (n : Nat) (b : Buf) : Prop where
+  size : b.size = max n 16
+  zero : ∀ i (h : i < b.size), b[i] = 0
+  keep : Heap.Keepable b.address b.size
+
+namespace Heap
+
+/-- **Ask for `n` boxes.** You get a block of zeros or an error, and what's left of the heap either way. -/
+def new (h : Heap) (n : Nat) : Except OutOfMemory {b : Buf // b.New n} × Heap :=
+  let size := max n 16
+  let cell := h.look size
+  if no : cell = 0 then (.error .outOfMemory, h)
+  else
+    have right := h.raw.takeAt_right size cell (h.look_some size no) (Nat.le_max_right ..) h.tight
+    let t := h.raw.takeAt size cell (h.look_some size no)
+    (.ok ⟨t.1.wipe 0, by
+        have ⟨s, a, z⟩ := t.1.wipe_right 0
+        refine ⟨s.trans right.1, fun i hi => (z i hi (by omega)).trans (ite_eq_left (Nat.zero_le _)), ?_⟩
+        rw [s, a, right.1]; exact right.2.1⟩,
+      { raw := t.2, tight := right.2.2.2.1 })
+
+/-! ### Giving one back -/
+
+theorem Raw.insert_has {r : Raw} {to : Word} {n : Nat} {cell : Word} {c : Erased Piece} {own : Permission c} {is : ∀ a, c.out.Has a ↔ row to n a} {apart : r.bytes.out.Apart c.out}
+    {keep : Keepable to n} {place : ∃ b a, r.Place to cell b a} (a : Word) :
+    (r.insert to n cell own is apart keep place).bytes.out.Has a ↔ r.bytes.out.Has a ∨ row to n a := by
+  have j (a : Word) : (r.bytes.out.join c.out).Has a ↔ r.bytes.out.Has a ∨ row to n a := by rw [Piece.has_join, is]
+  have h₁ (a : Word) (h : row to 8 a) := (j a).2 (.inr (keep_row₁ keep h))
+  have h₂ (a : Word) (h : row (to + 8) 8 a) := (j a).2 (.inr (keep_row₂ keep h))
+  simp only [insert, Erased.out_mk, Permission.loadWord_eq]
+  rw [Piece.has_putWord, Piece.has_putWord, Piece.has_putWord h₁, j]
+  · exact fun a h => (Piece.has_putWord h₁ a).2 (h₂ a h)
+  · exact fun a h => (Piece.has_putWord (fun a h => (Piece.has_putWord h₁ a).2 (h₂ a h)) a).2 ((Piece.has_putWord h₁ a).2 ((j a).2 (.inl (Raw.Place.cell_has place a h))))
+
+theorem Raw.merge_has {r : Raw} {x : Word} {t : r.Touch x} (a : Word) : (r.merge x t).bytes.out.Has a ↔ r.bytes.out.Has a := by
+  simp only [merge, Erased.out_mk, Permission.loadWord_eq]
+  rw [Piece.has_putWord fun a h => (Piece.has_putWord t.has.2.1 a).2 (t.has.1 a h), Piece.has_putWord t.has.2.1]
+
+/-- There's a chunk at `x`. Everything before it is tight, and `before` says what's before it. -/
+def Raw.ChunkAt (r : Raw) (x : Word) (before : List Chunk) : Prop := ∃ m l, Good r.head r.bytes.out (before ++ ⟨x, m⟩ :: l) ∧ Tight l
+
+theorem Raw.ChunkAt.has {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) : (∀ a, row x 8 a → r.bytes.out.Has a) ∧ ∀ a, row (x + 8) 8 a → r.bytes.out.Has a := by
+  obtain ⟨b, m, l, g, -⟩ := h; exact ⟨g.has₁, g.has₂⟩
+
+theorem Raw.ChunkAt.touch {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) (e : x.toNat + (r.bytes.out.word (x + 8)).toNat = (r.bytes.out.word x).toNat) : r.Touch x := by
+  obtain ⟨b, m, l, g, -⟩ := h
+  have k := g.chunk
+  rw [show (r.bytes.out.word (x + 8)).toNat = m from g.size_is, show r.bytes.out.word x = first l from g.says₁] at e
+  cases l with
+  | nil => simp only [first] at e; dsimp only at k; simp at e; omega
+  | cons y l => exact ⟨b, ⟨x, m⟩, y, l, g, rfl, e⟩
+
+/-- If the chunk at `x` and the next one touch, make them one. -/
+def Raw.close (r : Raw) (x : Word) (h : ∃ b, r.ChunkAt x b) : Raw :=
+  if touch : x.toNat + (r.own.loadWord (x + 8) (Raw.ChunkAt.has h).2).toNat = (r.own.loadWord x (Raw.ChunkAt.has h).1).toNat then
+    r.merge x (Raw.ChunkAt.touch h (by simpa only [Permission.loadWord_eq] using touch))
+  else r
+
+theorem Raw.close_right {r : Raw} {x : Word} {b : List Chunk} (h : r.ChunkAt x b) : (r.close x ⟨b, h⟩).head = r.head ∧ (∀ a, (r.close x ⟨b, h⟩).bytes.out.Has a ↔ r.bytes.out.Has a) ∧
+    ∃ m l, Good r.head (r.close x ⟨b, h⟩).bytes.out (b ++ ⟨x, m⟩ :: l) ∧ Tight (⟨x, m⟩ :: l) := by
+  have h' := h
+  obtain ⟨m, l, g, t⟩ := h
+  have k := g.chunk
+  have e₁ : (r.bytes.out.word (x + 8)).toNat = m := g.size_is
+  have e₂ : r.bytes.out.word x = first l := g.says₁
+  unfold close
+  split <;> rename_i touch
+  · refine ⟨rfl, Raw.merge_has, ?_⟩
+    simp only [Permission.loadWord_eq, e₁, e₂] at touch
+    cases l with
+    | nil => simp only [first] at touch; dsimp only at k; simp at touch; omega
+    | cons y l =>
+      refine ⟨m + y.size, l, r.merge_right g touch, ?_⟩
+      cases l with
+      | nil => trivial
+      | cons z l => refine ⟨?_, t.2⟩; have := t.1; have touch : x.toNat + m = y.start.toNat := touch; dsimp only; omega
+  · refine ⟨rfl, fun _ => Iff.rfl, m, l, g, ?_⟩
+    simp only [Permission.loadWord_eq, e₁, e₂] at touch
+    cases l with
+    | nil => trivial
+    | cons y l => exact ⟨touch, t⟩
+
+theorem Raw.close_head (r : Raw) (x : Word) (h : ∃ b, r.ChunkAt x b) : (r.close x h).head = r.head := let ⟨_, k⟩ := h; (Raw.close_right k).1
+theorem Raw.close_has (r : Raw) (x : Word) (h : ∃ b, r.ChunkAt x b) (a : Word) : (r.close x h).bytes.out.Has a ↔ r.bytes.out.Has a :=
+  let ⟨_, k⟩ := h; (Raw.close_right k).2.1 a
+
+/-- **Give a row of boxes back.** The heap puts it where it belongs in its list. If it touches a chunk before it or after it, they become one. -/
+def give (h : Heap) (to : Word) (n : Nat) {c : Erased Piece} (own : Permission c) (is : ∀ a, c.out.Has a ↔ row to n a) (apart : (Passed.memory h).Apart c.out)
+    (keep : Keepable to n) : Heap :=
+  let head := h.raw.head
+  let cell := h.raw.spot to head (h.raw.own.loadWord head h.raw.head_has) (by rw [Permission.loadWord_eq]; exact Raw.At.start h.raw)
+  have found : ∃ b a, h.raw.Place to cell b a ∧ Tight (b ++ a) := by
+    obtain ⟨l, g, t⟩ := h.tight
+    have at_ : h.raw.At h.raw.head (h.raw.bytes.out.word h.raw.head) [] l := ⟨g, rfl, (linked_first g.linked).symm⟩
+    obtain ⟨b, a, e, e', left, right⟩ := Raw.spot_right (to := to) at_ nofun
+    refine ⟨b, a, ⟨by rw [e]; exact g, ?_, left, right⟩, by rw [e]; exact t⟩
+    simp only [cell, Permission.loadWord_eq]; exact e'
+  let r := h.raw.insert to n cell own is apart keep (let ⟨b, a, p, _⟩ := found; ⟨b, a, p⟩)
+  have first_ : ∃ b, r.ChunkAt to b ∧ Tight b ∧ lastCell head b = cell := by
+    obtain ⟨b, a, p, t⟩ := found
+    have t := tight_append.1 t
+    exact ⟨b, ⟨n, a, h.raw.insert_right to n cell own is apart keep p, t.2.1⟩, t.1, p.2.1⟩
+  let r' := r.close to (let ⟨b, k, _⟩ := first_; ⟨b, k⟩)
+  have second : r'.head = head ∧ ∃ b m l, Good r'.head r'.bytes.out (b ++ ⟨to, m⟩ :: l) ∧ Tight (⟨to, m⟩ :: l) ∧ Tight b ∧ lastCell head b = cell := by
+    obtain ⟨b, k, t, e⟩ := first_
+    obtain ⟨e', -, m, l, g, t'⟩ := Raw.close_right k
+    exact ⟨e', b, m, l, by rw [e']; exact g, t', t, e⟩
+  if none_ : cell = head then
+    { raw := r', tight := by
+        obtain ⟨hd, b, m, l, g, t, t', e⟩ := second
+        rcases lastCell_mem head b with ⟨rfl, -⟩ | ⟨y, hy, e'⟩
+        · exact ⟨_, g, t⟩
+        · -- The heap's own boxes aren't in a chunk.
+          have k := rising_mem g.rising (x := y) (by simp [hy])
+          have e₁ : r'.head = y.start := hd.trans (none_.symm.trans (e.symm.trans e'))
+          refine absurd ⟨Nat.le_refl _, by omega⟩ (g.off y (by simp [hy]) y.start (e₁ ▸ ?_))
+          simp [row] }
+  else
+    have last : ∃ b s m l, Good r'.head r'.bytes.out (b ++ ⟨cell, s⟩ :: ⟨to, m⟩ :: l) ∧ Tight (⟨to, m⟩ :: l) ∧ Tight (b ++ [⟨cell, s⟩]) := by
+      obtain ⟨-, b, m, l, g, t, t', e⟩ := second
+      rcases List.eq_nil_or_concat b with rfl | ⟨b, y, rfl⟩
+      · exact absurd e.symm none_
+      · rw [List.concat_eq_append] at *
+        rw [lastCell_append] at e
+        exact ⟨b, y.size, m, l, by rw [← e]; simpa using g, t, by rw [← e]; exact t'⟩
+    { raw := r'.close cell (let ⟨b, s, _, _, g, t, _⟩ := last; ⟨b, s, _, g, t⟩)
+      tight := by
+        obtain ⟨b, s, m, l, g, t, t'⟩ := last
+        obtain ⟨hd, -, m', l', g', t''⟩ := Raw.close_right (r := r') (x := cell) (b := b) ⟨s, _, g, t⟩
+        refine ⟨_, by rw [hd]; exact g', ?_⟩
+        obtain ⟨t₁, -, t₂⟩ := tight_append.1 t'
+        exact tight_append.2 ⟨t₁, t'', fun e x he hx => by cases hx; exact t₂ e ⟨cell, s⟩ he rfl⟩ }
+
+/-- The heap has what it had, and the row that it got back. It stays where it is. -/
+theorem give_right {h : Heap} {to : Word} {n : Nat} {c : Erased Piece} {own : Permission c} {is : ∀ a, c.out.Has a ↔ row to n a} {apart : (Passed.memory h).Apart c.out}
+    {keep : Keepable to n} : (h.give to n own is apart keep).head = h.head ∧
+      ∀ a, (Passed.memory (h.give to n own is apart keep)).Has a ↔ (Passed.memory h).Has a ∨ row to n a := by
+  unfold give
+  dsimp only
+  split
+  all_goals
+    refine ⟨?_, fun a => ?_⟩
+    · show (Heap.raw _).head = h.raw.head
+      simp only [Raw.close_head]; rfl
+    · show (Heap.raw _).bytes.out.Has a ↔ h.raw.bytes.out.Has a ∨ _
+      simp only [Raw.close_has, Raw.insert_has]
+
+/-! ### What asking comes to -/
+
+/-- **English:** asking takes no more than the block, and says so if there's none. Whatever it says, the heap stays where it is, and no box gets lost or is in two places. -/
+theorem new_right (h : Heap) (n : Nat) : (h.new n).2.head = h.head ∧
+    match (h.new n).1 with
+    | .ok b => (∀ a, (Passed.memory h).Has a ↔ (Passed.memory (h.new n).2).Has a ∨ (Passed.memory b.1).Has a) ∧ (Passed.memory (h.new n).2).Apart (Passed.memory b.1)
+    | .error _ => (h.new n).2 = h := by
+  unfold new
+  dsimp only
+  split <;> rename_i no
+  · exact ⟨rfl, rfl⟩
+  · obtain ⟨s, k, hd, t, all, off⟩ := h.raw.takeAt_right (max n 16) _ (h.look_some _ no) (Nat.le_max_right ..) h.tight
+    obtain ⟨s', a', -⟩ := (h.raw.takeAt (max n 16) _ (h.look_some _ no)).1.wipe_right 0
+    refine ⟨hd, fun a => ?_, fun a => ?_⟩
+    · rw [Buf.has_iff, s', a', s]; exact all a
+    · refine Classical.or_iff_not_imp_right.2 fun h' => Classical.not_not.1 fun h'' => off a ?_ h''
+      have := (Buf.has_iff _ a).1 h'
+      rwa [s', a', s] at this
+
+/-- **When asking works.** If there are `n + 16` free boxes in a row somewhere, asking for `n` gives you a block. (With `n` at least 16.) So nobody can say that memory ran out when it didn't.
+
+**Math:** (∃a: {a, …, a + max(n, 16) + 15} is free) ⇒ new(h, n) = ok b for some b -/
+theorem new_works (h : Heap) (n : Nat) (a : Word) (room : ∀ b, row a (max n 16 + 16) b → h.Free b) : ∃ b, (h.new n).1 = .ok b := by
+  obtain ⟨l, g, t⟩ := h.tight
+  have none_at_0 : ¬ h.Free 0 := fun f => by
+    obtain ⟨x, hx, k⟩ := (free_iff h g 0).1 f
+    have := (rising_mem g.rising hx).1; have := k.1; simp at this; omega
+  have small : a.toNat + (max n 16 + 16) ≤ 2 ^ 64 := Classical.byContradiction fun no => none_at_0 (room 0 (by
+    have := a.isLt; simp only [row, BitVec.toNat_sub]; simp; omega))
+  obtain ⟨x, hx, k₁, k₂⟩ := in_one g.rising t (a := a.toNat) (n := max n 16 + 16) (by omega)
+    (fun b hb hb' => (free_iff h g b).1 (room b ((row_iff small).2 ⟨hb, hb'⟩))) small
+  unfold new
+  dsimp only
+  split <;> rename_i no
+  · exact absurd (.inr ⟨by omega, by omega⟩) (look_none h _ no g x hx)
+  · exact ⟨_, rfl⟩
+
+/-- And if it works, then there really were so many free boxes in a row: the ones that you get. -/
+theorem new_free (h : Heap) (n : Nat) (b : {b : Buf // b.New n}) (is : (h.new n).1 = .ok b) (a : Word) (ha : (Passed.memory b.1).Has a) : h.Free a := by
+  have ⟨hd, r⟩ := h.new_right n
+  rw [is] at r
+  refine ⟨(r.1 a).2 (.inr ha), fun h' => ?_⟩
+  obtain ⟨l, g, -⟩ := (h.new n).2.tight
+  have hd : (h.new n).2.raw.head = h.raw.head := hd
+  exact (r.2 a).elim (absurd · ((g.has a).2 (.inl (by rw [hd]; exact h')))) ha
+
+/-- **Two heaps with the same free boxes are as good as each other**: asking either of them for anything gives the same answer. So if everything that somebody took comes back,
+the heap is just as good as before. -/
+theorem same_answers (h h' : Heap) (same : ∀ a, h.Free a ↔ h'.Free a) (n : Nat) :
+    (∃ b, (h.new n).1 = .ok b) ↔ ∃ b, (h'.new n).1 = .ok b := by
+  have go (h h' : Heap) (same : ∀ a, h.Free a ↔ h'.Free a) (yes : ∃ b, (h.new n).1 = .ok b) : ∃ b, (h'.new n).1 = .ok b := by
+    obtain ⟨l, g, t⟩ := h.tight
+    obtain ⟨l', g', t'⟩ := h'.tight
+    obtain rfl := same_list g.rising g'.rising t t' fun a => (free_iff h g a).symm.trans ((same a).trans (free_iff h' g' a))
+    unfold new at yes ⊢
+    dsimp only at yes ⊢
+    split at yes <;> rename_i no
+    · obtain ⟨b, e⟩ := yes; cases e
+    · split <;> rename_i no'
+      · obtain ⟨b, x, k, gx, -, f⟩ := h.look_some _ no
+        obtain rfl := g.unique gx
+        exact absurd f (look_none h' _ no' g' x (by simp))
+      · exact ⟨_, rfl⟩
+  exact ⟨go h h' same, go h' h fun a => (same a).symm⟩
+
+end Heap
+end Leanlean

@@ -38,11 +38,11 @@ def answerCode : Num → Nat → List Instr
 /-- The part of the address that goes into the instruction itself. -/
 def rest (p : Place) : BitVec 12 := BitVec.ofNat 12 (p.offset.getD 0)
 
-/-- There's no way yet to call another function, so `limits` keeps that out. -/
+/-- There's no way yet to call another function or to load and store eight bytes at once, so `limits` keeps that out. -/
 def stepCode (g : Nat) : Step → List Instr
   | .load p => code p.base (9 + g) ++ [.ldrb (BitVec.ofNat 5 (9 + g)) (reg p.base (9 + g)) (rest p)]
   | .store p v => code v (9 + g) ++ code p.base (10 + g) ++ [.strb (reg v (9 + g)) (reg p.base (10 + g)) (rest p)]
-  | .call .. => []
+  | .loadWord .. | .storeWord .. | .call .. => []
 
 def codes : Nat → List Step → List Instr
   | _, [] => []
@@ -225,7 +225,7 @@ theorem step_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g :
         · exact (Quiet.looks qv _ _ ha).elim
         · exact (Quiet.looks qb _ _ ha).elim
       · exact (ha.elim id id).elim
-  | call => simp [Step.ok, limits] at ok
+  | loadWord | storeWord | call => simp [Step.ok, limits] at ok
 
 theorem steps_right {xs : List Word} (few : xs.length ≤ 8) {gs : List Got} {g : Nat} {fns : List Fn} (hs : List Step) (s : Core × Mem) (le : g ≤ 7)
     (ok : oks limits fns.length xs.length g hs = true) (has : Has xs s.1) (got : HasGot gs g s.1) (gets : AllTrue s.2 (acts xs gs g hs))
