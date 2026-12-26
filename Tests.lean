@@ -18,4 +18,3 @@ import Tests.Toy
 import Tests.Sizes
 import Tests.Safety
 import Tests.Gaps
-import Tests.Axioms

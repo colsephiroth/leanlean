@@ -1,15 +1,34 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Leanlean", "Tests", "Readme"]
+defaultTargets = ["Leanlean", "Tests", "scripts", "Readme", "Checks"]
 
 [leanOptions]
 autoImplicit = false
 
+# `Leanlean.*` is every file in that folder, also one that no other file imports.
 [[lean_lib]]
 name = "Leanlean"
+globs = ["Leanlean.*"]
 
 [[lean_lib]]
 name = "Tests"
+globs = ["Tests.*"]
+
+[[lean_lib]]
+name = "scripts"
+srcDir = "scripts"
+roots = ["CasesX86", "CasesArm"]
+
+# Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
+[[lean_lib]]
+name = "Checks"
+needs = ["sources", "Leanlean", "Tests", "scripts", "Readme"]
+
+[[input_dir]]
+name = "sources"
+path = "."
+filter = {extension = ["lean"]}
+text = true
 
 # Is the Lean in README.md what's in the code? This looks again whenever one of the two changes.
 [[lean_lib]]

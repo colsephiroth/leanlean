@@ -52,7 +52,7 @@ The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof was checked, and none of them is unfinished or rests on more than Lean's own three axioms.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. GitHub runs the same on every pull request, and on `main` after a merge.
 
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
@@ -861,8 +861,9 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
-- `Axioms.lean`: stops the build if any proof is unfinished or rests on more than Lean's own three axioms.
 - `Tools.lean`: what the tests for each chip share.
+
+`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off.
 
 `Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
 
