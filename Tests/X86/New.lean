@@ -85,7 +85,7 @@ def fourBlocks (n : Nat) : New Nat := do
   let ⟨d, _⟩ ← Buf.new n
   if a.size < b.size then return c.size else return d.size
 /--
-error: 'Tests.X86.fourBlocks' has too much to remember on the way: there are only 7 registers for that, and each thing that it loads or gets back takes one.
+error: 'Tests.X86.fourBlocks' has too much to remember on the way: there are only 7 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
 Put a part of it in a function of its own, and write @[noinline] in front of that.
 -/
 #guard_msgs in

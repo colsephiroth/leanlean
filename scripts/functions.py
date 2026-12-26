@@ -28,7 +28,35 @@ def first_few(n, x):
     return out
 
 
+def div(x, y):
+    """The way Lean does it."""
+    return (x // y, x % y) if y else (0, x)
+
+
+def digits(n, count):
+    return len(str(n)) - 1 + count
+
+
+def rotate(x, n):
+    n %= 64
+    return x << n | (x >> (64 - n if n else 0))
+
+
+def fnv(b):
+    out = 0x811c9dc5
+    for x in b:
+        out = (out ^ x) * 0x01000193 % 2**32
+    return out
+
+
+def on_bytes(a, b):
+    out, left = div(a, b)
+    return (((a * b + out) ^ ((~a & 255) << b % 8 | (a - b) % 256 >> 3)) - (left & -b)) % 256
+
+
 A, SMALL = anything, lambda: random.randrange(100)
+BYTE, HALF = lambda: random.choice([0, 1, 255, random.randrange(256)]), lambda: random.choice([0, 1, 15, 16, 17, 2**63 - 1, random.getrandbits(63), random.getrandbits(20)])
+FAR = lambda: random.choice([0, 1, 63, 64, 65, 128, random.randrange(70), random.getrandbits(64)])
 # What each function gets, and what the answer is.
 ON_NUMBERS = {
     "double": ([A], lambda x: 2 * x), "quadruple": ([A], lambda x: 4 * x), "plusTen": ([A], lambda x: x + 10), "plusMany": ([A], lambda x: x + 2**32 - 1),
@@ -43,6 +71,15 @@ ON_NUMBERS = {
     "gcd": ([lambda: random.randrange(5000)] * 2, math.gcd), "countDown": ([lambda: random.randrange(5000), A], lambda x, steps: x + steps),
     "product": ([A] * 2, lambda x, y: x * y), "factorial": ([SMALL], math.factorial), "sumTo": ([SMALL], lambda n: n * (n + 1) // 2), "fib": ([lambda: random.randrange(18)], fib),
     "sumBoth": ([SMALL] * 2, lambda m, n: max(m, n) * (max(m, n) + 1) // 2), "firstFew": ([A, A], first_few)}
+# The ones that multiply, divide and work with bits. Lean's own answers for dividing by zero and for moving bits too far are here once more.
+MORE_NUMBERS = {
+    "triple": ([A], lambda x: 3 * x), "area": ([A] * 2, lambda x, y: x * y), "divide": ([A] * 2, div), "average": ([HALF] * 2, lambda a, b: (a + b) // 2),
+    "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
+    "blend": ([A] * 3, lambda m, x, y: x & m | y & ~m), "rotate": ([A, FAR], rotate), "ones": ([A], lambda x: bin(x).count("1")),
+    "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
+    "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
+    "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
+ON_NUMBERS.update(MORE_NUMBERS)
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n}
 
@@ -69,7 +106,7 @@ LOOKS = {"byteAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i])
          "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
          "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
          "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
-         "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0]))}
+         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0]))}
 ON_A_BYTE = {"raise", "isRaised"}
 ON_TWO_BLOCKS = {"copyByte", "equal", "dots", "dotted"}
 

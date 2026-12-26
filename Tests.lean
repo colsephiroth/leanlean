@@ -1,4 +1,5 @@
 import Tests.Functions
+import Tests.Numbers
 import Tests.Permissions
 import Tests.Refused
 import Tests.Tools
@@ -10,6 +11,8 @@ import Tests.X86.Calls
 import Tests.X86.CallsC
 import Tests.X86.Choices
 import Tests.X86.LoopCheats
+import Tests.X86.Numbers
+import Tests.X86.NumberCheats
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending

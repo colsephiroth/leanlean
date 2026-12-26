@@ -18,16 +18,80 @@ theorem arg_is (i : Nat) (w : Word) (h : xs[i]? = some w) : (Num.arg i).eval xs 
 theorem word_is (k : Nat) (w : Word) (h : (gs[k]?.getD default).value = .word w) : (Num.got k).eval xs gs = w := by rw [Num.eval, h]; rfl
 theorem byte_is (k : Nat) (v : UInt8) (h : (gs[k]?.getD default).value = .byte v.toBitVec) : (Num.got k).eval xs gs = v.toBitVec.setWidth 64 := by rw [Num.eval, h]; rfl
 theorem lit_is (n : Nat) : (Num.lit n).eval xs gs = BitVec.ofNat 64 n := rfl
-theorem add_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.add a b).eval xs gs = u + v := by rw [Num.eval, ha, hb]
-theorem sub_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.sub a b).eval xs gs = u - v := by rw [Num.eval, ha, hb]
 
-/-! A `Nat` is a register as long as it's below 2⁶⁴. Adding works anyway, because what doesn't fit is cut off on both sides. -/
+/-- What comes out of two numbers. The theorems below are this one, for each thing that a program can do with them. -/
+theorem two_is {op : Op} {u v w : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) (is : op.eval u v = w) : (Num.two op a b).eval xs gs = w := by rw [Num.eval, ha, hb, is]
+
+theorem add_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .add a b).eval xs gs = u + v := two_is ha hb rfl
+theorem sub_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .sub a b).eval xs gs = u - v := two_is ha hb rfl
+theorem mul_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .mul a b).eval xs gs = u * v := two_is ha hb rfl
+theorem div_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .div a b).eval xs gs = u / v := two_is ha hb rfl
+theorem mod_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .mod a b).eval xs gs = u % v := two_is ha hb rfl
+theorem and_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .and a b).eval xs gs = u &&& v := two_is ha hb rfl
+theorem or_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .or a b).eval xs gs = u ||| v := two_is ha hb rfl
+theorem xor_is {u v : Word} (ha : a.eval xs gs = u) (hb : b.eval xs gs = v) : (Num.two .xor a b).eval xs gs = u ^^^ v := two_is ha hb rfl
+theorem not_is {u : Word} (ha : a.eval xs gs = u) : (Num.not a).eval xs gs = ~~~ u := by rw [Num.eval, ha]
+theorem neg_is {u : Word} (ha : a.eval xs gs = u) : (Num.two .sub (.lit 0) a).eval xs gs = -u := two_is rfl ha (BitVec.zero_sub u)
+
+/-! How far to move the bits. For a `UInt64` Lean takes only the lowest six bits of that, as the chip does. For a `BitVec` it takes all of it, so there it has to be below 64. -/
+
+theorem shl_u64 {u v : UInt64} (ha : a.eval xs gs = u.toBitVec) (hb : b.eval xs gs = v.toBitVec) : (Num.two .shl a b).eval xs gs = (u <<< v).toBitVec := two_is ha hb rfl
+theorem shr_u64 {u v : UInt64} (ha : a.eval xs gs = u.toBitVec) (hb : b.eval xs gs = v.toBitVec) : (Num.two .shr a b).eval xs gs = (u >>> v).toBitVec := two_is ha hb rfl
+
+theorem far_is {n : Nat} (h : n < 64) : (BitVec.ofNat 64 n % 64 : Word).toNat = n := by
+  rw [BitVec.toNat_umod, BitVec.toNat_ofNat, show (64 : Word).toNat = 64 from rfl]; omega
+theorem shl_is {u : Word} {n : Nat} (ha : a.eval xs gs = u) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n < 64) : (Num.two .shl a b).eval xs gs = u <<< n :=
+  two_is ha hb (by rw [Op.eval, BitVec.shiftLeft_eq', far_is h])
+theorem shr_is {u : Word} {n : Nat} (ha : a.eval xs gs = u) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n < 64) : (Num.two .shr a b).eval xs gs = u >>> n :=
+  two_is ha hb (by rw [Op.eval, BitVec.ushiftRight_eq', far_is h])
+
+/-! A `Nat` is a register as long as it's below 2⁶⁴. Adding and multiplying work anyway, because what doesn't fit is cut off on both sides. Dividing doesn't: there both numbers have to
+fit. -/
 
 theorem add_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) :
-    (Num.add a b).eval xs gs = BitVec.ofNat 64 (m + n) := by rw [Num.eval, ha, hb, BitVec.ofNat_add]
+    (Num.two .add a b).eval xs gs = BitVec.ofNat 64 (m + n) := two_is ha hb (BitVec.ofNat_add ..).symm
 theorem sub_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n ≤ m) :
-    (Num.sub a b).eval xs gs = BitVec.ofNat 64 (m - n) := by
-  rw [Num.eval, ha, hb]; apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
+    (Num.two .sub a b).eval xs gs = BitVec.ofNat 64 (m - n) :=
+  two_is ha hb (by apply BitVec.eq_of_toNat_eq; simp only [Op.eval, BitVec.toNat_sub, BitVec.toNat_ofNat]; omega)
+theorem mul_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) :
+    (Num.two .mul a b).eval xs gs = BitVec.ofNat 64 (m * n) := two_is ha hb (BitVec.ofNat_mul ..).symm
+theorem div_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (hm : m < 2 ^ 64) (hn : n < 2 ^ 64) :
+    (Num.two .div a b).eval xs gs = BitVec.ofNat 64 (m / n) :=
+  two_is ha hb (by
+    apply BitVec.eq_of_toNat_eq
+    have := Nat.lt_of_le_of_lt (Nat.div_le_self m n) hm
+    simp only [Op.eval, BitVec.toNat_udiv, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt hn, Nat.mod_eq_of_lt this])
+theorem mod_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (hm : m < 2 ^ 64) (hn : n < 2 ^ 64) :
+    (Num.two .mod a b).eval xs gs = BitVec.ofNat 64 (m % n) :=
+  two_is ha hb (by
+    apply BitVec.eq_of_toNat_eq
+    have := Nat.lt_of_le_of_lt (Nat.mod_le m n) hm
+    simp only [Op.eval, BitVec.toNat_umod, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt hn, Nat.mod_eq_of_lt this])
+theorem and_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) :
+    (Num.two .and a b).eval xs gs = BitVec.ofNat 64 (m &&& n) := two_is ha hb BitVec.ofNat_and.symm
+theorem or_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) :
+    (Num.two .or a b).eval xs gs = BitVec.ofNat 64 (m ||| n) := two_is ha hb BitVec.ofNat_or.symm
+theorem xor_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) :
+    (Num.two .xor a b).eval xs gs = BitVec.ofNat 64 (m ^^^ n) := two_is ha hb BitVec.ofNat_xor.symm
+theorem shl_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n < 64) :
+    (Num.two .shl a b).eval xs gs = BitVec.ofNat 64 (m <<< n) := by
+  rw [shl_is ha hb h]; apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.mod_mul_mod]
+theorem shr_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n < 64) (hm : m < 2 ^ 64) :
+    (Num.two .shr a b).eval xs gs = BitVec.ofNat 64 (m >>> n) := by
+  rw [shr_is ha hb h]; apply BitVec.eq_of_toNat_eq
+  have := Nat.lt_of_le_of_lt (Nat.shiftRight_le m n) hm
+  simp only [BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt this]
+
+/-- What's left over is below what was divided by, unless that was 0. -/
+theorem rest_below (m n : Nat) : n = 0 ∨ m % n < n := (Nat.eq_zero_or_pos n).imp id (Nat.mod_lt m)
+
+/-! Moving the bits further than there are any leaves 0. -/
+
+theorem gone_nat {m n : Nat} (h : ¬ n < 64) (hm : m < 2 ^ 64) : m >>> n = 0 := by
+  rw [Nat.shiftRight_eq_div_pow]; exact Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hm (Nat.pow_le_pow_right (by decide) (by omega)))
+theorem gone_right {u : Word} {n : Nat} (h : ¬ n < 64) : u >>> n = 0 := BitVec.ushiftRight_eq_zero (by omega)
+theorem gone_left {u : Word} {n : Nat} (h : ¬ n < 64) : u <<< n = 0 := BitVec.shiftLeft_eq_zero (by omega)
 theorem nat_back {m k : Nat} (h : k ≤ m) (ha : a.eval xs gs = BitVec.ofNat 64 m) : a.eval xs gs = BitVec.ofNat 64 (m - k + k) := by
   rw [Nat.sub_add_cancel h, ha]
 theorem nat_of_word {w : Word} (h : a.eval xs gs = w) : a.eval xs gs = BitVec.ofNat 64 w.toNat := by rw [h]; simp
@@ -36,14 +100,74 @@ theorem nat_of_byte {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.
 
 /-! Bytes. What's in a register can be more than the byte, as long as only the lowest eight bits get used. `byte` cuts the rest off. -/
 
-theorem cut_is {v : UInt8} (h : a.low xs gs = v.toBitVec) : (Num.byte a).eval xs gs = v.toBitVec.setWidth 64 := by rw [Num.eval, Num.low_eval, h]
-theorem low_clean {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.low xs gs = v.toBitVec := by rw [← Num.low_eval, h]; simp
-theorem low_word {w : UInt64} (h : a.eval xs gs = w.toBitVec) : a.low xs gs = w.toUInt8.toBitVec := by rw [← Num.low_eval, h]; simp
-theorem low_lit (n : Nat) (v : UInt8) (h : BitVec.ofNat 8 n = v.toBitVec) : (Num.lit n).low xs gs = v.toBitVec := h
-theorem low_add {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.add a b).low xs gs = (u + v).toBitVec := by
-  rw [Num.low, ha, hb]; rfl
-theorem low_sub {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.sub a b).low xs gs = (u - v).toBitVec := by
-  rw [Num.low, ha, hb]; rfl
+theorem cut_is {v : UInt8} (h : a.low xs gs = v.toBitVec) : (Num.byte a).eval xs gs = v.toBitVec.setWidth 64 := by rw [Num.eval]; exact congrArg _ h
+theorem low_clean {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.low xs gs = v.toBitVec := by rw [Num.low, h]; simp
+theorem low_word {w : UInt64} (h : a.eval xs gs = w.toBitVec) : a.low xs gs = w.toUInt8.toBitVec := by rw [Num.low, h]; simp
+theorem low_lit (n : Nat) (v : UInt8) (h : BitVec.ofNat 8 n = v.toBitVec) : (Num.lit n).low xs gs = v.toBitVec := by rw [Num.low, Num.eval, ← h]; simp
+theorem low_add {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .add a b).low xs gs = (u + v).toBitVec := by
+  rw [Num.low, Num.eval, Op.eval, BitVec.setWidth_add _ _ (by decide)]; exact congr (congrArg _ ha) hb
+theorem low_sub {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .sub a b).low xs gs = (u - v).toBitVec := by
+  refine Eq.trans ?_ (congr (congrArg _ ha) hb : a.low xs gs - b.low xs gs = _)
+  apply BitVec.eq_of_toNat_eq
+  simp only [Num.low, Num.eval, Op.eval, BitVec.toNat_setWidth, BitVec.toNat_sub]; omega
+theorem low_mul {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .mul a b).low xs gs = (u * v).toBitVec := by
+  rw [Num.low, Num.eval, Op.eval, BitVec.setWidth_mul _ _ (by decide)]; exact congr (congrArg _ ha) hb
+theorem low_and {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .and a b).low xs gs = (u &&& v).toBitVec := by
+  rw [Num.low, Num.eval, Op.eval, BitVec.setWidth_and]; exact congr (congrArg _ ha) hb
+theorem low_or {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .or a b).low xs gs = (u ||| v).toBitVec := by
+  rw [Num.low, Num.eval, Op.eval, BitVec.setWidth_or]; exact congr (congrArg _ ha) hb
+theorem low_xor {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs = v.toBitVec) : (Num.two .xor a b).low xs gs = (u ^^^ v).toBitVec := by
+  rw [Num.low, Num.eval, Op.eval, BitVec.setWidth_xor]; exact congr (congrArg _ ha) hb
+theorem low_not {u : UInt8} (ha : a.low xs gs = u.toBitVec) : (Num.not a).low xs gs = (~~~ u).toBitVec := by
+  rw [Num.low, Num.eval, BitVec.setWidth_not (by decide)]; exact congrArg _ ha
+theorem low_neg {u : UInt8} (ha : a.low xs gs = u.toBitVec) : (Num.two .sub (.lit 0) a).low xs gs = (-u).toBitVec :=
+  (low_sub (u := 0) (low_lit 0 0 rfl) ha).trans (congrArg _ (UInt8.zero_sub u))
+
+/-! Moving a `UInt8`'s bits: there, only the lowest three bits say how far. To the left, what falls out on top doesn't matter. To the right, there have to be zeros in front. -/
+
+/-- The lowest three bits. -/
+theorem three {v : UInt8} (hb : b.low xs gs = v.toBitVec) : (Num.two .and b (.lit 7)).eval xs gs = BitVec.ofNat 64 (v.toNat % 8) := by
+  have e : (b.eval xs gs).toNat % 256 = v.toNat := by simpa [Num.low] using congrArg BitVec.toNat hb
+  apply BitVec.eq_of_toNat_eq
+  rw [Num.eval, Num.eval, Op.eval, BitVec.toNat_and, show (BitVec.ofNat 64 7).toNat = 2 ^ 3 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  simp only [BitVec.toNat_ofNat]; omega
+theorem three_lit (n : Nat) (v : UInt8) (h : v.toNat % 8 = n) : (Num.lit n).eval xs gs = BitVec.ofNat 64 (v.toNat % 8) := by rw [Num.eval, h]
+theorem low_shl {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.eval xs gs = BitVec.ofNat 64 (v.toNat % 8)) : (Num.two .shl a b).low xs gs = (u <<< v).toBitVec := by
+  have e : (a.eval xs gs).toNat % 256 = u.toNat := by simpa [Num.low] using congrArg BitVec.toNat ha
+  rw [Num.low, shl_is rfl hb (by omega)]
+  apply BitVec.eq_of_toNat_eq
+  have : (u <<< v).toNat = u.toNat * 2 ^ (v.toNat % 8) % 256 := by rw [UInt8.toNat_shiftLeft, Nat.shiftLeft_eq]
+  rw [show (u <<< v).toBitVec.toNat = (u <<< v).toNat from rfl, this, ← e]
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+  rw [show (2 : Nat) ^ 64 = 256 * 2 ^ 56 by decide, show (2 : Nat) ^ 8 = 256 by decide, Nat.mod_mul_right_mod, Nat.mod_mul_mod]
+theorem shr_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = BitVec.ofNat 64 (v.toNat % 8)) :
+    (Num.two .shr a b).eval xs gs = (u >>> v).toBitVec.setWidth 64 := by
+  rw [shr_is ha hb (by omega)]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ushiftRight, BitVec.toNat_setWidth, BitVec.toNat_setWidth, show (u >>> v).toBitVec.toNat = (u >>> v).toNat from rfl, UInt8.toNat_shiftRight]
+  have := Nat.lt_of_le_of_lt (Nat.shiftRight_le u.toNat (v.toNat % 8)) u.toNat_lt
+  rw [show u.toBitVec.toNat = u.toNat from rfl, Nat.mod_eq_of_lt (Nat.lt_trans u.toNat_lt (by decide)), Nat.mod_eq_of_lt (Nat.lt_trans this (by decide))]
+
+/-! If two bytes have zeros in front, so has what comes out of these. -/
+
+theorem div_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .div a b).eval xs gs = (u / v).toBitVec.setWidth 64 := two_is ha hb (by
+    apply BitVec.eq_of_toNat_eq
+    have hu := u.toNat_lt; have hv := v.toNat_lt; have := Nat.lt_of_le_of_lt (Nat.div_le_self u.toNat v.toNat) hu
+    simp only [Op.eval, BitVec.toNat_udiv, BitVec.toNat_setWidth, UInt8.toNat_toBitVec, UInt8.toNat_div]
+    rw [Nat.mod_eq_of_lt (show u.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (show v.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (Nat.lt_trans this (by decide))])
+theorem mod_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .mod a b).eval xs gs = (u % v).toBitVec.setWidth 64 := two_is ha hb (by
+    apply BitVec.eq_of_toNat_eq
+    have hu := u.toNat_lt; have hv := v.toNat_lt; have := Nat.lt_of_le_of_lt (Nat.mod_le u.toNat v.toNat) hu
+    simp only [Op.eval, BitVec.toNat_umod, BitVec.toNat_setWidth, UInt8.toNat_toBitVec, UInt8.toNat_mod]
+    rw [Nat.mod_eq_of_lt (show u.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (show v.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (Nat.lt_trans this (by decide))])
+theorem and_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .and a b).eval xs gs = (u &&& v).toBitVec.setWidth 64 := two_is ha hb BitVec.setWidth_and.symm
+theorem or_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .or a b).eval xs gs = (u ||| v).toBitVec.setWidth 64 := two_is ha hb BitVec.setWidth_or.symm
+theorem xor_u8 {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .xor a b).eval xs gs = (u ^^^ v).toBitVec.setWidth 64 := two_is ha hb BitVec.setWidth_xor.symm
 
 /-! Places in memory. -/
 
@@ -218,7 +342,7 @@ theorem same_bool' {a b : Bool} (h : a = false) : (a = b) = ¬ b = true := by su
 theorem no_less {n m : Nat} (h : ¬ m ≤ n) : n - m = 0 := by omega
 
 theorem low_nat {xs : List Word} {gs : List (Got bits)} {a : Num} {n : Nat} (h : a.eval xs gs = BitVec.ofNat 64 n) : a.low xs gs = (UInt8.ofNat n).toBitVec := by
-  rw [← Num.low_eval, h]; apply BitVec.eq_of_toNat_eq; simp
+  rw [Num.low, h]; apply BitVec.eq_of_toNat_eq; simp
 
 /-! ## One way through a tree -/
 

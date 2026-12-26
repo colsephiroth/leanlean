@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 
-from functions import BLOCKS, SIZE, check, check_heap
+from functions import BLOCKS, MORE_NUMBERS, SIZE, check, check_heap
 
 cases, words, codes, heap_codes = [], [], {}, {}
 for line in sys.stdin:
@@ -204,5 +204,5 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, "in the emulator")
+check(codes, {"polynomialTwice", "twoBytes", "fnv", *MORE_NUMBERS}, call, memory[BLOCKS], same_memory, "in the emulator")
 check_heap(heap_codes, call, memory[BLOCKS], lambda: emulator.read(BLOCKS, SIZE), same_memory, "in the emulator")

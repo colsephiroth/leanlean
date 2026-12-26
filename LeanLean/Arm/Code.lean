@@ -15,8 +15,17 @@ open Compile
 def work (_ d : Nat) : Reg := BitVec.ofNat 5 (9 + d)
 
 /-- An argument has at most eight numbers in registers. `mov` and `movk` together have room for 32 bits. `strb` and `ldrb` have room for 12, and so have `str` and `ldr`, but those count in
-eights. -/
-abbrev limits : Limits := { args := 8, number := 2 ^ 32, offset := 4096, wide := fun i => i % 8 = 0 ∧ i < 32768, room := fun _ => 7 }
+eights. It can't do more with two numbers yet than add and take away. -/
+abbrev limits : Limits where
+  args   := 8
+  number := 2 ^ 32
+  offset := 4096
+  wide i := i % 8 = 0 ∧ i < 32768
+  room _ := 7
+  extra
+    | .add, _ | .sub, _ => some 0
+    | _, _ => none
+  turns  := false
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (_ : Nat) (q : Reg) : Nat := if 9 ≤ q.toNat ∧ q.toNat ≤ 15 then q.toNat - 8 else 0
@@ -47,7 +56,7 @@ theorem quiet_one {i : Instr} (h : match i with | .add d .. | .mov d _ | .movk d
 
 theorem makes_one {i : Instr} {s : Core × Mem 64} {d : Reg} {v : Word} (own : Own d) (q : asChip.Quiet i) (h : (s.1.exec s.2 i).1.get = (s.1.set d v).get) :
     asChip.Makes [i] s d v where
-  quiet j hj := by cases List.mem_singleton.1 hj; exact q
+  calm := q.calm s
   has := (congrFun h d).trans (set_same _ _ own.1)
   same p hp := (congrFun h p).trans (set_other _ _ hp)
 
@@ -60,16 +69,23 @@ theorem num_right {d : Reg} {v : Nat} (own : Own d) (small : v < 2 ^ 32) (s : Co
   · rename_i h
     rwa [show (BitVec.ofNat 16 v).setWidth 64 = BitVec.ofNat 64 v by apply BitVec.eq_of_toNat_eq; simp; omega] at first
   · have second := makes_one (s := asChip.run s [.mov d (BitVec.ofNat 16 v)]) own (quiet_one (i := .movk d (BitVec.ofNat 16 (v / 65536))) own) rfl
-    refine ⟨fun i hi => ?_, second.has.trans ?_, fun q hq => (second.same q hq).trans (first.same q hq)⟩
-    · rcases List.mem_cons.1 hi with rfl | hi
-      · exact first.quiet _ (.head _)
-      · exact second.quiet i hi
+    refine ⟨first.calm.append second.calm, second.has.trans ?_, fun q hq => (second.same q hq).trans (first.same q hq)⟩
     · rw [show (asChip.run s [.mov d (BitVec.ofNat 16 v)]).1.get d = (BitVec.ofNat 16 v).setWidth 64 from first.has]
       apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_append, BitVec.extractLsb'_toNat, BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow]
       rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, show v % 2 ^ 16 % 2 ^ 64 / 2 ^ 32 % 2 ^ 32 = 0 by omega, Nat.zero_mul, Nat.zero_or, ← Nat.shiftLeft_eq,
         ← Nat.shiftLeft_add_eq_or_of_lt (by omega), Nat.shiftLeft_eq]
       omega
+
+/-- Put what comes out of `a` and `b` in `t`. So far that's only adding and taking away. -/
+def two (t a b : Reg) : Op → List Instr
+  | .add => [.add t a b]
+  | .sub => [.sub t a b]
+  | _ => []
+
+theorem two_right {op : Op} {sure : Bool} {k : Nat} {t a b : Reg} (own : Own t) (extra : limits.extra op sure = some k) (s : Core × Mem 64) :
+    asChip.Makes (two t a b op) s t (op.eval (s.1.get a) (s.1.get b)) := by
+  cases op <;> first | cases extra; done | exact makes_one own (quiet_one own) rfl
 
 theorem short_right {k : Nat} (h : k < 4096) : (BitVec.ofNat 12 k).setWidth 64 = BitVec.ofNat 64 k := by
   apply BitVec.eq_of_toNat_eq; simp; omega
@@ -97,9 +113,9 @@ abbrev numbers : Numbers where
   Own    := Own
   num    := num
   move d a  := [.add d a 31]
-  add d a b := [.add d a b]
-  sub d a b := [.sub d a b]
   low d a   := [.uxtb d a]
+  not _ _   := []
+  two op _ n d _ a b := two (work n d) a b op
   load d b i := .ldrb d b (BitVec.ofNat 12 i)
   store b i v := .strb v b (BitVec.ofNat 12 i)
   loadWord d b i := .ldr d b (BitVec.ofNat 12 (i / 8))
@@ -112,9 +128,12 @@ abbrev numbers : Numbers where
   number_le  := by decide
   num_right own small s := num_right own small s
   move_right := move_right
-  add_right own _ _ := makes_one own (quiet_one own) rfl
-  sub_right own _ _ := makes_one own (quiet_one own) rfl
   low_right own _ := makes_one own (quiet_one own) rfl
+  not_right := nofun
+  two_right {_ _ n d _ _ _ _} _ extra lt _ enough _ _ _ _ _ s _ := by
+    have hd : d < 7 := by have : _ ≤ 7 := enough; omega
+    obtain ⟨c, v, k⟩ := two_right (work_own n d hd) extra s
+    exact ⟨c, v, fun q hq => k q (by rintro rfl; rw [rank_work n d hd] at hq; omega)⟩
   load_right {d b i} own ownb near := ⟨plain_one ⟨own, ownb⟩, fun _ _ => id,
     fun c a => by show a = _ + _ ↔ _; rw [short_right near, base_is ownb], fun c m => by
       refine ⟨(set_same _ _ own.1).trans ?_, fun q hq => set_other _ _ hq⟩
@@ -144,7 +163,7 @@ theorem HasGot.keep {n : Nat} (few : n ≤ 8) {gs : List (Got 64)} {g d : Nat} (
 theorem rank_ne {n d : Nat} (few : n ≤ 8) (hd : d < 7) {q : Reg} (hq : rank n q ≤ d) : q ≠ work n d := Numbers.rank_ne (N := numbers) few hd hq
 theorem code_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} {g : Nat} (e : Num) (d room : Nat) (s : Core × Mem 64)
     (le : g ≤ 7) (lo : g ≤ d) (hi : 0 < room → d + room ≤ 7) (ok : e.ok limits xs.length g room = true) (has : Has xs s.1) (got : HasGot xs.length gs g s.1) :
-    (∀ i ∈ code xs.length e d, asChip.Quiet i) ∧ (asChip.run s (code xs.length e d)).1.get (reg xs.length e d) = e.eval xs gs ∧ rank xs.length (reg xs.length e d) ≤ d + 1 ∧
+    asChip.Calm s (code xs.length e d) ∧ (asChip.run s (code xs.length e d)).1.get (reg xs.length e d) = e.eval xs gs ∧ rank xs.length (reg xs.length e d) ≤ d + 1 ∧
       ∀ q, rank xs.length q ≤ d → (asChip.run s (code xs.length e d)).1.get q = s.1.get q := Numbers.code_right (N := numbers) few e d room s le lo hi ok has got
 
 /-- Work a number out, and put it in register `t`. The other registers that this uses are the ones from `work n d` on. -/
@@ -152,32 +171,20 @@ def into (n d : Nat) (t : Reg) : Num → List Instr
   | .arg i => if param i = t then [] else [.add t (param i) 31]
   | .got k => [.add t (work n k) 31]
   | .lit v => num t v
-  | .add a b => code n a d ++ code n b (d + 1) ++ [.add t (reg n a d) (reg n b (d + 1))]
-  | .sub a b => code n a d ++ code n b (d + 1) ++ [.sub t (reg n a d) (reg n b (d + 1))]
+  | .two op a b => code n a d ++ code n b (d + 1) ++ two t (reg n a d) (reg n b (d + 1)) op
   | .byte a => code n a d ++ [.uxtb t (reg n a d)]
+  | .not _ => []
 
 theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} {g : Nat} {t : Reg} (own : Own t) (e : Num) (d room : Nat) (s : Core × Mem 64)
     (le : g ≤ 7) (lo : g ≤ d) (hi : 0 < room → d + room ≤ 7) (ok : e.ok limits xs.length g room = true) (has : Has xs s.1) (got : HasGot xs.length gs g s.1) :
-    (∀ i ∈ into xs.length d t e, asChip.Quiet i) ∧ (asChip.run s (into xs.length d t e)).1.get t = e.eval xs gs ∧
+    asChip.Calm s (into xs.length d t e) ∧ (asChip.run s (into xs.length d t e)).1.get t = e.eval xs gs ∧
       ∀ q, rank xs.length q ≤ d → q ≠ t → (asChip.run s (into xs.length d t e)).1.get q = s.1.get q := by
-  have two {a b : Num} {i : Instr} {v : Word} (r1 : 1 ≤ room) (oka : a.ok limits xs.length g room = true) (okb : b.ok limits xs.length g (room - 1) = true)
-      (last : ∀ u : Core × Mem 64, u.1.get (reg xs.length a d) = a.eval xs gs → u.1.get (reg xs.length b (d + 1)) = b.eval xs gs → asChip.Makes [i] u t v) :
-      (∀ j ∈ code xs.length a d ++ code xs.length b (d + 1) ++ [i], asChip.Quiet j) ∧ (asChip.run s (code xs.length a d ++ code xs.length b (d + 1) ++ [i])).1.get t = v ∧
-        ∀ q, rank xs.length q ≤ d → q ≠ t → (asChip.run s (code xs.length a d ++ code xs.length b (d + 1) ++ [i])).1.get q = s.1.get q := by
-    have hd := hi (by omega)
-    obtain ⟨qa, va, ra, ka⟩ := code_right few a d room s le lo hi oka has got
-    obtain ⟨qb, vb, -, kb⟩ := code_right few b (d + 1) (room - 1) (asChip.run s (code xs.length a d)) le (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
-    obtain ⟨ql, vl, kl⟩ := last (asChip.run (asChip.run s (code xs.length a d)) (code xs.length b (d + 1))) ((kb _ ra).trans va) vb
-    refine ⟨fun j hj => ?_, ?_, fun q hq ne => ?_⟩
-    · simp only [List.mem_append] at hj; exact hj.elim (·.elim (qa j) (qb j)) (ql j)
-    · rw [asChip.run_append, asChip.run_append]; exact vl
-    · rw [asChip.run_append, asChip.run_append]; exact (kl q ne).trans ((kb q (by omega)).trans (ka q hq))
   cases e with
   | arg i =>
     have hi : i < xs.length := by simpa [Num.ok] using ok
     have v := (has i hi).trans (show xs[i] = (Num.arg i).eval xs gs by simp [Num.eval, hi])
     simp only [into]; split
-    · subst t; exact ⟨nofun, v, fun _ _ _ => rfl⟩
+    · subst t; exact ⟨Chip.calm_nil, v, fun _ _ _ => rfl⟩
     · obtain ⟨q, h, k⟩ := move_right (a := param i) own s
       exact ⟨q, h.trans v, fun q _ ne => k q ne⟩
   | got k =>
@@ -188,17 +195,23 @@ theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
     simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
     obtain ⟨q, h, k⟩ := num_right own ok.1 s
     exact ⟨q, h, fun q _ ne => k q ne⟩
-  | add a b =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-    exact two ok.1.1 ok.1.2 ok.2 fun u va vb => by rw [Num.eval, ← va, ← vb]; exact makes_one own (quiet_one own) rfl
-  | sub a b =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-    exact two ok.1.1 ok.1.2 ok.2 fun u va vb => by rw [Num.eval, ← va, ← vb]; exact makes_one own (quiet_one own) rfl
+  | two op a b =>
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at ok
+    obtain ⟨⟨⟨r1, oka⟩, okb⟩, k, extra, -⟩ := ok
+    have hd := hi (by omega)
+    obtain ⟨qa, va, ra, ka⟩ := code_right few a d room s le lo hi oka has got
+    obtain ⟨qb, vb, -, kb⟩ := code_right few b (d + 1) (room - 1) (asChip.run s (code xs.length a d)) le (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
+    obtain ⟨ql, vl, kl⟩ := two_right (a := reg xs.length a d) (b := reg xs.length b (d + 1)) own extra (asChip.run (asChip.run s (code xs.length a d)) (code xs.length b (d + 1)))
+    refine ⟨(qa.append qb).append (by rw [asChip.run_append]; exact ql), ?_, fun q hq ne => ?_⟩
+    · rw [into, asChip.run_append, asChip.run_append]
+      exact vl.trans (by rw [vb, show Core.get _ (reg xs.length a d) = _ from (kb _ ra).trans va, Num.eval])
+    · rw [into, asChip.run_append, asChip.run_append]; exact (kl q ne).trans ((kb q (by omega)).trans (ka q hq))
+  | not => simp only [Num.ok, Bool.and_eq_true] at ok; cases ok.2
   | byte a =>
     simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
     obtain ⟨qa, va, -, ka⟩ := code_right few a d room s le lo hi ok.2 has got
     obtain ⟨ql, vl, kl⟩ := makes_one (s := asChip.run s (code xs.length a d)) (i := .uxtb t (reg xs.length a d)) own (quiet_one own) rfl
-    refine ⟨fun j hj => (List.mem_append.1 hj).elim (qa j) (ql j), ?_, fun q hq ne => ?_⟩
+    refine ⟨qa.append ql, ?_, fun q hq ne => ?_⟩
     · rw [into, asChip.run_append]; exact vl.trans (by rw [Num.eval, ← va])
     · rw [into, asChip.run_append]; exact (kl q ne).trans (ka q hq)
 
@@ -250,7 +263,7 @@ theorem slots_facts {n g : Nat} {args : List Num} (hn : n ≤ 8) (hg : g < 7) (h
 /-- Two numbers go where a function looks for them. -/
 theorem pair_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} {g : Nat} (a b : Num) (s : Core × Mem 64) (lt : g < 7)
     (oka : a.ok limits xs.length g (7 - g - 1) = true) (okb : b.ok limits xs.length g (7 - g - 1) = true) (has : Has xs s.1) (got : HasGot xs.length gs g s.1) :
-    (∀ i ∈ pair xs.length g a b, asChip.Quiet i) ∧ (asChip.run s (pair xs.length g a b)).1.get 0 = a.eval xs gs ∧ (asChip.run s (pair xs.length g a b)).1.get 1 = b.eval xs gs := by
+    asChip.Calm s (pair xs.length g a b) ∧ (asChip.run s (pair xs.length g a b)).1.get 0 = a.eval xs gs ∧ (asChip.run s (pair xs.length g a b)).1.get 1 = b.eval xs gs := by
   obtain ⟨qa, va, -, ka⟩ := code_right few a g (7 - g - 1) s (by omega) (Nat.le_refl _) (by omega) oka has got
   let s₁ := asChip.run s (code xs.length a g)
   obtain ⟨qc, c1, c2⟩ := move_right (a := reg xs.length a g) (work_own xs.length g lt) s₁
@@ -260,13 +273,7 @@ theorem pair_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
   let s₃ := asChip.run s₂ (into xs.length (g + 1) 1 b)
   obtain ⟨qe, e1, e2⟩ := move_right (a := work xs.length g) (by decide : Own 0) s₃
   have all : asChip.run s (pair xs.length g a b) = asChip.run s₃ [.add 0 (work xs.length g) 31] := by simp only [pair, asChip.run_append]; rfl
-  refine ⟨fun i hi => ?_, ?_, ?_⟩
-  · simp only [pair, List.mem_append] at hi
-    rcases hi with hi | hi | hi | hi
-    · exact qa i hi
-    · exact qc i hi
-    · exact qb i hi
-    · exact qe i hi
+  refine ⟨qa.append (qc.append (qb.append qe)), ?_, ?_⟩
   · have ne : ∀ d < 7, work xs.length d ≠ 1 := show ∀ d < 7, work 0 d ≠ 1 by decide
     rw [all]
     exact e1.trans ((kb _ (by rw [rank_work _ g lt]; exact Nat.le_refl _) (ne g lt)).trans (c1.trans va))
@@ -289,8 +296,8 @@ theorem spills_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64
     simp only [List.all_cons, Bool.and_eq_true] at ok
     obtain ⟨q₁, v₁, -, k₁⟩ := code_right few e g (7 - g - 1) s (by omega) (Nat.le_refl _) (by omega) ok.1 has got
     let s₁ := asChip.run s (code xs.length e g)
-    have sp₁ : s₁.1.sp = s.1.sp := asChip.run_sp (fun i hi => (q₁ i hi).plain) s
-    have mem₁ : s₁.2 = s.2 := asChip.quiet_mem q₁ s
+    have sp₁ : s₁.1.sp = s.1.sp := q₁.sp
+    have mem₁ : s₁.2 = s.2 := q₁.mem
     let s₂ := asChip.run s₁ [.str (reg xs.length e g) 31 (BitVec.ofNat 12 k)]
     have at_ : s₁.1.base 31 + (BitVec.ofNat 12 k ++ 0#3).setWidth 64 = s.1.sp + BitVec.ofNat 64 (8 * k) := by rw [slot (by omega), ← sp₁]; rfl
     have mem : s₂.2 = putWord s₁.2 (s.1.sp + BitVec.ofNat 64 (8 * k)) (e.eval xs gs) := by rw [← at_, ← v₁]; rfl
@@ -301,7 +308,7 @@ theorem spills_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64
       simp only [spills, asChip.run_append]; rfl
     have wrap := (s.1.sp + BitVec.ofNat 64 (8 * k)).isLt
     refine ⟨?_, fun q hq => by rw [split]; exact (regs q hq).trans (k₁ q hq), by rw [split]; exact sp, ?_, fun a h => ?_, fun a h => ?_⟩
-    · exact (asChip.goes_append ..).2 ⟨asChip.plain_goes (fun i hi => (q₁ i hi).plain) _, ⟨fun _ => by rw [show s₁.1.sp = _ from sp₁]; exact level, rfl⟩, go⟩
+    · exact (asChip.goes_append ..).2 ⟨q₁.goes, ⟨fun _ => by rw [show s₁.1.sp = _ from sp₁]; exact level, rfl⟩, go⟩
     · rw [split]
       refine ⟨?_, by rw [next_slot]; exact there⟩
       have put : wordAt s₂.2 (s.1.sp + BitVec.ofNat 64 (8 * k)) = e.eval xs gs := by rw [mem]; exact wordAt_putWord ..
@@ -313,7 +320,7 @@ theorem spills_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64
       simp only [row, BitVec.toNat_sub, BitVec.toNat_add, BitVec.reduceToNat] at ha h wrap; omega
     · rw [List.length_cons]
       rcases (asChip.stores_append ..).1 h with h | h | h
-      · exact (asChip.quiet_stores q₁ _ _ h).elim
+      · exact (q₁.stores _ h).elim
       · have h : row (s₁.1.base 31 + (BitVec.ofNat 12 k ++ 0#3).setWidth 64) 8 a := h
         rw [at_] at h; unfold row at h ⊢; omega
       · have h := stores a h
@@ -321,7 +328,7 @@ theorem spills_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64
         have := a.isLt
         simp only [row, BitVec.toNat_sub, BitVec.toNat_add, BitVec.reduceToNat] at h wrap ⊢; omega
     · rcases (asChip.looks_append ..).1 h with h | h | h
-      · exact asChip.quiet_looks q₁ _ _ h
+      · exact q₁.looks _ h
       · exact h
       · exact looks a h
 
@@ -334,17 +341,16 @@ theorem arg_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} 
       (∀ q ∈ theirs, t.1.get q = s.1.get q) ∧
       (∀ a, asChip.Stores s (argCode xs.length g args) a → row s.1.sp (8 * spill args) a) ∧
       ∀ a, asChip.Looks s (argCode xs.length g args) a → row s.1.sp (8 * spill args) a := by
-  have quiet {args : List Num} (h : ∀ i ∈ argCode xs.length g args, asChip.Quiet i)
+  have quiet {args : List Num} (h : asChip.Calm s (argCode xs.length g args))
       (v : ∀ i (h : i < args.length), (asChip.run s (argCode xs.length g args)).1.get (param i) = args[i].eval xs gs) :
       let t := asChip.run s (argCode xs.length g args)
       asChip.Goes s (argCode xs.length g args) ∧ (∀ i (h : i < args.length), t.1.get (param i) = args[i].eval xs gs) ∧ t.1.sp = s.1.sp ∧
         (∀ q ∈ theirs, t.1.get q = s.1.get q) ∧
         (∀ a, asChip.Stores s (argCode xs.length g args) a → row s.1.sp (8 * spill args) a) ∧
         ∀ a, asChip.Looks s (argCode xs.length g args) a → row s.1.sp (8 * spill args) a :=
-    have plain := fun i hi => (h i hi).plain
-    ⟨asChip.plain_goes plain s, v, asChip.run_sp plain s, asChip.run_kept plain s, fun _ h' => (asChip.quiet_stores h _ _ h').elim, fun _ h' => (asChip.quiet_looks h _ _ h').elim⟩
+    ⟨h.goes, v, h.sp, h.kept, fun _ h' => (h.stores _ h').elim, fun _ h' => (h.looks _ h').elim⟩
   match args, few', ok with
-  | [], _, _ => exact quiet (args := []) nofun nofun
+  | [], _, _ => exact quiet (args := []) Chip.calm_nil nofun
   | [a], _, ok =>
     simp only [List.all_cons, List.all_nil, Bool.and_true] at ok
     obtain ⟨q, v, -⟩ := into_right few (by decide : Own 0) a g (7 - g - 1) s (by omega) (Nat.le_refl _) (by omega) ok has got
@@ -409,7 +415,7 @@ theorem saved_free : ∀ n ≤ 8, ∀ g < 7, ∀ k < 7, k < g ∨ work n k ∉ s
 
 /-- What the answer's registers held ends up where it's kept, and nothing else changes. -/
 theorem keep_right {n g : Nat} (kept : Nat) (lt : g + kept ≤ 7) (s : Core × Mem 64) :
-    (∀ i ∈ keep n g kept, asChip.Quiet i) ∧ (1 ≤ kept → (asChip.run s (keep n g kept)).1.get (work n g) = s.1.get 0) ∧
+    asChip.Calm s (keep n g kept) ∧ (1 ≤ kept → (asChip.run s (keep n g kept)).1.get (work n g) = s.1.get 0) ∧
       (2 ≤ kept → (asChip.run s (keep n g kept)).1.get (work n (g + 1)) = s.1.get 1) ∧
       ∀ q, (∀ k < 7, g ≤ k → q ≠ work n k) → (asChip.run s (keep n g kept)).1.get q = s.1.get q := by
   by_cases h₁ : 1 ≤ kept
@@ -422,9 +428,8 @@ theorem keep_right {n g : Nat} (kept : Nat) (lt : g + kept ≤ 7) (s : Core × M
       have ne : work n g ≠ work n (g + 1) := by
         intro e; have e := congrArg (rank n) e; rw [rank_work n _ lt1, rank_work n g (by omega)] at e; omega
       have ne1 : ∀ d < 7, 1 ≠ work n d := show ∀ d < 7, 1 ≠ work 0 d by decide
-      refine ⟨fun i hi => ?_, fun _ => ?_, fun _ => ?_, fun q h => ?_⟩
-      · simp only [keep, h₁, h₂, ite_true, List.mem_append] at hi
-        exact hi.elim (qb i) (qc i)
+      refine ⟨?_, fun _ => ?_, fun _ => ?_, fun q h => ?_⟩
+      · simp only [keep, h₁, h₂, ite_true]; exact qb.append qc
       · rw [all]; exact (c2 _ ne).trans b1
       · rw [all]; exact c1.trans (b2 _ (ne1 g (by omega)))
       · rw [all]; exact (c2 q (h _ lt1 (by omega))).trans (b2 q (h g (by omega) (Nat.le_refl _)))
@@ -432,7 +437,7 @@ theorem keep_right {n g : Nat} (kept : Nat) (lt : g + kept ≤ 7) (s : Core × M
       rw [code_]; exact ⟨qb, fun _ => b1, fun h => absurd h h₂, fun q h => b2 q (h g (by omega) (Nat.le_refl _))⟩
   · have h₂ : ¬ 2 ≤ kept := by omega
     have code_ : keep n g kept = [] := by simp only [keep, h₁, h₂, ite_false, List.nil_append]
-    rw [code_]; exact ⟨nofun, fun h => absurd h h₁, fun h => absurd h h₂, fun _ _ => rfl⟩
+    rw [code_]; exact ⟨Chip.calm_nil, fun h => absurd h h₁, fun h => absurd h h₂, fun _ _ => rfl⟩
 
 /-- What has to survive a call is right below where the stack pointer was. -/
 def Saved (n g : Nat) (m : Mem 64) (sp : Word) (c : Core) : Prop := Stacked m (sp - BitVec.ofNat 64 (8 * (saved n g).length)) ((saved n g).reverse.map c.get)
@@ -517,10 +522,9 @@ theorem behind_right {n g kept : Nat} {args : List Num} {s : Core × Mem 64} {sp
   rw [← hF] at f1 f2 f3 small level₁ at_
   rw [← hL] at f3
   obtain ⟨q₁, a₁, a₁', o₁⟩ := keep_right (n := n) kept lt s
-  have plain := fun i hi => (q₁ i hi).plain
   let s₁ := asChip.run s (keep n g kept)
-  have sp₁ : s₁.1.sp = sp - BitVec.ofNat 64 (8 * F) := (asChip.run_sp plain s).trans at_
-  have m₁ : s₁.2 = s.2 := asChip.quiet_mem q₁ s
+  have sp₁ : s₁.1.sp = sp - BitVec.ofNat 64 (8 * F) := q₁.sp.trans at_
+  have m₁ : s₁.2 = s.2 := q₁.mem
   have to : sp - BitVec.ofNat 64 (8 * F) + BitVec.ofNat 64 (8 * (F - L)) = sp - BitVec.ofNat 64 (8 * L) := by
     rw [sub_add _ (by omega), show 8 * F - 8 * (F - L) = 8 * L by omega]
   obtain ⟨go₂, r₂, o₂, sp₂, l₂, w₂⟩ := gets_right (saved n g).reverse (by simpa using saved_real n few g lt0) (F - L) s₁ c.get (by rw [List.length_reverse, ← hL]; omega)
@@ -534,17 +538,17 @@ theorem behind_right {n g kept : Nat} {args : List Num} {s : Core × Mem 64} {sp
   have outs (k : Nat) (hk : k < 7) (le : g ≤ k) : s₂.1.get (work n k) = s₁.1.get (work n k) := o₂ _ ((saved_free n few g lt0 k hk).resolve_left (by omega))
   have ne : ∀ q ∈ theirs, ∀ k < 7, q ≠ work n k := show ∀ q ∈ theirs, ∀ k < 7, q ≠ work 0 k by decide
   simp only [all, r₃]
-  refine ⟨(asChip.goes_append ..).2 ⟨asChip.plain_goes plain _, (asChip.goes_append ..).2 ⟨go₂, ⟨trivial, rfl⟩, trivial⟩⟩, fun a h => ?_, fun a h => ?_, ?_,
+  refine ⟨(asChip.goes_append ..).2 ⟨q₁.goes, (asChip.goes_append ..).2 ⟨go₂, ⟨trivial, rfl⟩, trivial⟩⟩, fun a h => ?_, fun a h => ?_, ?_,
     fun i hi => r₂ _ (saved_param hi), fun k hk => r₂ _ (saved_work hk), fun h => (outs g lt0 (Nat.le_refl _)).trans (a₁ h), fun h => (outs (g + 1) (by omega) (by omega)).trans (a₁' h),
     r₂ 30 (.head _), fun q hq h => (o₂ q ((saved_theirs n few g lt0 q hq).resolve_left h)).trans (o₁ q fun k hk _ => ne q hq k hk)⟩
   · rcases (asChip.stores_append ..).1 h with h | h
-    · exact asChip.quiet_stores q₁ _ _ h
+    · exact q₁.stores _ h
     · rcases (asChip.stores_append ..).1 h with h | h | h
       · exact w₂ a h
       · exact h
       · exact h
   · rcases (asChip.looks_append ..).1 h with h | h
-    · exact (asChip.quiet_looks q₁ _ _ h).elim
+    · exact (q₁.looks _ h).elim
     · rcases (asChip.looks_append ..).1 h with h | h | h
       · have h := l₂ a h
         rw [row_depth (Nat.le_refl _) (by omega)] at h; omega
@@ -659,7 +663,7 @@ def answerCode (n g : Nat) : List Num → List Instr
 theorem answer_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} {g : Nat} (answer : List Num) (s : Core × Mem 64) (le : g ≤ 7)
     (ok : answerOk limits xs.length g answer = true) (has : Has xs s.1) (got : HasGot xs.length gs g s.1) :
     let t := asChip.run s (answerCode xs.length g answer)
-    (∀ i ∈ answerCode xs.length g answer, asChip.Quiet i) ∧ ∀ i (h : i < answer.length), t.1.get (if i = 0 then 0 else 1) = answer[i].eval xs gs := by
+    asChip.Calm s (answerCode xs.length g answer) ∧ ∀ i (h : i < answer.length), t.1.get (if i = 0 then 0 else 1) = answer[i].eval xs gs := by
   have one {a : Num} (oka : a.ok limits xs.length g (7 - g) = true) := into_right few (by decide : Own 0) a g (7 - g) s le (Nat.le_refl _) (by omega) oka has got
   match answer, ok with
   | [a], ok =>
@@ -681,7 +685,7 @@ theorem answer_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64
         simp only [answerOk, Bool.and_eq_true, decide_eq_true_eq] at ok
         obtain ⟨q, w, -⟩ := one ok.1
         obtain ⟨q', w', k'⟩ := num_right (by decide : Own 1) ok.2 (asChip.run s (into xs.length g 0 a))
-        refine ⟨fun i hi => (List.mem_append.1 hi).elim (q i) (q' i), fun i hi => ?_⟩
+        refine ⟨q.append q', fun i hi => ?_⟩
         rw [answerCode, asChip.run_append]
         match i, hi with
         | 0, _ => exact (k' 0 (by decide)).trans w

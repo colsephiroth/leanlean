@@ -96,10 +96,11 @@ for place in DATA:
     os.pwrite(box, memory[place], place)
 
 
-def put(state, core):
+def put(state, core, now=None):
+    """The state with these numbers in it. If Lean says that nobody knows a flag, that's a 2. Then it's whatever it is `now`."""
     pc, flags, r = core[0], core[1:7], core[7:]
     out = dict(state, pc=pc, **dict(zip(CHIP, r)))
-    out["flags"] = state["flags"] & ~FLAG_BITS | sum(f << b for f, b in zip(flags, FLAGS))
+    out["flags"] = state["flags"] & ~FLAG_BITS | sum(f << b if f < 2 else now["flags"] & 1 << b for f, b in zip(flags, FLAGS))
     return out
 
 
@@ -123,7 +124,8 @@ for text, code, before, after, (spot,), there, then in cases:
     if not os.WIFSTOPPED(status) or os.WSTOPSIG(status) != signal.SIGTRAP:
         sys.exit(f"The chip couldn't do '{text}' ({bytes(code).hex(' ')}).")
     ptrace(GET, pid, regs)
-    now, want = dict(zip(LINUX, regs)), put(state, after)
+    now = dict(zip(LINUX, regs))
+    want = put(state, after, now)
     for n in LINUX:
         if n != "orig_rax" and now[n] != want[n]:
             sys.exit(f"After '{text}' ({bytes(code).hex(' ')}) from {state}, Lean says {n} = {want[n]:#x}, and the chip {now[n]:#x}.")
@@ -134,7 +136,7 @@ for text, code, before, after, (spot,), there, then in cases:
     kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else "store eight" if text.startswith("mov qword") else
           "load eight" if "qword ptr" in text else
           "number" if text.startswith("mov ") and text[-1].isdigit() and "," in text and text.split(", ")[1].isdigit() else text.split()[0]] += 1
-if len(kinds) != 17:
+if len(kinds) != 26:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
