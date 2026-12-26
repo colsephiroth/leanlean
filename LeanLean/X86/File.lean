@@ -79,8 +79,6 @@ def entryAt (f : List Byte) (i : Nat) : Option (List Part) :=
   else if kind = 0x6474e551 ∧ rights = 6 then some []
   else none
 
--- A page is never 0 bytes long.
-set_option linter.panic false in
 /-- **Math:** the parts are at p₁ < p₂ < …, none is empty, no page has boxes of two of them, and all of them are between 2¹⁶ and 2³²
 
 **English:** there's nothing in their way. Linux keeps the lowest addresses free, and puts its own things far above. Two parts can't be in one page, because a page has the same rights
@@ -89,6 +87,8 @@ def Clear (from_ : Nat) : List Part → Prop
   | [] => from_ ≤ 2 ^ 32
   | p :: ps => from_ ≤ p.place.toNat / page * page ∧ p.bytes ≠ [] ∧ Clear (p.place.toNat + p.bytes.length) ps
 
+-- A page is never 0 bytes long.
+set_option linter.panic false in
 instance decideClear : (n : Nat) → (ps : List Part) → Decidable (Clear n ps)
   | n, [] => inferInstanceAs (Decidable (n ≤ 2 ^ 32))
   | n, p :: ps => have := decideClear (p.place.toNat + p.bytes.length) ps; inferInstanceAs (Decidable (n ≤ p.place.toNat / page * page ∧ p.bytes ≠ [] ∧ Clear (p.place.toNat + p.bytes.length) ps))

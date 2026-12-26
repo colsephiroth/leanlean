@@ -27,9 +27,6 @@ compiler keeps its own account of permissions, and that one is proved.
 namespace LeanLean.Once
 open Lean Meta Elab Command
 
--- Nothing depends on this check, so a wrong default can only make it say too much or too little.
-set_option linter.panic false
-
 inductive Need where
   | copy | drop
   deriving BEq, Hashable, Inhabited, Repr
