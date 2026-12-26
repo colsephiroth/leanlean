@@ -12,7 +12,7 @@ globs = ["LeanLean.*"]
 
 [[lean_lib]]
 name = "Tests"
-globs = ["Tests.*"]
+globs = ["Tests.+"]
 
 [[lean_lib]]
 name = "scripts"

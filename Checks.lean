@@ -68,12 +68,13 @@ def onlyLeansAxioms (files : Array Name) : IO Nat := unsafe withImportModules (f
 
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them.
 
-It runs once for `LeanLean`, once for `Tests` and once for each program, all at the same time. Each run goes through one file after the other,
+It runs once for `LeanLean`, once for `Tests`, once for each folder in `Tests` and once for each program, all at the same time. Each run goes through one file after the other,
 because each file needs a lot of memory for a moment. -/
 def checkedAgain (files : Array Name) : IO Unit := do
-  let roots := files.foldl (fun roots file => if roots.contains file.getRoot then roots else roots.push file.getRoot) #[]
+  let part (file : Name) : Name := match file.components with | [`Tests, folder, _] => `Tests ++ folder | _ => file.getRoot
+  let roots := files.foldl (fun roots file => if roots.contains (part file) then roots else roots.push (part file)) #[]
   let runs ← roots.mapM fun root => return (root, ← IO.asTask (prio := .dedicated) (IO.Process.output {
-    cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v", root.toString], env := #[("LEAN_NUM_THREADS", "1")] }))
+    cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ (files.filter (part · == root)).map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] }))
   let mut gone := #[]
   for (root, run) in runs do
     let out ← IO.ofExcept run.get

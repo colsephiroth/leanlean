@@ -1,4 +1,4 @@
-import Tests
+import Tests.All
 import Tests.X86.Native
 import Tests.X86.ProgramCheats
 
