@@ -34,7 +34,7 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
   simp only [List.getElem?_map, Option.map_map]; rfl
 
 /-- The same for a function that may ask for new memory. -/
-theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
+theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
     (r : Runs bare code x m h n) : Runs (bareOn real) code x m h n :=
   let ⟨y, h', goes, returns, rest⟩ := r.ends
   ⟨y, h', goes, on_real real returns, rest⟩

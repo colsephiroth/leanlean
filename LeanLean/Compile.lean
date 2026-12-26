@@ -667,6 +667,8 @@ where
           throwError "I don't know yet how a function can give back this or an error:{indentExpr β}\nSo far it can be a block, a number, a Bool or nothing."
         pure i
       | none => instOf y
+    if let some c ← makesException? answerInst then
+      throwError "'{c}' says what a value is in registers, and somebody wrote that by hand. It makes an exception with `lent` or `known`, so a part of the answer could get lost without a word about it."
     let words ← parts.flatMapM numbers
     if words.size > backend.limits.args then
       throwError "'{name}' gets {words.size} numbers, and so far I can only hand over {backend.limits.args}. A block counts as two: how long it is, and where it is."
@@ -807,11 +809,11 @@ where
         throwError "'{name}' gives back a block, and I can't see that it came from the heap. Only such a block can be told from an error."
       unless kept do throwError "'{name}' calls a function that nobody has proved to give back all the memory that it gets."
       let α := (← whnfR c.type).appFn!.appArg!
-      return (β, α, ← synthInstance (← passedType (α)), ← synthInstance (← passedType (β)), ← synthInstance (← mkAppM ``CanFail #[β]))
+      return (β, α, ← synthInstance (← passedType (α)), ← synthInstance (← passedType (β)), ← synthInstance (← mkAppM ``CanFail #[β]), ← synthInstance (← tellsType β))
     let endsAt (args : Array Expr) : MetaM (Array Expr) := do
-      let some (β, α, i, j, k) := new? | throwError "not a function in New"
+      let some (β, α, i, j, k, l) := new? | throwError "not a function in New"
       let x := (c.came.replaceFVars params args).getArg! 2
-      return #[c.target, α.replaceFVars params args, β, i.replaceFVars params args, j, k, whole, x, mkAppN (← itself name) (ownOf args), args.back!, ← stackAt args]
+      return #[c.target, α.replaceFVars params args, β, i.replaceFVars params args, j, k, l, whole, x, mkAppN (← itself name) (ownOf args), args.back!, ← stackAt args]
     let goalAt (args : Array Expr) : MetaM Expr := do
       if new?.isNone then return mkAppN (sized ``Does) (does c.came y S)
       return mkApp2 (mkConst ``Exists [1]) c.answer (mkAppN (sized ``Asks.Ends) (← endsAt args))
@@ -931,7 +933,7 @@ where
       mkAppN (sized ``Works.returns) #[c.target, c.type, c.answer, c.inst, c.answerInst, mkConst code, c.came, y, S, mkConst ``False, a, few, room, both]
     let claim ← match new? with
       | none => mkAppM ``Returns #[c.target, mkConst code, c.came, y, S]
-      | some _ => do pure <| mkAppN (sized ``Runs) ((← endsAt params).set! 6 (mkConst code))
+      | some _ => do pure <| mkAppN (sized ``Runs) ((← endsAt params).set! 7 (mkConst code))
     let conditions := (trust?.map fun t => #[t.real] ++ t.that.map (·.2)).getD #[]
     let withRoom (k : Array Expr → Expr → MetaM Unit) : MetaM Unit := do
       if stack.isFixed then k #[] (smallLit (mkNatLit stack.base))

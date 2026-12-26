@@ -30,7 +30,7 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
     (fun _ _ e i => match i with | 0 | 1 => congrArg (fun c : Core => some (c.r _)) e | _ + 2 => rfl) (fun _ _ => trivial) (fun _ h => h) r
 
 /-- The same for a function that may ask for new memory. -/
-theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
+theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
     (r : Runs linux code x m h n) : Runs (linuxOn real) code x m h n :=
   let ⟨y, h', goes, returns, rest⟩ := r.ends
   ⟨y, h', goes, on_real real returns, rest⟩

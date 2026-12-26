@@ -172,4 +172,9 @@ theorem usesAStackThatIsntThere_fails : ¬ Prints (file usesAStackThatIsntThere 
 /-- And something that isn't a program at all. We don't say what Linux does with it, so nobody can promise anything. -/
 theorem notAProgramFile_fails (text : String) : ¬ Prints hi text := fun p => absurd p.starts (by rintro ⟨i, h⟩; revert h; rw [show loads hi = none by decide +kernel]; nofun)
 
+/-- Linux doesn't start a file with more than 1170 entries in front. So nobody can promise anything about one either, even if the rest of it is a good program. -/
+theorem tooManyEntries_fails {f : List Byte} (text : String) (many : 1170 < field f 56 2) : ¬ Prints f text := fun p => by
+  obtain ⟨i, h⟩ := p.starts
+  rw [loads, ite_eq_right (by omega)] at h; cases h
+
 end Tests.X86.Program

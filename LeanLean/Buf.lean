@@ -16,7 +16,8 @@ structure Buf (bits : Nat := 64) where
   size : Nat
   private ptr : Ptr (Vector UInt8 size) bits
   items : Erased (Vector UInt8 size)
-  private fits : size ≤ 2 ^ bits
+  /-- There's at least one box that isn't in it. So its length always fits in a register, and is never mistaken for 0. -/
+  private fits : size < 2 ^ bits
   /-- Its address fits in a register. -/
   private narrow : bits ≤ 64
   private own : Owns ptr items
@@ -34,11 +35,24 @@ def Buf.address (b : @& Buf bits) : Address bits := b.ptr.addr
 
 **English:** when a program runs, a block is two numbers, and its bytes come along.
 
-A block of all the 2⁶⁴ boxes of a PC would show up as length 0. Nobody can hand one over, because the code that gets it has to be somewhere
-too, so `Call` rules it out. Somebody could lend one, and then the length that the function sees is 0. -/
+A block of all the 2⁶⁴ boxes of a PC would show up as length 0. That's why there's no such block: `fits` rules it out. -/
 @[default_instance 10] noncomputable instance : Passed (Buf bits) bits where
   words b := [BitVec.ofNat 64 b.size, b.address.setWidth 64]
   memory b := b.ptr.holds b.items.out
+  one {x y m} _ _ h _ mx my _ _ := by
+    obtain ⟨n, ⟨p⟩, xs, fits, narrow, own⟩ := x
+    obtain ⟨n', ⟨p'⟩, ys, fits', _, own'⟩ := y
+    obtain ⟨size, h⟩ := List.cons.inj h
+    have size : n % 2 ^ 64 = n' % 2 ^ 64 := by simpa only [BitVec.toNat_ofNat] using congrArg BitVec.toNat size
+    have place : p.toNat % 2 ^ 64 = p'.toNat % 2 ^ 64 := by
+      have := congrArg BitVec.toNat (List.cons.inj h).1; rwa [BitVec.toNat_setWidth, BitVec.toNat_setWidth] at this
+    have := Nat.pow_le_pow_right (n := 2) (by decide) narrow
+    have := p.isLt; have := p'.isLt
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at size place
+    obtain rfl := size
+    obtain rfl := BitVec.eq_of_toNat_eq place
+    obtain rfl := Erased.out_inj (Ptr.holds_once (Nat.le_of_lt fits) mx my)
+    rfl
 
 namespace Buf
 
@@ -100,7 +114,7 @@ private theorem item_apart {n : Nat} (p : Ptr (Vector UInt8 n) bits) (xs : Vecto
 
 **English:** look at item `i`. The block is only lent to `get`, so whoever asks still has it. Lean's own `b[i]` means this. -/
 def get (b : @& Buf bits) (i : Nat) (h : i < b.size) : UInt8 :=
-  (item b.ptr i).readIn (.mk b.items.out[i]) b.own (by simpa using item_partOf b.ptr b.items.out b.fits i h)
+  (item b.ptr i).readIn (.mk b.items.out[i]) b.own (by simpa using item_partOf b.ptr b.items.out (Nat.le_of_lt b.fits) i h)
 
 instance : GetElem (Buf bits) Nat UInt8 (fun b i => i < b.size) where
   getElem b i h := b.get i h
@@ -119,12 +133,12 @@ theorem getElem_eq (b : Buf bits) (i : Nat) (h : i < b.size) : b[i] = b.items.ou
 joins the two again. -/
 def set (b : Buf bits) (i : Nat) (v : UInt8) (h : i < b.size := by get_elem_tactic) : Buf bits :=
   let (one, rest) := b.own.cut (.mk ((item b.ptr i).holds b.items.out[i]))
-    (by simpa using item_partOf b.ptr b.items.out b.fits i h)
+    (by simpa using item_partOf b.ptr b.items.out (Nat.le_of_lt b.fits) i h)
   let one := (item b.ptr i).write (x := .mk b.items.out[i]) (one.as _ (by simp)) v
   { b with
     items := .mk (b.items.out.set i v)
     own := (one.join rest (by simpa using item_apart b.ptr b.items.out i h v)).as _
-      (by simpa using item_join b.ptr b.items.out b.fits i h v) }
+      (by simpa using item_join b.ptr b.items.out (Nat.le_of_lt b.fits) i h v) }
 
 @[simp] theorem size_set (b : Buf bits) (i : Nat) (v : UInt8) (h : i < b.size) : (b.set i v).size = b.size := rfl
 
@@ -150,7 +164,7 @@ def permission (b : Buf bits) : Permission (bits := bits) (.mk (Passed.memory b)
 /-- **Math:** if dom(c) = {a, …, a + n - 1}, then this is the block of n bytes at a, with what c says in it.
 
 **English:** put a block around a permission. It has to be for a row of boxes. -/
-def ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n ≤ 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) : Buf bits where
+def ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n < 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) : Buf bits where
   size := n
   ptr := ⟨a⟩
   items := .mk (Vector.ofFn fun i => ⟨(c.out (a + BitVec.ofNat bits i)).getD 0⟩)
@@ -168,14 +182,16 @@ def ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n ≤ 2 ^ 
       | some v => rfl
     · exact Classical.not_not.1 fun h' => h ((is x).1 h'))
 
-@[simp] theorem size_ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n ≤ 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
+@[simp] theorem size_ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n < 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
     (ofRow narrow a n fits own is).size = n := rfl
-@[simp] theorem address_ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n ≤ 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
+@[simp] theorem address_ofRow (narrow : bits ≤ 64) (a : Address bits) (n : Nat) (fits : n < 2 ^ bits) {c : Erased (Piece bits)} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
     (ofRow narrow a n fits own is).address = a := rfl
 
 /-- An address fits in a register. -/
 theorem short (b : Buf bits) : bits ≤ 64 := b.narrow
-theorem size_le (b : Buf bits) : b.size ≤ 2 ^ bits := b.fits
+theorem size_lt (b : Buf bits) : b.size < 2 ^ bits := b.fits
+/-- And so does a length. -/
+theorem size_fits (b : Buf bits) : b.size < 2 ^ 64 := Nat.lt_of_lt_of_le b.fits (Nat.pow_le_pow_right (by decide) b.narrow)
 
 /-- The boxes of a block. -/
 theorem has_iff (b : Buf bits) (a : Address bits) : (Passed.memory b).Has a ↔ row b.address b.size a := by

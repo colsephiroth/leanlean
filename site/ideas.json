@@ -1104,15 +1104,28 @@
   {
    "id": "made-up-check",
    "name": "Do our claims lean on made-up answers?",
-   "state": "progress",
+   "state": "built",
    "does": "A check of every definition that our claims rest on, for spots where Lean makes up an answer: `x / 0` is 0, `3 - 5` is 0, and a sum that's too big for a register starts again at 0.",
    "why": "Such an answer in a definition can make a claim true for the wrong reason. The proof would hold, but it wouldn't say what we mean.",
-   "covers": "We get the definitions from Lean itself, and then try to cheat through each spot that looks odd.",
-   "sorted": "The check has started. Nothing of it is on main yet.",
+   "covers": "No claim was wrong. Three gaps could have let a later one say too little, and they're closed: a forgotten part of a value, a block whose length showed up as 0, and a program file that Linux refuses.",
+   "gap": "The definitions were judged by reading them, so something could be missed. Functions that answer with lists or text need a look of their own.",
+   "on": [
+    "Tests/X86/PassedCheats.lean",
+    "Tests/X86/ProgramCheats.lean"
+   ],
    "kids": [
     "returns",
     "layout",
     "heap"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.X86.one_answer",
+     "name": "one_answer",
+     "purpose": "It shows that a claim can't be silent about a part of the answer.",
+     "math": "if somebody can call the code with x, Returns(code, x, y), Returns(code, x, z) and known(y, z), then y = z",
+     "english": "No code has a claim for two different answers. `known` is always true, except for a heap: whoever called knows where that is."
+    }
    ]
   },
   {

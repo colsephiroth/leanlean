@@ -606,10 +606,79 @@ structure Raw (bits : Nat) where
   own   : Permission bytes
   good  : ∃ l, Good head bytes.out l
 
+/-- **One state, one heap.** The notes in memory say where all the chunks are, so in the same memory, two heaps that start at the same place have the same chunks. -/
+theorem linked_once {m : Mem bits} {c d : Piece bits} (hc : c.In m) (hd : d.In m) {f : Address bits} {lo lo' : Nat} {l k : List (Chunk bits)} (r : Rising lo l) (r' : Rising lo' k)
+    (pos : 1 ≤ lo) (pos' : 1 ≤ lo') (all : ∀ x ∈ l, ∀ a, x.Has a → c.Has a) (all' : ∀ x ∈ k, ∀ a, x.Has a → d.Has a) (h : Linked c f l 0) (h' : Linked d f k 0) : l = k := by
+  have zero : (0 : Address bits).toNat = 0 := BitVec.toNat_zero
+  induction l generalizing k f lo lo' with
+  | nil =>
+    cases k with
+    | nil => rfl
+    | cons y k => have e : y.start = 0 := h'.1.symm.trans h; have := r'.1; rw [e, zero] at this; omega
+  | cons x l ih =>
+    cases k with
+    | nil => have e : x.start = 0 := h.1.symm.trans h'; have := r.1; rw [e, zero] at this; omega
+    | cons y k =>
+      obtain ⟨s, n⟩ := x; obtain ⟨s', n'⟩ := y
+      obtain rfl : s = s' := h.1.symm.trans h'.1
+      have sz : 16 ≤ n := r.2.1; have sz' : 16 ≤ n' := r'.2.1; have up : s.toNat + n < 2 ^ bits := r.2.2.1; have up' : s.toNat + n' < 2 ^ bits := r'.2.2.1
+      have in₁ (a : Address bits) (ha : row s 8 a) : c.Has a := all _ (.head _) a (note₁ (x := ⟨s, n⟩) sz up ha).1
+      have in₂ (a : Address bits) (ha : row (s + 8) 8 a) : c.Has a := all _ (.head _) a (note₂ (x := ⟨s, n⟩) sz up ha).1
+      have in₁' (a : Address bits) (ha : row s 8 a) : d.Has a := all' _ (.head _) a (note₁ (x := ⟨s, n'⟩) sz' up' ha).1
+      have in₂' (a : Address bits) (ha : row (s + 8) 8 a) : d.Has a := all' _ (.head _) a (note₂ (x := ⟨s, n'⟩) sz' up' ha).1
+      have same {a : Address bits} (h₁ : c.Has a) (h₂ : d.Has a) : c a = d a := by
+        cases e : c a with
+        | none => exact absurd e h₁
+        | some v => cases e' : d a with
+          | none => exact absurd e' h₂
+          | some w => rw [← hc a v e, ← hd a w e']
+      have next : c.word s = d.word s := Piece.word_congr fun a ha => same (in₁ a ha) (in₁' a ha)
+      have long : c.word (s + 8) = d.word (s + 8) := Piece.word_congr fun a ha => same (in₂ a ha) (in₂' a ha)
+      rw [h.2.1, h'.2.1] at long
+      have long := congrArg BitVec.toNat long
+      rw [Address.ofNat_small (show n < 2 ^ bits by omega), Address.ofNat_small (show n' < 2 ^ bits by omega)] at long
+      subst long
+      have rest : Linked d (c.word s) k 0 := next ▸ h'.2.2
+      have r₁ : Rising (s.toNat + n) l := r.2.2.2
+      have r₂ : Rising (s.toNat + n) k := r'.2.2.2
+      have low : 1 ≤ s.toNat + n := by omega
+      exact congrArg _ (ih r₁ r₂ low low (fun x hx => all x (.tail _ hx)) (fun x hx => all' x (.tail _ hx)) h.2.2 rest)
+
+theorem Good.once {m : Mem bits} {head : Address bits} {c d : Piece bits} {l k : List (Chunk bits)} (g : Good head c l) (g' : Good head d k) (hc : c.In m) (hd : d.In m) : c = d := by
+  have at_ {a : Address bits} (h₁ : c.Has a) (h₂ : d.Has a) : c a = d a := by
+    cases e : c a with
+    | none => exact absurd e h₁
+    | some v => cases e' : d a with
+      | none => exact absurd e' h₂
+      | some w => rw [← hc a v e, ← hd a w e']
+  have first : c.word head = d.word head := Piece.word_congr fun a ha => at_ ((g.has a).2 (.inl ha)) ((g'.has a).2 (.inl ha))
+  obtain rfl := linked_once hc hd g.rising g'.rising (Nat.le_refl _) (Nat.le_refl _) (fun x hx a ha => (g.has a).2 (.inr ⟨x, hx, ha⟩)) (fun x hx a ha => (g'.has a).2 (.inr ⟨x, hx, ha⟩))
+    g.linked (first ▸ g'.linked)
+  funext a
+  by_cases h : c.Has a
+  · exact at_ h ((g'.has a).2 ((g.has a).1 h))
+  · rw [Classical.not_not.1 h, Classical.not_not.1 fun h' => h ((g.has a).2 ((g'.has a).1 h'))]
+
+/-- An address fits in a register, so it survives going there. -/
+theorem address_once (narrow : bits ≤ 64) {a b : Address bits} (h : [a.setWidth 64] = [b.setWidth 64]) : a = b := by
+  have := Nat.pow_le_pow_right (n := 2) (by decide) narrow
+  have := a.isLt; have := b.isLt
+  have h := congrArg BitVec.toNat (List.cons.inj h).1
+  rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h
+  exact BitVec.eq_of_toNat_eq h
+
+theorem Raw.once {r r' : Raw bits} {m : Mem bits} (head : r.head = r'.head) (h : r.bytes.out.In m) (h' : r'.bytes.out.In m) : r = r' := by
+  obtain ⟨hd, c, own, l, g⟩ := r
+  obtain ⟨_, d, own', k, g'⟩ := r'
+  cases head
+  obtain rfl : c = d := Erased.out_inj (g.once g' h h')
+  rfl
+
 /-- Inside the heap's own functions it's the same: one number, and the memory comes along. -/
 noncomputable instance : Passed (Raw bits) bits where
   words r := [r.head.setWidth 64]
   memory r := r.bytes.out
+  one {x _ _} _ _ h _ mx my _ _ := let ⟨_, g⟩ := x.good; Raw.once (address_once g.narrow h) mx my
 
 /-- **English:** the heap is at this point of its list: `before` has gone by, and `after` is still to come. `cell` is where it says where the next chunk is, and that's `cur`. -/
 def Raw.At (r : Raw bits) (cell cur : Address bits) (before after : List (Chunk bits)) : Prop :=
@@ -817,7 +886,7 @@ def Keepable (a : Address bits) (n : Nat) : Prop := 1 ≤ a.toNat ∧ 16 ≤ n �
 theorem _root_.LeanLean.Buf.same_place {b c : Buf bits} (k : 1 ≤ b.size ∧ b.size < 2 ^ bits) (h : ∀ a : Address bits, (Passed.memory c).Has a ↔ (Passed.memory b).Has a) :
     c.address = b.address ∧ c.size = b.size := by
   have h (x : Address bits) : (x - c.address).toNat < c.size ↔ (x - b.address).toNat < b.size := (c.has_iff x).symm.trans ((h x).trans (b.has_iff x))
-  have most : c.size ≤ 2 ^ bits := c.size_le
+  have most : c.size < 2 ^ bits := c.size_lt
   generalize c.address = a' at *; generalize b.address = a at *; generalize c.size = n' at *; generalize b.size = n at *
   have in_ (k : Nat) (hk : k < 2 ^ bits) : (a + BitVec.ofNat bits k - a).toNat = k := Address.from_start a hk
   have ha := a.isLt; have ha' := a'.isLt
@@ -836,8 +905,6 @@ theorem _root_.LeanLean.Buf.same_place {b c : Buf bits} (k : 1 ≤ b.size ∧ b.
   · have := h (a' + BitVec.ofNat bits n'); rw [in_ _ (by omega)] at this; omega
   · exact l
   · have := h (a' + BitVec.ofNat bits n); rw [in_ _ (by omega)] at this; omega
-
-theorem Keepable.fits {a : Address bits} {n : Nat} (k : Keepable a n) : n ≤ 2 ^ bits := by have := k.2.2; omega
 
 theorem Keepable.small {a : Address bits} {n : Nat} (k : Keepable a n) : n < 2 ^ bits := by have := k.2.2; omega
 
@@ -1004,6 +1071,9 @@ def head (h : @& Heap bits) : Address bits := h.raw.head
 @[default_instance 10] noncomputable instance : Passed (Heap bits) bits where
   words h := [h.head.setWidth 64]
   memory h := h.raw.bytes.out
+  one {x y _} _ _ h _ mx my _ _ := by
+    obtain ⟨r, l, g, _⟩ := x; obtain ⟨r', _⟩ := y
+    cases Raw.once (r := r) (r' := r') (address_once g.narrow h) mx my; rfl
 
 /-- The notes are always right: they say exactly which boxes the heap has. -/
 theorem notes (h : Heap bits) : ∃ l, Good h.head (Passed.memory h) l ∧ Tight l := h.tight
@@ -1194,7 +1264,7 @@ inductive OutOfMemory where
 
 **Math:** words(a, h) = words(a), memory(a, h) = memory(a) ∪ memory(h), and whole(a, h) says that those share no box
 
-**English:** when a program runs, only the answer goes in registers. The heap is still at the place where it was before, and whoever called knows that place. -/
+**English:** when a program runs, only the answer goes in registers. The heap is still at the place where it was before, and whoever called knows that place. That's what `known` says. -/
 structure WithHeap (α : Type) (bits : Nat := 64) where
   answer : α
   heap   : Heap bits
@@ -1206,6 +1276,12 @@ noncomputable instance {α : Type} [Passed α bits] : Passed (WithHeap α bits) 
   memory x := (Passed.memory x.answer).join (Passed.memory x.heap)
   lent x := Passed.lent x.answer
   whole x := Passed.whole bits x.answer ∧ (Passed.memory x.answer : Piece bits).Apart (Passed.memory x.heap)
+  known x y := Passed.known bits x.answer y.answer ∧ x.heap.head = y.heap.head
+  long x y := Passed.long x.answer y.answer
+  one {x y _} hx hy h k mx my lx ly := by
+    have a := Passed.one hx.1 hy.1 h k.1 mx.left my.left lx ly
+    have b := Passed.one (bits := bits) (x := x.heap) (y := y.heap) trivial trivial (congrArg (fun a : Address bits => [a.setWidth 64]) k.2) trivial (mx.right hx.2) (my.right hy.2) rfl rfl
+    cases x; cases y; cases a; cases b; rfl
 
 /-- Something that can come back from a function that may also run out of memory. Two registers have to say which of the two it is.
 
@@ -1240,16 +1316,40 @@ instance : CanFail UInt8 := ⟨fun x => x.toBitVec.setWidth 64, fun _ => 1, fun 
 instance : CanFail Bool := ⟨fun x => if x then 1 else 0, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
 instance : CanFail Nat := ⟨fun n => BitVec.ofNat 64 n, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
 
+/-- Those two numbers have to say as much as the ones that go in registers when nothing can fail. Otherwise a part of the answer would get lost, and no claim would say so.
+
+**Math:** if good(a), good(b), first(a) = first(b) and second(a) = second(b), then words(a) = words(b) -/
+class CanFail.Tells (α : Type) (bits : Nat := 64) [Passed α bits] [CanFail α] : Prop where
+  tells : ∀ {a b : α}, CanFail.good a → CanFail.good b → CanFail.first a = CanFail.first b → CanFail.second a = CanFail.second b → Passed.words bits a = Passed.words bits b
+
+instance : CanFail.Tells (Buf bits) bits := ⟨fun {a b} _ _ h h' => show [CanFail.first a, CanFail.second a] = [CanFail.first b, CanFail.second b] by rw [h, h']⟩
+instance {α : Type} [Passed α bits] [CanFail α] [CanFail.Tells α bits] {p : α → Prop} : CanFail.Tells {x : α // p x} bits := ⟨fun {_ _} g g' => CanFail.Tells.tells (α := α) g g'⟩
+instance : CanFail.Tells Unit bits := ⟨fun {_ _} _ _ _ _ => rfl⟩
+instance : CanFail.Tells UInt64 bits := ⟨fun {_ _} _ _ h _ => congrArg (· :: []) h⟩
+instance : CanFail.Tells UInt8 bits := ⟨fun {_ _} _ _ h _ => congrArg (· :: []) h⟩
+instance : CanFail.Tells Bool bits := ⟨fun {_ _} _ _ h _ => congrArg (· :: []) h⟩
+instance : CanFail.Tells Nat bits := ⟨fun {_ _} _ _ h _ => congrArg (· :: []) h⟩
+
 /-- The word that `f` gives for the answer, or 0 if there's none. -/
 def orZero {α : Type} (f : α → Word) : Except OutOfMemory α → Word
   | .ok a => f a
   | .error _ => 0
 
 /-- **Math:** words(ok a) = (first(a), second(a)), words(out of memory) = (0, 0), memory(ok a) = memory(a) and memory(out of memory) = ∅ -/
-instance {α : Type} [Passed α bits] [CanFail α] : Passed (Except OutOfMemory α) bits where
+instance {α : Type} [Passed α bits] [CanFail α] [CanFail.Tells α bits] : Passed (Except OutOfMemory α) bits where
   words r := [orZero CanFail.first r, orZero CanFail.second r]
   memory r := match r with | .ok a => Passed.memory a | .error _ => .empty
+  lent r := match r with | .ok a => Passed.lent a | .error _ => []
   whole r := match r with | .ok a => Passed.whole bits a ∧ CanFail.good a | .error _ => True
+  known r r' := match r, r' with | .ok a, .ok b => Passed.known bits a b | _, _ => True
+  one {r r' _} hr hr' h k mr mr' lr lr' := by
+    obtain ⟨h, h'⟩ := List.cons.inj h
+    have h' := (List.cons.inj h').1
+    match r, r' with
+    | .ok a, .ok b => exact congrArg _ (Passed.one hr.1 hr'.1 (CanFail.Tells.tells hr.2 hr'.2 h h') k mr mr' lr lr')
+    | .ok a, .error _ => exact absurd h' (CanFail.there a hr.2)
+    | .error _, .ok b => exact absurd h'.symm (CanFail.there b hr'.2)
+    | .error .outOfMemory, .error .outOfMemory => rfl
 
 /-- What came back, if the second number isn't 0. -/
 def valueOf {α : Type} [CanFail α] (r : Except OutOfMemory α) (h : ¬ orZero CanFail.second r = 0) : α :=
@@ -1259,7 +1359,7 @@ def valueOf {α : Type} [CanFail α] (r : Except OutOfMemory α) (h : ¬ orZero 
 
 theorem is_ok {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : r = .ok (valueOf r h) := by
   cases r with | ok a => rfl | error _ => exact absurd rfl h
-theorem is_error {α : Type} [Passed α bits] [CanFail α] {r : Except OutOfMemory α} (whole : Passed.whole bits r) (h : orZero CanFail.second r = 0) : r = .error .outOfMemory := by
+theorem is_error {α : Type} [Passed α bits] [CanFail α] [CanFail.Tells α bits] {r : Except OutOfMemory α} (whole : Passed.whole bits r) (h : orZero CanFail.second r = 0) : r = .error .outOfMemory := by
   cases r with | ok a => exact absurd h (CanFail.there a whole.2) | error _ => rfl
 theorem valueOf_first {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.first r = CanFail.first (valueOf r h) := by
   cases r with | ok a => rfl | error _ => exact absurd rfl h
