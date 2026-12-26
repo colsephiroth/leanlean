@@ -94,13 +94,14 @@ lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 
 1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
 2. **A LeanLean function is a real Lean function.** It is not a separate language that looks like Lean.
-3. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
-4. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
-5. **What a function needs and promises is in its first line.** A person or an agent can read one line and know.
-6. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
-7. **Add things when a real program needs them.** We don't collect properties.
-8. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
-9. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits.
+3. **Lean itself stays as it is.** We add pieces that are hard to use wrongly and make proofs easier: commands, tactics, proofs and warnings. Nothing changes what Lean's own code means. If something matters for correctness and would need that, it becomes a lint where that's possible. Otherwise it waits for a stricter subset of Lean, or for a language of its own.
+4. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
+5. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
+6. **What a function needs and promises is in its first line.** A person or an agent can read one line and know.
+7. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
+8. **Add things when a real program needs them.** We don't collect properties.
+9. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
+10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits.
 
 ## The layers
 
@@ -556,31 +557,30 @@ def discount (price : Nat) (off : Percent) (_ : price < 10000 := by known) : Nat
 - **Math:** exactChange(a, b) = a - b, given b ≤ a. Percent = {n ∈ ℕ | n ≤ 100}. discount(a, p) = ⌊a · p / 100⌋, given a < 10000 and p ∈ Percent.
 - **English:** next to the value, the price stays a plain number. In the type, the rule gets a name, and you can use it again. Either way, the function can rely on it: `paid - price` never stops at 0.
 
-What Lean doesn't have is an easy way to call such a function. That's what `known` is for. It looks for the proof in what's known at that spot, so a call takes plain numbers, and an ordinary `if` around it is enough:
+What Lean doesn't have is an easy way to get the proof. That's what `known` is for: it looks for one in what's known at that spot. Lean's `if _ : … then … else …` keeps what it found out, so with one of those around the call, `known` finds the rest:
 
 ```lean
-def refund (paid price : Nat) : Option Nat := if price ≤ paid then some (exactChange paid price) else none
+def refund (paid price : Nat) : Option Nat := if _ : price ≤ paid then some (exactChange paid price) else none
 
-#eval discount 50 20   -- 10
+#eval discount 50 ⟨20, by known⟩   -- 10
 #eval exactChange 3 5   -- error: Lean can't show this here: 5 ≤ 3
 ```
 
 - **Math:** refund(a, b) = a - b if b ≤ a, and otherwise none. discount(50, 20) = 10, and exactChange(3, 5) doesn't exist, because 5 > 3.
 - **English:** a wrong value is an error before the program runs. If nobody checked, that's an error too, and it says what's missing.
 
-Here's what `known` can use: what the function itself asks for, an `if` around the call, an `if` before it that ends in `return`, `throw`, `failure`, `break` or `continue`, a `have`, and the rules that values have in their types. It tries Lean's `omega`, `grind` and `decide`, for a short time. If you have a proof yourself, hand it over: `exactChange a b h`, or `⟨n, h⟩` for a `Percent`.
+Here's what `known` can use: what the function itself asks for, an `if _ : …` around the call, a `have` before it, and the rules that values have in their types. It tries Lean's `omega`, `grind` and `decide`, for a short time. If you have a proof yourself, hand it over: `exactChange a b h`, or `⟨n, h⟩` for a `Percent`.
 
 A rule costs nothing. It's only there for the proofs, so it's gone in the machine code, on x86-64 and on Arm. The compiler uses it too: that's how it knows that `price * off` fits in a register.
 
 Good to know:
 
-- **An answer says it itself.** A function that gives back a `Percent` ends in `⟨n, by known⟩`, and so does each item of a list of them. Only what a function gets can be a plain number.
+- **A number for a `Percent`** is always `⟨n, by known⟩`. That's the same for what a function gets, for an answer and in a list.
+- **The `_ :` matters.** Without it, Lean forgets what the `if` found out.
+- **After an early `return` or `throw`,** Lean only knows what the `if` found out if there's an `else`. So write `if _ : paid < price then return 0 else`, and go on with the next line. It doesn't have to move to the right.
 - **To compare a `Percent`,** write `off.1 < 50`. The `.1` is the plain number.
 - **After a `match`,** Lean only knows the answer if you give it a name: `match h : x with`.
-- **In a longer chain,** like `(f x).take 5` or `x |>.take 5`, a rule in the type still needs `⟨5, by known⟩`.
 - **Not yet:** a compiled function that makes a list or a tree can't ask for a rule next to a value itself. What it uses can.
-
-For this, the file `Known.lean` changes how Lean reads an `if` and a call. If nothing in there asks for `known` or for a value with a rule, Lean gets exactly what it always got. We compared that for all of Lake, 11,725 definitions and proofs, and every one came out the same.
 
 ### No made-up answers
 
@@ -1477,7 +1477,7 @@ The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in
 12. **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
 13. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
 
-14. **The rest of `IO`.** Reading, files, the words of the command, and saying what went wrong: ours only leaves a 1. A program that writes to another one that's gone gets stopped by Linux, unless it asks for an error first. Lean's runtime does that, and ours has to do it too, going by rule 8.
+14. **The rest of `IO`.** Reading, files, the words of the command, and saying what went wrong: ours only leaves a 1. A program that writes to another one that's gone gets stopped by Linux, unless it asks for an error first. Lean's runtime does that, and ours has to do it too, going by rule 9.
 
 ## Ideas for later
 
@@ -1503,7 +1503,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
 | | `LeanLean/Named.lean` | names that say what happens when an answer doesn't fit |
-| | `LeanLean/Known.lean` | rules for values: the tactic `known`, and an `if` and calls that work with it |
+| | `LeanLean/Known.lean` | rules for values: the tactic `known`, which looks for the proof |
 | | `LeanLean/Rules.lean` | which rules a value has in its type |
 | | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
 | | `LeanLean/PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
@@ -1590,7 +1590,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Rules.lean`: functions that ask for a rule. `X86/Rules.lean` and `Arm/Rules.lean` compile them.
-- `Known.lean`: where Lean finds the proof for a rule and where it doesn't, and that an ordinary `if` stays what it was.
+- `Known.lean`: where Lean finds the proof for a rule, and where it doesn't.
+- `Plain.lean`: nothing in LeanLean changes how Lean itself works.
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
 - `PanicFits.lean`: the same for what doesn't fit, what the strict mode does, and what Lean can rule out.
