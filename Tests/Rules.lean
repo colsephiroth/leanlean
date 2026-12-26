@@ -20,14 +20,14 @@ theorem exactChange_right (paid price : Nat) (h : price ≤ paid) : exactChange 
 
 /-- **Math:** refund(a, b) = a - b if b ≤ a, otherwise none
 
-**English:** the `if` is all that the call needs. -/
-def refund (paid price : Nat) : Option Nat := if price ≤ paid then some (exactChange paid price) else none
+**English:** the `if` is all that the call needs. The `_ :` is how Lean keeps what an `if` found out. -/
+def refund (paid price : Nat) : Option Nat := if _ : price ≤ paid then some (exactChange paid price) else none
 
 /-- The same rule for the numbers that a chip has: this can't wrap around. -/
 def twiceSmall (x : UInt64) (_ : 2 * x.toNat < 2 ^ 64 := by known) : UInt64 := x + x
 theorem twiceSmall_right (x : UInt64) (h : 2 * x.toNat < 2 ^ 64) : (twiceSmall x).toNat = 2 * x.toNat := by unfold twiceSmall; grind
 
-def twiceIfSmall (x : UInt64) : UInt64 := if x < 1000 then twiceSmall x else x
+def twiceIfSmall (x : UInt64) : UInt64 := if _ : x < 1000 then twiceSmall x else x
 
 /-- A list with something in it. -/
 def firstItem (xs : @& List UInt64) (_ : xs ≠ [] := by known) : UInt64 := xs.head ‹_›
@@ -53,13 +53,13 @@ theorem discount_right (price : Nat) (off : Percent) (h : price < 10000) : disco
 def quarterOf (p : Percent) : Percent := halfOf (halfOf p)
 
 /-- **English:** the most that fits. The name says what happens to anything above it. -/
-def percentAtMost (n : Nat) : Percent := if n ≤ 100 then ⟨n, by known⟩ else ⟨100, by known⟩
+def percentAtMost (n : Nat) : Percent := if _ : n ≤ 100 then ⟨n, by known⟩ else ⟨100, by known⟩
 
 /-- A place in a block. The rule says which block it belongs to. -/
 def itemAt (b : @& Buf) (i : {i : Nat // i < b.size}) : UInt8 := b[i.1]
 
 /-- It calls itself, and shows the rule each time. -/
-def upTo (n : Percent) : Nat := if n.1 = 0 then 0 else upTo (n.1 - 1) + 1
+def upTo (n : Percent) : Nat := if n.1 = 0 then 0 else upTo ⟨n.1 - 1, by known⟩ + 1
 termination_by n.1
 
 end Tests
