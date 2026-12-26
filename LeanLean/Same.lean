@@ -54,7 +54,9 @@ theorem equalTextFrom_is (s t : String) (h : s.toByteArray.size = t.toByteArray.
   | case2 i there no => rw [equalBytesFrom, dite_eq_left there, ite_eq_right no]
   | case3 i no => rw [equalBytesFrom, dite_eq_right no]
 
-/-- **Math:** equalText(s, t) = true ⟺ s = t -/
+/-- **Math:** equalText(s, t) = true ⟺ s = t
+
+**English:** going through the bytes gives the right answer. -/
 theorem equalText_iff (s t : String) : (s = t) = (equalText s t = true) := by
   have : equalText s t = equalBytes s.toByteArray t.toByteArray := by
     rw [equalText, equalBytes]
