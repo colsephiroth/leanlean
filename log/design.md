@@ -61,6 +61,15 @@ Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed, a
 - **README:** rule 1
 - **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](chat/2026-12-25.md#22kG3KGV1rqjqLAEABkWiX)
 
+#### LeanLean never changes how Lean itself works
+
+It can add commands, proofs, types and warnings, but Lean code always means what it means in plain Lean. If something is fundamental to correctness and would need a change to Lean, it becomes a lint where that’s possible. Anything more waits for a stricter subset of Lean, or a language of its own.
+
+- **Why:** Otherwise code that works here wouldn’t work in plain Lean, and a new version of Lean could break it.
+- **Before:** The refinement types changed how Lean reads an `if` and a call, for about an hour ([Dec 26, 5:43 PM](chat/2026-12-26.md#VTZ3UN7gNy3kahc5qEWBc3)). A test now watches that nothing like it comes back. Changing Lean’s own compiler was still open until then ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)).
+- **README:** rule 3
+- **From:** “Take them out” [Dec 26, 5:45 PM](chat/2026-12-26.md#B4TgTZkjpMsmDB9e7uwMgb) · “anything like that is a hard pass for now, better suited to a more correct subset language/new language” [Dec 26, 5:46 PM](chat/2026-12-26.md#9u6SB6MxRmSM4f5sQ7XXBs) · “we can always build more correct pieces that are hard to hold wrong” [Dec 26, 5:47 PM](chat/2026-12-26.md#MDWNmxHntssw4zofRZS5pp) · “could just be a lint if it's possible for that thing” [Dec 26, 5:55 PM](chat/2026-12-26.md#KbDbHJeBVodUPkJYH8zt3Y)
+
 #### The first big test is compiling Lean itself
 
 Lean is mostly written in Lean, so LeanLean should one day compile the Lean that checks LeanLean. Lean’s own Lean code stays, and only what’s underneath it gets replaced: the C and C++.
@@ -90,7 +99,7 @@ The project and the repo are `leanlean`. The library, the namespace and the form
 Prove the smallest things, build the next layer only from those, and repeat.
 
 - **Why:** Each piece then rests only on what’s already proved. Decided for Troth and kept.
-- **README:** rule 6
+- **README:** rule 7
 - **From:** “break things into the most fundamental parts, prove those, use those fundamental parts to build new abstractions, repeat” [Dec 25, 1:39 AM](chat/2026-12-25.md#9nWpHAmEFD94xPxeCJsBRz)
 
 #### Add things only when a real program needs them
@@ -98,7 +107,7 @@ Prove the smallest things, build the next layer only from those, and repeat.
 No collecting of properties.
 
 - **Why:** Decided for Troth, where the work had spread to secrets, hot patching and chip profiles.
-- **README:** rule 7
+- **README:** rule 8
 - **From:** “we don't need to add every fact / property. i want to build what we need to successfully acheive our goal” [Dec 25, 12:05 AM](chat/2026-12-25.md#GDmc1wFj1fVth9SLVJ3oBf)
 
 #### Claims are written in Lean itself
@@ -112,7 +121,7 @@ What counts is the finished Lean statement and every definition under it, never 
 
 One line tells a person or an agent what a function needs and what it promises.
 
-- **README:** rule 5
+- **README:** rule 6
 - **From:** “other goals include can't hold wrong, and clarity for humans and agents” [Dec 25, 2:34 AM](chat/2026-12-25.md#GZe1EQnxi1211jgXWJu2Ze) · “yes exactly what i was thinking” [Dec 25, 2:36 AM](chat/2026-12-25.md#7ZAqLDEJySdW6g2HrjaAxK)
 
 #### Show Lean, math and plain English
@@ -122,6 +131,15 @@ Code is always shown as Lean and as math, and the design adds plain English.
 - **Why:** So that a person can check that a claim says what was meant.
 - **Before:** Lisp and math, from before the syntax changed.
 - **From:** [Dec 24, 8:00 AM](chat/2026-12-24.md#X5T8ghrzEEXL6VVJtFRq8n) · “Lean-like and math” [Dec 24, 8:08 AM](chat/2026-12-24.md#DgVpUhv9AZs5gFSp4JTDAe) · “i want to see each as lean, math, and non-jargon english” [Dec 25, 1:45 AM](chat/2026-12-25.md#9yrTFidV3JiecyBjiETTwJ)
+
+#### Performance work is on hold
+
+Being right comes first, and speed comes back later. Pull request 30, with constants in the instructions, still went in, because it was finished and we want all of those instructions anyway. What waits is the rest, first of all a faster way to share what’s in a cell.
+
+- **Why:** It’s too early for it. Nothing that’s being built needs the speed.
+- **Before:** I’d have built the faster sharing next ([Dec 26, 6:00 PM](chat/2026-12-26.md#EYukiLTfSYYDgL94giuUfz)).
+- **README:** not there. Layer 5 only says what’s slow.
+- **From:** “i'm thinking we just put performance work on hold till later, you know whole premature optimization dealio” [Dec 26, 6:03 PM](chat/2026-12-26.md#JTiJi2yBQzc98wsYadzCfi) · “we're planning on adding all the instructions eventually” [Dec 26, 6:03 PM](chat/2026-12-26.md#7nzH15ePVkffXFyfvSCKkA) · “Merge 30” [Dec 26, 6:04 PM](chat/2026-12-26.md#AN4swgisrNmH8DMyxmNFZg)
 
 ### Memory and permissions
 
@@ -258,7 +276,7 @@ If it builds, it’s safe. Nobody has to declare it.
 
 - **Why:** A label that you have to add is one that someone forgets.
 - **Before:** Cole’s first version, where a program declares that it’s memory safe.
-- **README:** rule 3
+- **README:** rule 4
 - **From:** “a new program should be able to declare that it is MemorySafe” [Dec 25, 2:30 AM](chat/2026-12-25.md#BFW5qPAv2nTsui7ArSkVha) · “yes exactly what i was thinking. basically limitless rust” [Dec 25, 2:36 AM](chat/2026-12-25.md#7ZAqLDEJySdW6g2HrjaAxK)
 
 #### What Safe means
@@ -328,16 +346,16 @@ First reading lists and your own types, then making new ones, arrays and strings
 
 #### Constants go straight into the instructions
 
-The compiler puts every constant in a register first today. It should write it into the instruction that uses it.
+The compiler writes a constant into the instruction that uses it, if it fits. Multiplying or dividing by a power of two becomes moving bits.
 
-- **Why:** That’s why copying a shared list takes almost three times as long as with Lean’s own compiler ([Dec 26, 7:55 AM](chat/2026-12-26.md#GVhsMMWHAPdZqyMcfiKFdi)).
-- **State:** being built, at the same time as arrays and strings
-- **README:** only as what’s slow today, in layer 5
-- **From:** “can we work on both concurrently?” [Dec 26, 5:01 PM](chat/2026-12-26.md#FkVGLeDR9HLFSUxxRHgtkk)
+- **Why:** Before, every constant went in a register first, which is one more instruction each time.
+- **Result:** Changing a list that nobody else has is about a third faster, and faster than Lean’s own code. I expected it to fix the slow copying of a shared list too, and I was wrong: another part is what’s slow there ([Dec 26, 6:00 PM](chat/2026-12-26.md#EYukiLTfSYYDgL94giuUfz)).
+- **README:** layer 5
+- **From:** “can we work on both concurrently?” [Dec 26, 5:01 PM](chat/2026-12-26.md#FkVGLeDR9HLFSUxxRHgtkk) · “Merge 30” [Dec 26, 6:04 PM](chat/2026-12-26.md#AN4swgisrNmH8DMyxmNFZg)
 
 #### A tiny whole program now, not after the lists
 
-A 779-byte Linux file that prints a number, proved from its first instruction to its last.
+A 759-byte Linux file that prints a number, proved from its first instruction to its last.
 
 - **Why:** Its hard parts are separate from the lists, and it’s the first proof that deals with the outside world.
 - **README:** layer 6
@@ -350,7 +368,7 @@ A 779-byte Linux file that prints a number, proved from its first instruction to
 Running out of memory, a disk that can’t read and a device that’s gone all give an error that a program can handle.
 
 - **Before:** A program had to end when memory ran out.
-- **README:** rule 8
+- **README:** rule 9
 - **From:** “memory should be handled like anything else, oom is an error which is recoverable” [Dec 25, 6:40 PM](chat/2026-12-25.md#EQonfiXxVAkCKG273Yv9SG) · “hmm should we consider broken hardware?” [Dec 25, 7:19 PM](chat/2026-12-25.md#VMsjxeh8Y9TyZpWXWeTT5t) · “Yes, add both” [Dec 25, 7:20 PM](chat/2026-12-25.md#GLQJ2Bd2DmjzpktsQuVMQW)
 
 #### A lint for quiet defaults
@@ -381,19 +399,20 @@ It checks every file, runs Lean’s separate checker over every proof, allows on
 
 #### No made-up answers unless the name says so
 
-If you want math that wraps around, stops at the biggest number or says `none`, the name says that: `wrappingAdd`, `saturatingAdd`, `checkedAdd`. The same goes for things like `zipShortest` and `setIfInBounds`. A plain `+` that Lean can’t show to fit gets a warning. In a strict mode, which our own code uses, it’s an error. The first example in the README becomes `x.wrappingAdd x`.
+If you want math that wraps around, stops at the biggest number or says `none`, the name says that: `wrappingAdd`, `saturatingAdd`, `checkedAdd`. The same goes for things like `zipShortest` and `setIfInBounds`. A plain `+` that Lean can’t show to fit gets a warning. In a strict mode, which is off unless you turn it on, it’s an error. The first example in the README is `x.wrappingAdd x` now.
 
 - **Why:** An answer that nobody asked for looks just like a real one. What `+` does can’t change, because that would break every Lean program.
 - **Before:** Leaving wrapping and cut-off lists out of the lint, since people often want those ([Dec 26, 2:48 AM](chat/2026-12-26.md#Goj2mwMmRAknSDVL5YsSur)). A stricter mode had been “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)).
-- **State:** being built
-- **README:** not there yet
-- **From:** “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” [Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq) · “yes” [Dec 26, 3:53 AM](chat/2026-12-26.md#QuqtXNcWKTVBMV8Wg4tLAU) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba)
+- **State:** the names, the warning and the strict mode are built. Our own code is being moved to the strict mode.
+- **README:** rule 10, and layer 4, No made-up answers
+- **From:** “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” [Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq) · “yes” [Dec 26, 3:53 AM](chat/2026-12-26.md#QuqtXNcWKTVBMV8Wg4tLAU) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Merge both” [Dec 26, 5:54 PM](chat/2026-12-26.md#CTpLHxUwsvjo3qfMmUTFjc)
 
 #### Refinement types that are easy to use
 
-A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new in LeanLean is a short way to write the rule, and Lean looking for the proof by itself, from the `if`s around the call. There are two ways to write a rule: next to the value, with `by known`, or in the type, where it gets a name.
+A type with a rule attached, like “a price that’s no more than what was paid”. Lean has them already. What’s new in LeanLean is a short way to write the rule, and `known`, which looks for the proof, for example in an `if _ : …` around the call. There are two ways to write a rule: next to the value, with `by known`, or in the type, where it gets a name.
 
 - **Why:** With the rule in the type, a wrong value is an error before the program runs, and nothing gets made up. The rule is gone once it’s compiled, so it costs nothing.
+- **Before:** An `if` and a call that did this without the `_ :` and without `by known`. That changed how Lean reads code, so it came out again ([Dec 26, 5:45 PM](chat/2026-12-26.md#B4TgTZkjpMsmDB9e7uwMgb)).
 - **README:** layer 4, Rules for values
 - **From:** “can we do refinement types? that sounds like another useful tool for correctness” [Dec 26, 3:41 AM](chat/2026-12-26.md#2WgTfTBWZyVKvDEZkN7ATj) · “Yes, after that one” [Dec 26, 3:43 AM](chat/2026-12-26.md#HX7Sg72Vat1ZevHbLT27ra) · “Both” [Dec 26, 4:29 PM](chat/2026-12-26.md#8F9AtnU32BizBsSXHLvggy) · “Merge 26” [Dec 26, 5:32 PM](chat/2026-12-26.md#7bnBSXTeAFHCxBFPS5D3WB)
 
@@ -421,7 +440,7 @@ The default is nothing. Whoever starts a program decides what it gets, and can�
 - **Why:** If a program picks its own limits, a bad one picks everything.
 - **Before:** My first version, where a program asks for less and plain `IO` means “handed everything” ([Dec 25, 3:11 AM](chat/2026-12-25.md#Dv6pwkYxZb2ghYKao1MKMq)).
 - **State:** not built yet
-- **README:** rule 4 and layer 6
+- **README:** rule 5 and layer 6
 - **From:** “the only part that rubs me the wrong way is the asking to run at lower perms/caps vs being limited to running with lower perms/caps” [Dec 25, 3:15 AM](chat/2026-12-25.md#8868wkm8DuHAAj6oCm4ZpS) · “Yes, that's it” [Dec 25, 3:16 AM](chat/2026-12-25.md#9eQvvYBP3DJJXxb4k5PVn7)
 
 ### The repo, the design and the site
@@ -567,7 +586,6 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Permissions inside, capabilities at the border:** Proved code uses permissions, and unproved code gets a ticket that a kernel checks on every use. Cole asked how the two fit together ([Dec 25, 3:05 AM](chat/2026-12-25.md#3xFvwcYnJwBecwNKbwA3K9), [Dec 25, 3:09 AM](chat/2026-12-25.md#Hck3YyxnCTsTys7Rogr3qu)) and the answer is mine ([Dec 25, 3:09 AM](chat/2026-12-25.md#LYfBrAK9FdZfs8V88c7Vhh)). It’s in the README the same way.
 - **What happens to the work on secrets:** In the first hour, constant time was “an important property that i want to be provable” ([Dec 23, 11:49 PM](chat/2026-12-23.md#A1aixjTZbZ2DasFJHh69EZ)). LeanLean promises nothing about time or secrets, and the README lists those proofs as waiting for a place. Nobody has said if they come back.
 - **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little. The check for made-up answers did that once ([Dec 26, 3:29 AM](chat/2026-12-26.md#XBpLtwiLdDZEmpggKkNUb3)).
-- **Changing Lean’s own compiler:** Cole meant Lean’s compiler ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)) and I advised against it ([Dec 26, 1:50 AM](chat/2026-12-26.md#AemjqzrcTKoh8pmp7e8pUa)). The lint made it unnecessary for now, but nobody ruled it out.
 - **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](chat/2026-12-26.md#RCFeD1MZft1GMohCYu3hfg)). No answer yet.
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
@@ -575,7 +593,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `650aa2f`, December 26. I changed neither.
+Compared with the README on `main` at `228e21d`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
