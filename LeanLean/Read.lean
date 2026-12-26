@@ -4,6 +4,8 @@ import LeanLean.Real
 import LeanLean.Glue
 import LeanLean.Loop
 import LeanLean.New
+import LeanLean.Look
+import LeanLean.Describe
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -42,6 +44,9 @@ structure Backend extends Computer where
   /-- The theorems that move a claim there. -/
   moves    : Name
   movesNew : Name
+  /-- How values sit in memory, and the name of that for the proofs. The whole program uses the same one. -/
+  layout     : Layout := leanLayout
+  layoutName : Name := ``leanLayout
   deriving Inhabited
 
 /-- Something that the compiler says about `Pieces`, for this kind of computer. -/
@@ -68,6 +73,34 @@ structure Gotten where
   word  : Expr
   /-- A `Got`, for the middle. -/
   got   : Expr
+  deriving Inhabited
+
+/-- A value in memory that the function may look at, like a list. -/
+structure Seen where
+  /-- An argument, or what the reader writes for it until it's done. -/
+  val    : Expr
+  /-- The word that stands for it, and the proof of that. -/
+  word   : Expr
+  stands : Expr
+  /-- Which loan it's in, and that one's piece. -/
+  loan   : Nat
+  piece  : Expr
+  /-- Which constructor it is, with something for each field, and the proof that it's the same value. It's only there once somebody has asked. -/
+  now?   : Option (Expr × Expr) := none
+  deriving Inhabited
+
+/-- A part of a cell that nobody has looked at yet. It gets loaded when the function needs it, and not before. -/
+structure Waiting where
+  hole   : Expr
+  type   : Expr
+  role   : Role
+  /-- Where the cell is, and how far from there the part starts. -/
+  word   : Expr
+  offset : Nat
+  loan   : Nat
+  piece  : Expr
+  /-- For a link, the proof that the word that's there stands for the value. For a number in the cell, that the number is there. -/
+  there  : Expr
   deriving Inhabited
 
 /-- The function calls itself, or starts all over. -/
@@ -146,8 +179,10 @@ structure Reader where
   loop?   : Option Loop
   target  : Expr
   trust?  : Option Trust
-  /-- The function's arguments, with the proofs about them. -/
+  /-- The function's arguments, with the proofs about them. For each value that it may look at, there's one more: where that is. If it may ask for memory, the heap comes last. -/
   params  : Array Expr
+  /-- How many of those are the function's own. -/
+  own     : Nat
   /-- What comes in when it's called. -/
   came    : Expr
   /-- The numbers that it's made of. -/
@@ -212,6 +247,9 @@ structure Reading where
   busy    : NameMap Bool := {}
   /-- The functions that the reader made out of `for`. -/
   made    : Array (Expr × Name) := #[]
+  /-- Values in memory, and parts of them that haven't been loaded. -/
+  seen    : Array Seen := #[]
+  waiting : Array Waiting := #[]
 
 /-- How many bits an address has, on the kind of computer that the reader makes code for. Nothing else in here knows it. -/
 class Size where
@@ -513,6 +551,7 @@ partial def isBusy (c : Name) : ReadM Bool := do
   let env ← getEnv
   let set (b : Bool) : ReadM Bool := do modify fun s => { s with busy := s.busy.insert c b }; return b
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
+  if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
   if (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot then return ← set false
   if ← isCalled c then return ← set true
   discard <| set false
@@ -543,7 +582,7 @@ def needed (e : Expr) : ReadM Bool := do
   if ← isProp type then return false
   if ← Once.isGone e then return false
   if ← carries e then return true
-  let busy : ReadM Bool := do return e.hasExprMVar || (← e.getUsedConstants.anyM isBusy)
+  let busy : ReadM Bool := do return e.hasExprMVar || (← get).seen.any (mentions ·.val e) || (← e.getUsedConstants.anyM isBusy)
   if ← isNumber e then return ← busy
   let .const c _ := (← typeOf e).getAppFn | return false
   if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
@@ -585,7 +624,9 @@ def realArgs (args : Array Expr) : MetaM (Array (Expr × Nat)) := args.zipIdx.fi
 def together : List Expr → MetaM Expr
   | [] => throwError "So far a function needs at least one argument."
   | [x] => return x
-  | x :: xs => do mkAppM ``Prod.mk #[x, ← together xs]
+  | x :: xs => do
+    let y ← together xs
+    return mkApp4 (mkConst ``Prod.mk [0, 0]) (← inferType x) (← inferType y) x y
 
 /-- The two parts of a pair. -/
 def pair? (v : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -612,6 +653,7 @@ partial def numbers (v : Expr) : MetaM (Array Expr) := do
     | (``List.cons, #[_, x, xs]) =>
       let x := x.replace fun
         | mkApp2 (.const ``Lent.value _) _ (mkApp2 (.const ``Lent.mk _) _ b) => some b
+        | .app (.app (.app (.app (.app (.app (.const ``At.word _) _) _) _) _) _) x => if x.isAppOfArity ``At.mk 8 then some (x.getArg! 6) else none
         | _ => none
       go xs (out.push (← sameWidth x))
     | _ => throwError "I can't tell which numbers these are:{indentExpr v}"
@@ -1158,6 +1200,382 @@ def howMany (e α inst : Expr) (what : String) : ReadM Bool := do
   if ← isDefEq α (mkConst ``UInt64) <&&> isDefEq inst (mkConst ``lowestFirst) then return true
   oops e m!"So far I can only {what} a single byte, or eight at once as a UInt64."
 
+/-! ### Values in memory
+
+A list or a type of your own comes in as a word that stands for it. When the function asks which constructor it is, the reader asks the machine, and then it knows a bit more: which other words
+stand for the parts. A part gets loaded only if the function looks at it. All that has to do with bytes comes from the layout. -/
+
+def layoutExpr : ReadM Expr := return mkConst (← read).backend.layoutName
+
+/-- Something in `Look.lean` or `Layout.lean` about a word in a piece: they all start with the size of an address, the layout, the piece and the word. -/
+def about (name : Name) (piece word : Expr) (args : Array Expr) : ReadM Expr := return mkAppN (sized name) (#[← layoutExpr, piece, word] ++ args)
+
+def madeOf (type : Expr) : ReadM Expr := do
+  let some i ← madeOf? type | oops type "I can't describe yet what a value of this type is made of."
+  return i
+def madeAs (type inst v : Expr) : Expr := mkApp3 (mkConst ``MadeOf.made) type inst v
+
+/-- Is this a type whose values sit in memory, in Lean's own programs? A number isn't, and neither is something with a permission in it. -/
+def isValueType (type : Expr) : MetaM Bool := do
+  let type ← whnf type
+  if ← isGoneType type then return false
+  if type.isForall then return true
+  let some c := type.getAppFn.constName? | return false
+  unless (← getEnv).find? c matches some (.inductInfo _) do return false
+  if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At].contains c || isClass (← getEnv) c then return false
+  if (← isChoice c) || (← onlyField? c).isSome then return false
+  return (← Once.atoms .copy type).isEmpty
+
+/-- Is it only a choice between names? -/
+def isChoiceType (type : Expr) : MetaM Bool := do
+  let some c := (← whnf type).getAppFn.constName? | return false
+  isChoice c
+
+/-- Argument `i` of a function with this type is lent, and it's a value in memory. -/
+def isValueArg (fType : Expr) (i : Nat) : MetaM Bool := do
+  let d := argument fType i
+  return isMarkedBorrowed d && (← isValueType d)
+
+/-- The parts of an `At`: the layout, the type and what's known about it, the value, the size of an address, the piece, the word and the proof. -/
+def atParts? (x : Expr) : MetaM (Option (Array Expr)) := do
+  if x.isAppOfArity ``At.mk 8 then return some x.getAppArgs
+  unless x.isFVar do return none
+  let type ← inferType x
+  unless type.isAppOfArity ``At 5 do return none
+  return some <| type.getAppArgs ++ #[``At.piece, ``At.word, ``At.is].map fun c => mkApp (mkAppN (mkConst c) type.getAppArgs) x
+
+/-- Is this argument only lent, one way or the other? -/
+def isLoan (x : Expr) : MetaM Bool := return x.isAppOf ``Lent.mk || (← atParts? x).isSome
+
+/-- The memory that's lent with it. -/
+def loanedPiece (x : Expr) : MetaM Expr := do
+  if let some a ← atParts? x then return a[5]!
+  memoryPiece x.appArg!
+
+/-- The word that stands for a value, as something to hand to another function. -/
+def seenAt (x : Expr) : ReadM Expr := do
+  let type ← inferType x
+  let inst ← madeOf type
+  let L ← layoutExpr
+  let make (piece word stands : Expr) := mkAppN (mkConst ``At.mk) #[L, type, inst, x, boxBits, piece, word, stands]
+  if let some s := (← get).seen.find? (·.val == x) then return make s.piece s.word s.stands
+  -- A constructor without parts is always there, and it takes no memory.
+  if let some (ctor, _) ← constructorApp'? x then
+    if (← rolesOf ctor.name).all (· == .gone) then
+      let some (_, piece) := (← get).loans[0]? | oops x "So far I can only hand this over if the function was lent something."
+      let layout := (← read).backend.layout
+      let word := ofNat64 (mkNatLit (layout.bare ctor.cidx).toNat)
+      return make piece word (← about ``Stands.bare piece word #[mkNatLit ctor.cidx, ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit ctor.cidx, mkNatLit 256]), rflOf (mkConst ``Word) word])
+  oops x "This makes a new value, and that takes new memory. So far a compiled function can only look at the values that it gets."
+
+/-- The same as `comesIn`, for an argument of another function. -/
+def comesInHere (fType x : Expr) (i : Nat) : ReadM Expr := do
+  if ← isValueArg fType i then seenAt x else comesIn fType x i
+
+/-- All the arguments of a function as its claim has them: after its own ones, it wants to know where each value is. -/
+def withPlaces (fType : Expr) (args : Array Expr) : ReadM (Array Expr) := do
+  return args ++ (← (← realArgs args).filterMapM fun (x, i) => do if ← isValueArg fType i then some <$> seenAt x else return none)
+
+/-- Load one box or eight, `offset` boxes after the start of a cell. `x` is what's there, and `there` proves it. This gives the number that it has in the list of all that the function got. -/
+def loadPart (loan : Nat) (piece word : Expr) (offset : Nat) (x there : Expr) (eight : Bool) : ReadM Nat := do
+  let at_ ← mkAppM ``HAdd.hAdd #[mkApp3 (mkConst ``BitVec.setWidth) (mkNatLit 64) boxBits word, mkApp2 (mkConst ``BitVec.ofNat) boxBits (mkNatLit offset)]
+  let α := mkConst (if eight then ``UInt64 else ``UInt8)
+  let p := mkApp3 (mkConst ``Ptr.mk) α boxBits at_
+  let isLent := rflOf (mkApp (mkConst ``Option [0]) (sized ``Piece)) (mkApp2 (mkConst ``some [0]) (sized ``Piece) piece)
+  account (if eight then ``Account.seeWord else ``Account.seeByte) #[mkNatLit loan, piece, isLent, p, x, there]
+  let bits := if eight then x.appArg! else toBits8 x
+  let (to, is) ← place eight at_
+  let k := (← get).gotten.size
+  let value := if eight then wordValue bits else mkApp (mkConst ``Value.byte) bits
+  let does ← glue (if eight then ``loadWord_does else ``load_does) #[mkNatLit k, toExpr to, at_, bits, is, rflOf (mkConst ``Value) value]
+  let act := mkApp2 (sized (if eight then ``Act.gotWord else ``Act.got)) at_ bits
+  modify fun s => { s with
+    acts := s.acts.push act
+    backs := s.backs.push (some (mkConst ``True.intro))
+    events := s.events.push (if eight then .step (.loadWord to) act does (.loadWord bits) else .step (.load to) act does (.load bits))
+    gotten := s.gotten.push { hole? := none, word := bits, got := mkApp5 (sized ``Got.mk) value noPiece (pieces []) noPiece (mkNatLit 0) } }
+  return k
+
+/-- A number that isn't bigger than it says: `n < 256`, for a number that takes one box. -/
+def smallNumber (type x : Expr) : ReadM Expr := do
+  match (← whnfR type).getAppFn.constName? with
+  | some ``UInt8 => return mkApp (mkConst ``UInt8.toNat_lt) x
+  | some ``Bool => return mkApp (mkConst ``bool_small) x
+  | _ => mkAppM ``Choice.small #[x]
+
+/-- The function has the number `x`: `h` proves that `a` is it, as a plain number. Now say that in the way that fits its type. -/
+def haveNumber (type x : Expr) (a : Num) (h : Expr) : ReadM Unit := do
+  let say (rule : Name) (key : Expr) : ReadM Unit := do addAlso key a (← glue rule #[toExpr a, x, h])
+  match (← whnfR type).getAppFn.constName? with
+  | some ``UInt64 => say ``u64_from (toBits64 x)
+  | some ``UInt8 => say ``u8_from (wide (toBits8 x))
+  | some ``Bool => say ``bool_from (ofBool x)
+  | some ``Nat => addAlso (ofNat64 x) a h
+  | some ``BitVec => say ``word_from x
+  | _ => addAlso (ofNat64 (← mkAppM ``Choice.which #[x])) a h
+
+/-- Load a part that the function hasn't looked at so far. -/
+def loadWaiting (w : Waiting) : ReadM Unit := do
+  modify fun s => { s with waiting := s.waiting.filter (·.hole != w.hole) }
+  let layout := (← read).backend.layout
+  -- The number `n` is right there, in one box or in eight.
+  let number (word : Expr) (offset size : Nat) (n : Expr) (there : Expr) : ReadM Unit := do
+    match size with
+    | 8 =>
+      let k ← loadPart w.loan w.piece word offset (mkApp (mkConst ``UInt64.ofBitVec) (ofNat64 n)) there true
+      let (a, h) ← gotWord k (ofNat64 n)
+      haveNumber w.type w.hole a h
+    | 1 =>
+      let byte := mkApp (mkConst ``UInt8.ofNat) n
+      let k ← loadPart w.loan w.piece word offset byte there false
+      let h ← glue ``byte_number #[mkNatLit k, n, ← smallNumber w.type w.hole, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
+      haveNumber w.type w.hole (.got k) h
+    | _ => oops w.hole "So far I can only load a number that takes one box or eight."
+  match w.role with
+  | .gone => oops w.hole "This isn't there when the program runs."
+  | .inside size => number w.word w.offset size (← numberIn w.type w.hole) w.there
+  | .linked =>
+    let isPlain ← isNumber w.hole
+    let choice ← if isPlain then pure false else isChoiceType w.type
+    unless isPlain || choice || (← isValueType w.type) do oops w.hole "I don't know yet what something like this looks like in memory."
+    if (← whnf (madeAs w.type (← madeOf w.type) w.hole)).isConstOf ``Made.other then
+      oops w.hole m!"I don't know yet what something of this type looks like in memory:{indentExpr w.type}"
+    let at_ := mkApp2 (sized ``partAt) w.word (mkNatLit w.offset)
+    let word := mkApp2 (sized ``Piece.number) w.piece at_
+    let k ← loadPart w.loan w.piece w.word w.offset (mkApp (mkConst ``UInt64.ofBitVec) word) (.proj ``And 0 w.there) true
+    let stands := .proj ``And 1 w.there
+    if !(isPlain || choice) then
+      modify fun s => { s with seen := s.seen.push { val := w.hole, word, stands, loan := w.loan, piece := w.piece } }
+      return
+    let (a, h) ← gotWord k word
+    let downTo (shift : Nat) (n is : Expr) : ReadM Unit := do
+      let short ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit shift, mkNatLit 64])
+      haveNumber w.type w.hole (down a shift) (mkAppN (sized ``down_is) #[word, (← read).xs, (← read).gs, toExpr a, mkNatLit shift, ofNat64 n, h, short, is])
+    let some type := (← whnf w.type).getAppFn.constName? | return
+    if type == ``Nat || type == ``BitVec then
+      let n := if type == ``Nat then w.hole else mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) w.hole
+      addFactOf (← fitsType n) (← about ``Stands.nat_fits w.piece word #[n, stands])
+      downTo layout.nat.shift n (← about ``Stands.nat_in w.piece word #[n, stands])
+      return
+    let n ← numberIn w.type w.hole
+    let size := ((sizeOfNumber.find? (·.1 == type)).map (·.2)).getD 1
+    match layout.alone size with
+    | some i =>
+      let is := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) (mkApp2 (mkConst ``some [0]) (mkConst ``Nat) (mkNatLit i.shift))
+      downTo i.shift n (← about ``Stands.number_in w.piece word #[mkNatLit size, n, stands, mkNatLit i.shift, is])
+    | none =>
+      let offset := layout.partAt [.inside size] 0
+      let isAlone := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``InWord)) (mkApp (mkConst ``none [0]) (mkConst ``InWord))
+      let at_ := rflOf (mkConst ``Nat) (mkNatLit offset)
+      number word offset size n (← about (if size == 8 then ``Stands.box_word else ``Stands.box_byte) w.piece word #[n, mkNatLit offset, stands, isAlone, at_])
+
+/-- The machine's number for a value that's only a choice between names, with the proof. -/
+def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
+  let n := ofNat64 (← mkAppM ``Choice.which #[v])
+  if let some found ← find? n (sameWord · n) then return found
+  if let some i ← literal? n.appArg! then return ← small v i
+  oops v onlyKnow
+
+/-- Something to write for a field until it's done. `term` is what it is. -/
+partial def forField (type term : Expr) (role : Role) (wait : Expr → Expr → ReadM Unit) : ReadM Expr := do
+  if role == .gone then return term
+  let t ← whnf type
+  -- A structure with only one thing in it is that thing.
+  if let some c := t.getAppFn.constName? then if c != ``BitVec then if let some i ← onlyField? c then
+    let some info := getStructureInfo? (← getEnv) c | oops term "I can't look into this."
+    let fields ← (Array.range info.fieldNames.size).mapM fun j => do
+      let field := Expr.proj c j term
+      if j == i then forField (← inferType field) field role wait else return field
+    return mkAppN (mkConst (getStructureCtor (← getEnv) c).name t.getAppFn.constLevels!) (t.getAppArgs ++ fields)
+  let hole ← mkFreshExprSyntheticOpaqueMVar type
+  modify fun s => { s with holes := s.holes.push (hole, term) }
+  wait hole type
+  return hole
+
+/-- Which constructor made this value? What comes back is the value with something for each field, and the proof that it's the same. -/
+def openSeen (s : Seen) : ReadM (Expr × Expr) := do
+  if let some now := s.now? then return now
+  let v := s.val
+  let type ← whnf (← inferType v)
+  let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
+  let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
+  let inst ← madeOf type
+  if ownWay.contains c || (← whnf (madeAs type inst v)).isConstOf ``Made.other then oops v m!"I don't know yet what something of this type looks like in memory:{indentExpr type}"
+  let params := type.getAppArgs
+  let layout := (← read).backend.layout
+  let ctors := info.ctors.toArray
+  let roles ← ctors.mapM fun ctor => rolesOf ctor
+  let bare := (Array.range ctors.size).filter fun i => roles[i]!.all (· == .gone)
+  let nat := mkConst ``Nat
+  let which (t : Expr) := mkApp (mkAppN (mkConst (c ++ `ctorIdx) us) params) t
+  let isCtor (t : Expr) (i : Nat) := mkApp3 (mkConst ``Eq [1]) nat (which t) (mkNatLit i)
+  let ctorAt (i : Nat) (fields : Array Expr) := mkAppN (mkConst ctors[i]! us) (params ++ fields)
+  let fieldsOf {α : Type} (i : Nat) (k : Array Expr → MetaM α) : MetaM α := do forallTelescope (← inferType (ctorAt i #[])) fun ys _ => k ys
+  let partsWith (i : Nat) (ys : Array Expr) : MetaM (Array Expr) := (roles[i]!.zip ys).filterMapM fun (role, y) => partFor role y
+  -- `casesOn`, for something about every constructor.
+  let cases (motive : Expr → MetaM Expr) (t : Expr) (k : Nat → Array Expr → MetaM Expr) : MetaM Expr := do
+    let m ← withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← motive t)
+    let minors ← (Array.range ctors.size).mapM fun i => fieldsOf i fun ys => do mkLambdaFVars ys (← k i ys)
+    return mkAppN (mkConst (mkCasesOnName c) (.zero :: us)) (params ++ #[m, t] ++ minors)
+  let which? : Nat × Option Expr ← if ctors.size == 1 then pure (0, none) else do
+    -- What the type says already.
+    let empty := toExpr bare.toList
+    let shapedType (t : Expr) := mkApp3 (mkConst ``Shaped) (madeAs type inst t) (which t) empty
+    let shaped ← cases (fun t => return shapedType t) v fun i ys => do
+      let parts := partOf madeType (← partsWith i ys).toList
+      let made := mkApp2 (mkConst ``Made.cell) (mkNatLit i) parts
+      let there := mkApp2 (mkConst ``List.isEmpty [0]) (partType madeType) parts
+      let list := mkApp (mkConst ``List [0]) (partType madeType)
+      let p ← withLocalDeclD `parts list fun ps => do
+        mkLambdaFVars #[ps] (mkAnd (← mkEq made (mkApp2 (mkConst ``Made.cell) (mkNatLit i) ps)) (← mkEq (mkApp2 (mkConst ``List.isEmpty [0]) (partType madeType) ps) (toExpr (bare.contains i))))
+      return mkApp4 (mkConst ``Exists.intro [1]) list p parts (← mkAppM ``And.intro #[rflOf madeType made, rflOf (mkConst ``Bool) there])
+    let shapedArgs := #[madeAs type inst v, which v, empty]
+    let (word, wordIs) ← Command.word s.word
+    let mut no : Array (Nat × Expr) := #[]
+    let mut found : Option (Nat × Expr) := none
+    let lt256 (i : Nat) : MetaM Expr := do mkDecideProof (← mkAppM ``LT.lt #[mkNatLit i, mkNatLit 256])
+    for i in bare do
+      if found.isSome then break
+      let b := (layout.bare i).toNat
+      unless b < (← read).backend.limits.number do oops v "This layout has a word for that which is too big for the code."
+      let prop ← instantiateMVars (← known (isCtor v i))
+      let is := mkAppN (sized ``is_bare) (#[← layoutExpr, s.piece, s.word, (← read).xs, (← read).gs, toExpr word, shapedArgs[0]!, shapedArgs[1]!, mkNatLit i, mkNatLit b, empty] ++
+        #[wordIs, s.stands, shaped, rflTrue, ← lt256 i, rflOf (mkConst ``Word) (ofNat64 (mkNatLit b))])
+      let (yes, h) ← ask { cond := .same word (.lit b), prop, flip := false } is
+      if yes then found := some (i, h) else no := no.push (i, h)
+    let more := (Array.range ctors.size).filter (!bare.contains ·)
+    let mut left := more
+    if found.isNone && more.size > 1 then
+      let mut none_ := mkApp (mkConst ``not_nil) (which v)
+      let mut rest : List Nat := []
+      for (i, h) in no.reverse do
+        none_ := mkAppN (mkConst ``not_more) #[which v, mkNatLit i, toExpr rest, h, none_]
+        rest := i :: rest
+      let small := mkAppN (sized ``Shaped.small) (#[← layoutExpr, s.piece, s.word] ++ shapedArgs ++ #[shaped, s.stands])
+      let there := mkAppN (sized ``Compile.tag_there) (#[← layoutExpr, s.piece, s.word] ++ shapedArgs ++ #[s.stands, shaped, none_])
+      let byte := mkApp (mkConst ``UInt8.ofNat) (which v)
+      let k ← loadPart s.loan s.piece s.word layout.tagAt byte there false
+      let is ← glue ``byte_number #[mkNatLit k, which v, small, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
+      for i in more.pop do
+        let prop ← instantiateMVars (← known (isCtor v i))
+        let is ← glue ``is_tag #[toExpr (Num.got k), which v, mkNatLit i, small, ← lt256 i, is]
+        let (yes, h) ← ask { cond := .same (.got k) (.lit i), prop, flip := false } is
+        left := left.erase i
+        if yes then found := some (i, h); break
+        no := no.push (i, h)
+    match found with
+    | some (i, h) => pure (i, some h)
+    | none =>
+      -- It's none of the others.
+      let last := left.back!
+      let below ← cases (fun t => mkAppM ``LT.lt #[which t, mkNatLit ctors.size]) v fun i _ => do mkDecideProof (← mkAppM ``LT.lt #[mkNatLit i, mkNatLit ctors.size])
+      let some h ← small? (← instantiateMVars (← known (isCtor v last))) (#[← known below] ++ no.map (·.2)) | throwError "'{ctors[last]!}' should be the only one left"
+      pure (last, some h)
+  let (i, h?) := which?
+  -- Each field, and why this is the value.
+  let fields ← match h? with
+    | none => pure ((Array.range roles[i]!.size).map fun j => Expr.proj c j v)
+    | some h => fieldsOf i fun ys => ys.mapIdxM fun j y => do
+      let F ← inferType y
+      if ys.any (mentions · F) then throwError "So far I can't look at a constructor whose fields depend on each other, like '{ctors[i]!}'."
+      return elim us params ctors[i]! (← getLevel F) (.lam `t type F .default) v h (← mkLambdaFVars ys ys[j]!)
+  let same ← match h? with
+    | none => cases (fun t => return mkApp3 (mkConst ``Eq [1]) type t (ctorAt i ((Array.range roles[i]!.size).map fun j => Expr.proj c j t))) v fun _ ys => return rflOf type (ctorAt i ys)
+    | some h => do
+      let motive (t : Expr) : MetaM Expr := withLocalDeclD `h (isCtor t i) fun h' => do
+        let fields ← fieldsOf i fun ys => ys.mapIdxM fun j y => do
+          let F ← inferType y
+          return elim us params ctors[i]! (← getLevel F) (.lam `t type F .default) t h' (← mkLambdaFVars ys ys[j]!)
+        mkForallFVars #[h'] (mkApp3 (mkConst ``Eq [1]) type t (ctorAt i fields))
+      let m ← withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← motive t)
+      let minor ← fieldsOf i fun ys => do
+        withLocalDeclD `h (isCtor (ctorAt i ys) i) fun h' => mkLambdaFVars (ys.push h') (rflOf type (ctorAt i ys))
+      pure (mkApp (elim us params ctors[i]! .zero m v h minor) h)
+  -- The parts of the cell.
+  let kinds := roles[i]!.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
+  let mut holes := #[]
+  let mut j := 0
+  let mut todo : Array (Expr × Expr × Role × Nat) := #[]
+  for (field, role) in fields.zip roles[i]! do
+    let place := j
+    unless role == .gone do j := j + 1
+    let ref ← IO.mkRef #[]
+    let hole ← forField (← inferType field) field role fun hole type => ref.modify (·.push (hole, type, role, place))
+    todo := todo ++ (← ref.get)
+    holes := holes.push hole
+  let now := ctorAt i holes
+  let parts := partOf madeType (← partsWith i holes).toList
+  let stands := mkAppN (sized ``Stands.now) #[← layoutExpr, s.piece, s.word, type, inst, v, now, s.stands, same]
+  for (hole, type, role, k) in todo do
+    let offset := layout.partAt kinds.toList k
+    let at_ := rflOf nat (mkNatLit offset)
+    let some part := (← partsWith i holes)[k]? | throwError "no part"
+    let somePart := rflOf (mkApp (mkConst ``Option [0]) (partType madeType)) (mkApp2 (mkConst ``some [0]) (partType madeType) part)
+    let value := part.appArg!
+    let there ← match role with
+      | .linked => about ``Stands.link s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
+      | .inside 8 => about ``Stands.inside_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
+      | .inside 1 => about ``Stands.inside_byte s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
+      | _ => pure default
+    modify fun r => { r with waiting := r.waiting.push { hole, type, role, word := s.word, offset, loan := s.loan, piece := s.piece, there } }
+  -- What's inside is less deep. That's why a function that goes through a value ends.
+  if (← read).loop?.isSome && info.isRec then
+    let fact (deep now : Expr) : ReadM Unit := do addFactOf (mkApp3 (mkConst ``Eq [1]) nat (mkApp deep v) now) (← mkCongrArg deep same)
+    if c == ``List then
+      let length := mkApp (mkConst ``List.length us) params[0]!
+      fact length (if h : 1 < holes.size then mkNatAdd (mkApp length holes[1]) (mkNatLit 1) else mkNatLit 0)
+    else if let some d ← deepOf? type then
+      let deep := mkApp2 (mkConst ``Deep.deep) type d
+      fact deep (← deepWith deep (← holes.filterM fun x => do isDefEq (← inferType x) type))
+  modify fun r => { r with seen := r.seen.map fun s' => if s'.val == v then { s' with now? := some (now, same) } else s' }
+  return (now, same)
+where
+  /-- `T.ctor.elim` -/
+  elim (us : List Level) (params : Array Expr) (ctor : Name) (u : Level) (motive v h minor : Expr) : Expr :=
+    mkAppN (mkConst (ctor ++ `elim) (u :: us)) (params ++ #[motive, v, h, minor])
+
+/-- Which of its names is a value that's only a choice between names? -/
+def openChoice (v : Expr) : ReadM (Expr × Expr) := do
+  let type ← whnf (← inferType v)
+  let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
+  let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
+  discard <| madeOf type
+  let nat := mkConst ``Nat
+  let params := type.getAppArgs
+  let which (t : Expr) := mkApp (mkAppN (mkConst (c ++ `ctorIdx) us) params) t
+  let isCtor (t : Expr) (i : Nat) := mkApp3 (mkConst ``Eq [1]) nat (which t) (mkNatLit i)
+  let ctors := info.ctors.toArray.map fun ctor => mkAppN (mkConst ctor us) params
+  let bare (i : Nat) : MetaM Expr := do instantiateMVars (← forallTelescope (← inferType ctors[i]!) fun ys _ => do
+    unless ys.isEmpty do throwError "So far I can't look at a constructor with a proof in it, like '{ctors[i]!}'."
+    return ctors[i]!)
+  let cases (motive : Expr → MetaM Expr) (k : Nat → MetaM Expr) : MetaM Expr := do
+    let m ← withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← motive t)
+    return mkAppN (mkConst (mkCasesOnName c) (.zero :: us)) (params ++ #[m, v] ++ (← (Array.range ctors.size).mapM k))
+  let (n, is) ← choiceNumber v
+  let small ← mkAppM ``Choice.small #[v]
+  let mut found : Option (Nat × Expr) := none
+  let mut no := #[]
+  for i in [0:ctors.size - 1] do
+    let prop ← instantiateMVars (← known (isCtor v i))
+    let (yes, h) ← ask { cond := .same n (.lit i), prop, flip := false } (← glue ``is_tag #[toExpr n, which v, mkNatLit i, small, ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit i, mkNatLit 256]), is])
+    if yes then found := some (i, h); break
+    no := no.push h
+  let (i, h) ← match found with
+    | some it => pure it
+    | none => do
+      let last := ctors.size - 1
+      let below ← cases (fun t => mkAppM ``LT.lt #[which t, mkNatLit ctors.size]) fun i => do mkDecideProof (← mkAppM ``LT.lt #[mkNatLit i, mkNatLit ctors.size])
+      let some h ← small? (← instantiateMVars (← known (isCtor v last))) (#[← known below] ++ no) | throwError "'{ctors[last]!}' should be the only one left"
+      pure (last, h)
+  let now ← bare i
+  let same ← cases (fun t => return ← mkArrow (isCtor t i) (mkApp3 (mkConst ``Eq [1]) type t now)) fun j => do
+    let t ← bare j
+    withLocalDeclD `h (isCtor t i) fun h => do
+      if j == i then mkLambdaFVars #[h] (rflOf type t) else
+      let no ← mkDecideProof (mkApp (mkConst ``Not) (mkApp3 (mkConst ``Eq [1]) nat (mkNatLit j) (mkNatLit i)))
+      mkLambdaFVars #[h] (mkApp4 (mkConst ``absurd [0]) (mkApp3 (mkConst ``Eq [1]) nat (mkNatLit j) (mkNatLit i)) (mkApp3 (mkConst ``Eq [1]) type t now) h no)
+  return (now, mkApp same h)
+
 /-! ### Several pieces of memory -/
 
 /-- A value that's made of two, and both could have memory: what they are, and what `Passed.whole` of the value says about each of them and about both. -/
@@ -1406,6 +1824,13 @@ def lending (parts : Array Expr) (held : Expr) : ReadM (Expr × Expr) := do
   let mut looks : List Expr := []
   let mut can := mkApp2 (sized ``CanLend.none) r.lent held
   for x in parts.reverse do
+    if let some a ← atParts? x then
+      let l := a[5]!
+      let some i := r.lent.listLit?.bind (·.2.idxOf? l) | oops x "I can't tell where this loan comes from."
+      let first := mkAppN (sized ``CanLend.loan) #[r.lent, held, mkNatLit i, l, rflOf (mkApp (mkConst ``Option [0]) (sized ``Piece)) (mkApp2 (mkConst ``some [0]) (sized ``Piece) l)]
+      can := mkAppN (sized ``CanLend.more) #[r.lent, pieces looks, held, l, first, can]
+      looks := l :: looks
+      continue
     let (``Lent.mk, #[_, b]) := x.getAppFnArgs | continue
     let #[own] ← holesIn b | oops b "So far I can only lend one piece of memory in one argument."
     let l ← memoryPiece b
@@ -1458,6 +1883,9 @@ partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
 /-- A function that may ask for memory isn't worked out here, but in `ReadNew.lean`. -/
 partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
   let e := (← instantiateMVars e).consumeMData.headBeta
+  if let some w := (← get).waiting.find? (·.hole == e) then
+    loadWaiting w
+    return { val := e }
   if ← isNew e then return { val := e }
   oneStep e last
 
@@ -1485,6 +1913,9 @@ partial def argsFirst (e : Expr) (which : Nat → Bool := fun _ => true) : ReadM
 /-- `field`, which is field `i` of something that has been worked out. A plain number like an address can stay as it is. -/
 partial def part (field s : Expr) (i : Nat) (last : Bool) : ReadM Found := do
   let s ← whnfCore s
+  if let some seen := (← get).seen.find? (·.val == s) then
+    let some e ← projectCore? (← openSeen seen).1 i | oops s "I can't tell what's in here."
+    return ← goThrough e last
   unless (← carries field) || (← isConstructorApp s) do return { val := field }
   let some e ← projectCore? s i | oops s "I can't tell what's in here."
   goThrough e last
@@ -1764,7 +2195,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
           | ``Bool.casesOn =>
             let (yes, h) ← settleBool v
             pure (ofYes yes, h)
-          | _ => oops e "So far I can't choose between two ways to go on here."
+          | _ => do
+            if let some seen := (← get).seen.find? (·.val == v) then openSeen seen
+            else if ← isChoiceType (← inferType v) then openChoice v
+            else oops e "So far I can't choose between two ways to go on here."
         let f ← swap v new h (mkAppN e'.getAppFn (e'.getAppArgs.set! from_ (.bvar 0)))
         let some e'' ← iota? f.val from_ | oops e "I can't look into this."
         next e' { f with val := e'' } last
@@ -1787,6 +2221,7 @@ where
     let .const c _ := (← whnf (← inferType v)).getAppFn | return none
     let some (.inductInfo info) := (← getEnv).find? c | return none
     if let some (ctor, fields) ← constructorApp'? v then return go ctor.cidx fields[ctor.numParams:] info.numCtors
+    if (← get).seen.any (·.val == v) then return none
     -- There's only one way to make a structure.
     let some s := getStructureInfo? (← getEnv) c | return none
     return go 0 ((Array.range s.fieldNames.size).map fun i => .proj c i v) 1
@@ -1847,7 +2282,7 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
       k := k + 1
     let lctx ← getLCtx
     let captured := (need.fvarIds.qsort fun a b => (lctx.get! a).index < (lctx.get! b).index).map mkFVar
-    let mark (x type : Expr) : ReadM Expr := do return if ← carries x then mkAnnotation `borrowed type else type
+    let mark (x type : Expr) : ReadM Expr := do return if (← carries x) || (← get).seen.any (·.val == x) then mkAnnotation `borrowed type else type
     let (value, type) ← withLocalDeclD `stop nat fun stopV => withLocalDeclD `i nat fun i => do
       let from_ ← if fixed then mkAppM ``LE.le #[lower, i] else pure (mkConst ``True)
       withLocalDeclD `from_ from_ fun h => withLocalDeclD `now β fun now => do
@@ -1902,19 +2337,18 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
 partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
   let r ← read
   let fType ← typeAt f
-  let parts ← (← realArgs args).mapM fun (x, i) => comesIn fType x i
-  let isLent (x : Expr) := x.isAppOf ``Lent.mk
-  let owned ← (parts.filter (!isLent ·)).flatMapM holesIn
+  let parts ← (← realArgs args).mapM fun (x, i) => comesInHere fType x i
+  let owned ← (← parts.filterM fun x => return !(← isLoan x)).flatMapM holesIn
   let loop? := if f == r.self then r.loop? else none
   -- Is that the very last thing? Then it starts all over, and that takes no stack.
   if let some l := loop? then
     if last then
       let live := (← get).tokens.filter fun t => t.live && t.hole.isMVar
-      let mine ← (parts.filter isLent).allM fun x => do
+      let mine ← (parts.filter (·.isAppOf ``Lent.mk)).allM fun x => do
         let loans := (← get).loans
         return (← holesIn x.appArg!).all fun h => loans.any (·.1 == h)
       if mine && live.all fun t => owned.contains t.hole then
-        let me ← selfWith l e args
+        let me ← selfWith l e (← withPlaces fType args)
         modify fun s => { s with selves := s.selves.push me, again? := some s.selves.size }
         return { val := e }
   let came ← together parts.toList
@@ -1922,13 +2356,13 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
   let common := #[r.target, ← inferType came, ← inferType e, ← inst came, ← inst e]
   match loop? with
   | some l =>
-    let me ← selfWith l e args
+    let me ← selfWith l e (← withPlaces fType args)
     modify fun s => { s with selves := s.selves.push me }
     let stack := mkAppN l.stack me.args
     let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, e, stack, mkConst ``False, me.mark])
     makeCall e parts came e { fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps }
   | none =>
-    let (i, h, stack) ← promiseOf f args
+    let (i, h, stack) ← promiseOf f (← withPlaces fType args)
     let theirs := mkConst (f ++ r.backend.names ++ `code)
     let whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) (common ++ #[theirs, came, e, stack, h]))
     let yours := mkAppN (sized ``Returns.yours) (common ++ #[theirs, came, e, stack, h])
@@ -1945,8 +2379,7 @@ where
 /-- The other function is called with `came`, and answers `y`. -/
 partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee) (line? : Option Nat := none) : ReadM Found := do
   let r ← read
-  let isLent (x : Expr) := x.isAppOf ``Lent.mk
-  let owned ← parts.zipIdx.flatMapM fun (x, i) => do if isLent x then return #[] else return (← holesIn x).map (i, ·)
+  let owned ← parts.zipIdx.flatMapM fun (x, i) => do if ← isLoan x then return #[] else return (← holesIn x).map (i, ·)
   -- The memory first: who gets what.
   let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
   let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y]

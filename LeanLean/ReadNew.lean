@@ -169,7 +169,8 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let r ← read
   let e := mkAppN (← itself f) args
   let fType ← typeAt f
-  let parts := (← (← realArgs args).mapM fun (x, i) => comesIn fType x i).push w.heap
+  let parts := (← (← realArgs args).mapM fun (x, i) => comesInHere fType x i).push w.heap
+  let places ← withPlaces fType args
   let came ← withHeap parts
   let x := came.getArg! 2
   let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
@@ -180,15 +181,15 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let loop? := if f == r.self then r.loop? else none
   let (y, callee, goes, head) ← match loop? with
     | some l => do
-      let me ← selfWith l e (args.push w.heap)
+      let me ← selfWith l e (places.push w.heap)
       modify fun s => { s with selves := s.selves.push me }
-      let y := mkAppN l.tidy (args.push w.heap)
+      let y := mkAppN l.tidy (places.push w.heap)
       let stack := mkAppN l.stack me.args
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y]
       let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, y, stack, mkConst ``False, me.mark])
       pure (y, ({ fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps } : Callee), me.goes, me.head)
     | none => do
-      let (i, h, stack) ← promiseOf f (args.push w.heap)
+      let (i, h, stack) ← promiseOf f (places.push w.heap)
       let theirs := mkConst (f ++ r.backend.names ++ `code)
       let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (sized n) common
@@ -282,14 +283,15 @@ partial def walk (w : Walk) : ReadM End := do
     let own ← (← (← realArgs args).flatMapM fun (x, _) => holesIn x).filterM (fun h => return !(← get).loans.any (·.1 == h)) >>= (·.mapM line)
     if let (some l, []) := (if f == me.self then me.loop? else none, w.frames) then
       let lent ← (← realArgs args).filterMapM fun (x, i) => do
-        let y ← comesIn (← typeAt f) x i
+        let y ← comesInHere (← typeAt f) x i
         return if y.isAppOf ``Lent.mk then some y.appArg! else none
       let loans := (← get).loans
       if ← lent.allM fun x => do return (← holesIn x).all fun h => loans.any (·.1 == h) then
         let w ← forget w fun i _ => own.contains i
-        let self ← selfWith l r.val (args.push w.heap)
+        let places := (← withPlaces (← typeAt f) args).push w.heap
+        let self ← selfWith l r.val places
         modify fun s => { s with selves := s.selves.push self, again? := some s.selves.size }
-        return .again w (args.push w.heap) ((← get).selves.size - 1)
+        return .again w places ((← get).selves.size - 1)
     let w ← forget w fun i t => own.contains i || isUsed w t.hole
     walk (← callNew w f args)
   | none, _ => other
