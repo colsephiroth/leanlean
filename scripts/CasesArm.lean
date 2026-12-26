@@ -65,7 +65,7 @@ def core (c : Core) : String :=
   numbers (c.pc.toNat :: c.sp.toNat :: [f.negative, f.zero, f.carry, f.over].map Bool.toNat ++ (List.range 31).map fun r => (c.x (BitVec.ofNat 5 r)).toNat)
 
 def tryOne (i : Instr) (at_ : Nat) : IO Unit := do
-  -- A `ret` needs an address that the emulator can go to: a multiple of 4, below 2^39.
+  -- A `ret` needs an address that the chip and the emulator can go to: a multiple of 4, below 2^39.
   let mask : Word := if i matches .ret _ then 0x7ffffffffc else -1
   let mut xs ← (List.range 31).mapM fun _ => return (← number) &&& mask
   if let .cmp n m := i then if (← below 4) = 0 then xs := xs.set n.toNat (xs[m.toNat]?.getD 0)
