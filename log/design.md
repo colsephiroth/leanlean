@@ -353,6 +353,16 @@ It warns when a function can quietly fall back to a default, for example through
 - **README:** layer 4, When something goes wrong
 - **From:** “couldn't we just add a lint or something?” [Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95) · “Yes, add the lint” [Dec 26, 1:55 AM](chat/2026-12-26.md#73LWp3BpcTUwuLVM8JkMVz) · “the option of having it only apply to our code or apply to everything” [Dec 26, 2:13 AM](chat/2026-12-26.md#VvgH4eMxU33uxX4YcXRHTL) · “merge for now” [Dec 26, 2:37 AM](chat/2026-12-26.md#JG31GEZa7GAAv68CThHnJu)
 
+#### Warn about answers that are made up without a `!`
+
+The lint also warns about three kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, and a division by 0. The first kind always gets a warning. The other two get one only where Lean can’t show that the odd case is impossible.
+
+- **Why:** A proof about such a function never mentions the made-up answer.
+- **Before:** A warning about every `-`, which would be too noisy ([Dec 26, 2:34 AM](chat/2026-12-26.md#W4KTPUG3zcyCx1v14zwdUm)).
+- **State:** being built
+- **README:** not there yet
+- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](chat/2026-12-26.md#81WYvaQJi9SojSsdE4QCnc)
+
 #### The build catches faked proofs
 
 It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request.
@@ -417,16 +427,16 @@ One document with all the definitions, changed in the same pull request as the c
 It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
-- **State:** being built
 - **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU)
 
-#### A public site, as a private page first
+#### A public site that follows `main`
 
-The map becomes part of a site about the project, with a tab for the chat log. It’s a private page for now and moves to its own address later. The map gets its own tab, and the site looks hand-drawn, like a whiteboard.
+The site is about the project, with a tab for the map and one for the chat log. It looks hand-drawn, like a whiteboard. Its source is in the repo, and GitHub makes it again after every merge. Its address will be leanlean.fillinger.xyz, on Cloudflare.
 
-- **Before:** A plain look like a business page, with the map on the front.
-- **State:** being built
-- **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](chat/2026-12-26.md#2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](chat/2026-12-26.md#GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH)
+- **Before:** A private page first. It had a plain look like a business page, with the map on the front.
+- **State:** made after every merge, and not connected to its address yet
+- **README:** Where everything is
+- **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](chat/2026-12-26.md#2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](chat/2026-12-26.md#GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](chat/2026-12-26.md#2gmsZLq6h8rECB4xE7ZMJH) · “looks great let's get it up on cloudflare” [Dec 26, 3:04 AM](chat/2026-12-26.md#S4ZNE6UAqLy3XHSZq4ZvUn) · “Merge it” [Dec 26, 3:18 AM](chat/2026-12-26.md#FotYDDAhqTMnqgyGxE5Ga6)
 
 #### This log
 
@@ -533,16 +543,15 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](chat/2026-12-24.md#XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](chat/2026-12-25.md#3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](chat/2026-12-25.md#5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little.
 - **A stricter mode for later:** It was “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)) a moment before the lint took its place ([Dec 26, 1:54 AM](chat/2026-12-26.md#5p9LspggABhkmoNDh8bj95)). The lint can already be turned into an error, so this may be done.
 - **Changing Lean’s own compiler:** Cole meant Lean’s compiler ([Dec 26, 1:49 AM](chat/2026-12-26.md#JbxKVw2JZYJyRc5uB53Tpb)) and I advised against it ([Dec 26, 1:50 AM](chat/2026-12-26.md#AemjqzrcTKoh8pmp7e8pUa)). The lint made it unnecessary for now, but nobody ruled it out.
-- **A warning for answers that are made up without a `!`:** On natural numbers, `3 - 5` is 0. Cole called this kind of thing “footguny from a correctness standpoint” ([Dec 26, 2:38 AM](chat/2026-12-26.md#X7vwLNc46itPtVVsbssc9J)). My idea is to warn only where Lean can’t show that the odd case is impossible ([Dec 26, 2:38 AM](chat/2026-12-26.md#SozHdQ9ZeBkNfKhz68B3Cv)). It’s being tried on real code before anything is decided.
+- **“Not found” as a number:** `[10, 20].idxOf 99` is 2, though 99 isn’t in the list. I left it out of the lint until we know how noisy a warning would be ([Dec 26, 2:48 AM](chat/2026-12-26.md#Goj2mwMmRAknSDVL5YsSur)). Cole decides once the count is in ([Dec 26, 3:04 AM](chat/2026-12-26.md#JGDzS4N2dp8msuFfMcsizN)).
 - **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](chat/2026-12-26.md#RCFeD1MZft1GMohCYu3hfg)). No answer yet.
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
-- **When the site goes public:** It’s private until Cole says so ([Dec 26, 2:03 AM](chat/2026-12-26.md#GMd9ep2c6zFoSW2CxapknC)).
 
 ## Where the README says something different
 
-Compared with the README on `main` at `6373b09`, December 26. I changed neither.
+Compared with the README on `main` at `92a5353`, December 26. I changed neither.
 
 - **The word `make`:** The plan with `make` was agreed on December 26 ([Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ)). The README doesn’t mention it. Its open list still plans that functions like `List.map` pass the error up by themselves.
 - **The pieces for ordinary values:** The agreed plan has five ([Dec 26, 12:17 AM](chat/2026-12-26.md#68ab77WuqG3msiWutdAT95)). The README’s order of work has three, and leaves out arrays and strings, big numbers, and functions as values as steps of their own.
