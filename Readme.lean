@@ -1,5 +1,6 @@
 import Tests
 import Tests.X86.Native
+import Tests.X86.ProgramCheats
 
 /-! README.md is the design, and it shows a lot of Lean. This file stops the build if that Lean isn't what's in the code. It goes through every block that's marked `lean`:
 

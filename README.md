@@ -12,7 +12,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide, work with bits, and look at lists, `Option` and types of your own. All of that compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip as well, but normal Lean programs can't call it yet.
+**How far it is:** Lean has checked everything in layers 2 to 5 below. Of layer 6 there's a first piece: a whole program that prints a number, with nothing in it from Lean's runtime or from C. The rest of that layer is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide, work with bits, and look at lists, `Option` and types of your own. All of that compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip as well, but normal Lean programs can't call it yet.
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -54,6 +54,15 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. GitHub does the same on every pull request, and on `main` after a merge. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
 
+To make [a program that's all ours](#a-whole-program), and run it, on an Intel or AMD chip:
+
+```sh
+lake exe program
+./gcd
+```
+
+That's for Linux itself. On Windows, WSL has a real Linux in it, so it should work there. Nobody has tried that yet.
+
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
 ```sh
@@ -67,7 +76,14 @@ sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it
 lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
 ```
 
-And the same for Arm. On an Arm computer with Linux, this uses its own chip, and anywhere else an emulator:
+To compare the description of Linux with the Linux of your own computer, and to run the whole programs one instruction at a time next to what Lean says:
+
+```sh
+sudo apt install binutils python3   # readelf reads the same files, to see if it agrees
+lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+```
+
+And the same for the Arm chip. On an Arm computer with Linux, this uses its own chip, and anywhere else an emulator:
 
 ```sh
 sudo apt install llvm python3       # and qemu-user for the emulator
@@ -276,6 +292,45 @@ This description has twenty-six instructions too, and they do nearly the same: p
 - **Dividing by zero gives 0,** and nothing stops. That's what Lean says too.
 
 A program with no operating system has to set up memory as ordinary memory first. Until then, a real core refuses to load or store eight bytes at an address that isn't a multiple of 8, and our description doesn't know about that.
+
+### A program with only Linux under it
+
+A chip by itself can work things out, but nobody sees that. A program that wants something from outside asks Linux, with the instruction `syscall`. For the program that's one step, and `process` in `X86/Linux.lean` says what comes of it. Everything else that a program does is what the chip's description says. So far a program can ask for two things: write some bytes to its standard output, and quit.
+
+Linux decides things that nobody can know beforehand. It may take only some of the bytes, or say that something went wrong. But `step` has one outcome. So what Linux is going to say stands in the state from the start, as a list of replies that the program can't look at:
+
+```lean
+structure Reply where
+  took  : Nat
+  error : Option (Fin 4095)
+  rcx   : Word
+  r11   : Word
+
+inductive Event where
+  | wrote (bytes : List Byte)
+  | refused
+  | quit (code : Byte)
+  deriving DecidableEq, Repr
+```
+
+- **Math:** let r be the next reply to a program that wants to write the n boxes from a on, and k = min(took(r), n). Then m(a), …, m(a + k − 1) come out, and the program gets 2⁶⁴ − e for error number e, or k if there's none. `refused` shows if there's an error, or if k = 0 < n.
+- **English:** Linux takes some of the bytes and says how many, or it says no. `rcx` and `r11` have anything in them after that, because Linux promises nothing about those two. Any claim about a program has to hold for every list of replies. However a run went, there's a list with just what Linux said, so nothing is left out.
+
+This is the first hardware here with something to see from outside. A write reads the boxes that it's asked to write, so a safe program can only print what's its own or what it was lent.
+
+**What it leaves out:** Linux can stop a program at any moment, like when somebody presses Ctrl-C, or when a program writes to another one that's gone. No program can see that coming. A write can also take forever, if nobody reads what comes out. And what Linux took isn't on a disk yet, only out of the program's hands.
+
+### Starting from a file
+
+Linux gets a program from a file. In front it says which bytes go where in memory, and where to begin. `loads` in `X86/File.lean` says what Linux makes of such a file, for the few kinds that we need, and that's trusted. `file` makes one, and that isn't trusted:
+
+```lean
+theorem loads_file (code : List Byte) (memory : Nat) (short : front + code.length ≤ 2 ^ 27) (some_ : 0 < memory) (small : memory ≤ 2 ^ 31 + 2 ^ 30) :
+    loads (file code memory) = some ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file code memory, false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate memory 0, true⟩]⟩
+```
+
+- **Math:** for |code| ≤ 2²⁷ − 232 and 0 < memory ≤ 2³¹ + 2³⁰, loads(file(code, memory)) is the whole file at 4194304, `memory` zeros at 2²⁸, and the first byte of the code to begin with
+- **English:** Linux gets out of the file what went in. The program may look at the file and run it, but not change it. The zeros are its own memory, which it may change but not run. Linux makes a stack for each program too, but how big that is depends on the computer. Ours bring their own, so the claim can say that it's big enough.
 
 ## Layer 4: Safe
 
@@ -957,7 +1012,54 @@ This works for C that stands on its own: it uses its arguments, its own piece of
 
 ## Layer 6: programs, and what they may reach
 
-This layer is a sketch. Nothing in it is built yet, so there's no such command so far:
+### A whole program
+
+You write a normal Lean program, and it runs as one:
+
+```lean
+def main : IO Unit := IO.println (gcd 1071 462)
+
+compile_program main
+
+theorem main_prints : Prints main.file "21\n"
+```
+
+- **Math:** Prints(main.file, "21\n"), where 21 = gcd(1071, 462) and \n is the end of the line
+- **English:** `main.file` is a program file of 779 bytes. Start it, and it prints 21 and quits. There's nothing in it from Lean's runtime or from C, and the proof covers everything from the first instruction to the last. Only Linux and the chip are left to trust.
+
+A program has nobody to go back to, so it needs another promise than a function:
+
+```lean
+structure Prints (file : List Byte) (text : String) : Prop where
+  starts : ∃ i, loads file = some i
+  ends : ∀ i s, loads file = some i → Starts i s → ∃ es code t, process.Shows s (es ++ [.quit code]) t ∧ t.1.over = true ∧
+    (code = 0 ∧ output es = asBytes text ∧ .refused ∉ es ∨ code = 1 ∧ output es <+: asBytes text ∧ .refused ∈ es)
+  safe : ∀ i s, loads file = some i → Starts i s → ∃ own, Safe process i.owns i.lent nothing (fun t => t.1.over = true) s own
+  stays : ∀ i s, loads file = some i → Starts i s → ∀ u, process.Reaches s u → u.1.over = true ∨ i.lent u.1.core.pc
+```
+
+- **Math:** let i = loads(file). For every start s of i and all replies, the program shows some events es, then quit(e), and that's the end. Either e = 0, output(es) = text and refused ∉ es, or e = 1, output(es) is the beginning of text and refused ∈ es. The run is Safe, with the memory from the file handed over and the file itself lent, and pc is in the file until the end.
+- **English:** it prints the text and leaves 0 behind. If Linux says no on the way, it stops right there and leaves 1. So a 0 means that everything came out, and a program can't make up an error either. That's more than a normal Lean program does: if the disk is full, the same `main` leaves 0, and nothing came out. At the start, the registers can have anything in them.
+
+If Linux does stop it in the middle, what came out so far is still right:
+
+```lean
+theorem Prints.so_far {file : List Byte} {text : String} (p : Prints file text) {i : Image} {s u : process.S} (is : loads file = some i) (start : Starts i s) {es : List Event}
+    (run : process.Shows s es u) : output es <+: asBytes text
+```
+
+- **Math:** if start →\* u shows es, then output(es) is the beginning of text
+- **English:** at any moment, what came out is the first part of the text and nothing else.
+
+**How it works:** 126 bytes come first. They set up the stack, call the compiled function, call two more compiled functions that make text out of the number, and ask Linux to write that until it's all gone. These bytes are written by hand, and proved once for every function that needs nothing and answers with a number. So `compile_program` only has to put the pieces together. The two functions for text are in `Decimal.lean`, with a proof that they do what Lean's own `toString` does.
+
+**What it can't do yet:** anything but print one `Nat` or `UInt64`. `main.prints` has a condition for a `Nat`: it has to fit in a register.
+
+**How it grows into any `main : IO Unit`:** Lean itself doesn't say what `IO.println` does. That's a piece of C with no meaning in Lean. So the claim is about the text, and says nothing about `main`. The command puts in what everybody knows about `IO.println x`: it prints `toString x` and ends the line. A bigger program does several such things, with something to work out in between, and what it does next can depend on what Linux said. That's a list of wishes, just like `Asks` for memory. `process`, `loads` and the loop that writes stay as they are, and each new wish needs a line about what Linux does. Strings and lists come first, for the text and for the words of the command. Linux puts those on the stack that it makes, and `Starts` doesn't say so yet.
+
+### What a program may reach
+
+This part is a sketch. Nothing in it is built yet, so there's no such command so far:
 
 ```
 run oldProgram (only := [folder "photos"])
@@ -981,11 +1083,11 @@ Memory, devices, files, the network and processor time all work the same way: th
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
    - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon and an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. On Arm, 10,400 single instructions matched a Neoverse N2, and LLVM agrees there too. A Neoverse V3 matched too, but it has only tried 6,800 so far, without the ones that multiply, divide and work with bits. Both also refused every load and store with a stack pointer that wasn't a multiple of 16. GitHub decides which chip a run gets, and the run names it.
-3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
-4. **What's around our bytes when normal Lean calls them.** That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
+3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write and for quitting. We compare that with a real Linux: 1,588 single writes, 61 program files and 18,084 steps of whole programs matched, and `readelf` sees the same in the files. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
+4. **What's around our bytes when normal Lean calls them.** A whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
 6. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no compiled function looks at them.
-7. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
+7. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` in `X86/Program.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
 
@@ -1001,6 +1103,10 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more.
    3. Have the compiled code and Lean's own hand each other values both ways.
+
+10. Make a whole program that's all ours, in steps:
+   1. One that prints a number. This is done.
+   2. Any `main : IO Unit`, once strings and new lists are there.
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
@@ -1021,6 +1127,8 @@ The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
 12. **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
 13. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
+
+14. **The rest of `IO`.** Reading, files, the words of the command, and saying what went wrong: ours only leaves a 1. A program that writes to another one that's gone gets stopped by Linux, unless it asks for an error first. Lean's runtime does that, and ours has to do it too, going by rule 8.
 
 ## Ideas for later
 
@@ -1064,6 +1172,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
 | 5 | `LeanLean/Look.lean` | part of the compiler's proof: small facts about looking at a value |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
+| 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
 
@@ -1071,11 +1180,16 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | --- | --- | --- | --- |
 | 3 | `X86.lean` | `Arm.lean` | the chip, with twenty-six instructions each |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
+| 3 | `X86/Linux.lean` | | a program with only Linux under it: writing and quitting |
+| 3 | `X86/File.lean` | | what Linux makes of a program file, and a file of our own |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
 | 5 | `X86/Numbers.lean` | | which instructions work out a number, and the proof that they do |
 | 5 | `X86/Code.lean` | `Arm/Code.lean` | which instructions do each of the other small steps, and the proof that they do |
 | 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
+| 6 | `X86/Program.lean` | | what a whole program promises |
+| 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
+| 6 | `X86/MakeProgram.lean` | | the command `compile_program` |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
 `Tests/` tries the definitions out:
@@ -1100,6 +1214,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
 - `Before.lean`: the promise as it was before calls and several arguments, and as it was when every address had 64 bits, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
+- `X86/Program.lean`: whole programs, and what they print.
+- `X86/ProgramCheats.lean`: programs that go wrong, most of them only when something else does: one that ignores a full disk, one that prints a byte too many, one that runs past its end.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
