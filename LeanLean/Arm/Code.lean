@@ -15,7 +15,7 @@ open Compile
 def work (_ d : Nat) : Reg := BitVec.ofNat 5 (9 + d)
 
 /-- An argument has at most eight numbers in registers. `mov` and `movk` together have room for 32 bits. `strb` and `ldrb` have room for 12, and so have `str` and `ldr`, but those count in
-eights. It can't do more with two numbers yet than add and take away. -/
+eights. What's left over after a division takes two instructions, and a register for what goes from one to the other. -/
 abbrev limits : Limits where
   args   := 8
   number := 2 ^ 32
@@ -23,9 +23,8 @@ abbrev limits : Limits where
   wide i := i % 8 = 0 ∧ i < 32768
   room _ := 7
   extra
-    | .add, _ | .sub, _ => some 0
-    | _, _ => none
-  turns  := false
+    | .mod, _ => 1
+    | _, _ => 0
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (_ : Nat) (q : Reg) : Nat := if 9 ≤ q.toNat ∧ q.toNat ≤ 15 then q.toNat - 8 else 0
@@ -47,7 +46,7 @@ def num (d : Reg) (v : Nat) : List Instr :=
   .mov d (BitVec.ofNat 16 v) :: if v < 65536 then [] else [.movk d (BitVec.ofNat 16 (v / 65536))]
 
 /-- What it takes to be quiet, one instruction at a time. -/
-theorem quiet_one {i : Instr} (h : match i with | .add d .. | .mov d _ | .movk d _ | .sub d .. | .uxtb d _ => Own d | .cmp .. => True | _ => False) : asChip.Quiet i := by
+theorem quiet_one {i : Instr} (h : match i with | .add d .. | .mov d _ | .movk d _ | .sub d .. | .uxtb d _ | .mul d .. | .udiv d .. | .msub d .. | .and d .. | .orr d .. | .eor d .. | .mvn d _ | .lsl d .. | .lsr d .. => Own d | .cmp .. => True | _ => False) : asChip.Quiet i := by
   have keep {c : Core} {d q : Reg} {v : Word} (h : Own d) (hq : q ∈ theirs) : (c.set d v).get q = c.get q := set_other _ _ (by rintro rfl; exact h.2 hq)
   cases i <;> first
     | exact h.elim
@@ -77,15 +76,49 @@ theorem num_right {d : Reg} {v : Nat} (own : Own d) (small : v < 2 ^ 32) (s : Co
         ← Nat.shiftLeft_add_eq_or_of_lt (by omega), Nat.shiftLeft_eq]
       omega
 
-/-- Put what comes out of `a` and `b` in `t`. So far that's only adding and taking away. -/
-def two (t a b : Reg) : Op → List Instr
+/-- **Math:** t := op(a, b)
+
+**English:** put what comes out of `a` and `b` in `t`. Dividing by 0 gives 0 on Arm, and so it does in Lean. There's no instruction for what's left over, so that's a - ⌊a / b⌋ · b, and it's `a`
+if `b` is 0, which is right too. In between, ⌊a / b⌋ is in `q`. -/
+def two (t q a b : Reg) : Op → List Instr
   | .add => [.add t a b]
   | .sub => [.sub t a b]
-  | _ => []
+  | .mul => [.mul t a b]
+  | .div => [.udiv t a b]
+  | .mod => [.udiv q a b, .msub t q b a]
+  | .and => [.and t a b]
+  | .or  => [.orr t a b]
+  | .xor => [.eor t a b]
+  | .shl => [.lsl t a b]
+  | .shr => [.lsr t a b]
 
-theorem two_right {op : Op} {sure : Bool} {k : Nat} {t a b : Reg} (own : Own t) (extra : limits.extra op sure = some k) (s : Core × Mem 64) :
-    asChip.Makes (two t a b op) s t (op.eval (s.1.get a) (s.1.get b)) := by
-  cases op <;> first | cases extra; done | exact makes_one own (quiet_one own) rfl
+theorem left_over (a b : Word) : a - a / b * b = a % b := by
+  apply BitVec.eq_of_toNat_eq
+  have h := Nat.div_add_mod a.toNat b.toNat
+  have l := Nat.mul_div_le a.toNat b.toNat
+  have := a.isLt
+  rw [Nat.mul_comm] at h l
+  rw [BitVec.toNat_sub, BitVec.toNat_mul, BitVec.toNat_udiv, BitVec.toNat_umod, Nat.mod_eq_of_lt (by omega : a.toNat / b.toNat * b.toNat < 2 ^ 64)]
+  omega
+
+theorem two_right {op : Op} {t q a b : Reg} (own : Own t) (spare : op = .mod → Own q ∧ a ≠ q ∧ b ≠ q) (s : Core × Mem 64) :
+    asChip.Calm s (two t q a b op) ∧ (asChip.run s (two t q a b op)).1.get t = op.eval (s.1.get a) (s.1.get b) ∧
+      ∀ p, p ≠ t → (op = .mod → p ≠ q) → (asChip.run s (two t q a b op)).1.get p = s.1.get p := by
+  have one {i : Instr} {v : Word} (h : asChip.Makes [i] s t v) : asChip.Calm s [i] ∧ (asChip.run s [i]).1.get t = v ∧ ∀ p, p ≠ t → (op = .mod → p ≠ q) → (asChip.run s [i]).1.get p = s.1.get p :=
+    ⟨h.calm, h.has, fun p hp _ => h.same p hp⟩
+  have six (v w : Word) : v <<< (w % 64) = v <<< (w.toNat % 64) := by rw [BitVec.shiftLeft_eq', BitVec.toNat_umod]; rfl
+  have six' (v w : Word) : v >>> (w % 64) = v >>> (w.toNat % 64) := by rw [BitVec.ushiftRight_eq', BitVec.toNat_umod]; rfl
+  cases op with
+  | mod =>
+    obtain ⟨ownq, aq, bq⟩ := spare rfl
+    obtain ⟨c, v, k⟩ := makes_one (s := s) (i := .udiv q a b) (v := s.1.get a / s.1.get b) ownq (quiet_one ownq) rfl
+    obtain ⟨c', v', k'⟩ := makes_one (s := asChip.run s [.udiv q a b]) (i := .msub t q b a) own (quiet_one own) rfl
+    refine ⟨c.append c', v'.trans ?_, fun p hp hq => (k' p hp).trans (k p (hq rfl))⟩
+    rw [show Core.get _ q = _ from v, show Core.get _ a = _ from k a aq, show Core.get _ b = _ from k b bq]
+    exact left_over ..
+  | shl => exact one (makes_one own (quiet_one own) (by rw [Op.eval, six]; rfl))
+  | shr => exact one (makes_one own (quiet_one own) (by rw [Op.eval, six']; rfl))
+  | _ => exact one (makes_one own (quiet_one own) rfl)
 
 theorem short_right {k : Nat} (h : k < 4096) : (BitVec.ofNat 12 k).setWidth 64 = BitVec.ofNat 64 k := by
   apply BitVec.eq_of_toNat_eq; simp; omega
@@ -114,8 +147,8 @@ abbrev numbers : Numbers where
   num    := num
   move d a  := [.add d a 31]
   low d a   := [.uxtb d a]
-  not _ _   := []
-  two op _ n d _ a b := two (work n d) a b op
+  not d a   := [.mvn d a]
+  two op _ n d t a b := two (work n d) (work n t) a b op
   load d b i := .ldrb d b (BitVec.ofNat 12 i)
   store b i v := .strb v b (BitVec.ofNat 12 i)
   loadWord d b i := .ldr d b (BitVec.ofNat 12 (i / 8))
@@ -129,11 +162,18 @@ abbrev numbers : Numbers where
   num_right own small s := num_right own small s
   move_right := move_right
   low_right own _ := makes_one own (quiet_one own) rfl
-  not_right := nofun
-  two_right {_ _ n d _ _ _ _} _ extra lt _ enough _ _ _ _ _ s _ := by
-    have hd : d < 7 := by have : _ ≤ 7 := enough; omega
-    obtain ⟨c, v, k⟩ := two_right (work_own n d hd) extra s
-    exact ⟨c, v, fun q hq => k q (by rintro rfl; rw [rank_work n d hd] at hq; omega)⟩
+  not_right own _ := makes_one own (quiet_one own) rfl
+  two_right {op _ n d t a b} _ lt _ enough _ ra _ rb _ s _ := by
+    have enough : t + limits.extra op _ ≤ 7 := enough
+    have hd : d < 7 := by omega
+    obtain ⟨c, v, k⟩ := two_right (op := op) (q := work n t) (a := a) (b := b) (work_own n d hd) (fun e => by
+      subst e
+      have ht : t < 7 := by change t + 1 ≤ 7 at enough; omega
+      have ne {q : Reg} (h : rank n q ≤ t) : q ≠ work n t := by rintro rfl; rw [rank_work n t ht] at h; omega
+      exact ⟨work_own n t ht, ne (by omega), ne rb⟩) s
+    refine ⟨c, v, fun q hq => k q (by rintro rfl; rw [rank_work n d hd] at hq; omega) fun e => ?_⟩
+    subst e; rintro rfl
+    rw [rank_work n t (by change t + 1 ≤ 7 at enough; omega)] at hq; omega
   load_right {d b i} own ownb near := ⟨plain_one ⟨own, ownb⟩, fun _ _ => id,
     fun c a => by show a = _ + _ ↔ _; rw [short_right near, base_is ownb], fun c m => by
       refine ⟨(set_same _ _ own.1).trans ?_, fun q hq => set_other _ _ hq⟩
@@ -171,9 +211,9 @@ def into (n d : Nat) (t : Reg) : Num → List Instr
   | .arg i => if param i = t then [] else [.add t (param i) 31]
   | .got k => [.add t (work n k) 31]
   | .lit v => num t v
-  | .two op a b => code n a d ++ code n b (d + 1) ++ two t (reg n a d) (reg n b (d + 1)) op
+  | .two op a b => code n a d ++ code n b (d + 1) ++ two t (work n (d + 1 + b.takes)) (reg n a d) (reg n b (d + 1)) op
   | .byte a => code n a d ++ [.uxtb t (reg n a d)]
-  | .not _ => []
+  | .not a => code n a d ++ [.mvn t (reg n a d)]
 
 theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)} {g : Nat} {t : Reg} (own : Own t) (e : Num) (d room : Nat) (s : Core × Mem 64)
     (le : g ≤ 7) (lo : g ≤ d) (hi : 0 < room → d + room ≤ 7) (ok : e.ok limits xs.length g room = true) (has : Has xs s.1) (got : HasGot xs.length gs g s.1) :
@@ -196,17 +236,30 @@ theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
     obtain ⟨q, h, k⟩ := num_right own ok.1 s
     exact ⟨q, h, fun q _ ne => k q ne⟩
   | two op a b =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at ok
-    obtain ⟨⟨⟨r1, oka⟩, okb⟩, k, extra, -⟩ := ok
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
     have hd := hi (by omega)
     obtain ⟨qa, va, ra, ka⟩ := code_right few a d room s le lo hi oka has got
     obtain ⟨qb, vb, -, kb⟩ := code_right few b (d + 1) (room - 1) (asChip.run s (code xs.length a d)) le (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
-    obtain ⟨ql, vl, kl⟩ := two_right (a := reg xs.length a d) (b := reg xs.length b (d + 1)) own extra (asChip.run (asChip.run s (code xs.length a d)) (code xs.length b (d + 1)))
+    have rb := Numbers.reg_takes (N := numbers) (room := room - 1) few le (Nat.le_succ_of_le lo) (fun _ => show d + 1 + (room - 1) ≤ 7 by omega) b okb
+    have spare : op = .mod → d + 1 + b.takes < 7 := by rintro rfl; have : 1 + b.takes + 1 ≤ room := enough; omega
+    obtain ⟨ql, vl, kl⟩ := two_right (op := op) (q := work xs.length (d + 1 + b.takes)) (a := reg xs.length a d) (b := reg xs.length b (d + 1)) own (fun e => by
+      have ht := spare e
+      have ne {q : Reg} (h : rank xs.length q ≤ d + 1 + b.takes) : q ≠ work xs.length (d + 1 + b.takes) := by rintro rfl; rw [rank_work _ _ ht] at h; omega
+      exact ⟨work_own _ _ ht, ne (Nat.le_trans ra (by omega)), ne rb⟩) (asChip.run (asChip.run s (code xs.length a d)) (code xs.length b (d + 1)))
     refine ⟨(qa.append qb).append (by rw [asChip.run_append]; exact ql), ?_, fun q hq ne => ?_⟩
     · rw [into, asChip.run_append, asChip.run_append]
       exact vl.trans (by rw [vb, show Core.get _ (reg xs.length a d) = _ from (kb _ ra).trans va, Num.eval])
-    · rw [into, asChip.run_append, asChip.run_append]; exact (kl q ne).trans ((kb q (by omega)).trans (ka q hq))
-  | not => simp only [Num.ok, Bool.and_eq_true] at ok; cases ok.2
+    · rw [into, asChip.run_append, asChip.run_append]
+      refine (kl q ne fun e => ?_).trans ((kb q (by omega)).trans (ka q hq))
+      rintro rfl; rw [rank_work _ _ (spare e)] at hq; omega
+  | not a =>
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨qa, va, -, ka⟩ := code_right few a d room s le lo hi ok.2 has got
+    obtain ⟨ql, vl, kl⟩ := makes_one (s := asChip.run s (code xs.length a d)) (i := .mvn t (reg xs.length a d)) own (quiet_one own) rfl
+    refine ⟨qa.append ql, ?_, fun q hq ne => ?_⟩
+    · rw [into, asChip.run_append]; exact vl.trans (by rw [Num.eval, ← va])
+    · rw [into, asChip.run_append]; exact (kl q ne).trans (ka q hq)
   | byte a =>
     simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
     obtain ⟨qa, va, -, ka⟩ := code_right few a d room s le lo hi ok.2 has got

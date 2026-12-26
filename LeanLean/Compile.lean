@@ -7,7 +7,7 @@ import LeanLean.Arm.Real
 /-! # Layer 5: the compiler, as far as it goes
 
 It starts from a Lean function, not from what Lean's own compiler makes of it. So far it knows functions with up to six numbers for an argument (eight on Arm), that add,
-subtract and compare, multiply, divide and work with bits (not on Arm yet), load and store in memory they own, load from memory they were lent, choose with `if` and `match`, call other
+subtract and compare, multiply, divide and work with bits, load and store in memory they own, load from memory they were lent, choose with `if` and `match`, call other
 functions, call themselves, and ask for new memory.
 
 There are three parts: a small language for the middle (`Middle.lean`), a way from there to bytes, and the command here, which reads a Lean function with the help of

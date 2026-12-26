@@ -43,8 +43,8 @@ abbrev numbers : Numbers where
   num_right {d v} own small s := makes_one (quiet_one own) (congrArg (fun w => (s.1.set d w).r) (by apply BitVec.eq_of_toNat_eq; simp at small ⊢; omega))
   move_right := copy_right
   low_right own _ := makes_one (quiet_one own) rfl
-  not_right _ own s := copy_then own s (quiet_one own) (f := fun c => ~~~ c.r _) (fun _ => rfl) fun _ h _ => by rw [h]
-  two_right few extra lt near enough oa ra ob rb ne := two_right few extra lt near enough oa ra ob rb ne
+  not_right own s := copy_then own s (quiet_one own) (f := fun c => ~~~ c.r _) (fun _ => rfl) fun _ h _ => by rw [h]
+  two_right few lt near enough oa ra ob rb ne := two_right few rfl lt near enough oa ra ob rb ne
   load_right {d b i} own _ near := ⟨set_plain own (fun _ => trivial) (fun _ _ => ⟨_, rfl⟩) fun _ _ => rfl, fun _ _ => id,
     fun c a => by show a = _ + _ ↔ _; rw [short_right near], fun c m => by
       have := short_right near

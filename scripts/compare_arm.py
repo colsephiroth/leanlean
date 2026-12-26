@@ -23,7 +23,7 @@ import sys
 import tempfile
 import time
 
-from functions import BLOCKS, MORE_NUMBERS, SIZE, check, check_heap
+from functions import BLOCKS, SIZE, check, check_heap
 
 cases, words, codes, heap_codes = [], [], {}, {}
 for line in sys.stdin:
@@ -231,8 +231,10 @@ for text, word, before, after, (spot,), there, then in cases:
         sys.exit(f"{machine.it.capitalize()} disagrees about '{text}' from {before}: Lean says {after}, and {machine.it} {(pc, sp, flags >> 28, x)}.")
     if machine.read(DATA, DATA_SIZE) != memory[DATA]:
         sys.exit(f"{machine.it.capitalize()} disagrees about memory after '{text}'.")
-    kinds[(text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp").replace("neg", "sub")] += 1
-if len(kinds) != 17:
+    kind = text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp"
+    # LLVM has names of its own for some that have number 31 in them.
+    kinds["orr" if kind == "mov" and "#" not in text else {"neg": "sub", "mneg": "msub"}.get(kind, kind)] += 1
+if len(kinds) != 26:
     sys.exit("Not every instruction was tried.")
 print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): {machine.it} agrees{f' ({machine.name()})' if real else ''}.")
 
@@ -256,7 +258,8 @@ def hexes(w):
 
 
 OURS = (r"(add|sub) x\w+, x\w+, x\w+|(neg|cmp) x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]|(str|ldr) x\w+, \[(x\d+|sp)(, #\d+)?\]|"
-        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp")
+        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp|"
+        r"(mul|mneg|udiv|and|orr|eor|lsl|lsr) x\w+, x\w+, x\w+|msub x\w+, x\w+, x\w+, x\w+|(mvn|mov) x\w+, x\w+")
 ours = {hexes(w): (w, text) for w, text in words + [(c[1], c[0]) for c in cases]}
 listing = subprocess.run(["llvm-mc", "-triple=aarch64", "-disassemble", "-show-encoding"], capture_output=True, text=True,
                          input="\n".join(e.replace(",", " ") for e in ours)).stdout
@@ -304,5 +307,5 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-check(codes, {"polynomialTwice", "twoBytes", "fnv", *MORE_NUMBERS}, call, memory[BLOCKS], same_memory, machine.on)
+check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, machine.on)
 check_heap(heap_codes, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)

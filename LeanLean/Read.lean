@@ -823,20 +823,12 @@ def addFact (h : Expr) : ReadM Unit := modify fun s => if s.facts.contains h the
 
 def addFactOf (type h : Expr) : ReadM Unit := addFact (hinted type h)
 
-/-- A message, if the compiler can't do this on this computer yet. -/
-def able (e : Expr) (op : Op) : ReadM Unit := do
-  let backend := (← read).backend
-  if (backend.limits.extra op false).isNone then oops e m!"So far I can only add and take away on {backend.name}."
-
 /-- What comes out of two numbers. `rule` says what that is for the type that they have in Lean. -/
-def both (e : Expr) (rule : Name) (op : Op) (a b : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do
-  able e op
+def both (rule : Name) (op : Op) (a b : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do
   return (.two op a.1 b.1, ← glue rule (#[toExpr a.1, toExpr b.1] ++ values ++ #[a.2, b.2] ++ more))
 
 /-- All the bits turned around. -/
-def turned (e : Expr) (rule : Name) (a : Num × Expr) (value : Expr) : ReadM (Num × Expr) := do
-  let backend := (← read).backend
-  unless backend.limits.turns do oops e m!"So far I can only add and take away on {backend.name}."
+def turned (rule : Name) (a : Num × Expr) (value : Expr) : ReadM (Num × Expr) := do
   return (.not a.1, ← glue rule #[toExpr a.1, value, a.2])
 
 /-- `0 - a` -/
@@ -874,7 +866,7 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
   | (``HAnd.hAnd, #[_, _, _, _, a, b]) | (``BitVec.and, #[_, a, b]) => return ← two ``and_is .and a b
   | (``HOr.hOr, #[_, _, _, _, a, b]) | (``BitVec.or, #[_, a, b]) => return ← two ``or_is .or a b
   | (``HXor.hXor, #[_, _, _, _, a, b]) | (``BitVec.xor, #[_, a, b]) => return ← two ``xor_is .xor a b
-  | (``Complement.complement, #[_, _, a]) | (``BitVec.not, #[_, a]) => return ← turned e ``not_is (← word a) a
+  | (``Complement.complement, #[_, _, a]) | (``BitVec.not, #[_, a]) => return ← turned ``not_is (← word a) a
   | (``Neg.neg, #[_, _, a]) | (``BitVec.neg, #[_, a]) => return ← taken ``neg_is (← word a) a
   | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, n]) | (``BitVec.shiftLeft, #[_, a, n]) => return ← moved ``shl_is .shl a n
   | (``HShiftRight.hShiftRight, #[_, _, _, _, a, n]) | (``BitVec.ushiftRight, #[_, a, n]) => return ← moved ``shr_is .shr a n
@@ -893,13 +885,13 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
   if let some e ← open? e then return ← word e
   oops e onlyKnow
 where
-  two (rule : Name) (op : Op) (a b : Expr) : ReadM (Num × Expr) := do both e rule op (← word a) (← word b) #[a, b]
+  two (rule : Name) (op : Op) (a b : Expr) : ReadM (Num × Expr) := do both rule op (← word a) (← word b) #[a, b]
   moved (rule : Name) (op : Op) (a n : Expr) : ReadM (Num × Expr) := do
     -- How far can be a `Nat`, or another `BitVec`.
     let n ← match (← whnfR (← inferType n)).app1? ``BitVec with
       | some w => pure (mkApp2 (mkConst ``BitVec.toNat) w n)
       | none => pure n
-    both e rule op (← word a) (← nat n) #[a, n] #[← near e n]
+    both rule op (← word a) (← nat n) #[a, n] #[← near e n]
 
 partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   let u ← whnfCore (← instantiateMVars u).consumeMData
@@ -914,10 +906,10 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   | (``HAnd.hAnd, #[_, _, _, _, a, b]) | (``UInt64.land, #[a, b]) => return ← two ``and_is .and a b
   | (``HOr.hOr, #[_, _, _, _, a, b]) | (``UInt64.lor, #[a, b]) => return ← two ``or_is .or a b
   | (``HXor.hXor, #[_, _, _, _, a, b]) | (``UInt64.xor, #[a, b]) => return ← two ``xor_is .xor a b
-  | (``Complement.complement, #[_, _, a]) | (``UInt64.complement, #[a]) => return ← turned u ``not_is (← u64 a) (toBits64 a)
+  | (``Complement.complement, #[_, _, a]) | (``UInt64.complement, #[a]) => return ← turned ``not_is (← u64 a) (toBits64 a)
   | (``Neg.neg, #[_, _, a]) | (``UInt64.neg, #[a]) => return ← taken ``neg_is (← u64 a) (toBits64 a)
-  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``UInt64.shiftLeft, #[a, b]) => return ← both u ``shl_u64 .shl (← u64 a) (← u64 b) #[a, b]
-  | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``UInt64.shiftRight, #[a, b]) => return ← both u ``shr_u64 .shr (← u64 a) (← u64 b) #[a, b]
+  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``UInt64.shiftLeft, #[a, b]) => return ← both ``shl_u64 .shl (← u64 a) (← u64 b) #[a, b]
+  | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``UInt64.shiftRight, #[a, b]) => return ← both ``shr_u64 .shr (← u64 a) (← u64 b) #[a, b]
   | (``OfNat.ofNat, #[_, n, _]) => if let some n ← literal? n then return ← small u n
   | (``UInt64.ofNat, #[n]) | (``Nat.toUInt64, #[n]) => return ← nat n
   | (``UInt64.ofBitVec, #[b]) => return ← word b
@@ -926,7 +918,7 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   | _ => pure ()
   if let some u ← open? u then return ← u64 u
   oops u onlyKnow
-where two (rule : Name) (op : Op) (a b : Expr) : ReadM (Num × Expr) := do both u rule op (← u64 a) (← u64 b) #[toBits64 a, toBits64 b]
+where two (rule : Name) (op : Op) (a b : Expr) : ReadM (Num × Expr) := do both rule op (← u64 a) (← u64 b) #[toBits64 a, toBits64 b]
 
 partial def nat (n : Expr) : ReadM (Num × Expr) := do
   let n ← whnfCore (← instantiateMVars n).consumeMData
@@ -941,7 +933,7 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
         let (x, h') ← nat m
         return (x, ← glue ``nat_back #[toExpr x, m, b, h, h'])
     return ← two ``add_nat .add a b
-  | (``Nat.succ, #[a]) => return ← both n ``add_nat .add (← nat a) (← small n 1) #[a, mkNatLit 1]
+  | (``Nat.succ, #[a]) => return ← both ``add_nat .add (← nat a) (← small n 1) #[a, mkNatLit 1]
   | (``HSub.hSub, #[_, _, _, _, a, b]) | (``Nat.sub, #[a, b]) =>
     let some h ← prove? (← mkAppM ``LE.le #[b, a]) | oops n "I can't see that this doesn't go below 0."
     return ← two ``sub_nat .sub a b #[h]
@@ -972,7 +964,7 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
   if let some n ← find? (ofNat64 n) (sameWord · (ofNat64 n)) then return n
   if let some n ← open? n then return ← nat n
   oops n onlyKnow
-where two (rule : Name) (op : Op) (a b : Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do both n rule op (← nat a) (← nat b) #[a, b] more
+where two (rule : Name) (op : Op) (a b : Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do both rule op (← nat a) (← nat b) #[a, b] more
 
 partial def bool (b : Expr) : ReadM (Num × Expr) := do
   let b ← whnfCore (← instantiateMVars b).consumeMData
@@ -992,14 +984,14 @@ partial def u8 (b : Expr) : ReadM (Num × Expr) := do
   if let some k ← gotIt? b then return (.got k, ← glue ``byte_is #[mkNatLit k, b, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 b))])
   if let some n ← find? (wide (toBits8 b)) (sameWord · (wide (toBits8 b))) then return n
   if let some n ← literal? (mkApp (mkConst ``UInt8.toNat) b) then return ← small b n
-  let two (rule : Name) (op : Op) (x y : Expr) : ReadM (Num × Expr) := do both b rule op (← u8 x) (← u8 y) #[x, y]
+  let two (rule : Name) (op : Op) (x y : Expr) : ReadM (Num × Expr) := do both rule op (← u8 x) (← u8 y) #[x, y]
   match b.getAppFnArgs with
   | (``HDiv.hDiv, #[_, _, _, _, x, y]) | (``UInt8.div, #[x, y]) => return ← two ``div_u8 .div x y
   | (``HMod.hMod, #[_, _, _, _, x, y]) | (``UInt8.mod, #[x, y]) => return ← two ``mod_u8 .mod x y
   | (``HAnd.hAnd, #[_, _, _, _, x, y]) | (``UInt8.land, #[x, y]) => return ← two ``and_u8 .and x y
   | (``HOr.hOr, #[_, _, _, _, x, y]) | (``UInt8.lor, #[x, y]) => return ← two ``or_u8 .or x y
   | (``HXor.hXor, #[_, _, _, _, x, y]) | (``UInt8.xor, #[x, y]) => return ← two ``xor_u8 .xor x y
-  | (``HShiftRight.hShiftRight, #[_, _, _, _, x, y]) | (``UInt8.shiftRight, #[x, y]) => return ← both b ``shr_u8 .shr (← u8 x) (← three y) #[x, y]
+  | (``HShiftRight.hShiftRight, #[_, _, _, _, x, y]) | (``UInt8.shiftRight, #[x, y]) => return ← both ``shr_u8 .shr (← u8 x) (← three y) #[x, y]
   | _ => pure ()
   let (a, h) ← low b
   return (.byte a, ← glue ``cut_is #[toExpr a, b, h])
@@ -1009,7 +1001,6 @@ partial def three (y : Expr) : ReadM (Num × Expr) := do
   if let some n ← literal? (mkApp (mkConst ``UInt8.toNat) y) then
     return (.lit (n % 8), ← glue ``three_lit #[mkNatLit (n % 8), y, rflOf (mkConst ``Nat) (mkNatLit (n % 8))])
   let (a, h) ← low y
-  able y .and
   return (.two .and a (.lit 7), ← glue ``three #[toExpr a, y, h])
 
 partial def low (b : Expr) : ReadM (Num × Expr) := do
@@ -1028,9 +1019,9 @@ partial def low (b : Expr) : ReadM (Num × Expr) := do
   | (``HAnd.hAnd, #[_, _, _, _, x, y]) | (``UInt8.land, #[x, y]) => return ← two ``low_and .and x y
   | (``HOr.hOr, #[_, _, _, _, x, y]) | (``UInt8.lor, #[x, y]) => return ← two ``low_or .or x y
   | (``HXor.hXor, #[_, _, _, _, x, y]) | (``UInt8.xor, #[x, y]) => return ← two ``low_xor .xor x y
-  | (``Complement.complement, #[_, _, x]) | (``UInt8.complement, #[x]) => return ← turned b ``low_not (← low x) x
+  | (``Complement.complement, #[_, _, x]) | (``UInt8.complement, #[x]) => return ← turned ``low_not (← low x) x
   | (``Neg.neg, #[_, _, x]) | (``UInt8.neg, #[x]) => return ← taken ``low_neg (← low x) x
-  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, x, y]) | (``UInt8.shiftLeft, #[x, y]) => return ← both b ``low_shl .shl (← low x) (← three y) #[x, y]
+  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, x, y]) | (``UInt8.shiftLeft, #[x, y]) => return ← both ``low_shl .shl (← low x) (← three y) #[x, y]
   -- For these, it takes the whole byte with zeros in front.
   | (``HDiv.hDiv, _) | (``UInt8.div, _) | (``HMod.hMod, _) | (``UInt8.mod, _) | (``HShiftRight.hShiftRight, _) | (``UInt8.shiftRight, _) => return ← clean
   | (``UInt64.toUInt8, #[u]) =>
@@ -1042,7 +1033,7 @@ partial def low (b : Expr) : ReadM (Num × Expr) := do
   | _ => pure ()
   if let some b ← open? b then return ← low b
   oops b onlyKnow
-where two (rule : Name) (op : Op) (x y : Expr) : ReadM (Num × Expr) := do both b rule op (← low x) (← low y) #[x, y]
+where two (rule : Name) (op : Op) (x y : Expr) : ReadM (Num × Expr) := do both rule op (← low x) (← low y) #[x, y]
 
 end
 

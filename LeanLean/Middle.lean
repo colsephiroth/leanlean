@@ -134,11 +134,8 @@ structure Limits where
   wide   : Nat → Bool
   /-- How many registers there are to work in, for an argument of so many numbers. -/
   room   : Nat → Nat
-  /-- How many more registers it takes to do this, apart from those with the two numbers and the answer. The `Bool` says that the second number is surely not 0. There's none if the compiler
-  can't do this on that computer yet. -/
-  extra  : Op → Bool → Option Nat
-  /-- Can the compiler turn all the bits of a number around there? -/
-  turns  : Bool
+  /-- How many more registers it takes to do this, apart from those with the two numbers and the answer. The `Bool` says that the second number is surely not 0. -/
+  extra  : Op → Bool → Nat
   deriving Inhabited
 
 namespace Num
@@ -182,9 +179,9 @@ def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
   | arg i, _ => i < n
   | got k, _ => k < g
   | lit v, room => v < L.number && 1 ≤ room
-  | two op a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1) && (L.extra op b.sure).any (1 + b.takes + · ≤ room)
+  | two op a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1) && 1 + b.takes + L.extra op b.sure ≤ room
   | byte a, room => 1 ≤ room && a.ok L n g room
-  | not a, room => 1 ≤ room && a.ok L n g room && L.turns
+  | not a, room => 1 ≤ room && a.ok L n g room
 
 end Num
 

@@ -20,6 +20,8 @@ import Tests.Arm.Calls
 import Tests.Arm.Choices
 import Tests.Arm.New
 import Tests.Arm.StackCheats
+import Tests.Arm.Numbers
+import Tests.Arm.NumberCheats
 import Tests.Once
 import Tests.Toy
 import Tests.Sizes

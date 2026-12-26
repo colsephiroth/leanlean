@@ -48,8 +48,8 @@ structure Numbers extends Chip where
   num_right  : ∀ {d v}, Own d → v < limits.number → ∀ s, toChip.Makes (num d v) s d (BitVec.ofNat 64 v)
   move_right : ∀ {d a}, Own d → ∀ s, toChip.Makes (move d a) s d (r s.1 a)
   low_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (low d a) s d (((r s.1 a).setWidth 8).setWidth 64)
-  not_right  : ∀ {d a}, limits.turns = true → Own d → ∀ s, toChip.Makes (not d a) s d (~~~ r s.1 a)
-  two_right  : ∀ {op sure n d t k a b}, n ≤ limits.args → limits.extra op sure = some k → d < t → t ≤ d + 2 → t + k ≤ limits.room n → Own a → rank n a ≤ d + 1 → Own b → rank n b ≤ t →
+  not_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (not d a) s d (~~~ r s.1 a)
+  two_right  : ∀ {op sure n d t a b}, n ≤ limits.args → d < t → t ≤ d + 2 → t + limits.extra op sure ≤ limits.room n → Own a → rank n a ≤ d + 1 → Own b → rank n b ≤ t →
     b ≠ work n d → ∀ s, (sure = true → r s.1 b ≠ 0) → toChip.Calm s (two op sure n d t a b) ∧
       r (toChip.run s (two op sure n d t a b)).1 (work n d) = op.eval (r s.1 a) (r s.1 b) ∧ ∀ q, rank n q ≤ d → r (toChip.run s (two op sure n d t a b)).1 q = r s.1 q
   load_right : ∀ {d b i}, Own d → Own b → i < limits.offset → toChip.Plain (load d b i) ∧ (∀ c a, ¬ stores c (load d b i) a) ∧
@@ -113,6 +113,15 @@ theorem reg_rank {n g d room : Nat} (few : n ≤ N.limits.args) (le : g ≤ N.li
     have : 1 ≤ room := by simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok; omega
     have := hi this; exact ⟨N.work_own n few d (by omega), .inr ⟨by rw [reg, N.rank_work n few d (by omega)]; all_goals nofun, by omega⟩⟩
 
+/-- A number that's in a register already doesn't take a new one. -/
+theorem reg_takes {n g d room : Nat} (few : n ≤ N.limits.args) (le : g ≤ N.limits.room n) (lo : g ≤ d) (hi : 0 < room → d + room ≤ N.limits.room n) (e : Num)
+    (ok : e.ok N.limits n g room = true) : N.rank n (N.reg n e d) ≤ d + e.takes := by
+  cases e with
+  | arg i => rw [reg, N.rank_param _ few i (by simpa [Num.ok] using ok)]; omega
+  | got j => have : j < g := by simpa [Num.ok] using ok
+             rw [reg, N.rank_work _ few j (by omega)]; omega
+  | _ => rcases (N.reg_rank few le lo hi _ ok).2 with h | h <;> simp only [Num.takes] <;> omega
+
 /-- The code for a number works it out, loads and stores nothing, and touches only its own registers. -/
 theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : List (Got 64)} {g : Nat} (e : Num) (d room : Nat) (s : N.Core × Mem 64)
     (le : g ≤ N.limits.room xs.length) (lo : g ≤ d) (hi : 0 < room → d + room ≤ N.limits.room xs.length) (ok : e.ok N.limits xs.length g room = true)
@@ -146,8 +155,8 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
     obtain ⟨q, v, k⟩ := N.num_right (N.work_own _ few d hd) ok.1 s
     exact ⟨q, v, by rw [reg, N.rank_work _ few d hd]; exact Nat.le_refl _; all_goals nofun, fun q hq => k q (rank_ne few hd hq)⟩
   | two op a b iha ihb =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at ok
-    obtain ⟨⟨⟨r1, oka⟩, okb⟩, k, hk, enough⟩ := ok
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
     have hd := hi (by omega)
     have hd' : d < N.limits.room xs.length := by omega
     obtain ⟨qa, va, ra, ka⟩ := iha d room s lo hi oka has got
@@ -159,14 +168,9 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
       have e := congrArg (N.rank xs.length) e
       rw [N.rank_work _ few d hd'] at e
       rcases rkb with h | h <;> omega
-    have rb' : N.rank xs.length (N.reg xs.length b (d + 1)) ≤ d + 1 + b.takes := by
-      cases b with
-      | arg i => have := rkb; simp only [Num.takes, reg] at *; rw [N.rank_param _ few i (by simpa [Num.ok] using okb)]; omega
-      | got j => have : j < g := by simpa [Num.ok] using okb
-                 simp only [Num.takes, reg]; rw [N.rank_work _ few j (by omega)]; omega
-      | _ => exact rb
+    have rb' := N.reg_takes few le (Nat.le_succ_of_le lo) (by omega) b okb
     let u := N.run (N.run s (N.code xs.length a d)) (N.code xs.length b (d + 1))
-    obtain ⟨ql, vl, kl⟩ := N.two_right (op := op) (sure := b.sure) (t := d + 1 + b.takes) few hk (by omega) (by have := b.takes_le; omega) (by omega) (reg_rank few le lo hi a oka).1 ra
+    obtain ⟨ql, vl, kl⟩ := N.two_right (op := op) (sure := b.sure) (t := d + 1 + b.takes) few (by omega) (by have := b.takes_le; omega) (by omega) (reg_rank few le lo hi a oka).1 ra
       (reg_rank few le (by omega) (by omega) b okb).1 rb' ne u (fun h => by rw [vb]; exact Num.sure_right h)
     refine ⟨(qa.append qb).append (by rw [Chip.run_append]; exact ql), ?_, by rw [reg, N.rank_work _ few d hd']; exact Nat.le_refl _; all_goals nofun, fun q hq => ?_⟩
     · rw [code, Chip.run_append, Chip.run_append]
@@ -182,8 +186,8 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
   | not a iha =>
     simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
     have hd := hi (by omega)
-    obtain ⟨q, v, k⟩ := one s (by omega) (iha d room s lo hi ok.1.2 has got) (is := N.not (N.work xs.length d) (N.reg xs.length a d)) (w := (Num.not a).eval xs gs)
-      fun u va => by rw [Num.eval, ← va]; exact N.not_right ok.2 (N.work_own _ few d (by omega)) u
+    obtain ⟨q, v, k⟩ := one s (by omega) (iha d room s lo hi ok.2 has got) (is := N.not (N.work xs.length d) (N.reg xs.length a d)) (w := (Num.not a).eval xs gs)
+      fun u va => by rw [Num.eval, ← va]; exact N.not_right (N.work_own _ few d (by omega)) u
     exact ⟨q, v, by rw [reg, N.rank_work _ few d (by omega)]; exact Nat.le_refl _; all_goals nofun, k⟩
 
 end Numbers
