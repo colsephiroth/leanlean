@@ -475,7 +475,40 @@ example (xs : Array Nat) (i : Nat) (h : ¬ i < xs.size) : xs[i]? = none ∧ xs[i
 - **Math:** with n = |xs|: `xs[i]` is xᵢ and exists only for i < n. `xs[i]?` is xᵢ if i < n, otherwise none. `xs[i]!` is xᵢ if i < n, otherwise a default value.
 - **English:** prove it's there, ask if it's there, or hope it's there.
 
-What can fail says so in its type, as in Lean today. That includes asking for memory you own. `xs[i]!` stays, because old programs use it. A stricter mode that refuses it is an idea for later.
+What can fail says so in its type, as in Lean today. That includes asking for memory you own. `xs[i]!` stays, because old programs use it. But a proof about a function that uses it doesn't tell you that there's a default in there, so you get a warning:
+
+```lean
+def weekday (names : Array String) (day : Nat) : String := names[day]!
+-- If there's nothing there, `names[day]!` quietly carries on with a default value.
+
+def greeting (names : Array String) (day : Nat) : String := "Happy " ++ weekday names day
+-- `weekday` can quietly carry on with a default value. It uses `xs[i]!`.
+```
+
+- **Math:** weekday(names, d) is names_d if d < |names|, and otherwise "". So greeting(names, d) = "Happy " for every d ≥ |names|.
+- **English:** if there's no such day, nothing stops. The greeting just has no name in it. The first warning is about the spot itself, and the second one is about a function that you call.
+
+It's an ordinary Lean lint, so nothing stops building because of it. It knows everything in Lean's library that does this and has a `!` at the end, and also `panic!`, `unreachable!` and `assert!`. It says what to use instead, and for a call it says where it happens, however deep that is.
+
+| To get this | Write this in a file | Or in `lakefile.toml`, under `[leanOptions]` |
+| --- | --- | --- |
+| Only your own code. That's the normal setting | | |
+| Everything, so also inside other packages and Lean's own library | `set_option linter.panic.everything true` | `weak.linter.panic.everything = true` |
+| No warnings | `set_option linter.panic false` | `weak.linter.panic = false` |
+| Warnings stop the build. That's Lean's own switch, for all warnings | `set_option warningAsError true` | `warningAsError = true` |
+
+With `in` behind it, a line like that is only for the next function. If you switch the warning off for a function, that means it's fine, so whoever calls it doesn't get one either.
+
+Your own code is whatever is in the same package. A function from somewhere else is trusted unless its name ends in `!`. That's how Lean marks the ones that do this. Many others have a `!` somewhere inside, for something that can't happen. We tried it on Lake, the build tool that comes with Lean, which has about 3,700 functions. The normal setting has a warning for 9% of them: 1% have such a spot, and the rest call one of those. With everything, it's 29%. The extra ones that we looked at were nearly all for something that can't happen.
+
+What gets through:
+
+- a default that never had a `!`, like the `'A'` that `String.Pos.Raw.get` gives for a place that isn't there
+- a function that isn't written in Lean and doesn't come with Lean
+- a `!` in what a theorem says, because that doesn't run
+- in the normal setting, a function from another package that does this and doesn't have a `!` in its name
+
+Other surprises, like `x / 0` or `3 - 5` on a `Nat`, get no warning. They'd fit in the same place later. The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
 
 ## Layer 5: the compiler
 
@@ -1153,6 +1186,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 4 | `LeanLean/Buf.lean` | a block of memory that you own |
 | 4 | `LeanLean/Uses.lean` | how often something may be used |
 | 4 | `LeanLean/Once.lean` | the use-it-once check |
+| | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
@@ -1218,6 +1252,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/ProgramCheats.lean`: programs that go wrong, most of them only when something else does: one that ignores a full disk, one that prints a byte too many, one that runs past its end.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
 - `Once.lean`: what the use-it-once check lets through, what it refuses, and every way we found to try to get around it.
+- `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.

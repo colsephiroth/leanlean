@@ -10,6 +10,9 @@ it needs, and of the C that some of them trust. One case per line. -/
 
 open LeanLean X86 Tests Tests.X86
 
+-- This only tries things out, so a wrong default could only make a test fail.
+set_option linter.panic false
+
 /-- The script puts a page of memory at each of these places, and nothing right after it. -/
 def codePages : List Nat := [0x10000, 0xfffff000, 0x700000000000]
 def dataPages : List Nat := [0x20000, 0xffffb000, 0x710000000000]

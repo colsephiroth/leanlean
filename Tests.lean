@@ -1,5 +1,6 @@
 import Tests.Functions
 import Tests.Numbers
+import Tests.Panic
 import Tests.Permissions
 import Tests.Refused
 import Tests.Values

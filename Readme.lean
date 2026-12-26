@@ -79,7 +79,8 @@ def answer (text : String) : CommandElabM String := do
     | .ok c => pure c
     | .error e => throwError "README.md has something that Lean can't read:\n{text}\n{e}"
   let before ← get
-  let said ← Tactic.GuardMsgs.runAndCollectMessages command
+  -- With its own text as the file, so that Lean finds the piece that a message is about.
+  let said ← withReader ({ · with fileMap := text.toFileMap }) (Tactic.GuardMsgs.runAndCollectMessages command)
   set before
   let said ← said.toList.mapM fun m => do return (if m.severity matches .error then "error: " else "") ++ (← m.data.toString)
   return tidy ((" ".intercalate said).replace "Tests." "")
