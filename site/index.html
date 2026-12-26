@@ -248,7 +248,7 @@ footer{margin-top:20px}
 </div>
 <div class="demo">
 <div class="two" data-sk="btn"><div><h3>You write this, in Lean</h3><pre>def double (x : UInt64) :
-    UInt64 := x + x</pre></div><div><h3>The same in math</h3><p class="m">double(x) = x + x
+    UInt64 := x.wrappingAdd x</pre></div><div><h3>The same in math</h3><p class="m">double(x) = x + x
 (mod 2⁶⁴)</p></div></div>
 <div class="pipe" style="padding:4px 0"><svg viewBox="0 0 40 54" aria-hidden="true"><path d="M19 3C23 17 17 31 20 49M7 37L20 50L32 36"/></svg><code>compile_def double</code></div>
 <div data-sk="blue"><h3>The chip runs this: 7 bytes</h3>

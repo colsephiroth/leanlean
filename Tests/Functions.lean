@@ -27,7 +27,7 @@ theorem good_others (b : Buf) (h : 0 < b.size) (i : Nat) (hi : i < b.size) (ne :
     (good b h).items.out[i] = b.items.out[i] := by
   simp only [good, Buf.getElem_items_set, Ne.symm ne]; rfl
 
-@[grind] def double (x : UInt64) : UInt64 := x + x
+@[grind] def double (x : UInt64) : UInt64 := x.wrappingAdd x
 theorem double_eq (x : UInt64) : double x = 2 * x := by grind
 
 /-! `xs[i]`, `xs[i]?` and `xs[i]!` are Lean's own, and they mean what the README says. -/
