@@ -278,7 +278,6 @@ To know what the compiler promises, read the chip, the target and `Call.lean`, a
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
-- `Axioms.lean`: stops the build if any proof is unfinished or rests on more than Lean's own three axioms.
 
 ## What Safe is worth
 
@@ -341,7 +340,9 @@ Three theorems in `Safe.lean` hold for every safe program, whatever its proof cl
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof was checked.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked: `Checks.lean` runs last, and it fails if a
+file isn't part of the build, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if Lean's separate checker doesn't accept a proof. GitHub runs the same on
+every pull request, and on `main` after a merge.
 
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
