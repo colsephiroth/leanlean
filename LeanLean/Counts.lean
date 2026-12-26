@@ -78,9 +78,13 @@ hold it, each in some bits of its own.
 - the j-th link of every cell starts at linkAt + 8j, if no number in the cell has more than 8 boxes
 - real(w) if and only if w and mask have no bit in common, and every multiple of 8 is real
 - no word that stands for a number or for a constructor without parts is real
+- three more numbers for constructors, for an array, a `ByteArray` and a string, and one place more, roomAt. In such a row, the places for the head, the size, the room and the letters share no box, and they come before
+  everything that's in it
 
 **English:** the links come one after the other, so whoever cleans up finds them without knowing what type the value had. `mask` is how a machine sees whether a word is an address. A cell with
-more than `most` holders can't be counted any more. It stays for good, and then its count says 0. -/
+more than `most` holders can't be counted any more. It stays for good, and then its count says 0.
+
+An array, a `ByteArray` and a string have a head too. It says a size of 0, because their own number says how big they are: at `roomAt` is how many things there's room for. -/
 structure Counts (L : Layout) where
   headAt : Nat
   tag    : Bits
@@ -91,6 +95,11 @@ structure Counts (L : Layout) where
   mask   : Nat
   linkAt : Nat
   tagBox : Nat
+  roomAt : Nat
+  arrayTag : Nat
+  bytesTag : Nat
+  textTag  : Nat
+  bytesMark : Nat
   most_pos  : 1 ≤ most
   most_fits : most < 2 ^ count.width
   links_fit : links.width ≤ count.width
@@ -104,6 +113,13 @@ structure Counts (L : Layout) where
   real_even : ∀ w : Word, w.toNat % 8 = 0 → L.real w
   alone_unreal : ∀ s i n, L.alone s = some i → i.of n < 2 ^ 64 → ¬ L.real (BitVec.ofNat 64 (i.of n))
   nat_unreal : ∀ n, L.nat.of n < 2 ^ 64 → ¬ L.real (BitVec.ofNat 64 (L.nat.of n))
+  row_tags : arrayTag < 2 ^ tag.width ∧ bytesTag < 2 ^ tag.width ∧ textTag < 2 ^ tag.width ∧ bytesMark < 2 ^ links.width ∧ arrayTag ≠ bytesTag ∧ arrayTag ≠ textTag ∧ bytesTag ≠ textTag
+  row_apart : (headAt + 8 ≤ L.rows.sizeAt ∨ L.rows.sizeAt + 8 ≤ headAt) ∧ (headAt + 8 ≤ roomAt ∨ roomAt + 8 ≤ headAt) ∧ (L.rows.sizeAt + 8 ≤ roomAt ∨ roomAt + 8 ≤ L.rows.sizeAt)
+  row_first : (headAt + 8 ≤ L.rows.linksAt ∧ L.rows.sizeAt + 8 ≤ L.rows.linksAt ∧ roomAt + 8 ≤ L.rows.linksAt ∧ L.rows.linksAt % 8 = 0) ∧
+    (headAt + 8 ≤ L.rows.bytesAt ∧ L.rows.sizeAt + 8 ≤ L.rows.bytesAt ∧ roomAt + 8 ≤ L.rows.bytesAt) ∧
+    headAt + 8 ≤ L.rows.textAt ∧ L.rows.sizeAt + 8 ≤ L.rows.textAt ∧ roomAt + 8 ≤ L.rows.textAt ∧ L.rows.lettersAt + 8 ≤ L.rows.textAt
+  row_letters : (headAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ headAt) ∧ (L.rows.sizeAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ L.rows.sizeAt) ∧
+    (roomAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ roomAt)
 
 namespace Counts
 variable {L : Layout} (C : Counts L)
@@ -224,7 +240,8 @@ private theorem links_first (ks : List Kind) (i : Nat) (small : ∀ s, Kind.insi
 
 /-- **Lean's own way to count.**
 
-**Math:** headAt = 0, and the head is count + 2³² · size + 2⁴⁸ · links + 2⁵⁶ · tag, with 32, 16, 8 and 8 bits. most = 2³¹ − 1, mask = 1 and linkAt = 8.
+**Math:** headAt = 0, and the head is count + 2³² · size + 2⁴⁸ · links + 2⁵⁶ · tag, with 32, 16, 8 and 8 bits. most = 2³¹ − 1, mask = 1 and linkAt = 8. For an array the tag is 246, for a `ByteArray` 248, for a
+string 249, and roomAt = 16.
 
 **English:** the eight boxes that `leanLayout` keeps for Lean's own use. A count below 0 is how Lean marks a cell that several threads share. We can't change one of those yet, so nothing
 here gives such a count a meaning. -/
@@ -238,6 +255,11 @@ def leanCounts : Counts leanLayout where
   mask   := 1
   linkAt := 8
   tagBox := 7
+  roomAt := 16
+  arrayTag := 246
+  bytesTag := 248
+  textTag  := 249
+  bytesMark := 1
   most_pos  := by decide
   most_fits := by decide
   links_fit := by decide
@@ -258,5 +280,9 @@ def leanCounts : Counts leanLayout where
     · cases h
     · cases h; simp only [InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
   nat_unreal n small := by simp only [leanLayout, InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
+  row_tags := by decide
+  row_apart := by decide
+  row_first := by decide
+  row_letters := by decide
 
 end LeanLean

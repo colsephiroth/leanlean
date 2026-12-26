@@ -302,10 +302,11 @@ def dropFirst (s : Now) (k : Now → MakeM Expr) : MakeM Expr := do
     calling (← poolFn ``letGo) #[m.desk, w, ghost madeType mv, ghost natType l, rest, s.P] pre fun P _ h => do
       went P l restE h has
   | .room a n _ =>
+    let even ← mkDecideProof (← mkEq (← mkAppM ``HMod.hMod #[mkNatLit n, mkNatLit 8]) (mkNatLit 0))
     let small ← mkDecideProof (← leOf (mkNatLit 16) (mkNatLit n))
-    let big ← mkDecideProof (← leOf (← addOf (mkNatLit n) (mkNatLit 8)) (mkConst ``deskSize))
+    let big ← mkDecideProof (← ltOf (mkNatLit n) (mkConst ``cellTop))
     let f := m.way.fine m.desk s.P (consHolder (← h.say) restE)
-    let sizes ← mkAppM ``And.intro #[small, big]
+    let sizes ← mkAppM ``And.intro #[even, ← mkAppM ``And.intro #[small, big]]
     let pre := andOf f (← inferType sizes) s.fine sizes
     let l ← s.left
     calling (← poolFn ``back) #[m.desk, a, mkNatLit n, rest, s.P] pre fun P _ h => do
@@ -1082,7 +1083,7 @@ def withRoom (s : Now) (n : Nat) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let all ← s.rest 0
   let sizes ← mkAppM ``And.intro #[← mkDecideProof (← mkEq (← mkAppM ``HMod.hMod #[mkNatLit n, mkNatLit 8]) (mkNatLit 0)), ← mkAppM ``And.intro
-    #[← mkDecideProof (← leOf (mkNatLit 16) (mkNatLit n)), ← mkDecideProof (← leOf (← addOf (mkNatLit n) (mkNatLit 8)) (mkConst ``deskSize))]]
+    #[← mkDecideProof (← leOf (mkNatLit 16) (mkNatLit n)), ← mkDecideProof (← ltOf (mkNatLit n) (mkConst ``cellTop))]]
   let pre := andOf (← s.fineFor s.has) (← inferType sizes) s.fine sizes
   let l ← s.left
   calling (← poolFn ``take) #[m.desk, mkNatLit n, all, s.P] pre fun r _ h => do
@@ -1291,6 +1292,9 @@ def cellOfNow (tag : Nat) (parts : Array Piece') : MetaM (Expr × Expr) := do
 def slotOf (p : Piece') : MetaM Expr := do
   return mkApp4 (mkConst ``Prod.mk [0, 0]) natType madeType (mkNatLit p.offset) (← madeOfValue (← inferType p.v) p.v)
 
+/-- A cell is no array and no string. -/
+def noRow (cell : Expr) : Expr := saying (eqOf (mkConst ``Bool) (mkApp (mkConst ``Made.row) cell) (mkConst ``false)) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``false))
+
 /-- Get number `p` out of the cell of `v`. The cell stays as it is. -/
 def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM Expr := do
   let .inside n := p.role | throwError "that's no number"
@@ -1410,18 +1414,19 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
       if inPlace then
         match only? with
         | some (can, one) => do
-            let only ← mkAppM ``Fine.only #[fine, real, can, one, same']
+            let only ← mkAppM ``Fine.only #[fine, real, can, one, same', noRow cell]
             let nz ← mkAppM ``And.left #[only]
             noting (m.way.fine m.desk s.P (consHolder (roomHolder w room) held)) (← mkAppM ``And.right #[only]) fun fine =>
               k { s with fine, has := .room w room nz :: after, known }
         | none => do
-            let pre ← mkAppM ``And.intro #[fine, ← mkAppM ``And.intro #[real, ← mkAppM ``And.intro #[same', Now.le_refl l]]]
+            let pre ← mkAppM ``And.intro #[fine, ← mkAppM ``And.intro #[real, ← mkAppM ``And.intro #[same', ← mkAppM ``And.intro #[Now.le_refl l, noRow cell]]]]
             calling (← poolFn ``unshare) #[m.desk, w, ghostMade, ghostWords, ghost natType l, rest, s.P] pre fun P _ h => went P h
       else
         let n := mkNatLit room
         let nW := wordIs room
-        let sizes ← mkAppM ``And.intro #[← mkDecideProof (← mkAppM ``GE.ge #[mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) nW, mkNatLit 16]),
-          ← mkDecideProof (← leOf (← addOf (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) nW) (mkNatLit 8)) (mkConst ``deskSize))]
+        let boxes := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) nW
+        let sizes ← mkAppM ``And.intro #[← mkDecideProof (← mkEq (← mkAppM ``HMod.hMod #[boxes, mkNatLit 8]) (mkNatLit 0)), ← mkAppM ``And.intro #[← mkDecideProof (← mkAppM ``GE.ge #[boxes, mkNatLit 16]),
+          ← mkAppM ``And.intro #[← mkDecideProof (← ltOf boxes (mkConst ``cellTop)), noRow cell]]]
         let isRoom := saying (eqOf natType (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) nW) (mkApp2 (mkConst ``Made.room) m.way.layout cell)) (mkApp2 (mkConst ``rfl [1]) natType n)
         let pre ← mkAppM ``And.intro #[fine, ← mkAppM ``And.intro #[real, ← mkAppM ``And.intro #[same', ← mkAppM ``And.intro #[Now.le_refl l, ← mkAppM ``And.intro #[isRoom, sizes]]]]]
         calling (← poolFn ``LeanLean.split) #[m.desk, w, nW, ghostMade, ghostWords, ghost natType l, rest, s.P] pre fun P _ h => went P h
@@ -1696,7 +1701,7 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
       decidingWord p
         (fun one => do
           let none_ := mkApp (mkConst ``List.nil [0]) wordType
-          let only ← mkAppM ``Fine.only #[s.fine, real, can, one, mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``List [0]) wordType) none_]
+          let only ← mkAppM ``Fine.only #[s.fine, real, can, one, mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``List [0]) wordType) none_, noRow (← madeOfValue type v)]
           let nz ← mkAppM ``And.left #[only]
           let has := .room w 16 nz :: s.has.tail
           noting (← s.fineFor has) (← mkAppM ``And.right #[only]) fun fine => k { s with has, fine })
