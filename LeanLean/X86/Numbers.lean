@@ -8,6 +8,9 @@ Which registers the compiler uses on x86-64, and which instructions work out a n
 namespace LeanLean.X86
 open Compile
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-! ## Registers -/
 
 /-- The registers to work in, for an argument of `n` numbers: the ones that a function may change, apart from the argument's. There are seven of them for one or two

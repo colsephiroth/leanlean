@@ -25,6 +25,9 @@ This file is about getting the bytes, and about seeing what a claim trusts. It i
 namespace LeanLean.Compile.Command
 open Lean Elab Command
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-- A kind of computer that there can be machine code for. -/
 structure Computer where
   /-- What to call it in a message. -/

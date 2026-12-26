@@ -15,6 +15,9 @@ the program just as they are and call them by the rules.
 namespace LeanLean.X86
 open Lean Elab Command Compile.Command
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-- The bytes as something that C can call. `type` is how C should see it. -/
 def asC (type : String) (code : List Byte) : String :=
   let bytes := ",".intercalate (code.map fun b => toString b.toNat)

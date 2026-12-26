@@ -7,6 +7,9 @@ be a whole tree, and this file has the loop that goes through all of it without 
 
 namespace LeanLean
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj}
 
 attribute [local instance] lowestFirst

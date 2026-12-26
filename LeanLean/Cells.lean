@@ -7,6 +7,9 @@ go right there. That's how a list gets changed in place. Otherwise the cell stay
 
 namespace LeanLean
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R R' : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj} {w a : Word} {m : Made} {n : Nat}
 
 attribute [local instance] lowestFirst

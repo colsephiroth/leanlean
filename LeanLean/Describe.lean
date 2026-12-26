@@ -12,6 +12,9 @@ an error if that's not what `leanLayout` says. A mistake in here can't make a wr
 namespace LeanLean.Compile.Command
 open Lean Meta
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-- What a field of a constructor is. -/
 inductive Role where
   /-- A proof or a type. That's gone when the program runs. -/

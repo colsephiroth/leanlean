@@ -4,6 +4,8 @@ defaultTargets = ["LeanLean", "Tests", "scripts", "Readme", "Checks"]
 
 [leanOptions]
 autoImplicit = false
+# No made-up answers in our own code, unless a name says so. The files of the compiler switch this off, and say why.
+weak.linter.panic.strict = true
 
 # `LeanLean.*` is every file in that folder, also one that no other file imports.
 [[lean_lib]]

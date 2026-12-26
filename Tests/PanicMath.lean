@@ -3,6 +3,9 @@ import Tests.Panic
 /-! The warning for math that has no answer, like `3 - 5` and `7 / 0` on natural numbers, and for a search that gives a number even if it finds nothing. It should be there if Lean can't rule that out, and only then. `Panic.lean` has the same for `xs[i]!`,
 and says what `#underlines` does. -/
 
+-- Our own code is in the strict mode, and here it's about the warnings.
+set_option linter.panic.strict false
+
 namespace Tests
 
 /-! ## What it says

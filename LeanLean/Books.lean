@@ -10,6 +10,9 @@ There are no functions in here, only what's true of a pool's memory. `Pool.lean`
 
 namespace LeanLean
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {bits : Nat} {L : Layout}
 
 /-! ## Boxes by their numbers -/

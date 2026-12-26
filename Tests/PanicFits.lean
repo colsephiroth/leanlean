@@ -4,6 +4,9 @@ import Tests.Panic
 /-! The warning for what doesn't fit: a plain `+` on numbers with a fixed size, a number that gets cut off, a change to a list that does nothing, and a list that ends too early. It should be there if
 Lean can't rule that out, and only then. `Panic.lean` says what `#underlines` does. -/
 
+-- Our own code is in the strict mode, and here it's about the warnings.
+set_option linter.panic.strict false
+
 namespace Tests
 
 /-! ## What it says

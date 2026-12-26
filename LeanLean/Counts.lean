@@ -7,6 +7,9 @@ cells and cleans up behind them does. `Counts` says where all of that is, and `l
 
 namespace LeanLean
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-- Some bits of a word.
 
 **Math:** the interval {shift, …, shift + width − 1} of {0, …, 63}

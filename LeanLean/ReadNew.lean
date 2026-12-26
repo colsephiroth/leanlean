@@ -12,6 +12,9 @@ On the way it puts together the proof that all of this is what the function says
 namespace LeanLean.Compile.Command
 open Lean Meta Elab
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable [Size]
 
 /-- What's still to do when this part is done. -/

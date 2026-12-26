@@ -11,6 +11,9 @@ other, and where the two ways after a question are. So is the proof.
 
 namespace LeanLean.Compile
 
+-- This is a part of the compiler. A default that nobody asked for can only end in an error here, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {T : Target 64}
 
 /-! ## Numbers -/
