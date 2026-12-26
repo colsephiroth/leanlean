@@ -59,27 +59,28 @@ structure Leaf where
   value   : Expr
   same?   : Option Expr
   finish  : Finish
+  /-- The proof that no box gets lost, up to the last line of the account. -/
+  keeps?  : Option Expr
 
 /-- All the ways. A question has two sides: one where it's true and one where it isn't, each with a name for the proof of that. -/
 inductive Ways where
   | one (l : Leaf)
   | two (q : Question) (yes : Expr × Ways) (no : Expr × Ways)
 
-instance : Inhabited Leaf := ⟨⟨#[], #[], #[], default, default, default, default, default, none, .done #[] #[] 0 default default none⟩⟩
+instance : Inhabited Leaf := ⟨⟨#[], #[], #[], default, default, default, default, default, none, .done #[] #[] 0 default default none, none⟩⟩
 
 /-- The argument, taken apart as far as there are permissions in it. -/
-partial def openUp (x : Expr) (piece : Expr) (put : Expr → ReadM Unit) : ReadM Expr := do
+partial def openUp (x : Expr) (put : (hole piece : Expr) → ReadM Unit) : ReadM Expr := do
   unless ← carries x do return x
   let type ← whnf (← inferType x)
   if type.isAppOf ``Permission then
-    unless ← isDefEq type.appArg! piece do oops x "This permission isn't for the memory that comes with the argument."
     let hole ← mkFreshExprSyntheticOpaqueMVar type
     modify fun s => { s with holes := s.holes.push (hole, x) }
-    put hole
+    put hole type.appArg!
     return hole
   let .const c us := type.getAppFn | oops x "I can't look into a value of this type yet."
   let some info := getStructureInfo? (← getEnv) c | oops x "I can't look into a value of this type yet."
-  let fields ← (Array.range info.fieldNames.size).mapM fun i => openUp (.proj c i x) piece put
+  let fields ← (Array.range info.fieldNames.size).mapM fun i => openUp (.proj c i x) put
   return mkAppN (mkConst (getStructureCtor (← getEnv) c).name us) (type.getAppArgs ++ fields)
 
 /-- The permissions that are still in something that has been worked out. -/
@@ -90,29 +91,47 @@ partial def permissions (e : Expr) : ReadM (Array Nat) := do
   unless ← isConstructorApp e do oops e "I can't tell what's in here."
   e.getAppArgs.flatMapM permissions
 
+/-- The proof that everything is on the last line of the account. -/
+def lastLine (s : Reading) (value : Expr) (finish : Finish) : ReadM Expr := do
+  let r ← read
+  let line := match finish with | .done _ _ line .. => line | .again _ _ _ line .. => line
+  let memory := match finish with | .done _ _ _ _ memory _ => memory | .again _ _ _ _ _ memory .. => memory
+  let piece := s.tokens[line]!.piece
+  let last ← memoryPiece <| match finish with | .done .. => value | .again _ _ came .. => came
+  let (_, back) := (s.acts.zip s.backs).foldr (init := (([] : List Expr), mkConst ``gives_nil)) fun (a, h) (as, hs) =>
+    (a :: as, mkAppN (mkConst ``gives_more) #[a, listOf (mkConst ``Act) as, h.get!, hs])
+  return mkAppN (mkConst ``Account.all_kept) #[r.start, r.lent, listOf (mkConst ``Act) s.acts.toList, heldList s.tokens, s.account, back, mkNatLit line, piece, isThere piece,
+    rflTrue, last, memory]
+
 /-- Go through the function once. `parts` are its arguments the way they come in, and `body` is what it does. -/
 def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
   let r ← read
-  -- Take the arguments apart. If there's more than one, the account starts with the memory of all of them, and only one can have any.
+  -- Take the arguments apart. If there's more than one, the account starts with the memory of all of them.
   let owned ← parts.zipIdx.filterM fun (x, _) => return !x.isAppOf ``Lent.mk && (← carries x)
-  if owned.size > 1 then throwError "So far a function can only own one piece of memory at a time. '{r.self}' gets {owned.size} to keep."
   let own? := owned[0]?.map (·.2)
   modify fun s => { s with tokens := #[{ hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased r.start }] }
-  if parts.size > 1 then
+  let lines ← if owned.size > 1 then split 0 r.came r.whole else pure #[]
+  if parts.size > 1 && owned.size ≤ 1 then
     let (m, h) ← memoryOf parts.toList own?
     let piece := erased r.start
     account ``Account.as #[mkNatLit 0, piece, isThere piece, erased m, mkApp3 (mkConst ``same_piece) r.start m h]
     crossOff 0
     modify fun s => { s with tokens := s.tokens.push { hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased m } }
-  let first := (← get).tokens.size - 1
+  let only := (← get).tokens.size - 1
   for x in parts do
     let (lent, x) := if x.isAppOf ``Lent.mk then (true, x.appArg!) else (false, x)
     unless ← carries x do continue
     let piece := erased (← mkAppM ``Passed.memory #[x])
     let count := (← get).holes.size
-    let opened ← openUp x piece fun hole =>
-      if lent then modify fun s => { s with loans := s.loans.push (hole, piece.appArg!) }
-      else modify fun s => { s with tokens := s.tokens.modify first ({ · with hole, term := x }) }
+    let first := (lines.find? (·.1 == x)).elim only (·.2.1)
+    let opened ← openUp x fun hole c => do
+      let wrong := "This permission isn't for the memory that comes with the argument."
+      if lent then
+        unless ← isDefEq c piece <||> isDefEq (← mkAppM ``Erased.out #[c]) piece.appArg! do oops x wrong
+        modify fun s => { s with loans := s.loans.push (hole, piece.appArg!) }
+      else
+        let some i ← lineFor? first c | oops x wrong
+        modify fun s => { s with tokens := s.tokens.modify i ({ · with hole, term := x }) }
     unless (← get).holes.size ≤ count + 1 do oops x "So far an argument can only have one permission in it."
     modify fun s => { s with opened := s.opened.push (opened, x) }
   let opened := (← get).opened
@@ -126,13 +145,17 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
       let parts ← (← realArgs args).mapM fun (x, i) => comesIn fType x i
       let holes ← parts.mapM fun x => do if x.isAppOf ``Lent.mk then holesIn x.appArg! else return #[]
       let own ← parts.zipIdx.filterM fun (x, _) => return !x.isAppOf ``Lent.mk && (← carries x)
-      let line ← match own[0]? with
-        | some (x, _) => line (← holesIn x)[0]!
-        | none => pure first
       let (nums, gives) ← several (← parts.toList.flatMapM fun x => return (← numbers x).toList)
-      let (m, h) ← memoryOf parts.toList (own[0]?.map (·.2))
       let came ← together parts.toList
-      let memory := mkApp3 (mkConst ``is_out) (← mkAppM ``Passed.memory #[came]) m h
+      let (line, memory) ← if own.size > 1 then do
+          let some l ← gather? came | oops found.val "I can't tell what comes next."
+          pure l
+        else do
+          let line ← match own[0]? with
+            | some (x, _) => tidyLine (← line (← holesIn x)[0]!) (← memoryPiece x)
+            | none => pure only
+          let (m, h) ← memoryOf parts.toList (own[0]?.map (·.2))
+          pure (line, mkApp3 (mkConst ``is_out) (← mkAppM ``Passed.memory #[came]) m h)
       let mut loans := mkApp (mkConst ``loans_none) r.lent
       let mut looks := []
       for (hs, x) in (holes.zip parts).reverse do
@@ -148,21 +171,22 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
       if s.tokens.zipIdx.any fun (t, i) => t.live && t.hole.isMVar && !kept.contains i then
         throwError "'{r.self}' forgets memory that it owns, and so far I can't give memory back.\n\
           If it only looks at that, mark the argument with @&. Then it's only lent."
-      unless kept.size ≤ 1 do throwError "'{r.self}' gives back more than one piece of memory, and so far I can only give back one."
       let words ← numbers found.val
       let answer ← words.mapM word
       unless 0 < answer.size && answer.size ≤ 2 do throwError "So far I can only give back one number or two. '{r.self}' gives back {answer.size}."
       let y := found.val
-      let line := kept[0]?.getD first
-      let memory ← if kept.isEmpty then do
-          let (m, h) ← memoryOf (← partsOf y) none
-          pure <| mkApp3 (mkConst ``is_out) (← mkAppM ``Passed.memory #[y]) m h
-        else isOut (← mkAppM ``Passed.memory #[y])
+      learn y
       let (conditions, all) ← wholeOf y
-      let proofs ← conditions.mapM prove?
-      pure <| .done answer words line s.tokens[line]!.piece memory (if proofs.all (·.isSome) then some (all (proofs.map (·.get!))) else none)
+      let proofs ← conditions.mapM proveMore?
+      let (line, memory) ← match ← gather? y with
+        | some l => pure l
+        | none => do
+          let some h ← noMemory? y | oops y "I can't tell what's in here."
+          pure (only, mkApp3 (mkConst ``is_out) (← mkAppM ``Passed.memory #[y]) noPiece h)
+      pure <| .done answer words line (← get).tokens[line]!.piece memory (if proofs.all (·.isSome) then some (all (proofs.map (·.get!))) else none)
   -- It's done. Now every placeholder becomes what it stands for.
   let s ← get
+  let keeps? ← if owned.isEmpty || !s.backs.all (·.isSome) then pure none else some <$> lastLine s found.val finish
   r.gs.mvarId!.assign (listOf (mkConst ``Got) (s.gotten.map (·.got)).toList)
   for (hole, term) in s.holes do hole.mvarId!.assign term
   let all (e : Expr) : ReadM Expr := instantiateMVars e
@@ -185,6 +209,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
     account := ← all s.account
     value := ← all found.val
     same? := ← found.same?.mapM all
+    keeps? := ← keeps?.mapM all
     finish := ← match finish with
       | .done answer words line piece memory whole? =>
         pure <| Finish.done (← answer.mapM fun (n, h) => return (n, ← all h)) (← words.mapM all) line (← all piece) (← all memory) (← whole?.mapM all)
@@ -449,15 +474,20 @@ def Backend.proof (b : Backend) (trust? : Option Trust) : Expr × Expr :=
 
 /-- A name for the condition that a number is below 2⁶⁴. -/
 def nameFor (p : Expr) (i : Nat) : MetaM Name := do
+  match p.getAppFnArgs with
+  | (``Piece.Apart, _) => return .mkSimple (if i == 0 then "apart" else s!"apart_{i}")
+  | (``Heap.Keepable, #[a, _]) => if let some n ← go a 9 then return .mkSimple s!"{n}_keep"
+  | _ => pure ()
   let n := p.getArg! 2
-  let rec go (e : Expr) : Nat → MetaM (Option String)
+  return .mkSimple <| (← go n 9).elim s!"number_{i}_fits" (s!"{·}_fits")
+where
+  go (e : Expr) : Nat → MetaM (Option String)
     | 0 => return none
     | more + 1 => do
       if let .fvar x := e then return some (← x.getUserName).eraseMacroScopes.toString
       let .const f _ := e.getAppFn | return none
       unless e.isApp && (← isProjectionFn f) do return none
       return (← go e.appArg! more).map (s!"{·}_{f.getString!}")
-  return .mkSimple <| (← go n 9).elim s!"number_{i}_fits" (s!"{·}_fits")
 
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
 def conditionFor (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
@@ -529,7 +559,7 @@ where
     let loop? := measure?.map fun measure => ({ measure, stack := mkFVar ⟨`leanlean.stack⟩, code := mkApp (mkConst ``X86.bytes) (mkConst program) } : Loop)
     let xs := mkApp3 (mkConst ``Passed.words) (← inferType came) (← instOf came) came
     let compile (f : Name) : MetaM Unit := withLCtx outside instances do compileWith f (← getConstInfo f) trust? (made := true)
-    let reader : Reader := { backend, self := name, loop?, target, trust?, params, came, words, xs, start, lent, gs := default, fits, trail := #[], compile }
+    let reader : Reader := { backend, self := name, loop?, target, trust?, params, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let (body, unfolds?) ← if loop?.isSome then do
         let eq? ← match forLoop? (← getEnv) name with
@@ -619,8 +649,12 @@ where
     let clear := answerNeeds.isEmpty || ways.leaves.all fun l => match l.finish with | .done _ _ _ _ _ whole? => whole?.isSome | .again .. => true
     let wholeType (y : Expr) := mkApp3 (mkConst ``Passed.whole) c.answer c.answerInst y
     let W (y : Expr) := if clear then wholeType y else mkConst ``True
-    let works (came y n : Expr) := mkAppN (mkConst ``Works) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, came, y, n, mkConst ``False]
-    let goal := mkApp2 (mkConst ``And) (works c.came y S) (W y)
+    -- And does no box get lost? That's always so, unless another function kept some and nobody knows.
+    let kept := ways.leaves.all (·.keeps?.isSome)
+    let keepsType (came y : Expr) := mkAppN (mkConst ``Keeps) #[c.type, c.answer, c.inst, c.answerInst, came, y]
+    let K (came y : Expr) := if kept then keepsType came y else mkConst ``True
+    let does (came y n : Expr) := #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, came, y, n, W y, K came y]
+    let goal := mkAppN (mkConst ``Does) (does c.came y S)
     -- The proof for one way. `it` is the claim for something smaller, if the function calls itself, and `room` says that there's enough stack.
     let prove (room : Expr) (it : Option (Self → MetaM Expr)) (l : Leaf) : MetaM Expr := do
       let needs := l.needs
@@ -657,13 +691,17 @@ where
           let h := if !clear then mkConst ``True.intro else match same? with
             | none => whole?.get!
             | some h => mkAppN (mkConst ``whole_answers) #[c.answer, c.answerInst, y, l.value, h, whole?.get!]
-          pure <| mkApp4 (mkConst ``And.intro) (works c.came y S) (W y) w h
+          let k := if !kept then mkConst ``True.intro else match same? with
+            | none => l.keeps?.get!
+            | some h => mkAppN (mkConst ``Keeps.answers) #[c.type, c.answer, c.inst, c.answerInst, c.came, y, l.value, h, l.keeps?.get!]
+          pure <| mkAppN (mkConst ``Does.mk) (does c.came y S ++ #[w, h, k])
         | .again args gives came line piece memory loans k => do
           let me := calls[k]!
           let some it := it | throwError "no loop"
           let (S', y') := (← stackAt me.args, mkAppN (mkConst name) me.args)
           let next ← it me
-          let (first, second) := (mkApp3 (mkConst ``And.left) (works came y' S') (W y') next, mkApp3 (mkConst ``And.right) (works came y' S') (W y') next)
+          let of (part : Name) := mkAppN (mkConst part) (does came y' S' ++ #[next])
+          let (first, second) := (of ``Does.works, of ``Does.whole)
           let less := if stack.isFixed then mkApp (mkConst ``Nat.le_refl) S
             else mkAppN (mkConst ``not_deeper) #[mkNatLit stack.each, mkNatLit stack.base, measureAt params, measureAt me.args, me.less]
           let w := mkAppN (mkConst ``X86.Way.again) #[c.target, c.type, c.inst, c.speaks, P, c.answer, c.type, c.answerInst, c.inst, c.came, came, y', l.gs, S, S', l.acts, g,
@@ -671,7 +709,10 @@ where
           let some h := same? | throwError "no equation"
           let w := mkAppN (mkConst ``Works.answers) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, y', S, mkConst ``False, h, w]
           let h := if clear then mkAppN (mkConst ``whole_answers) #[c.answer, c.answerInst, y, y', h, second] else mkConst ``True.intro
-          pure <| mkApp4 (mkConst ``And.intro) (works c.came y S) (W y) w h
+          let k := if !kept then mkConst ``True.intro else
+            let k := mkAppN (mkConst ``Keeps.trans) #[c.type, c.type, c.answer, c.inst, c.inst, c.answerInst, c.came, came, y', l.keeps?.get!, of ``Does.keeps]
+            mkAppN (mkConst ``Keeps.answers) #[c.type, c.answer, c.inst, c.answerInst, c.came, y, y', same?.get!, k]
+          pure <| mkAppN (mkConst ``Does.mk) (does c.came y S ++ #[w, h, k])
       -- What had to wait until now: the claims for something smaller, and that other functions have enough stack.
       let mut marks := #[]
       let mut proofs := #[]
@@ -679,8 +720,10 @@ where
         if let some it := it then
           let parts ← (← realArgs me.args).mapM fun (x, i) => comesIn info.type x i
           let y' := mkAppN (mkConst name) me.args
-          marks := marks.push me.mark
-          proofs := proofs.push (mkApp3 (mkConst ``And.left) (works (← together parts.toList) y' (← stackAt me.args)) (W y') (← it me))
+          let (args, next) := (does (← together parts.toList) y' (← stackAt me.args), ← it me)
+          if !clear && mentions me.whole proof then throwError "I can't see that the answer of '{name}' always fits in registers, and that matters where it calls itself."
+          marks := marks ++ #[me.mark, me.whole, me.keeps]
+          proofs := proofs ++ #[``Does.works, ``Does.whole, ``Does.keeps].map fun part => mkAppN (mkConst part) (args.push next)
       for (mark, theirs, event) in l.rooms do
         let before := (l.events[:event].toArray.filter fun | .step (.call ..) .. => true | _ => false).size
         let n := needs[before]!
@@ -692,7 +735,7 @@ where
       return proof.replace fun e => if isSelf loop? e then some (stackFun.beta e.getAppArgs) else none
     let its := keep fitsAre
     let result (w : Expr) := fun (room : Expr) (answerFits : Array Expr) =>
-      let (a, b) := (mkApp3 (mkConst ``And.left) (works c.came y S) (W y) w, mkApp3 (mkConst ``And.right) (works c.came y S) (W y) w)
+      let (a, b) := (mkAppN (mkConst ``Does.works) ((does c.came y S).push w), mkAppN (mkConst ``Does.whole) ((does c.came y S).push w))
       let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit 6) rflTrue
       let wx := allWhole fitsAre[:always]
       let wy := if clear then b else answerWhole answerFits
@@ -730,8 +773,14 @@ where
                   mkLambdaFVars (#[k, ih] ++ params ++ #[is] ++ its ++ rooms) w
             let m := measureAt params
             pure <| mkAppN (mkApp3 (mkConst ``climb) Pk step m) (params ++ #[mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) m] ++ its ++ rooms)
-        let hyps := conditions ++ params ++ its ++ rooms ++ answerFits
+        let before := conditions ++ params ++ its ++ rooms
+        check name (program ++ `does) (← mkForallFVars before goal) (← instantiateMVars (← mkLambdaFVars before all))
+        let all := mkAppN (mkConst (program ++ `does)) before
+        let hyps := before ++ answerFits
         check name compiled (← mkForallFVars hyps claim) (← instantiateMVars (← mkLambdaFVars hyps (result all room answerFits)))
+        if kept then
+          check name (name ++ `keeps) (← mkForallFVars hyps (keepsType c.came y)) (← instantiateMVars (← mkLambdaFVars hyps (mkAppN (mkConst ``Does.keeps) ((does c.came y S).push all))))
+          addDocStringCore (name ++ `keeps) s!"`{name}` gives back all the memory that it gets."
     modifyEnv (X86.callees.addEntry · (name, { stack := stack.base, isC := false, trusts := (trust?.map (·.that.map (·.1))).getD #[] }))
 
   onArm (name : Name) (ways : Ways) (c : Common) (y : Expr) (params its : Array Expr) (allWhole : Array Expr → Expr) (code compiled : Name) : MetaM Unit := do

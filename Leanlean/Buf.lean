@@ -165,6 +165,8 @@ def ofRow (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) {c : Erased Piece} (own : P
 @[simp] theorem address_ofRow (a : Word) (n : Nat) (fits : n ≤ 2 ^ 64) {c : Erased Piece} (own : Permission c) (is : ∀ x, c.out.Has x ↔ row a n x) :
     (ofRow a n fits own is).address = a := rfl
 
+theorem size_le (b : Buf) : b.size ≤ 2 ^ 64 := b.fits
+
 /-- The boxes of a block. -/
 theorem has_iff (b : Buf) (a : Word) : (Passed.memory b).Has a ↔ row b.address b.size a := by
   rw [Piece.Has, memory_at]

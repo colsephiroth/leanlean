@@ -525,4 +525,95 @@ theorem CanLend.more {loans looks : List Piece} {held : List (Option (Erased Pie
   · exact first
   · exact rest k hk
 
+/-! ## Nothing gets lost
+
+`Account.right` says that nobody ends up with a box that wasn't there at the start. This is the other way around: no box disappears, unless some other function kept it. -/
+
+/-- **English:** whatever another function got to keep, it gave all of it back. -/
+def Act.GivesBack : Act → Prop
+  | .called gave _ back => ∀ a, gave.Has a → back.Has a
+  | _ => True
+
+theorem gives_nil : ∀ a ∈ ([] : List Act), a.GivesBack := nofun
+theorem gives_more {a : Act} {as : List Act} (h : a.GivesBack) (rest : ∀ a ∈ as, a.GivesBack) : ∀ b ∈ a :: as, b.GivesBack := by
+  intro b hb; rcases List.mem_cons.1 hb with rfl | hb
+  · exact h
+  · exact rest b hb
+theorem gives_empty (looks : List Piece) (back : Piece) : (Act.called .empty looks back).GivesBack := fun _ h => absurd rfl h
+
+/-- **Math:** a ∈ dom(cᵢ) for some i that isn't crossed off -/
+def Kept (held : List (Option (Erased Piece))) (a : Word) : Prop := ∃ (i : Nat) (c : Erased Piece), held[i]? = some (some c) ∧ c.out.Has a
+
+/-- A line was crossed off, and what was on it is on the new lines. -/
+theorem Kept.change {held more : List (Option (Erased Piece))} {i : Nat} {c : Erased Piece} {a : Word} (hi : held[i]? = some (some c)) (k : Kept held a)
+    (new : c.out.Has a → Kept more a) : Kept (held.set i none ++ more) a := by
+  obtain ⟨j, d, hj, ha⟩ := k
+  by_cases e : j = i
+  · subst e; cases hi.symm.trans hj
+    obtain ⟨k, e, hk, h⟩ := new ha
+    exact ⟨held.length + k, e, by rw [List.getElem?_append_right (by simp)]; simpa using hk, h⟩
+  · have l : j < held.length := (List.getElem?_eq_some_iff.1 hj).1
+    exact ⟨j, d, by rw [List.getElem?_append_left (by simpa using l), List.getElem?_set_ne (by omega)]; exact hj, ha⟩
+
+theorem Kept.one {c : Erased Piece} {a : Word} (h : c.out.Has a) : Kept [some c] a := ⟨0, c, rfl, h⟩
+
+/-- **English:** every box that was there at the start is on some line, as long as the other functions gave back what they got. -/
+theorem Account.keeps {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held)
+    (back : ∀ w ∈ ws, w.GivesBack) {a : Word} (ha : start.Has a) : Kept held a := by
+  induction h with
+  | begin => exact .one (by rw [Erased.out_mk]; exact ha)
+  | cut _ i hi b part ih =>
+    refine (ih back).change hi fun h => ?_
+    by_cases hb : b.out.Has a
+    · exact ⟨0, _, rfl, hb⟩
+    · refine ⟨1, _, rfl, ?_⟩
+      have := Classical.not_not.1 hb
+      simpa [Piece.Has, Piece.without, this] using h
+  | @join ws held _ i j ne b c hi hj ih =>
+    have k := (ih back).change (more := [some b]) hi .one
+    obtain ⟨n, d, hn, h⟩ := k
+    have l : i < held.length := (List.getElem?_eq_some_iff.1 hi).1
+    have l' : j < held.length := (List.getElem?_eq_some_iff.1 hj).1
+    have both (h : b.out.Has a ∨ c.out.Has a) : Kept (((held.set i none).set j none) ++ [some (.mk (b.out.join c.out))]) a := by
+      refine ⟨held.length, .mk (b.out.join c.out), by rw [List.getElem?_append_right (by simp)]; simp, ?_⟩
+      simp only [Erased.out_mk, Piece.Has, Piece.join]
+      cases e : b.out a with
+      | some v => simp
+      | none => rcases h with h | h
+                · exact absurd e h
+                · simpa [Piece.Has] using h
+    rcases Account.lookup hn with ⟨ni, ln, hn⟩ | ⟨ln, hn⟩
+    · by_cases e : n = j
+      · subst e; cases hj.symm.trans hn; exact both (.inr h)
+      · refine ⟨n, d, ?_, h⟩
+        rw [List.getElem?_append_left (by simpa using ln), List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]; exact hn
+    · generalize n - held.length = m at hn
+      match m, hn with | 0, hn => cases hn; exact both (.inl h)
+  | as _ i hi d same ih => exact (ih back).change hi fun h => .one (same ▸ h)
+  | write _ i p hi y ih =>
+    exact (ih fun w hw => back w (List.mem_append_left _ hw)).change hi fun h => .one fun h' => by
+      rw [Erased.out_mk] at h h'; exact h ((p.same_boxes _ _ a).1 h')
+  | writeWord _ i p hi y ih =>
+    exact (ih fun w hw => back w (List.mem_append_left _ hw)).change hi fun h => .one fun h' => by
+      rw [Erased.out_mk] at h h'; exact h ((p.same_boxes _ _ a).1 h')
+  | look _ _ _ _ _ _ ih | lookLent _ _ _ _ _ ih | lookWord _ _ _ _ _ _ ih | lookLentWord _ _ _ _ _ ih | call _ _ _ ih =>
+    exact ih fun w hw => back w (List.mem_append_left _ hw)
+  | give _ i hi gave b is part looks can ih =>
+    refine (ih fun w hw => back w (List.mem_append_left _ hw)).change hi fun h => .one ?_
+    rw [Erased.out_mk]; exact back _ (List.mem_append_right _ (.head _)) a (by rw [is]; exact h)
+
+/-- **English:** at the end there's only one line left, and that's the memory of the answer. So everything is in there. -/
+theorem Account.all_kept {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held)
+    (back : ∀ w ∈ ws, w.GivesBack) (i : Nat) {last : Erased Piece} (hi : held[i]? = some (some last)) (only : (held.zipIdx.all fun (o, j) => o.isNone || j == i) = true)
+    {y : Piece} (memory : y = last.out) (a : Word) (ha : start.Has a) : y.Has a := by
+  obtain ⟨j, c, hj, k⟩ := h.keeps back ha
+  have := List.all_eq_true.1 only (some c, j) (by rw [List.mem_zipIdx_iff_getElem?]; exact hj)
+  obtain rfl : j = i := by simpa using this
+  cases hi.symm.trans hj; exact memory ▸ k
+
+/-- **English:** two things that a function has at the same time share no box. -/
+theorem Account.are_apart {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held)
+    (i j : Nat) (ne : i ≠ j) {c d : Erased Piece} (hi : held[i]? = some (some c)) (hj : held[j]? = some (some d)) {a b : Piece} (ha : a = c.out) (hb : b = d.out) : a.Apart b :=
+  ha ▸ hb ▸ h.right.apart i j c d ne hi hj
+
 end Leanlean.Compile

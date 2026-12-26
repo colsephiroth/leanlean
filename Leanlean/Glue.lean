@@ -148,6 +148,23 @@ theorem apart_none {a b : Piece} (h : a = .empty) : a.Apart b := fun _ => .inl (
 theorem apart_none' {a b : Piece} (h : b = .empty) : a.Apart b := fun _ => .inr (by rw [h]; rfl)
 
 theorem same_piece {a b : Piece} (h : a = b) : (Erased.mk a).out = (Erased.mk b).out := by rw [h]
+/-! ## Several pieces at once -/
+
+theorem join_none {a b : Piece} (h : b = .empty) : a.join b = a := by rw [h]; funext x; simp [Piece.join, Piece.empty]
+theorem none_join {a b : Piece} (h : a = .empty) : a.join b = b := by rw [h]; funext x; simp [Piece.join, Piece.empty]
+theorem both_none {a b : Piece} (h : a = .empty) (h' : b = .empty) : a.join b = .empty := by rw [h, h']; funext x; simp [Piece.join, Piece.empty]
+
+/-- Two pieces came as one. Cut the first one out, and what's left is the second one. -/
+theorem first_part {a b : Piece} : (Erased.mk a).out.PartOf (Erased.mk (a.join b)).out := by
+  intro x v h; rw [Erased.out_mk] at h ⊢; simp [Piece.join, h]
+theorem second_rest {a b : Piece} (h : a.Apart b) : (Erased.mk ((Erased.mk (a.join b)).out.without (Erased.mk a).out)).out = (Erased.mk b).out := by
+  simp only [Erased.out_mk]
+  funext x; rcases h x with h | h <;> cases h' : a x <;> simp_all [Piece.without, Piece.join]
+theorem joined {a b : Piece} : (Erased.mk ((Erased.mk a).out.join (Erased.mk b).out)).out = (Erased.mk (a.join b)).out := by simp only [Erased.out_mk]
+
+theorem apart_from {a b c : Piece} (h : a.Apart b) (h' : a.Apart c) : a.Apart (b.join c) := fun x => (h x).elim .inl fun hb => (h' x).elim .inl fun hc => .inr (by simp [Piece.join, hb, hc])
+theorem apart_from' {a b c : Piece} (h : a.Apart c) (h' : b.Apart c) : (a.join b).Apart c := (apart_from h.symm h'.symm).symm
+
 theorem is_out {a b : Piece} (h : a = b) : a = (Erased.mk b).out := by rw [h, Erased.out_mk]
 theorem on_loan {ls : List Piece} (i : Nat) {l : Piece} (h : ls[i]? = some l) : (Erased.mk l).out ∈ ls := by
   rw [Erased.out_mk]; exact List.mem_of_getElem? h
@@ -245,6 +262,9 @@ theorem Takes.of {xs : List Word} {gs : List Got} (t : Tree) (as : List Bool) {c
 /-- The first number of the answer. The others are the argument's own. -/
 theorem first_is {w : Word} (h : a.eval xs gs = w) (rest : List Word) : a.eval xs gs :: rest = w :: rest := by rw [h]
 
+theorem on_loan' {ls : List Piece} (i : Nat) {l : Piece} {c : Erased Piece} (h : ls[i]? = some l) (is : c.out = l) : c.out ∈ ls := by
+  rw [is]; exact List.mem_of_getElem? h
+
 theorem loans_none {ls : List Piece} : ∀ l ∈ ([] : List Piece), l ∈ ls := nofun
 theorem loans_more {ls looks : List Piece} {l : Piece} (i : Nat) (h : ls[i]? = some l) (rest : ∀ k ∈ looks, k ∈ ls) : ∀ k ∈ l :: looks, k ∈ ls := by
   intro k hk; rcases List.mem_cons.1 hk with rfl | hk
@@ -274,6 +294,23 @@ theorem Answers.of_self {T : Target} {code : List Byte} {args : List Word} {got 
 /-- What comes back is part of what was handed over. The others in the same call had no memory to hand over. -/
 theorem yours_too {α : Type} [Passed α] {x : α} {gave back : Piece} (h : Passed.memory x = gave) (yours : ∀ a, back.Has a → (Passed.memory x).Has a) :
     ∀ a, back.Has a → gave.Has a := h ▸ yours
+
+theorem keeps_too {α : Type} [Passed α] {x : α} {gave back : Piece} (h : Passed.memory x = gave) (keeps : ∀ a, (Passed.memory x).Has a → back.Has a) :
+    ∀ a, gave.Has a → back.Has a := h ▸ keeps
+
+/-- **Math:** dom(memory(x)) ⊆ dom(memory(y))
+
+**English:** no box gets lost on the way from the argument to the answer. -/
+def Keeps {α β : Type} [Passed α] [Passed β] (x : α) (y : β) : Prop := ∀ a, (Passed.memory x).Has a → (Passed.memory y).Has a
+
+theorem Keeps.answers {α β : Type} [Passed α] [Passed β] {x : α} {y y' : β} (h : y = y') (k : Keeps x y') : Keeps x y := h ▸ k
+theorem Keeps.trans {α β γ : Type} [Passed α] [Passed β] [Passed γ] {x : α} {y : β} {z : γ} (h : Keeps x y) (h' : Keeps y z) : Keeps x z := fun a ha => h' a (h a ha)
+
+/-- What the command proves about a function: the code works, and maybe also that nothing gets lost in registers, and that no box gets lost. -/
+structure Does (T : Target) {α β : Type} [Passed α] [Passed β] (bytes : List Byte) (x : α) (y : β) (n : Nat) (W K : Prop) : Prop where
+  works : Works T bytes x y n False
+  whole : W
+  keeps : K
 
 /-! ## Functions that call themselves -/
 

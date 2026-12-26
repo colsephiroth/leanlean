@@ -589,6 +589,11 @@ structure Raw where
   own   : Permission bytes
   good  : ∃ l, Good head bytes.out l
 
+/-- Inside the heap's own functions it's the same: one number, and the memory comes along. -/
+noncomputable instance : Passed Raw where
+  words r := [r.head]
+  memory r := r.bytes.out
+
 /-- **English:** the heap is at this point of its list: `before` has gone by, and `after` is still to come. `cell` is where it says where the next chunk is, and that's `cur`. -/
 def Raw.At (r : Raw) (cell cur : Word) (before after : List Chunk) : Prop :=
   Good r.head r.bytes.out (before ++ after) ∧ lastCell r.head before = cell ∧ first after = cur
@@ -636,6 +641,7 @@ def Fits (n size : Nat) : Prop := size = n ∨ n ≤ size ∧ 16 ≤ size - n
 def Raw.find (r : @& Raw) (n : Nat) (cell cur : Word) (at_ : ∃ before after, r.At cell cur before after) : Word :=
   if ne : cur = 0 then 0
   else
+    have less : toGo (r.own.loadWord cur (Raw.At.has₁ at_ ne)) < toGo cur := by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
     let size := (r.own.loadWord (cur + 8) (Raw.At.has₂ at_ ne)).toNat
     if size = n ∨ n ≤ size ∧ 16 ≤ size - n then cell
     else r.find n cur (r.own.loadWord cur (Raw.At.has₁ at_ ne)) (by
@@ -643,7 +649,7 @@ def Raw.find (r : @& Raw) (n : Nat) (cell cur : Word) (at_ : ∃ before after, r
       obtain ⟨x, l, rfl, -, -⟩ := h.more ne
       exact ⟨_, _, by rw [Permission.loadWord_eq]; exact h.next⟩)
 termination_by toGo cur
-decreasing_by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
+decreasing_by exact less
 
 theorem Raw.find_none {r : Raw} {n : Nat} {cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (none_ : r.find n cell cur ⟨_, _, h⟩ = 0) :
     ∀ x ∈ after, ¬ Fits n x.size := by
@@ -752,12 +758,14 @@ def Raw.takeAt (r : Raw) (n : Nat) (cell : Word) (f : r.Found n cell) : Buf × R
 def Raw.spot (r : @& Raw) (to cell cur : Word) (at_ : ∃ before after, r.At cell cur before after) : Word :=
   if ne : cur = 0 then cell
   else if to.toNat < cur.toNat then cell
-  else r.spot to cur (r.own.loadWord cur (Raw.At.has₁ at_ ne)) (by
+  else
+    have less : toGo (r.own.loadWord cur (Raw.At.has₁ at_ ne)) < toGo cur := by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
+    r.spot to cur (r.own.loadWord cur (Raw.At.has₁ at_ ne)) (by
     obtain ⟨before, after, h⟩ := at_
     obtain ⟨x, l, rfl, -, -⟩ := h.more ne
     exact ⟨_, _, by rw [Permission.loadWord_eq]; exact h.next⟩)
 termination_by toGo cur
-decreasing_by rw [Permission.loadWord_eq]; exact Raw.At.less at_ ne
+decreasing_by exact less
 
 theorem Raw.spot_right {r : Raw} {to cell cur : Word} {before after : List Chunk} (h : r.At cell cur before after) (low : ∀ y ∈ before, y.start.toNat ≤ to.toNat) :
     ∃ b a, b ++ a = before ++ after ∧ lastCell r.head b = r.spot to cell cur ⟨_, _, h⟩ ∧ (∀ y ∈ b, y.start.toNat ≤ to.toNat) ∧ ∀ y ∈ a, to.toNat ≤ y.start.toNat := by
@@ -786,6 +794,35 @@ theorem Raw.spot_right {r : Raw} {to cell cur : Word} {before after : List Chunk
 
 /-- **English:** the heap can take back a row like this: it isn't at address 0, there's room in it for the notes, and it doesn't go up to the very last box of all. -/
 def Keepable (a : Word) (n : Nat) : Prop := 1 ≤ a.toNat ∧ 16 ≤ n ∧ a.toNat + n < 2 ^ 64
+
+/-- **English:** a block that has the same boxes as before is at the same place and just as long. So if it could go back before, it still can. -/
+theorem _root_.Leanlean.Buf.same_place {b c : Buf} (k : 1 ≤ b.size ∧ b.size < 2 ^ 64) (h : ∀ a, (Passed.memory c).Has a ↔ (Passed.memory b).Has a) :
+    c.address = b.address ∧ c.size = b.size := by
+  have h (x : Word) : (x - c.address).toNat < c.size ↔ (x - b.address).toNat < b.size := (c.has_iff x).symm.trans ((h x).trans (b.has_iff x))
+  have most : c.size ≤ 2 ^ 64 := c.size_le
+  generalize c.address = a' at *; generalize b.address = a at *; generalize c.size = n' at *; generalize b.size = n at *
+  have in_ (k : Nat) (hk : k < 2 ^ 64) : (a + BitVec.ofNat 64 k - a).toNat = k := by rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat]; omega
+  have ha := a.isLt; have ha' := a'.isLt
+  have e : a' = a := by
+    refine Classical.byContradiction fun ne => ?_
+    have ne : a'.toNat ≠ a.toNat := fun h => ne (BitVec.eq_of_toNat_eq h)
+    have h₁ := h a; have h₂ := h a'; have h₃ := h (a' - 1)
+    simp only [BitVec.toNat_sub, BitVec.reduceToNat] at h₁ h₂ h₃
+    have h₄ := h (a - 1)
+    simp only [BitVec.toNat_sub, BitVec.reduceToNat] at h₄
+    omega
+  subst e
+  refine ⟨rfl, ?_⟩
+  rcases Nat.lt_trichotomy n' n with l | l | l
+  · have := h (a' + BitVec.ofNat 64 n'); rw [in_ _ (by omega)] at this; omega
+  · exact l
+  · have := h (a' + BitVec.ofNat 64 n); rw [in_ _ (by omega)] at this; omega
+
+theorem Keepable.of_same {b c : Buf} (k : Keepable b.address b.size) (h : ∀ a, (Passed.memory c).Has a → (Passed.memory b).Has a)
+    (h' : ∀ a, (Passed.memory b).Has a → (Passed.memory c).Has a) : Keepable c.address c.size := by
+  obtain ⟨k₁, k₂, k₃⟩ := k
+  obtain ⟨e, e'⟩ := Buf.same_place (b := b) (c := c) ⟨by omega, by omega⟩ fun a => ⟨h a, h' a⟩
+  rw [e, e']; exact ⟨k₁, k₂, k₃⟩
 
 /-- `spot` found this place for a row that starts at `to`. -/
 def Raw.Place (r : Raw) (to cell : Word) (before after : List Chunk) : Prop :=
@@ -949,7 +986,7 @@ noncomputable instance : Passed Heap where
 def Free (h : Heap) (a : Word) : Prop := (Passed.memory h).Has a ∧ ¬ row h.head 8 a
 
 /-- Where there's a chunk that's right for `n` boxes, or 0. -/
-private def look (h : @& Heap) (n : Nat) : Word :=
+@[noinline] def look (h : @& Heap) (n : Nat) : Word :=
   h.raw.find n h.raw.head (h.raw.own.loadWord h.raw.head h.raw.head_has) (by rw [Permission.loadWord_eq]; exact Raw.At.start h.raw)
 
 private theorem look_none (h : Heap) (n : Nat) (no : h.look n = 0) {l : List Chunk} (g : Good h.raw.head h.raw.bytes.out l) : ∀ x ∈ l, ¬ Fits n x.size := by
@@ -1127,6 +1164,80 @@ inductive OutOfMemory where
   | outOfMemory
   deriving Repr, DecidableEq, Inhabited
 
+/-- What a function answers if it used a heap: the answer, and the heap as it is now.
+
+**Math:** words(a, h) = words(a), memory(a, h) = memory(a) ∪ memory(h), and whole(a, h) says that those share no box
+
+**English:** when a program runs, only the answer goes in registers. The heap is still at the place where it was before, and whoever called knows that place. -/
+structure WithHeap (α : Type) where
+  answer : α
+  heap   : Heap
+
+noncomputable instance {α : Type} [Passed α] : Passed (WithHeap α) where
+  words x := Passed.words x.answer
+  memory x := (Passed.memory x.answer).join (Passed.memory x.heap)
+  lent x := Passed.lent x.answer
+  whole x := Passed.whole x.answer ∧ (Passed.memory x.answer).Apart (Passed.memory x.heap)
+
+/-- Something that can come back from a function that may also run out of memory. Two registers have to say which of the two it is.
+
+**Math:** two maps first, second : α → Word and a condition good on α, such that good(a) ⇒ second(a) ≠ 0
+
+**English:** a block is never at address 0, so 0 in its place means that memory ran out. A number uses the second register only for that: 1 is yes, and 0 is no. -/
+class CanFail (α : Type) where
+  first  : α → Word
+  second : α → Word
+  good   : α → Prop
+  there  : ∀ a, good a → second a ≠ 0
+
+/-- **English:** a block that a function gives back in the place of an error has to be one that can go back to the heap. All blocks that come from there can. -/
+instance : CanFail Buf where
+  first b := BitVec.ofNat 64 b.size
+  second b := b.address
+  good b := Heap.Keepable b.address b.size
+  there b h e := by have := h.1; rw [e] at this; simp at this
+
+instance {α : Type} [CanFail α] {p : α → Prop} : CanFail {x : α // p x} where
+  first x := CanFail.first x.1
+  second x := CanFail.second x.1
+  good x := CanFail.good x.1
+  there x h := CanFail.there x.1 h
+
+instance : CanFail Unit := ⟨fun _ => 0, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
+instance : CanFail UInt64 := ⟨fun x => x.toBitVec, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
+instance : CanFail UInt8 := ⟨fun x => x.toBitVec.setWidth 64, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
+instance : CanFail Bool := ⟨fun x => if x then 1 else 0, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
+instance : CanFail Nat := ⟨fun n => BitVec.ofNat 64 n, fun _ => 1, fun _ => True, fun _ _ => by decide⟩
+
+/-- The word that `f` gives for the answer, or 0 if there's none. -/
+def orZero {α : Type} (f : α → Word) : Except OutOfMemory α → Word
+  | .ok a => f a
+  | .error _ => 0
+
+/-- **Math:** words(ok a) = (first(a), second(a)), words(out of memory) = (0, 0), memory(ok a) = memory(a) and memory(out of memory) = ∅ -/
+instance {α : Type} [Passed α] [CanFail α] : Passed (Except OutOfMemory α) where
+  words r := [orZero CanFail.first r, orZero CanFail.second r]
+  memory r := match r with | .ok a => Passed.memory a | .error _ => .empty
+  whole r := match r with | .ok a => Passed.whole a ∧ CanFail.good a | .error _ => True
+
+/-- What came back, if the second number isn't 0. -/
+def valueOf {α : Type} [CanFail α] (r : Except OutOfMemory α) (h : ¬ orZero CanFail.second r = 0) : α :=
+  match r, h with
+  | .ok a, _ => a
+  | .error _, h => absurd rfl h
+
+theorem is_ok {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : r = .ok (valueOf r h) := by
+  cases r with | ok a => rfl | error _ => exact absurd rfl h
+theorem is_error {α : Type} [Passed α] [CanFail α] {r : Except OutOfMemory α} (whole : Passed.whole r) (h : orZero CanFail.second r = 0) : r = .error .outOfMemory := by
+  cases r with | ok a => exact absurd h (CanFail.there a whole.2) | error _ => rfl
+theorem first_is {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.first r = CanFail.first (valueOf r h) := by
+  cases r with | ok a => rfl | error _ => exact absurd rfl h
+theorem second_is {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.second r = CanFail.second (valueOf r h) := by
+  cases r with | ok a => rfl | error _ => exact absurd rfl h
+theorem with_answer {α : Type} (y : WithHeap α) {r : α} (h : y.answer = r) : y = ⟨r, y.heap⟩ := h ▸ rfl
+theorem same_memory {β : Type} [Passed β] {y y' : β} (h : y = y') : (Erased.mk (Passed.memory y)).out = (Erased.mk (Passed.memory y')).out := h ▸ rfl
+theorem whole_is {β : Type} [Passed β] {y y' : β} (h : y = y') (w : Passed.whole y) : Passed.whole y' := h ▸ w
+
 /-- Put a zero in every box, from box `i` on. -/
 def Buf.wipe (b : Buf) (i : Nat) : Buf := if h : i < b.size then (b.set i 0).wipe (i + 1) else b
 termination_by b.size - i
@@ -1158,19 +1269,30 @@ structure Buf.New (n : Nat) (b : Buf) : Prop where
 
 namespace Heap
 
-/-- **Ask for `n` boxes.** You get a block of zeros or an error, and what's left of the heap either way. -/
-def new (h : Heap) (n : Nat) : Except OutOfMemory {b : Buf // b.New n} × Heap :=
-  let size := max n 16
+/-- Take a block of `size` boxes, if there's a chunk that's right for it. -/
+private def take (h : Heap) (n size : Nat) (is : size = max n 16) : WithHeap (Except OutOfMemory {b : Buf // b.New n}) :=
   let cell := h.look size
-  if no : cell = 0 then (.error .outOfMemory, h)
+  if no : cell = 0 then ⟨.error .outOfMemory, h⟩
   else
-    have right := h.raw.takeAt_right size cell (h.look_some size no) (Nat.le_max_right ..) h.tight
+    have right := h.raw.takeAt_right size cell (h.look_some size no) (is ▸ Nat.le_max_right ..) h.tight
     let t := h.raw.takeAt size cell (h.look_some size no)
-    (.ok ⟨t.1.wipe 0, by
+    ⟨.ok ⟨t.1.wipe 0, by
         have ⟨s, a, z⟩ := t.1.wipe_right 0
-        refine ⟨s.trans right.1, fun i hi => (z i hi (by omega)).trans (ite_eq_left (Nat.zero_le _)), ?_⟩
+        refine ⟨s.trans (right.1.trans is), fun i hi => (z i hi (by omega)).trans (ite_eq_left (Nat.zero_le _)), ?_⟩
         rw [s, a, right.1]; exact right.2.1⟩,
-      { raw := t.2, tight := right.2.2.2.1 })
+      { raw := t.2, tight := right.2.2.2.1 }⟩
+
+/-- **Ask for `n` boxes.** You get a block of zeros or an error, and what's left of the heap either way. -/
+def new (h : Heap) (n : Nat) : WithHeap (Except OutOfMemory {b : Buf // b.New n}) :=
+  if big : 16 ≤ n then h.take n n (by omega) else h.take n 16 (by omega)
+
+private theorem new_is (h : Heap) (n : Nat) : h.new n = h.take n (max n 16) rfl := by
+  unfold new
+  split
+  · have : ∀ m (e : m = max n 16), h.take n m e = h.take n (max n 16) rfl := by rintro _ rfl; rfl
+    exact this ..
+  · have : ∀ m (e : m = max n 16), h.take n m e = h.take n (max n 16) rfl := by rintro _ rfl; rfl
+    exact this ..
 
 /-! ### Giving one back -/
 
@@ -1195,7 +1317,16 @@ def Raw.ChunkAt (r : Raw) (x : Word) (before : List Chunk) : Prop := ∃ m l, Go
 theorem Raw.ChunkAt.has {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) : (∀ a, row x 8 a → r.bytes.out.Has a) ∧ ∀ a, row (x + 8) 8 a → r.bytes.out.Has a := by
   obtain ⟨b, m, l, g, -⟩ := h; exact ⟨g.has₁, g.has₂⟩
 
-theorem Raw.ChunkAt.touch {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) (e : x.toNat + (r.bytes.out.word (x + 8)).toNat = (r.bytes.out.word x).toNat) : r.Touch x := by
+/-- The machine adds words, and for the end of a chunk that's the same as adding numbers. -/
+theorem Raw.ChunkAt.ends {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) :
+    x + r.bytes.out.word (x + 8) = r.bytes.out.word x ↔ x.toNat + (r.bytes.out.word (x + 8)).toNat = (r.bytes.out.word x).toNat := by
+  obtain ⟨b, m, l, g, -⟩ := h
+  have k := g.chunk
+  have s : (r.bytes.out.word (x + 8)).toNat = m := g.size_is
+  rw [← BitVec.toNat_inj, BitVec.toNat_add]; dsimp only at k; omega
+
+theorem Raw.ChunkAt.touch {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) (e : x + r.bytes.out.word (x + 8) = r.bytes.out.word x) : r.Touch x := by
+  replace e := (Raw.ChunkAt.ends h).1 e
   obtain ⟨b, m, l, g, -⟩ := h
   have k := g.chunk
   rw [show (r.bytes.out.word (x + 8)).toNat = m from g.size_is, show r.bytes.out.word x = first l from g.says₁] at e
@@ -1203,9 +1334,9 @@ theorem Raw.ChunkAt.touch {r : Raw} {x : Word} (h : ∃ b, r.ChunkAt x b) (e : x
   | nil => simp only [first] at e; dsimp only at k; simp at e; omega
   | cons y l => exact ⟨b, ⟨x, m⟩, y, l, g, rfl, e⟩
 
-/-- If the chunk at `x` and the next one touch, make them one. -/
-def Raw.close (r : Raw) (x : Word) (h : ∃ b, r.ChunkAt x b) : Raw :=
-  if touch : x.toNat + (r.own.loadWord (x + 8) (Raw.ChunkAt.has h).2).toNat = (r.own.loadWord x (Raw.ChunkAt.has h).1).toNat then
+/-- If the chunk at `x` and the next one touch, make them one. The machine code of `give` calls this twice. -/
+@[noinline] def Raw.close (r : Raw) (x : Word) (h : ∃ b, r.ChunkAt x b) : Raw :=
+  if touch : x + r.own.loadWord (x + 8) (Raw.ChunkAt.has h).2 = r.own.loadWord x (Raw.ChunkAt.has h).1 then
     r.merge x (Raw.ChunkAt.touch h (by simpa only [Permission.loadWord_eq] using touch))
   else r
 
@@ -1219,7 +1350,9 @@ theorem Raw.close_right {r : Raw} {x : Word} {b : List Chunk} (h : r.ChunkAt x b
   unfold close
   split <;> rename_i touch
   · refine ⟨rfl, Raw.merge_has, ?_⟩
-    simp only [Permission.loadWord_eq, e₁, e₂] at touch
+    simp only [Permission.loadWord_eq] at touch
+    replace touch := (Raw.ChunkAt.ends ⟨b, h'⟩).1 touch
+    rw [e₁, e₂] at touch
     cases l with
     | nil => simp only [first] at touch; dsimp only at k; simp at touch; omega
     | cons y l =>
@@ -1228,7 +1361,9 @@ theorem Raw.close_right {r : Raw} {x : Word} {b : List Chunk} (h : r.ChunkAt x b
       | nil => trivial
       | cons z l => refine ⟨?_, t.2⟩; have := t.1; have touch : x.toNat + m = y.start.toNat := touch; dsimp only; omega
   · refine ⟨rfl, fun _ => Iff.rfl, m, l, g, ?_⟩
-    simp only [Permission.loadWord_eq, e₁, e₂] at touch
+    simp only [Permission.loadWord_eq] at touch
+    replace touch := fun e => touch ((Raw.ChunkAt.ends ⟨b, h'⟩).2 e)
+    rw [e₁, e₂] at touch
     cases l with
     | nil => trivial
     | cons y l => exact ⟨touch, t⟩
@@ -1298,15 +1433,51 @@ theorem give_right {h : Heap} {to : Word} {n : Nat} {c : Erased Piece} {own : Pe
     · show (Heap.raw _).bytes.out.Has a ↔ h.raw.bytes.out.Has a ∨ _
       simp only [Raw.close_has, Raw.insert_has]
 
+/-- **Give a block back.** It has to be one that can go back, like all the blocks that come from a heap. -/
+def back (h : Heap) (b : Buf) (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Keepable b.address b.size) : Heap :=
+  let start := b.address
+  let size := b.size
+  h.give start size b.permission (fun a => by rw [Erased.out_mk]; exact b.has_iff a) (by rw [Erased.out_mk]; exact apart) keep
+
+theorem back_right (h : Heap) (b : Buf) (apart : (Passed.memory h).Apart (Passed.memory b)) (keep : Keepable b.address b.size) :
+    (h.back b apart keep).head = h.head ∧ ∀ a, (Passed.memory (h.back b apart keep)).Has a ↔ (Passed.memory h).Has a ∨ (Passed.memory b).Has a :=
+  ⟨give_right.1, fun a => give_right.2 a |>.trans (or_congr Iff.rfl (b.has_iff a).symm)⟩
+
+/-! ### A new heap -/
+
+/-- **Make a heap out of one block.** The first eight boxes are the heap's own, and all the others are free. The program that starts everything asks Linux for that block. -/
+def make (b : Buf) (big : 24 ≤ b.size) (there : 1 ≤ b.address.toNat) (inside : b.address.toNat + b.size < 2 ^ 64) : Heap :=
+  let start := b.address
+  let size := b.size
+  have small : ∀ a, row b.address 8 a → (Passed.memory b).Has a := fun a h => (b.has_iff a).2 (Nat.lt_of_lt_of_le h (by omega))
+  have has (a : Word) : ((Passed.memory b).putWord b.address 0).Has a ↔ row b.address b.size a := (Piece.has_putWord small a).trans (b.has_iff a)
+  let (mine, rest) := (b.permission.storeWord start 0 (by simpa using small)).cut (.mk (((Passed.memory b).putWord b.address 0).only b.address 8))
+    (by rw [Erased.out_mk, Erased.out_mk, Erased.out_mk]; exact Piece.only_part _ _ _)
+  have none_ : Good b.address (((Passed.memory b).putWord b.address 0).only b.address 8) [] := by
+    refine ⟨fun e => by rw [e] at there; simp at there, ?_, trivial, nofun, fun a => ?_⟩
+    · exact (Piece.word_congr (d := (Passed.memory b).putWord b.address 0) fun x h => ite_eq_left h).trans (Piece.word_putWord ..)
+    · rw [Piece.has_only, has]
+      exact ⟨fun h => .inl h.1, fun h => h.elim (fun h => ⟨h, Nat.lt_of_lt_of_le h (by omega)⟩) nofun⟩
+  let empty : Heap := { raw := { head := start, bytes := _, own := mine, good := ⟨[], by rw [Erased.out_mk]; exact none_⟩ }, tight := ⟨[], (Erased.out_mk (((Passed.memory b).putWord b.address 0).only b.address 8)).symm ▸ none_, trivial⟩ }
+  have at_ : (b.address + 8).toNat = b.address.toNat + 8 := by rw [BitVec.toNat_add]; simp; omega
+  have apart : (((Passed.memory b).putWord b.address 0).only b.address 8).Apart (((Passed.memory b).putWord b.address 0).without (((Passed.memory b).putWord b.address 0).only b.address 8)) :=
+    Piece.apart_without _ _
+  empty.give (start + 8) (size - 8) rest (fun a => by
+      simp only [Erased.out_mk, Piece.has_without, Piece.has_only, size, start]
+      rw [has]
+      rw [row_iff (by omega), row_iff (by omega), row_iff (by omega), at_]; omega)
+    (by
+      show Piece.Apart (Erased.mk (((Passed.memory b).putWord b.address 0).only b.address 8)).out _
+      simp only [Erased.out_mk]; exact apart) ⟨by show 1 ≤ (b.address + 8).toNat; omega, by omega, by show (b.address + 8).toNat + (b.size - 8) < 2 ^ 64; omega⟩
+
 /-! ### What asking comes to -/
 
 /-- **English:** asking takes no more than the block, and says so if there's none. Whatever it says, the heap stays where it is, and no box gets lost or is in two places. -/
-theorem new_right (h : Heap) (n : Nat) : (h.new n).2.head = h.head ∧
-    match (h.new n).1 with
-    | .ok b => (∀ a, (Passed.memory h).Has a ↔ (Passed.memory (h.new n).2).Has a ∨ (Passed.memory b.1).Has a) ∧ (Passed.memory (h.new n).2).Apart (Passed.memory b.1)
-    | .error _ => (h.new n).2 = h := by
-  unfold new
-  dsimp only
+theorem new_right (h : Heap) (n : Nat) : (h.new n).heap.head = h.head ∧
+    match (h.new n).answer with
+    | .ok b => (∀ a, (Passed.memory h).Has a ↔ (Passed.memory (h.new n).heap).Has a ∨ (Passed.memory b.1).Has a) ∧ (Passed.memory (h.new n).heap).Apart (Passed.memory b.1)
+    | .error _ => (h.new n).heap = h := by
+  simp only [new_is, take]
   split <;> rename_i no
   · exact ⟨rfl, rfl⟩
   · obtain ⟨s, k, hd, t, all, off⟩ := h.raw.takeAt_right (max n 16) _ (h.look_some _ no) (Nat.le_max_right ..) h.tight
@@ -1320,7 +1491,7 @@ theorem new_right (h : Heap) (n : Nat) : (h.new n).2.head = h.head ∧
 /-- **When asking works.** If there are `n + 16` free boxes in a row somewhere, asking for `n` gives you a block. (With `n` at least 16.) So nobody can say that memory ran out when it didn't.
 
 **Math:** (∃a: {a, …, a + max(n, 16) + 15} is free) ⇒ new(h, n) = ok b for some b -/
-theorem new_works (h : Heap) (n : Nat) (a : Word) (room : ∀ b, row a (max n 16 + 16) b → h.Free b) : ∃ b, (h.new n).1 = .ok b := by
+theorem new_works (h : Heap) (n : Nat) (a : Word) (room : ∀ b, row a (max n 16 + 16) b → h.Free b) : ∃ b, (h.new n).answer = .ok b := by
   obtain ⟨l, g, t⟩ := h.tight
   have none_at_0 : ¬ h.Free 0 := fun f => by
     obtain ⟨x, hx, k⟩ := (free_iff h g 0).1 f
@@ -1329,31 +1500,29 @@ theorem new_works (h : Heap) (n : Nat) (a : Word) (room : ∀ b, row a (max n 16
     have := a.isLt; simp only [row, BitVec.toNat_sub]; simp; omega))
   obtain ⟨x, hx, k₁, k₂⟩ := in_one g.rising t (a := a.toNat) (n := max n 16 + 16) (by omega)
     (fun b hb hb' => (free_iff h g b).1 (room b ((row_iff small).2 ⟨hb, hb'⟩))) small
-  unfold new
-  dsimp only
+  simp only [new_is, take]
   split <;> rename_i no
   · exact absurd (.inr ⟨by omega, by omega⟩) (look_none h _ no g x hx)
   · exact ⟨_, rfl⟩
 
 /-- And if it works, then there really were so many free boxes in a row: the ones that you get. -/
-theorem new_free (h : Heap) (n : Nat) (b : {b : Buf // b.New n}) (is : (h.new n).1 = .ok b) (a : Word) (ha : (Passed.memory b.1).Has a) : h.Free a := by
+theorem new_free (h : Heap) (n : Nat) (b : {b : Buf // b.New n}) (is : (h.new n).answer = .ok b) (a : Word) (ha : (Passed.memory b.1).Has a) : h.Free a := by
   have ⟨hd, r⟩ := h.new_right n
   rw [is] at r
   refine ⟨(r.1 a).2 (.inr ha), fun h' => ?_⟩
-  obtain ⟨l, g, -⟩ := (h.new n).2.tight
-  have hd : (h.new n).2.raw.head = h.raw.head := hd
+  obtain ⟨l, g, -⟩ := (h.new n).heap.tight
+  have hd : (h.new n).heap.raw.head = h.raw.head := hd
   exact (r.2 a).elim (absurd · ((g.has a).2 (.inl (by rw [hd]; exact h')))) ha
 
 /-- **Two heaps with the same free boxes are as good as each other**: asking either of them for anything gives the same answer. So if everything that somebody took comes back,
 the heap is just as good as before. -/
 theorem same_answers (h h' : Heap) (same : ∀ a, h.Free a ↔ h'.Free a) (n : Nat) :
-    (∃ b, (h.new n).1 = .ok b) ↔ ∃ b, (h'.new n).1 = .ok b := by
-  have go (h h' : Heap) (same : ∀ a, h.Free a ↔ h'.Free a) (yes : ∃ b, (h.new n).1 = .ok b) : ∃ b, (h'.new n).1 = .ok b := by
+    (∃ b, (h.new n).answer = .ok b) ↔ ∃ b, (h'.new n).answer = .ok b := by
+  have go (h h' : Heap) (same : ∀ a, h.Free a ↔ h'.Free a) (yes : ∃ b, (h.new n).answer = .ok b) : ∃ b, (h'.new n).answer = .ok b := by
     obtain ⟨l, g, t⟩ := h.tight
     obtain ⟨l', g', t'⟩ := h'.tight
     obtain rfl := same_list g.rising g'.rising t t' fun a => (free_iff h g a).symm.trans ((same a).trans (free_iff h' g' a))
-    unfold new at yes ⊢
-    dsimp only at yes ⊢
+    simp only [new_is, take] at yes ⊢
     split at yes <;> rename_i no
     · obtain ⟨b, e⟩ := yes; cases e
     · split <;> rename_i no'

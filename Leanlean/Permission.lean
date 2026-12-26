@@ -62,6 +62,11 @@ instance : Passed UInt64 where
   words x := [x.toBitVec]
   memory _ := .empty
 
+/-- An address is a number too. -/
+instance : Passed Word where
+  words x := [x]
+  memory _ := .empty
+
 /-- A byte takes up a whole register, and the rest of that is 0. Not every C compiler makes sure of the zeros when it calls a function. -/
 instance : Passed UInt8 where
   words x := [x.toBitVec.setWidth 64]
@@ -70,6 +75,11 @@ instance : Passed UInt8 where
 /-- Yes is 1 and no is 0, as in C and in Lean's own programs. -/
 instance : Passed Bool where
   words x := [if x then 1 else 0]
+  memory _ := .empty
+
+/-- Nothing at all: no number and no memory. -/
+instance : Passed Unit where
+  words _ := []
   memory _ := .empty
 
 /-- A `Nat` can be as big as you like, and a register can't. So there's a condition: it has to be below 2⁶⁴. Every claim about a function on a `Nat`
