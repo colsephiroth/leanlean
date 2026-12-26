@@ -148,6 +148,7 @@
     "lint",
     "smart-lint",
     "rules",
+    "names",
     "strict"
    ]
   },
@@ -429,8 +430,8 @@
      "lean": "Tests.double",
      "name": "double",
      "purpose": "It's the first function that went all the way from Lean to proved machine code.",
-     "math": "double(x) = x + x  (mod 2⁶⁴)",
-     "english": "Add a number to itself. `compile_def double` turns it into 7 bytes of machine code, and `double.compiled` is the proof about them."
+     "math": "double(x) = (x + x) mod 2⁶⁴",
+     "english": "Add a number to itself, and start again at 0 if that gets too big. `compile_def double` turns it into 7 bytes of machine code, and `double.compiled` is the proof about them."
     }
    ]
   },
@@ -1299,17 +1300,53 @@
    ]
   },
   {
+   "id": "names",
+   "name": "Names for what happens if it doesn't fit",
+   "state": "built",
+   "does": "`wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. There are such names for math, for making one kind of number from another, and for changes to a list.",
+   "why": "No made-up answers unless the name says so. That's one of the rules, because an answer that nobody asked for looks just like a real one.",
+   "on": [
+    "LeanLean/Named.lean",
+    "Tests/Named.lean",
+    "Tests/X86/Named.lean",
+    "Tests/Arm/Named.lean"
+   ],
+   "gap": "Nothing warns yet about a plain `+` that may not fit.",
+   "defs": [
+    {
+     "lean": "UInt64.wrappingAdd",
+     "name": "wrappingAdd",
+     "purpose": "For math that's supposed to wrap around, like a hash. It becomes the same bytes as a plain `+`."
+    },
+    {
+     "lean": "UInt64.toNat_saturatingAdd",
+     "name": "toNat_saturatingAdd",
+     "purpose": "It says exactly what the one that stops gives.",
+     "math": "saturatingAdd(x, y) = min(x + y, 2⁶⁴ - 1)",
+     "english": "The sum if it fits, and otherwise the biggest number."
+    },
+    {
+     "lean": "UInt64.checkedAdd_iff",
+     "name": "checkedAdd_iff",
+     "purpose": "It says all there is to say about the one that checks.",
+     "math": "checkedAdd(x, y) = some z ⇔ x + y = z",
+     "english": "If it gives an answer, that's the right one. If there is a right one, it gives it."
+    }
+   ]
+  },
+  {
    "id": "strict",
-   "name": "Names for made-up answers, and a strict mode",
+   "name": "A stricter mode",
    "state": "progress",
-   "does": "Names that say what happens when an answer doesn't fit: `wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. And a mode that allows no other made-up answers: no `xs[i]!`, and no plain `+` that Lean can't show to fit.",
-   "why": "No made-up answers unless the name says so. An answer that nobody asked for looks just like a real one.",
-   "sorted": "Decided on December 26. Our own code will use the strict mode, and everybody else's gets a warning.",
+   "does": "Code that asks for it may not have any made-up answers at all: no `xs[i]!`, and no plain `+` that Lean can't show to fit.",
+   "why": "A warning is easy to walk past. Our own code will use this mode, and other people's code only gets the warning.",
+   "sorted": "Decided on December 26, together with the names.",
    "kids": [
     "lint",
-    "smart-lint"
+    "smart-lint",
+    "names"
    ],
-   "covers": "The names, the warning for a plain `+`, `-` or `*` that may not fit, the strict mode, and our own code moved over to it."
+   "covers": "The warning for a plain `+`, `-` or `*` that may not fit and for list changes that do nothing or cut something off, the strict mode, and our own code moved over to it."
   },
   {
    "id": "hardware",
