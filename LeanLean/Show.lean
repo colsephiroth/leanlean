@@ -6,6 +6,9 @@ part of the type of `b`, so nothing gets lost. This changes no meaning: with `se
 namespace LeanLean
 open Lean PrettyPrinter Delaborator SubExpr
 
+-- This is only about how things look.
+set_option linter.panic false
+
 /-- Print a field of something without the size of an address. -/
 def withoutSize : Delab := do
   guard (!(← getPPOption getPPExplicit))

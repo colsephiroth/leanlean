@@ -1,8 +1,6 @@
 import LeanLean.Memory
 import LeanLean.Once
 import LeanLean.Show
-import LeanLean.Named
-import LeanLean.PanicMath
 
 /-!
 # Layer 2, second half: pointers and permissions

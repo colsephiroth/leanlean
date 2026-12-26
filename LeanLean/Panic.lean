@@ -25,8 +25,8 @@ What it goes by:
 - Only what runs counts. A `!` in a proof or in a type doesn't.
 - A default that somebody picked is fine, as in `xs.getD i 0`.
 
-It isn't proved, and nothing depends on it. Only files that import it get the warnings. The compiler's own files don't: there, a wrong default can only end in an error, because Lean checks
-every proof that comes out. -/
+It isn't proved, and nothing depends on it. Only files that import it get the warnings. In our own code they're errors, and the files of the compiler switch them off: there, a wrong
+default can only end in an error, because Lean checks every proof that comes out. -/
 
 namespace LeanLean.Panic
 open Lean Meta Elab Command Linter

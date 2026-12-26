@@ -539,7 +539,7 @@ What gets through:
 - a `!` in what a theorem says, because that doesn't run
 - in the normal setting, a function from another package that does this and doesn't have a `!` in its name
 
-The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
+Our own code is in the strict mode: the memory you own, the heap, everything that says what a chip does, and all the examples. The files of the compiler and its proofs switch it off, because a wrong default there can only end in an error: Lean checks every proof that comes out. Wherever else it's off, a line above says why. On an Arm chip, for example, dividing by 0 really does give 0.
 
 ### Rules for values
 

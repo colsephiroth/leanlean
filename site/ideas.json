@@ -1393,11 +1393,14 @@
   {
    "id": "strict-own",
    "name": "Our own code in the stricter mode",
-   "state": "progress",
-   "does": "The heap, the code that makes and cleans up lists, and all the examples say it when something is supposed to wrap around.",
+   "state": "built",
+   "does": "The memory you own, the heap, everything that says what a chip does, and all the examples build in the strict mode. If something is supposed to wrap around, a name says so.",
    "why": "We shouldn't ask for something that we don't do ourselves.",
-   "sorted": "Decided on December 26, together with the names.",
-   "covers": "Everything that ends up as machine code. The files of the compiler itself come later, if at all: there, a wrong answer can only end in an error, because Lean checks every proof that comes out.",
+   "on": [
+    "lakefile.toml | linter.panic.strict",
+    "LeanLean/Memory.lean | import LeanLean.PanicMath"
+   ],
+   "gap": "The files of the compiler and its proofs switch the warning off. A wrong answer there can only end in an error, because Lean checks every proof that comes out.",
    "kids": [
     "strict"
    ]

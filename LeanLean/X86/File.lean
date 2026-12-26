@@ -50,12 +50,16 @@ structure Image where
   parts : List Part
   deriving DecidableEq
 
+-- `loads` makes sure that the file goes that far.
+set_option linter.panic false in
 /-- The number that's in these `k` bytes of a file, from byte `i` on. -/
 def field (f : List Byte) (i k : Nat) : Nat := number ((f.drop i).take k)
 
 /-- Linux sets up memory one page at a time. This is the size of one. -/
 def page : Nat := 4096
 
+-- A page is never 0 bytes long.
+set_option linter.panic false in
 /-- **English:** one entry of the list in front: 56 bytes that say where some of the file goes. Three kinds have a meaning here, and any other gives `none`:
 
 - Type 1 with the rights 5, to look and to run: a piece of the file goes to that address, just as it is. How far it is into a page has to be the same in the file and in memory.
@@ -75,6 +79,8 @@ def entryAt (f : List Byte) (i : Nat) : Option (List Part) :=
   else if kind = 0x6474e551 ∧ rights = 6 then some []
   else none
 
+-- A page is never 0 bytes long.
+set_option linter.panic false in
 /-- **Math:** the parts are at p₁ < p₂ < …, none is empty, no page has boxes of two of them, and all of them are between 2¹⁶ and 2³²
 
 **English:** there's nothing in their way. Linux keeps the lowest addresses free, and puts its own things far above. Two parts can't be in one page, because a page has the same rights
@@ -87,6 +93,8 @@ instance decideClear : (n : Nat) → (ps : List Part) → Decidable (Clear n ps)
   | n, [] => inferInstanceAs (Decidable (n ≤ 2 ^ 32))
   | n, p :: ps => have := decideClear (p.place.toNat + p.bytes.length) ps; inferInstanceAs (Decidable (n ≤ p.place.toNat / page * page ∧ p.bytes ≠ [] ∧ Clear (p.place.toNat + p.bytes.length) ps))
 
+-- If there are fewer than 7 bytes, they aren't those 7.
+set_option linter.panic false in
 /-- What Linux makes of a file.
 
 **Math:** loads : Byte* ⇀ Image
