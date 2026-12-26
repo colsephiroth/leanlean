@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Make the LeanLean site: a folder of plain files that any web server can hand out.
+
+    lake build LeanLean Tests && python3 -I site/make.py FOLDER
+
+What goes in: the page (index.html and card.png), the chat log (log/chat.json), and graph.json, the data behind the map. graph.json comes from
+- ideas.json, next to this file: the ideas, their states and their words, written by hand,
+- the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
+- the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
+If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
+"""
+import collections, json, os, re, shutil, subprocess, sys
+sys.setrecursionlimit(20000)
+here = os.path.dirname(os.path.abspath(__file__))
+clone, folder = os.path.dirname(here), os.path.abspath(sys.argv[1])
+hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
+bad = []
+
+def run(*a, **k): return subprocess.run(a, cwd=clone, capture_output=True, text=True, **k)
+def git(*a): return run("git", *a).stdout.strip()
+def read(path):
+    with open(os.path.join(clone, path), encoding="utf-8") as f: return f.read()
+
+# ---- from Lean: what uses what
+raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
+if raw: links = json.load(open(raw))
+else:
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean").split("\n")]
+    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods)
+    if r.returncode: sys.exit(r.stderr or "Links.lean failed")
+    links = json.loads(r.stdout)
+ours = {x["id"]: x for x in links["ours"]}
+lib = {x["id"]: x for x in links["lib"]}
+
+# Things that Lean made and that belong to nobody: look through them.
+hidden = {i for i, x in ours.items() if x["line"] is None and not x["made"]}
+def through(ids, seen):
+    for i in ids:
+        if i not in hidden: yield i
+        elif i not in seen:
+            seen.add(i); yield from through(ours[i]["says"] + ours[i]["uses"], seen)
+says, uses = {}, {}
+for i, x in ours.items():
+    if i in hidden: continue
+    s = [j for j in dict.fromkeys(through(x["says"], set())) if j != i]
+    says[i], uses[i] = s, [j for j in dict.fromkeys(through(x["uses"], set())) if j != i and j not in s]
+
+# Things that need each other become one node.
+index, low, stack, on, same = {}, {}, [], set(), {}
+def visit(v):
+    index[v] = low[v] = len(index); stack.append(v); on.add(v)
+    for w in says[v] + uses[v]:
+        if w not in says: continue
+        if w not in index: visit(w); low[v] = min(low[v], low[w])
+        elif w in on: low[v] = min(low[v], index[w])
+    if low[v] == index[v]:
+        ring = []
+        while not ring or ring[-1] != v: ring.append(stack.pop()); on.discard(ring[-1])
+        ring.sort(key=lambda n: (ours[n]["line"] or 0, n))
+        for w in ring: same[w] = ring
+for v in says:
+    if v not in index: visit(v)
+
+# ---- words: the code as it stands, its math and its English
+def statement(code):
+    """A theorem without its proof."""
+    if not re.match(r"(?:(?:private|protected|noncomputable) )*theorem ", code): return code
+    depth = 0
+    for i, c in enumerate(code):
+        if c in "([{⟨": depth += 1
+        elif c in ")]}⟩": depth -= 1
+        elif depth == 0 and code.startswith(":=", i): return code[:i].rstrip()
+        elif depth == 0 and code.startswith("\n  | ", i): return code[:i].rstrip()
+    return code
+readme = read("README.md")
+def in_readme(first):
+    for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", readme, re.S):
+        if first and first in re.sub(r"\s+", " ", b[1]):
+            ma = re.search(r"- \*\*Math:\*\* (.*?)(?=\n- |\n\n|\Z)", b[2], re.S)
+            en = re.search(r"- \*\*English:\*\* (.*?)(?=\n- |\n\n|\Z)", b[2], re.S)
+            if ma and en: return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
+    return None, None
+def tidy(s): return s and re.sub(r"\s*\n\s*(?!- )", " ", re.sub(r"\n\s*- ", "\0", s)).replace("\0", "\n- ").strip()
+sources = {}
+def words(i):
+    x = ours[i]
+    file = x["module"].replace(".", "/") + ".lean"
+    if x["line"] is None: return dict(file=file, line=None, code=x.get("shown") and "theorem " + x["shown"].replace("LeanLean.", "").replace("Tests.", ""), math=None, english=None, doc=None)
+    text = sources.setdefault(file, read(file).split("\n"))
+    code = "\n".join(text[x["start"] - 1:x["end"]])
+    code = re.sub(r"\A\s*/--.*?-/\s*", "", code, flags=re.S)
+    code = re.sub(r"\A(?:@\[(?!csimp)[^\n\]]*\]\s*)+", "", code)
+    code = statement(code.rstrip())
+    doc = x["doc"] or ""
+    ma = re.search(r"\*\*Math:\*\* (.*?)(?=\n\s*\n|\Z)", doc, re.S)
+    en = re.search(r"\*\*English:\*\* (.*?)(?=\n\s*\n|\Z)", doc, re.S)
+    ma, en = ma and ma[1], en and en[1]
+    if not (ma and en): 
+        a, b = in_readme(re.sub(r"\s+", " ", code.split("\n")[0]))
+        if a and b: ma, en = a, b
+    if not en:      # no plain English under that name, but maybe a comment
+        rest = re.sub(r"\*\*Math:\*\* .*?(?=\n\s*\n|\Z)", "", doc, flags=re.S).strip()
+        en = re.sub(r"\*\*(.*?)\*\*", r"\1", rest.split("\n\n")[0]) or None
+    return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=tidy(en))
+
+# ---- put it together
+ideas = {x["id"]: x for x in hand["ideas"]}
+if len(ideas) != len(hand["ideas"]): bad.append("two ideas have the same id")
+NEED = dict(built=["on"], progress=["covers", "sorted"], scope=["sorted"], idea=["sorted"], out=["sorted", "until", "tag"])
+told = {}
+for x in hand["ideas"]:
+    i, state = x["id"], x.get("state")
+    if not re.fullmatch(r"[a-z0-9-]+", i): bad.append(f"{i}: an id has only a-z, 0-9 and -")
+    for k in x.get("kids", []):
+        if k not in ideas: bad.append(f"{i}: no idea {k}")
+        elif state == "built" and ideas[k].get("state") not in ("built", "out"): bad.append(f"{i} is built, but {k} isn't")
+    if state and state not in NEED: bad.append(f"{i}: unknown state {state}")
+    for k in NEED.get(state, []):
+        if not x.get(k): bad.append(f"{i} is '{state}', so it needs '{k}'")
+    if state != "built" and (x.get("on") or x.get("defs")): bad.append(f"{i} isn't built, but has files or definitions")
+    for f in x.get("on", []) + x.get("off", []):
+        path, _, word = f.partition(" | ")
+        if not os.path.isfile(os.path.join(clone, path)): bad.append(f"{i}: {path} isn't on main")
+        elif word and word not in read(path): bad.append(f"{i}: '{word}' isn't in {path}")
+    for d in x.get("defs", []):
+        if d["lean"] not in says: bad.append(f"{i}: Lean doesn't know '{d['lean']}' any more")
+        else: told[same[d["lean"]][0]] = d
+    for d in x.get("more", []):
+        if d not in says: bad.append(f"{i}: Lean doesn't know '{d}' any more")
+for l in hand["lanes"]:
+    for i in l["parts"]:
+        if i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
+named = {f.partition(" | ")[0] for x in hand["ideas"] for f in x.get("on", [])}
+for f in git("ls-files", "LeanLean/*.lean").split("\n"):
+    if f not in named: bad.append(f"{f} is on main, but no idea names it. Is there something new?")
+
+order, number, libs = [], {}, {}
+def add(i):
+    todo = [i]
+    while todo:
+        i = same[todo.pop()][0]
+        if i in number: continue
+        number[i] = len(order); order.append(i)
+        todo += [j for k in same[i] for j in says[k] + uses[k] if j in says]
+for x in hand["ideas"]:
+    for d in x.get("defs", []):
+        if d["lean"] in says: add(d["lean"])
+    for d in x.get("more", []):
+        if d in says: add(d)
+bit = {"propext": 1, "Classical.choice": 2, "Quot.sound": 4}
+def mask(a):
+    for y in a:
+        if y not in bit: bad.append(f"a new axiom: {y}"); bit[y] = 8
+    return sum({bit[y] for y in a})
+nodes = []
+for i in order:
+    ring = same[i]
+    ws = [words(k) for k in ring]
+    kinds = dict(theorem="theorem", structure="structure", inductive="inductive")
+    x, w = ours[i], ws[0]
+    code = "\n\n".join(c["code"] for c in ws if c["code"]) or None
+    kind = "class" if (code or "").startswith("class ") else "instance" if re.match(r"(?:\w+ )*instance\b", code or "") else "abbrev" if re.match(r"(?:\w+ )*abbrev ", code or "") else kinds.get(x["kind"], "def")
+    n = dict(name=told.get(i, {}).get("name") or x["name"].removeprefix("LeanLean.").removeprefix("Tests."), kind=kind, file=w["file"], line=w["line"], code=code, math=w["math"], english=w["english"])
+    if x["made"]: n["made"] = x["name"].rsplit(".", 1)[1]
+    if len(ring) > 1: n["with"] = [ours[k]["name"].removeprefix("LeanLean.") for k in ring[1:]]
+    if i in told:
+        d = told[i]; n["purpose"] = d["purpose"]
+        if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
+        if not n["math"] or not n["english"]: bad.append(f"{d['name']} has no math or no English in the code or the README any more")
+    n["axioms"] = mask(x["axioms"])
+    pick = lambda group: list(dict.fromkeys(number[same[j][0]] for k in ring for j in group[k] if j in says and same[j][0] != i))
+    n["says"] = pick(says); n["uses"] = [j for j in pick(uses) if j not in n["says"]]
+    used = list(dict.fromkeys(j for k in ring for j in says[k] + uses[k] if j in lib))
+    n["lib"] = [libs.setdefault(j, len(libs)) for j in used if lib[j]["axioms"]]
+    n["plain"] = len(used) - len(n["lib"])
+    nodes.append({k: v for k, v in n.items() if v not in (None, [], "")})
+library = [[lib[j]["name"], lib[j]["module"], mask(lib[j]["axioms"]), lib[j]["kind"]] for j in libs]
+
+# What an idea rests on, says Lean: go down from its definitions, and stop at the first ones that belong to another idea.
+home = collections.defaultdict(set)
+for x in hand["ideas"]:
+    for d in x.get("defs", []):
+        if d["lean"] in says: home[number[same[d["lean"]][0]]].add(x["id"])
+def rests(i):
+    start = [n for n, h in home.items() if i in h]
+    seen, found, todo = set(start), {}, list(start)
+    while todo:
+        n = nodes[todo.pop()]
+        for j in n.get("says", []) + n.get("uses", []):
+            if j in seen: continue
+            seen.add(j)
+            others = home.get(j, set()) - {i}
+            for o in others: found[o] = found.get(o, 0) + 1
+            if not others: todo.append(j)
+    return sorted(found, key=lambda o: -found[o])
+show = []
+for x in hand["ideas"]:
+    y = {k: v for k, v in x.items() if k not in ("defs", "more")}
+    if x.get("more"): y["more"] = [number[same[d][0]] for d in x["more"] if d in says]
+    if x.get("defs"):
+        y["defs"] = [number[same[d["lean"]][0]] for d in x["defs"] if d["lean"] in says]
+        y["rests"] = rests(x["id"])
+    show.append(y)
+
+count = collections.Counter(x["state"] for x in hand["ideas"] if x.get("state"))
+all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
+data = dict(
+    checked=dict(commit=git("rev-parse", "HEAD"), date=git("log", "-1", "--format=%cI"), subject=git("log", "-1", "--format=%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
+    repo="https://github.com/colsephiroth/leanlean",
+    numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
+    lanes=hand["lanes"], ideas=show, lean=nodes, library=library)
+text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
+os.makedirs(folder, exist_ok=True)
+with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
+for f in ("index.html", "card.png"): shutil.copy(os.path.join(here, f), folder)
+shutil.copy(os.path.join(clone, "log", "chat.json"), folder)
+
+print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
+print("States:", ", ".join(f"{k} {count[k]}" for k in NEED), "| built in part:", sum(1 for x in hand["ideas"] if x.get("state") == "built" and x.get("gap")))
+print("Unsure:", ", ".join(x["id"] for x in hand["ideas"] if x.get("unsure")))
+print("From Lean:", data["numbers"], f"| in LeanLean/ and not on the page: {len(all_) - sum(1 for i in order if ours[i]['module'].startswith('LeanLean'))} of {len(all_)}", f"| {len(text) // 1024} KB")
+# On GitHub, a line like this shows up as an error on the run's page.
+mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
+for x in dict.fromkeys(bad): print(mark + x)
+print("Everything fits." if not bad else "Look at these, and change site/ideas.json.")
+sys.exit(1 if bad else 0)
