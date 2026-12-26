@@ -5,6 +5,7 @@ import Tests.X86.Values
 import Tests.X86.Making
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
+import Tests.X86.Catching
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every

@@ -772,6 +772,15 @@ partial def numbers (v : Expr) : MetaM (Array Expr) := do
     | _ => throwError "I can't tell which numbers these are:{indentExpr v}"
   go (wordsOf (← inferType v) inst v) #[]
 
+/-- The proof that these are the numbers of `v`. It goes through the arguments one by one. If Lean's proof checker had to do that, it could start to work out one of them, and that can be a whole other function. -/
+partial def numbersAre (v : Expr) : MetaM Expr := do
+  if let (``Prod.mk, #[α, β, a, b]) := v.getAppFnArgs then
+    let list (v : Expr) : MetaM Expr := return listOf (mkConst ``Word) (← numbers v).toList
+    return mkAppN (sized ``words_pair) #[α, β, ← passing α, ← passing β, a, b, ← list a, ← list b, ← numbersAre a, ← numbersAre b]
+  let type ← inferType v
+  let words := wordsOf type (← passing type) v
+  return mkApp2 (mkConst ``id [0]) (mkApp3 (mkConst ``Eq [1]) (mkApp (mkConst ``List [0]) (mkConst ``Word)) (listOf (mkConst ``Word) (← numbers v).toList) words) (rflOf (mkApp (mkConst ``List [0]) (mkConst ``Word)) words)
+
 /-- The memory of several values together, if at most one of them has any: number `own?`. Also the proof of that. -/
 partial def memoryOf (parts : List Expr) (own? : Option Nat) : MetaM (Expr × Expr) := do
   match parts with
@@ -2629,7 +2638,8 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
       unless ← carries y do oops e "This function takes a piece of memory and doesn't give it back. So far I can't call one like that."
       pure looks
   -- Then the numbers.
-  let (nums, numsAre) ← several (← parts.toList.flatMapM fun x => return (← numbers x).toList)
+  let own ← parts.toList.flatMapM fun x => return (← numbers x).toList
+  let (nums, numsAre) ← several own
   let answers ← numbers y
   if answers.isEmpty && line?.isNone then oops e "This gives nothing back."
   let first := answers[0]?.getD (ofNat64 (mkNatLit 0))
@@ -2668,6 +2678,8 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
     else mkApp2 (sized ``only_one) ys (gotAt (k + i))
   let argsWords := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Num) (mkConst ``Word)
     (.lam `n (mkConst ``Num) (mkApp3 (sized ``Num.eval) r.xs r.gs (.bvar 0)) .default) (toExpr nums)
+  let words ← inferType came >>= fun α => return wordsOf α common[3]! came
+  let numsAre := mkApp6 (mkConst ``Eq.trans [1]) (mkApp (mkConst ``List [0]) (mkConst ``Word)) argsWords (listOf (mkConst ``Word) own) words numsAre (← numbersAre came)
   let head := match c.fn with | some i => #[r.target, c.theirs, mkNatLit i] | none => #[r.target, c.theirs]
   let backIs ← if line?.isSome then pure (rflPiece back) else do pure (← memoryOf (← partsOf y) none).2
   let answered := mkAppN (sized (if c.fn.isSome then ``Answers.of_returns else ``Answers.of_self)) (head ++ #[argsWords, gotAt k, gotAt (k + 1), info, toExpr kept,

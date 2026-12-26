@@ -421,6 +421,10 @@ abbrev gotAt (gs : List (Got bits)) (k : Nat) : Got bits := gs[k]?.getD default
 theorem only_one (ws : List Word) (second : Got bits) : 2 ≤ 1 → ws[1]? = some second.value.full := fun h => absurd h (by decide)
 theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got bits) : k + 1 ≤ 0 → ws[i]? = some got.value.full := fun h => absurd h (Nat.not_succ_le_zero k)
 
+/-- What several arguments are made of is what each of them is made of, one after the other. -/
+theorem words_pair {α β : Type} [Passed α bits] [Passed β bits] {x : α} {y : β} {a b : List Word} (h : a = Passed.words bits x) (h' : b = Passed.words bits y) :
+    a ++ b = Passed.words bits (x, y) := h ▸ h' ▸ rfl
+
 theorem Answers.of_returns {T : Target bits} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
     (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
     (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)

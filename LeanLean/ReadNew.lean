@@ -271,6 +271,8 @@ partial def walk (w : Walk) : ReadM End := do
     let (h, apart, keep) ← giveBack w r.val
     let head ← w.moveHead h (mkAppN (sized ``Heap.after_head) #[w.heap, r.val, apart, keep])
     walk { w.step k h (mkAppN (sized ``Asks.Leads.back) #[β, w.all, r.val, k, w.heap, apart, keep]) with head }
+  | some ``LeanLean.make, _ | some ``Asks.make, _ =>
+    throwError "So far only a function that answers with a value in memory, like a list, can use `make`. The answer here is something else."
   | some ``ForIn.forIn, _ | some ``ForIn'.forIn', _ =>
     throwError "So far I can't do a `for` loop that asks for memory. Write a function that calls itself. A loop that asks for none can go in an `Id.run do` of its own."
   | some f, _ =>

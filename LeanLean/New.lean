@@ -28,12 +28,14 @@ variable {bits : Nat}
 - `done`: here's the answer.
 - `fail`: it stops with an error.
 - `ask`: it asks for `n` boxes, and goes on with what it gets, or with the error.
-- `back`: it gives a block back, and goes on. -/
+- `back`: it gives a block back, and goes on.
+- `make`: it works out a value that may need new cells, and goes on, knowing if there was room. -/
 inductive Asks (bits : Nat) (α : Type) : Type where
   | done (answer : α)
   | fail (error : OutOfMemory)
   | ask (n : Nat) (then_ : Except OutOfMemory {b : Buf bits // b.New n} → Asks bits α)
   | back (b : Buf bits) (then_ : Asks bits α)
+  | make (then_ : Bool → Asks bits α)
 
 /-- How you write that. It's for a computer with 64-bit addresses, unless you say something else after `α`. -/
 abbrev New (α : Type) (bits : Nat := 64) := Asks bits α
@@ -47,6 +49,7 @@ protected def bind : Asks bits α → (α → Asks bits β) → Asks bits β
   | fail e, _ => fail e
   | ask n k, f => ask n fun r => (k r).bind f
   | back b k, f => back b (k.bind f)
+  | make k, f => make fun r => (k r).bind f
 
 /-- If there's an error, go on with `f`. -/
 protected def orElse : Asks bits α → (OutOfMemory → Asks bits α) → Asks bits α
@@ -54,6 +57,7 @@ protected def orElse : Asks bits α → (OutOfMemory → Asks bits α) → Asks 
   | fail e, f => f e
   | ask n k, f => ask n fun r => (k r).orElse f
   | back b k, f => back b (k.orElse f)
+  | make k, f => make fun r => (k r).orElse f
 
 instance : Monad (Asks bits) where
   pure := done
@@ -85,6 +89,19 @@ def Buf.new (n : Nat) : LeanLean.New {b : Buf bits // b.New n} bits := .ask n As
 
 /-- **Give a block back now.** You never have to: what you don't use any more goes back by itself. -/
 def Buf.free (b : Buf bits) : LeanLean.New Unit bits := .back b (.done ())
+
+/-- **Work this value out now, and tell me if there's no room for it.**
+
+```
+def halfOrNothing (xs : List UInt64) : New (List UInt64) := do
+  try make (half xs) catch _ => return []
+```
+
+**Math:** make(v) is v, or the error.
+
+**English:** to Lean, `half xs` is simply a value, and nothing can go wrong with it. So `try pure (half xs) catch …` is the same as `pure (half xs)`, and there's nothing to catch. `make` is the
+place where it can go wrong. Only then does the function have to have the value in memory. -/
+def make {α : Type} (v : α) : LeanLean.New α bits := .make fun room => if room then .done v else .fail .outOfMemory
 
 namespace Asks
 variable {α β : Type}
@@ -310,6 +327,7 @@ def Always (p : β → Prop) : Asks bits β → Prop
   | .fail _ => True
   | .ask _ k => ∀ r, (k r).Always p
   | .back _ m => m.Always p
+  | .make k => ∀ r, (k r).Always p
 
 theorem Goes.always {p : β → Prop} {m : Asks bits β} {h h' : Heap bits} {a : β} (g : m.Goes all h (.ok a) h') (is : m.Always p) : p a := by
   generalize e : Except.ok a = r at g
@@ -318,6 +336,58 @@ theorem Goes.always {p : β → Prop} {m : Asks bits β} {h h' : Heap bits} {a :
   | fail => cases e
   | ask _ ih => exact ih (is _) e
   | back _ _ _ ih | forget _ _ _ _ _ ih => exact ih is e
+
+/-! ### With values from a pool
+
+A function in `New` can also work with values, like lists. Then there's a pool in the place of the heap, and `make` in the place of `Buf.new`. -/
+
+/-- **Math:** a relation between a function m and an answer r. It's the smallest one with:
+- done(a) ⇝ ok a
+- fail(e) ⇝ error e
+- if k(yes) ⇝ r, then make(k) ⇝ r
+- if k(no) ⇝ r and not *enough*, then make(k) ⇝ r
+
+**English:** each `make` gets its value, or it gets the error. The error can come only if there wasn't enough memory to begin with: `enough` says if there was. There's no line for `Buf.new` and for giving a
+block back, so a function that does both kinds of thing has no answer here, and no code can have a claim about it. -/
+inductive Comes (enough : Prop) : Asks bits β → Except OutOfMemory β → Prop where
+  | done {a} : Comes enough (.done a) (.ok a)
+  | fail {e} : Comes enough (.fail e) (.error e)
+  | yes {k r} (go : Comes enough (k true) r) : Comes enough (.make k) r
+  | no {k r} (few : ¬ enough) (go : Comes enough (k false) r) : Comes enough (.make k) r
+
+/-- What it comes to if there's always room. -/
+def sure : Asks bits β → Option (Except OutOfMemory β)
+  | .done a => some (.ok a)
+  | .fail e => some (.error e)
+  | .make k => (k true).sure
+  | .ask .. | .back .. => none
+
+/-- If there's enough memory, there's only one answer. -/
+theorem Comes.sure {enough : Prop} {m : Asks bits β} {r : Except OutOfMemory β} (c : m.Comes enough r) (e : enough) : m.sure = some r := by
+  induction c with
+  | done | fail => rfl
+  | yes _ ih => exact ih
+  | no few => exact absurd e few
+
+theorem Comes.always {enough : Prop} {p : β → Prop} {m : Asks bits β} {a : β} (c : m.Comes enough (.ok a)) (is : m.Always p) : p a := by
+  generalize e : Except.ok a = r at c
+  induction c with
+  | done => cases e; exact is
+  | fail => cases e
+  | yes _ ih | no _ _ ih => exact ih (is _) e
+
+/-- Whatever comes of `m'` comes of `m` too. -/
+def Toward (enough : Prop) (m m' : Asks bits β) : Prop := ∀ r, m'.Comes enough r → m.Comes enough r
+
+namespace Toward
+variable {enough : Prop} {m : Asks bits β}
+theorem here : Toward enough m m := fun _ c => c
+theorem same {m' m'' : Asks bits β} (t : Toward enough m m') (e : m' = m'') : Toward enough m m'' := e ▸ t
+/-- The value is there. -/
+theorem yes {k : Bool → Asks bits β} (t : Toward enough m (.make k)) : Toward enough m (k true) := fun r c => t r (.yes c)
+/-- There was no room for it. -/
+theorem no {k : Bool → Asks bits β} (t : Toward enough m (.make k)) (few : ¬ enough) : Toward enough m (k false) := fun r c => t r (.no few c)
+end Toward
 
 /-- **English:** from `m` with the heap `h`, you can get to `m'` with the heap `h'`. Whatever comes of that comes of `m` too. -/
 def Leads (all : Address bits → Prop) (m : Asks bits β) (h : Heap bits) (m' : Asks bits β) (h' : Heap bits) : Prop := ∀ r h'', m'.Goes all h' r h'' → m.Goes all h r h''

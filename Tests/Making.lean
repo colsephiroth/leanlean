@@ -1,4 +1,5 @@
 import Tests.Values
+import LeanLean.New
 
 /-! Functions that make new values, the way anybody would write them in Lean. `Tests/X86/Making.lean` and `Tests/Arm/Making.lean` compile them. -/
 
@@ -47,5 +48,32 @@ def insert (t : Tree UInt64) (x : UInt64) : Tree UInt64 := match t with
   | .node l y r => if x < y then .node (insert l x) y r else if y < x then .node l y (insert r x) else .node l y r
 def mirror (t : Tree UInt64) : Tree UInt64 := match t with | .leaf => .leaf | .node l x r => .node (mirror r) x (mirror l)
 def toList (t : Tree UInt64) (more : List UInt64) : List UInt64 := match t with | .leaf => more | .node l x r => toList l (x :: toList r more)
+
+/-! ## With an error that you can catch -/
+
+open LeanLean
+
+/-- Halve all of them, and if there's no room for that, there's nothing. -/
+def orNothing (xs : List UInt64) : New (List UInt64) := do
+  try make (half xs) catch _ => return []
+/-- The same, and if there's no room, the list stays what it is. -/
+def orSame (xs : List UInt64) : New (List UInt64) := do
+  try make (half xs) catch _ => return xs
+/-- An error of its own. -/
+def firstTwice (xs : List UInt64) : New (List UInt64) := do
+  match xs with
+  | [] => throw .outOfMemory
+  | x :: xs => make (x :: x :: xs)
+/-- Three times the same, and an error on the way skips the rest. -/
+def fourTimes (xs : List UInt64) : New (List UInt64) := do
+  let ys ← firstTwice xs
+  let zs ← firstTwice ys
+  firstTwice zs
+/-- Some of it can be caught, and some of it can't. -/
+def both (xs ys : List UInt64) (b : UInt8) : New (List UInt64 × List UInt64) := do
+  let zs ← make (xs ++ ys)
+  if b = 0 then throw .outOfMemory
+  let us ← try make (half zs) catch _ => pure zs
+  make (us, zs)
 
 end Tests.Making

@@ -1,4 +1,5 @@
 import LeanLean.Cells
+import LeanLean.New
 
 /-! # Layer 5: what a function that makes values is made of
 
@@ -39,6 +40,23 @@ theorem Gives.done {y : Made} {b n : Nat} {P : Pool} (h : Fine C desk P.bytes.ou
   ⟨fun _ => ⟨e ▸ h, left⟩, fun z => absurd z h.not_zero⟩
 theorem Gives.fail {y : Made} {b n : Nat} {P : Pool} (h : Fine C desk P.bytes.out R) (few : b < n) : Gives C desk y R b n (0, P) :=
   ⟨fun z => absurd rfl z, fun _ => ⟨h, few⟩⟩
+
+/-- The same for a function in `New`, where running out of memory isn't always the end.
+
+**Math:** let enough be n ≤ b. If r₁ ≠ 0, then there's a v with m ⇝ ok v and Fine(r₂, (r₁, v) :: R). If r₁ = 0, then m ⇝ error and Fine(r₂, R). In both cases, b ≤ left(r₂) + n.
+
+**English:** the word stands for an answer that the function really can have, and 0 is the error. If there were `n` boxes in a row at the start, then no `make` failed. -/
+structure GivesNew (C : Counts L) (desk : Word) {β : Type} (made : β → Made) (m : Asks 64 β) (R : List Holder) (b n : Nat) (r : Word × Pool) : Prop where
+  found : r.1 ≠ 0 → ∃ v, m.Comes (n ≤ b) (.ok v) ∧ Fine C desk r.2.bytes.out (.value r.1 (made v) :: R)
+  none  : r.1 = 0 → m.Comes (n ≤ b) (.error .outOfMemory) ∧ Fine C desk r.2.bytes.out R
+  left  : b ≤ r.2.bytes.out.left desk + n
+
+theorem GivesNew.done {β : Type} {made : β → Made} {m : Asks 64 β} {v : β} {b n : Nat} {P : Pool} (h : Fine C desk P.bytes.out (.value w (made v) :: R)) (t : m.Toward (n ≤ b) (.done v))
+    (left : b ≤ P.bytes.out.left desk + n) : GivesNew C desk made m R b n (w, P) :=
+  ⟨fun _ => ⟨v, t _ .done, h⟩, fun z => absurd z h.not_zero, left⟩
+theorem GivesNew.fail {β : Type} {made : β → Made} {m : Asks 64 β} {e : OutOfMemory} {b n : Nat} {P : Pool} (h : Fine C desk P.bytes.out R) (t : m.Toward (n ≤ b) (.fail e))
+    (left : b ≤ P.bytes.out.left desk + n) : GivesNew C desk made m R b n (0, P) :=
+  ⟨fun z => absurd rfl z, fun _ => ⟨t _ .fail, h⟩, left⟩
 
 /-! ## Numbers in a word -/
 
@@ -359,6 +377,15 @@ nobody else has. Not one cell gets lost, and none is given back twice. The pool 
 def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
   ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
+/-- What `f.compiled` says about a function in `New` that works with values.
+
+**Math:** ∃ r. Returns(code, x, r) ∧ GivesNew(desk, m, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
+
+**English:** the same promise, and 0 is the function's own error. Everything that `make` says is in `m`: which value there is if there was room, and what the function does if there wasn't. If `room` boxes in a row
+were free, every `make` got its value. If not, some of them may have failed, and nothing here says which. -/
+def MakesNew (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (m : Asks 64 β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
+  ∃ r : Word × Pool 64, Returns T code x r stack ∧ GivesNew C desk MadeOf.made m others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
 /-- What's true for an answer with a proof is true for the answer. -/
 theorem _root_.LeanLean.Returns.without {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [Passed β 64] {p : β → Prop} {x : α} {y : {y // p y}} {stack : Nat} (h : Returns T code x y stack) :
     Returns T code x y.1 stack := ⟨fun p b s c => let ⟨t, a, b, k, r⟩ := h.answers p b s c; ⟨t, a, b, ⟨k.1, k.2, k.3⟩, r⟩, h.safe, h.yours, h.over, h.fits, h.stays, h.small, h.whole⟩
@@ -372,6 +399,29 @@ theorem comes_last {α β : Type} [Passed α 64] [Passed β 64] (x : α) (y : β
 theorem Makes.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
     (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (MadeOf.made v)).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : Makes T code C desk x v others P room stack := by
+  refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
+  case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
+  have := y.2
+  simp only [Erased.out_mk] at this
+  exact this
+
+/-- For a function that only does one `make`, that's the same promise as for one without `New`. -/
+theorem MakesNew.made {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
+    (h : MakesNew T code C desk x (LeanLean.make v) others P room stack) : Makes T code C desk x v others P room stack := by
+  obtain ⟨r, runs, gives, all⟩ := h
+  refine ⟨r, runs, ⟨fun z => ?_, fun z => ?_⟩, all⟩
+  · obtain ⟨v', comes, fine⟩ := gives.found z
+    cases comes with
+    | yes c => cases c; exact ⟨fine, gives.left⟩
+    | no _ c => cases c
+  · obtain ⟨comes, fine⟩ := gives.none z
+    cases comes with
+    | yes c => cases c
+    | no few _ => exact ⟨fine, Nat.lt_of_not_le few⟩
+
+theorem MakesNew.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {m : Asks 64 β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
+    (y : {r : Word × Pool 64 // GivesNew C desk MadeOf.made (Erased.mk m).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+    (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesNew T code C desk x m others P room stack := by
   refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
   have := y.2

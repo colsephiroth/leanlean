@@ -775,6 +775,20 @@ MAKES = {
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None)}
 
 
+def both(xs, ys, b):
+    zs = xs + ys
+    return [([x // 2 for x in zs], zs), (zs, zs), None] if b else [None]
+
+
+# The ones that may catch an error: what they get, what the answer is, everything that can come out, and how much memory they may ask for. If there's enough, the first one comes out. `None` is the error.
+CATCHES = {
+    "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
+    "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
+    "firstTwice": ([WORDS], WORDS, lambda xs: [xs[:1] + xs, None] if xs else [None], lambda xs: 2 * CONS + BOX),
+    "fourTimes": ([WORDS], WORDS, lambda xs: [xs[:1] * 3 + xs, None] if xs else [None], lambda xs: 6 * CONS + 3 * BOX),
+    "both": ([WORDS] * 2 + ["bare byte"], ("pair", WORDS, WORDS), both, lambda xs, ys, b: CONS * (2 * len(xs) + len(ys) + 1) + BOX * (len(xs) + len(ys)))}
+
+
 def merge(xs, ys):
     out, xs, ys = [], xs[::-1], ys[::-1]
     while xs and ys:
@@ -784,8 +798,8 @@ def merge(xs, ys):
 
 def check_making(codes, call, blocks_memory, now, same_memory, on):
     """The same for functions that make new values, 400 times each, in a pool that's often too small. Whoever else has a part of the values, their values have to stay as they were."""
-    done, ran_out, in_place = 0, 0, 0
-    if set(codes) != {"Making." + n for n in MAKES}:
+    done, ran_out, in_place, caught = 0, 0, 0, 0
+    if set(codes) != {"Making." + n for n in [*MAKES, *CATCHES]}:
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62)]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
@@ -797,7 +811,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         return [some(kind[1]) for _ in range(few())] if kind[0] == "list" else tuple(map(some, kind[1:]))
 
     for name, (stacks, code) in codes.items():
-        gets, gives, what, room, new = MAKES[name.removeprefix("Making.")]
+        name_ = name.removeprefix("Making.")
+        gets, gives, what, room, new = MAKES[name_] if name_ in MAKES else (*CATCHES[name_], None)
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
@@ -805,6 +820,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = few()
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
+                if name == "Making.both":
+                    xs[2] = random.randrange(4)
                 if name == "Making.insert" and random.random() < 0.3 and xs[0]:
                     xs[1] = random.choice(in_order(xs[0]))
                 known = {"often": random.choice([0, 0, 0.3, 1])}
@@ -838,7 +855,13 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
             too_big = gives == NATS and name == "Making.add" and any(x + xs[1] >= 2**63 for x in xs[0])
-            if w == 0:
+            if name_ in CATCHES:
+                can = what(*xs)
+                got = pool.read(gives, w) if w else None
+                if got not in can or (unused >= most and got != can[0]):
+                    sys.exit(f"{name} gave a wrong answer.")
+                caught += got != can[0] and got is not None
+            elif w == 0:
                 ran_out += 1
                 if unused >= most and not too_big:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
@@ -849,7 +872,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 if pool.left() < unused - new:
                     sys.exit(f"{name} took new memory, and nobody else had the values.")
             done += 1
-    if not 300 < ran_out < done // 2 or in_place < 1000:
+    if not 300 < ran_out < done // 2 or in_place < 1000 or caught < 100:
         sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
     print(f"{len(codes)} functions that make values ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}. Memory ran out in {ran_out} of them, every count was "
-          f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all.")
+          f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all. {len(CATCHES)} "
+          f"of the functions can catch the error, and that happened {caught} times.")

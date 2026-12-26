@@ -404,6 +404,11 @@ theorem never_working_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.byte
   obtain ⟨r, g, rax, -, -⟩ := left_in_pool forget neverWorks 3 1 0 (.inl rfl) (by decide) (by decide +kernel) keeps
   exact absurd (g.none (rax.trans (by decide +kernel))).2 (by decide)
 
+/-- The same in a function in `New`. A `make` can't say that there was no room when there was. -/
+theorem never_making_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others) →
+    MakesNew linux neverWorks leanCounts 4096 ((4096 : Word), w, P) (make (forget [7])) others P 0 0 := fun keeps =>
+  never_working_breaks_it fun w others P h => (keeps w others P h).made
+
 /-! With the code from `compile_def`, the promise holds. -/
 
 compile_def forget
