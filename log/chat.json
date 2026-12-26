@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-26T22:08:40Z",
- "last": "4F1n9Lm6oesidfTzRTAQDa",
+ "updated": "2026-12-26T22:32:51Z",
+ "last": "5BUpc1zy1cAytMAEzNVbiA",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -11243,6 +11243,30 @@
    "time": "5:08 PM",
    "by": "Claude",
    "text": "Putting it up with the log update that's already underway. I'll tell you when it's live."
+  },
+  {
+   "id": "WpfVQboUedjj3dpavL1yoG",
+   "at": "2026-12-26T22:23:43Z",
+   "day": "2026-12-26",
+   "time": "5:23 PM",
+   "by": "Claude",
+   "text": "Refinement types are ready to merge, with both ways to write a rule. I read through [pull request 26](https://github.com/colsephiroth/leanlean/pull/26), and all its checks pass, on real x86-64 and Arm chips too.\n\n```lean\ndef exactChange (paid price : Nat) (_ : price ≤ paid := by known) : Nat := paid - price\n\n-- a normal `if` is enough, there's no proof to write\ndef refund (paid price : Nat) : Option Nat := if price ≤ paid then some (exactChange paid price) else none\n\n#eval exactChange 3 5   -- error: Lean can't show this here: 5 ≤ 3\n```\n\n```\nexactChange(a, b) = a - b, given b ≤ a\nrefund(a, b)      = a - b if b ≤ a, otherwise none\n```\n\n- **The lint helps:** where it warns about `paid - price`, it now gives you the rule to paste.\n- **What to know:** to do this, LeanLean changes how Lean reads an `if` and a call in any file that imports it. Lake came out the same with and without that, all 11,725 definitions and proofs.\n- **Not yet:** a compiled function that makes a list can't ask for a rule next to a value.\n\nShould I merge it? It's on [refinement types]."
+  },
+  {
+   "id": "7bnBSXTeAFHCxBFPS5D3WB",
+   "at": "2026-12-26T22:32:45Z",
+   "day": "2026-12-26",
+   "time": "5:32 PM",
+   "by": "Cole",
+   "text": "Merge 26"
+  },
+  {
+   "id": "5BUpc1zy1cAytMAEzNVbiA",
+   "at": "2026-12-26T22:32:51Z",
+   "day": "2026-12-26",
+   "time": "5:32 PM",
+   "by": "Claude",
+   "text": "Merging refinement types now."
   }
  ]
 }
