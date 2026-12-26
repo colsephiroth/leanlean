@@ -54,7 +54,7 @@ A program may look at its own code, but it can never write there. -/
 
 /-- One way to call it: the code is at 0 and the caller at 100. The block is at `x1`, two bytes long. The other registers hold 100. -/
 def lookOut (code : List Byte) (block : Word) : chip.S :=
-  (⟨fun r => if r = 0 then 2 else if r = 1 then block else 100, 0, fun _ => false⟩, testMem code)
+  (⟨fun r => if r = 0 then 2 else if r = 1 then block else 100, 2048, noFlags, 0, fun _ => false⟩, testMem code)
 
 /-- That's a proper call, for any place where the two bytes are. -/
 theorem is_a_look (code : List Byte) (short : code.length ≤ 100) (block : Word) (x y : UInt8)
@@ -62,7 +62,7 @@ theorem is_a_look (code : List Byte) (short : code.length ≤ 100) (block : Word
     ∃ (b : Buf), b.size = 2 ∧ b.address = block ∧ (∀ h : 0 < b.size, b[0] = x) ∧ Call bare code 0 100 (Lent.mk b) (lookOut code block) := by
   obtain ⟨b, size, address, one, -, in_, -⟩ := small_block block x y
   refine ⟨b, size, address, fun h => (Buf.getElem_eq b 0 h).trans (one h),
-    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, Lent.in_.2 (in_ _ hx hy)⟩, ⟨fun _ _ => rfl, rfl, rfl⟩, fun _ h => absurd rfl h, outside_code short,
+    ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, Lent.in_.2 (in_ _ hx hy)⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code short,
       fun _ h => (no_stack h).elim⟩⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
@@ -106,7 +106,7 @@ and if `good` goes first, `first` comes back with 7. Its own proof said 1. -/
 
 /-- The reader's code is at 0, the writer's at 40, and both go back to 100. -/
 def readerAndWriter : (Bool → Core) × Mem 64 :=
-  (fun writer => ⟨fun r => if r = 0 then 2 else if r = 1 then 200 else 100, if writer then 40 else 0, fun _ => false⟩,
+  (fun writer => ⟨fun r => if r = 0 then 2 else if r = 1 then 200 else 100, 2048, noFlags, if writer then 40 else 0, fun _ => false⟩,
     fun a => if a = 200 then 1 else if a.toNat < 40 then first.arm.code[a.toNat]?.getD 0 else good.arm.code[a.toNat - 40]?.getD 0)
 
 /-- Let one of them run for at most `n` steps. -/
@@ -154,29 +154,26 @@ theorem caught_writing {code : List Byte} (n : Nat) (short : code.length ≤ 100
   exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) no_stack) id
 
 /-- Does the next instruction store something at `a`? -/
-theorem writes_at {s : chip.S} {a : Word} (i : Instr) (is : Instr.decode (fetch s.2 s.1.pc) = some i) (at_ : a ∈ (stores s.1 i).map (·.1)) :
-    chip.writes s a := by
-  obtain ⟨v, hv, e⟩ := List.mem_map.1 at_
-  exact ⟨i, is, mem_stores.2 ⟨v, hv, e⟩⟩
+theorem writes_at {s : chip.S} {a : Word} (i : Instr) (is : here s.1 s.2 = some i) (at_ : s.1.stores i a) : chip.writes s a := ⟨i, is, at_⟩
 
 /-- It reads the byte and puts it back. -/
 def putsBack : List Byte := assemble [.ldrb 9 1 0, .strb 9 1 0, .add 0 9 31, .ret 30]
 example : SeemsFine (runs 9 (lookOut putsBack 200)) := by decide +kernel
 theorem puts_the_byte_back : ¬ LooksOnly putsBack :=
-  caught_writing 1 (by decide) 200 (by decide +kernel) (writes_at (.strb 9 1 0) (by decide +kernel) (by decide +kernel))
+  caught_writing 1 (by decide) 200 (by decide +kernel) (writes_at (.strb 9 1 0) (by decide +kernel) (by decide +kernel : (_ : Word) = _))
 
 /-- It writes a 7, and cleans up after itself. Somebody else who's looking could see the 7. -/
 def changesForAMoment : List Byte := assemble [.ldrb 9 1 0, .mov 10 7, .strb 10 1 0, .strb 9 1 0, .add 0 9 31, .ret 30]
 example : SeemsFine (runs 9 (lookOut changesForAMoment 200)) := by decide +kernel
 theorem changes_it_for_a_moment : ¬ LooksOnly changesForAMoment :=
-  caught_writing 2 (by decide) 200 (by decide +kernel) (writes_at (.strb 10 1 0) (by decide +kernel) (by decide +kernel))
+  caught_writing 2 (by decide) 200 (by decide +kernel) (writes_at (.strb 10 1 0) (by decide +kernel) (by decide +kernel : (_ : Word) = _))
 
 /-- It writes over its own first instruction, which has run already, with the very same byte. -/
 def rewritesItsStart : List Byte := assemble [.ldrb 0 1 0, .mov 10 0, .mov 9 0x20, .strb 9 10 0, .ret 30]
 example : SeemsFine (runs 9 (lookOut rewritesItsStart 200)) := by decide +kernel
 example : ∀ i < 20, (runs 9 (lookOut rewritesItsStart 200)).2 (BitVec.ofNat 64 i) = rewritesItsStart[i]?.getD 0 := by decide +kernel
 theorem changes_its_own_code : ¬ LooksOnly rewritesItsStart :=
-  caught_writing 3 (by decide) 0 (by decide +kernel) (writes_at (.strb 9 10 0) (by decide +kernel) (by decide +kernel))
+  caught_writing 3 (by decide) 0 (by decide +kernel) (writes_at (.strb 9 10 0) (by decide +kernel) (by decide +kernel : (_ : Word) = _))
 
 /-- It looks at a byte after the block, which belongs to somebody else, and forgets it again. -/
 def looksPastTheEnd : List Byte := assemble [.ldrb 31 1 2, .ldrb 0 1 0, .ret 30]
@@ -185,7 +182,7 @@ theorem looks_past_the_end : ¬ LooksOnly looksPastTheEnd := by
   intro keeps
   obtain ⟨b, size, address, -, call⟩ := is_a_look looksPastTheEnd (by decide) 200 1 2 rfl rfl
   obtain ⟨own, safe⟩ := (keeps b (by omega)).safe _ _ _ call
-  rcases (safe.blind _ .here).1 202 (by decide +kernel) (.inr ⟨.ldrb 31 1 2, by decide +kernel, (by decide +kernel : (202 : Word) = 200 + 2)⟩) with h | h | h | h
+  rcases (safe.blind _ .here).1 202 (by decide +kernel) ⟨.ldrb 31 1 2, by decide +kernel, .inr (by decide +kernel : (202 : Word) = 200 + 2)⟩ with h | h | h | h
   · exact (safe.begins _ h).elim (fun h => h rfl) no_stack
   · exact absurd h (by unfold row; decide)
   · have h : (Passed.memory b).Has 202 := Lent.lends.1 h

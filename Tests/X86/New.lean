@@ -113,8 +113,4 @@ Only a whole block can do that, and only one that came from the heap.
 #guard_msgs in
 compile_def forgetsAFlag
 
-/-- error: 'Tests.copy' asks for new memory, and so far I can't do that on Arm. -/
-#guard_msgs in
-compile_def copy for arm
-
 end Tests.X86

@@ -285,17 +285,6 @@ structure Core where
 /-- **Math:** r[d ↦ v] -/
 def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if q = d then v else c.r q }
 
-/-- **Math:** Σ m(a + k) · 2⁸ᵏ for k from 0 to 7
-
-**English:** the eight bytes at an address, as one number, lowest first. -/
-def wordAt (m : Mem 64) (a : Word) : Word :=
-  m (a + 7) ++ m (a + 6) ++ m (a + 5) ++ m (a + 4) ++ m (a + 3) ++ m (a + 2) ++ m (a + 1) ++ m a
-
-/-- **Math:** m[a + k ↦ byte k of w] for k from 0 to 7
-
-**English:** put a number in the eight boxes from an address on, lowest byte first. -/
-def putWord (m : Mem 64) (a w : Word) : Mem 64 := fun b => if (b - a).toNat < 8 then w.extractLsb' (8 * (b - a).toNat) 8 else m b
-
 /-- **Math:** rsp := rsp - 8, and wrote := wrote ∪ {rsp - 8, …, rsp - 1}
 
 **English:** the core after it put something on top of the stack. The stack grows down. -/

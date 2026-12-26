@@ -13,6 +13,10 @@ import Tests.X86.LoopCheats
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending
+import Tests.Arm.Calls
+import Tests.Arm.Choices
+import Tests.Arm.New
+import Tests.Arm.StackCheats
 import Tests.Once
 import Tests.Toy
 import Tests.Sizes

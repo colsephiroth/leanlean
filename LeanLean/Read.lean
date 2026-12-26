@@ -1,6 +1,6 @@
-import LeanLean.Arm.Code
-import LeanLean.X86.Code
-import LeanLean.X86.C
+import LeanLean.Code
+import LeanLean.C
+import LeanLean.Real
 import LeanLean.Glue
 import LeanLean.Loop
 import LeanLean.New
@@ -20,15 +20,35 @@ Nothing here has to be trusted. If it reads a function wrongly, the proof doesn'
 namespace LeanLean.Compile.Command
 open Lean Meta Elab
 
-/-- A kind of computer that the compiler can make code for. -/
-structure Backend where
-  /-- What to call it in a message. -/
-  name   : String
-  /-- What comes between the function's name and `code`. -/
-  names  : Name := .anonymous
+/-- A kind of computer that the compiler can make code for. What the compiler works out comes from its `Pieces`, and so does the proof. -/
+structure Backend extends Computer where
   limits : Limits
   /-- How many bits an address has. -/
   bits   : Nat := 64
+  ok     : Whole → Bool
+  fits   : Whole → Bool
+  /-- The bytes of a function, and how much of the stack a call takes. -/
+  whole  : Whole → List Byte
+  frame  : Nat → Nat → List Num → Nat → Nat
+  /-- The name of its `Pieces`, for the proofs. -/
+  pieces : Name
+  /-- The computer that a claim is about, and the proof that it speaks this language. -/
+  target : Name
+  speaks : Name
+  /-- The same for a program that calls C: the type of all the real chips, the computer with one of those, and the proof that it speaks this language. -/
+  real   : Name
+  onto   : Name
+  speaksReal : Name
+  /-- The theorems that move a claim there. -/
+  moves    : Name
+  movesNew : Name
+  deriving Inhabited
+
+/-- Something that the compiler says about `Pieces`, for this kind of computer. -/
+def Backend.of (b : Backend) (c : Name) (args : Array Expr) : Expr := mkAppN (mkConst c) (#[mkConst b.pieces] ++ args)
+
+/-- What's known about the machine code of `f`. -/
+def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := b.toComputer.callee?
 
 /-- A permission that the reader has met. -/
 structure Token where
@@ -466,7 +486,7 @@ def callsItself (f : Name) : CoreM Bool := do
 /-- Does the compiler make a call here, instead of opening the function up? -/
 def isCalled (f : Name) : ReadM Bool := do
   let env ← getEnv
-  return (← read).backend.limits.more && (Lean.Compiler.hasNoInlineAttribute env f || (X86.callee? env f).any (·.isC) || (← callsItself f))
+  return Lean.Compiler.hasNoInlineAttribute env f || ((← read).backend.callee? env f).any (·.isC) || (← callsItself f)
 
 /-- Ways to choose that Lean itself comes with. -/
 def choices : List Name := [``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred,
@@ -915,14 +935,15 @@ partial def low (b : Expr) : ReadM (Num × Expr) := do
 
 end
 
-/-- Read a place in memory: `base + number` fits in one instruction. The proof says `p.eval xs gs = e`. -/
-def place (e : Expr) : ReadM (Place × Expr) := do
+/-- Read a place in memory, for a byte or for eight. `base + number` fits in one instruction, if the number is one that the chip knows there. The proof says `p.eval xs gs = e`. -/
+def place (eight : Bool) (e : Expr) : ReadM (Place × Expr) := do
   -- An address has to be as wide as a register so far. Otherwise a sum of two addresses isn't the sum of the two numbers in the registers.
   unless Size.bits == 64 do oops e "So far I can only work out an address if it's as wide as a register."
   let (n, h) ← word e
   let of (p : Place) : ReadM (Place × Expr) := return (p, ← glue ``place_is #[toExpr p, e, e, h, rflOf addressType e])
   if let .add base (.lit i) := n then
-    if i < (← read).backend.limits.offset then return ← of { base, offset := some i }
+    let limits := (← read).backend.limits
+    if if eight then limits.wide i else i < limits.offset then return ← of { base, offset := some i }
   of { base := n, offset := none }
 
 /-- Several numbers, and the proof that `ns.map (·.eval xs gs)` is the list of them. -/
@@ -973,7 +994,6 @@ def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
     let v ← withAtLeastTransparency .default <| whnf yes
     if v.isConstOf ``true then return (true, ← mkDecideProof prop)
     if v.isConstOf ``false then return (false, ← mkDecideProof (not prop))
-  unless (← read).backend.limits.more do oops p "So far I can't choose between two ways to go on, on this kind of computer."
   let type ← whnfR (← inferType a)
   let rule (r s : Name) (x y : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) := both' x y (if same then r else s) values more
   let (cond, is) ← match type.getAppFn.constName? with
@@ -1022,7 +1042,7 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
   let out ← mkAppM ``Erased.out #[x]
   let bits := if eight then toBits64 out else toBits8 out
   let at_ := addrOf α p
-  let (to, is) ← place at_
+  let (to, is) ← place eight at_
   let k := (← get).gotten.size
   let value := if eight then wordValue bits else mkApp (mkConst ``Value.byte) bits
   let does ← glue (if eight then ``loadWord_does else ``load_does) #[mkNatLit k, toExpr to, at_, bits, is, rflOf (mkConst ``Value) value]
@@ -1038,8 +1058,8 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
 /-- Does this work with bytes, or with eight bytes at once? -/
 def howMany (e α inst : Expr) (what : String) : ReadM Bool := do
   if ← isDefEq α (mkConst ``UInt8) <&&> isDefEq inst (mkConst ``instStoredUInt8) then return false
-  if (← read).backend.limits.more then if ← isDefEq α (mkConst ``UInt64) <&&> isDefEq inst (mkConst ``lowestFirst) then return true
-  oops e <| if (← read).backend.limits.more then m!"So far I can only {what} a single byte, or eight at once as a UInt64." else m!"So far I can only {what} single bytes."
+  if ← isDefEq α (mkConst ``UInt64) <&&> isDefEq inst (mkConst ``lowestFirst) then return true
+  oops e m!"So far I can only {what} a single byte, or eight at once as a UInt64."
 
 /-! ### Several pieces of memory -/
 
@@ -1229,17 +1249,17 @@ partial def learn (v : Expr) : ReadM Unit := do
 /-- The function `f` with these arguments keeps its promise: the proof, and how much of the stack it needs. Also its number in the list of what gets called. -/
 def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
   let r ← read
-  let some callee := X86.callee? (← getEnv) f |
-    if ← callsItself f then throwError "'{f}' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def."
-    throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def."
+  let some callee := r.backend.callee? (← getEnv) f |
+    if ← callsItself f then throwError "'{f}' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
+    throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do
     unless r.trust?.any (·.that.any (·.1 == c)) do
       let why := if callee.isC then m!"'{c}' is C, and nobody has proved what it does." else m!"'{f}' calls '{c}'. That's C, and nobody has proved what it does."
-      throwError "{why}\nTo use it anyway, say so: compile_def {r.self} trusting {c}. Then the claim gets a condition that everyone can see."
+      throwError "{why}\nTo use it anyway, say so: compile_def {r.self}{r.backend.after} trusting {c}. Then the claim gets a condition that everyone can see."
   let that (c : Name) : Expr := ((r.trust?.map (·.that)).getD #[]).find? (·.1 == c) |>.map (·.2) |>.getD (mkConst c)
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
-  let compiled := mkConst (f ++ `compiled)
+  let compiled := mkConst (f ++ r.backend.names ++ `compiled)
   let (proof, move) ← match callee.isC, r.trust? with
     | true, _ => pure (mkAppN (that f) args, false)
     | false, none => pure (mkAppN compiled args, false)
@@ -1266,9 +1286,9 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
     type := b.instantiate1 h
   let new := type.isAppOf ``Runs
   let stack := type.getArg! (if new then 11 else 9)
-  if let (true, some t) := (move, r.trust?) then proof ← mkAppM (if new then ``X86.runs_on_real else ``X86.on_real) #[t.real, proof]
+  if let (true, some t) := (move, r.trust?) then proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
   if let some i := (← get).fns.findIdx? (·.1 == f) then return (i, proof, stack)
-  let code ← X86.bytesOf (f ++ `code)
+  let code ← bytesOf (f ++ r.backend.names ++ `code)
   modify fun s => { s with fns := s.fns.push (f, { code }) }
   return ((← get).fns.size - 1, proof, stack)
 
@@ -1471,7 +1491,6 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
 where
   /-- The machine has it as 1 or 0. -/
   asked (b : Expr) : ReadM (Bool × Expr) := do
-    unless (← read).backend.limits.more do oops b "So far I can't choose between two ways to go on, on this kind of computer."
     let (n, is) ← bool b
     let prop ← instantiateMVars (← known (mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) b (mkConst ``true)))
     let (yes, h) ← ask { cond := .same n (.lit 0), prop, flip := true } (← glue ``is_no #[toExpr n, b, is])
@@ -1523,7 +1542,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     crossOff i
     let at_ := addrOf α p
     let bits := if eight then toBits64 y else toBits8 y
-    let (to, is) ← place at_
+    let (to, is) ← place eight at_
     let (value, is') ← if eight then u64 y else low y
     let act := mkApp2 (sized (if eight then ``Act.putWord else ``Act.put)) at_ bits
     let does ← glue (if eight then ``storeWord_does else ``store_does) #[toExpr value, mkNatLit (← get).gotten.size, toExpr to, at_, bits, is, is']
@@ -1665,7 +1684,6 @@ where
 and then where the loop is and what it has by now. -/
 partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
   let r ← read
-  unless r.backend.limits.more do oops e "So far I can't do loops on this kind of computer."
   unless (← whnfR args[0]!).isConstOf ``Id do
     let m ← whnfR args[0]!
     unless m.isLambda || m.isAppOf ``Id do oops e "So far I can only do a loop in a plain `Id.run do`."
@@ -1729,8 +1747,9 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
       | some (_, made) => pure made
       | none => do
         let mut n := 1
-        while (← getEnv).contains (r.self ++ .mkSimple s!"_for_{n}") do n := n + 1
-        let name := r.self ++ .mkSimple s!"_for_{n}"
+        let nameOf (n : Nat) := r.self ++ r.backend.names ++ .mkSimple s!"_for_{n}"
+        while (← getEnv).contains (nameOf n) do n := n + 1
+        let name := nameOf n
         addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
         -- What it does in one turn.
         let self := mkConst name
@@ -1795,16 +1814,17 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
     makeCall e parts came e { fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps }
   | none =>
     let (i, h, stack) ← promiseOf f args
-    let theirs := mkConst (f ++ `code)
+    let theirs := mkConst (f ++ r.backend.names ++ `code)
     let whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) (common ++ #[theirs, came, e, stack, h]))
     let yours := mkAppN (sized ``Returns.yours) (common ++ #[theirs, came, e, stack, h])
     makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps? := ← keepsOf? f h }
 where
   /-- The proof that `f` gives back everything, for the same arguments and the same conditions as its promise. -/
   keepsOf? (f : Name) (promise : Expr) : ReadM (Option Expr) := do
-    let keeps := f ++ `keeps
+    let b := (← read).backend
+    let keeps := f ++ b.names ++ `keeps
     unless (← getEnv).contains keeps do return none
-    let promise := if promise.isAppOf ``X86.on_real then promise.appArg! else promise
+    let promise := if promise.isAppOf b.moves then promise.appArg! else promise
     return some (mkAppN (mkConst keeps) promise.getAppArgs)
 
 /-- The other function is called with `came`, and answers `y`. -/

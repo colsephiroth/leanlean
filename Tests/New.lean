@@ -1,6 +1,6 @@
 import LeanLean.New
 
-/-! Functions that ask for new memory, in ordinary Lean. What their machine code does is in `X86/New.lean`. -/
+/-! Functions that ask for new memory, in ordinary Lean. What their machine code does is in `X86/New.lean` and `Arm/New.lean`. -/
 
 namespace Tests
 open LeanLean

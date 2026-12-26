@@ -12,7 +12,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, and ask for new memory. They can't multiply yet.
+**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, and ask for new memory. They can't multiply yet. The same functions compile for 64-bit Arm too, each with its proof. So far that code has only run in an emulator.
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -44,7 +44,7 @@ use_compiled double
 
 The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
 
-`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions from `UInt64` to `UInt64`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`.
+`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions from `UInt64` to `UInt64`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
 ## Build it
 
@@ -245,7 +245,16 @@ theorem decode_iff (f : Nat → Byte) (i : Instr) : decode f = some i ↔ Fits f
 - **Math:** decode(f) = i if and only if f(k) = bytes(i)ₖ for every k < |bytes(i)|
 - **English:** it finds an instruction exactly when that instruction's bytes are there. So a person only has to read the table of bytes, and what each instruction does.
 
-The first functions were done on Arm, which still works next to it. There it's a 64-bit core with no operating system and five instructions, and so far that code has only run in an emulator.
+### Our Arm
+
+**The target is any 64-bit Arm core that follows Arm's own rules for calls (AAPCS64).** Nothing about it needs an operating system, and Linux on Arm follows the same rules, so the same bytes are right for both.
+
+This description has seventeen instructions too, and they do nearly the same: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, load and store a byte or eight bytes, move the stack pointer down or up, call, return, and the same three jumps. Each one takes 4 bytes. Two things are different from x86-64:
+
+- **A call puts the return address in a register,** `x30`, and not on the stack. A function that calls another one saves it first.
+- **The stack pointer has to be a multiple of 16** when a load or a store uses it. The description gives anything else no meaning, so code that breaks this rule gets no proof.
+
+A program with no operating system has to set up memory as ordinary memory first. Until then, a real core refuses to load or store eight bytes at an address that isn't a multiple of 8, and our description doesn't know about that.
 
 ## Layer 4: Safe
 
@@ -396,7 +405,7 @@ What can fail says so in its type, as in Lean today. That includes asking for me
 
 This is where the hard proving goes. We do it once, and every program gets it for free. If the compiler ever misses something, there's no proof and so no program, never a wrong one.
 
-To know what it promises, read the chip (`X86.lean`), the target (`X86/Target.lean`) and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of this layer.
+To know what it promises, read the chip (`X86.lean` or `Arm.lean`), the target (`X86/Target.lean` or `Arm/Target.lean`) and `Call.lean`, and for functions that ask for memory also `Goes` and `Runs` in `New.lean`. Nobody has to read the rest of this layer.
 
 ### What a value is in a running program
 
@@ -502,6 +511,38 @@ theorem good_changes_one_byte (b : Buf) (h : 0 < b.size) (place back : Word) (s 
 - **Math:** mem(t) = mem(s)\[rsi(s) ↦ 7\], rax(t) = rdi(s), rdx(t) = rsi(s) and rsp(t) = rsp(s) + 8
 - **English:** when it comes back, the byte at the block's address is 7, and every other byte in memory is what it was. The answer is the block's length and address, and the return address is off the stack.
 
+### How a call goes on Arm
+
+```lean
+abbrev bare : Target 64 where
+  chip := chip
+  pc c := c.pc
+  argument := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
+  answer := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
+  called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ place.toNat % 4 = 0 ∧ s.1.x 30 = back ∧ s.1.sp.toNat % 16 = 0
+  slip _ _ := False
+  stack c n := row (c.sp - BitVec.ofNat 64 n) n
+  kept c c' := c'.sp = c.sp ∧ ∀ r : Reg, 18 ≤ r.toNat → r.toNat ≤ 30 → c'.x r = c.x r
+```
+
+- **Math:** argument = answer = (x0, …, x7) and slip = ∅. At the start x30 = back, place ≡ 0 mod 4 and sp ≡ 0 mod 16. stack(s, n) = {sp − n, …, sp − 1}. At the end sp′ = sp, and xᵣ′ = xᵣ for r from 18 to 30.
+- **English:** up to eight numbers go in registers. The return address is in one too, so the caller lends no memory for it. At the end the stack pointer and the caller's registers are as they were.
+
+The promise is the same `Returns`, and so is the function. Only the bytes and the number for the stack can differ:
+
+```lean
+compile_def sumTo for arm
+
+theorem sumTo_compiled (n : Nat) (n_fits : n < 2 ^ 64) (room : 16 * n < 2 ^ 31) : Returns bare sumTo.arm.code n (sumTo n) (16 * n)
+```
+
+- **Math:** for every n < 2⁶⁴ with 16n < 2³¹, the code always comes back from n with 0 + 1 + … + n mod 2⁶⁴, in 16n boxes of stack
+- **English:** this is `sumTo` from [further down](#stack-that-grows-with-the-input), which adds up the numbers to n by calling itself. A call that isn't done yet keeps `n` and the return address, 16 boxes. On x86-64 it's 32.
+
+### One proof for every chip
+
+Most of the compiler's proof doesn't know which chip it's about. It's written for any chip that has registers, a stack pointer and a place in the code. Such a chip says which instructions do each small step, like comparing two numbers or saving a register, and proves that they do. Calls, choices, loops, the stack and the heap then come from the shared proof. x86-64 and Arm both work that way, and RISC-V should fit too.
+
 ### Every size of address
 
 The promise works for every address size. A tiny made-up machine shows that. It has registers of 64 bits and addresses of any size up to that, and its code is two bytes long: one stores a 7 where a register points to, the other goes back.
@@ -517,14 +558,16 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 
 ### What it can compile
 
-- **Arguments:** up to six numbers, where a block counts as two. An answer is one or two numbers.
+This is the same on x86-64 and on Arm.
+
+- **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** add, subtract and compare. Multiplying, dividing and working with bits don't work yet.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
-Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm there are no calls, choices, loops or new memory yet. There, the compiler opens the called functions up where it can.
+Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm, one function together with everything that it calls has to stay under 1 MB of code, because that's how far a jump there can go.
 
 ### Lending
 
@@ -731,7 +774,7 @@ theorem polynomial_compiled (real : RealChip)
 - **Math:** (∀x: square.code comes back from x with x²) ⇒ (∀x: polynomial.code comes back from x with x² + 5x + 1), on any real chip, mod 2⁶⁴
 - **English:** if these bytes of C square a number, the whole program is right. The condition is about the bytes, so nobody can swap the C later. Everything that calls `polynomial` gets the same condition.
 
-`linuxOn real` is a chip that does what our description says, and also has the instructions that we haven't described. C uses many of those. Everything proved for `linux` holds there too, with no condition: that's `on_real`.
+`linuxOn real` is a chip that does what our description says, and also has the instructions that we haven't described. C uses many of those. Everything proved for `linux` holds there too, with no condition: that's `on_real`. On Arm it's `bareOn real` and `bare`, and `c_code square for arm` makes the bytes.
 
 ```lean
 #trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
@@ -768,7 +811,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
-   - We compare it with real chips. So far 38,352 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. No AMD chip has been tried. The Arm description has only been compared with an emulator and an assembler.
+   - We compare it with real chips. So far 38,352 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. No AMD chip has been tried. The Arm description has only been compared with an emulator, on 6,800 single instructions, and with LLVM. That emulator doesn't check the rule about multiples of 16, so there we only have Arm's manual to go by.
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **What's around our bytes when normal Lean calls them.** That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
@@ -782,11 +825,11 @@ Memory, devices, files, the network and processor time all work the same way: th
 4. Teach the compiler choices, loops and more than one argument. This is done.
 5. Let compiled functions get new memory and give it back. This is done.
 6. Let each kind of hardware say how big an address is. This is done.
-7. Bring Arm level with x86-64: calls, choices, loops and new memory. This has started.
+7. Bring Arm level with x86-64: calls, choices, loops and new memory. This is done.
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-After x86-64, the kinds of hardware to add are 64-bit Arm, RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
+The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
 
 ## Still open
 
@@ -794,12 +837,14 @@ After x86-64, the kinds of hardware to add are 64-bit Arm, RISC-V, WebAssembly a
 2. **Memory that goes back and forth.** A program that may be handed memory while it runs can claim it got some back when it didn't. `Tests/Gaps.lean` shows it. Closing that takes a rule about two programs together.
 3. **Lending to another program that's running.** A function can lend a block for a call, but lending between programs that run at the same time still needs rules. The sharing proof is about programs that take turns one step at a time, and real cores are looser about the order in which others see their writes. That can't matter while nobody looks at what somebody else writes, but the last step of that argument isn't proved.
 4. **Running code that was just written.** Real cores read instructions ahead, so after a store nobody knows whether the old or the new bytes run. Our description gives that no meaning yet, and a program that loads another program will need it.
-5. **Locks.** How several threads take turns with one permission.
-6. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
-7. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. The plan is that its compiled version gives the error to its caller, up to the first function that says `New` and catches it. That isn't built yet, and it needs Lean's own reference counts too.
-8. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
-9. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
-10. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
+5. **Locks.** How several threads take turns with one permission. That needs atomics, the instructions that change a box in one go that nobody can get in between.
+6. **Devices.** Our chips take every address for plain memory, so there's no way yet to use a device by its address, which is what C has `volatile` for. `Returns` covers the answer, the memory at the end and which boxes the code may read and write. It doesn't say which reads and writes happen on the way, or in what order, and with a device that's what counts. The plan is that a device is something you own, and that its reads and writes show in the function's type, as asking for memory does now.
+7. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
+8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. The plan is that its compiled version gives the error to its caller, up to the first function that says `New` and catches it. That isn't built yet, and it needs Lean's own reference counts too.
+9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
+10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
+11. **Arm code on a real Arm chip.** It has only run in an emulator, and a normal Lean program can't call it yet.
+12. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
 
 ## Where everything is
 
@@ -822,6 +867,10 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Middle.lean` | the small language between Lean and machine code, and what it means |
 | 5 | `LeanLean/Loop.lean` | what a `for` loop is, as a function that calls itself |
 | 5 | `LeanLean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
+| 5 | `LeanLean/Chip.lean` | part of the compiler's proof: what it has to know about a chip with registers |
+| 5 | `LeanLean/Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
+| 5 | `LeanLean/Real.lean` | what's proved for our description of a chip holds on every real one |
+| 5 | `LeanLean/C.lean` | getting the bytes of a C function, and seeing what a claim trusts |
 | 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
 | 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
 | 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
@@ -832,13 +881,12 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip: seventeen instructions, or five on Arm |
+| 3 | `X86.lean` | `Arm.lean` | the chip, with seventeen instructions each |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
-| 5 | `X86/Code.lean` | `Arm/Code.lean` | from the middle to bytes, and the rest of the proof |
-| 5 | `Heap/Code.lean` | | the heap as machine code |
-| 5 | `X86/Real.lean` | | what's proved for our description holds on every real chip |
-| | `X86/C.lean` | | getting the bytes of a C function, and seeing what a claim trusts |
+| 5 | `X86/Code.lean` | `Arm/Code.lean` | which instructions do each small step, and the proof that they do |
+| 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
+| 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
 `Tests/` tries the definitions out:
@@ -847,10 +895,11 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
 - `X86/Lending.lean` and `Arm/Lending.lean`: functions that look at memory they were lent, many readers at once, and code that misuses a loan.
-- `X86/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
-- `X86/Choices.lean`: functions with several arguments, choices and loops.
+- `X86/Calls.lean` and `Arm/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
+- `X86/Choices.lean` and `Arm/Choices.lean`: functions with several arguments, choices and loops.
 - `X86/LoopCheats.lean`: wrong and harmful code for those, like a loop that goes one byte too far.
-- `New.lean` and `X86/New.lean`: functions that ask for memory, proofs about them, and their machine code.
+- `Arm/StackCheats.lean`: the same for Arm, and code that loses the return address or leaves the stack pointer wrong.
+- `New.lean`, `X86/New.lean` and `Arm/New.lean`: functions that ask for memory, proofs about them, and their machine code.
 - `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
 - `Before.lean`: the promise as it was before calls and several arguments, and as it was when every address had 64 bits, word for word, and the proof that none of it got lost.
@@ -862,6 +911,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Tools.lean`: what the tests for each chip share.
+- `Claims.lean`: what the two programs in `scripts/` share.
 
 `Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off.
 
@@ -869,7 +919,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 ## From the old repo
 
-This is a first guess, to be checked piece by piece before anything is copied. So far only five Arm instructions were needed, and the old compiler proof wasn't:
+This is a first guess, to be checked piece by piece before anything is copied. So far seventeen Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
 
 | Likely to carry over | Likely to be replaced | Waiting for a place |
 | --- | --- | --- |

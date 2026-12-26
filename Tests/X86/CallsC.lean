@@ -265,11 +265,11 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
     have room : Room square.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsImul).stack (c, ()) 0 a)
         (fun a => row place square.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsImul).slip (c, ()) a) :=
       ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ h).elim⟩
-    have l : Loaded square.code place c m := ⟨call.loaded, call.called.1.1⟩
+    have l : Loaded asChip square.code place c m := ⟨call.loaded, call.called.1.1, Nat.one_dvd _⟩
     have pc : c.pc = place := call.begins
     have sits (a b : List Byte) (part : List Byte) (e : square.code = a ++ (part ++ b)) : Sits square.code part a.length := ⟨a, b, e, rfl⟩
-    obtain ⟨p₁, l₁⟩ := one_of K room (c := (c, ())) (m := m) (i := .mov rax rdi) (off := 0) (sits [] [0x48, 0x0f, 0xaf, 0xc7, 0xc3] _ rfl) l
-      (pc.trans (BitVec.add_zero _).symm) (fun _ h => h.elim) fun _ h => h.elim
+    obtain ⟨p₁, l₁⟩ := one_of K room (c := (c, ())) (m := m) (i := .mov rax rdi) (off := 0) (sits [] [0x48, 0x0f, 0xaf, 0xc7, 0xc3] _ rfl) (Nat.one_dvd _) l
+      (pc.trans (BitVec.add_zero _).symm) trivial (fun _ h => h.elim) fun _ h => h.elim
     let c₁ := (c.exec m (.mov rax rdi)).1
     have pc₁ : c₁.pc = place + BitVec.ofNat 64 3 := congrArg (· + _) pc
     have byte (k : Nat) (hk : k < 5) : m (c₁.pc + BitVec.ofNat 64 k) = square.code[3 + k]'(by show 3 + k < 8; omega) := by
@@ -295,9 +295,9 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
         simp only [RealChip.chip, imul_is_new is] at h; exact .inr (.inl (near a h))
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩
         exact .inr ⟨_, _, _, step is, step (again fun a h => same a (.inr (.inl h))), rfl, same⟩
-    have l₂ : Loaded square.code place (imul c₁) m := ⟨l.bytes, l₁.fresh⟩
-    obtain ⟨p₃, -⟩ := one_of K room (c := (imul c₁, ())) (m := m) (i := .ret) (off := 7) (sits [0x48, 0x89, 0xf8, 0x48, 0x0f, 0xaf, 0xc7] [] _ rfl) l₂
-      (by show c₁.pc + 4 = _; rw [pc₁, BitVec.add_assoc]; rfl) (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
+    have l₂ : Loaded asChip square.code place (imul c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩
+    obtain ⟨p₃, -⟩ := one_of K room (c := (imul c₁, ())) (m := m) (i := .ret) (off := 7) (sits [0x48, 0x89, 0xf8, 0x48, 0x0f, 0xaf, 0xc7] [] _ rfl) (Nat.one_dvd _) l₂
+      (by show c₁.pc + 4 = _; rw [pc₁, BitVec.add_assoc]; rfl) trivial (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
     exact p₁.trans (.step fine (step is) p₃)
   have home {place back : Word} {s : knowsImul.chip.S} (call : Call (linuxOn knowsImul) square.code place back x s) :
       ((imul (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2

@@ -255,9 +255,6 @@ theorem Takes.of {xs : List Word} {gs : List (Got bits)} (t : Tree) (as : List B
   have := Takes.follow (xs := xs) (gs := gs) t as 0 (by rw [is]; exact right)
   rwa [is] at this
 
-/-- The first number of the answer. The others are the argument's own. -/
-theorem first_is {w : Word} (h : a.eval xs gs = w) (rest : List Word) : a.eval xs gs :: rest = w :: rest := by rw [h]
-
 theorem on_loan' {ls : List (Piece bits)} (i : Nat) {l : Piece bits} {c : Erased (Piece bits)} (h : ls[i]? = some l) (is : c.out = l) : c.out ∈ ls := by
   rw [is]; exact List.mem_of_getElem? h
 

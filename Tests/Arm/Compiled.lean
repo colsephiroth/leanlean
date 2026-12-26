@@ -8,7 +8,10 @@ namespace Tests.Arm
 open LeanLean Compile LeanLean.Arm
 
 /-- No boxes of the stack are no boxes at all. So a claim that doesn't mention the stack is about a function that gets none. -/
-theorem no_stack {c : Core} {a : Word} : ¬ bare.stack c 0 a := id
+theorem no_stack {c : Core} {a : Word} : ¬ bare.stack c 0 a := fun h => Nat.not_lt_zero _ h
+
+/-- What the last `cmp` wrote down, if there was none. Nothing here depends on it. -/
+def noFlags : Flags := ⟨false, false, false, false⟩
 
 /-! ## `double`: only arithmetic -/
 
@@ -27,8 +30,8 @@ theorem double_code_doubles (x : UInt64) : Returns bare double.arm.code x (2 * x
 
 /-- The promise isn't empty: there is a way to call it. Here the code is at address 0, and the caller at 100. -/
 theorem double_can_be_called (x : UInt64) : ∃ s, Call bare double.arm.code 0 100 x s := by
-  refine ⟨(⟨fun r => if r = 0 then x.toBitVec else 100, 0, fun _ => false⟩, testMem double.arm.code),
-    testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl⟩, fun _ h => absurd rfl h, outside_code (by decide),
+  refine ⟨(⟨fun r => if r = 0 then x.toBitVec else 100, 2048, noFlags, 0, fun _ => false⟩, testMem double.arm.code),
+    testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code (by decide),
     fun _ h => (no_stack h).elim⟩
   intro i hi
   match i, hi with | 0, _ => rfl

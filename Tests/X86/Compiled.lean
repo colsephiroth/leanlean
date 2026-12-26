@@ -110,7 +110,7 @@ example (f : Flag) : Returns linux Flag.raise.code f f.raise := Flag.raise.compi
 /-- Doing nothing isn't free here, because the answer goes in other registers than the argument: `mov rax, rdi`, `mov rdx, rsi`, `ret`. -/
 example : same.code = [0x48, 0x89, 0xf8,  0x48, 0x89, 0xf2,  0xc3] := rfl
 
-/-- Numbers can be bigger than on Arm, where 65535 is the limit. -/
+/-- This is the biggest number that there's room for. -/
 def plusMany (x : UInt64) : UInt64 := x + 4294967295
 compile_def plusMany
 example (x : UInt64) : Returns linux plusMany.code x (plusMany x) := plusMany.compiled x

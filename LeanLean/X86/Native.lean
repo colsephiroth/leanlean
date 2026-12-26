@@ -13,7 +13,7 @@ the program just as they are and call them by the rules.
 -/
 
 namespace LeanLean.X86
-open Lean Elab Command
+open Lean Elab Command Compile.Command
 
 /-- The bytes as something that C can call. `type` is how C should see it. -/
 def asC (type : String) (code : List Byte) : String :=
@@ -73,8 +73,8 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
     let right ← if trusts.isEmpty then ends (mkConst ``linux) else
       Meta.withLocalDeclD `real (mkConst ``RealChip) fun real => do
         let conditions ← trusts.mapM fun c => do
-          let some callee := callee? (← getEnv) c | throwErrorAt f "The claim trusts '{c}', and I don't know what that is."
-          return (c, ← Compile.Command.conditionAt real c callee.stack)
+          let some callee := x64.callee? (← getEnv) c | throwErrorAt f "The claim trusts '{c}', and I don't know what that is."
+          return (c, ← conditionAt real c callee.stack)
         Meta.withLocalDeclsDND conditions fun that => do Meta.mkForallFVars (#[real] ++ that) (← ends (mkApp (mkConst ``linuxOn) real))
     unless ← Meta.isDefEq claim right do throwErrorAt f "There's no proof that the code is right."
     for c in trusts do

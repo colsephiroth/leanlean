@@ -2,11 +2,15 @@
 """Is our description of Arm right, and does the compiled code do what it should on something that isn't ours?
 
 Compares what Lean says with two programs that other people wrote: the QEMU emulator (qemu-aarch64, in the package qemu-user), and
-LLVM's assembler, llvm-mc. This samples. It proves nothing about the cases it didn't try.
+LLVM's assembler, llvm-mc. First one instruction at a time, then each compiled function from the call to the return. This samples. It proves nothing about the
+cases it didn't try. And one rule of real chips isn't in this emulator: that the stack pointer has to be a multiple of 16 for a load or a store. Our description is
+stricter there.
 
 Usage: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 """
 import atexit
+import collections
+import os
 import random
 import re
 import socket
@@ -16,32 +20,42 @@ import sys
 import tempfile
 import time
 
-steps, words, codes = [], [], {}
+from functions import BLOCKS, SIZE, check, check_heap
+
+cases, words, codes, heap_codes = [], [], {}, {}
 for line in sys.stdin:
-    kind, *rest = line.split()
+    kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
-        steps.append([int(n) for n in rest])
+        cases.append((parts[0], int(parts[1]), *([int(n) for n in p.split()] for p in parts[2:])))
     elif kind == "word":
-        words.append((int(rest[0]), rest[1:]))
-    elif kind == "code":
-        codes[rest[0]] = bytes(int(n) for n in rest[1:])
-if not (steps and words and set(codes) == {"double", "good", "four", "first", "sumOfThree", "swapTwo", "countUp", "lendsThenWrites",
-                                                 "addEight", "byteAt"}):
+        words.append((int(parts[0]), parts[1]))
+    elif kind in ("code", "heap"):
+        (codes if kind == "code" else heap_codes)[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+if len(cases) < 1000 or not (words and codes and heap_codes):
     sys.exit("The cases from Lean are missing.")
 random.seed(1)
 
-# What the emulator gets: all the single instructions, a read-only page for each compiled function, and some memory.
-CODE, READ_ONLY, DATA, PAGE = 0x10000, 0x400000, 0x200000, 0x1000
-SIZE = 3 * PAGE
-SINGLE = bytearray(4 * 4096)
-for case in steps:
-    SINGLE[case[1] - CODE:case[1] - CODE + 4] = case[0].to_bytes(4, "little")
-PLACE = {name: READ_ONLY + i * PAGE for i, name in enumerate(codes)}
+# What the emulator gets: all the single instructions, read-only pages for each compiled function, and some memory. `DATA` and `CODE` are the same places as in
+# CasesArm.lean. There's nothing right below the stack.
+PAGE = 0x1000
+DATA, DATA_SIZE, STACK, STACK_SIZE, READ_ONLY, CODE = 0x200000, 0x10000, 0x300000, 3 * PAGE, 0x400000, 0x10000000
+# Where the emulator puts address 0 in its own memory.
+BASE = 0x100000000000
+SINGLE = b"".join(word.to_bytes(4, "little") for _, word, *_ in cases)
+if any(before[0] != CODE + 4 * i for i, (_, _, before, *_) in enumerate(cases)):
+    sys.exit("The single instructions aren't where they should be.")
+PLACE, functions = {}, b""
+for name, (_, code) in {**codes, **heap_codes}.items():
+    PLACE[name] = READ_ONLY + len(functions)
+    functions += code.ljust(-(-(len(code) + 1) // PAGE) * PAGE, b"\0")
+BACK = READ_ONLY + len(functions)
+functions += bytes(PAGE)
 
 
 def program():
     """An Arm program in Linux's format, with nothing in it but those pages."""
-    parts = [(CODE, 5, bytes(SINGLE)), (DATA, 6, bytes(SIZE))] + [(PLACE[n], 5, c.ljust(PAGE, b"\0")) for n, c in codes.items()]
+    parts = [(DATA, 6, bytes(DATA_SIZE)), (STACK, 6, bytes(STACK_SIZE)), (READ_ONLY, 5, functions), (CODE, 5, SINGLE.ljust(-(-len(SINGLE) // PAGE) * PAGE, b"\0")),
+             (BLOCKS, 6, bytes(SIZE))]
     out = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01", 2, 183, 1, CODE, 64, 0, 0, 64, 56, len(parts), 0, 0, 0)
     at = PAGE
     for address, may, data in parts:
@@ -51,17 +65,18 @@ def program():
 
 
 class Emulator:
-    """QEMU, driven one instruction at a time, the way a debugger does it."""
+    """QEMU, driven the way a debugger does it. Its memory is read and written from outside, through Linux."""
 
     def __init__(self):
         self.dir = tempfile.TemporaryDirectory()
         path = self.dir.name + "/program"
         with open(path, "wb") as f:
             f.write(program())
-        subprocess.run(["chmod", "+x", path], check=True)
-        self.qemu = subprocess.Popen(["qemu-aarch64", "-g", self.dir.name + "/socket", path])
+        os.chmod(path, 0o700)
+        self.qemu = subprocess.Popen(["qemu-aarch64", "-B", hex(BASE), "-g", self.dir.name + "/socket", path])
         atexit.register(self.qemu.kill)
         self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(20)
         for _ in range(200):
             try:
                 self.socket.connect(self.dir.name + "/socket")
@@ -71,6 +86,9 @@ class Emulator:
                     sys.exit("The emulator didn't start.")
                 time.sleep(0.05)
         self.input = self.socket.makefile("rb")
+        self.memory = os.open(f"/proc/{self.qemu.pid}/mem", os.O_RDWR)
+        if self.ask(f"m{READ_ONLY:x},40") != self.read(READ_ONLY, 64).hex() or self.read(READ_ONLY, 64) != functions[:64]:
+            sys.exit("The emulator's memory isn't where it should be.")
 
     def ask(self, text):
         self.socket.sendall(b"$%s#%02x" % (text.encode(), sum(text.encode()) % 256))
@@ -88,12 +106,10 @@ class Emulator:
             sys.exit(f"The emulator didn't take {text[:20]}.")
 
     def write(self, address, data):
-        for i in range(0, len(data), 1024):
-            part = data[i:i + 1024]
-            self.ok(f"M{address + i:x},{len(part):x}:{part.hex()}")
+        os.pwrite(self.memory, data, BASE + address)
 
     def read(self, address, size):
-        return b"".join(bytes.fromhex(self.ask(f"m{address + i:x},{min(1024, size - i):x}")) for i in range(0, size, 1024))
+        return os.pread(self.memory, size, BASE + address)
 
     def set(self, x, sp, pc, flags):
         self.ok("G" + struct.pack("<33QI", *x, sp, pc, flags).hex())
@@ -102,137 +118,91 @@ class Emulator:
         *x, sp, pc, flags = struct.unpack("<33QI", bytes.fromhex(self.ask("g"))[:268])
         return x, sp, pc, flags
 
-    def step(self):
-        """One instruction. Anything that goes wrong, like storing where there's no memory, comes back as a signal other than 5."""
-        return self.ask("s")[1:3] == "05"
+    def go(self, how):
+        """`s` is one instruction, and `c` goes on until it stops. Anything that goes wrong, like storing where there's no memory, comes back as a signal other than 5."""
+        return self.ask(how)[1:3] == "05"
 
 
 emulator = Emulator()
-SP = 0x1230
-memory = bytearray(random.randbytes(SIZE))
-emulator.write(DATA, memory)
+# The flags N, Z, C and V are the highest four bits.
+put = lambda core: (core[6:], core[1], core[0], sum(f << b for f, b in zip(core[2:6], (31, 30, 29, 28))))
 
-# One instruction at a time, from a random state. All of the memory has to be what we say, not only the byte that's stored.
-stored = loaded = 0
-for case in steps:
-    word, pc, before, pc_after, after, place, byte, byte_after = case[0], case[1], case[2:33], case[33], case[34:65], *case[65:]
-    flags = random.getrandbits(4) << 28
-    emulator.set(before, SP, pc, flags)
-    if place:
-        memory[place - DATA] = byte
-        emulator.write(place, bytes([byte]))
-    if not emulator.step():
-        sys.exit(f"The emulator can't follow {word:#010x}.")
-    if place:
-        memory[place - DATA] = byte_after
-        load = word >> 22 & 1
-        stored, loaded = stored + 1 - load, loaded + load
-    x, sp, now, flags_after = emulator.get()
-    if x != after or now != pc_after or sp != SP or flags_after >> 28 != flags >> 28:
-        sys.exit(f"The emulator disagrees about {word:#010x}.")
-    if emulator.read(DATA, SIZE) != memory:
-        sys.exit(f"The emulator disagrees about memory after {word:#010x}.")
-print(f"{len(steps)} single instructions, {stored} of them stores and {loaded} loads: the emulator agrees.")
-if not (stored and loaded):
-    sys.exit("Nothing was loaded or stored.")
+# One instruction at a time, from a random state. All of the memory has to be what we say, not only the bytes that are stored.
+memory = {DATA: bytearray(random.randbytes(DATA_SIZE))}
+emulator.write(DATA, memory[DATA])
+kinds = collections.Counter()
+for text, word, before, after, (spot,), there, then in cases:
+    emulator.set(*put(before))
+    if there:
+        memory[DATA][spot - DATA:spot - DATA + len(there)] = bytes(there)
+        emulator.write(spot, bytes(there))
+        memory[DATA][spot - DATA:spot - DATA + len(then)] = bytes(then)
+    if not emulator.go("s"):
+        sys.exit(f"The emulator can't follow '{text}'.")
+    x, sp, pc, flags = emulator.get()
+    if (x, sp, pc, flags >> 28 << 28) != put(after):
+        sys.exit(f"The emulator disagrees about '{text}' from {before}: Lean says {after}, and the emulator {(pc, sp, flags >> 28, x)}.")
+    if emulator.read(DATA, DATA_SIZE) != memory[DATA]:
+        sys.exit(f"The emulator disagrees about memory after '{text}'.")
+    kinds[(text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp").replace("neg", "sub")] += 1
+if len(kinds) != 17:
+    sys.exit("Not every instruction was tried.")
+print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): the emulator agrees.")
 
 
 # Which instruction is it? Every word that our decoder accepts has to be the same instruction for LLVM, and the other way around.
-def name(r, zero="xzr"):
-    return zero if r == "31" else f"{zero[0]}{r}"
-
-
 def hexes(w):
     return ",".join(f"{b:#04x}" for b in w.to_bytes(4, "little"))
 
 
-def spelled(o):
-    """The way LLVM writes an instruction that our decoder found."""
-    kind, *a = o
-    if kind == "add":
-        return "add " + ", ".join(map(name, a))
-    if kind == "ret":
-        return "ret" if a == ["30"] else f"ret {name(a[0])}"
-    if kind == "mov":
-        return f"mov {name(a[0])}, #{a[1]}"
-    return f"{kind} {name(a[0], 'wzr')}, [{name(a[1], 'xsp')[a[1] == '31':]}{'' if a[2] == '0' else f', #{a[2]}'}]"
-
-
-OURS = r"add x\w+, x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]"
-ours = {hexes(w): (w, o) for w, o in words}
+OURS = (r"(add|sub) x\w+, x\w+, x\w+|(neg|cmp) x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]|(str|ldr) x\w+, \[(x\d+|sp)(, #\d+)?\]|"
+        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp")
+ours = {hexes(w): (w, text) for w, text in words + [(c[1], c[0]) for c in cases]}
 listing = subprocess.run(["llvm-mc", "-triple=aarch64", "-disassemble", "-show-encoding"], capture_output=True, text=True,
                          input="\n".join(e.replace(",", " ") for e in ours)).stdout
 theirs = {m[2]: " ".join(m[1].split()) for m in re.finditer(r"^\t(.+?)\s*// encoding: \[(.+)\]$", listing, re.M)}
-known = {}
-for e, (w, o) in ours.items():
-    text = theirs.get(e, "")
-    if o[0] == "none":
-        # `mov` is also what LLVM calls some other instructions, so for that one, look at the bits that say which it is.
-        if re.fullmatch(OURS, text) or text.startswith("mov ") and w >> 21 == 0b11010010100:
-            sys.exit(f"LLVM reads {e} as '{text}', and our decoder doesn't know it.")
-        continue
-    known[o[0]] = known.get(o[0], 0) + 1
-    if text != spelled(o):
-        sys.exit(f"Our decoder reads {e} as '{spelled(o)}', and LLVM as '{text}'.")
-if len(known) < 5:
-    sys.exit("Not every instruction was tried.")
-print(f"{len(ours)} words, {sum(known.values())} of them instructions we know: LLVM agrees.")
+known = 0
+for e, (w, text) in ours.items():
+    other = theirs.get(e, "")
+    if text:
+        known += 1
+        if other != text:
+            sys.exit(f"Our decoder reads {e} as '{text}', and LLVM as '{other}'.")
+    # `mov` is also what LLVM calls some other instructions, so for that one, look at the bits that say which it is.
+    elif re.fullmatch(OURS, other) or other.startswith("mov ") and w >> 21 == 0b11010010100:
+        sys.exit(f"LLVM reads {e} as '{other}', and our decoder doesn't know it.")
+print(f"{len(ours)} words, {known} of them instructions we know: LLVM agrees.")
+
+# Whole functions. The emulator stops when it comes to the place to go back to.
+memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.randbytes(STACK_SIZE))}
+emulator.ok(f"Z0,{BACK:x},4")
 
 
-def call(code, x, limit=100):
-    """Call the code the way any program would, and come back with the first registers. It has to leave alone what isn't its own."""
-    back = CODE + len(SINGLE) - 4
-    before = x + [random.getrandbits(64) for _ in range(30 - len(x))] + [back]
-    emulator.set(before, SP, PLACE[code], 0)
-    for _ in range(limit):
-        if not emulator.step():
-            sys.exit(f"{code} did something that isn't allowed.")
-        after, sp, pc, _ = emulator.get()
-        if pc == back:
-            if after[18:] != before[18:] or sp != SP:
-                sys.exit(f"{code} changed a register that belongs to the caller.")
-            return after
-    sys.exit(f"{code} doesn't come back.")
+def call(name, stack, code, *args):
+    """Call the code the way any program would, and come back with the first two registers. It has to leave alone what isn't its own. The registers without an argument have
+    anything in them."""
+    # Often there's just as much room as the function says it needs, and not a byte more.
+    if stack % 16 != 0 or stack > STACK_SIZE:
+        sys.exit(f"{name} needs {stack} bytes of stack, and this script can't give it that.")
+    sp = STACK + random.choice([stack, random.randrange(stack, STACK_SIZE + 1, 16)])
+    for place, data in memory.items():
+        emulator.write(place, data)
+    before = [n % 2**64 for n in args] + [random.getrandbits(64) for _ in range(30 - len(args))] + [BACK]
+    emulator.set(before, sp, PLACE[name], random.getrandbits(4) << 28)
+    if not emulator.go("c"):
+        sys.exit(f"{name} did something that isn't allowed.")
+    after, sp_after, pc, _ = emulator.get()
+    if pc != BACK or sp_after != sp or after[18:30] != before[18:30]:
+        sys.exit(f"{name} didn't come back the way it should.")
+    # What it left on its own part of the stack is anybody's guess. The rest is checked later.
+    memory[STACK][sp - stack - STACK:sp - STACK] = emulator.read(sp - stack, stack)
+    return after[0], after[1]
 
 
-tried = [0, 1, 21, 2**63 - 1, 2**63, 2**64 - 1] + [random.getrandbits(64) for _ in range(2000)]
-for x in tried:
-    if call("double", [x])[0] != 2 * x % 2**64:
-        sys.exit(f"double({x}) went wrong in the emulator.")
-print(f"double, {len(codes['double'])} bytes: right for all {len(tried)} numbers tried.")
+def same_memory(name):
+    if any(emulator.read(place, len(data)) != data for place, data in memory.items()):
+        sys.exit(f"{name} left something in memory that shouldn't be there.")
 
-for _ in range(500):
-    xs = [random.choice([0, 1, 2**64 - 1, random.getrandbits(64)]) for _ in range(8)]
-    if call("addEight", xs)[0] != sum(xs) % 2**64:
-        sys.exit(f"addEight({xs}) went wrong in the emulator.")
-print(f"addEight, {len(codes['addEight'])} bytes: right 500 times.")
 
-# Blocks of any size at any place, often right up against the end of memory. For each function: how long the block has to be, the answer in x0
-# (or nothing if it gives back the block), and which bytes it changes. All the other memory has to stay as it was.
-BLOCKS = {
-    "good": (1, None, lambda b: {0: 7}),
-    "four": (5001, None, lambda b: {0: 7, 1: 8, 4095: 9, 5000: 10}),
-    "first": (1, lambda b: b[0], lambda b: {}),
-    "sumOfThree": (3, lambda b: b[0] + b[1] + b[2], lambda b: {}),
-    "swapTwo": (2, None, lambda b: {0: b[1], 1: b[0]}),
-    "byteAt": (1, lambda b, i: b[i], lambda b, i: {}),
-    "countUp": (1, None, lambda b: {0: (b[0] + 1) % 256}),
-    "lendsThenWrites": (3, None, lambda b: {0: (b[0] + b[2]) % 256}),
-}
-for code, (least, answer, changes) in BLOCKS.items():
-    tries = 1000
-    for i in range(tries):
-        size = random.choice([least, random.randint(least, SIZE)])
-        place = random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
-        memory = bytearray(random.randbytes(SIZE))
-        emulator.write(DATA, memory)
-        block = bytes(memory[place:place + size])
-        # `byteAt` also gets a place in the block.
-        more = [random.randrange(size)] if code == "byteAt" else []
-        after = call(code, [size, DATA + place, *more])
-        for k, v in changes(block, *more).items():
-            memory[place + k] = v
-        right = after[:2] == [size, DATA + place] if answer is None else after[0] == answer(block, *more)
-        if not right or emulator.read(DATA, SIZE) != memory:
-            sys.exit(f"{code} went wrong in the emulator, for {size} bytes at {place}.")
-    print(f"{code}, {len(codes[code])} bytes ({codes[code].hex(' ')}): right for all {tries} blocks tried.")
+check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, "in the emulator")
+check_heap(heap_codes, call, memory[BLOCKS], lambda: emulator.read(BLOCKS, SIZE), same_memory, "in the emulator")
