@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-26T08:24:23Z",
- "last": "WhDDEMqme9vehvRrVzM9vx",
+ "updated": "2026-12-26T08:52:22Z",
+ "last": "J6MKURtvJkDkVzovWQ8ZmP",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -10873,6 +10873,158 @@
    "time": "3:24 AM",
    "by": "Claude",
    "text": "It's merged, and the branch called **site** is on GitHub, so you can start in Cloudflare.\n\nThese are the same steps as before. The one to watch is the production branch, which has to be **site** and not main.\n\nTell me when it's connected, and I'll check that leanlean.fillinger.xyz works. It's on [the site's task]."
+  },
+  {
+   "id": "XBpLtwiLdDZEmpggKkNUb3",
+   "at": "2026-12-26T08:29:19Z",
+   "day": "2026-12-26",
+   "time": "3:29 AM",
+   "by": "Claude",
+   "text": "None of our proofs cheat today, as far as the check can tell. But it found three gaps that a later claim could have slipped through, so I'm glad you asked.\n\n1. **A forgotten part:** if someone sets up a type by hand and leaves out a field, two different answers could both be \"proved\" for the same code. It got that to work.\n2. **A length that shows as 0:** a block of all 2⁶⁴ bytes would look empty.\n3. **A file that's too big:** we said Linux would start a program that it really refuses.\n\nThe second one is just the kind you were worried about:\n\n```lean\nfits : size ≤ 2 ^ bits   -- before\nfits : size < 2 ^ bits   -- now\n```\n\n```\nbefore: |b| ≤ 2⁶⁴, so |b| mod 2⁶⁴ can be 0 for a full block\nnow:    |b| < 2⁶⁴, so |b| mod 2⁶⁴ = |b|\n```\n\n[Pull request 20](https://github.com/colsephiroth/leanlean/pull/20) closes all three, each with a test, and all checks pass. Our claims still read the same.\n\nIt covered 485 claims and the 536 definitions under them, but judging those was done by reading, so something could still be missed. It's all on [the proof check's task].\n\nShould I merge pull request 20?"
+  },
+  {
+   "id": "YHTGhCQdUr5k346GUc9ZQB",
+   "at": "2026-12-26T08:32:48Z",
+   "day": "2026-12-26",
+   "time": "3:32 AM",
+   "by": "Cole",
+   "text": "Merge 20"
+  },
+  {
+   "id": "Qq3xK1Y8zw1WBiCh1fZoE6",
+   "at": "2026-12-26T08:32:55Z",
+   "day": "2026-12-26",
+   "time": "3:32 AM",
+   "by": "Claude",
+   "text": "Merging 20 now, once it's been checked together with the site that just went in."
+  },
+  {
+   "id": "StBz5HW493kPFKpJm7TDUd",
+   "at": "2026-12-26T08:34:10Z",
+   "day": "2026-12-26",
+   "time": "3:34 AM",
+   "by": "Claude",
+   "text": "It's up, and the front page looks great in a real browser! The map and the chat log are still empty though.\n\nCloudflare seems to be serving the **folder** called site on main, and not the **branch** called site. Only the branch has the finished data. Sorry, giving both the same name was asking for this.\n\nIn the project's settings in Cloudflare, under **Build**:\n\n1. Set the production branch to **site**.\n2. Clear the root folder and the output folder, if either one says \"site\". Leave the build command empty too.\n\nIt then needs a new deploy. The next merge sets one off by itself, and pull request 20 is about to go in.\n\nTell me when it's changed, and I'll check the map and the log again."
+  },
+  {
+   "id": "9vbNo8xyDSJeSirj77FhnZ",
+   "at": "2026-12-26T08:34:59Z",
+   "day": "2026-12-26",
+   "time": "3:34 AM",
+   "by": "Cole",
+   "text": "Changed it"
+  },
+  {
+   "id": "LhKEsQAKQbUWTv9Kw6anxf",
+   "at": "2026-12-26T08:35:20Z",
+   "day": "2026-12-26",
+   "time": "3:35 AM",
+   "by": "Claude",
+   "text": "It all works now! [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz/) is live, with the map and the whole chat log loading."
+  },
+  {
+   "id": "V2Tn156GxMZYoFgCGEuXxg",
+   "at": "2026-12-26T08:35:20Z",
+   "day": "2026-12-26",
+   "time": "3:35 AM",
+   "by": "Claude",
+   "text": "I looked at it in a real browser at computer and phone width, and both look good. It's already on the newest main, so the updates after each merge work too."
+  },
+  {
+   "id": "BaFbVYszqGMGpYnfkRynzM",
+   "at": "2026-12-26T08:35:20Z",
+   "day": "2026-12-26",
+   "time": "3:35 AM",
+   "by": "Claude",
+   "text": "That finishes [the site's task], so I'm closing it."
+  },
+  {
+   "id": "CTxqWiFfgDSMDbGruzhaBG",
+   "at": "2026-12-26T08:38:42Z",
+   "day": "2026-12-26",
+   "time": "3:38 AM",
+   "by": "Claude",
+   "text": "The lint now catches all three: made-up letters, stopping at 0, and dividing by 0.\n\n```lean\ndef moneyBack (paid price : Nat) : Nat := paid - price\n-- If `paid` is smaller than `price`, `paid - price` quietly gives 0. Lean can't rule that out here.\n\ndef moneyBack? (paid price : Nat) : Option Nat :=\n  if price ≤ paid then some (paid - price) else none   -- no warning\n```\n\n```\nmoneyBack(a, b)  = max(a - b, 0)\nmoneyBack?(a, b) = a - b if b ≤ a, otherwise none\n```\n\nIt stays quiet: in Lake, 29 of about 3,700 functions get one of the new warnings. In our own code it was five, and all of those do it on purpose.\n\n\"Not found\" as a number, like `[10, 20].idxOf 99` giving 2, turned out to be rare too, with 9 uses in Lake. So I'd add that one next.\n\nOne small thing: Cloudflare now also tries to build our other branches, and that shows up as a failed check on pull requests. It blocks nothing. To stop it, turn off builds for other branches in the project's build settings.\n\nShould I merge [pull request 19](https://github.com/colsephiroth/leanlean/pull/19), and then add the \"not found\" one? It's on [the lint's task]."
+  },
+  {
+   "id": "6jCncJsMiiKHtBDRnR9rLp",
+   "at": "2026-12-26T08:40:34Z",
+   "day": "2026-12-26",
+   "time": "3:40 AM",
+   "by": "Cole",
+   "text": "Merge 19, then add it"
+  },
+  {
+   "id": "T7NEQQLRXeWVaA1RycRfz3",
+   "at": "2026-12-26T08:40:48Z",
+   "day": "2026-12-26",
+   "time": "3:40 AM",
+   "by": "Claude",
+   "text": "Merging 19 now, and the \"not found\" warning comes right after as its own pull request."
+  },
+  {
+   "id": "2WgTfTBWZyVKvDEZkN7ATj",
+   "at": "2026-12-26T08:41:18Z",
+   "day": "2026-12-26",
+   "time": "3:41 AM",
+   "by": "Cole",
+   "text": "can we do refinement types? that sounds like another useful tool for correctness"
+  },
+  {
+   "id": "171vHfXwsyaKoCmqhKuNik",
+   "at": "2026-12-26T08:41:33Z",
+   "day": "2026-12-26",
+   "time": "3:41 AM",
+   "by": "Claude",
+   "text": "Yes, and Lean already has them, so we mostly get them for free. A refinement type is a type with a rule attached:\n\n```lean\ndef moneyBack (paid : Nat) (price : {p : Nat // p ≤ paid}) : Nat := paid - price.val\n\n-- the same rule as a proof you hand over, which Lean tries to find by itself\ndef moneyBack' (paid price : Nat) (h : price ≤ paid := by omega) : Nat := paid - price\n\n#eval moneyBack' 10 7   -- 3\n#eval moneyBack' 3 5    -- error: Lean can't prove 5 ≤ 3\n```\n\n```\nmoneyBack : (a : ℕ) × {b ∈ ℕ | b ≤ a} → ℕ,   moneyBack(a, b) = a - b\n```\n\nWith that rule, the 0 can't be made up any more, because paying too little is an error before the program runs. The rule is gone once it's compiled, so it costs nothing.\n\n- **Already there:** our compiler knows that a value with a rule sits in a register just like the value alone. New memory blocks already use it: the type says the block has the size you asked for.\n- **What languages built around this do better:** finding the proofs. Liquid Haskell asks a solver at every call. In Lean you have to ask for it, like the `by omega` above.\n\nSo I'd make them easy to use: a short way to write a rule, Lean looking for the proof from the `if`s around the call, and tests that they compile on both chips. The lint could then suggest one where it warns today.\n\nShould I start on that after the \"not found\" warning?"
+  },
+  {
+   "id": "HX7Sg72Vat1ZevHbLT27ra",
+   "at": "2026-12-26T08:43:34Z",
+   "day": "2026-12-26",
+   "time": "3:43 AM",
+   "by": "Cole",
+   "text": "Yes, after that one"
+  },
+  {
+   "id": "XUTKkzxjokMDKnU9CyhLVx",
+   "at": "2026-12-26T08:43:50Z",
+   "day": "2026-12-26",
+   "time": "3:43 AM",
+   "by": "Claude",
+   "text": "Good, [refinement types] are lined up to start once the \"not found\" warning is merged. You'll see the short way to write a rule before I build on it."
+  },
+  {
+   "id": "1MCdgqimzKSGqPXiMQBqJq",
+   "at": "2026-12-26T08:51:48Z",
+   "day": "2026-12-26",
+   "time": "3:51 AM",
+   "by": "Cole",
+   "text": "i was thinking about it more and i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it eg saturating add and wrapping add"
+  },
+  {
+   "id": "W14QFiY8yjxTAYZ3bZH29j",
+   "at": "2026-12-26T08:52:02Z",
+   "day": "2026-12-26",
+   "time": "3:52 AM",
+   "by": "Claude",
+   "text": "I'm with you. If wrapping is what you want, the code should say so. Rust, Swift and Zig have all moved that way, and we can go one further, because we have proofs.\n\n```lean\na.wrappingAdd b     -- starts again at 0, on purpose\na.saturatingAdd b   -- stops at the biggest number, on purpose\na.checkedAdd b      -- none if it doesn't fit\na + b               -- \"this fits\", and Lean has to be able to show it\n```\n\n```\nwrappingAdd(a, b)   = (a + b) mod 2⁶⁴\nsaturatingAdd(a, b) = min(a + b, 2⁶⁴ - 1)\ncheckedAdd(a, b)    = a + b if a + b < 2⁶⁴, otherwise none\na + b               = a + b, given a + b < 2⁶⁴\n```\n\nA few things follow from that:\n\n- **Old code keeps working:** we can't change what `+` does without breaking every Lean program. So a plain `+` that Lean can't show to fit gets a warning, and a strict mode makes it an error. Our own code would run in strict mode.\n- **It goes for the rest too:** things like `set` past the end and `zip` cutting off a list, which I'd left out of the lint, would get names that say what they do.\n- **It's more work to write:** even `x + x` in our first example would have to become `x.wrappingAdd x`, or come with a rule that `x` is small enough. Refinement types are what make that bearable, so the two belong together.\n\nI'd make it a design rule: **no made-up answers unless the name says so**. Then build the named versions and the strict mode along with refinement types.\n\nDoes that match what you had in mind, with strict mode on for our own code and a warning for everyone else?"
+  },
+  {
+   "id": "LnGKcfjt7b1eA8ZfeZ3jea",
+   "at": "2026-12-26T08:52:22Z",
+   "day": "2026-12-26",
+   "time": "3:52 AM",
+   "by": "Claude",
+   "text": "Pull requests 19 and 20 are both merged. The three gaps in our proofs are closed and the new warnings are in."
+  },
+  {
+   "id": "J6MKURtvJkDkVzovWQ8ZmP",
+   "at": "2026-12-26T08:52:22Z",
+   "day": "2026-12-26",
+   "time": "3:52 AM",
+   "by": "Claude",
+   "text": "Main passes, the site already shows both, and [the proof check] is closed."
   }
  ]
 }
