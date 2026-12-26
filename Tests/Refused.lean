@@ -30,7 +30,7 @@ def fromNothing (_b : Buf) : Buf := by
   case size => exact 1
   case ptr => exact ⟨100⟩
   case items => exact .mk #v[0]
-  case fits => decide
+  case fits | narrow => decide
   case own => constructor
 /--
 error: I can't turn this into x86-64 code yet:

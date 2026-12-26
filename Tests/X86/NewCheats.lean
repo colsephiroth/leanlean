@@ -9,7 +9,7 @@ prove it, whatever they try. -/
 namespace Tests.X86
 open Leanlean Compile Leanlean.X86
 
-variable {T : Target} {code : List Byte} {stack : Nat}
+variable {T : Target 64} {code : List Byte} {stack : Nat}
 
 /-! ## For any code -/
 
@@ -17,9 +17,9 @@ theorem not_empty (b : Buf) (keep : Heap.Keepable b.address b.size) : (Passed.me
   (b.has_iff _).2 (by have := keep.2.1; simp [row]; omega)
 
 /-- A block that's in the heap already can't go back. -/
-theorem goes_nowhere {β : Type} {all : Word → Prop} {b : Buf} {m : New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.back b m).Goes all h r h')
+theorem goes_nowhere {β : Type} {all : Word → Prop} {b : Buf} {m : New β} {h h' : Heap} {r : Except OutOfMemory β} (g : (Asks.back b m).Goes all h r h')
     (there : ∀ a, (Passed.memory b).Has a → (Passed.memory h).Has a) : False := by
-  generalize e : New.back b m = m' at g
+  generalize e : Asks.back b m = m' at g
   induction g with
   | back apart keep _ _ =>
     cases e
@@ -40,7 +40,7 @@ theorem nobody_gives_it_back_twice (b : Buf) (h : Heap) : ¬ Runs T code b (.bac
   exact fun g => go g rfl
 
 /-- A heap only gets bigger, until somebody asks. -/
-theorem has_it {β : Type} {all : Word → Prop} {b : Buf} {a : β} {h h' : Heap} {r : Except OutOfMemory β} (g : (New.back b (.done a)).Goes all h r h') :
+theorem has_it {β : Type} {all : Word → Prop} {b : Buf} {a : β} {h h' : Heap} {r : Except OutOfMemory β} (g : (Asks.back b (.done a)).Goes all h r h') :
     r = .ok a ∧ ∀ x, (Passed.memory b).Has x → (Passed.memory h').Has x := by
   revert g
   have grows : ∀ {m : New β} {h : Heap}, m.Goes all h r h' → m = .done a → r = .ok a ∧ ∀ x, (Passed.memory h).Has x → (Passed.memory h').Has x := by
@@ -50,7 +50,7 @@ theorem has_it {β : Type} {all : Word → Prop} {b : Buf} {a : β} {h h' : Heap
     | forget c _ apart keep _ ih => intro e; exact ⟨(ih e).1, fun x hx => (ih e).2 x (((Heap.back_right _ c apart keep).2 x).2 (.inl hx))⟩
     | _ => intro e; cases e
   intro g
-  generalize e : New.back b (.done a) = m at g
+  generalize e : Asks.back b (.done a) = m at g
   induction g with
   | back apart keep go _ => cases e; exact ⟨(grows go rfl).1, fun x hx => (grows go rfl).2 x (((Heap.back_right _ b apart keep).2 x).2 (.inr hx))⟩
   | forget _ _ _ _ _ ih => exact ih grows e
@@ -106,7 +106,7 @@ theorem always_works_with_enough (n k : Nat) (h h' : Heap) (r : Except OutOfMemo
 One small world: the code is at 0. At 200 there's a block of 16 zeros. At 300 it says to go back to 100. The heap is at 400: eight boxes that say 500, and at 500 there are 32 free
 boxes with the two notes in them. -/
 
-def newMem (code : List Byte) : Mem := fun a =>
+def newMem (code : List Byte) : Mem 64 := fun a =>
   if a = 300 then 100 else if a = 400 then 0xf4 else if a = 401 then 1 else if a = 508 then 32 else code[a.toNat]?.getD 0
 
 /-- Which boxes are the heap's. -/
@@ -114,12 +114,12 @@ def heapsBoxes (a : Word) : Prop := (a - 400).toNat < 8 ∨ (a - 500).toNat < 32
 instance (a : Word) : Decidable (heapsBoxes a) := by unfold heapsBoxes; infer_instance
 def heapsPiece : Piece := fun a => if heapsBoxes a then some (newMem [] a) else none
 
-theorem word_in {c : Piece} {m : Mem} (in_ : c.In m) (a : Word) (h : ∀ i : Fin 8, c.Has (a + BitVec.ofNat 64 i)) : c.word a = wordAt m a := by
+theorem word_in {c : Piece} {m : Mem 64} (in_ : c.In m) (a : Word) (h : ∀ i : Fin 8, c.Has (a + BitVec.ofNat 64 i)) : c.word a = wordAt m a := by
   have (i : Fin 8) : (c (a + BitVec.ofNat 64 i)).getD 0 = m (a + BitVec.ofNat 64 i) := by
     cases e : c (a + BitVec.ofNat 64 i) with
     | none => exact absurd e (h i)
     | some v => exact (in_ _ v e).symm
-  unfold Piece.word; simp only [this]; simp [Stored.ofBytes, wordAt]; rfl
+  unfold Piece.word Piece.number; rw [BitVec.setWidth_eq]; simp only [this]; simp [Stored.ofBytes, wordAt]; rfl
 
 theorem heapsPiece_word (a : Word) (h : ∀ i : Fin 8, heapsBoxes (a + BitVec.ofNat 64 i)) : heapsPiece.word a = wordAt (newMem []) a :=
   word_in (fun a v hv => by unfold heapsPiece at hv; split at hv <;> simp_all) a fun i => by unfold Piece.Has heapsPiece; rw [ite_eq_left (h i)]; nofun
@@ -128,7 +128,7 @@ theorem heap_is_good : Heap.Good 400 heapsPiece [⟨500, 32⟩] := by
   have w₁ : heapsPiece.word 400 = 500 := (heapsPiece_word 400 (by decide)).trans (by decide +kernel)
   have w₂ : heapsPiece.word 500 = 0 := (heapsPiece_word 500 (by decide)).trans (by decide +kernel)
   have w₃ : heapsPiece.word (500 + 8) = 32 := (heapsPiece_word (500 + 8) (by decide)).trans (by decide +kernel)
-  refine ⟨by decide, ⟨w₁, w₃, w₂⟩, ⟨by decide, by decide, by decide, trivial⟩, ?_, fun a => ?_⟩
+  refine ⟨by decide, by decide, by decide, ⟨w₁, w₃, w₂⟩, ⟨by decide, by decide, by decide, trivial⟩, ?_, fun a => ?_⟩
   · intro x hx a ha; cases List.mem_singleton.1 hx
     simp only [row, Chunk.Has, BitVec.toNat_sub] at *; simp at *; omega
   · have : heapsPiece.Has a ↔ heapsBoxes a := by unfold Piece.Has heapsPiece; split <;> simp_all
@@ -221,7 +221,7 @@ def after (n : Nat) (code : List Byte) : chip.S := runs n (tryNew code)
 theorem left_behind {β : Type} [Passed β] [CanFail β] (f : Buf → New β) (code : List Byte) (n : Nat) (short : code.length ≤ 100)
     (stop : ((linux.until 100).step (after n code)).isNone) (keeps : ∀ b h, Heap.Keepable b.address b.size → (Passed.memory b).Apart (Passed.memory h) → Runs linux code b (f b) h) :
     ∃ (b : Buf) (h : Heap) (r : Except OutOfMemory β) (h' : Heap), b.size = 16 ∧ (∀ a, (Passed.memory b).Has a ↔ (a - 200).toNat < 16) ∧ h.head = 400 ∧ Passed.memory h = heapsPiece ∧
-      (f b).Goes (Passed.memory (b, h)).Has h r h' ∧ h'.head = 400 ∧ (Passed.memory h').In (after n code).2 ∧ Passed.words r = [(after n code).1.r rax, (after n code).1.r rdx] ∧
+      (f b).Goes (Passed.memory (b, h)).Has h r h' ∧ h'.head = 400 ∧ (Passed.memory h').In (after n code).2 ∧ Passed.words 64 r = [(after n code).1.r rax, (after n code).1.r rdx] ∧
       (∀ a, (Passed.memory b).Has a → (Passed.memory r).Has a ∨ (Passed.memory h').Has a) ∧ (Passed.memory r).Apart (Passed.memory h') := by
   obtain ⟨b, h, size, keep, head, memory, boxes, call⟩ := is_a_new_call code short
   have apart : (Passed.memory b).Apart (Passed.memory h) := fun a => Classical.or_iff_not_imp_right.2 fun hh => Classical.not_not.1 fun hb => by
@@ -248,7 +248,7 @@ theorem left_behind {β : Type} [Passed β] [CanFail β] (f : Buf → New β) (c
     exact congr (congrArg List.cons (Option.some.inj w0).symm) (congrArg (· :: []) (Option.some.inj w1).symm)
 
 /-- If the notes say what they said at the start, then the heap has just what it had. -/
-theorem same_notes {h : Heap} {m : Mem} (head : h.head = 400) (in_ : (Passed.memory h).In m) (w₁ : wordAt m 400 = 500) (w₂ : wordAt m 500 = 0) (w₃ : wordAt m 508 = 32) (a : Word) :
+theorem same_notes {h : Heap} {m : Mem 64} (head : h.head = 400) (in_ : (Passed.memory h).In m) (w₁ : wordAt m 400 = 500) (w₂ : wordAt m 500 = 0) (w₃ : wordAt m 508 = 32) (a : Word) :
     (Passed.memory h).Has a ↔ heapsBoxes a := by
   obtain ⟨l, g, -⟩ := h.notes
   rw [head] at g
@@ -311,7 +311,7 @@ compile_def another
 theorem no_reason_to_give_up : ¬ ∀ b h, Heap.Keepable b.address b.size → (Passed.memory b).Apart (Passed.memory h) → Runs linux givesUp b (another b) h := by
   intro keeps
   obtain ⟨b, h, r, h', -, -, head, memory, goes, -, -, words, -, -⟩ := left_behind another givesUp 9 (by decide) (by decide +kernel) keeps
-  obtain ⟨h₁, head₁, more, go⟩ := New.Goes.of_ask (n := 16) goes
+  obtain ⟨h₁, head₁, more, go⟩ := Asks.Goes.of_ask (n := 16) goes
   obtain ⟨c, is⟩ := h₁.new_works 16 500 fun x hx => ⟨more x (by
       rw [memory]; unfold Piece.Has heapsPiece; rw [ite_eq_left (by right; exact hx)]; nofun), by
     rw [head₁, head]; simp only [row, BitVec.toNat_sub] at *; simp at *; omega⟩

@@ -11,7 +11,7 @@ namespace Leanlean.Arm
 that's what Arm's rules say, as long as all of them fit in the first eight registers. `x30` says where to go back to, so there's no slip in memory. A function
 leaves `x18` to `x30` alone. The code is at a multiple of 4, and the core didn't write it itself just before. The stack isn't described yet, so no function gets
 any. -/
-abbrev bare : Target where
+abbrev bare : Target 64 where
   chip := chip
   pc c := c.pc
   argument := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)

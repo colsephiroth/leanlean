@@ -15,7 +15,7 @@ open Compile
 What the core does next depends on the core, and on the bytes that it loads. -/
 
 /-- The core after an instruction, if this is the memory. -/
-def next (c : Core) (m : Mem) : Instr → Core
+def next (c : Core) (m : Mem 64) : Instr → Core
   | .add d n k => { c.set d (c.get n + c.get k) with pc := c.pc + 4 }
   | .ret n => { c with pc := c.get n }
   | .mov d v => { c.set d (v.setWidth 64) with pc := c.pc + 4 }
@@ -23,7 +23,7 @@ def next (c : Core) (m : Mem) : Instr → Core
   | .ldrb t n i => { c.set t ((m (c.x n + i.setWidth 64)).setWidth 64) with pc := c.pc + 4 }
 
 /-- What an instruction stores. -/
-def stores (c : Core) : Instr → List Store
+def stores (c : Core) : Instr → List (Store 64)
   | .strb t n i => [(c.x n + i.setWidth 64, (c.get t).setWidth 8)]
   | _ => []
 
@@ -32,7 +32,7 @@ def NoSp : Instr → Prop
   | .strb _ n _ | .ldrb _ n _ => n ≠ 31
   | _ => True
 
-theorem exec_eq (c : Core) (m : Mem) (i : Instr) (h : NoSp i) : c.exec m i = some (next c m i, put m (stores c i)) := by
+theorem exec_eq (c : Core) (m : Mem 64) (i : Instr) (h : NoSp i) : c.exec m i = some (next c m i, put m (stores c i)) := by
   cases i with
   | strb t n k => exact ite_eq_right h
   | ldrb t n k => exact ite_eq_right h
@@ -42,37 +42,37 @@ theorem mem_stores {c : Core} {i : Instr} {a : Word} : c.stores i a ↔ ∃ v �
   cases i <;> simp [Core.stores, stores, eq_comm]
 
 /-- The core and the memory after some instructions. -/
-def run (s : Core × Mem) (is : List Instr) : Core × Mem := is.foldl (fun s i => (next s.1 s.2 i, put s.2 (stores s.1 i))) s
+def run (s : Core × Mem 64) (is : List Instr) : Core × Mem 64 := is.foldl (fun s i => (next s.1 s.2 i, put s.2 (stores s.1 i))) s
 
 /-- Everything that a list of instructions stores, in order. -/
-def writes (s : Core × Mem) : List Instr → List Store
+def writes (s : Core × Mem 64) : List Instr → List (Store 64)
   | [] => []
   | i :: is => stores s.1 i ++ writes (run s [i]) is
 
 /-- Every box that a list of instructions loads from. -/
-def Looks (s : Core × Mem) : List Instr → Word → Prop
+def Looks (s : Core × Mem 64) : List Instr → Word → Prop
   | [], _ => False
   | i :: is, a => s.1.loads i a ∨ Looks (run s [i]) is a
 
-theorem run_append (s : Core × Mem) (is js : List Instr) : run s (is ++ js) = run (run s is) js := List.foldl_append ..
+theorem run_append (s : Core × Mem 64) (is js : List Instr) : run s (is ++ js) = run (run s is) js := List.foldl_append ..
 
-theorem writes_append (s : Core × Mem) (is js : List Instr) : writes s (is ++ js) = writes s is ++ writes (run s is) js := by
+theorem writes_append (s : Core × Mem 64) (is js : List Instr) : writes s (is ++ js) = writes s is ++ writes (run s is) js := by
   induction is generalizing s with
   | nil => rfl
   | cons i is ih => simp only [List.cons_append, writes, ih, List.append_assoc]; rfl
 
-theorem looks_append (s : Core × Mem) (is js : List Instr) (a : Word) : Looks s (is ++ js) a ↔ Looks s is a ∨ Looks (run s is) js a := by
+theorem looks_append (s : Core × Mem 64) (is js : List Instr) (a : Word) : Looks s (is ++ js) a ↔ Looks s is a ∨ Looks (run s is) js a := by
   induction is generalizing s with
   | nil => simp [Looks, run]
   | cons i is ih => simp only [List.cons_append, Looks, ih, or_assoc]; rfl
 
-theorem run_mem (s : Core × Mem) (is : List Instr) : (run s is).2 = put s.2 (writes s is) := by
+theorem run_mem (s : Core × Mem 64) (is : List Instr) : (run s is).2 = put s.2 (writes s is) := by
   induction is generalizing s with
   | nil => rfl
   | cons i is ih => rw [writes, put_append]; exact ih _
 
 /-- The core remembers where it wrote, and nothing else. -/
-theorem wrote_run {s : Core × Mem} {is : List Instr} {a : Word} (h : (run s is).1.wrote a = true) :
+theorem wrote_run {s : Core × Mem 64} {is : List Instr} {a : Word} (h : (run s is).1.wrote a = true) :
     s.1.wrote a = true ∨ ∃ w ∈ writes s is, w.1 = a := by
   induction is generalizing s with
   | nil => exact .inl h
@@ -105,7 +105,7 @@ theorem set_other (c : Core) {d r : Reg} (v : Word) (h : r ≠ d) : (c.set d v).
 theorem set_same (c : Core) {d : Reg} (v : Word) (h : d ≠ 31) : (c.set d v).x d = v := by
   rw [Core.set, ite_eq_right h]; exact ite_eq_left rfl
 
-theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem) :
+theorem run_plain {is : List Instr} (h : ∀ i ∈ is, Plain i) (s : Core × Mem 64) :
     (run s is).1.pc = s.1.pc + BitVec.ofNat 64 (4 * is.length) ∧ ∀ r : Reg, 18 ≤ r.toNat → (run s is).1.x r = s.1.x r := by
   induction is generalizing s with
   | nil => simp [run]
@@ -143,7 +143,7 @@ theorem bytes_length (is : List Instr) : (is.flatMap Instr.bytes).length = 4 * i
   | cons i is ih => rw [List.flatMap_cons, List.length_append, ih, List.length_cons]; simp [Instr.bytes]; omega
 
 /-- Memory that has the code in it gives back the instructions. -/
-theorem fetch_right {is : List Instr} {m : Mem} {place : Word}
+theorem fetch_right {is : List Instr} {m : Mem 64} {place : Word}
     (loaded : ∀ i (h : i < (is.flatMap Instr.bytes).length), m (place + BitVec.ofNat 64 i) = (is.flatMap Instr.bytes)[i])
     (k : Nat) (hk : k < is.length) : Instr.decode (fetch m (place + BitVec.ofNat 64 (4 * k))) = some is[k] := by
   have h (j : Nat) (hj : j < 4) :
@@ -160,7 +160,7 @@ theorem fetch_right {is : List Instr} {m : Mem} {place : Word}
 /-- Straight code with a `ret` at the end, called the proper way. If it stores only in the argument's own memory, and loads only from that and
 from what's lent, then it comes back with the registers and the memory that `run` says, and every step is fine. -/
 theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is, Plain i) {place back : Word} {x : α}
-    {s : Core × Mem} (call : Call bare ((is ++ [Instr.ret 30]).flatMap Instr.bytes) place back x s)
+    {s : Core × Mem 64} (call : Call bare ((is ++ [Instr.ret 30]).flatMap Instr.bytes) place back x s)
     (inside : ∀ v ∈ writes s is, (Passed.memory x).Has v.1)
     (seen : ∀ a, Looks s is a → may (Passed.memory x).Has (Passed.Lends x) a) :
     Path bare (row place ((is ++ [Instr.ret 30]).flatMap Instr.bytes).length) (Passed.memory x).Has
@@ -170,7 +170,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
   let all := is ++ [Instr.ret 30]
   have length : (all.flatMap Instr.bytes).length = 4 * all.length := bytes_length _
   let core (k : Nat) : Core := (run s (all.take k)).1
-  let w (k : Nat) : List Store := (all[k]?.map (stores (core k))).getD []
+  let w (k : Nat) : List (Store 64) := (all[k]?.map (stores (core k))).getD []
   have writes_take (k : Nat) (hk : k ≤ all.length) : (List.range k).flatMap w = writes s (all.take k) := by
     induction k with
     | zero => rfl
@@ -208,7 +208,7 @@ theorem straight {α : Type} [Passed α] {is : List Instr} (plain : ∀ i ∈ is
     · rw [← writes_take k hk] at hv
       obtain ⟨j, hj, hv⟩ := List.mem_flatMap.1 hv
       exact (apart _ (w_inside j (by have := List.mem_range.1 hj; omega) v hv)).1 (by rw [length]; exact ha)
-  have go (k : Nat) (hk : k < all.length) (m' : Mem)
+  have go (k : Nat) (hk : k < all.length) (m' : Mem 64)
       (same : ∀ a, may (Passed.memory x).Has (fun a => row place (4 * all.length) a ∨ Passed.Lends x a ∨ bare.slip s.1 a) a →
         m' a = put s.2 ((List.range k).flatMap w) a) :
       chip.step (core k, m') = some ((core (k + 1), put m' (w k)), []) ∧

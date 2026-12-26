@@ -81,8 +81,8 @@ then x0 of core i is b₀.
 
 **English:** let any number of cores run `first` on the same block, all at once, in any order. They can even share one copy of the code. Every
 one that comes back has the right byte. -/
-theorem any_number_of_readers {ι : Type} (b : Buf) (h : 0 < b.size) (place back : ι → Word) (cores : ι → Core) (m : Mem)
-    (calls : ∀ i, Call bare first.arm.code (place i) (back i) (Lent.mk b) (cores i, m)) {now : (ι → Core) × Mem}
+theorem any_number_of_readers {ι : Type} (b : Buf) (h : 0 < b.size) (place back : ι → Word) (cores : ι → Core) (m : Mem 64)
+    (calls : ∀ i, Call bare first.arm.code (place i) (back i) (Lent.mk b) (cores i, m)) {now : (ι → Core) × Mem 64}
     (run : Together (fun i => bare.until (back i)) (cores, m) now) (i : ι) (home : (now.1 i).pc = back i) :
     (now.1 i).x 0 = (first b h).toBitVec.setWidth 64 := by
   have safe := fun i => (first_compiled b h).safe _ _ _ (calls i)
@@ -105,18 +105,18 @@ One core runs `first` on the block at 200, which starts with 1. The other one ow
 and if `good` goes first, `first` comes back with 7. Its own proof said 1. -/
 
 /-- The reader's code is at 0, the writer's at 40, and both go back to 100. -/
-def readerAndWriter : (Bool → Core) × Mem :=
+def readerAndWriter : (Bool → Core) × Mem 64 :=
   (fun writer => ⟨fun r => if r = 0 then 2 else if r = 1 then 200 else 100, if writer then 40 else 0, fun _ => false⟩,
     fun a => if a = 200 then 1 else if a.toNat < 40 then first.arm.code[a.toNat]?.getD 0 else good.arm.code[a.toNat - 40]?.getD 0)
 
 /-- Let one of them run for at most `n` steps. -/
-def letRun (who : Bool) : Nat → (Bool → Core) × Mem → (Bool → Core) × Mem
+def letRun (who : Bool) : Nat → (Bool → Core) × Mem 64 → (Bool → Core) × Mem 64
   | 0, s => s
   | n + 1, (c, m) => match (bare.until 100).step (c who, m) with
     | some ((d, m'), _) => letRun who n (fun j => if j = who then d else c j, m')
     | none => (c, m)
 
-theorem letRun_together {start : (Bool → Core) × Mem} (who : Bool) (n : Nat) (s : (Bool → Core) × Mem)
+theorem letRun_together {start : (Bool → Core) × Mem 64} (who : Bool) (n : Nat) (s : (Bool → Core) × Mem 64)
     (h : Together (fun _ => bare.until 100) start s) : Together (fun _ => bare.until 100) start (letRun who n s) := by
   induction n generalizing s with
   | zero => exact h

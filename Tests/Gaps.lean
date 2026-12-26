@@ -6,7 +6,7 @@ namespace Tests
 open Leanlean
 
 /-- To check every state that `a` can reach, check `a`, and then every state that its next step can reach. -/
-theorem each_state {Event : Type} {h : Hardware Event} {a : h.S} {P : h.S → Prop} (now : P a)
+theorem each_state {Event : Type} {h : Hardware 64 Event} {a : h.S} {P : h.S → Prop} (now : P a)
     (next : ∀ t es, h.step a = some (t, es) → ∀ s, h.Reaches t s → P s) : ∀ s, h.Reaches a s → P s := by
   intro s hs
   have : s = a ∨ ∃ t es, h.step a = some (t, es) ∧ h.Reaches t s := by
@@ -21,7 +21,7 @@ theorem each_state {Event : Type} {h : Hardware Event} {a : h.S} {P : h.S → Pr
 /-! ## The first sketch -/
 
 /-- `Safe` as it was first written on the design page. -/
-structure SketchSafe {Event : Type} (h : Hardware Event) (handed : Word → Prop) (done : h.S → Prop) (start : h.S)
+structure SketchSafe {Event : Type} (h : Hardware 64 Event) (handed : Word → Prop) (done : h.S → Prop) (start : h.S)
     (own : h.S → Word → Prop) : Prop where
   begins : ∀ a, own start a → handed a
   goesOn : ∀ s, h.Reaches start s → done s ∨ (h.step s).isSome

@@ -80,8 +80,8 @@ then rax of core i is b₀.
 
 **English:** let any number of cores run `first` on the same block, all at once, in any order. They can even share one copy of the code. Every
 one that comes back has the right byte. -/
-theorem any_number_of_readers {ι : Type} (b : Buf) (h : 0 < b.size) (place back : ι → Word) (cores : ι → Core) (m : Mem)
-    (calls : ∀ i, Call linux first.code (place i) (back i) (Lent.mk b) (cores i, m)) {now : (ι → Core) × Mem}
+theorem any_number_of_readers {ι : Type} (b : Buf) (h : 0 < b.size) (place back : ι → Word) (cores : ι → Core) (m : Mem 64)
+    (calls : ∀ i, Call linux first.code (place i) (back i) (Lent.mk b) (cores i, m)) {now : (ι → Core) × Mem 64}
     (run : Together (fun i => linux.until (back i)) (cores, m) now) (i : ι) (home : (now.1 i).pc = back i) :
     (now.1 i).r rax = (first b h).toBitVec.setWidth 64 := by
   have safe := fun i => (first_compiled b h).safe _ _ _ (calls i)

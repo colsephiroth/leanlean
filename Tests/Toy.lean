@@ -24,7 +24,7 @@ inductive Instr where
 inductive Seen where
   | said (b : Byte) | gave (a : Word) | got (a : Word) | used (a : Word)
 
-def toy : Hardware Seen where
+def toy : Hardware 64 Seen where
   Core := List Instr × Byte
   step
     | ((.load a :: rest, _), m) => some (((rest, m a), m), [])

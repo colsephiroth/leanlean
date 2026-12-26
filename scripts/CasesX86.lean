@@ -100,7 +100,7 @@ def tryOne (i : Instr) : IO Unit := do
     | _ => pure (regs, 0, [])
   let bit := return (← below 2) = 0
   let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
-  let m : Mem := fun a =>
+  let m : Mem 64 := fun a =>
     if (a - pc).toNat < i.bytes.length then i.bytes[(a - pc).toNat]! else BitVec.ofNat 8 (there[(a - spot).toNat]?.getD 0xcc)
   let some ((c', m'), _) := chip.step (c, m) | throw (.userError s!"stuck: {repr i}")
   let after := (List.range there.length).map fun k => (m' (spot + BitVec.ofNat 64 k)).toNat

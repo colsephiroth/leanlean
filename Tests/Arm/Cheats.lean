@@ -20,7 +20,7 @@ def tryOut (code : List Byte) : chip.S :=
 
 /-- That's a proper call, for a block that exists. And this is what `good` should make of it. -/
 theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Buf) (h : 0 < b.size), Call bare code 0 100 b (tryOut code) ∧
-    Passed.words (good b h) = [2, 200] ∧ Passed.memory (good b h) 200 = some 7 ∧ Passed.memory (good b h) 201 = some 2 ∧
+    Passed.words 64 (good b h) = [2, 200] ∧ Passed.memory (good b h) 200 = some 7 ∧ Passed.memory (good b h) 201 = some 2 ∧
     ¬ (Passed.memory b).Has 202 := by
   obtain ⟨b, size, address, -, second, in_, boxes⟩ := small_block 200 1 2
   have h : 0 < b.size := by omega
@@ -96,7 +96,7 @@ theorem writes_at_the_stack_pointer : ¬ KeepsThePromise (assemble [.mov 9 7, .s
   caught 9 (by decide) (by decide +kernel) (by decide +kernel)
 theorem runs_garbage : ¬ KeepsThePromise [0, 0, 0, 0] := caught 9 (by decide) (by decide +kernel) (by decide +kernel)
 
-theorem one_step {x : Reg → Word} {pc : Word} {m : Mem} {i : Instr} (there : pc ≠ 100) (even : pc.toNat % 4 = 0)
+theorem one_step {x : Reg → Word} {pc : Word} {m : Mem 64} {i : Instr} (there : pc ≠ 100) (even : pc.toNat % 4 = 0)
     (is : Instr.decode (fetch m pc) = some i) (quiet : ∀ t n k, i ≠ .strb t n k ∧ i ≠ .ldrb t n k) :
     (bare.until 100).step (⟨x, pc, fun _ => false⟩, m) = some ((next ⟨x, pc, fun _ => false⟩ m i, m), []) := by
   refine (ite_eq_right there).trans ((ite_eq_left ⟨even, rfl, rfl, rfl, rfl⟩).trans ?_)

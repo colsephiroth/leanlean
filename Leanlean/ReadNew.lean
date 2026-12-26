@@ -12,6 +12,8 @@ On the way it puts together the proof that all of this is what the function says
 namespace Leanlean.Compile.Command
 open Lean Meta Elab
 
+variable [Size]
+
 /-- What's still to do when this part is done. -/
 inductive Frame where
   /-- `bind`: go on with `f`. An error skips it. -/
@@ -20,8 +22,8 @@ inductive Frame where
   | orElse (β f : Expr)
 
 def Frame.plug (m : Expr) : Frame → Expr
-  | bind α β f => mkApp4 (mkConst ``New.bind) α β m f
-  | orElse β f => mkApp3 (mkConst ``New.orElse) β m f
+  | bind α β f => mkApp4 (sized ``Asks.bind) α β m f
+  | orElse β f => mkApp3 (sized ``Asks.orElse) β m f
 
 def Frame.after : Frame → Expr
   | bind _ _ f | orElse _ f => f
@@ -61,21 +63,21 @@ def step (w : Walk) (m h l : Expr) : Walk := Id.run do
   let mut (a, b) := (w.now, m)
   for f in w.frames do
     l := match f with
-      | .bind α β f => mkAppN (mkConst ``New.Leads.bind) #[α, β, w.all, a, b, w.heap, h, f, l]
-      | .orElse β f => mkAppN (mkConst ``New.Leads.orElse) #[β, w.all, a, b, w.heap, h, f, l]
+      | .bind α β f => mkAppN (sized ``Asks.Leads.bind) #[α, β, w.all, a, b, w.heap, h, f, l]
+      | .orElse β f => mkAppN (sized ``Asks.Leads.orElse) #[β, w.all, a, b, w.heap, h, f, l]
     a := f.plug a
     b := f.plug b
-  return { w with now := m, heap := h, leads := mkAppN (mkConst ``New.Leads.trans) #[w.β, w.all, w.m₀, w.left, b, w.h₀, w.heap, h, w.leads, l] }
+  return { w with now := m, heap := h, leads := mkAppN (sized ``Asks.Leads.trans) #[w.β, w.all, w.m₀, w.left, b, w.h₀, w.heap, h, w.leads, l] }
 
 /-- The same, if only what's to do now was written another way. -/
 def swapNow (w : Walk) (m : Expr) (same? : Option Expr) : Walk := match same? with
   | none => { w with now := m }
-  | some h => w.step m w.heap (mkAppN (mkConst ``New.Leads.same) #[w.γ, w.all, w.now, m, w.heap, h])
+  | some h => w.step m w.heap (mkAppN (sized ``Asks.Leads.same) #[w.γ, w.all, w.now, m, w.heap, h])
 
 /-- `head` proves that the heap `h` is where the last one was. So the machine has its address already. -/
 def moveHead (w : Walk) (h head : Expr) : ReadM Expr := do
   let word := mkConst ``Word
-  let at_ (h : Expr) := mkApp (mkConst ``Heap.head) h
+  let at_ (h : Expr) := mkApp (sized ``Heap.head) h
   let same := mkApp6 (mkConst ``Eq.trans [1]) word (at_ h) (at_ w.heap) (at_ w.h₀) head w.head
   let i := (← read).words.size - 1
   let there := mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``Option [0]) word) (mkApp2 (mkConst ``some [0]) word (at_ w.h₀))
@@ -90,10 +92,10 @@ end Walk
 partial def blockIn? (m : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
   let m ← whnfCore (← instantiateMVars m)
   match m.getAppFnArgs with
-  | (``Passed.memory, #[_, inst, v]) =>
+  | (``Passed.memory, #[_, _, inst, v]) =>
     let some f ← projectCore? (← whnf inst) 1 | return none
     blockIn? (f.beta #[v])
-  | (``Ptr.holds, #[α, _, p, x]) =>
+  | (``Ptr.holds, #[_, α, _, p, x]) =>
     let α ← whnfR α
     let (``Vector, #[_, n]) := α.getAppFnArgs | return none
     return some (p, n, x)
@@ -106,10 +108,11 @@ def blockOn? (i : Nat) : ReadM (Option Expr) := do
   unless t.piece.isAppOfArity ``Erased.mk 2 do return none
   let some (p, n, x) ← blockIn? t.piece.appArg! | return none
   let items ← if x.isAppOfArity ``Erased.out 2 then pure x.appArg! else do pure (mkApp2 (mkConst ``Erased.mk [1]) (← inferType x) x)
-  let make := mkConst (getStructureCtor (← getEnv) ``Buf).name
-  let bare := mkApp5 make n p items (mkConst ``True.intro) t.hole
+  let make := sized (getStructureCtor (← getEnv) ``Buf).name
+  let bare := mkAppN make #[n, p, items, mkConst ``True.intro, mkConst ``True.intro, t.hole]
   let some keep ← home? bare | return none
-  let b := mkApp5 make n p items (mkApp3 (mkConst ``Heap.Keepable.fits) (mkApp2 (mkConst ``Ptr.addr) (mkApp2 (mkConst ``Vector [0]) (mkConst ``UInt8) n) p) n keep) t.hole
+  let narrow ← mkDecideProof (← mkAppM ``LE.le #[boxBits, mkNatLit 64])
+  let b := mkAppN make #[n, p, items, mkApp3 (sized ``Heap.Keepable.fits) (addrOf (mkApp2 (mkConst ``Vector [0]) (mkConst ``UInt8) n) p) n keep, narrow, t.hole]
   return some b
 
 /-- Call the heap to take back the block `b`. This gives the heap after that, and the proofs that it's allowed. -/
@@ -119,15 +122,15 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
     throwError "'{r.self}' gives this block to the heap, but I can't see that it came from there:{indentExpr (← known b)}\n\
       A block that went through another function has to come back whole. For your own argument, the claim says it in front."
   let some apart ← apart? w.heap b | oops b "I can't see that this isn't in the heap already."
-  let e := mkApp2 (mkConst ``Heap.after) w.heap b
+  let e := mkApp2 (sized ``Heap.after) w.heap b
   let came ← mkAppM ``Prod.mk #[w.heap, b]
-  let inst (v : Expr) := do synthInstance (← mkAppM ``Passed #[← inferType v])
+  let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
   let (fn, h, stack) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
   let theirs := mkConst (``Heap.back ++ `code)
-  let promise := mkAppN (mkConst ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
-  let common := #[r.target, ← inferType came, mkConst ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
-  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (mkConst ``Returns.whole) common)
-                                           yours := mkAppN (mkConst ``Returns.yours) common, keeps? := some (mkApp4 (mkConst ``Heap.after_keeps) w.heap b apart keep)
+  let promise := mkAppN (sized ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
+  let common := #[r.target, ← inferType came, sized ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
+  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common)
+                                           yours := mkAppN (sized ``Returns.yours) common, keeps? := some (mkApp4 (sized ``Heap.after_keeps) w.heap b apart keep)
                                            known := true }
   return (f.val, apart, keep)
 
@@ -150,11 +153,11 @@ def forget (w : Walk) (kept : Nat → Token → Bool) : ReadM Walk := do
       throwError "'{(← read).self}' forgets memory that can't go back to the heap:{indentExpr (← known t.term)}\n\
         Only a whole block can do that, and only one that came from the heap."
     let s ← get
-    let mine := mkAppN (mkConst ``Account.mine) #[(← read).start, (← read).lent, listOf (mkConst ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, t.piece, isThere t.piece,
+    let mine := mkAppN (sized ``Account.mine) #[(← read).start, (← read).lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, t.piece, isThere t.piece,
       ← memoryPiece b, ← pieceIs (← memoryPiece b) t.piece]
     let (h, apart, keep) ← giveBack w b
-    let head ← w.moveHead h (mkAppN (mkConst ``Heap.after_head) #[w.heap, b, apart, keep])
-    w := { w.step w.now h (mkAppN (mkConst ``New.Leads.forget) #[w.γ, w.all, w.now, w.heap, b, mine, apart, keep]) with head }
+    let head ← w.moveHead h (mkAppN (sized ``Heap.after_head) #[w.heap, b, apart, keep])
+    w := { w.step w.now h (mkAppN (sized ``Asks.Leads.forget) #[w.γ, w.all, w.now, w.heap, b, mine, apart, keep]) with head }
   return w
 
 /-- `(a, h)`: the argument of a function that may ask for memory. -/
@@ -164,15 +167,15 @@ def withHeap (parts : Array Expr) : MetaM Expr := do
 /-- Call another function that may ask for memory. -/
 def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let r ← read
-  let e := mkAppN (mkConst f) args
-  let fType := (← getConstInfo f).type
+  let e := mkAppN (← itself f) args
+  let fType ← typeAt f
   let parts := (← (← realArgs args).mapM fun (x, i) => comesIn fType x i).push w.heap
   let came ← withHeap parts
   let x := came.getArg! 2
-  let inst (v : Expr) := do synthInstance (← mkAppM ``Passed #[← inferType v])
+  let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
   let γ := w.γ
-  let answer (y : Expr) := mkApp2 (mkConst ``WithHeap.answer) (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
-  let heap (y : Expr) := mkApp2 (mkConst ``WithHeap.heap) (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
+  let answer (y : Expr) := answerOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
+  let heap (y : Expr) := heapOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
   -- What's known about it.
   let loop? := if f == r.self then r.loop? else none
   let (y, callee, goes, head) ← match loop? with
@@ -182,29 +185,29 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
       let y := mkAppN l.tidy (args.push w.heap)
       let stack := mkAppN l.stack me.args
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y]
-      let yours := mkAppN (mkConst ``Works.yours) (common ++ #[l.code, came, y, stack, mkConst ``False, me.mark])
+      let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, y, stack, mkConst ``False, me.mark])
       pure (y, ({ fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps } : Callee), me.goes, me.head)
     | none => do
       let (i, h, stack) ← promiseOf f (args.push w.heap)
       let theirs := mkConst (f ++ `code)
-      let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← mkAppM ``Passed #[γ]), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
-      let of (n : Name) : Expr := mkAppN (mkConst n) common
-      let y := mkAppN (mkConst ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, theirs, x, e, w.heap, stack]
+      let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), theirs, x, e, w.heap, stack, h]
+      let of (n : Name) : Expr := mkAppN (sized n) common
+      let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, theirs, x, e, w.heap, stack]
       let promise := of ``Runs.returns
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y, theirs, came, y, stack, promise]
-      pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (mkConst ``Returns.whole) common), yours := mkAppN (mkConst ``Returns.yours) common,
+      pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common), yours := mkAppN (sized ``Returns.yours) common,
                  keeps? := some (of ``Runs.keeps) }, of ``Runs.goes, of ``Runs.head)
   -- What it got is part of what we have.
   let some (i, _) ← gather? came | oops e "There's no heap here."
   let s ← get
   let m ← memoryPiece came
-  let mine := mkAppN (mkConst ``Account.mine) #[r.start, r.lent, listOf (mkConst ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
+  let mine := mkAppN (sized ``Account.mine) #[r.start, r.lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
     m, ← isOut m]
-  let goes := mkAppN (mkConst ``New.Goes.mono) #[γ, w.all, .lam `a (mkConst ``Word) (mkApp2 (mkConst ``Piece.Has) m (.bvar 0)) .default, e, w.heap, heap y, answer y, goes, mine]
+  let goes := mkAppN (sized ``Asks.Goes.mono) #[γ, w.all, .lam `a addressType (mkApp2 (sized ``Piece.Has) m (.bvar 0)) .default, e, w.heap, heap y, answer y, goes, mine]
   let f ← makeCall e parts came y callee (line? := some i)
-  let (``WithHeap.mk, #[_, a, h]) := f.val.getAppFnArgs | oops e "I can't tell what this answers."
+  let (``WithHeap.mk, #[_, _, a, h]) := f.val.getAppFnArgs | oops e "I can't tell what this answers."
   let head ← w.moveHead h head
-  return { w.step (mkApp2 (mkConst ``New.ofExcept) γ a) h (mkAppN (mkConst ``New.Leads.call) #[γ, w.all, e, w.heap, y, f.val, goes, f.same?.getD (← mkEqRefl y)]) with head }
+  return { w.step (mkApp2 (sized ``Asks.ofExcept) γ a) h (mkAppN (sized ``Asks.Leads.call) #[γ, w.all, e, w.heap, y, f.val, goes, f.same?.getD (← mkEqRefl y)]) with head }
 
 /-- How a function that may ask for memory ends: with an answer, or by starting all over with these arguments. -/
 inductive End where
@@ -222,10 +225,10 @@ partial def walk (w : Walk) : ReadM End := do
     if f.val == now && f.same?.isNone then oops now "I don't know what this does with memory."
     walk (w.swapNow f.val f.same?)
   match now.getAppFn.consumeMData.constName?, args with
-  | some ``New.bind, #[α, β, x, f] => push x (.bind α β f)
-  | some ``New.orElse, #[β, x, f] => push x (.orElse β f)
+  | some ``Asks.bind, #[_, α, β, x, f] => push x (.bind α β f)
+  | some ``Asks.orElse, #[_, β, x, f] => push x (.orElse β f)
   | some ``Bind.bind, #[_, _, α, β, x, f] => push x (.bind α β f)
-  | some ``New.done, #[β, a] =>
+  | some ``Asks.done, #[_, β, a] =>
     let r ← goThrough a
     let w ← match r.same? with
       | none => pure { w with now := mkApp now.appFn! r.val }
@@ -237,49 +240,49 @@ partial def walk (w : Walk) : ReadM End := do
       let kept ← (← holesIn r.val).mapM line
       let w ← forget w fun i _ => kept.contains i
       let answer := mkApp3 (mkConst ``Except.ok [0, 0]) (mkConst ``OutOfMemory) β r.val
-      return .done w answer (mkAppN (mkConst ``New.Leads.done) #[w.β, w.all, w.m₀, w.h₀, w.heap, r.val, w.leads])
-  | some ``New.fail, #[β, e] =>
+      return .done w answer (mkAppN (sized ``Asks.Leads.done) #[w.β, w.all, w.m₀, w.h₀, w.heap, r.val, w.leads])
+  | some ``Asks.fail, #[_, β, e] =>
     match w.frames with
-    | .bind _ β _ :: frames => walk { w with now := mkApp2 (mkConst ``New.fail) β e, frames }
+    | .bind _ β _ :: frames => walk { w with now := mkApp2 (sized ``Asks.fail) β e, frames }
     | .orElse _ f :: frames => walk { w with now := f.beta #[e], frames }
     | [] =>
       let w ← forget w fun _ _ => false
       let answer := mkApp3 (mkConst ``Except.error [0, 0]) (mkConst ``OutOfMemory) β e
-      return .done w answer (mkAppN (mkConst ``New.Leads.fail) #[w.β, w.all, w.m₀, w.h₀, w.heap, e, w.leads])
-  | some ``New.ask, #[β, n, k] =>
+      return .done w answer (mkAppN (sized ``Asks.Leads.fail) #[w.β, w.all, w.m₀, w.h₀, w.heap, e, w.leads])
+  | some ``Asks.ask, #[_, β, n, k] =>
     let r ← goThrough n
     if let some h := r.same? then
-      let given := mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) (← mkAppOptM ``Subtype #[none, some (mkApp (mkConst ``Buf.New) r.val)])
-      let k' := .lam `r given (mkApp k (mkApp4 (mkConst ``New.recount) n r.val h (.bvar 0))) .default
-      return ← walk (w.swapNow (mkApp3 now.getAppFn β r.val k') (some (mkAppN (mkConst ``New.ask_is) #[β, n, r.val, h, k])))
+      let given := mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) (← mkAppOptM ``Subtype #[none, some (mkApp (sized ``Buf.New) r.val)])
+      let k' := .lam `r given (mkApp k (mkApp4 (sized ``Asks.recount) n r.val h (.bvar 0))) .default
+      return ← walk (w.swapNow (mkApp4 now.getAppFn boxBits β r.val k') (some (mkAppN (sized ``Asks.ask_is) #[β, n, r.val, h, k])))
     let n := r.val
-    let w ← forget { w with now := mkApp3 now.getAppFn β n k } fun _ t => isUsed w t.hole
-    let e := mkApp2 (mkConst ``Heap.new) w.heap n
+    let w ← forget { w with now := mkApp4 now.getAppFn boxBits β n k } fun _ t => isUsed w t.hole
+    let e := mkApp2 (sized ``Heap.new) w.heap n
     let f ← call e ``Heap.new #[w.heap, n] false
     let some same := f.same? | oops now "I can't tell what the heap says."
-    let (``WithHeap.mk, #[_, answer, h]) := f.val.getAppFnArgs | oops now "I can't tell what the heap says."
-    let head ← w.moveHead h (mkApp2 (mkConst ``Heap.new_head) w.heap n)
-    walk { w.step (k.beta #[answer]) h (mkAppN (mkConst ``New.Leads.asked) #[β, w.all, n, k, w.heap, f.val, same]) with head }
-  | some ``New.back, #[β, b, k] =>
+    let (``WithHeap.mk, #[_, _, answer, h]) := f.val.getAppFnArgs | oops now "I can't tell what the heap says."
+    let head ← w.moveHead h (mkApp2 (sized ``Heap.new_head) w.heap n)
+    walk { w.step (k.beta #[answer]) h (mkAppN (sized ``Asks.Leads.asked) #[β, w.all, n, k, w.heap, f.val, same]) with head }
+  | some ``Asks.back, #[_, β, b, k] =>
     let r ← goThrough b
     if r.same?.isSome then oops now "So far I can't choose between two blocks here."
-    let w := { w with now := mkApp3 now.getAppFn β r.val k }
+    let w := { w with now := mkApp4 now.getAppFn boxBits β r.val k }
     let (h, apart, keep) ← giveBack w r.val
-    let head ← w.moveHead h (mkAppN (mkConst ``Heap.after_head) #[w.heap, r.val, apart, keep])
-    walk { w.step k h (mkAppN (mkConst ``New.Leads.back) #[β, w.all, r.val, k, w.heap, apart, keep]) with head }
+    let head ← w.moveHead h (mkAppN (sized ``Heap.after_head) #[w.heap, r.val, apart, keep])
+    walk { w.step k h (mkAppN (sized ``Asks.Leads.back) #[β, w.all, r.val, k, w.heap, apart, keep]) with head }
   | some ``ForIn.forIn, _ | some ``ForIn'.forIn', _ =>
     throwError "So far I can't do a `for` loop that asks for memory. Write a function that calls itself. A loop that asks for none can go in an `Id.run do` of its own."
   | some f, _ =>
     unless ← isCalled f do return ← other
     let r ← argsFirst now
     if let some h := r.same? then return ← walk (w.swapNow r.val (some h))
-    let args := r.val.getAppArgs
+    let args ← afterSize f r.val.getAppArgs
     let w := { w with now := r.val }
     let me ← read
     let own ← (← (← realArgs args).flatMapM fun (x, _) => holesIn x).filterM (fun h => return !(← get).loans.any (·.1 == h)) >>= (·.mapM line)
     if let (some l, []) := (if f == me.self then me.loop? else none, w.frames) then
       let lent ← (← realArgs args).filterMapM fun (x, i) => do
-        let y ← comesIn (← getConstInfo f).type x i
+        let y ← comesIn (← typeAt f) x i
         return if y.isAppOf ``Lent.mk then some y.appArg! else none
       let loans := (← get).loans
       if ← lent.allM fun x => do return (← holesIn x).all fun h => loans.any (·.1 == h) then

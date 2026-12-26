@@ -8,7 +8,9 @@ Nothing in it is about a particular chip. -/
 
 namespace Leanlean.Compile
 
-variable {xs : List Word} {gs : List Got} {a b : Num}
+variable {bits : Nat}
+
+variable {xs : List Word} {gs : List (Got bits)} {a b : Num}
 
 /-! ## Numbers -/
 
@@ -45,8 +47,11 @@ theorem low_sub {u v : UInt8} (ha : a.low xs gs = u.toBitVec) (hb : b.low xs gs 
 
 /-! Places in memory. -/
 
-theorem place_is {w : Word} (h : a.eval xs gs = w) : (Place.mk a none).eval xs gs = w := h
-theorem place_and {w : Word} (i : Nat) (h : a.eval xs gs = w) : (Place.mk a (some i)).eval xs gs = w + BitVec.ofNat 64 i := congrArg (· + _) h
+/-- If the code works out the number `w`, then that's the address that it ends up at. -/
+theorem place_is {p : Place} {w : Word} {at_ : Address bits} (h : p.number xs gs = w) (is : w.setWidth bits = at_) : p.eval xs gs = at_ := by rw [Place.eval, h, is]
+
+/-- If an address has 64 bits, it's the number itself. -/
+theorem same_width {w : Word} (h : a.eval xs gs = w) : a.eval xs gs = w.setWidth 64 := by rw [h, BitVec.setWidth_eq]
 
 /-! Several numbers. -/
 
@@ -97,76 +102,76 @@ theorem flip_no {c : Cond} {p : Prop} (is : c.holds xs gs ↔ ¬ p) (h : ¬ p) :
 
 /-! ## Steps -/
 
-theorem load_does {g : Nat} {p : Place} {w : Word} {v : Byte} (hp : p.eval xs gs = w) (hv : (gs[g]?.getD default).value = .byte v) :
+theorem load_does {g : Nat} {p : Place} {w : Address bits} {v : Byte} (hp : p.eval xs gs = w) (hv : (gs[g]?.getD default).value = .byte v) :
     (Step.load p).act xs gs g = .got w v := by rw [Step.act, hp, hv]; rfl
-theorem store_does {g : Nat} {p : Place} {w : Word} {v : Byte} (hp : p.eval xs gs = w) (hv : a.low xs gs = v) :
+theorem store_does {g : Nat} {p : Place} {w : Address bits} {v : Byte} (hp : p.eval xs gs = w) (hv : a.low xs gs = v) :
     (Step.store p a).act xs gs g = .put w v := by rw [Step.act, hp, hv]
-theorem loadWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w) (hv : (gs[g]?.getD default).value = .word v) :
+theorem loadWord_does {g : Nat} {p : Place} {w : Address bits} {v : Word} (hp : p.eval xs gs = w) (hv : (gs[g]?.getD default).value = .word v) :
     (Step.loadWord p).act xs gs g = .gotWord w v := by rw [Step.act, hp, hv]; rfl
-theorem storeWord_does {g : Nat} {p : Place} {w v : Word} (hp : p.eval xs gs = w) (hv : a.eval xs gs = v) :
+theorem storeWord_does {g : Nat} {p : Place} {w : Address bits} {v : Word} (hp : p.eval xs gs = w) (hv : a.eval xs gs = v) :
     (Step.storeWord p a).act xs gs g = .putWord w v := by rw [Step.act, hp, hv]
-theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} (got : Got) (h : gs[info]?.getD default = got) :
+theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} (got : Got bits) (h : gs[info]?.getD default = got) :
     (Step.call f args kept info).act xs gs g = .called got.gave got.lent got.back := by rw [Step.act, h]
 
 theorem nothing_more (g : Nat) : acts xs gs g [] = [] := rfl
-theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act} {as : List Act} (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
+theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act bits} {as : List (Act bits)} (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
     acts xs gs g (s :: ss) = act :: as := by rw [acts, h, rest]
 
-theorem Gets.nil {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial
-theorem Gets.load {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (v : Byte)
+theorem Gets.nil {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial
+theorem Gets.load {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (v : Byte)
     (is : (gs[g]?.getD default).value = .byte v) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.load p :: ss) := ⟨⟨v, is⟩, rest⟩
-theorem Gets.store {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
+theorem Gets.store {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.store p a :: ss) := rest
-theorem Gets.loadWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (w : Word)
+theorem Gets.loadWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (w : Word)
     (is : (gs[g]?.getD default).value = .word w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.loadWord p :: ss) := ⟨⟨w, is⟩, rest⟩
-theorem Gets.storeWord {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
+theorem Gets.storeWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.storeWord p a :: ss) := rest
-theorem Gets.call {T : Target} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
+theorem Gets.call {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
     (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
     (rest : Gets T whole fns xs gs (g + kept) ss) : Gets T whole fns xs gs g (.call f args kept info :: ss) := ⟨answers, rest⟩
 
 /-- What a function answers is what its promise says. -/
-theorem Answers.of_works {T : Target} {code : List Byte} {far : Prop} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [i : Passed α] [j : Passed β]
-    (x : α) (y : β) (w : Works T code x y info.stack far) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
-    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+theorem Answers.of_works {T : Target bits} {code : List Byte} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [i : Passed α bits] [j : Passed β bits]
+    (x : α) (y : β) (w : Works T code x y info.stack far) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
     (back : Passed.memory y = info.back) : Answers T code far args got second info kept :=
   ⟨α, β, i, j, x, y, w, words.symm, answer, more, gave, lent, back⟩
 
 /-! ## Memory that comes with several arguments -/
 
-theorem only_first {α β : Type} [Passed α] [Passed β] (x : α) (y : β) {c : Piece} (h : Passed.memory x = c) (rest : Passed.memory y = .empty) :
+theorem only_first {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) {c : Piece bits} (h : Passed.memory x = c) (rest : (Passed.memory y : Piece bits) = .empty) :
     Passed.memory (x, y) = c := by
   show (Passed.memory x).join (Passed.memory y) = c
   rw [h, rest]; funext a; simp [Piece.join, Piece.empty]
-theorem not_first {α β : Type} [Passed α] [Passed β] (x : α) (y : β) {c : Piece} (h : Passed.memory x = .empty) (rest : Passed.memory y = c) :
+theorem not_first {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) {c : Piece bits} (h : (Passed.memory x : Piece bits) = .empty) (rest : Passed.memory y = c) :
     Passed.memory (x, y) = c := by
   show (Passed.memory x).join (Passed.memory y) = c
   rw [h, rest]; funext a; simp [Piece.join, Piece.empty]
 
 /-- If one of the two has no memory, they share none. -/
-theorem apart_none {a b : Piece} (h : a = .empty) : a.Apart b := fun _ => .inl (by rw [h]; rfl)
-theorem apart_none' {a b : Piece} (h : b = .empty) : a.Apart b := fun _ => .inr (by rw [h]; rfl)
+theorem apart_none {a b : Piece bits} (h : a = .empty) : a.Apart b := fun _ => .inl (by rw [h]; rfl)
+theorem apart_none' {a b : Piece bits} (h : b = .empty) : a.Apart b := fun _ => .inr (by rw [h]; rfl)
 
-theorem same_piece {a b : Piece} (h : a = b) : (Erased.mk a).out = (Erased.mk b).out := by rw [h]
+theorem same_piece {a b : Piece bits} (h : a = b) : (Erased.mk a).out = (Erased.mk b).out := by rw [h]
 /-! ## Several pieces at once -/
 
-theorem join_none {a b : Piece} (h : b = .empty) : a.join b = a := by rw [h]; funext x; simp [Piece.join, Piece.empty]
-theorem none_join {a b : Piece} (h : a = .empty) : a.join b = b := by rw [h]; funext x; simp [Piece.join, Piece.empty]
-theorem both_none {a b : Piece} (h : a = .empty) (h' : b = .empty) : a.join b = .empty := by rw [h, h']; funext x; simp [Piece.join, Piece.empty]
+theorem join_none {a b : Piece bits} (h : b = .empty) : a.join b = a := by rw [h]; funext x; simp [Piece.join, Piece.empty]
+theorem none_join {a b : Piece bits} (h : a = .empty) : a.join b = b := by rw [h]; funext x; simp [Piece.join, Piece.empty]
+theorem both_none {a b : Piece bits} (h : a = .empty) (h' : b = .empty) : a.join b = .empty := by rw [h, h']; funext x; simp [Piece.join, Piece.empty]
 
 /-- Two pieces came as one. Cut the first one out, and what's left is the second one. -/
-theorem first_part {a b : Piece} : (Erased.mk a).out.PartOf (Erased.mk (a.join b)).out := by
+theorem first_part {a b : Piece bits} : (Erased.mk a).out.PartOf (Erased.mk (a.join b)).out := by
   intro x v h; rw [Erased.out_mk] at h ⊢; simp [Piece.join, h]
-theorem second_rest {a b : Piece} (h : a.Apart b) : (Erased.mk ((Erased.mk (a.join b)).out.without (Erased.mk a).out)).out = (Erased.mk b).out := by
+theorem second_rest {a b : Piece bits} (h : a.Apart b) : (Erased.mk ((Erased.mk (a.join b)).out.without (Erased.mk a).out)).out = (Erased.mk b).out := by
   simp only [Erased.out_mk]
   funext x; rcases h x with h | h <;> cases h' : a x <;> simp_all [Piece.without, Piece.join]
-theorem joined {a b : Piece} : (Erased.mk ((Erased.mk a).out.join (Erased.mk b).out)).out = (Erased.mk (a.join b)).out := by simp only [Erased.out_mk]
+theorem joined {a b : Piece bits} : (Erased.mk ((Erased.mk a).out.join (Erased.mk b).out)).out = (Erased.mk (a.join b)).out := by simp only [Erased.out_mk]
 
-theorem apart_from {a b c : Piece} (h : a.Apart b) (h' : a.Apart c) : a.Apart (b.join c) := fun x => (h x).elim .inl fun hb => (h' x).elim .inl fun hc => .inr (by simp [Piece.join, hb, hc])
-theorem apart_from' {a b c : Piece} (h : a.Apart c) (h' : b.Apart c) : (a.join b).Apart c := (apart_from h.symm h'.symm).symm
+theorem apart_from {a b c : Piece bits} (h : a.Apart b) (h' : a.Apart c) : a.Apart (b.join c) := fun x => (h x).elim .inl fun hb => (h' x).elim .inl fun hc => .inr (by simp [Piece.join, hb, hc])
+theorem apart_from' {a b c : Piece bits} (h : a.Apart c) (h' : b.Apart c) : (a.join b).Apart c := (apart_from h.symm h'.symm).symm
 
-theorem is_out {a b : Piece} (h : a = b) : a = (Erased.mk b).out := by rw [h, Erased.out_mk]
-theorem on_loan {ls : List Piece} (i : Nat) {l : Piece} (h : ls[i]? = some l) : (Erased.mk l).out ∈ ls := by
+theorem is_out {a b : Piece bits} (h : a = b) : a = (Erased.mk b).out := by rw [h, Erased.out_mk]
+theorem on_loan {ls : List (Piece bits)} (i : Nat) {l : Piece bits} (h : ls[i]? = some l) : (Erased.mk l).out ∈ ls := by
   rw [Erased.out_mk]; exact List.mem_of_getElem? h
 
 /-! ## Choices in the Lean function
@@ -174,12 +179,12 @@ theorem on_loan {ls : List Piece} (i : Nat) {l : Piece} (h : ls[i]? = some l) : 
 What a Lean function does is worked out one step at a time, and most steps are true by definition. A choice isn't: it takes the answer to the question. -/
 
 /-- The code comes back with `y`, and `y` is the function's answer. -/
-theorem Works.answers {T : Target} {α β : Type} [Passed α] [Passed β] {bytes : List Byte} {x : α} {y y' : β} {n : Nat} {far : Prop} (h : y = y')
+theorem Works.answers {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y y' : β} {n : Nat} {far : Prop} (h : y = y')
     (w : Works T bytes x y' n far) : Works T bytes x y n far := h ▸ w
 
-theorem Works.named {T : Target} {α β : Type} [Passed α] [Passed β] {bytes code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (h : bytes = code)
+theorem Works.named {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (h : bytes = code)
     (w : Works T bytes x y n far) : Works T code x y n far := h ▸ w
-theorem whole_answers {β : Type} [Passed β] {y y' : β} (h : y = y') (w : Passed.whole y') : Passed.whole y := h ▸ w
+theorem whole_answers {β : Type} [Passed β bits] {y y' : β} (h : y = y') (w : Passed.whole bits y') : Passed.whole bits y := h ▸ w
 
 theorem ite_yes (c : Prop) (d : Decidable c) {α : Sort _} (x y : α) (h : c) : @ite α c d x y = x := ite_eq_left h
 theorem ite_no (c : Prop) (d : Decidable c) {α : Sort _} (x y : α) (h : ¬ c) : @ite α c d x y = y := ite_eq_right h
@@ -212,17 +217,8 @@ theorem same_bool {a b : Bool} (h : a = true) : (a = b) = (b = true) := by subst
 theorem same_bool' {a b : Bool} (h : a = false) : (a = b) = ¬ b = true := by subst h; cases b <;> simp
 theorem no_less {n m : Nat} (h : ¬ m ≤ n) : n - m = 0 := by omega
 
-theorem low_nat {xs : List Word} {gs : List Got} {a : Num} {n : Nat} (h : a.eval xs gs = BitVec.ofNat 64 n) : a.low xs gs = (UInt8.ofNat n).toBitVec := by
+theorem low_nat {xs : List Word} {gs : List (Got bits)} {a : Num} {n : Nat} (h : a.eval xs gs = BitVec.ofNat 64 n) : a.low xs gs = (UInt8.ofNat n).toBitVec := by
   rw [← Num.low_eval, h]; apply BitVec.eq_of_toNat_eq; simp
-
-/-- For the small questions that come up on the way, like whether a number is below 2⁶⁴, or whether something gets smaller. -/
-macro "small_question" : tactic => `(tactic| first
-  | omega
-  | assumption
-  | decide
-  | grind
-  | (simp_all; done)
-  | (simp_all; omega))
 
 /-! ## One way through a tree -/
 
@@ -233,7 +229,7 @@ def Tree.follow : Tree → List Bool → Nat → List Cond × List Step × Nat �
   | t, _, g => ([], [], g, t)
 
 /-- **English:** these are the right answers to these questions. -/
-def Agree (xs : List Word) (gs : List Got) : List Cond → List Bool → Prop
+def Agree (xs : List Word) (gs : List (Got bits)) : List Cond → List Bool → Prop
   | c :: cs, a :: as => (if a then c.holds xs gs else ¬ c.holds xs gs) ∧ Agree xs gs cs as
   | _, _ => True
 
@@ -241,7 +237,7 @@ theorem agree_nil : Agree xs gs [] [] := trivial
 theorem agree_yes {c : Cond} {cs : List Cond} {as : List Bool} (h : c.holds xs gs) (rest : Agree xs gs cs as) : Agree xs gs (c :: cs) (true :: as) := ⟨h, rest⟩
 theorem agree_no {c : Cond} {cs : List Cond} {as : List Bool} (h : ¬ c.holds xs gs) (rest : Agree xs gs cs as) : Agree xs gs (c :: cs) (false :: as) := ⟨h, rest⟩
 
-theorem Takes.follow {xs : List Word} {gs : List Got} (t : Tree) (as : List Bool) (g : Nat) (right : Agree xs gs (t.follow as g).1 as) :
+theorem Takes.follow {xs : List Word} {gs : List (Got bits)} (t : Tree) (as : List Bool) (g : Nat) (right : Agree xs gs (t.follow as g).1 as) :
     Takes xs gs g t (t.follow as g).2.1 (t.follow as g).2.2.1 (t.follow as g).2.2.2 := by
   induction t generalizing as g with
   | step s rest ih => exact .step (ih as _ right)
@@ -254,7 +250,7 @@ theorem Takes.follow {xs : List Word} {gs : List Got} (t : Tree) (as : List Bool
       | false => exact .no right.1 (ihn as g right.2)
   | done | again => exact .here
 
-theorem Takes.of {xs : List Word} {gs : List Got} (t : Tree) (as : List Bool) {cs : List Cond} {ss : List Step} {g : Nat} {e : Tree}
+theorem Takes.of {xs : List Word} {gs : List (Got bits)} (t : Tree) (as : List Bool) {cs : List Cond} {ss : List Step} {g : Nat} {e : Tree}
     (is : t.follow as 0 = (cs, ss, g, e)) (right : Agree xs gs cs as) : Takes xs gs 0 t ss g e := by
   have := Takes.follow (xs := xs) (gs := gs) t as 0 (by rw [is]; exact right)
   rwa [is] at this
@@ -262,11 +258,11 @@ theorem Takes.of {xs : List Word} {gs : List Got} (t : Tree) (as : List Bool) {c
 /-- The first number of the answer. The others are the argument's own. -/
 theorem first_is {w : Word} (h : a.eval xs gs = w) (rest : List Word) : a.eval xs gs :: rest = w :: rest := by rw [h]
 
-theorem on_loan' {ls : List Piece} (i : Nat) {l : Piece} {c : Erased Piece} (h : ls[i]? = some l) (is : c.out = l) : c.out ∈ ls := by
+theorem on_loan' {ls : List (Piece bits)} (i : Nat) {l : Piece bits} {c : Erased (Piece bits)} (h : ls[i]? = some l) (is : c.out = l) : c.out ∈ ls := by
   rw [is]; exact List.mem_of_getElem? h
 
-theorem loans_none {ls : List Piece} : ∀ l ∈ ([] : List Piece), l ∈ ls := nofun
-theorem loans_more {ls looks : List Piece} {l : Piece} (i : Nat) (h : ls[i]? = some l) (rest : ∀ k ∈ looks, k ∈ ls) : ∀ k ∈ l :: looks, k ∈ ls := by
+theorem loans_none {ls : List (Piece bits)} : ∀ l ∈ ([] : List (Piece bits)), l ∈ ls := nofun
+theorem loans_more {ls looks : List (Piece bits)} {l : Piece bits} (i : Nat) (h : ls[i]? = some l) (rest : ∀ k ∈ looks, k ∈ ls) : ∀ k ∈ l :: looks, k ∈ ls := by
   intro k hk; rcases List.mem_cons.1 hk with rfl | hk
   · exact List.mem_of_getElem? h
   · exact rest k hk
@@ -274,41 +270,41 @@ theorem loans_more {ls looks : List Piece} {l : Piece} (i : Nat) (h : ls[i]? = s
 /-! ## Calls -/
 
 /-- What the function got as number `k`. -/
-abbrev gotAt (gs : List Got) (k : Nat) : Got := gs[k]?.getD default
-theorem only_one (ws : List Word) (second : Got) : 2 ≤ 1 → ws[1]? = some second.value.full := fun h => absurd h (by decide)
-theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got) : k + 1 ≤ 0 → ws[i]? = some got.value.full := fun h => absurd h (Nat.not_succ_le_zero k)
+abbrev gotAt (gs : List (Got bits)) (k : Nat) : Got bits := gs[k]?.getD default
+theorem only_one (ws : List Word) (second : Got bits) : 2 ≤ 1 → ws[1]? = some second.value.full := fun h => absurd h (by decide)
+theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got bits) : k + 1 ≤ 0 → ws[i]? = some got.value.full := fun h => absurd h (Nat.not_succ_le_zero k)
 
-theorem Answers.of_returns {T : Target} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [Passed α] [Passed β]
-    (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
-    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+theorem Answers.of_returns {T : Target bits} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+    (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
     (back : Passed.memory y = info.back) : Answers T code (some i ≠ none) args got second info kept :=
   .of_works x y (far := some i ≠ none) ⟨fun place back s e out => (Works.of_returns r).runs place back s e fun _ => out nofun, r.yours, r.over⟩
     words answer more gave lent back
 
 /-- For a function that calls itself, the promise is the one about something smaller. -/
-theorem Answers.of_self {T : Target} {code : List Byte} {args : List Word} {got second info : Got} {kept : Nat} {α β : Type} [Passed α] [Passed β]
-    (x : α) (y : β) (w : Works T code x y info.stack False) (words : args = Passed.words x) (answer : 1 ≤ kept → (Passed.words y)[0]? = some got.value.full)
-    (more : 2 ≤ kept → (Passed.words y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+theorem Answers.of_self {T : Target bits} {code : List Byte} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+    (x : α) (y : β) (w : Works T code x y info.stack False) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
     (back : Passed.memory y = info.back) : Answers T code ((none : Option Nat) ≠ none) args got second info kept :=
   .of_works x y ⟨fun place back s e _ => w.runs place back s e nofun, w.yours, w.over⟩ words answer more gave lent back
 
 /-- What comes back is part of what was handed over. The others in the same call had no memory to hand over. -/
-theorem yours_too {α : Type} [Passed α] {x : α} {gave back : Piece} (h : Passed.memory x = gave) (yours : ∀ a, back.Has a → (Passed.memory x).Has a) :
+theorem yours_too {α : Type} [Passed α bits] {x : α} {gave back : Piece bits} (h : Passed.memory x = gave) (yours : ∀ a, back.Has a → (Passed.memory x).Has a) :
     ∀ a, back.Has a → gave.Has a := h ▸ yours
 
-theorem keeps_too {α : Type} [Passed α] {x : α} {gave back : Piece} (h : Passed.memory x = gave) (keeps : ∀ a, (Passed.memory x).Has a → back.Has a) :
+theorem keeps_too {α : Type} [Passed α bits] {x : α} {gave back : Piece bits} (h : Passed.memory x = gave) (keeps : ∀ a, (Passed.memory x).Has a → back.Has a) :
     ∀ a, gave.Has a → back.Has a := h ▸ keeps
 
 /-- **Math:** dom(memory(x)) ⊆ dom(memory(y))
 
 **English:** no box gets lost on the way from the argument to the answer. -/
-def Keeps {α β : Type} [Passed α] [Passed β] (x : α) (y : β) : Prop := ∀ a, (Passed.memory x).Has a → (Passed.memory y).Has a
+def Keeps (bits : Nat) {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) : Prop := ∀ a : Address bits, (Passed.memory x).Has a → (Passed.memory y).Has a
 
-theorem Keeps.answers {α β : Type} [Passed α] [Passed β] {x : α} {y y' : β} (h : y = y') (k : Keeps x y') : Keeps x y := h ▸ k
-theorem Keeps.trans {α β γ : Type} [Passed α] [Passed β] [Passed γ] {x : α} {y : β} {z : γ} (h : Keeps x y) (h' : Keeps y z) : Keeps x z := fun a ha => h' a (h a ha)
+theorem Keeps.answers {α β : Type} [Passed α bits] [Passed β bits] {x : α} {y y' : β} (h : y = y') (k : Keeps bits x y') : Keeps bits x y := h ▸ k
+theorem Keeps.trans {α β γ : Type} [Passed α bits] [Passed β bits] [Passed γ bits] {x : α} {y : β} {z : γ} (h : Keeps bits x y) (h' : Keeps bits y z) : Keeps bits x z := fun a ha => h' a (h a ha)
 
 /-- What the command proves about a function: the code works, and maybe also that nothing gets lost in registers, and that no box gets lost. -/
-structure Does (T : Target) {α β : Type} [Passed α] [Passed β] (bytes : List Byte) (x : α) (y : β) (n : Nat) (W K : Prop) : Prop where
+structure Does (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (W K : Prop) : Prop where
   works : Works T bytes x y n False
   whole : W
   keeps : K

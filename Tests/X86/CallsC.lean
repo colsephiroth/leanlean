@@ -215,8 +215,8 @@ theorem square_gets_stuck_on_ours : ¬ ∀ x, Returns linux square.code x (squar
 A condition that no chip could meet would be as bad as a false one. Here is a chip that knows one instruction more, `imul rax, rdi`. On that chip, the C is proved right, and
 then `polynomial` needs no trust at all. That's the other way to use C: describe the instructions that it needs, and prove its machine code. -/
 
-def IsImul (c : Core) (m : Mem) : Prop := m c.pc = 0x48 ∧ m (c.pc + 1) = 0x0f ∧ m (c.pc + 2) = 0xaf ∧ m (c.pc + 3) = 0xc7
-instance (c : Core) (m : Mem) : Decidable (IsImul c m) := by unfold IsImul; infer_instance
+def IsImul (c : Core) (m : Mem 64) : Prop := m c.pc = 0x48 ∧ m (c.pc + 1) = 0x0f ∧ m (c.pc + 2) = 0xaf ∧ m (c.pc + 3) = 0xc7
+instance (c : Core) (m : Mem 64) : Decidable (IsImul c m) := by unfold IsImul; infer_instance
 def imul (c : Core) : Core := { c.set rax (c.r rax * c.r rdi) with pc := c.pc + 4 }
 
 def knowsImul : RealChip where
@@ -233,7 +233,7 @@ def knowsImul : RealChip where
 private theorem high_ne : ∀ (h : BitVec 5) (l : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 → (0x0f : Byte) ≠ h ++ l := by decide +kernel
 private theorem wide_ne : ∀ r b : Reg, (0x48 : Byte) ≠ Instr.front false r b := by decide +kernel
 
-theorem imul_is_new {c : Core} {m : Mem} (is : IsImul c m) : here c m = none := by
+theorem imul_is_new {c : Core} {m : Mem 64} (is : IsImul c m) : here c m = none := by
   obtain ⟨h0, h1, -, -⟩ := is
   cases e : here c m with
   | none => rfl
@@ -278,9 +278,9 @@ theorem square_is_right (x : UInt64) : Returns (linuxOn knowsImul) square.code x
       obtain ⟨i, hi, rfl⟩ := of_row h
       rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 8; omega)
     have is : IsImul c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide), byte 3 (by decide)⟩
-    have step {m' : Mem} (is : IsImul c₁ m') : knowsImul.chip.step ((c₁, ()), m') = some (((imul c₁, ()), m'), []) := by
+    have step {m' : Mem 64} (is : IsImul c₁ m') : knowsImul.chip.step ((c₁, ()), m') = some (((imul c₁, ()), m'), []) := by
       simp only [RealChip.chip, imul_is_new is, knowsImul, ite_eq_left is, Option.map_some]
-    have again {m' : Mem} (same : ∀ a, row place square.code.length a → m a = m' a) : IsImul c₁ m' := by
+    have again {m' : Mem 64} (same : ∀ a, row place square.code.length a → m a = m' a) : IsImul c₁ m' := by
       have at_ (k : Nat) (hk : k < 4) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 4 k hk))
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
       exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2.1, (at_ 3 (by decide)) ▸ is.2.2.2⟩
