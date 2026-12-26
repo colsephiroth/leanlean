@@ -65,7 +65,7 @@ elab "compile_tiny " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do
 namespace Values
 compile_tiny total addUp count member nth everyOther longer.sameLength longer bytes allTrue
   biggest second first both withEmpty often times pairs fill orElse
-  isThere Color.next Color.isLast Point.sum Point.pick Shape.area Shape.isRed Tree.sum Tree.has Term.eval
+  isThere Color.next Color.isLast Point.sum Point.pick Pixel.sum Pixel.pick Shape.area Shape.isRed Tree.sum Tree.has Term.eval
   Meters.add far Path.length Even.sum Rose.child
 
 example (xs : List UInt64) (xs_at : At tiny xs) (room : 48 * xs.length < 2 ^ 31) : Returns X86.linux total.tiny.code xs_at (total xs) (48 * xs.length) := total.tiny.compiled xs xs_at room

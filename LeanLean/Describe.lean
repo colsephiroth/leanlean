@@ -88,12 +88,24 @@ def cellOf (tag : Nat) (parts : List Expr) : Expr := mkApp2 (mkConst ``Made.cell
 def insidePart (size : Nat) (n : Expr) : Expr := mkApp3 (mkConst ``Part.inside) madeType (mkNatLit size) n
 def linkedPart (m : Expr) : Expr := mkApp2 (mkConst ``Part.linked) madeType m
 
+/-- What this file wrote down about types, in this file and in all that it imports. Somebody can write a `MadeOf` by hand too, and then nobody knows if it's true of Lean's own values. -/
+initialize described : SimplePersistentEnvExtension Name NameSet ←
+  registerSimplePersistentEnvExtension { addEntryFn := NameSet.insert, addImportedFn := fun es => es.foldl (fun s e => e.foldl NameSet.insert s) {} }
+
 /-- Define something for the compiler's own use. Two files can both do that for the same type, so the name has the file in it. -/
 def define (name : Name) (type value : Expr) : MetaM Name := do
   let name := mkPrivateName (← getEnv) name
   addDecl <| .defnDecl { name, levelParams := [], type := ← instantiateMVars type, value := ← instantiateMVars value, hints := .abbrev, safety := .safe }
   setReducibleAttribute name
+  modifyEnv (described.addEntry · name)
   return name
+
+/-- Something in here that somebody wrote down by hand. Then it may not be true of Lean's own values. -/
+def byHand? (inst : Expr) : MetaM (Option Name) := do
+  let env ← getEnv
+  inst.getUsedConstants.findM? fun c => do
+    let ends := (← getConstInfo c).type.getForallBody.getAppFn
+    return (ends.isConstOf ``MadeOf || ends.isConstOf ``Choice) && !(described.getState env).contains c && env.getModuleIdxFor? c != env.getModuleIdxFor? ``MadeOf
 
 /-- What Lean's own compiler says: where each field is, counted from the start of the cell. -/
 def leansPlaces (ctor : Name) : MetaM (Array Nat) := do

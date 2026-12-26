@@ -1413,6 +1413,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
   let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
   let inst ← madeOf type
+  if let some h := inst.getAppFn.constName? then if (← byHand? (mkConst h)).isSome then oops v m!"'{h}' says what this is made of, and somebody wrote that by hand. I can only look into a value if I worked that out myself."
   if let some i ← onlyField? c then
     -- That's the same word, for what's in it.
     let field := Expr.proj c i v

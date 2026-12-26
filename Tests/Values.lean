@@ -159,6 +159,26 @@ def Point.pick (p : @& Point) : UInt64 :=
   | .green => .ofNat p.n
   | .blue => p.y
 
+/-- One without a `Nat`, for `use_compiled`. Its parts have every size that there is, so each one sits in a place of its own. -/
+structure Pixel where
+  bright : Bool
+  x : UInt64
+  name : String
+  half : UInt32
+  color : Color
+  next : Option UInt64
+  y : UInt64
+  quarter : UInt16
+  byte : UInt8
+
+def Pixel.sum (p : @& Pixel) : UInt64 := p.x + 3 * p.y + p.byte.toUInt64
+def Pixel.pick (p : @& Pixel) : UInt64 :=
+  if p.bright then orElse p.next 5 else
+  match p.color with
+  | .red => p.x
+  | .green => p.byte.toUInt64
+  | .blue => p.y
+
 /-- Several constructors, some with nothing in them. -/
 inductive Shape where
   | dot

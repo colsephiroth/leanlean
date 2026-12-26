@@ -1,6 +1,7 @@
 import Tests.X86.Choices
 import Tests.X86.New
 import Tests.X86.Numbers
+import Tests.X86.NativeValues
 import LeanLean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -296,6 +297,7 @@ def main : IO Unit := do
   changes "stamp" 0 stampOn fun a i => if i = 0 then a.data.foldl (· + ·) 0 else a.data[i]!
   changes "countUp" 0 countUpOn fun a i => if i = 0 then a.data[0]! + 1 else a.data[i]!
   changes "fillFor" 0 (fun a _ => fillOn a 5) fun _ _ => 5
+  Tests.Values.main
   memory
 
 where
