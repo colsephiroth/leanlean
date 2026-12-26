@@ -97,6 +97,10 @@ inductive Step where
   /-- Call a function, with these numbers. `none` is the function itself. It answers with one number or two, and the first `kept` of them get the next free numbers.
   What there is to know about the call is thing number `info`. That one is never a number that the function has. -/
   | call (fn : Option Nat) (args : List Num) (kept info : Nat)
+  /-- Work out a number and keep it. It gets the next free number, so nobody has to work it out again. -/
+  | note (value : Num)
+  /-- From here on, only these of the things that it got matter. The registers of all the others are free again. -/
+  | forget (keep : List Nat)
   deriving Lean.ToExpr
 
 /-- Another function that gets called: its machine code. -/
@@ -203,17 +207,19 @@ namespace Step
 
 /-- How many things has it got after this step, if it was `g` before? -/
 def after (g : Nat) : Step → Nat
-  | load _ | loadWord _ => g + 1
+  | load _ | loadWord _ | note _ => g + 1
   | call _ _ kept _ => g + kept
-  | store .. | storeWord .. => g
+  | store .. | storeWord .. | forget _ => g
 
-/-- What it does with memory, if it got `g` things already. -/
+/-- What it does with memory, if it got `g` things already. Noting a number does nothing with it: that's like a call that gets no memory. Forgetting something doesn't either, and that's not
+even among the acts. -/
 def act (xs : List Word) (gs : List (Got bits)) (g : Nat) : Step → Act bits
   | load p => .got (p.eval xs gs) (gs[g]?.getD default).value.low
   | store p v => .put (p.eval xs gs) (v.low xs gs)
   | loadWord p => .gotWord (p.eval xs gs) (gs[g]?.getD default).value.full
   | storeWord p v => .putWord (p.eval xs gs) (v.eval xs gs)
   | call _ _ _ info => .called (gs[info]?.getD default).gave (gs[info]?.getD default).lent (gs[info]?.getD default).back
+  | note _ | forget _ => .called .empty [] .empty
 
 /-- Everything that it gets on the way takes a register. `f` is how many functions there are to call. -/
 def ok (L : Limits) (f n g : Nat) : Step → Bool
@@ -223,13 +229,52 @@ def ok (L : Limits) (f n g : Nat) : Step → Bool
   | storeWord p v => v.ok L n g (L.room n - g) && p.wide L n g (L.room n - g - 1)
   | call fn args kept _ => g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
       args.all (·.ok L n g (L.room n - g - 1))
+  | note v => g < L.room n && v.ok L n g (L.room n - g)
+  | forget _ => true
 
 end Step
+
+/-! ## Where the things are that it got
+
+At first, thing number `k` is in register number `k` of those to work in. That's a waste once some of them aren't needed any more. So the code can move the ones that are to the front. The list `l` says which
+thing is where: number `l[i]` is in register `i`. -/
+
+/-- The same number, with each thing by its place in `l`. -/
+def Num.at_ (l : List Nat) : Num → Num
+  | arg i => arg i
+  | got k => got (l.idxOf k)
+  | lit n => lit n
+  | two op a b => two op (a.at_ l) (b.at_ l)
+  | byte a => byte (a.at_ l)
+  | not a => not (a.at_ l)
+
+def Cond.at_ (l : List Nat) : Cond → Cond
+  | same a b => same (a.at_ l) (b.at_ l)
+  | below a b => below (a.at_ l) (b.at_ l)
+
+def Place.at_ (l : List Nat) (p : Place) : Place := ⟨p.base.at_ l, p.offset⟩
+
+def Step.at_ (l : List Nat) : Step → Step
+  | load p => load (p.at_ l)
+  | store p v => store (p.at_ l) (v.at_ l)
+  | loadWord p => loadWord (p.at_ l)
+  | storeWord p v => storeWord (p.at_ l) (v.at_ l)
+  | call f args kept info => call f (args.map (·.at_ l)) kept info
+  | note v => note (v.at_ l)
+  | forget keep => forget (keep.map l.idxOf)
+
+/-- Which things are where after a step, if it got `g` things before. -/
+def Step.live (l : List Nat) (g : Nat) : Step → List Nat
+  | load _ | loadWord _ | note _ => l ++ [g]
+  | call _ _ kept _ => l ++ (List.range kept).map (g + ·)
+  | store .. | storeWord .. => l
+  | forget keep => keep
 
 /-! The same for a whole list of steps, with `g` things that it got before the first one. -/
 
 def acts (xs : List Word) (gs : List (Got bits)) : Nat → List Step → List (Act bits)
   | _, [] => []
+  | g, .forget _ :: ss => acts xs gs g ss
   | g, s :: ss => s.act xs gs g :: acts xs gs (s.after g) ss
 
 def oks (L : Limits) (f n : Nat) : Nat → List Step → Bool
@@ -270,7 +315,7 @@ def codeOf (whole : List Byte) (fns : List Fn) : Option Nat → List Byte
   | none => whole
   | some i => (fns[i]?.getD default).code
 
-/-- **English:** everything that it gets on the way has the right shape: a byte for each load, and what the function answers for each call. -/
+/-- **English:** everything that it gets on the way has the right shape: a byte for each load, the number itself for each one that it notes, and what the function answers for each call. -/
 def Gets (T : Target bits) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs : List (Got bits)) : Nat → List Step → Prop
   | _, [] => True
   | g, .load _ :: ss => (∃ b, (gs[g]?.getD default).value = .byte b) ∧ Gets T whole fns xs gs (g + 1) ss
@@ -279,6 +324,8 @@ def Gets (T : Target bits) (whole : List Byte) (fns : List Fn) (xs : List Word) 
   | g, .storeWord .. :: ss => Gets T whole fns xs gs g ss
   | g, .call f args kept info :: ss => Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept ∧
       Gets T whole fns xs gs (g + kept) ss
+  | g, .note v :: ss => (gs[g]?.getD default).value = .word (v.eval xs gs) ∧ Gets T whole fns xs gs (g + 1) ss
+  | g, .forget _ :: ss => Gets T whole fns xs gs g ss
 
 /-- The part of the compiler's proof that's the same everywhere. Take an account of permissions that has what the program does with memory, and a line in it for
 the memory of `y`. Then it's enough to show that the code really does that with memory and leaves the numbers of `y`. What it leaves behind on the stack doesn't

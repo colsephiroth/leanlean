@@ -166,7 +166,7 @@ theorem Lent.in_ {α : Type} [Passed α bits] {x : α} {m : Mem bits} : (∀ c �
 /-- **Math:** {x ∈ α : p(x)} has the words and the memory of α
 
 **English:** a proof about a value isn't there when a program runs, so nothing changes. -/
-instance {α : Type} [Passed α bits] {p : α → Prop} : Passed {x : α // p x} bits where
+instance passedWithProof {α : Type} [Passed α bits] {p : α → Prop} : Passed {x : α // p x} bits where
   words x := Passed.words bits x.1
   memory x := Passed.memory x.1
   lent x := Passed.lent x.1

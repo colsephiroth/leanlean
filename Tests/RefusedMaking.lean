@@ -1,0 +1,108 @@
+import Tests.X86.Making
+import Tests.X86.Values
+import LeanLean.X86.Native
+
+/-! Functions that make values and that the compiler says no to so far, and what it tells you then. -/
+
+namespace Tests.Making
+open LeanLean Compile LeanLean.X86 Tests.Values
+
+/-! ## What comes in -/
+
+def lend (xs : @& List UInt64) (x : UInt64) : List UInt64 := x :: xs
+/--
+error: So far a function that makes values gets everything to keep, so leave out the @& in front of the type of 'xs'.
+-/
+#guard_msgs in
+compile_def lend
+
+def twice {α : Type} (x : α) : List α := [x, x]
+/--
+error: So far I can only compile functions for one fixed type, and 'α' can be any type.
+-/
+#guard_msgs in
+compile_def twice
+
+def with_ (xs : List UInt64) (f : UInt64 → UInt64) : List UInt64 := xs.map f
+/--
+error: So far a function can't get another function, unless it's clear from the start which one:
+  UInt64 → UInt64
+-/
+#guard_msgs in
+compile_def with_
+
+def at_ (xs : List UInt64) (i : Nat) (h : i < xs.length) : List UInt64 := [xs[i]]
+/--
+error: So far a function that makes values can't ask for a proof:
+  i < xs.length
+-/
+#guard_msgs in
+compile_def at_
+
+/-! ## What's in it -/
+
+/-- Nobody can say yet what a string looks like in memory. If this went through, its claim would be about nothing at all. -/
+def only (s : String) : List String := [s]
+/--
+error: So far I can't do this with a value of this type:
+  String
+-/
+#guard_msgs in
+compile_def only
+
+def paint (s : Shape) : Shape := .painted .red s
+/--
+error: So far I can't put one of several names in a value:
+  Color.red
+-/
+#guard_msgs in
+compile_def paint
+
+def small (x : UInt32) : List UInt32 := [x]
+/--
+error: I don't know yet how a function gets or gives back something of type
+  UInt32
+-/
+#guard_msgs in
+compile_def small
+
+/-! ## What it does -/
+
+mutual
+def evens (n : Nat) : List Nat := match n with | 0 => [] | n + 1 => n :: odds n
+def odds (n : Nat) : List Nat := match n with | 0 => [] | n + 1 => evens n
+end
+/--
+error: These functions call each other, and so far I can only do that for one that calls itself: 'evens' and 'odds'
+-/
+#guard_msgs in
+compile_def evens
+
+def sorted (xs : List UInt64) : List UInt64 := xs.mergeSort
+/--
+error: So far I can't call a function when the type of what it gets depends on another value:
+  List.MergeSort.Internal.mergeSortTR₂.run✝ (fun a b => decide (a ≤ b)) v✝
+-/
+#guard_msgs in
+compile_def sorted
+
+/-- Going through a tree takes stack for every level, and here that happens again and again in a loop. -/
+def build (xs : List UInt64) (t : Tree UInt64) : Tree UInt64 := match xs with | [] => t | x :: xs => build xs (insert t x)
+/--
+error: It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that.
+-/
+#guard_msgs in
+compile_def build
+
+/-! ## Using it
+
+Lean's own values come from Lean's own memory, and these functions need a pool. -/
+
+/--
+error: So far I can't hand over something of this type:
+  List UInt64
+-/
+#guard_msgs in
+use_compiled half
+
+end Tests.Making

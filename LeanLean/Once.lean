@@ -114,6 +114,8 @@ inductive Atom where
   deriving BEq, Inhabited
 
 def markOf (n : Need) (type : Expr) : MetaM Bool := do
+  -- Something with a proof is as good as the thing itself, and the proof can be long. So Lean doesn't get to see it.
+  if type.isAppOf ``Subtype then return false
   let some u ← observing? (getDecLevel type) | return false
   unless ← isLevelDefEq u .zero do return false
   return (← synthInstance? (mkApp (mkConst (match n with | .copy => ``NoCopy | .drop => ``NoDrop)) type)).isSome

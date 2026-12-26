@@ -2,6 +2,7 @@ import LeanLean
 import Tests.Functions
 import Tests.New
 import Tests.Values
+import Tests.Making
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
 
@@ -23,12 +24,24 @@ def number : IO Word := do
 
 def numbers (l : List Nat) : String := " ".intercalate (l.map toString)
 
+open Lean Meta in
+/-- Every function that has code, for somebody outside. For a function that makes values, the compiler writes a second one with the pool in its hands, `f.making`, and the code is for that one. -/
+def forOthers : MetaM (List (Name × Compiled)) := do
+  (callees.getState (← getEnv)).toList.filterMapM fun (f, c) => do
+    if f.components.any fun part => "making_".isPrefixOf part.toString then return none
+    if f.components.contains `making then
+      let outer := (f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous
+      return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
+    if let some claim := (← getEnv).find? (f ++ `compiled) then
+      if ← forallTelescope claim.type fun xs _ => xs.anyM fun x => return (← inferType x).isAppOf ``Erased then return none
+    return some (f, c)
+
 open Lean Elab Term Meta in
 /-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
 arguments, so it's a function of those that are a `Nat`, and of how long or how deep the values are that it looks at. -/
 elab "all_claims" : term => do
   let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
-  let known ← (callees.getState (← getEnv)).toList.mapM fun (f, c) => do
+  let known ← (← forOthers).mapM fun (f, c) => do
     let stack ← if c.isC then pure (.lam `l nats (toExpr c.stack) .default) else
       let claim := (← getConstInfo (f ++ `compiled)).type
       forallTelescope claim fun xs last => withLocalDeclD `l nats fun l => do
@@ -52,16 +65,17 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
+    else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
     else [[]]
   return numbers (small.map stack)
 
 open Lean Elab Term Meta in
-/-- All the functions from `Tests/Values.lean` that have code: what to call them, the name, and the bytes. -/
-elab "codes_of_values" : term => do
-  let known := (callees.getState (← getEnv)).toList.map (·.1) |>.filter fun f => (`Tests.Values).isPrefixOf f && !f.isInternal && !f.components.contains `block
+/-- All the functions from this part of the tests that have code, `Tests.Values` for example: what to call them, the name, and the bytes. -/
+elab "codes_of " part:ident : term => do
+  let known := (← forOthers).map (·.1) |>.filter fun f => part.getId.isPrefixOf f && !f.isInternal && !f.components.contains `block
   mkListLit (← mkAppM ``Prod #[mkConst ``String, ← mkAppM ``Prod #[mkConst ``Name, mkApp (mkConst ``List [0]) (mkConst ``Byte)]]) <|
     ← known.mapM fun f => do
       let short := (f.components.drop 2).filter (· != `arm)
-      mkAppM ``Prod.mk #[toExpr (".".intercalate (short.map toString)), ← mkAppM ``Prod.mk #[toExpr (`Tests.Values ++ short.foldl (· ++ ·) .anonymous), mkConst (f ++ `code)]]
+      mkAppM ``Prod.mk #[toExpr (".".intercalate (short.map toString)), ← mkAppM ``Prod.mk #[toExpr (part.getId ++ short.foldl (· ++ ·) .anonymous), mkConst (f ++ `code)]]
 
 end Tests

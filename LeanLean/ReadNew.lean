@@ -124,7 +124,7 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
   let some apart ← apart? w.heap b | oops b "I can't see that this isn't in the heap already."
   let e := mkApp2 (sized ``Heap.after) w.heap b
   let came ← mkAppM ``Prod.mk #[w.heap, b]
-  let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
+  let inst (v : Expr) := do passing (← inferType v)
   let (fn, h, stack) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
   let theirs := mkConst (``Heap.back ++ r.backend.names ++ `code)
   let promise := mkAppN (sized ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
@@ -173,7 +173,7 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let places ← withPlaces fType args
   let came ← withHeap parts
   let x := came.getArg! 2
-  let inst (v : Expr) := do synthInstance (← passedType (← inferType v))
+  let inst (v : Expr) := do passing (← inferType v)
   let γ := w.γ
   let answer (y : Expr) := answerOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
   let heap (y : Expr) := heapOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
@@ -191,7 +191,7 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
     | none => do
       let (i, h, stack) ← promiseOf f (places.push w.heap)
       let theirs := mkConst (f ++ r.backend.names ++ `code)
-      let common := #[r.target, ← inferType x, γ, ← inst x, ← synthInstance (← passedType (γ)), ← synthInstance (← mkAppM ``CanFail #[γ]), ← synthInstance (← tellsType γ), theirs, x, e, w.heap, stack, h]
+      let common := #[r.target, ← inferType x, γ, ← inst x, ← passing γ, ← synthInstance (← mkAppM ``CanFail #[γ]), ← synthInstance (← tellsType γ), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (sized n) common
       let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, common[6]!, theirs, x, e, w.heap, stack]
       let promise := of ``Runs.returns

@@ -5,11 +5,13 @@ import Tests.X86.Values
 namespace Tests.Values
 open LeanLean Compile
 
-/-! ## A value has to be lent, and a function can't make one yet -/
+/-! ## A function that answers with a number
+
+It can only look at values. The ones that make new ones are in `RefusedMaking.lean`. -/
 
 def noMark (xs : List UInt64) : Bool := xs.isEmpty
 /--
-error: 'xs' is a value in memory, and so far a compiled function can only borrow those. Put @& in front of its type, and it promises only to look:
+error: 'xs' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look:
   (xs : @& List UInt64)
 -/
 #guard_msgs in
@@ -24,29 +26,11 @@ error: The @& in front of 'p' is only about the first part of its type. Put brac
 #guard_msgs in
 compile_def markInTheWrongPlace
 
-def startWith (x : UInt64) (xs : @& List UInt64) : List UInt64 := x :: xs
-/--
-error: 'Tests.Values.startWith' gives back a value in memory, of type
-  List UInt64
-That takes new memory for its parts. So far a compiled function can only look at the values that it gets. It can answer with a number, a Bool or one of several names.
--/
-#guard_msgs in
-compile_def startWith
-
-def giveBack (xs : @& List UInt64) : List UInt64 := xs
-/--
-error: 'Tests.Values.giveBack' gives back a value in memory, of type
-  List UInt64
-That takes new memory for its parts. So far a compiled function can only look at the values that it gets. It can answer with a number, a Bool or one of several names.
--/
-#guard_msgs in
-compile_def giveBack
-
 def oneMore (x : UInt64) (xs : @& List UInt64) : UInt64 := total (x :: xs)
 /--
 error: I can't turn this into x86-64 code yet:
   x :: xs
-This makes a new value, and that takes new memory. So far a compiled function can only look at the values that it gets.
+This makes a new value, and that takes new memory. So far a function that answers with a number can only look at values.
 -/
 #guard_msgs in
 compile_def oneMore

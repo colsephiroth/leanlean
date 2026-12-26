@@ -5,6 +5,7 @@
    "parts": [
     "look-values",
     "make-values",
+    "make",
     "arrays",
     "big-numbers",
     "closures",
@@ -112,6 +113,7 @@
     "look-values",
     "layout",
     "make-values",
+    "make",
     "arrays",
     "big-numbers",
     "closures",
@@ -691,7 +693,7 @@
    "state": "built",
    "does": "Keeps track of the free memory, hands out blocks and takes them back. It's ordinary Lean code, compiled and proved like everything else.",
    "why": "It's proved that no memory is handed out twice, and that you always get a block if there's enough room in a row.",
-   "gap": "It can't ask Linux for more memory while the program runs. A faster version for many small pieces is part of “Make new values”.",
+   "gap": "It can't ask Linux for more memory while the program runs, and it isn't made for many small pieces. Lists and trees have a faster place of their own.",
    "more": [
     "LeanLean.Heap.new.compiled",
     "LeanLean.Heap.back.compiled",
@@ -792,21 +794,84 @@
   {
    "id": "make-values",
    "name": "Make new values and clean up",
-   "state": "progress",
-   "does": "Functions that build new lists and trees, and memory that goes back by itself when nobody needs a value any more.",
-   "why": "It's the second and biggest of the five pieces. After it you can compile things like `xs.map (· + 1)`.",
-   "covers": "Counting who holds a value, cleaning up, changing a value in place when nobody else has it, a faster heap, and a new word `make` that lets you catch running out of memory.",
-   "sorted": "The work has started. Nothing of it is on main yet.",
-   "sketch": {
-    "from": "From the plan for ordinary Lean values",
-    "lean": "def halve (xs : List Nat) := xs.map (· / 2)",
-    "math": "halve(xs) = [⌊x / 2⌋ : x ∈ xs], or the error that there's no room"
-   },
+   "state": "built",
+   "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more.",
+   "why": "It's the second and biggest of the five pieces. With it you can compile things like `xs.map (· / 2)`, or put a number in a tree.",
+   "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share.",
+   "more": [
+    "Tests.Making.half.compiled",
+    "Tests.Making.insert.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/Counts.lean",
+    "LeanLean/Books.lean",
+    "LeanLean/Pool.lean",
+    "LeanLean/LetGo.lean",
+    "LeanLean/Cells.lean",
+    "LeanLean/Steps.lean | def Makes",
+    "LeanLean/PoolCode.lean",
+    "LeanLean/Making.lean",
+    "LeanLean/Pool/Ready.lean",
+    "LeanLean/Pool/Code.lean",
+    "LeanLean/Pool/Arm.lean",
+    "Tests/Making.lean | def merge",
+    "Tests/X86/Making.lean",
+    "Tests/X86/MakingMore.lean",
+    "Tests/X86/MakingSmall.lean",
+    "Tests/X86/MakingClaims.lean",
+    "Tests/Arm/Making.lean",
+    "Tests/Arm/MakingMore.lean",
+    "Tests/Arm/MakingSmall.lean",
+    "Tests/X86/PoolCheats.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Making.half",
+     "name": "half",
+     "purpose": "It's ordinary Lean with `map` from Lean's own library, and nothing in it says where memory comes from or goes.",
+     "math": "half(xs) = [⌊x / 2⌋ : x ∈ xs]",
+     "english": "Halve every number in a list. If nobody else has the list, it's changed in place."
+    },
+    {
+     "lean": "LeanLean.Makes",
+     "name": "Makes",
+     "purpose": "It's the promise for functions that make values: the right answer, or no room, and either way nobody else notices a thing."
+    },
+    {
+     "lean": "LeanLean.Fine",
+     "name": "Fine",
+     "purpose": "Says that every count is right and that no memory is lost."
+    },
+    {
+     "lean": "Tests.X86.losing_it_breaks_it",
+     "name": "losing_it_breaks_it",
+     "purpose": "Machine code that loses a cell can't keep the promise, even if its answer is right.",
+     "math": "no proof of Makes(code, forget) exists for code that returns [] and leaves the list where it is",
+     "english": "This code gives the right answer and forgets to clean up. Lean runs it, and proves that it breaks the promise."
+    }
+   ],
    "kids": [
     "look-values",
     "heap",
     "new-memory",
     "layout"
+   ]
+  },
+  {
+   "id": "make",
+   "name": "Catch it when there's no room",
+   "state": "scope",
+   "does": "A word, `make`, for functions that ask for memory: it makes an ordinary value, and if there's no room for it, the function can catch that and go on.",
+   "why": "A list function's type doesn't say that it can run out of memory. Today that error goes to whoever called. With `make`, a function can handle it halfway.",
+   "sorted": "It's the rest of the second piece in the plan for ordinary Lean values.",
+   "sketch": {
+    "from": "From the plan for ordinary Lean values",
+    "lean": "let ys ← make (halve xs)",
+    "math": "ys = halve(xs), or the error that there's no room"
+   },
+   "kids": [
+    "make-values",
+    "new-memory"
    ]
   },
   {

@@ -201,4 +201,10 @@ theorem has_iff (b : Buf bits) (a : Address bits) : (Passed.memory b).Has a ↔ 
   · rw [dite_eq_right h]; exact ⟨fun h' => absurd rfl h', fun h' => absurd h' h⟩
 
 end Buf
+/-- **Math:** noted(w) = w
+
+**English:** the same number. The compiler works it out right here and keeps it in a register. Without this, it works a number out again each time that something asks for it, and
+that's fine for something like `i + 1`. It's not worth it for something longer that's needed more than once. -/
+def noted (w : Word) : Word := w
+
 end LeanLean

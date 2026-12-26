@@ -17,6 +17,17 @@ import LeanLean.Heap
 import LeanLean.New
 import LeanLean.Layout
 import LeanLean.LeanLayout
+import LeanLean.Counts
+import LeanLean.Books
+import LeanLean.Pool
+import LeanLean.LetGo
+import LeanLean.Cells
+import LeanLean.Steps
 import LeanLean.Compile
 import LeanLean.Heap.Code
 import LeanLean.Heap.Arm
+import LeanLean.PoolCode
+import LeanLean.Making
+import LeanLean.Pool.Ready
+import LeanLean.Pool.Code
+import LeanLean.Pool.Arm

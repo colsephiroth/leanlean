@@ -580,3 +580,276 @@ def check_values(codes, call, blocks_memory, same_memory, on):
     if len(codes) != 37:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
+
+
+# A pool of cells, and functions that make values in it. This is what `Pool.lean` and `Counts.lean` say about Lean's own cells, written once more by hand. The desk comes first: the number of the
+# first box that nobody has used yet, the number after the last one, and for each size the first free cell. A free cell says in its first eight boxes where the next one is.
+DESK = 4096
+CONS, BOX = 24, 16
+
+
+class Cell:
+    """One cell of a value: which constructor, how many links it has, and all of its parts. A part is a number, another cell, or bytes."""
+    def __init__(self, tag, links, inside=b""):
+        self.tag, self.links, self.inside, self.size = tag, links, inside, 8 + 8 * len(links) + len(inside)
+        self.forever = False
+
+
+def build(kind, x, known):
+    """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
+    if kind in ("nat", "byte", "answer"):
+        return bare(x)
+    key = repr((kind, x))
+    if key in known and random.random() < known["often"]:
+        return known[key]
+    if kind == "word":
+        out = Cell(0, [], x.to_bytes(8, "little"))
+    elif kind == "tree":
+        out = NIL if x is None else Cell(1, [build("tree", x[0], known), build("word", x[1], known), build("tree", x[2], known)])
+    elif kind[0] == "list":
+        out = NIL
+        for i in reversed(range(len(x))):
+            key = repr((kind, x[i:]))
+            if key in known and random.random() < known["often"]:
+                out = known[key]
+            else:
+                out = known[key] = Cell(1, [build(kind[1], x[i], known), out])
+        return out
+    elif kind[0] == "pair":
+        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x)])
+    elif kind[0] == "option":
+        out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
+    known[key] = out
+    return out
+
+
+class Pool:
+    """A pool with these values in it, each held as often as it's in `held`, some free cells, and some boxes that nobody has used. Everything is in any order."""
+    def __init__(self, memory, held, unused):
+        self.memory, cells, todo = memory, {}, [w for w in held if isinstance(w, Cell)]
+        while todo:
+            c = todo.pop()
+            if id(c) not in cells:
+                cells[id(c)] = c
+                todo += [w for w in c.links if isinstance(w, Cell)]
+        counts = collections.Counter(id(w) for w in [*held, *(w for c in cells.values() for w in c.links)] if isinstance(w, Cell))
+        free = [random.choice([16, 24, 24, 32, 40]) for _ in range(random.choice([0, 0, 1, 2, 9]))]
+        rows = [("cell", c, c.size) for c in cells.values()] + [("free", None, n) for n in free] + [("unused", None, unused)]
+        random.shuffle(rows)
+        at_, self.tiles = BLOCKS + DESK, []
+        memory[:] = random.randbytes(SIZE)
+        self.put(BLOCKS, bytes(DESK))
+        for what, c, n in rows:
+            if random.random() < 0.1:
+                at_ += 8
+            if at_ + n > BLOCKS + SIZE:
+                raise MemoryError
+            self.tiles.append((at_, n))
+            if what == "cell":
+                c.at_ = at_
+            elif what == "free":
+                self.put(at_, self.word(BLOCKS + n).to_bytes(8, "little"))
+                self.put(BLOCKS + n, at_.to_bytes(8, "little"))
+            else:
+                self.put(BLOCKS, at_.to_bytes(8, "little") + (at_ + n).to_bytes(8, "little"))
+            at_ += n
+        # Only now everybody has an address.
+        for c in cells.values():
+            self.put(c.at_, (0 if c.forever else counts[id(c)]).to_bytes(4, "little") + c.size.to_bytes(2, "little") + bytes([len(c.links), c.tag]))
+            self.put(c.at_ + 8, b"".join(self.where(w).to_bytes(8, "little") for w in c.links) + c.inside)
+        self.tiles = sorted(t for t in self.tiles if t[1])
+
+    def put(self, at_, data):
+        self.memory[at_ - BLOCKS:at_ - BLOCKS + len(data)] = data
+
+    def word(self, at_, n=8):
+        return int.from_bytes(self.memory[at_ - BLOCKS:at_ - BLOCKS + n], "little")
+
+    def where(self, w):
+        return w.at_ if isinstance(w, Cell) else w
+
+    def left(self):
+        return self.word(BLOCKS + 8) - self.word(BLOCKS)
+
+    def read(self, kind, w):
+        """Which value this word is."""
+        if kind in ("nat", "byte", "answer"):
+            if w % 2 == 0:
+                sys.exit("A number isn't one any more.")
+            return w // 2
+        if kind == "word":
+            return self.word(w + 8)
+        link = lambda i: self.word(w + 8 + 8 * i)
+        if kind == "tree":
+            return None if w == NIL else (self.read("tree", link(0)), self.read("word", link(1)), self.read("tree", link(2)))
+        if kind[0] == "list":
+            out = []
+            while w != NIL:
+                out.append(self.read(kind[1], link(0)))
+                w = link(1)
+            return out
+        if kind[0] == "pair":
+            return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
+        return None if w == NIL else (self.read(kind[1], link(0)),)
+
+    def right(self, name, held):
+        """Every cell says exactly how many have it, and every box is in a cell that somebody has, in a free one, or was never used. So nothing got lost, and nothing is free twice."""
+        counts, todo, tiles = collections.Counter(), list(held), []
+        while todo:
+            w = todo.pop()
+            if w % 2 == 0:
+                counts[w] += 1
+                if counts[w] == 1:
+                    size, links = self.word(w + 4, 2), self.word(w + 6, 1)
+                    tiles.append((w, size))
+                    todo += [self.word(w + 8 + 8 * i) for i in range(links)]
+        for w, n in counts.items():
+            if self.word(w, 4) not in (0, n):
+                sys.exit(f"After {name}, a cell says that {self.word(w, 4)} have it, and it's {n}.")
+        for n in range(16, DESK, 8):
+            w = self.word(BLOCKS + n)
+            while w != 0 and len(tiles) < SIZE:
+                tiles.append((w, n))
+                w = self.word(w)
+        tiles += [(self.word(BLOCKS), self.left())] if self.left() else []
+        if joined(sorted(tiles)) != joined(self.tiles):
+            sys.exit(f"After {name}, some memory got lost, or it's free twice.")
+
+
+def joined(tiles):
+    """The same boxes, with rows that touch as one. If two of them share a box, that's no good."""
+    out = []
+    for a, n in tiles:
+        if out and out[-1][0] + out[-1][1] > a:
+            return None
+        if out and out[-1][0] + out[-1][1] == a:
+            out[-1] = out[-1][0], out[-1][1] + n
+        else:
+            out.append((a, n))
+    return out
+
+
+def mirror(t):
+    return t and (mirror(t[2]), t[1], mirror(t[0]))
+
+
+def insert(t, x):
+    if t is None:
+        return None, x, None
+    l, y, r = t
+    return (insert(l, x), y, r) if x < y else (l, y, insert(r, x)) if x > y else t
+
+
+def in_order(t):
+    return in_order(t[0]) + [t[1]] + in_order(t[2]) if t else []
+
+
+def way(t, x):
+    """How many cells of the tree there are on the way to `x`."""
+    return 0 if t is None or t[1] == x else 1 + way(t[0] if x < t[1] else t[2], x)
+
+
+WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
+# For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
+# of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
+MAKES = {
+    "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
+    "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
+    "add": ([NATS, "nat"], NATS, lambda xs, k: [x + k for x in xs], lambda xs, k: CONS * len(xs), 0),
+    "join": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
+    "backwards": ([WORDS], WORDS, lambda xs: xs[::-1], lambda xs: CONS * len(xs), 0),
+    "above": ([WORDS, "bare word"], WORDS, lambda xs, k: [x for x in xs if x > k], lambda xs, k: CONS * len(xs), 0),
+    "zip": ([NATS] * 2, ("list", ("pair", "nat", "nat")), lambda xs, ys: list(zip(xs, ys)), lambda xs, ys: (CONS + CONS) * min(len(xs), len(ys)), 0),
+    "merge": ([WORDS] * 2, WORDS, None, lambda xs, ys: CONS * (len(xs) + len(ys)), 0),
+    "low": ([BYTES, "bare byte"], BYTES, lambda xs, k: [1 if x > k else (x + 2) % 256 for x in xs], lambda xs, k: CONS * len(xs), CONS),
+    "flips": ([ANSWERS], ANSWERS, lambda xs: [1 - x for x in xs], lambda xs: CONS * len(xs), 0),
+    "cap": ([WORDS, "bare word"], WORDS, lambda xs, k: [min(x, k) for x in xs], lambda xs, k: (CONS + BOX) * len(xs), 0),
+    "less": ([NATS, "nat"], NATS, lambda xs, k: [max(x - k, 0) for x in xs], lambda xs, k: CONS * len(xs), 0),
+    "copies": (["nat", "nat"], NATS, lambda n, x: [x] * n, lambda n, x: CONS * n, None),
+    "pair": (["bare byte", "bare byte"], ("list", "byte"), lambda x, b: [x, (x + 1) % 256] if b else [], lambda x, b: 2 * CONS, None),
+    "far": ([WORDS], WORDS, lambda xs: [(x + 1) % 2**64 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
+    "head": ([NATS], ("option", "nat"), lambda xs: (xs[0],) if xs else None, lambda xs: 16, None),
+    "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
+    "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
+    "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
+    "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None)}
+
+
+def merge(xs, ys):
+    out, xs, ys = [], xs[::-1], ys[::-1]
+    while xs and ys:
+        out.append(xs.pop() if xs[-1] <= ys[-1] else ys.pop())
+    return out + xs[::-1] + ys[::-1]
+
+
+def check_making(codes, call, blocks_memory, now, same_memory, on):
+    """The same for functions that make new values, 400 times each, in a pool that's often too small. Whoever else has a part of the values, their values have to stay as they were."""
+    done, ran_out, in_place = 0, 0, 0
+    if set(codes) != {"Making." + n for n in MAKES}:
+        sys.exit("The functions that make values aren't the ones that this script knows.")
+    few = lambda: random.choice([0, 1, 2, random.randrange(24)])
+    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62)]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
+            "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
+
+    def some(kind):
+        if kind in any_:
+            return any_[kind]()
+        return [some(kind[1]) for _ in range(few())] if kind[0] == "list" else tuple(map(some, kind[1:]))
+
+    for name, (stacks, code) in codes.items():
+        gets, gives, what, room, new = MAKES[name.removeprefix("Making.")]
+        for _ in range(400):
+            while True:
+                xs = [some(k) for k in gets]
+                if name == "Making.copies":
+                    xs[0] = few()
+                if name == "Making.pair":
+                    xs = [random.randrange(256), random.randrange(2)]
+                if name == "Making.insert" and random.random() < 0.3 and xs[0]:
+                    xs[1] = random.choice(in_order(xs[0]))
+                known = {"often": random.choice([0, 0, 0.3, 1])}
+                words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
+                # Somebody else may have some of these values, or a part of one.
+                others = [(k, x) for k, x in zip(gets, xs) if not k[:4] == "bare" and random.random() < 0.5] if known["often"] else []
+                others = [(k, x[random.randrange(len(x) + 1):] if k[0] == "list" else x) for k, x in others for _ in range(random.randrange(1, 3))]
+                others += [(WORDS, some(WORDS))] * random.randrange(2)
+                theirs = [build(k, x, known) for k, x in others]
+                alone = known["often"] == 0
+                most = room(*xs)
+                unused = random.choice([0, 8, most // 16 * 8, most, most, most + 8 * random.randrange(9)])
+                try:
+                    pool = Pool(blocks_memory, [w for w, k in zip(words, gets) if not k[:4] == "bare"] + theirs, unused)
+                    break
+                except MemoryError:
+                    pass
+            sizes = [len(x) if isinstance(x, list) else deep(x) if k == "tree" else x for k, x in zip(gets, xs) if k == "tree" or k == "nat" or k[0] == "list"]
+            m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
+            before = bytes(blocks_memory)
+            w = call(name, stacks[24 * m + n], code, BLOCKS, *map(pool.where, words))[0]
+            blocks_memory[:] = now()
+            same_memory(name)
+            theirs = [pool.where(t) for t in theirs]
+            pool.right(name, theirs + [w] * (w != 0))
+            if [pool.read(k, t) for t, (k, _) in zip(theirs, others)] != [x for _, x in others]:
+                sys.exit(f"{name} changed a value that isn't its own.")
+            mine = [False] * SIZE
+            for a, size in [(BLOCKS, DESK), *pool.tiles]:
+                mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
+            if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
+                sys.exit(f"{name} changed something outside of the pool.")
+            too_big = gives == NATS and name == "Making.add" and any(x + xs[1] >= 2**63 for x in xs[0])
+            if w == 0:
+                ran_out += 1
+                if unused >= most and not too_big:
+                    sys.exit(f"{name} said that memory ran out, and there was enough.")
+            elif too_big or pool.read(gives, w) != (what or merge)(*xs):
+                sys.exit(f"{name} gave a wrong answer.")
+            elif alone and new is not None:
+                in_place += 1
+                if pool.left() < unused - new:
+                    sys.exit(f"{name} took new memory, and nobody else had the values.")
+            done += 1
+    if not 300 < ran_out < done // 2 or in_place < 1000:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
+    print(f"{len(codes)} functions that make values ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}. Memory ran out in {ran_out} of them, every count was "
+          f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all.")

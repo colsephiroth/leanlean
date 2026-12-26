@@ -505,6 +505,7 @@ theorem answer_right {xs : List Word} (few : xs.length ≤ 6) {gs : List (Got 64
         · rename_i h; simp only [List.cons.injEq, and_true] at h
           obtain ⟨rfl, rfl⟩ := h
           simp only [Bool.and_eq_true, decide_eq_true_eq] at ok; exact ⟨ok.1.1, ok.1.2, ok.2⟩
+        · rename_i h; cases h
         · cases ok
       obtain ⟨q, va, vb⟩ := pair_right few a b s ok.1 ok.2.1 ok.2.2 has got
       refine ⟨?_, fun i hi => ?_⟩
@@ -514,7 +515,7 @@ theorem answer_right {xs : List Word} (few : xs.length ≤ 6) {gs : List (Got 64
         match i, hi with
         | 0, _ => exact (both_there _).1.trans va
         | 1, _ => exact (both_there _).2.trans vb
-  | [], ok => simp [answerOk] at ok
+  | [], _ => exact ⟨Chip.calm_nil, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   | _ :: _ :: _ :: _, ok => simp [answerOk] at ok
 
 /-! ## All of it -/
