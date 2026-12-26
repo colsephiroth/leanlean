@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 
-from functions import BLOCKS, MORE_NUMBERS, SIZE, check, check_heap
+from functions import BLOCKS, SIZE, check, check_heap
 
 cases, words, codes, heap_codes = [], [], {}, {}
 for line in sys.stdin:
@@ -144,8 +144,10 @@ for text, word, before, after, (spot,), there, then in cases:
         sys.exit(f"The emulator disagrees about '{text}' from {before}: Lean says {after}, and the emulator {(pc, sp, flags >> 28, x)}.")
     if emulator.read(DATA, DATA_SIZE) != memory[DATA]:
         sys.exit(f"The emulator disagrees about memory after '{text}'.")
-    kinds[(text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp").replace("neg", "sub")] += 1
-if len(kinds) != 17:
+    kind = text.split()[0] if "sp, sp" not in text else "sub sp" if text.startswith("sub") else "add sp"
+    # LLVM has names of its own for some that have number 31 in them.
+    kinds["orr" if kind == "mov" and "#" not in text else {"neg": "sub", "mneg": "msub"}.get(kind, kind)] += 1
+if len(kinds) != 26:
     sys.exit("Not every instruction was tried.")
 print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): the emulator agrees.")
 
@@ -156,7 +158,8 @@ def hexes(w):
 
 
 OURS = (r"(add|sub) x\w+, x\w+, x\w+|(neg|cmp) x\w+, x\w+|ret( x\w+)?|(strb|ldrb) w\w+, \[(x\d+|sp)(, #\d+)?\]|(str|ldr) x\w+, \[(x\d+|sp)(, #\d+)?\]|"
-        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp")
+        r"movk x\w+, #\d+, lsl #16|uxtb w\w+, w\w+|(b|bl|b\.ne|b\.hs) #-?\d+|(add|sub) sp, sp, #\d+|mov sp, sp|"
+        r"(mul|mneg|udiv|and|orr|eor|lsl|lsr) x\w+, x\w+, x\w+|msub x\w+, x\w+, x\w+, x\w+|(mvn|mov) x\w+, x\w+")
 ours = {hexes(w): (w, text) for w, text in words + [(c[1], c[0]) for c in cases]}
 listing = subprocess.run(["llvm-mc", "-triple=aarch64", "-disassemble", "-show-encoding"], capture_output=True, text=True,
                          input="\n".join(e.replace(",", " ") for e in ours)).stdout
@@ -204,5 +207,5 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-check(codes, {"polynomialTwice", "twoBytes", "fnv", *MORE_NUMBERS}, call, memory[BLOCKS], same_memory, "in the emulator")
+check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, "in the emulator")
 check_heap(heap_codes, call, memory[BLOCKS], lambda: emulator.read(BLOCKS, SIZE), same_memory, "in the emulator")

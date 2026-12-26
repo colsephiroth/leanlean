@@ -12,7 +12,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide and work with bits. All of that but the last three compiles for 64-bit Arm too, each function with its proof. So far that code has only run in an emulator.
+**How far it is:** Lean has checked everything in layers 2 to 5 below. Layer 6 is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide and work with bits. All of that compiles for 64-bit Arm too, each function with its proof. So far that code has only run in an emulator.
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -269,10 +269,11 @@ def Core.Able (c : Core) : Instr → Prop
 
 **The target is any 64-bit Arm core that follows Arm's own rules for calls (AAPCS64).** Nothing about it needs an operating system, and Linux on Arm follows the same rules, so the same bytes are right for both.
 
-This description has seventeen instructions, and they do nearly the same as the ones above, without multiplying, dividing and bits: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, load and store a byte or eight bytes, move the stack pointer down or up, call, return, and the same three jumps. Each one takes 4 bytes. Two things are different from x86-64:
+This description has twenty-six instructions too, and they do nearly the same: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, multiply, divide, multiply and take that away from another number, the same six for bits, load and store a byte or eight bytes, move the stack pointer down or up, call, return, and the same three jumps. Each one takes 4 bytes. Three things are different from x86-64:
 
 - **A call puts the return address in a register,** `x30`, and not on the stack. A function that calls another one saves it first.
 - **The stack pointer has to be a multiple of 16** when a load or a store uses it. The description gives anything else no meaning, so code that breaks this rule gets no proof.
+- **Dividing by zero gives 0,** and nothing stops. That's what Lean says too.
 
 A program with no operating system has to set up memory as ordinary memory first. Until then, a real core refuses to load or store eight bytes at an address that isn't a multiple of 8, and our description doesn't know about that.
 
@@ -578,10 +579,10 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 
 ### What it can compile
 
-Apart from the numbers, this is the same on x86-64 and on Arm.
+This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. On x86-64, everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. On Arm it's `+`, `-` and comparing so far. Powers don't work yet, nor does a number from 2³² on that's written in the code.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. Powers don't work yet, nor does a number from 2³² on that's written in the code.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
@@ -645,9 +646,9 @@ theorem divide_compiled (x y : UInt64) : Returns linux divide.code (x, y) (x / y
 ```
 
 - **Math:** for all x and y, the code always comes back from (x, y) with (⌊x / y⌋, x mod y), and with (0, x) if y = 0
-- **English:** what comes out of a division, and what's left over. The chip stops a program that divides by zero. Lean says that x / 0 is 0 and x % 0 is x, so the code checks for a zero first and gives those answers. If you divide by a number that's written there, like `x / 10`, there's nothing to check.
+- **English:** what comes out of a division, and what's left over. An x86-64 chip stops a program that divides by zero. Lean says that x / 0 is 0 and x % 0 is x, so the code checks for a zero first and gives those answers. If you divide by a number that's written there, like `x / 10`, there's nothing to check. Arm chips say the same as Lean, so `divide.arm.code` doesn't check anything either.
 
-Moving bits has a trap too: the chip looks only at the last six bits of how far to go, so 64 places are the same as none. For a `UInt64`, Lean says the same. For a `Nat` nothing is left after 64 places, so the code asks first:
+Moving bits has a trap too, on both kinds of chip: they look only at the last six bits of how far to go, so 64 places are the same as none. For a `UInt64`, Lean says the same. For a `Nat` nothing is left after 64 places, so the code asks first. Here it is for x86-64:
 
 ```lean
 def shiftRight (a n : Nat) : Nat := a >>> n
@@ -857,7 +858,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
-   - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. No AMD chip has been tried. The Arm description has only been compared with an emulator, on 6,800 single instructions, and with LLVM. That emulator doesn't check the rule about multiples of 16, so there we only have Arm's manual to go by.
+   - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. No AMD chip has been tried. The Arm description has only been compared with an emulator, on 10,400 single instructions, and with LLVM. That emulator doesn't check the rule about multiples of 16, so there we only have Arm's manual to go by.
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **What's around our bytes when normal Lean calls them.** That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
@@ -872,7 +873,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 5. Let compiled functions get new memory and give it back. This is done.
 6. Let each kind of hardware say how big an address is. This is done.
 7. Bring Arm level with x86-64: calls, choices, loops and new memory. This is done.
-8. Teach the compiler to multiply, divide and work with bits. This is done on x86-64, and Arm comes next.
+8. Teach the compiler to multiply, divide and work with bits. This is done.
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
@@ -928,7 +929,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip, with twenty-six instructions and with seventeen |
+| 3 | `X86.lean` | `Arm.lean` | the chip, with twenty-six instructions each |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
 | 5 | `X86/Numbers.lean` | | which instructions work out a number, and the proof that they do |
@@ -947,7 +948,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/Calls.lean` and `Arm/Calls.lean`: functions that call other functions, loans that end in the middle, and code that cheats with the stack.
 - `X86/Choices.lean` and `Arm/Choices.lean`: functions with several arguments, choices and loops.
 - `X86/LoopCheats.lean`: wrong and harmful code for those, like a loop that goes one byte too far.
-- `X86/Numbers.lean` and `X86/NumberCheats.lean`: the functions with bits and divisions as machine code, and wrong code for them that's right nearly always, like dividing without asking about zero.
+- `X86/Numbers.lean`, `X86/NumberCheats.lean`, `Arm/Numbers.lean` and `Arm/NumberCheats.lean`: the functions with bits and divisions as machine code, and wrong code for them that's right nearly always, like dividing without asking about zero.
 - `Arm/StackCheats.lean`: the same for Arm, and code that loses the return address or leaves the stack pointer wrong.
 - `New.lean`, `X86/New.lean` and `Arm/New.lean`: functions that ask for memory, proofs about them, and their machine code.
 - `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
@@ -969,7 +970,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 ## From the old repo
 
-This is a first guess, to be checked piece by piece before anything is copied. So far seventeen Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
+This is a first guess, to be checked piece by piece before anything is copied. So far twenty-six Arm instructions were needed, written new from Arm's manual, and the old compiler proof wasn't:
 
 | Likely to carry over | Likely to be replaced | Waiting for a place |
 | --- | --- | --- |

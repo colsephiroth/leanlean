@@ -108,7 +108,7 @@ C comes with no proof, so what it should do is a condition of the claim, just as
 
 c_code square for arm stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
 
-/-- Eight bytes: `mul x0, x0, x0` and `ret`. Our description of the chip doesn't know `mul`. -/
+/-- Eight bytes: `mul x0, x0, x0` and `ret`. -/
 example : square.arm.code = [0x00, 0x7c, 0x00, 0x9b,  0xc0, 0x03, 0x5f, 0xd6] := rfl
 
 /--

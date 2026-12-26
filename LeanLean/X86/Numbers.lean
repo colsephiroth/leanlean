@@ -26,10 +26,9 @@ abbrev limits : Limits where
   wide   := (· < 2 ^ 31)
   room n := (free n).length
   extra
-    | .shl, _ | .shr, _ => some 1
-    | .div, sure | .mod, sure => some (if sure then 1 else 2)
-    | _, _ => some 0
-  turns  := true
+    | .shl, _ | .shr, _ => 1
+    | .div, sure | .mod, sure => if sure then 1 else 2
+    | _, _ => 0
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (n : Nat) (q : Reg) : Nat := (free n).idxOf? q |>.elim 0 (· + 1)
@@ -333,7 +332,7 @@ theorem any_right (div : Bool) {t b : Reg} {x y : Word} (own : Own t) (ta : t �
     · simp only [ite_eq_right h, Bool.false_eq_true, ite_false]
 
 /-- **Every operation is right**, whichever registers it's about. -/
-theorem two_right {op : Op} {sure : Bool} {n d t k : Nat} {a b : Reg} (few : n ≤ 6) (extra : limits.extra op sure = some k) (lt : d < t) (near : t ≤ d + 2) (enough : t + k ≤ limits.room n)
+theorem two_right {op : Op} {sure : Bool} {n d t k : Nat} {a b : Reg} (few : n ≤ 6) (extra : limits.extra op sure = k) (lt : d < t) (near : t ≤ d + 2) (enough : t + k ≤ limits.room n)
     (oa : Own a) (ra : rank n a ≤ d + 1) (ob : Own b) (rb : rank n b ≤ t) (ne : b ≠ work n d) (s : Core × Mem 64) (not0 : sure = true → s.1.r b ≠ 0) :
     asChip.Calm s (two op sure n d t a b) ∧ (asChip.run s (two op sure n d t a b)).1.r (work n d) = op.eval (s.1.r a) (s.1.r b) ∧
       ∀ q, rank n q ≤ d → (asChip.run s (two op sure n d t a b)).1.r q = s.1.r q := by
@@ -393,13 +392,13 @@ theorem two_right {op : Op} {sure : Bool} {n d t k : Nat} {a b : Reg} (few : n �
   | and => exact plain (f := (· &&& ·)) (quiet_one own) fun _ => rfl
   | or  => exact plain (f := (· ||| ·)) (quiet_one own) fun _ => rfl
   | xor => exact plain (f := (· ^^^ ·)) (quiet_one own) fun _ => rfl
-  | div => exact divided true (Option.some.inj extra).symm rfl
-  | mod => exact divided false (Option.some.inj extra).symm rfl
+  | div => exact divided true extra.symm rfl
+  | mod => exact divided false extra.symm rfl
   | shl =>
-    obtain ⟨c, v, k⟩ := moved .shl (fun v w => v <<< (w.toNat % 64)) (Option.some.inj extra).symm (fun h => quiet_one h) fun _ _ => rfl
+    obtain ⟨c, v, k⟩ := moved .shl (fun v w => v <<< (w.toNat % 64)) extra.symm (fun h => quiet_one h) fun _ _ => rfl
     exact ⟨c, v.trans (six _ _).symm, k⟩
   | shr =>
-    obtain ⟨c, v, k⟩ := moved .shr (fun v w => v >>> (w.toNat % 64)) (Option.some.inj extra).symm (fun h => quiet_one h) fun _ _ => rfl
+    obtain ⟨c, v, k⟩ := moved .shr (fun v w => v >>> (w.toNat % 64)) extra.symm (fun h => quiet_one h) fun _ _ => rfl
     exact ⟨c, v.trans (six' _ _).symm, k⟩
 
 end LeanLean.X86

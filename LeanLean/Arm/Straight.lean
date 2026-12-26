@@ -34,7 +34,7 @@ theorem wrote_exec {c : Core} {m : Mem 64} {i : Instr} {a : Word} (h : (c.exec m
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.base n + (k ++ 0#3).setWidth 64)).toNat < 8) h)
     · exact .inl h
-  | add | mov | ldrb | movk | sub | uxtb | ldr => exact .inl ((congrFun (set_wrote ..) a).symm.trans h)
+  | add | mov | ldrb | movk | sub | uxtb | ldr | mul | udiv | msub | and | orr | eor | mvn | lsl | lsr => exact .inl ((congrFun (set_wrote ..) a).symm.trans h)
   | bl => exact .inl ((congrFun (set_wrote c 30 (c.pc + 4)) a).symm.trans h)
   | _ => exact .inl h
 

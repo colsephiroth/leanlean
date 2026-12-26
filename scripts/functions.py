@@ -72,14 +72,13 @@ ON_NUMBERS = {
     "product": ([A] * 2, lambda x, y: x * y), "factorial": ([SMALL], math.factorial), "sumTo": ([SMALL], lambda n: n * (n + 1) // 2), "fib": ([lambda: random.randrange(18)], fib),
     "sumBoth": ([SMALL] * 2, lambda m, n: max(m, n) * (max(m, n) + 1) // 2), "firstFew": ([A, A], first_few)}
 # The ones that multiply, divide and work with bits. Lean's own answers for dividing by zero and for moving bits too far are here once more.
-MORE_NUMBERS = {
+ON_NUMBERS |= {
     "triple": ([A], lambda x: 3 * x), "area": ([A] * 2, lambda x, y: x * y), "divide": ([A] * 2, div), "average": ([HALF] * 2, lambda a, b: (a + b) // 2),
     "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
     "blend": ([A] * 3, lambda m, x, y: x & m | y & ~m), "rotate": ([A, FAR], rotate), "ones": ([A], lambda x: bin(x).count("1")),
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
-ON_NUMBERS.update(MORE_NUMBERS)
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n}
 

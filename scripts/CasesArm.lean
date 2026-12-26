@@ -3,6 +3,7 @@ import Tests.Claims
 import Tests.Arm.Lending
 import Tests.Arm.Choices
 import Tests.Arm.New
+import Tests.Arm.Numbers
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -17,7 +18,10 @@ def kinds : List (IO Instr) := [
   return .add (← bits 5) (← bits 5) (← bits 5), return .ret (← bits 5), return .mov (← bits 5) (← bits 16), return .strb (← bits 5) (← bits 5) (← bits 12),
   return .ldrb (← bits 5) (← bits 5) (← bits 12), return .movk (← bits 5) (← bits 16), return .sub (← bits 5) (← bits 5) (← bits 5), return .uxtb (← bits 5) (← bits 5),
   return .cmp (← bits 5) (← bits 5), return .b (← bits 26), return .bl (← bits 26), return .bne (← bits 19), return .bhs (← bits 19),
-  return .str (← bits 5) (← bits 5) (← bits 12), return .ldr (← bits 5) (← bits 5) (← bits 12), return .down (← bits 12), return .up (← bits 12)]
+  return .str (← bits 5) (← bits 5) (← bits 12), return .ldr (← bits 5) (← bits 5) (← bits 12), return .down (← bits 12), return .up (← bits 12),
+  return .mul (← bits 5) (← bits 5) (← bits 5), return .udiv (← bits 5) (← bits 5) (← bits 5), return .msub (← bits 5) (← bits 5) (← bits 5) (← bits 5),
+  return .and (← bits 5) (← bits 5) (← bits 5), return .orr (← bits 5) (← bits 5) (← bits 5), return .eor (← bits 5) (← bits 5) (← bits 5), return .mvn (← bits 5) (← bits 5),
+  return .lsl (← bits 5) (← bits 5) (← bits 5), return .lsr (← bits 5) (← bits 5) (← bits 5)]
 
 def name (r : Reg) (last := "xzr") : String := if r = 31 then last else s!"{last.take 1}{r.toNat}"
 def place (n : Reg) (i : Nat) : String := s!"[{if n = 31 then "sp" else name n}{if i = 0 then "" else s!", #{i}"}]"
@@ -40,6 +44,15 @@ def spelled : Instr → String
   | .ldr t n i => s!"ldr {name t}, {place n (8 * i.toNat)}"
   | .down i => s!"sub sp, sp, #{i.toNat}"
   | .up i => if i = 0 then "mov sp, sp" else s!"add sp, sp, #{i.toNat}"
+  | .mul d n m => s!"mul {name d}, {name n}, {name m}"
+  | .udiv d n m => s!"udiv {name d}, {name n}, {name m}"
+  | .msub d n m a => if a = 31 then s!"mneg {name d}, {name n}, {name m}" else s!"msub {name d}, {name n}, {name m}, {name a}"
+  | .and d n m => s!"and {name d}, {name n}, {name m}"
+  | .orr d n m => if n = 31 then s!"mov {name d}, {name m}" else s!"orr {name d}, {name n}, {name m}"
+  | .eor d n m => s!"eor {name d}, {name n}, {name m}"
+  | .mvn d m => s!"mvn {name d}, {name m}"
+  | .lsl d n m => s!"lsl {name d}, {name n}, {name m}"
+  | .lsr d n m => s!"lsr {name d}, {name n}, {name m}"
 
 def regs (xs : List Word) (r : Reg) : Word := xs[r.toNat]?.getD 0
 
@@ -111,7 +124,8 @@ def main : IO Unit := do
       ("countFirst", ``countFirst, countFirst.arm.code), ("fillFor", ``fillFor, fillFor.arm.code), ("checksumToo", ``checksumToo, checksumToo.arm.code),
       ("product", ``product, product.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
       ("addEight", ``addEight, addEight.arm.code), ("byteAt", ``byteAt, byteAt.arm.code), ("minusEach", ``Tests.Arm.minusEach, Tests.Arm.minusEach.arm.code),
-      ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code)] do
+      ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code),
+      ("triple", ``triple, triple.arm.code), ("area", ``area, area.arm.code), ("divide", ``Tests.divide, Tests.divide.arm.code), ("average", ``average, average.arm.code), ("roundUp", ``roundUp, roundUp.arm.code), ("euclid", ``euclid, euclid.arm.code), ("digits", ``digits, digits.arm.code), ("power", ``power, power.arm.code), ("blend", ``blend, blend.arm.code), ("rotate", ``rotate, rotate.arm.code), ("ones", ``ones, ones.arm.code), ("twoBytes", ``twoBytes, twoBytes.arm.code), ("fnv", ``fnv, fnv.arm.code), ("bytes", ``Tests.bytes, Tests.bytes.arm.code), ("hexDigit", ``hexDigit, hexDigit.arm.code), ("shiftRight", ``Tests.shiftRight, Tests.shiftRight.arm.code), ("shiftBoth", ``shiftBoth, shiftBoth.arm.code), ("natBits", ``natBits, natBits.arm.code), ("natMix", ``natMix, natMix.arm.code)] do
     IO.println s!"code;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, bytes) in [("make", ``Heap.make, Heap.make.arm.code), ("new", ``Heap.new, Heap.new.arm.code), ("back", ``Heap.back, Heap.back.arm.code), ("copy", ``Tests.copy, Tests.copy.arm.code),

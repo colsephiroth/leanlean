@@ -213,16 +213,6 @@ Put a part of it in a function of its own, and write @[noinline] in front of tha
 #guard_msgs in
 compile_def busy
 
-/-- On Arm, the compiler can't do any of the new ones yet. -/
-def timesThree (x : UInt64) : UInt64 := 3 * x
-/--
-error: I can't turn this into Arm code yet:
-  3 * x
-So far I can only add and take away on Arm.
--/
-#guard_msgs in
-compile_def timesThree for arm
-
 def length (b : Buf) : UInt64 := .ofNat b.size
 /--
 error: 'Tests.length' forgets memory that it owns, and only a function in `New` has a heap to give that back to.
