@@ -611,6 +611,11 @@ theorem Account.all_kept {start : Piece} {lent : List Piece} {ws : List Act} {he
   obtain rfl : j = i := by simpa using this
   cases hi.symm.trans hj; exact memory ▸ k
 
+/-- **English:** whatever a function has was there at the start. -/
+theorem Account.mine {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held)
+    (i : Nat) {c : Erased Piece} (hi : held[i]? = some (some c)) {a : Piece} (ha : a = c.out) (x : Word) (hx : a.Has x) : start.Has x :=
+  h.right.part i c hi x (ha ▸ hx)
+
 /-- **English:** two things that a function has at the same time share no box. -/
 theorem Account.are_apart {start : Piece} {lent : List Piece} {ws : List Act} {held : List (Option (Erased Piece))} (h : Account start lent ws held)
     (i j : Nat) (ne : i ≠ j) {c d : Erased Piece} (hi : held[i]? = some (some c)) (hj : held[j]? = some (some d)) {a b : Piece} (ha : a = c.out) (hb : b = d.out) : a.Apart b :=

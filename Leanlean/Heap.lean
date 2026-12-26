@@ -818,6 +818,8 @@ theorem _root_.Leanlean.Buf.same_place {b c : Buf} (k : 1 ≤ b.size ∧ b.size 
   · exact l
   · have := h (a' + BitVec.ofNat 64 n); rw [in_ _ (by omega)] at this; omega
 
+theorem Keepable.fits {a : Word} {n : Nat} (k : Keepable a n) : n ≤ 2 ^ 64 := by have := k.2.2; omega
+
 theorem Keepable.of_same {b c : Buf} (k : Keepable b.address b.size) (h : ∀ a, (Passed.memory c).Has a → (Passed.memory b).Has a)
     (h' : ∀ a, (Passed.memory b).Has a → (Passed.memory c).Has a) : Keepable c.address c.size := by
   obtain ⟨k₁, k₂, k₃⟩ := k
@@ -1230,9 +1232,9 @@ theorem is_ok {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZer
   cases r with | ok a => rfl | error _ => exact absurd rfl h
 theorem is_error {α : Type} [Passed α] [CanFail α] {r : Except OutOfMemory α} (whole : Passed.whole r) (h : orZero CanFail.second r = 0) : r = .error .outOfMemory := by
   cases r with | ok a => exact absurd h (CanFail.there a whole.2) | error _ => rfl
-theorem first_is {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.first r = CanFail.first (valueOf r h) := by
+theorem valueOf_first {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.first r = CanFail.first (valueOf r h) := by
   cases r with | ok a => rfl | error _ => exact absurd rfl h
-theorem second_is {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.second r = CanFail.second (valueOf r h) := by
+theorem valueOf_second {α : Type} [CanFail α] {r : Except OutOfMemory α} (h : ¬ orZero CanFail.second r = 0) : orZero CanFail.second r = CanFail.second (valueOf r h) := by
   cases r with | ok a => rfl | error _ => exact absurd rfl h
 theorem with_answer {α : Type} (y : WithHeap α) {r : α} (h : y.answer = r) : y = ⟨r, y.heap⟩ := h ▸ rfl
 theorem same_memory {β : Type} [Passed β] {y y' : β} (h : y = y') : (Erased.mk (Passed.memory y)).out = (Erased.mk (Passed.memory y')).out := h ▸ rfl

@@ -3,7 +3,7 @@ import Leanlean.X86.Code
 import Leanlean.X86.C
 import Leanlean.Glue
 import Leanlean.Loop
-import Leanlean.Heap
+import Leanlean.New
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -55,6 +55,8 @@ structure Self where
   /-- The same for the proof that the answer is whole, and for the proof that nothing got lost. -/
   whole : Expr := default
   keeps : Expr := default
+  goes  : Expr := default
+  head  : Expr := default
   args  : Array Expr
   /-- The proof that something gets smaller. -/
   less  : Expr
@@ -111,6 +113,8 @@ structure Loop where
   stack   : Expr
   /-- What the reader writes for the function's code. -/
   code    : Expr
+  /-- For a function in `New`: what the reader writes for what comes of it, with these arguments and this heap. -/
+  tidy    : Expr := default
 
 /-- What doesn't change while the reader goes through a function. -/
 structure Reader where
@@ -138,6 +142,10 @@ structure Reader where
   fits    : Array Expr
   /-- The answers so far. -/
   trail   : Array (Bool × Expr)
+  /-- Is this a function that may ask for new memory? Then the last thing that comes in is a heap, and this is what the function does, with its own arguments. -/
+  new?    : Option Expr := none
+  /-- The proof that this is what the equation of the function says, if Lean needs one. -/
+  unfolds? : Option Expr := none
   /-- Compile a function that the reader made. -/
   compile : Name → MetaM Unit
 
@@ -166,6 +174,8 @@ structure Reading where
   rooms   : Array (Expr × Expr × Nat) := #[]
   /-- It starts all over here. This is the number in `selves`. -/
   again?  : Option Nat := none
+  /-- The line of the account that has everything for the next round, if there is one already. -/
+  gathered? : Option Nat := none
   /-- Simple facts about numbers, like that a byte is below 256. -/
   facts   : Array Expr := #[]
   /-- Other ways to say a number that the function has: what it is, and the proof that the machine's number is that. -/
@@ -392,6 +402,16 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if let some (.defnInfo d) := env.find? c then
     if ← d.value.getUsedConstants.anyM isBusy then return ← set true
   return false
+
+/-- What this is a field of, or a field of a field. -/
+def root : Expr → Expr
+  | .proj _ _ e => root e
+  | e => e
+
+/-- Is this a part of a function that may ask for memory? -/
+def isNew (e : Expr) : MetaM Bool := do
+  if e.isLambda || e.isSort || e.isForall then return false
+  return (← whnfR (← inferType e)).isAppOf ``New
 
 /-- Is there a permission somewhere in a value of this type? -/
 def carries (e : Expr) : ReadM Bool := do
@@ -922,15 +942,26 @@ def lineFor? (i : Nat) (c : Expr) : ReadM (Option Nat) := do
   modify fun s => { s with tokens := s.tokens.push { s.tokens[i]! with piece := c, live := true } }
   return some ((← get).tokens.size - 1)
 
+/-- `Heap.Keepable b.address b.size` -/
+def keepType (b : Expr) : Expr := mkApp2 (mkConst ``Heap.Keepable) (mkApp (mkConst ``Buf.address) b) (mkApp (mkConst ``Buf.size) b)
+
+/-- A field of a field, always written the same way. -/
+partial def plainField (e : Expr) : MetaM Expr := do
+  let e ← whnfCore e
+  let of (c : Name) (i : Nat) (s : Expr) : MetaM Expr := do
+    let s ← plainField s
+    if let some e ← projectCore? s i then plainField e else return .proj c i s
+  match e with
+  | .proj c i s => of c i s
+  | _ =>
+    let some f := e.getAppFn.constName? | return e
+    let some (c, params, i) ← Once.fieldOf? f | return e
+    if e.getAppNumArgs = params + 1 then of c i e.appArg! else return e
+
 /-- Where a block is, and how long: only what's behind the names. -/
 def homeOf (b : Expr) : ReadM (Expr × Expr) := do
-  let b ← whnfCore (← instantiateMVars (← known b))
-  let field (i : Nat) : MetaM Expr := do
-    let mut e := Expr.proj ``Buf i b
-    repeat
-      if let some e' ← (match e with | .proj _ i s => do projectCore? (← whnfCore s) i | _ => pure none : MetaM (Option Expr)) then e := e' else break
-    return e
-  return (← field 1, ← field 0)
+  let b ← instantiateMVars (← known b)
+  return (← plainField (.proj ``Buf 1 b), ← plainField (.proj ``Buf 0 b))
 
 /-- This block can go back to the heap. -/
 def addHome (b h : Expr) : ReadM Unit := do
@@ -947,7 +978,7 @@ partial def split (i : Nat) (v whole : Expr) : ReadM (Array (Expr × Nat × Expr
   if let (``Except.ok, #[_, _, a]) := (← whnfCore v).getAppFnArgs then
     -- A block that comes in the place of an error can go back to the heap.
     if (← noMemory? a).isNone then
-      let block ← if (← whnfR (← inferType a)).isAppOf ``Subtype then mkAppM ``Subtype.val #[a] else pure a
+      let block := if (← whnfR (← inferType a)).isAppOf ``Subtype then .proj ``Subtype 0 a else a
       if (← whnfR (← inferType block)).isConstOf ``Buf then
         addHome block (.proj ``And 1 whole)
     return ← split i a (.proj ``And 0 whole)
@@ -1079,7 +1110,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
     let .forallE _ d b _ := type | break
     -- That there's enough stack follows from this function's own claim. It's proved at the end.
     let stack? ← match b.getAppFnArgs, d.getAppFnArgs with
-      | (``Returns, #[_, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
+      | (``Returns, #[_, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
       | _, _ => pure none
     let h ← match stack? with
       | some n => do
@@ -1092,8 +1123,9 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr) := do
         pure h
     proof := mkApp proof h
     type := b.instantiate1 h
-  let stack := type.getArg! 8
-  if let (true, some t) := (move, r.trust?) then proof ← mkAppM ``X86.on_real #[t.real, proof]
+  let new := type.isAppOf ``Runs
+  let stack := type.getArg! (if new then 10 else 8)
+  if let (true, some t) := (move, r.trust?) then proof ← mkAppM (if new then ``X86.runs_on_real else ``X86.on_real) #[t.real, proof]
   if let some i := (← get).fns.findIdx? (·.1 == f) then return (i, proof, stack)
   let code ← X86.bytesOf (f ++ `code)
   modify fun s => { s with fns := s.fns.push (f, { code }) }
@@ -1108,7 +1140,7 @@ def selfWith (l : Loop) (e : Expr) (args : Array Expr) : ReadM Self := do
     oops e m!"I can't see that this gets smaller here:{indentExpr (l.measure.beta r.params)}"
   let fits ← r.fits.mapM fun c => do proveMore? (c.replaceFVars r.params raw)
   let mark : ReadM Expr := return mkFVar (← mkFreshFVarId)
-  return { mark := ← mark, whole := ← mark, keeps := ← mark, args, less, fits }
+  return { mark := ← mark, whole := ← mark, keeps := ← mark, goes := ← mark, head := ← mark, args, less, fits }
 
 /-- All the pieces that are lent in a call, and the proof that this function can lend them. `held` is the account at that point. -/
 def lending (parts : Array Expr) (held : Expr) : ReadM (Expr × Expr) := do
@@ -1133,9 +1165,8 @@ mutual
 
 /-- Work `e` out as far as it has to do with permissions, loading, choosing and calling. What comes back has the reader's placeholders for that, and no
 steps left to do. `last` says that nothing comes after this: it's the function's answer. -/
-partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
-  let e := (← instantiateMVars e).consumeMData.headBeta
-  if (← get).called.contains e then return { val := e }
+partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
+  if (← get).called.contains (root e) then return { val := e }
   unless ← needed e do return { val := e }
   match e with
   | .letE _ _ v b _ =>
@@ -1165,6 +1196,12 @@ partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
     | .const f _ => known? e f args last
     | _ => oops e "I can't tell which function this is."
   | _ => oops e "I don't know what this does with its permissions."
+
+/-- A function that may ask for memory isn't worked out here, but in `ReadNew.lean`. -/
+partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
+  let e := (← instantiateMVars e).consumeMData.headBeta
+  if ← isNew e then return { val := e }
+  oneStep e last
 
 /-- Go on with `f`, which is what `e` comes to so far. -/
 partial def next (e : Expr) (f : Found) (last : Bool) : ReadM Found := do
@@ -1626,20 +1663,21 @@ where
     return some (mkAppN (mkConst keeps) promise.getAppArgs)
 
 /-- The other function is called with `came`, and answers `y`. -/
-partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee) : ReadM Found := do
+partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee) (line? : Option Nat := none) : ReadM Found := do
   let r ← read
   let isLent (x : Expr) := x.isAppOf ``Lent.mk
   let owned ← parts.zipIdx.flatMapM fun (x, i) => do if isLent x then return #[] else return (← holesIn x).map (i, ·)
   -- The memory first: who gets what.
   let inst (v : Expr) := do synthInstance (← mkAppM ``Passed #[← inferType v])
   let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y]
-  let line? ← match owned with
+  let whole := line?.isSome || owned.size > 1
+  let line? ← if line?.isSome then pure line? else match owned with
     | #[] => pure none
     | #[(i, own)] => pure (some (← tidyLine (← line own) (← memoryPiece parts[i]!)))
     | _ => do
       let some (i, _) ← gather? came | oops e "I can't tell what this function gets."
       pure (some i)
-  let (gave, gaveIs) ← if owned.size ≤ 1 then memoryOf parts.toList (owned[0]?.map (·.1)) else do let m ← memoryPiece came; pure (m, rflPiece m)
+  let (gave, gaveIs) ← if !whole then memoryOf parts.toList (owned[0]?.map (·.1)) else do let m ← memoryPiece came; pure (m, rflPiece m)
   let back ← if line?.isSome then memoryPiece y else pure noPiece
   let looks ← match line? with
     | none =>
@@ -1733,7 +1771,7 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
         else do
           let v := mkApp4 (mkConst ``valueOf) α canFail answer h
           let words ← numbers v
-          for (w, which, rule, j) in words.zip #[(``CanFail.first, ``first_is, k), (``CanFail.second, ``second_is, k + 1)] do
+          for (w, which, rule, j) in words.zip #[(``CanFail.first, ``valueOf_first, k), (``CanFail.second, ``valueOf_second, k + 1)] do
             let same ← mkEqTrans (← wordIs j (number which)) (mkAppN (mkConst rule) #[α, canFail, answer, h])
             modify fun s => { s with also := s.also.push (w, .got j, same) }
           modify fun s => { s with called := s.called.push v }
