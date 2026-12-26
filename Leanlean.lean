@@ -11,4 +11,7 @@ import Leanlean.X86
 import Leanlean.X86.Target
 import Leanlean.Arm
 import Leanlean.Arm.Target
+import Leanlean.Heap
+import Leanlean.New
 import Leanlean.Compile
+import Leanlean.Heap.Code

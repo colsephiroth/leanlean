@@ -3,8 +3,8 @@ import Leanlean.ReadNew
 /-! # Layer 5: the compiler, as far as it goes
 
 It starts from a Lean function, not from what Lean's own compiler makes of it. So far it knows functions with up to six numbers for an argument, that add,
-subtract and compare, load and store bytes in memory they own, load bytes from memory they were lent, choose with `if` and `match`, call other functions, and call
-themselves.
+subtract and compare, load and store in memory they own, load from memory they were lent, choose with `if` and `match`, call other functions, call themselves, and ask for new
+memory.
 
 There are three parts: a small language for the middle (`Middle.lean`), a way from there to bytes for each kind of computer, with a proof
 (`X86/Code.lean` and `Arm/Code.lean`), and the command here, which reads a Lean function with the help of `Read.lean`. Only the proofs matter for trust. If the command
@@ -23,7 +23,13 @@ and `termination_by` says what. Here that's called the measure. The proof about 
 
 - If the function calls itself as the very last thing, the code jumps back to its start. That's a loop, and it needs no more stack the second time than the first time.
 - Otherwise each call takes a bit of the stack, and nobody can say how much with a single number. So the claim says it with the measure: `24 * n + 8` boxes, say. The depth
-  can't be more than the measure, because that gets smaller each time. There has to be that much, so the claim has a condition that it's less than 2 GB. -/
+  can't be more than the measure, because that gets smaller each time. There has to be that much, so the claim has a condition that it's less than 2 GB.
+
+## Functions that ask for memory
+
+A function in `New` gets one more argument that you don't see in Lean: the heap. The code gets the place where the heap's first note is, in the register after its own arguments, and it
+calls the heap's functions from `Heap/Code.lean`. What nobody uses any more goes back as soon as possible. An answer takes two registers, and if the second one is 0, it's the error.
+The claim is `Runs`. -/
 
 namespace Leanlean.Compile.Command
 open Lean Meta Elab Elab.Command
@@ -931,6 +937,9 @@ where
   `x`, and is Safe. If the argument is marked `@&`, it's only lent, so then it changes no memory at all. If `f` calls other functions, the claim also
   says how much of the stack it needs. If `f` has several arguments, `x` is all of them together, like `(a, b)`.
 
+If `f` answers in `New`, it may ask for memory with `Buf.new`. Then the claim is `Runs linux f.code x (f x) heap`: the code comes back with an answer, or with the error if the heap has
+no room, and no memory gets lost either way. For any function that gets a block to keep there's also `f.keeps`: every box that it got is in its answer.
+
 Some claims have conditions in front, where everyone can see them. `n_fits : n < 2 ^ 64` says that a `Nat` has to fit in a register. `room` says that there has to be
 enough stack, if how much that is depends on the argument.
 
@@ -939,7 +948,7 @@ compiled first.
 
 `compile_def f trusting g` is for a function that calls the C function `g`. Then `f.compiled` has a condition: `g`'s C code does what `g` says.
 
-`compile_def f for arm` makes code for a 64-bit Arm, and calls it `f.arm.code` and `f.arm.compiled`. There, it can't choose or call other functions yet. -/
+`compile_def f for arm` makes code for a 64-bit Arm, and calls it `f.arm.code` and `f.arm.compiled`. There, it can't choose, call other functions or ask for memory yet. -/
 elab (name := compileDef) "compile_def " f:ident : command => liftTermElabM <| compile x86 f
 
 @[inherit_doc compileDef]
