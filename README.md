@@ -52,7 +52,7 @@ The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. GitHub does the same on every pull request, and on `main` after a merge, on an x86-64 and on an Arm computer. Then it runs the compiled code there, with the commands below.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. GitHub does the same on every pull request, and on `main` after a merge. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
 
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
