@@ -20,17 +20,17 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 - **Memory can run out.** A function that needs new memory, like one that makes a list, can also answer that there wasn't enough. Its theorem says when that can happen, and how much stack a call needs.
 - **It's about a description.** The theorem is about the chip as we wrote it down. [What you have to trust](#what-you-have-to-trust) has the whole list.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below.
+**How far it is:** Lean has checked everything in layers 2 to 5.
 
-- **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
+- **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
 - **Where they run:** normal Lean programs on x86-64 Linux can call the ones that work with plain numbers, and many that only look at lists, arrays and strings. For blocks of memory they need a bit of C in between. The ones that make lists and other values run only inside our own whole programs so far. Everything compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip, but normal Lean programs can't call it yet.
-- **Whole programs:** two kinds work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other. That one [plays Game of Life](#a-whole-program). The rest of layer 6 is still a sketch.
+- **Whole programs:** two kinds work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other. That one [plays Game of Life](Snippets/Programs.md#a-whole-program). The rest of layer 6 is still a sketch.
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
 *That's the program. It's an ordinary Lean `main`, compiled to a file of 60,840 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
-This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
+This file is the design, together with the chapters in `Snippets/`, one for [each layer](#the-layers). They show the Lean with its math and its plain English. Apart from the sketch in layer 6, every piece of Lean in them also stands in the code. A check on GitHub compares them once a day, and opens an issue if something doesn't match.
 
 ## What it looks like
 
@@ -47,7 +47,7 @@ use_compiled double
 ```
 
 - **Math:** double(x) = (x + x) mod 2⁶⁴, and for every x that's 2x mod 2⁶⁴. Then double.native = double, and double.native runs double.code.
-- **English:** the first two lines are a normal function and a normal proof. `x.wrappingAdd x` is the same as `x + x`, but it [says](#no-made-up-answers) that a number that gets too big starts again at 0. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
+- **English:** the first two lines are a normal function and a normal proof. `x.wrappingAdd x` is the same as `x + x`, but it [says](Snippets/Safe.md#no-made-up-answers) that a number that gets too big starts again at 0. `compile_def` makes the machine code and its proof. After `use_compiled`, every compiled Lean program that says `double` runs the proved bytes.
 
 `double.code` is 7 bytes of x86-64 machine code, and `double.compiled` is the proof about them:
 
@@ -56,11 +56,11 @@ use_compiled double
 ```
 
 - **Math:** for every x, calling double.code with x always comes back, with double(x)
-- **English:** the bytes do what the Lean function does, and they're Safe. [Layer 5](#layer-5-the-compiler) says what `Returns` promises, word for word.
+- **English:** the bytes do what the Lean function does, and they're Safe. [Layer 5](Snippets/Compiler.md) says what `Returns` promises, word for word.
 
-The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
+The chapter about [layer 5](Snippets/Compiler.md) calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
 
-`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
+`use_compiled` only works if the proof is there. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](Snippets/Compiler.md#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
 ## Build it
 
@@ -83,7 +83,7 @@ A merge doesn't wait for the check of `main`. We test a pull request before it g
 
 ### Play the demo
 
-To make [a program that's all ours](#a-whole-program), and run it, on Linux with an Intel or AMD chip. This doesn't need `lake build` first:
+To make [a program that's all ours](Snippets/Programs.md#a-whole-program), and run it, on Linux with an Intel or AMD chip. This doesn't need `lake build` first:
 
 ```sh
 lake exe program
@@ -145,12 +145,13 @@ lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 | Layer | What it is | Built on |
 | --- | --- | --- |
 | 1. Lean | Lean's own logic and its proof checker | nothing |
-| 2. Memory and permissions | Bytes, and who may use which of them | 1 |
-| 3. Hardware | Each kind describes itself: a core, a GPU, an AI chip | 2 |
-| 4. Safe | Pieces that can't be used wrongly, such as `Buf` | 2 and 3 |
-| 5. The compiler | Turns a Lean function into machine code, with a proof | 3 and 4 |
-| 6. Programs | Lean's runtime first, then Lean itself, then anything | 4 and 5 |
+| 2. [Memory and permissions](Snippets/Memory.md) | Bytes, and who may use which of them | 1 |
+| 3. [Hardware](Snippets/Hardware.md) | Each kind describes itself: a core, a GPU, an AI chip | 2 |
+| 4. [Safe](Snippets/Safe.md) | Pieces that can't be used wrongly, such as `Buf` | 2 and 3 |
+| 5. [The compiler](Snippets/Compiler.md) | Turns a Lean function into machine code, with a proof | 3 and 4 |
+| 6. [Programs](Snippets/Programs.md) | Lean's runtime first, then Lean itself, then anything | 4 and 5 |
 
+<<<<<<< HEAD
 Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe them.
 
 ## Layer 2: memory and permissions
@@ -2091,6 +2092,9 @@ A function's first line says what it **needs**. The caller decides what it **get
 - **Code with no proof at all:** a kernel keeps the permission itself and gives out a capability, a ticket that it checks on every use and can stop honoring.
 
 Memory, devices, files, the network and processor time all work the same way: things you hold, lend, split or hand over.
+=======
+Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe them. Each of the layers from 2 to 6 has a chapter with its definitions, their math and what they mean.
+>>>>>>> origin/main
 
 ## What you have to trust
 
@@ -2120,8 +2124,8 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [`Int`](#numbers-below-0), except for powers, bits and text.
-   5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done, and [making new ones](#functions-that-make-a-function) while the program runs is too.
+   4. [Numbers of any size](Snippets/Compiler.md#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [`Int`](Snippets/Compiler.md#numbers-below-0), except for powers, bits and text.
+   5. Functions as values. [Calling one](Snippets/Compiler.md#functions-that-get-a-function) that somebody hands over is done, and [making new ones](Snippets/Compiler.md#functions-that-make-a-function) while the program runs is too.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
 
@@ -2134,7 +2138,7 @@ Memory, devices, files, the network and processor time all work the same way: th
       - **A signature:** on those chips, macOS only starts a file that's signed. The signature doesn't need anybody's name in it, so whoever makes the file can add it.
       - **Apple's loader and library:** on those chips, macOS refuses a program that doesn't start through Apple's loader. The loader brings in Apple's library, and only a program that asks the system through that library is promised to keep working. So both join the list of what you have to trust, next to macOS itself.
 
-11. Keep track of [what code costs](#what-a-function-costs), in steps:
+11. Keep track of [what code costs](Snippets/Compiler.md#what-a-function-costs), in steps:
    1. The bytes, the stack and the new memory. This is done.
    2. After arrays and strings: a proved limit for how many instructions run, and for how often they read and write memory.
    3. A simple model of each chip's caches, with their sizes as settings. No proof about being right depends on it.
@@ -2147,7 +2151,7 @@ The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in
 Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. When that comes isn't settled. A Raspberry Pi needs whole programs on Arm first, and compiling Lean there needs a compiler that can do all of Lean. Today a whole program of ours relies on Linux for five things, and each of them needs something else in its place:
 
 - **Getting started:** Linux reads the file, puts the bytes where they belong, and jumps to the first instruction. Without it, that's up to whatever the computer runs first. On a Raspberry Pi 4 that's the maker's own firmware. `loads` and `Starts` would get a version for that.
-- **Memory:** Linux hands over a block of zeros, and has set it up as ordinary memory. Without it, the program has to be told which addresses have memory behind them, clear it, and [set it up](#our-arm) by itself.
+- **Memory:** Linux hands over a block of zeros, and has set it up as ordinary memory. Without it, the program has to be told which addresses have memory behind them, clear it, and [set it up](Snippets/Hardware.md#our-arm) by itself.
 - **Printing:** Linux takes the bytes. Without it, they go to a device, like a serial port. That's number 6 of the open list, and it takes the place of `process`.
 - **Waiting and quitting:** Linux wakes a program up and ends it. Without it, waiting means looking at the chip's own clock, and quitting means switching the computer off or standing still.
 - **Being left alone:** Linux takes the core away now and then, and gives it back with everything as it was. It also stops a program that does something it can't. Without it, nobody interrupts the program as long as it leaves interrupts off, but nobody catches it either.
@@ -2163,7 +2167,7 @@ Then Linux comes off the list of what you have to trust. The firmware and our de
 5. **Locks.** How several threads take turns with one permission. That needs atomics, the instructions that change a box in one go that nobody can get in between.
 6. **Devices.** Our chips take every address for plain memory, so there's no way yet to use a device by its address, which is what C has `volatile` for. `Returns` covers the answer, the memory at the end and which boxes the code may read and write. It doesn't say which reads and writes happen on the way, or in what order, and with a device that's what counts. The plan is that a device is something you own, and that its reads and writes show in the function's type, as asking for memory does now.
 7. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
-8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. A function that says `New` can catch it there, with [`make`](#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
+8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. A function that says `New` can catch it there, with [`make`](Snippets/Compiler.md#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
 9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
 10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
@@ -2179,7 +2183,7 @@ Nothing here is decided or started.
 1. **A box for code without a proof,** like compiled Rust or C. We'd prove the box once, and whatever runs in it touches only what it was handed. There could be two kinds with the same promise: checks in the code itself, put there by a proved compiler for WebAssembly, and the chip's own virtualization, for finished machine code. The code should run just as it would on a plain computer that has only what it was handed, so it can't tell that there's a box. Time is the hard part, so a clock is one more thing you hand over. And safety must never depend on the code not knowing.
 2. **Faster code with a proof.** You write the clear version, prove that a fast one is equal, and swap it in with Lean's own `@[csimp]`. Our compiler doesn't follow those swaps yet. The same could go for machine code: anyone or anything may suggest faster bytes, and they only get in with a proof. That proof is about what the code does and not how fast it is, so speed still has to be measured.
 3. **Changing a program while it runs, with a live view into it.** Each call to a function that you mark would go through a pointer to its newest version. A patch gets in with a proof that it keeps the promise, and one that really changes the promise waits for a quiet moment. Looking in and patching would each take a permission. This needs number 4 of the open list first, running code that was just written. The old repo had a trial of it.
-4. **One file for every chip.** A program file would hold the code for every chip that we have a target for, and several versions of a function where that pays. When it starts, it picks the versions that should be fastest on the computer it's on. The files would get large, and [what code costs](#what-a-function-costs) could say which versions are worth their place. This is for the far future.
+4. **One file for every chip.** A program file would hold the code for every chip that we have a target for, and several versions of a function where that pays. When it starts, it picks the versions that should be fastest on the computer it's on. The files would get large, and [what code costs](Snippets/Compiler.md#what-a-function-costs) could say which versions are worth their place. This is for the far future.
    - **What it needs:** whole programs on more than one kind of chip, to begin with. Then something in front that picks the chip, because a Linux program names one kind of chip in its file, and Linux doesn't start it on another. [Cosmopolitan](https://jart.dev/cosmo3/) puts a small shell script there, so it can be done, but then the shell is one more thing to trust. To pick between versions on one kind of chip, our descriptions have to say which instructions a chip may lack, and how a program finds out.
    - **What could be proved:** every version is proved against the same Lean function, so the answer is the same whatever gets picked. The stack and the new memory can differ, so the claim would give the most that any version takes. It would also say that no version runs on a chip that lacks one of its instructions. We'd still have to trust what the chip says about itself. And which version is fastest has to be measured.
 5. **A program that compiles itself.** Once everything it takes to compile Lean is written in Lean, and LeanLean can compile all of that, a program file could hold its own source and the compiler. It gets compiled on the computer where it runs, for exactly that chip. That's also a smaller way to have one file for every chip: the compiler is in there once for each kind of chip, and the program only once, as source. This is for the far future too.
@@ -2366,7 +2370,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 
-`Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
+`Snippets/` has the chapters of the design, one for each layer from 2 to 6. New Lean that the design should show goes into one of them, with its math and its English under it. `scripts/Snippets.lean` finds out if this file or a chapter shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it. No merge waits for this. GitHub does it once a day if something has changed, and opens an issue if something doesn't match.
 
 `site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` has the talks behind the design, and what was decided when and why.
 

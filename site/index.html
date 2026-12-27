@@ -317,7 +317,8 @@ body>section{display:none}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
 }
 
-/* the explorer: a function, its steps and its machine code. What belongs together has the same color */
+/* the explorer: a function, its steps and its machine code. What belongs together has the same color. All of it stays in here, because the other pages use names like `at` for something else */
+:where(#code){
 .ex{--t0:light-dark(#dbe7ff,#2b4168);--t1:light-dark(#d9f2df,#24503a);--t2:light-dark(#ffe3cc,#65421f);--t3:light-dark(#f7dcf0,#5b2f52);--t4:light-dark(#e6defc,#443a70);--t5:light-dark(#d3f0f2,#1f5057);--t6:light-dark(#ecedbd,#4d4f1c);--t7:light-dark(#ffdcda,#6a3330);
 max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px 34px;align-items:start}
 .exhead{grid-column:1/-1;display:flex;align-items:baseline;gap:6px 34px}.exhead h1{font-size:clamp(38px,4vw,54px);white-space:nowrap}.exhead .lead{font-size:16px;line-height:1.45;max-width:98ch;margin:0}
@@ -371,6 +372,7 @@ max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;d
 #exmain .about h3{font:400 40px/1.04 var(--pen);color:var(--ink);margin:0}#exmain .about h3.c{font:600 24px/1.3 var(--mono)}.about>.onmap{float:right;margin-left:14px;border-color:var(--green)!important}.about .st{clear:none}
 .about>p,.about>ul{max-width:80ch}#exmain .about .m{padding:4px 0 2px}.about pre{font-size:14px}
 @media(min-width:1001px){.about .both{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 34px;align-items:start}}
+}
 
 /* what's next, trust, try */
 .lane{margin-top:26px}
@@ -585,7 +587,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 
 <div class="band" id="try"><div class="in"><h2>Try it</h2><p class="lead">You need <a href="https://lean-lang.org/install/">Lean</a> and nothing else. We build it on Linux, on Intel, AMD and 64-bit Arm chips. We haven't tried a Mac or Windows yet. The times are for 4 cores of a cloud computer.</p>
 <div id="cmds"></div>
-<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Every piece of Lean in it is checked against the code, too.</p>
+<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Once a day, a check compares every piece of Lean in it with the code.</p>
 </div></div>
 </section>
 
@@ -825,8 +827,9 @@ const steps=x=>!x.proof?'':`<h4 class="told">The proof, step by step</h4>`+x.pro
  all={code:[...k.map(s=>s.code),d.code,m.code].join('\n\n'),says:[...p.of,...d.says||[]],uses:p.steps.flatMap(s=>s.by||[])},say=s=>txt(s,c,all,p.names),
  by=(l,see)=>l?.length||see?.length?chips([...(see||[]),...(l||[]).map(j=>G.lean[j].key)]):'';
  return`<section class="proof">${x.proof.length>1?`<h5>${i+1}. ${say(p.name)}</h5>`:''}<p><b>What we want to show.</b> ${say(p.show)}</p>${chips([d.key])}<p><b>What we start from.</b> ${say(p.start)}</p><ol>${p.steps.map(s=>`<li><p><b>${say(s.say)}</b> ${say(s.why)}</p>${s.code?`<div class="pair"><pre tabindex="0">${c.lean(s.code)}</pre><p class="m">${low(c.math(s.math))}</p></div>`:''}${by(s.by,s.see)}</li>`).join('')}</ol><p><b>Where that ends.</b> ${say(p.end)}</p>${p.see?chips(p.see):''}</section>`}).join('');
-/* the compiled functions that belong to a part, for the explorer */
-const made4=(k,here)=>{const l=G.functions.filter(f=>f.ideas.includes(k)&&f.key!=here);return l.length?`<h4>${here?'Other functions with it':'See the machine code'}</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
+/* the compiled functions that belong to a part, for the explorer. Nearly all of them are tests, and their names say nothing on the map. So a note there has one link, to the first one in the explorer's list for that part. */
+const made4=(k,here)=>{const l=G.functions.filter(f=>f.ideas.includes(k)&&f.key!=here);if(l.length&&!here)return`<h4>See the machine code</h4><div class="chips"><a href="#code-${(l.find(f=>f.ideas[0]==k)||l[0]).key}">Open the code explorer</a></div>`;
+ return l.length?`<h4>Other functions with it</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
 /* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
 const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH=['ⁿ⁻⁰¹²³⁴⁵⁶⁷⁸⁹','n−0123456789'],set=(t,[a,b],s)=>`<${t}>${[...s].map(z=>b[a.indexOf(z)]).join('')}</${t}>`,
  low=h=>h.replace(/[₀-₉ᵢₖ₊₋]+/g,s=>set('sub',LOW,s)).replace(/[ⁿ⁻⁰¹²³⁴-⁹]+/g,s=>set('sup',HIGH,s));

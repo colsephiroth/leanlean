@@ -18,6 +18,10 @@ compile_def smallName
 compile_def nameOf
 compile_def trade
 compile_def tradeAny
+compile_def itemAt
+compile_def itemAtAny
+compile_def Part.both
+compile_def ends
 compile_def insertVar
 compile_def laterOf
 

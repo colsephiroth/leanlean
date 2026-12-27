@@ -1305,6 +1305,19 @@ FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
+LOW_NAMES = ["zero", "one", "two", "many"]
+
+
+def put(xs, i, x):
+    return xs[:i] + [x] + xs[i + 1:]
+
+
+def insert_var(v, vs):
+    """In front of the first one that's larger, if `v` isn't there before that."""
+    at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
+    return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
+
+
 MAKES = {
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
@@ -1396,6 +1409,10 @@ MAKES = {
     "nameOf": (["nat"], "text", lambda n: LOW_NAMES[min(n, 3)], lambda n: literal(LOW_NAMES[min(n, 3)]), None),
     "trade": ([ARRAY, "nat", "nat", "nat"], ARRAY, lambda xs, i, j, x: put(exchange(xs, i, j), i, x), lambda xs, i, j, x: 2 * room_for(len(xs)), 0),
     "tradeAny": ([ARRAY, "nat", "nat", "nat"], ARRAY, lambda xs, i, j, x: put(exchange(xs, i, j), i, x) if i < len(xs) and j < len(xs) else xs, lambda xs, i, j, x: 2 * room_for(len(xs)), 0),
+    "itemAt": ([TEXTS, "nat"], TEXTS, lambda xs, i: [xs[i]], lambda xs, i: CONS, None),
+    "itemAtAny": ([TEXTS, "nat"], TEXTS, lambda xs, i: xs[i:i + 1], lambda xs, i: CONS, None),
+    "Part.both": ([("pair", "nat", "nat"), ARRAY], NATS, lambda p, xs: [xs[p[0]], xs[p[1]]], lambda p, xs: 2 * CONS, None),
+    "ends": ([ARRAY, "nat", "nat"], NATS, lambda xs, i, j: [xs[i], xs[j]] if i < j < len(xs) else [], lambda xs, i, j: 3 * CONS, None),
     "insertVar": (["nat", NATS], NATS, insert_var, lambda v, vs: CONS * (len(vs) + 1), None),
     "laterOf": (["nat"] * 2, NATS, lambda p, q: [max(p, q)], lambda p, q: CONS, None),
     "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
@@ -1541,19 +1558,6 @@ def exchange(xs, i, j):
     return xs
 
 
-LOW_NAMES = ["zero", "one", "two", "many"]
-
-
-def put(xs, i, x):
-    return xs[:i] + [x] + xs[i + 1:]
-
-
-def insert_var(v, vs):
-    """In front of the first one that's larger, if `v` isn't there before that."""
-    at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
-    return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
-
-
 def both(xs, ys, b):
     zs = xs + ys
     return [([x // 2 for x in zs], zs), (zs, zs), None] if b else [None]
@@ -1614,6 +1618,13 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[1] = [some("nat") for _ in xs[0]]
                 if name in ("Making.headAgain", "Making.trade"):
                     xs[0] = xs[0] or [some("nat")]
+                if name in ("Making.itemAt", "Making.itemAtAny"):
+                    xs[0] = xs[0] or [some("text")]
+                    xs[1] = random.randrange(len(xs[0]) + (name == "Making.itemAtAny"))
+                if name in ("Making.Part.both", "Making.ends"):
+                    row = [some("nat") for _ in range(random.randrange(2, 7))]
+                    i, j = sorted(random.sample(range(len(row)), 2))
+                    xs = [(i, j), row] if name == "Making.Part.both" else [row, random.choice([i, j]), random.choice([j, j, len(row)])]
                 if name == "Making.alone":
                     xs[0] = xs[0] or (some("text"),)
                 if name in ("Making.smallName", "Making.nameOf"):

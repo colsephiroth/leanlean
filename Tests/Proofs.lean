@@ -42,6 +42,22 @@ def nameOf (n : Nat) : String := if h : n < 3 then smallName n h else "many"
 def trade (xs : Array Nat) (i j : Nat) (hi : i < xs.size) (hj : j < xs.size) (x : Nat) : Array Nat := (xs.swap i j).set i x (by simpa using hi)
 def tradeAny (xs : Array Nat) (i j x : Nat) : Array Nat := if h : i < xs.size ∧ j < xs.size then trade xs i j h.1 h.2 x else xs
 
+<<<<<<< HEAD
+=======
+/-! A type can speak of another argument. A `Fin xs.length` is a place in that very list, so there's no other proof to ask for. -/
+
+def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
+def itemAtAny (xs : List String) (i : Nat) : List String := if h : i < xs.length then itemAt xs ⟨i, h⟩ else []
+/-- A part of an array, and it says itself that it's in range. -/
+structure Part where
+  first : Nat
+  last  : Nat
+  right : first < last
+/-- The items at both ends of the part. -/
+def Part.both (p : Part) (xs : Array Nat) (h : p.last < xs.size) : List Nat := [xs[p.first]'(Nat.lt_trans p.right h), xs[p.last]]
+def ends (xs : Array Nat) (i j : Nat) : List Nat := if h : i < j then if h' : j < xs.size then Part.both ⟨i, j, h⟩ xs h' else [] else []
+
+>>>>>>> origin/main
 /-! A type can have a name of its own, and a place in a string is a structure around a number. Comparing two of those is comparing two numbers. -/
 
 /-- The number of a variable. -/

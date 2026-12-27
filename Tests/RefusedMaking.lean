@@ -23,14 +23,6 @@ error: So far I can only compile functions for one fixed type, and 'α' can be a
 #guard_msgs in
 compile_def twoTimes
 
-def at_ (xs : List UInt64) (i : Nat) (h : i < xs.length) : List UInt64 := [xs[i]]
-/--
-error: So far a function that makes values can't ask for a proof:
-  i < xs.length
--/
-#guard_msgs in
-compile_def at_
-
 /-! ## Functions -/
 
 /-- Without the `@&`, it keeps the function, and that takes a pool. `Handed.lean` has one of those. -/
@@ -89,8 +81,7 @@ compile_def evens
 
 def sorted (xs : List UInt64) : List UInt64 := xs.mergeSort
 /--
-error: So far I can't call a function when the type of what it gets depends on another value:
-  List.MergeSort.Internal.mergeSortTR₂.run✝ (fun a b => decide (a ≤ b)) v✝
+error: These functions call each other, and so far I can only do that for one that calls itself: 'sorted', '@List.MergeSort.Internal.mergeSortTR₂.run✝', and '@List.MergeSort.Internal.mergeSortTR₂.run'✝'
 -/
 #guard_msgs in
 compile_def sorted

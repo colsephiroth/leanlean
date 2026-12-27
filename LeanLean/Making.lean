@@ -260,24 +260,79 @@ partial def ghostIn? (e : Expr) : Option Expr :=
   | .mdata _ b | .proj _ _ b => ghostIn? b
   | _ => none
 
+<<<<<<< HEAD
 /-- The proofs in `p` that are about `g`, and what they prove. -/
 partial def proofsAbout (g p : Expr) : MetaM (Array (Expr × Expr)) := do return (← (visit p).run ({}, #[])).2.2
 where visit (e : Expr) : StateT (ExprSet × Array (Expr × Expr)) MetaM Unit := do
+=======
+/-- Every one of those. -/
+partial def ghostsIn (e : Expr) : Array Expr := (go e).run (#[], {}) |>.run.2.1
+where go (e : Expr) : StateM (Array Expr × ExprSet) Unit := do
+  if (← get).2.contains e || e.isAtomic then return
+  modify fun (out, seen) => (out, seen.insert e)
+  if e.isAppOfArity ``Erased.out 2 && e.appArg!.isAppOfArity ``Erased.mk 2 && !e.hasLooseBVars then modify fun (out, seen) => (out.push e, seen)
+  if e.isAppOf ``Subtype.val then return
+  match e with
+  | .app f a => go f; go a
+  | .lam _ t b _ | .forallE _ t b _ => go t; go b
+  | .letE _ t v b _ => go t; go v; go b
+  | .mdata _ b | .proj _ _ b => go b
+  | _ => return
+/-- The one to say in another way first: no other one's type speaks of it. -/
+def firstGhost? (p : Expr) : Option Expr := do
+  let first ← ghostIn? p
+  if (first.getArg! 0).isConst then
+    let all := ghostsIn p
+    let mut g := first
+    for _ in [0:all.size] do
+      let some later := all.find? (fun x => x != g && ((x.getArg! 0).find? (· == g)).isSome) | break
+      g := later
+    return g
+  return first
+
+/-- `x`, for someone who wants to hear about `(Erased.mk a).out` in its type, and not about `a`. -/
+partial def alongTo (type x : Expr) : MetaM Expr := do
+  let some g := firstGhost? type | return x
+  let T := Expr.lam `z (g.getArg! 0) ((type.replace fun x => if x == g then some (.fvar ⟨`ghost⟩) else none).abstract #[.fvar ⟨`ghost⟩]) .default
+  let a := g.appArg!.appArg!
+  return mkApp4 (mkConst ``Erased.along) (g.getArg! 0) T a (← alongTo (T.beta #[a]) x)
+/-- What that was at first, and the proof that it's still the same. -/
+partial def alongFrom (x : Expr) : MetaM (Expr × Expr) := do
+  if x.isAppOfArity ``Erased.along 4 then
+    let (root, is) ← alongFrom x.appArg!
+    return (root, ← mkHEqTrans (mkApp4 (mkConst ``Erased.along_same) (x.getArg! 0) (x.getArg! 1) (x.getArg! 2) x.appArg!) is)
+  return (x, ← mkHEqRefl x)
+
+/-- The proofs in `p` that are about `g`, and what they prove. In front of those come the values whose type speaks of `g`. -/
+partial def thingsAbout (g p : Expr) : MetaM (Array (Expr × Expr) × Array (Expr × Expr)) := do return (← (visit p).run ({}, #[], #[])).2.2
+where visit (e : Expr) : StateT (ExprSet × Array (Expr × Expr) × Array (Expr × Expr)) MetaM Unit := do
+>>>>>>> origin/main
   if (← get).1.contains e || e.isAtomic || e.isAppOf ``Subtype.val then return
   modify fun (seen, found) => (seen.insert e, found)
   match e with
   | .app .. =>
     visit e.getAppFn
     for a in e.getAppArgs do
+<<<<<<< HEAD
       if ← pure (!a.hasLooseBVars && !a.isSort) <&&> isProof a then
         let t ← instantiateMVars (← inferType a)
         if (t.find? (· == g)).isSome && !(← get).2.any (·.1 == a) then modify fun (seen, found) => (seen, found.push (a, t))
+=======
+      if a.isAppOfArity ``Erased.along 4 && !a.hasLooseBVars then
+        let t := (a.getArg! 1).beta #[mkApp2 (mkConst ``Erased.out [1]) (a.getArg! 0) (mkApp2 (mkConst ``Erased.mk [1]) (a.getArg! 0) (a.getArg! 2))]
+        if (t.find? (· == g)).isSome && !(← get).2.1.any (·.1 == a) then modify fun (seen, values, proofs) => (seen, values.push (a, t), proofs)
+      else if ← pure (!a.hasLooseBVars && !a.isSort) <&&> isProof a then
+        let t ← instantiateMVars (← inferType a)
+        visit t
+        if (t.find? (· == g)).isSome && !(← get).2.2.any (·.1 == a) then modify fun (seen, values, proofs) => (seen, values, proofs.push (a, t))
+>>>>>>> origin/main
       else visit a
   | .lam _ t b _ | .forallE _ t b _ => visit t; visit b
   | .letE _ t v b _ => visit t; visit v; visit b
   | .mdata _ b | .proj _ _ b => visit b
   | _ => return
 
+<<<<<<< HEAD
 /-- `z ↦ p` with `z` in the place of `g`. A proof in `p` that's about `g` has to be about `z` then, so `p` gets said for every such proof. The other two are those proofs, and how to say it for proofs of `p`.
 
 **Math:** z ↦ ∀ h : q(z), p(z, h)
@@ -292,6 +347,51 @@ def motiveOf (p g : Expr) : MetaM (Expr × Array (Expr × Expr)) := do
   let all ← withLocalDeclsDND (about.map fun (_, t) => (`h, t)) fun hs => do
     mkForallFVars hs (p.replace fun x => about.findIdx? (·.1 == x) |>.map (hs[·]!))
   return (.lam `z α (abstractGhost all) .default, about)
+=======
+/-- `z ↦ p` with `z` in the place of `g`. A proof in `p` that's about `g` has to be about `z` then, so `p` gets said for every such proof. The same goes for a value whose type speaks of `g`: it's said for each one that's the same value. The other two are those values and those proofs.
+
+**Math:** z ↦ ∀ x′ = x, ∀ h : q(z, x′), p(z, x′, h)
+
+**English:** The same thing about any z, whichever proof there is that z is one of those that `p` speaks of. -/
+def motiveOf (p g : Expr) : MetaM (Expr × Array (Expr × Expr) × Array (Expr × Expr)) := do
+  let abstractGhost (e : Expr) : Expr :=
+    (e.replace fun x => if x == g then some (.fvar ⟨`ghost⟩) else if x.isAppOf ``Subtype.val then some x else none).abstract #[.fvar ⟨`ghost⟩]
+  let (values, proofs) ← thingsAbout g p
+  let α := g.getArg! 0
+  let rec say (i : Nat) (xs : Array Expr) (all : Array Expr) : Nat → MetaM Expr
+    | 0 => do
+      let other (e : Expr) : Expr := e.replace fun x => values.findIdx? (·.1 == x) |>.bind (xs[·]?)
+      withLocalDeclsDND (proofs.map fun (_, t) => (`h, other t)) fun hs => do
+        mkForallFVars (all ++ hs) (p.replace fun x => (proofs.findIdx? (·.1 == x) |>.map (hs[·]!)).orElse fun _ => values.findIdx? (·.1 == x) |>.bind (xs[·]?))
+    | n + 1 => do
+      let (x, t) := values[i]!
+      withLocalDeclD `x t fun x' => do withLocalDeclD `same (← mkHEq x' (← alongFrom x).1) fun same => say (i + 1) (xs.push x') (all ++ #[x', same]) n
+  return (.lam `z α (abstractGhost (← say 0 #[] #[] values.size)) .default, values, proofs)
+
+/-- `p` is what such a claim says for one z. This proves it from a proof of what comes behind, for the values that `other` gives and for any proofs. -/
+partial def forThings (p : Expr) (values proofs : Nat) (other : Nat → Expr → Expr → MetaM Expr) (k : Expr → MetaM Expr) : MetaM Expr := go p values #[] #[]
+where
+  go (p : Expr) (n : Nat) (xs hs : Array Expr) : MetaM Expr := do
+    if n > 0 then
+      let .forallE m t b _ := p | throwError "I didn't expect this:{indentExpr p}"
+      return ← withLocalDeclD m t fun x => do
+        let .forallE m t b _ := b.instantiate1 x | throwError "I didn't expect this:{indentExpr p}"
+        withLocalDeclD m t fun h => do mkLambdaFVars #[x, h] (← go (b.instantiate1 h) (n - 1) (xs.push x) (hs.push h))
+    -- All of them at once first, and then one after the other.
+    let there ← (xs.zip hs).mapIdxM fun i (x, h) => do other i (← inferType x) ((← inferType h).appArg!)
+    let mut out ← plain (p.replaceFVars xs there) proofs
+    for i in [0:xs.size] do
+      let q ← mkLambdaFVars #[xs[i]!] (p.replaceFVars xs[i + 1:].toArray there[i + 1:].toArray)
+      let same ← mkHEqTrans hs[i]! (← mkHEqSymm (← alongFrom there[i]!).2)
+      out := mkAppN (mkConst ``LeanLean.of_heq) #[← inferType xs[i]!, q, there[i]!, xs[i]!, out, same]
+    return out
+  -- Two proofs of the same are the same, so it doesn't matter which one it was.
+  plain (p : Expr) : Nat → MetaM Expr
+    | 0 => k p
+    | i + 1 => do
+      let .forallE n t b _ := p | throwError "I didn't expect this:{indentExpr p}"
+      withLocalDeclD n t fun x => do mkLambdaFVars #[x] (← plain (b.instantiate1 x) i)
+>>>>>>> origin/main
 
 /-- `p`, from a proof of the same with `a` in the place of every `(Erased.mk a).out`. -/
 partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
@@ -299,8 +399,9 @@ partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
   | .app (.app (.const ``And _) a) b =>
     if let .app (.app (.app (.app (.const ``And.intro _) _) _) ha) hb := h then return andOf a b (← intoGhosts a ha) (← intoGhosts b hb)
   | _ => pure ()
-  let some g := ghostIn? p | return h
+  let some g := firstGhost? p | return h
   let (α, a) := (g.getArg! 0, g.appArg!.appArg!)
+<<<<<<< HEAD
   let (q, about) ← motiveOf p g
   -- Two proofs of the same are the same, so it doesn't matter which one it was.
   let rec without (p : Expr) : Nat → (Expr → MetaM Expr) → MetaM Expr
@@ -310,11 +411,17 @@ partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
       withLocalDeclD n t fun x => do mkLambdaFVars #[x] (← without (b.instantiate1 x) i k)
   let h ← without (q.beta #[a]) about.size fun p => intoGhosts p h
   return mkAppN (mkApp4 (mkConst ``Erased.into) α q a h) (about.map (·.1))
+=======
+  let (q, values, proofs) ← motiveOf p g
+  let h ← forThings (q.beta #[a]) values.size proofs.size (fun _ => alongTo) fun p => intoGhosts p h
+  let given ← values.flatMapM fun (x, _) => return #[x, (← alongFrom x).2]
+  return mkAppN (mkApp4 (mkConst ``Erased.into) α q a h) (given ++ proofs.map (·.1))
+>>>>>>> origin/main
 
-/-- The same the other way: `h` is a proof of `p`, and this gives back what's left without ghosts, with a proof of that. -/
-partial def outOfGhosts (p h : Expr) : MetaM (Expr × Expr) := do
-  let some g := ghostIn? p | return (p, h)
+/-- The same the other way, for one of them. -/
+partial def outOfGhost (p h g : Expr) : MetaM (Expr × Expr) := do
   let (α, a) := (g.getArg! 0, g.appArg!.appArg!)
+<<<<<<< HEAD
   let (q, about) ← motiveOf p g
   let mut h := h
   if !about.isEmpty then
@@ -322,6 +429,31 @@ partial def outOfGhosts (p h : Expr) : MetaM (Expr × Expr) := do
     h ← withLocalDeclsDND (about.map fun (_, t) => (`h, t)) fun hs => mkLambdaFVars hs h
   let proofs ← about.mapM fun (x, t) => do return (← outOfGhosts t x).2
   outOfGhosts (proofs.foldl (fun e x => e.bindingBody!.instantiate1 x) (q.beta #[a])) (mkAppN (mkApp4 (mkConst ``Erased.outOf) α q a h) proofs)
+=======
+  let (q, values, proofs) ← motiveOf p g
+  let mut h := h
+  if values.size + proofs.size > 0 then
+    let h' := h
+    h ← forThings (q.beta #[g]) values.size proofs.size (fun i _ _ => return values[i]!.1) fun _ => return h'
+  let mut now := q.beta #[a]
+  h := mkApp4 (mkConst ``Erased.outOf) α q a h
+  for (x, _) in values do
+    let .forallE _ t b _ := now | throwError "I didn't expect this:{indentExpr now}"
+    let x' ← alongTo t (← alongFrom x).1
+    let same := (← alongFrom x').2
+    now := (b.instantiate1 x').bindingBody!.instantiate1 same
+    h := mkApp2 h x' same
+  for (x, t) in proofs do
+    let x' := (← outOfGhost t x g).2
+    now := now.bindingBody!.instantiate1 x'
+    h := mkApp h x'
+  return (now, h)
+/-- `h` is a proof of `p`, and this gives back what's left without ghosts, with a proof of that. -/
+partial def outOfGhosts (p h : Expr) : MetaM (Expr × Expr) := do
+  let some g := firstGhost? p | return (p, h)
+  let (p, h) ← outOfGhost p h g
+  outOfGhosts p h
+>>>>>>> origin/main
 
 /-- Give something a name, and go on. -/
 def naming (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
@@ -1831,6 +1963,7 @@ partial def boxedIn (s : Now) (e : Expr) (args : Array Expr) : MetaM (Option Spo
 partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := do
   let e' ← headFirst e
   if e' != e then return { todo := .again e' none, e }
+  if (← whnfR (← inferType b)).isConstOf ``String then throwError "So far I can't look at the bytes of a string one by one, only at its letters:{indentExpr e}"
   let spot ← find s b true
   match spot.todo with
   | .done =>
@@ -1861,9 +1994,10 @@ partial def byWriting? (e : Expr) : MetaM (Option Expr) := do
 partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let put (i : Nat) (z : Expr) := mkAppN f (args.set! i z)
   for i in places do
-    let a := args[i]!
+    -- A structure with only one thing in it is that thing.
+    let (a, whole) ← onlyIn args[i]!
+    let put (i : Nat) (z : Expr) := mkAppN f (args.set! i (whole z))
     match ← mattersFor (← inferType a) with
     | .gone => continue
     | m =>
@@ -1908,10 +2042,31 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then there a else match a with
       | .lam n t b bi => if places.all (· < i) then .lam n (there t) b bi else a
       | _ => a
+<<<<<<< HEAD
   /- The same with a proof of it, for `h : v = z`. If there's a proof about `v` among the arguments, like that a number is in range, it has to be about `z` from there on. So it gets to know that they're the same. -/
   let turned (v z h : Expr) : MetaM (Expr × Option Expr) := do
     let about ← args.anyM fun a => do return (← isProof a) && mentions v (← inferType a)
     if !about then return (swap v z, some (← swapping v z h swap))
+=======
+  -- A structure that's there as a whole, said with its fields. That's the same by definition.
+  let apart (b : Expr) : MetaM (Option Spot) := do
+    let type ← whnfR (← inferType b)
+    let .const c us := type.getAppFn | return none
+    unless isStructure (← getEnv) c do return none
+    let e' := swap b (mkAppN (mkConst (getStructureCtor (← getEnv) c).name us) (type.getAppArgs ++ (Array.range (getStructureFields (← getEnv) c).size).map (.proj c · b)))
+    return if e' == e then none else some { todo := .again e' none, e }
+  -- What it depends on can be a field of one.
+  unless places.any fun i => mentions major args[i]! do
+    if let .proj _ _ b ← fieldOf major then if let some spot ← apart b then return spot
+  -- Or the type of another one speaks of it, because there's a proof in there, like in a `Fin xs.length`.
+  for i in places do
+    if args[i]!.isFVar && args[i]! != major then if mentions major (← inferType args[i]!) then
+      if let some c := (← whnfR (← inferType args[i]!)).getAppFn.constName? then if (← onlyField? c).isSome then
+        if let some spot ← apart args[i]! then return spot
+  /- The same with a proof of it, for `h : v = z`. If there's a proof about `v` among the arguments, like that a number is in range, it has to be about `z` from there on. So it gets to know that they're the same. -/
+  let turned (v z h : Expr) : MetaM (Expr × Option Expr) := do
+    if !(← factsIn e).any (mentions v ·.1) then return (swap v z, some (← swapping v z h swap))
+>>>>>>> origin/main
     let (α, β) := (← inferType v, ← inferType e)
     let F ← withLocalDeclD `z α fun x => do withLocalDeclD `is (← mkEq v x) fun is => do mkLambdaFVars #[x, is] (← forEvery v x is (swap v x))
     let h ← mkExpectedTypeHint h (← mkEq v z)
@@ -1971,6 +2126,18 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     return { e, todo := .ask (eqOf type major (mkNatLit 0)) (mkApp2 (mkConst ``instDecidableEqNat) major (mkNatLit 0)) yes no }
   throwError "I can't tell yet which one this is:{indentExpr major}\nin{indentExpr e}"
 where
+  onlyIn (a : Expr) : MetaM (Expr × (Expr → Expr)) := do
+    let some (.ctorInfo c) := a.getAppFn.constName?.bind (← getEnv).find? | return (a, id)
+    if a.getAppNumArgs != c.numParams + c.numFields then return (a, id)
+    let some j ← onlyField? c.induct | return (a, id)
+    let (x, inside) ← onlyIn (a.getArg! (c.numParams + j))
+    return (x, fun z => mkAppN a.getAppFn (a.getAppArgs.set! (c.numParams + j) (inside z)))
+  /-- `x.val` is a call of a function too, and here it's better to see that it's a field. -/
+  fieldOf (e : Expr) : MetaM Expr := do
+    let .const f _ := e.getAppFn | return e
+    let some info ← getProjectionFnInfo? f | return e
+    if info.fromClass || e.getAppNumArgs != info.numParams + 1 then return e
+    return .proj info.ctorName.getPrefix info.i e.appArg!
   /-- A value can stay one: its word says if it's 0. -/
   sideOfNat (s : Now) (a : Expr) : MetaM (Option Spot) := do if s.isValue a then return none else sideOf s a
   swapping (a b h : Expr) (put : Expr → Expr → Expr) : MetaM Expr := do
@@ -2294,8 +2461,30 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
     -- `omega` can't divide by something that isn't written right there.
     let some (thm, a, b) := (match now.getAppFnArgs with | (``HDiv.hDiv, #[_, _, _, _, a, b]) => some (``shared_out, a, b) | (``HMod.hMod, #[_, _, _, _, a, b]) => some (``left_over, a, b) | _ => none) | k
     let h := mkApp4 (mkConst thm) v a b is
-    noting (← inferType h) h fun _ => k
-  length do
+    noting (← inferType h) h fun _ => do
+      -- If it is, then behind a name, and `omega` doesn't look there.
+      let .fvar x := b | k
+      let some b' ← x.getValue? | k
+      if (numeral? b').isNone then return ← k
+      let p := eqOf natType v (mkAppN now.getAppFn (now.getAppArgs.set! 5 b'))
+      noting p (← mkExpectedTypeHint is p) fun _ => k
+  -- What's known about a number in a structure is known about its name from here on.
+  let fields (k : MakeM Expr) : MakeM Expr := do
+    let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | k
+    unless isStructure (← getEnv) c.induct do return ← k
+    let names := getStructureFields (← getEnv) c.induct
+    let said ← (← getLCtx).foldlM (init := #[]) fun out d => do if mentions v d.type then if ← isProp d.type then return out.push d.type else return out else return out
+    let there := (Array.range c.numFields).filter fun i => said.any fun t => (t.find? fun x => x == .proj c.induct i v || x.isAppOf (c.induct ++ names[i]!) && x.getAppArgs.back? == some v).isSome
+    let rec go : List Nat → MakeM Expr
+      | [] => k
+      | i :: l => do
+        let x := now.getAppArgs[c.numParams + i]!
+        unless (← whnfR (← inferType x)).isConstOf ``Nat do return ← go l
+        let get ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← mkProjection z names[i]!)
+        let p := eqOf natType (get.beta #[v]) x
+        noting p (saying p (← mkCongrArg get is)) fun _ => go l
+    go there.toList
+  fields do length do
     let some measure := (← read).measure? | k
     unless (measure.find? (·.isConstOf ``Deep.deep)).isSome do return ← k
     let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | k
@@ -3312,6 +3501,13 @@ where
     | .lam _ t b _ => .lam ((`x).appendIndexAfter i) t (go b (i + 1)) .default
     | e => e
 
+/-- `x`, only for the proofs, as the next argument of `f`. -/
+def ghostFor (type x : Expr) (f : Expr) (args : Array Expr) : MetaM Expr := do
+  -- Its type can speak of another argument, and there that's only there for the proofs.
+  unless type.hasFVar do return ghost type x
+  let .forallE _ t _ _ ← whnfCore (← inferType (mkAppN f args)) | throwError "I didn't expect this type."
+  return ghost t.appArg! (← alongTo t.appArg! x)
+
 /-- The function's own arguments, and the ones for the pool: what a call of the second function looks like. -/
 def lowArgs (s : Now) (f : Expr) (first args : Array Expr) : MetaM (Array Expr × List Expr) := do
   let mut out := #[]
@@ -3319,7 +3515,11 @@ def lowArgs (s : Now) (f : Expr) (first args : Array Expr) : MetaM (Array Expr �
   for x in args do
     let type ← inferType x
     match s.knownFor x with
+<<<<<<< HEAD
     | some k => out := out ++ #[ghost type x, k.word]; vs := vs ++ [x]
+=======
+    | some k => out := out ++ #[← ghostFor type x f (first ++ out), k.word]; vs := vs ++ [x]
+>>>>>>> origin/main
     | none =>
       -- For the other function, a proof is about what's only there for the proofs.
       let x ← if ← isProof x then do
@@ -4469,7 +4669,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           return ← withWords l params (args.push (← intoGhosts p x)) has k
         if ← isWorld type then return ← withWords l params (args.push (ghost type x)) has k
         withLocalDeclD ((← x.fvarId!.getUserName).eraseMacroScopes.appendAfter "_word") wordType fun w => do
-          withWords l (params.push w) (args ++ #[ghost type x, w]) (has.push (valueHolder w (← madeOfValue type x))) k
+          withWords l (params.push w) (args ++ #[← ghostFor type x low.fn args, w]) (has.push (valueHolder w (← madeOfValue type x))) k
     withWords xs.toList #[] #[desk] #[] fun words args has => do
     withLocalDeclsDND (if low.spare then #[(`spare, wordType)] else #[]) fun spare => do
     withLocalDeclsDND (if low.home then #[(`home, wordType)] else #[]) fun home => do
@@ -4740,7 +4940,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                   -- Every argument gets a name of its own.
                   naming_ args #[] fun names => do
                     let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
-                    let known := known.map fun k => { k with v := sub k.v }
+                    let known := known.map fun k => { k with v := sub k.v, type := sub k.type }
                     let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
                     let needs := need.beta (names ++ spare)
                     unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
@@ -4907,11 +5107,17 @@ where
   get (x : Expr) : Expr := if x.isAppOfArity ``Held.mk 2 then x.appArg! else .proj ``Held 0 x
   naming_ (args done : Array Expr) (k : Array Expr → MakeM Expr) : MakeM Expr := do
     let some x := args[done.size]? | k done
+<<<<<<< HEAD
     let type ← inferType x
     -- A proof is about the others, and from here on about their names.
     if ← isProp type then
       let type := type.replace fun y => if y.isFVar then none else (args.zip done).findSome? fun (a, n) => if y == a then some n else none
       return ← imagining `h type x fun v => naming_ args (done.push v) k
+=======
+    -- A type can speak of the others, above all what a proof proves, and from here on it's about their names.
+    let type := (← inferType x).replace fun y => if y.isFVar then none else (args.zip done).findSome? fun (a, n) => if y == a then some n else none
+    if ← isProp type then return ← imagining `h type x fun v => naming_ args (done.push v) k
+>>>>>>> origin/main
     if x.isFVar then return ← naming_ args (done.push x) k
     imagining `x type x fun v => naming_ args (done.push v) k
   /-- Define it. If it calls itself, it's by recursion over all its arguments together, and there's an equation for the reader that says what it does. -/
