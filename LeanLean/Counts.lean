@@ -65,6 +65,8 @@ theorem get_bit (b : Bits) (w : Word) (i : Nat) : (b.get w).toNat.testBit i = (d
 
 end Bits
 
+-- `link_at` in `Counts` only asks about a part that's there.
+set_option linter.panic false in
 /-- How many links come before part `i`. -/
 def linksBefore (ks : List Kind) (i : Nat) : Nat := (ks.take i).count .linked
 

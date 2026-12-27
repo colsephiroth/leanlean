@@ -8,6 +8,9 @@ in `Code.lean`. -/
 namespace LeanLean.X86
 open Compile
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 theorem set_plain {i : Instr} {d : Reg} (own : Own d) (able : ∀ c : Core, c.Able i) (does : ∀ c m, ∃ v, (Core.exec c m i).1.r = (c.set d v).r)
     (pc : ∀ c m, (Core.exec c m i).1.pc = c.pc + BitVec.ofNat 64 i.bytes.length) : asChip.Plain i := by
   refine ⟨able, pc, fun c m => ?_, fun c m q hq => ?_⟩ <;> obtain ⟨v, h⟩ := does c m

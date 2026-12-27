@@ -8,6 +8,9 @@ Nothing new is said about them. They're the same functions with the layout fille
 
 namespace LeanLean.Compile.Command
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 open Lean Meta Elab Term
 
 /-- The functions that every pool needs, in the order in which they use each other. -/
