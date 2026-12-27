@@ -104,18 +104,6 @@ I can't tell which function this is.
 #guard_msgs in
 compile_def apply
 
-def small (xs : @& List UInt32) : UInt64 :=
-  match xs with
-  | [] => 0
-  | x :: _ => x.toUInt64
-/--
-error: I can't turn this into x86-64 code yet:
-  xs.head
-So far I can't work with a UInt32.
--/
-#guard_msgs in
-compile_def small
-
 structure Weighted where
   weight : Float
   x : UInt64

@@ -14,8 +14,8 @@ attribute [local instance] lowestFirst
 
 /-! ## Things that are only there for the proofs -/
 
-theorem Erased.into {α : Type} {p : α → Prop} {a : α} (h : p a) : p (Erased.mk a).out := by rwa [Erased.out_mk]
-theorem Erased.outOf {α : Type} {p : α → Prop} {a : α} (h : p (Erased.mk a).out) : p a := by rwa [Erased.out_mk] at h
+theorem Erased.into.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p a) : p (Erased.mk a).out := by rwa [Erased.out_mk]
+theorem Erased.outOf.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p (Erased.mk a).out) : p a := by rwa [Erased.out_mk] at h
 
 /-! ## The answer -/
 
@@ -228,7 +228,7 @@ theorem Fine.can_head' {c : Piece} (h : Fine C desk c (.value w m :: R)) (real :
 private theorem small_tag (C : Counts L) {c : Piece} (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = true) : m.tag < 256 := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number | nat | int | big | bigInt | boxed | array | bytes | text | fn => cases cell
+  | number | nat | int | big | bigInt | boxed | array | bytes | text | fn | ref => cases cell
   | bare i small => exact small
   | cell o mem _ _ tag =>
     have := (g.shown o mem).fit.tag
@@ -317,6 +317,10 @@ theorem Fine.u32_in {x : UInt32} {i : InWord} (h : Fine C desk c (.value w (.num
   rw [UInt64.toNat_toUInt32, UInt64.toNat_ofBitVec, BitVec.toNat_ofNat]; have := x.toNat_lt; omega
 theorem Fine.bool_in {x : Bool} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) : x = (UInt64.ofBitVec (w >>> i.shift) != 0) := by
   rw [(h.number_in is).1]; cases x <;> decide
+/-- A letter, from its number. Only the number is there when the program runs. -/
+theorem letter_is {x : Char} {n : UInt32} (h : x.val = n) : x = ⟨n, h ▸ x.valid⟩ := Char.ext h
+theorem Fine.char_in {x : Char} {i : InWord} (h : Fine C desk c (.value w (.number 4 x.toNat) :: R)) (is : L.alone 4 = some i) : x.val = (UInt64.ofBitVec (w >>> i.shift)).toUInt32 :=
+  Fine.u32_in (x := x.val) h is
 theorem Fine.which_in {α : Type} [Choice α] {x : α} {i : InWord} (h : Fine C desk c (.value w (.number 1 (which x)) :: R)) (is : L.alone 1 = some i) : which x = (UInt64.ofBitVec (w >>> i.shift)).toUInt8.toNat := by
   rw [(h.number_in is).1, UInt64.toNat_toUInt8, UInt64.toNat_ofBitVec, BitVec.toNat_ofNat]; have := Choice.small x; omega
 
@@ -363,8 +367,8 @@ theorem when_dite_no.{u} {α : Sort u} {p : Prop} {inst : Decidable p} (h : ¬ p
 /-- **Math:** f(x) = F(x, f restricted to {y : size(y) < size(x)})
 
 **English:** a function that may call itself, as long as `size` gets smaller each time. -/
-noncomputable def bySize.{v} {α : Type} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : C x := (measure size).wf.fix F x
-theorem bySize_eq.{v} {α : Type} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : bySize size F x = F x fun y _ => bySize size F y := (measure size).wf.fix_eq F x
+noncomputable def bySize.{v, u} {α : Type u} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : C x := (measure size).wf.fix F x
+theorem bySize_eq.{v, u} {α : Type u} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : bySize size F x = F x fun y _ => bySize size F y := (measure size).wf.fix_eq F x
 
 /-! ## Numbers that are worked out once -/
 

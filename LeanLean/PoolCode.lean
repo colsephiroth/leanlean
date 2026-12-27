@@ -1,5 +1,8 @@
 import LeanLean.RowOps
+import LeanLean.Refs
 import LeanLean.TextMade
+import LeanLean.LetterMade
+import LeanLean.LetterText
 import LeanLean.BigMade
 import LeanLean.BigBits
 import LeanLean.BigInt
@@ -21,12 +24,13 @@ open Lean Meta Elab Term
 def natFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.spendNote, ``LeanLean.restoreNote, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
-  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText,
+  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.putLetter, ``LeanLean.oneText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText, ``LeanLean.sixText, ``LeanLean.letterStarts, ``LeanLean.letterText, ``LeanLean.afterText,
   ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
   ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
-  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord]
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord,
+  ``LeanLean.getRef, ``LeanLean.swapRef, ``LeanLean.newRef]
 
 /-- And those that read and make an `Int` of any size. They call the ones above. -/
 def intFunctions : List Name := [
@@ -100,13 +104,13 @@ def fillIn (c : Name) : MetaM Unit := do
   -- Some of them are for addresses of any size, and some only for 64 bits.
   let headFor (f : Name) : Array Expr := if (env.find? f).any (·.type.bindingDomain!.isConstOf ``Nat) then #[boxBits, L, counts] else #[L, counts]
   -- The heads of new rows are the same each time.
-  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead, ``Counts.sizeTop, ``Counts.belowBit].mapM fun h => do
+  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead, ``Counts.sizeTop, ``Counts.belowBit, ``Counts.refHead].mapM fun h => do
     let e := mkApp2 (mkConst h) L counts
     return (e, (← number? e).getD e)
   -- And so is what comes at the end of a string.
   let ends ← endsOf L
   let limit := mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) L)
-  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
+  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``refRoom) L, (← number? (mkApp (mkConst ``refRoom) L)).getD (mkApp (mkConst ``refRoom) L)), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
     (← [``Layout.intHalf, ``Layout.intMask, ``Layout.intTop].mapM fun f => do let e := mkApp (mkConst f) L; return (e, (← number? e).getD e))
   let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
@@ -176,9 +180,11 @@ partial def straighten (e : Expr) : MetaM Expr := do
 
 def poolType : Expr := mkApp (mkConst ``Pool) (mkNatLit 64)
 def wordType : Expr := Lean.mkConst ``LeanLean.Word
-def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased [1]) α
-def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk [1]) α v
-def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out [1]) α v
+/-- What's in the references can be of any type, so that lives one level higher than the values themselves. -/
+def ghostLevel (α : Expr) : List Level := if (α.find? (·.isConstOf `LeanLean.Store)).isSome then [2] else [1]
+def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased (ghostLevel α)) α
+def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk (ghostLevel α)) α v
+def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out (ghostLevel α)) α v
 def holderType : Expr := mkConst ``Holder
 def holdersType : Expr := mkApp (mkConst ``List [0]) holderType
 def poolBytes (P : Expr) : Expr := ghostOut (mkApp (mkConst ``Piece) (mkNatLit 64)) (mkApp2 (mkConst ``Pool.bytes) (mkNatLit 64) P)

@@ -40,13 +40,26 @@ def wordsNat : List Word → Nat
   | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
 
 /-- What kind of block it is: a cell for a constructor, one of the three rows, or a big number. All but a cell say how many boxes they have, because they can have more than they need. An array's links are its parts. Bytes, letters
-and the words of a number are in here, and so is whether the number is below 0. -/
+and the words of a number are in here, and so is whether the number is below 0.
+
+Or it's a reference, something that can be changed. Then the books give it a number, and it always has one link, to what's in it now. -/
 inductive Form where
   | cell
   | array (room : Nat)
   | bytes (room : Nat) (items : List UInt8)
   | text (room : Nat) (items : List UInt8) (letters : Nat)
   | big (room : Nat) (words : List Word) (below : Bool)
+  | ref (number : Nat)
+
+/-- Is it one of the rows, or a big number? Their heads say a size of 0. -/
+def Form.isRow : Form → Bool
+  | .cell | .ref _ => false
+  | _ => true
+
+/-- Is it a reference? -/
+def Form.isRef : Form → Bool
+  | .ref _ => true
+  | _ => false
 
 /-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
 structure Obj where
@@ -56,7 +69,7 @@ structure Obj where
   parts : List (Part Word)
   form  : Form := .cell
 
-/-- **Math:** the smallest set with number(s, n), nat(n), int(i), other, fn(P) for a relation P, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
+/-- **Math:** the smallest set with number(s, n), nat(n), int(i), other, fn(P) for a relation P, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ, and ref(i)
 
 **English:** what a value is made of.
 - `number`: a number of a fixed size, that many boxes. A `Bool` is one too, and so is a type that's only a choice between names.
@@ -67,6 +80,7 @@ structure Obj where
 - `bytes`: a `ByteArray`. The bytes sit right in it.
 - `text`: a `String`. That's bytes too, and it also says how many letters they make, because a letter can take up to four bytes.
 - `fn`: a function. It says itself which words stand for it, by the cells that the word leads to. `Functions.lean` has more on that.
+- `ref`: a reference. It says which one it is, and not what's in it, because that can change.
 - `other`: something that we can't describe yet. -/
 inductive Made where
   | number (size n : Nat)
@@ -77,6 +91,7 @@ inductive Made where
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
   | fn (stands : List Obj → Word → Prop)
+  | ref (number : Nat)
   | other
 
 /-- The types that we can describe. You never write this yourself: `compile_def` works it out for a type of your own.
@@ -127,6 +142,7 @@ instance {α : Type} [Choice α] : Passed α bits where
 instance : MadeOf UInt8 where made x := .number 1 x.toNat
 instance : MadeOf UInt16 where made x := .number 2 x.toNat
 instance : MadeOf UInt32 where made x := .number 4 x.toNat
+instance : MadeOf Char where made x := .number 4 x.toNat
 instance : MadeOf UInt64 where made x := .number 8 x.toNat
 instance : MadeOf Bool where made x := .number 1 x.toNat
 instance : MadeOf Nat where made n := .nat n

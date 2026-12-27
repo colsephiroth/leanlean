@@ -1,16 +1,17 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, a code explorer, Game of Life, and the chat log.
 
 - **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `Demo/Program.lean`.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
-- **`colors.js`:** the colors of the Lean and the math, in a note on the map and on the first page. A name that stands in both has the same color in both.
+- **`explorer.js`:** the code explorer: each compiled function next to its machine code.
+- **`colors.js`:** the colors of the Lean and the math, in a note on the map, in the explorer and on the first page. A name that stands in both has the same color in both.
 - **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
 - **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
-- **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
+- **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
@@ -24,13 +25,15 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. A change to the main README is no reason to wait: its words only show up on the map once they're checked, and the page goes online before that.
 
-The list of links between proofs is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
+The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
 A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. A merge doesn't wait for that, so look at it first.
+
+If it changes nothing but the site, no Lean gets built for it, and the answer is there after a few minutes. Main can have newer Lean that isn't checked yet. Then `fits.py` says which parts of the change have to wait for that, and only what's wrong in any case fails.
 
 If the site still can't be made after a merge, the last good one stays online, and an issue called "The site stopped updating" opens by itself. It closes again once the site can be made.
 
@@ -66,6 +69,20 @@ The map shows what's there, in two halves with a wide orange border between them
 Each orange line over the border says that a part rests on something that isn't proved. Lean gives those lines, as far as it can: `make.py` follows what a theorem says, and the definitions in it, but not its proof. If that needs our description of a chip, the theorem is only as good as the description. Where Lean can't see it, `rests` in `ideas.json` names it by hand. A feature of the compiler gets its lines from the compiled functions in the tests that `tried` names.
 
 Only the library goes on the map: what's in `LeanLean/`, and the checks that go over it. Tests, examples and programs don't, and `make.py` stops if one gets in. An idea that's only shown by an example needs a definition or a theorem from the library in its place. The tests that back an idea can stand under `tried` in `ideas.json`. `make.py` looks if they're still there, and the page doesn't show them.
+
+## The code explorer
+
+It shows every function that the tests compile, next to its x86-64 and Arm code. It doesn't compile anything itself, and the page says so. All of it comes from the build, so nobody writes a list of functions, and a new one is there once its proofs are checked.
+
+`scripts/Links.lean` reads three things out of Lean for it:
+
+- **Which step made which instruction:** it goes through the compiler's own steps for a function and puts their instructions together again. If that isn't the proved code, byte by byte, it stops with an error.
+- **Which part of the function a step stands for:** the proof of each compiled function has the Lean term in it that a step stands for. If exactly one place in the function says that, the two get the same color. If no place does, or more than one, the step gets no color. It never guesses.
+- **The words for each instruction:** these are the ones that `scripts/compare_x86.py` and `scripts/compare_arm.py` check against LLVM.
+
+A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
+
+`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. A part of the map without a compiled function has its note only on the map.
 
 ## Game of Life
 
@@ -114,6 +131,18 @@ Change `ideas.json`. A part goes in once it's on main, so there are only two kin
 
 `lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
 
+A part with a proof behind it can tell that proof step by step, for people who don't read Lean. That's `proof`, a list with one or more of these:
+
+- **`of`:** the theorem, and **`name`:** a title, if there's more than one.
+- **`show`, `start` and `end`:** what we want to show, what we start from, and where that ends.
+- **`steps`:** each one has `say`, what's true now, and `why`. `by` names the theorems and definitions that the step goes by, and `see` the parts of the map. If one of those is trusted and not proved, it's the step that needs it, and it gets the orange border. `code` and `math` show the same thing twice, in Lean and in math.
+
+- **`names`:** what the names mean that only this text uses, like the `x'` of a loop's next turn. For any other name, the page finds that by itself: in the code next to it, in the notes, or under `names` at the top, where the common ones are. `make.py` stops if a step uses a name that nobody explains.
+
+Read the Lean proof first, and tell how that one goes. `make.py` knows from Lean what a proof uses, so it stops if a step goes by something that this proof doesn't use any more. It can't tell if the words are right.
+
 Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
+
+In all these texts, a name from Lean goes in backticks, and a word that isn't one doesn't. The page puts each name on a tile, in the color that it has in the code next to it, and shows what it means when you point at it or press it. Most names are English words too, so without the tile nobody can tell.
 
 Solid links on the map come from Lean. Dashed ones are the `kids` in `ideas.json`.

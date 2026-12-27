@@ -51,7 +51,7 @@ elab "all_claims" : term => do
         let mut stack := last.appArg!
         let mut at_ := 0
         for x in xs do
-          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
+          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
           if (← inferType x).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
             stack := stack.replace fun e => if size e then some n else none
@@ -68,7 +68,7 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
-    else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
+    else if (`Tests.Making).isPrefixOf f || (`Tests.Refs).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
     else if f = ``Handed.oneEach then (List.range 24).map (List.replicate 9)
     else if (`Tests.Handed).isPrefixOf f then
       -- With none of the stack to spare, and with enough for the functions that the scripts hand over.

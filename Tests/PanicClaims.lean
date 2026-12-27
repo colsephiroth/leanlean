@@ -99,7 +99,7 @@ set_option maxHeartbeats 0 in
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   let root := ((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD "."
-  let mut claims := #[``Returns, ``Makes, ``MakesNew, ``Safe, ``X86.loads, ``X86.Prints]
+  let mut claims := #[``Returns, ``Makes, ``MakesNew, ``MakesOn, ``Doing.on, ``Safe, ``X86.loads, ``X86.Prints]
   for module in env.header.moduleNames, data in env.header.moduleData do
     if module.getRoot == `Tests then claims := claims ++ data.constNames.filter isClaim
   let mut files : NameMap (Array String) := {}

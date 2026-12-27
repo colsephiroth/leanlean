@@ -100,21 +100,24 @@ end Pool
 /-! ## Who holds what -/
 
 /-- Somebody who has something of a pool: a value, or an empty cell of `n` boxes. If the address of the cell is 0, then it's nothing at all.
-Or somebody who knows what the note at the end of the desk says. There's only one note, so only one of them can be there. -/
+Or somebody who knows what the note at the end of the desk says. There's only one note, so only one of them can be there.
+Or somebody who knows what's in all the references of this pool. Only one can know that too. A pool belongs to one thread, so these are the references that no other thread can get to. -/
 inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
   | note (s : Word)
+  | store (S : List Made)
 
 namespace Holder
 def words : Holder → List Word
   | value w _ => [w]
-  | room .. | note _ => []
+  | room .. | note _ | store _ => []
 def rooms : Holder → List (Word × Nat)
-  | value .. | note _ => []
+  | value .. | note _ | store _ => []
   | room a n => if a = 0 then [] else [(a, n)]
-def notes : Holder → List Word
-  | note s => [s]
+def notes : Holder → List Note
+  | note s => [.word s]
+  | store S => [.store S]
   | _ => []
 end Holder
 
@@ -130,7 +133,7 @@ def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop 
 **English:** how many boxes are left that nobody has ever used. -/
 noncomputable def Piece.left (c : Piece bits) (desk : Word) : Nat := (c.num (desk.toNat + 8)).toNat.saturatingSub (c.num desk.toNat).toNat
 
-variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word}
+variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Note}
 
 theorem Good.left (g : Good C desk c M free rooms lo hi notes) : c.left desk = hi - lo := by
   have := g.new_in; have := g.order; have := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
@@ -147,7 +150,7 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
   have e : ∀ k, k ≤ n → desk + BitVec.ofNat 64 k = BitVec.ofNat 64 (desk.toNat + k) := fun k hk => by
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add]
   have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) [] := by
-    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, Nat.zero_le _⟩
+    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, ⟨Nat.zero_le _, Nat.zero_le _⟩, nofun⟩
     · rw [has]; simp only [tiles, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has]; omega
     · simp only [tiles, List.map_nil, List.append_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, Tile.Apart, List.Pairwise.nil, and_true]
       exact ⟨fun _ h => h ▸ .inl (Nat.le_refl _), nofun⟩
@@ -227,20 +230,25 @@ theorem Can.put {w w' v : Word} {o o' : Nat} (h : Can c w o) (h' : Can c w' o') 
 
 theorem Fine.noted {s : Word} {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) : c.num (desk.toNat + noteAt) = s := by
   obtain ⟨M, free, lo, hi, g, -⟩ := h
-  exact g.noted s (List.mem_flatMap.2 ⟨.note s, List.mem_append_right _ (.head _), .head _⟩)
+  exact g.noted (.word s) (List.mem_flatMap.2 ⟨.note s, List.mem_append_right _ (.head _), .head _⟩)
+
+/-- Whoever doesn't know what the note says doesn't care. -/
+theorem Note.others (t : Word) : ∀ {notes : List Note}, notes.filterMap Note.word? = [] → notes.map (Note.write t) = notes
+  | [], _ => rfl
+  | .store S :: _, h => congrArg (Note.store S :: ·) (Note.others t h)
+  | .refs :: _, h => congrArg (Note.refs :: ·) (Note.others t h)
 
 /-- **Write something else down.** Whoever knows what the note says knows it afterwards too, and nothing else changes. -/
 theorem Fine.renote {s : Word} (t : Word) {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) :
     Fine C desk (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) t) (A ++ .note t :: B) ∧ (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) t).left desk = c.left desk := by
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
   have g' := g.renote t
-  have none_ : (A ++ .note t :: B).flatMap Holder.notes = [t] := by
-    have one := g.one
-    rw [List.flatMap_append, List.flatMap_cons] at one ⊢
-    simp only [List.length_append] at one
-    have a : A.flatMap Holder.notes = [] := List.eq_nil_of_length_eq_zero (by simp only [Holder.notes, List.length_singleton] at one; omega)
-    have b : B.flatMap Holder.notes = [] := List.eq_nil_of_length_eq_zero (by simp only [Holder.notes, List.length_singleton] at one; omega)
-    rw [a, b]; rfl
+  have none_ : (A ++ .note t :: B).flatMap Holder.notes = ((A ++ .note s :: B).flatMap Holder.notes).map (Note.write t) := by
+    have one := g.one.1
+    rw [List.flatMap_append, List.flatMap_cons, List.filterMap_append, List.filterMap_append, List.length_append, List.length_append, show ((Holder.note s).notes.filterMap Note.word?).length = 1 from rfl] at one
+    have a : (A.flatMap Holder.notes).filterMap Note.word? = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have b : (B.flatMap Holder.notes).filterMap Note.word? = [] := List.eq_nil_of_length_eq_zero (by omega)
+    rw [List.flatMap_append, List.flatMap_cons, List.flatMap_append, List.flatMap_cons, List.map_append, List.map_append, Note.others t a, Note.others t b]; rfl
   refine ⟨⟨M, free, lo, hi, ?_, ?_, fun w m k => v w m ?_⟩, g'.left.trans g.left.symm⟩
   · rw [none_, show (A ++ .note t :: B).flatMap Holder.rooms = (A ++ .note s :: B).flatMap Holder.rooms by simp only [List.flatMap_append, List.flatMap_cons, Holder.rooms]]; exact g'
   · rw [show (A ++ .note t :: B).flatMap Holder.words = (A ++ .note s :: B).flatMap Holder.words by simp only [List.flatMap_append, List.flatMap_cons, Holder.words]]; exact r
