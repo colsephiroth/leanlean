@@ -143,12 +143,21 @@ Being right comes first, and speed comes back later. Pull request 30, with const
 
 #### Every compiled function says what it costs
 
-`compile_def` writes down how many bytes the code has, how much stack it uses and how much memory it can need, and you see that at the function. After arrays and strings come proved counts of instructions, and of how often a function reads and writes memory.
+`compile_def` writes down how many bytes the code has, how much stack it needs and how much new memory, with a proof. You see it when you hover over the function. The numbers stay side by side and never become one score, because what matters depends on what the code is for. If one gets worse, the build stops and says so.
 
-- **Why:** A comment can go out of date, and the compiler knows these numbers anyway. It’s keeping track and not optimizing, so it fits with performance work being on hold.
-- **State:** the first part is being built, and the counts aren’t built yet
-- **README:** not there yet
-- **From:** “aren't we able to keep track of things related to performance?” [Dec 26, 8:20 PM](chat/2026-12-26.md#TekkbmASUTU4d9sdni9KTK) · “yeah i like that idea” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo)
+- **Why:** A comment can go out of date, and the compiler knows these numbers anyway. Because they’re facts that Lean can use, a step that makes code faster could later go by them.
+- **Before:** Cole’s first idea was a comment next to each proved function.
+- **README:** layer 5, What a function costs
+- **From:** “aren't we able to keep track of things related to performance?” [Dec 26, 8:20 PM](chat/2026-12-26.md#TekkbmASUTU4d9sdni9KTK) · “yeah i like that idea” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo) · “it'd be cool to have proved facts of objects that could be taken into consideration when doing optimization” [Dec 26, 8:28 PM](chat/2026-12-26.md#B4SZta8uiwrGejxbTq9qfE) · “there are different aspects of performance that should be considered depending on intent and context” [Dec 26, 8:33 PM](chat/2026-12-26.md#CmCRdtGmgs8dpJnabXhk2n) · “Merge 38” [Dec 26, 9:17 PM](chat/2026-12-26.md#W4D8ZTR4h9TLPH37eQBUA1)
+
+#### Speed is counted in a model that everyone can check
+
+After arrays and strings come proved counts of instructions, and of how often a function reads and writes memory. Then comes a model of the chip’s caches, and one that counts cycles from the number of instructions, the longest chain of them that wait for each other, and how many the chip can start at once. The first test is a plain sum of an array next to one with SIMD, which needs new instructions first.
+
+- **Why:** Seconds depend on too much to prove them. A model isn’t the real chip, but it can tell two functions apart. It sits beside the description of the chip, so no proof about being right depends on it.
+- **State:** not built yet
+- **README:** the order of work, number 11
+- **From:** “are we taking into account the l1-N caches” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo) · “would there be an more objective way to keep track of / prove speed? like with a normal add loop vs simd add” [Dec 26, 8:35 PM](chat/2026-12-26.md#4mYCkF7c5BcGHwe6kouCVL) · “Put it on the map” [Dec 26, 8:36 PM](chat/2026-12-26.md#UcXTjLp1V4AmuqMhmcSaEG) · “that will be a helpful model in the future too when we want to start considering gpu/accelorater type devices” [Dec 26, 8:37 PM](chat/2026-12-26.md#UeVgdfdK1hhCPMwTJVWosN)
 
 ### Memory and permissions
 
@@ -504,10 +513,8 @@ Agreed as ideas or open points. Nothing here has started.
 
 - **A box for code without a proof:** Compiled Rust or C runs in a box that’s proved once, and touches only what it was handed. Ideally it can’t tell that it’s in a box. I think there would be two kinds, a WebAssembly sandbox and the chip’s own virtualization, with the same promise.
   “microvirtualization for unproven code especially compiled code from other languages” [Dec 25, 10:34 PM](chat/2026-12-25.md#XhC2YX69fd7oZizUKQU9wa) · “the thing running in the box would have no way of knowing it was in the box” [Dec 25, 10:45 PM](chat/2026-12-25.md#4EaJzVULaCnRcPRaL9XjL7) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
-- **Faster code with a proof:** Any version of a function can be swapped for a faster one that’s proved equal. That goes for machine code too.
+- **Faster code with a proof:** Any version of a function can be swapped for a faster one that’s proved equal. That goes for machine code too. The proved costs could then say which one is better, for a goal that you pick.
   “impl functions can be swapped out at will as long as we're able to prove the behaivor doesn't change” [Dec 25, 11:26 PM](chat/2026-12-25.md#JJTzkgBN8t48JE9qsb2HXV) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
-- **A model of the chip’s caches:** It would sit beside the description of the chip, so that no proof about being right depends on it. I’d do it after the counts, with the sizes of the caches as settings for each chip, and compare it with real chips.
-  “that'll be very useful from a performance one” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo)
 - **Changing a program while it runs, with a live view:** Calls always go to a function’s newest version, and a patch gets in only with a proof. Layouts would let the view show values and not bytes.
   “a live view into the running program + versioned functions where each call always uses the newest version” [Dec 25, 11:32 PM](chat/2026-12-25.md#WdyPAxpZP9kYzn6MpTM9e8) · “it's just an idea for now” [Dec 25, 11:36 PM](chat/2026-12-25.md#VwQDNp9J59EWs5AVLxfzwp) · “well still a thing for later” [Dec 26, 12:33 AM](chat/2026-12-26.md#FiDdgnrjoD58muwFG7dpFe)
 - **C’s own layout:** The real second layout, once something needs it, like passing a structure to C. Until then a small made-up one checks that Lean’s habits don’t slip in.
@@ -603,7 +610,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `64482e5`, December 26. I changed neither.
+Compared with the README on `main` at `a01a937`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
