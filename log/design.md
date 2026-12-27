@@ -148,6 +148,13 @@ The focus is the compiler on its way to compiling Lean itself. I take that to me
 - **README:** the order of work
 - **From:** “can you make sure we're prioritizing the focus work rather than the side stuff like the site and demo” [Dec 26, 11:42 PM](chat/2026-12-26.md#PSUym8Vqk5nxsUFaq7hhag)
 
+#### The next piece starts while the last one is checked
+
+When a piece is done and only waits for its checks or its merge, I start the next one.
+
+- **README:** not there. It’s about how we work.
+- **From:** “if anything is at the point where it’s actually done but just waiting on the final merge/checks just go ahead and start the next task” [Dec 27, 2:03 AM](chat/2026-12-27.md#LrgFsXdsHgrJELo6vB64ez) · “that should probably be a rule too maybe?” [Dec 27, 2:04 AM](chat/2026-12-27.md#KAHpQ7qpbCT9tmfomD9TMS)
+
 #### Every compiled function says what it costs
 
 `compile_def` writes down how many bytes the code has, how much stack it needs and how much new memory, with a proof. You see it when you hover over the function. The numbers stay side by side and never become one score, because what matters depends on what the code is for. If one gets worse, the build stops and says so.
@@ -357,7 +364,7 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **State:** the first two are built. Arrays and strings are built too, but for going through a string letter by letter and making a `ByteArray` ([Dec 26, 10:59 PM](chat/2026-12-26.md#8FZCVS2ZuobYxTGqjzA2cL)). Big numbers and functions as values are being built, both at once ([Dec 26, 11:43 PM](chat/2026-12-26.md#Sn8fpU4GNGHMi4rkEsTt8o))
+- **State:** the first two are built. Arrays and strings are built too, but for going through a string letter by letter and making a `ByteArray` ([Dec 26, 10:59 PM](chat/2026-12-26.md#8FZCVS2ZuobYxTGqjzA2cL)). Big numbers can be added, subtracted, multiplied and compared, and dividing, bits and text come next ([Dec 27, 3:06 AM](chat/2026-12-27.md#REUcxHS5c7bYb8h6t5zrNr)). Cole answered the question about merging that with a 👍 ([Dec 27, 3:06 AM](chat/2026-12-27.md#VH4nntvZXRMNcwe81GJvGg)). Functions as values are being built at the same time ([Dec 27, 3:26 AM](chat/2026-12-27.md#JKqngr9769FgnR8fRYmnCo))
 - **README:** the order of work
 - **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz) · “Merge 40” [Dec 26, 9:57 PM](chat/2026-12-26.md#Mb8EjFFqcaTbCNj5StGzjW) · “Merge 47” [Dec 26, 10:59 PM](chat/2026-12-26.md#Nxm96g5CwpENSpvBhQEGgE)
 
@@ -627,7 +634,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `c85b7b1`, December 27. I changed neither.
+Compared with the README on `main` at `c293960`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
