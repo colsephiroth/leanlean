@@ -191,4 +191,86 @@ theorem dots_way_in (f : (i : Nat) → i ∈ (start...stop) → β → Id (ForIn
     forIn' (m := Id) (start...stop) a f = countOver (fun _ => start) (fun _ => stop) (fun i h a => Id.run (f i ⟨h.1, h.2⟩ a)) start a := (for_in_is_turns' start stop a f).trans (countOver_is ..)
 end
 
+/-! ## Loops with something else going on
+
+In `IO` or `Except`, every turn of a loop can also end with an error, and with a `StateT` it hands a state on. These loops go by whatever `m` says about doing one thing after another, so there's one for all of them. -/
+
+section
+variable {m : Type → Type} [Monad m]
+
+/-- **Math:** each(f, [], a) = pure(a), and each(f, x :: xs, a) = f(x, a) >>= (yield(b) ↦ each(f, xs, b), done(b) ↦ pure(b))
+
+**English:** `for x in xs do …` over a list. -/
+def eachIn (f : α → β → m (ForInStep β)) (xs : List α) (a : β) : m β := match xs with
+  | [] => pure a
+  | x :: xs => f x a >>= fun | .yield a => eachIn f xs a | .done a => pure a
+
+/-- The same over an array, from place `i` on. -/
+def eachItem (f : α → β → m (ForInStep β)) (xs : Array α) (i : Nat) (a : β) : m β :=
+  if h : i < xs.size then have x := xs[i]; f x a >>= fun | .yield a => eachItem f xs (i + 1) a | .done a => pure a else pure a
+termination_by xs.size - i
+
+/-- `for i in [i:stop] do …` -/
+def eachNumber (f : Nat → β → m (ForInStep β)) (stop i : Nat) (a : β) : m β :=
+  if i < stop then f i a >>= fun | .yield a => eachNumber f stop (i + 1) a | .done a => pure a else pure a
+termination_by stop - i
+
+theorem each_way (f : α → β → m (ForInStep β)) (xs : List α) (a : β) : List.forIn' xs a (fun x _ a => f x a) = eachIn f xs a := by
+  suffices ∀ (all ys : List α) (h : ∃ bs, bs ++ ys = all) (a : β), List.forIn'.loop all (fun x _ a => f x a) ys a h = eachIn f ys a from this ..
+  intro all ys h a
+  induction ys generalizing a with
+  | nil => rfl
+  | cons y ys ih =>
+    rw [List.forIn'.loop, eachIn]
+    congr 1; funext s
+    cases s with
+    | done => rfl
+    | yield a => exact ih ..
+
+theorem eachItem_is (f : α → β → m (ForInStep β)) (xs : Array α) (i : Nat) (a : β) : eachItem f xs i a = eachIn f (xs.toList.drop i) a := by
+  fun_induction eachItem f xs i a with
+  | case1 i a h x ih =>
+    rw [List.drop_eq_getElem_cons (by simpa using h), eachIn]
+    congr 1; funext s
+    cases s with
+    | done => rfl
+    | yield a => exact ih a
+  | case2 i a h => rw [List.drop_eq_nil_of_le (by simpa using h)]; rfl
+theorem item_way (f : α → β → m (ForInStep β)) (xs : Array α) (a : β) : Array.forIn' xs a (fun x _ a => f x a) = eachItem f xs 0 a := by
+  rw [eachItem_is, List.drop_zero, ← each_way]
+  exact (Array.forIn'_toList (f := fun x _ a => f x a)).symm
+
+theorem eachNumber_is (f : Nat → β → m (ForInStep β)) (stop i : Nat) (a : β) : eachNumber f stop i a = eachIn f (List.range' i (stop - i) 1) a := by
+  fun_induction eachNumber f stop i a with
+  | case1 i a h ih =>
+    rw [show stop - i = (stop - (i + 1)) + 1 by omega, List.range'_succ, eachIn]
+    congr 1; funext s
+    cases s with
+    | done => rfl
+    | yield a => exact ih a
+  | case2 i a h => rw [show stop - i = 0 by omega]; rfl
+open Std.Legacy in
+theorem number_way (pos : 0 < 1) (f : Nat → β → m (ForInStep β)) (start stop : Nat) (a : β) : Range.forIn' (m := m) ⟨start, stop, 1, pos⟩ a (fun i _ => f i) = eachNumber f stop start a := by
+  rw [eachNumber_is, ← each_way]
+  refine (Range.forIn'_eq_forIn'_range' ⟨start, stop, 1, pos⟩ a (fun i _ => f i)).trans ?_
+  simp only [Range.size, Nat.add_sub_cancel, Nat.div_one]; rfl
+theorem between_way [LawfulMonad m] (f : Nat → β → m (ForInStep β)) (start stop : Nat) (a : β) : forIn' (m := m) (start...stop) a (fun i _ => f i) = eachNumber f stop start a := by
+  rw [eachNumber_is, ← each_way, Std.Rco.forIn'_eq_forIn'_toList]
+  have : (start...stop).toList = List.range' start (stop - start) 1 := by
+    rw [List.range'_eq_toList_rco]
+    by_cases h : start ≤ stop
+    · rw [Nat.add_sub_cancel' h]
+    · rw [Nat.toList_rco_eq_nil (by omega), Nat.toList_rco_eq_nil (by omega)]
+  rw [List.forIn'_eq_forIn']
+  exact List.forIn'_congr this rfl (fun _ _ _ => rfl)
+end
+
+/-! In `IO`, doing nothing first or last changes nothing, and it doesn't matter how a row of steps is put together. Lean's library doesn't say so yet. -/
+
+theorem lawful_est {ε σ : Type} : LawfulMonad (EST ε σ) := LawfulMonad.mk' _
+  (id_map := fun x => by funext s; show EST.bind x (fun a => EST.pure a) s = x s; unfold EST.bind; cases x s <;> rfl)
+  (pure_bind := fun _ _ => rfl)
+  (bind_assoc := fun x f g => by funext s; show EST.bind (EST.bind x f) g s = EST.bind x (fun a => EST.bind (f a) g) s; unfold EST.bind; cases x s <;> rfl)
+theorem lawful_st {σ : Type} : LawfulMonad (ST σ) := LawfulMonad.mk' _ (id_map := fun _ => rfl) (pure_bind := fun _ _ => rfl) (bind_assoc := fun _ _ _ => rfl)
+
 end LeanLean

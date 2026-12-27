@@ -267,6 +267,14 @@ def naming (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := 
 /-- The same for something that's only there for the proofs. The machine never sees it, so the name isn't in the function that comes out. -/
 def imagining (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
   withLetDecl (← mkFreshUserName n) type v fun x => do return (← instantiateMVars (← k x)).replaceFVar x v
+/-- The world after a step in `ST`, still as a part of what that step gave back. -/
+def worldIn? (e : Expr) : Option Expr := e.find? fun
+  | .proj ``ST.Out 1 b => !b.hasLooseBVars
+  | e => e.isAppOfArity ``ST.Out.state 3 && !e.hasLooseBVars
+/-- That gets a name of its own, because nobody needs the value for it. -/
+def worldApart (cur : Expr) (k : Option Expr → MakeM Expr) : MakeM Expr := do
+  let some w := worldIn? cur | k none
+  imagining `world (← inferType w) w fun x => k (some (cur.replace fun e => if e == w then some x else none))
 /-- The same for a proof. -/
 def noting (p h : Expr) (k : Expr → MakeM Expr) : MakeM Expr := naming `h p h k
 
@@ -860,7 +868,8 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
-  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in)]
+  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
+  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way)]
 
 /-- The other way to do `e`, and the proof that it's the same. -/
 def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -870,9 +879,27 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let h ← mkConstWithFreshMVarLevels thm
     let (xs, _, t) ← forallMetaTelescope (← inferType h)
     let some (_, a, b) := t.eq? | continue
-    if ← isDefEq a e then return some ((← instantiateMVars b).headBeta, ← instantiateMVars (mkAppN h xs))
+    -- In `IO`, a loop gets the world too, after everything else.
+    let args := e.getAppArgs
+    let many := a.getAppNumArgs
+    if args.size < many then continue
+    if ← isDefEq a (mkAppN e.getAppFn args[:many]) then
+      let known ← xs.allM fun x => do if ← x.mvarId!.isAssigned then return true else lawful x
+      unless known do continue
+      let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
+      return some ((← instantiateMVars b).headBeta.beta args[many:], same)
   if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
   return none
+where
+  /-- Nobody has to say that steps in this monad can be put together in any way, if that's known. -/
+  lawful (x : Expr) : MetaM Bool := do
+    let goal ← instantiateMVars (← inferType x)
+    unless (← isClass? goal).isSome do return false
+    if let some i ← synthInstance? goal then return ← isDefEq x i
+    for h in [← mkConstWithFreshMVarLevels ``lawful_est, ← mkConstWithFreshMVarLevels ``lawful_st] do
+      let (ys, _, t) ← forallMetaTelescope (← inferType h)
+      if ← withTransparency .default <| isDefEq t goal then return ← isDefEq x (mkAppN h ys)
+    return false
 
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
@@ -2185,7 +2212,8 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
       let new ← all.toList.zip words |>.mapM fun (p, (x, _)) => do
         let free ← neverAddress (← inferType p.v)
         return (Has.value p.v x p.v free, ({ v := p.v, word := x, type := ← inferType p.v, free } : Known))
-      let known := new.map (·.2) ++ s.known
+      -- Somebody may have asked already which constructor one of them is, and it has no parts. That stays true.
+      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, #[]), .. } => { k with now? := some (now, is, #[]) } | _ => k) ++ s.known
       let after := new.map (·.1) ++ s.has.tail
       let held := (words.toArray.zip made).foldr (fun ((x, _), mv) r => consHolder (valueHolder x mv) r) rest.appArg!
       let l ← s.left
@@ -3339,6 +3367,8 @@ def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo m
 
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
+  worldApart s.cur fun cur? => do
+  if let some cur := cur? then return ← running { s with cur }
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
@@ -3433,6 +3463,8 @@ where
 /-- `f.room`: it goes through `f` in the same steps as `running`, but all it does is count. Each cell that `f` makes counts, also if there's an empty one to use, because whether there is one depends on
 who else has the values that came in. The numbers and values keep the names that they have in `f`. -/
 partial def costing (s : Now) : MakeM Expr := do
+  worldApart s.cur fun cur? => do
+  if let some cur := cur? then return ← costing { s with cur }
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
