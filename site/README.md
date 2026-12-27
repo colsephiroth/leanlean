@@ -30,7 +30,7 @@ The list of links between proofs is kept next to the finished site, in `proofs.j
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
-A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from doesn't pass its checks.
+A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. A merge doesn't wait for that, so look at it first.
 
 If the site still can't be made after a merge, the last good one stays online, and an issue called "The site stopped updating" opens by itself. It closes again once the site can be made.
 

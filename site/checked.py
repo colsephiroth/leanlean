@@ -9,7 +9,7 @@ The site has the last list of links with it (proofs.json.xz), for when no newer 
 
 What belongs together stays together:
 - The definitions, the proofs and the README's words come from a version that's checked.
-- ideas.json says what's built, and life.json what Game of Life is made of. So they come from the newest version that still has the same Lean as the checked one.
+- ideas.json says what's built. So it comes from the newest version that still has the same Lean as the checked one. life.json was read out of Lean, so it counts as Lean here.
 - The page itself is the newest one, except when one merge changes Lean and the page at once. Then the page waits for that check too, with everything after it.
 
 In FOLDER, for make.py: `code`, the files to read Lean, ideas.json and life.json from, `checked.json`, and `proofs.json.xz` if there's a list already.
@@ -25,8 +25,8 @@ def git(*a, ok=(0,), raw=False):
     r = subprocess.run(["git", *a], cwd=root, capture_output=True)
     if r.returncode not in ok: sys.exit(f"git {' '.join(a)}: {r.stderr.decode()}")
     return r.returncode if len(ok) > 1 else r.stdout if raw else r.stdout.decode().strip()
-# What a proof can depend on, or the words next to it. Links.lean only reads the result, so it goes with the page.
-LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "README.md", ":!scripts/Links.lean"]
+# What a proof can depend on, or the words next to it. life.json was read out of Lean, and main's check compares it, so it waits for that too. Links.lean only reads the result, so it goes with the page.
+LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "README.md", "site/life.json", ":!scripts/Links.lean"]
 PAGE = ["--", "site", "scripts/Links.lean", ":!site/ideas.json", ":!site/life.json", ":!site/README.md"]
 def same(a, b, what): return git("diff", "--quiet", a, b, *what, ok=(0, 1)) == 0
 def before(a, b): return git("merge-base", "--is-ancestor", a, b, ok=(0, 1)) == 0
@@ -78,8 +78,8 @@ if trying:
     # A page that comes together with new Lean waits for its check, so it never meets an older version. Every other page does, right after the merge.
     after = [x for x in found if x[3] == head]
     if len(after) == 2 and after[0][0] == after[1][0]: after.pop()
-    # Is what the pull request changes in what gets made from the newest one? If not, build its own Lean, and see if its ideas.json and life.json fit that.
-    quick = found[0] in after and (found[0][2] == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, ["--", "site/ideas.json", "site/life.json"])))
+    # Is what the pull request changes in what gets made from the newest one? If not, build its own Lean, and see if its ideas.json fits that.
+    quick = found[0] in after and (found[0][2] == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, ["--", "site/ideas.json"])))
     for n, (proofs, links, code, _) in enumerate(after, 1): put(os.path.join(folder, str(n)), proofs, links, code, head)
     say(quick="yes" if quick else "no", links="yes" if all(x[1] for x in after) else "no")
 else:
