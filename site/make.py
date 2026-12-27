@@ -8,25 +8,29 @@ What goes in: the page (index.html, map.js, card.png and the fonts), the map's p
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
+
+On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the Lean files come from there, from a version that has all its proofs checked, and only the page is the newest one.
 """
-import collections, hashlib, json, os, re, shutil, subprocess, sys
+import collections, gzip, hashlib, json, os, re, shutil, subprocess, sys
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
-clone, folder = os.path.dirname(here), os.path.abspath(sys.argv[1])
-hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
+folder, checked = os.path.abspath(sys.argv[1]), os.environ.get("CHECKED")
+clone = os.path.join(checked, "code") if checked else os.path.dirname(here)
+hand = json.load(open(os.path.join(clone, "site", "ideas.json"), encoding="utf-8"))
 bad = []
 
-def run(*a, **k): return subprocess.run(a, cwd=clone, capture_output=True, text=True, **k)
+def run(*a, cwd=clone): return subprocess.run(a, cwd=cwd, capture_output=True, text=True)
 def git(*a): return run("git", *a).stdout.strip()
 def read(path):
     with open(os.path.join(clone, path), encoding="utf-8") as f: return f.read()
 
 # ---- from Lean: what uses what
 raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
+if checked and os.path.exists(os.path.join(checked, "links.json")): raw = os.path.join(checked, "links.json")
 if raw: links = json.load(open(raw))
 else:
     mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean").split("\n")]
-    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods)
+    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods, cwd=os.path.dirname(here))
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)
 ours = {x["id"]: x for x in links["ours"]}
@@ -203,15 +207,19 @@ for x in hand["ideas"]:
     show.append(y)
 
 count = collections.Counter(x["state"] for x in hand["ideas"] if x.get("state"))
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"))
+at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
-    checked=dict(commit=git("rev-parse", "HEAD"), date=git("log", "-1", "--format=%cI"), subject=git("log", "-1", "--format=%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
+    checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
     lanes=hand["lanes"], ideas=show, lean=nodes, library=library)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
+if checked:      # for checked.py, the next time
+    with open(os.path.join(folder, "proofs.json.gz"), "wb") as f: f.write(gzip.compress(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode(), mtime=0))
 for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
