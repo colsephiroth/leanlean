@@ -47,6 +47,7 @@ import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Proofs
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.WithIOClaims
@@ -91,6 +92,7 @@ import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
+import Tests.Arm.Proofs
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay
