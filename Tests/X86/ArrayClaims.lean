@@ -70,7 +70,7 @@ error: So far a function that makes values can't ask for a proof:
 #guard_msgs in
 compile_def setHere
 
-def evens (n : Nat) : Array Nat := Id.run do
+def bySteps (n : Nat) : Array Nat := Id.run do
   let mut ys := #[]
   for i in [0:n:2] do ys := ys.push i
   return ys
@@ -78,6 +78,6 @@ def evens (n : Nat) : Array Nat := Id.run do
 error: So far a loop can only count up by one.
 -/
 #guard_msgs in
-compile_def evens
+compile_def bySteps
 
 end Tests.Making

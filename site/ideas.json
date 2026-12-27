@@ -8,6 +8,7 @@
     "make",
     "look-rows",
     "arrays",
+    "strings",
     "big-numbers",
     "closures",
     "both-ways"
@@ -118,6 +119,7 @@
     "make",
     "look-rows",
     "arrays",
+    "strings",
     "big-numbers",
     "closures",
     "c-layout"
@@ -267,7 +269,7 @@
    "sorted": "It's the next step for whole programs in the README's order of work.",
    "kids": [
     "tiny-program",
-    "arrays",
+    "strings",
     "make-values"
    ]
   },
@@ -299,6 +301,7 @@
    "kids": [
     "make-values",
     "arrays",
+    "strings",
     "big-numbers",
     "closures",
     "both-ways"
@@ -994,20 +997,83 @@
   },
   {
    "id": "arrays",
-   "name": "Make and change arrays and strings",
-   "state": "progress",
-   "does": "Compile functions that build arrays and text, and change them in place when nobody else has them.",
-   "why": "It's the second half of the third of the five pieces, and after it any Lean program can print text.",
-   "covers": "Memory for blocks of any size, `push`, `set` and `++` that change an array or a text in place when nobody else has it, cleaning up after them, and text that's written in the code.",
-   "sorted": "The work has started. Nothing of it is on main yet.",
-   "sketch": {
-    "from": "From the plan for ordinary Lean values",
-    "lean": "xs.push x\ns ++ \"!\"",
-    "math": "push((x₁, …, xₙ), x) = (x₁, …, xₙ, x), and s with “!” at the end"
-   },
+   "name": "Make and change arrays",
+   "state": "built",
+   "does": "A function can build an array and change it: `push`, `set`, `swap`, `map`, `filter`, `++` and loops with `for`. If nobody else has the array, that happens in place.",
+   "why": "It's the next part of the third of the five pieces. With it you can compile a sort that works right in the array.",
+   "gap": "What says how much memory a loop can need counts far too much, because it can't know who else has the array. And `map` makes a second array, where Lean's own code uses the first one again.",
+   "more": [
+    "Tests.Making.oneMore.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/RowRoom.lean",
+    "LeanLean/RowCopy.lean",
+    "LeanLean/RowOwn.lean",
+    "LeanLean/RowOps.lean",
+    "LeanLean/RowMade.lean",
+    "LeanLean/RowWays.lean",
+    "Tests/Arrays.lean",
+    "Tests/X86/Arrays.lean",
+    "Tests/X86/ArrayLoops.lean",
+    "Tests/X86/ArrayClaims.lean",
+    "Tests/Arm/Arrays.lean",
+    "Tests/Arm/ArrayLoops.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Making.sort",
+     "name": "sort",
+     "purpose": "Sorts an array by swapping neighbors. If nobody else has the array, it needs no new memory at all.",
+     "math": "sort(xs) has the things of xs, each as often as before",
+     "english": "Go through the array, and let each number go down to where it belongs."
+    },
+    {
+     "lean": "Tests.Making.sort_compiled",
+     "name": "sort_compiled",
+     "purpose": "The machine code gives back the same as the Lean function, or 0 if there's no room, and nobody else's array changes.",
+     "math": "in a pool where w stands for xs, the code comes back with a word that stands for sort(xs), or with 0 if fewer than room(xs) boxes in a row were free",
+     "english": "It's the same promise as for lists. The code needs 368 boxes of stack, however long the array is."
+    },
+    {
+     "lean": "LeanLean.OpenArray",
+     "name": "OpenArray",
+     "purpose": "An array that's taken apart: a block, the words in it, and the things that those words hold. Every step starts and ends with this.",
+     "math": "at a there's an array with the links ws, where wsᵢ stands for msᵢ, and nobody else has it",
+     "english": "You have the block and everything in it, so you may change any of it."
+    },
+    {
+     "lean": "LeanLean.rowRoom",
+     "name": "rowRoom",
+     "purpose": "The size of the block that an array gets. It's a power of 2, so only a few of many pushes need a new block."
+    },
+    {
+     "lean": "LeanLean.map_way",
+     "name": "map_way",
+     "purpose": "Lean's own `map` is the same as a plain loop that the compiler can read. There's one of these for each function that goes through an array.",
+     "math": "map(f, xs) = the result of pushing f(x₁), …, f(xₙ), one after the other, into an empty array",
+     "english": "Lean's `map` and our loop always give the same."
+    }
+   ],
    "kids": [
     "make-values",
     "look-rows"
+   ]
+  },
+  {
+   "id": "strings",
+   "name": "Make and change strings",
+   "state": "progress",
+   "does": "Compile functions that build text or bytes, and change them in place when nobody else has them.",
+   "why": "It's the last part of the third of the five pieces, and after it any Lean program can print text.",
+   "covers": "`++` and `push` for strings and byte arrays, and text that's written in the code.",
+   "sorted": "The work has started. Nothing of it is on main yet.",
+   "sketch": {
+    "from": "From the plan for ordinary Lean values",
+    "lean": "s ++ \"!\"",
+    "math": "s with “!” at the end"
+   },
+   "kids": [
+    "arrays"
    ]
   },
   {
