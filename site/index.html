@@ -572,6 +572,8 @@ document.querySelector('.find').addEventListener('keydown',e=>{const l=[...$('hi
  else if(e.key=='Enter'&&e.target.id=='q')l[0]?.click();
  else if(e.key=='ArrowDown'&&l[i+1]){e.preventDefault();l[i+1].focus()}
  else if(e.key=='ArrowUp'&&i>=0){e.preventDefault();(l[i-1]||$('q')).focus()}});
+/* every link to the repository opens in a new tab, also the ones that get made later */
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="https://github.com/colsephiroth/leanlean"]');if(a){a.target='_blank';a.rel='noopener'}},true);
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('hits').hidden=true;const b=e.target.closest('[data-go]');if(!b)return;if(b.closest('.find'))found(b.dataset.go);else if(b.closest('#lanes'))location.hash=b.dataset.go;else if(b.closest('#d'))go(b.dataset.go,{focus:1})});
 $('d').addEventListener('click',e=>{if(e.target.closest('[data-close]'))shut(true)});
 document.addEventListener('keydown',e=>{if(tab!='map'||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key=='Escape'){if($('tools').classList.contains('open')){menu(false);$('menu').focus()}else shut(true)}
