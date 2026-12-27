@@ -3750,12 +3750,12 @@
    "name": "The design matches the code",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "The README is the design. The build stops if a piece of Lean in it isn't in the code, or if the math or the plain English next to it is missing.",
+   "does": "The README and the chapters in `Snippets` are the design. Once a day, a check finds out if a piece of Lean in there isn't in the code, or if the math or the plain English next to it is missing.",
    "why": "A design that's out of date is worse than none.",
    "unproved": "No proof uses it.",
    "gap": "It only looks at the Lean. The rest of the text is up to whoever writes it.",
    "on": [
-    "Readme.lean"
+    "scripts/Snippets.lean"
    ]
   }
  ],

@@ -1,0 +1,139 @@
+# Layer 3: hardware
+
+*A chapter of the design. [README.md](../README.md#the-layers) has the rest.*
+
+## Steps
+
+```lean
+structure Hardware (bits : Nat) (Event : Type) where
+  Core    : Type
+  step    : Core × Mem bits → Option ((Core × Mem bits) × List Event)
+  reads   : Core × Mem bits → Address bits → Prop
+  writes  : Core × Mem bits → Address bits → Prop
+  gives   : Event → Address bits → Prop
+  gets    : Event → Address bits → Prop
+```
+
+- **Math:** S = Core × Mem(n) for a number n that the hardware says, a partial function step : S ⇀ S × Event\*, two relations between states and addresses, and two between events and addresses
+- **English:** a machine's state is its core and the memory. Each step takes it to the next state and may do something that can be seen from outside, or it stops. The hardware says which boxes a step reads and writes, and which ones an event gives away or gets.
+
+Writing isn't the same as changing. Storing a 5 where there's already a 5 changes nothing, but it's still a write.
+
+The memory is kept apart from the core, so "the same core with other memory" has a clear meaning. The rule for reading needs that.
+
+## What every kind of hardware has to prove
+
+Writing:
+
+```lean
+variable {bits : Nat} {Event : Type} (h : Hardware bits Event)
+
+def Hardware.LeavesAlone (own : Address bits → Prop) (s : h.S) : Prop :=
+  ∀ t es, h.step s = some (t, es) → ∀ a, ¬ own a → ¬ h.writes s a ∧ t.2 a = s.2 a
+```
+
+- **Math:** if s steps to t, then for every address a that isn't owned, a ∉ writes(s) and mem(t)(a) = mem(s)(a)
+- **English:** a step writes only to memory that it owns, and everything else stays as it was.
+
+Reading:
+
+```lean
+def Hardware.LooksSame (may : Address bits → Prop) (s s' : h.S) : Prop := s.1 = s'.1 ∧ ∀ a, may a → s.2 a = s'.2 a
+
+def Hardware.LooksOnlyAt (may : Address bits → Prop) (s : h.S) : Prop :=
+  (∀ a, (h.step s).isSome → h.reads s a → may a) ∧
+  ∀ s', h.LooksSame may s s' →
+    (h.step s = none ∧ h.step s' = none) ∨
+    ∃ t t' es, h.step s = some (t, es) ∧ h.step s' = some (t', es) ∧ h.LooksSame may t t'
+```
+
+- **Math:** if s has a next step, then reads(s) ⊆ may. If s and s′ have the same core and agree on may, then both stop, or both step with the same events to states that agree again.
+- **English:** a step reads only what it may look at, and nothing else can change what it does.
+
+Kinds of hardware stay separate, because new ones will keep coming and we can't guess them. What they share is the permission rules. A core can hand an array to a GPU and get it back without knowing how the GPU works.
+
+## Our x86-64
+
+**The target is `x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.** Compiled functions run on a real chip from the start, normal Lean can call them, and Lean's own C runtime can be replaced piece by piece.
+
+Our description has thirty-five instructions:
+
+- **Numbers:** copy a register, copy only its lowest byte or its lowest four, copy one only if two numbers weren't equal, put a number below 2³² in one, add, subtract, compare, multiply and divide.
+- **Bits:** and, or, exclusive or, not, and move all bits to the left or to the right.
+- **With a number inside:** add, subtract, compare, and, or, and move bits to the left or to the right, where the second number stands in the instruction itself.
+- **Memory:** load a byte, store a byte, load eight bytes, store eight bytes, push a register onto the stack and pop one off it.
+- **Where to go on:** call, return, and four jumps. One always jumps, one jumps if two numbers weren't equal, one if the first wasn't below the second, and one goes on at an address that's in a register.
+
+They take 1 to 9 bytes, so it matters that no bytes can be read two ways:
+
+```lean
+theorem decode_iff (f : Nat → Byte) (i : Instr) : decode f = some i ↔ Fits f i
+```
+
+- **Math:** decode(f) = i if and only if f(k) = bytes(i)ₖ for every k < |bytes(i)|
+- **English:** it finds an instruction exactly when that instruction's bytes are there. So a person only has to read the table of bytes, and what each instruction does.
+
+Some instructions mean something only at the right moment:
+
+```lean
+def Core.Able (c : Core) : Instr → Prop
+  | .div s => (c.r rdx).toNat < (c.r s).toNat
+  | .jne _ | .movne _ _ => c.flags.zero ≠ none
+  | .jae _ => c.flags.carry ≠ none
+  | _ => True
+```
+
+- **Math:** able(div s) means rdx < s, so s ≠ 0 and ⌊(2⁶⁴ · rdx + rax) / s⌋ < 2⁶⁴. An instruction that looks at a flag is able if that flag is known, and all the others always are.
+- **English:** the chip stops a program that divides by zero, or if the answer is too big for its register. And after some instructions, like `imul`, Intel's manual doesn't say what's in some of the flags. Code that divides at the wrong moment, or looks at such a flag, has no meaning here, so it gets no proof.
+
+## Our Arm
+
+**The target is any 64-bit Arm core that follows Arm's own rules for calls (AAPCS64).** Nothing about it needs an operating system, and Linux on Arm follows the same rules, so the same bytes are right for both.
+
+This description has twenty-eight instructions, and they do nearly the same: put a number below 2¹⁶ in a register, change the next 16 bits of one, copy only the lowest byte, add, subtract, compare, multiply, divide, multiply and take that away from another number, the same six for bits, load and store a byte or eight bytes, call, return, and the same three jumps. Four have a number inside: add, subtract and compare, also for the stack pointer, and one that takes out some of the bits and moves them. Each one takes 4 bytes. Three things are different from x86-64:
+
+- **A call puts the return address in a register,** `x30`, and not on the stack. A function that calls another one saves it first.
+- **The stack pointer has to be a multiple of 16** when a load or a store uses it. The description gives anything else no meaning, so code that breaks this rule gets no proof.
+- **Dividing by zero gives 0,** and nothing stops. That's what Lean says too.
+
+A program with no operating system has to set up memory as ordinary memory first. Until then, a real core refuses to load or store eight bytes at an address that isn't a multiple of 8, and our description doesn't know about that.
+
+## A program with only Linux under it
+
+A chip by itself can work things out, but nobody sees that. A program that wants something from outside asks Linux, with the instruction `syscall`. For the program that's one step, and `process` in `X86/Linux.lean` says what comes of it. Everything else that a program does is what the chip's description says. So far a program can ask for three things: write some bytes to its standard output, wait for a while, and quit.
+
+Linux decides things that nobody can know beforehand. It may take only some of the bytes, or wake the program up too early, or say that something went wrong. But `step` has one outcome. So what Linux is going to say stands in the state from the start, as a list of replies that the program can't look at:
+
+```lean
+structure Reply where
+  took  : Nat
+  error : Option (Fin 4095)
+  rcx   : Word
+  r11   : Word
+
+inductive Event where
+  | wrote (bytes : List Byte)
+  | waited (nanos : Nat)
+  | refused
+  | quit (code : Byte)
+  deriving DecidableEq, Repr
+```
+
+- **Math:** let r be the next reply to a program that wants to write the n boxes from a on, and k = min(took(r), n). Then m(a), …, m(a + k − 1) come out, and the program gets 2⁶⁴ − e for error number e, or k if there's none. `refused` shows if there's an error, or if k = 0 < n. If the program wants to wait for t nanoseconds instead, waited(t) shows and it gets 0, or `refused` shows and it gets 2⁶⁴ − e.
+- **English:** Linux takes some of the bytes and says how many, or it says no. A program that waits does nothing for at least so long. `rcx` and `r11` have anything in them after that, because Linux promises nothing about those two. Any claim about a program has to hold for every list of replies. However a run went, there's a list with just what Linux said, so nothing is left out.
+
+This is the first hardware here with something to see from outside. A write reads the boxes that it's asked to write, so a safe program can only print what's its own or what it was lent.
+
+**What it leaves out:** Linux can stop a program at any moment, like when somebody presses Ctrl-C, or when a program writes to another one that's gone. No program can see that coming. A write can also take forever, if nobody reads what comes out, and a wait can take longer than it should, but not shorter. And what Linux took isn't on a disk yet, only out of the program's hands.
+
+## Starting from a file
+
+Linux gets a program from a file. In front it says which bytes go where in memory, and where to begin. `loads` in `X86/File.lean` says what Linux makes of such a file, for the few kinds that we need, and that's trusted. `file` makes one, and that isn't trusted:
+
+```lean
+theorem loads_file (code : List Byte) (memory : Nat) (short : front + code.length ≤ 2 ^ 27) (some_ : 0 < memory) (small : memory ≤ 2 ^ 31 + 2 ^ 30) :
+    loads (file code memory) = some ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file code memory, false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate memory 0, true⟩]⟩
+```
+
+- **Math:** for |code| ≤ 2²⁷ − 232 and 0 < memory ≤ 2³¹ + 2³⁰, loads(file(code, memory)) is the whole file at 4194304, `memory` zeros at 2²⁸, and the first byte of the code to begin with
+- **English:** Linux gets out of the file what went in. The program may look at the file and run it, but not change it. The zeros are its own memory, which it may change but not run. Linux makes a stack for each program too, but how big that is depends on the computer. Ours bring their own, so the claim can say that it's big enough.
