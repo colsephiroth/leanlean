@@ -1251,6 +1251,8 @@ HANDS = {
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "callEach": ([("list", MAYBE), "nat"], ("list", ("option", "nat")), lambda fs, x: [apply(f, x) for f in fs], lambda fs, x: sum(applying(f, x) + CONS for f in fs)),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
+    "table": ([MAYBE, "nat"], ("list", ("option", "nat")), lambda f, n: [apply(f, i) for i in range(n)][::-1], lambda f, n: sum(applying(f, i) + CONS for i in range(n))),
+    "oneEach": ([NATS, MAYBE], ("list", "function"), lambda xs, f: [f for _ in xs], lambda xs, f: CONS * len(xs)),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 
 
@@ -1418,7 +1420,9 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
             (least, most_), code = codes[name]
             # If it calls one of those, it also gets how much of the stack they may use.
             asks = least != most_
-            spare = random.choice([0, 1279]) if asks and random.random() < 0.05 else 1536
+            # One that calls itself in the middle takes 256 off each time.
+            enough = 3584 if name_ == "table" else 1536
+            spare = random.choice([0, 1279]) if asks and random.random() < 0.05 else enough
             stack = max(least, spare) if asks else least
             code, addresses = beside(name, code, others)
             ADDRESSES.clear()
@@ -1454,7 +1458,7 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} changed something outside of the pool.")
             if w == 0:
                 ran_out += 1
-                if unused >= most and spare == 1536:
+                if unused >= most and spare == enough:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != what(*xs):
                 sys.exit(f"{name} gave a wrong answer.")
