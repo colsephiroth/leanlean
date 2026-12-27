@@ -180,9 +180,11 @@ partial def straighten (e : Expr) : MetaM Expr := do
 
 def poolType : Expr := mkApp (mkConst ``Pool) (mkNatLit 64)
 def wordType : Expr := Lean.mkConst ``LeanLean.Word
-def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased [1]) α
-def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk [1]) α v
-def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out [1]) α v
+/-- What's in the references can be of any type, so that lives one level higher than the values themselves. -/
+def ghostLevel (α : Expr) : List Level := if (α.find? (·.isConstOf ``Store)).isSome then [2] else [1]
+def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased (ghostLevel α)) α
+def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk (ghostLevel α)) α v
+def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out (ghostLevel α)) α v
 def holderType : Expr := mkConst ``Holder
 def holdersType : Expr := mkApp (mkConst ``List [0]) holderType
 def poolBytes (P : Expr) : Expr := ghostOut (mkApp (mkConst ``Piece) (mkNatLit 64)) (mkApp2 (mkConst ``Pool.bytes) (mkNatLit 64) P)

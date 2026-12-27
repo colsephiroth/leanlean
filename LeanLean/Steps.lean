@@ -14,8 +14,8 @@ attribute [local instance] lowestFirst
 
 /-! ## Things that are only there for the proofs -/
 
-theorem Erased.into {α : Type} {p : α → Prop} {a : α} (h : p a) : p (Erased.mk a).out := by rwa [Erased.out_mk]
-theorem Erased.outOf {α : Type} {p : α → Prop} {a : α} (h : p (Erased.mk a).out) : p a := by rwa [Erased.out_mk] at h
+theorem Erased.into.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p a) : p (Erased.mk a).out := by rwa [Erased.out_mk]
+theorem Erased.outOf.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p (Erased.mk a).out) : p a := by rwa [Erased.out_mk] at h
 
 /-! ## The answer -/
 
@@ -367,8 +367,8 @@ theorem when_dite_no.{u} {α : Sort u} {p : Prop} {inst : Decidable p} (h : ¬ p
 /-- **Math:** f(x) = F(x, f restricted to {y : size(y) < size(x)})
 
 **English:** a function that may call itself, as long as `size` gets smaller each time. -/
-noncomputable def bySize.{v} {α : Type} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : C x := (measure size).wf.fix F x
-theorem bySize_eq.{v} {α : Type} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : bySize size F x = F x fun y _ => bySize size F y := (measure size).wf.fix_eq F x
+noncomputable def bySize.{v, u} {α : Type u} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : C x := (measure size).wf.fix F x
+theorem bySize_eq.{v, u} {α : Type u} {C : α → Type v} (size : α → Nat) (F : ∀ x, (∀ y, size y < size x → C y) → C x) (x : α) : bySize size F x = F x fun y _ => bySize size F y := (measure size).wf.fix_eq F x
 
 /-! ## Numbers that are worked out once -/
 
