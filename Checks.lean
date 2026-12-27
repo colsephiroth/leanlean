@@ -100,6 +100,19 @@ def lines (files : Array Name) : IO (Option (Array String)) := do
   let some sums ← sha256 paths | return none
   return some (#[s!"Lean {versionString} {githash} {sums[0]!}"] ++ parts.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList))
 
+/-- Look into what the build made from a file, and give the memory back. A file comes in as a whole, and if somebody else has it already, Lean makes a copy. All files together are several GB, so nobody may keep one.
+
+The word `unsafe` is there because `look` could give back a piece of the file, which is gone afterwards. So it only gives back texts and yes or no. The answer goes through a `Ref`, so that it's there before the file goes. -/
+unsafe def lookInto {α : Type} (file : Name) (look : ModuleData → α) : IO α := do
+  let (data, region) ← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")
+  let answer ← IO.mkRef (look data)
+  region.free
+  answer.get
+
+/-- The files that a file imports. Each letter gets copied, so nothing of the file is left in the answer. -/
+def importsOf (file : Name) : IO (Array String) :=
+  unsafe lookInto file fun data => data.imports.map fun i => String.ofList i.module.toString.toList
+
 /-- The files that Lean's separate checker has to go through. If it accepted a file before, it would do that again, as long as nothing has changed that it looks at: Lean itself, what the build
 made from the file, and the same for everything that the file imports. A file is left out only then. If anything is unclear, it's every file. -/
 def toCheck (files : Array Name) (now : Option (Array String)) : IO (Array Name) := do
@@ -109,9 +122,7 @@ def toCheck (files : Array Name) (now : Option (Array String)) : IO (Array Name)
   unless (now.take 1).all before.contains do return files
   let changed := (now.filter (!before.contains ·)).map fun line => (line.splitOn " ").head!
   let mut imports : NameMap (Array Name) := {}
-  for file in files do
-    let (data, _) ← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")
-    imports := imports.insert file (data.imports.map (·.module))
+  for file in files do imports := imports.insert file ((← importsOf file).map (·.toName))
   let mut out : NameSet := {}
   -- Again and again, until it finds nothing new: a file that changed, and every file that imports one of those.
   repeat
@@ -124,7 +135,7 @@ def toCheck (files : Array Name) (now : Option (Array String)) : IO (Array Name)
 /-- Is there nothing in this file but the names of other files, like in `LeanLean.lean`? With `module` at the top, Lean writes down a file in more than one part, and then this doesn't try to find out. -/
 def onlyImports (file : Name) : IO Bool := do
   if ← (modToFilePath ".lake/build/lib/lean" file "olean.server").pathExists then return false
-  return (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.constants.isEmpty
+  unsafe lookInto file (·.constants.isEmpty)
 
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them, except the ones that have nothing in them.
 
