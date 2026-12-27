@@ -3,7 +3,7 @@ import LeanLean
 /-! # Conway's Game of Life
 
 The rules, the way anybody would tell them, and a step that's quick, because it works out 64 cells at once. Then the proof that the two are the same. Nothing in here knows about machine code.
-`Tests/X86/Life.lean` makes a program out of it. -/
+`Demo/Program.lean` makes a program out of it. -/
 
 namespace Life
 

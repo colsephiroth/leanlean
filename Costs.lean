@@ -2,7 +2,6 @@ import Tests.All
 import Tests.Claims
 import Tests.X86.Native
 import Tests.X86.Program
-import Tests.X86.Life
 
 /-! `costs.txt` says what every compiled function costs: the bytes of its code, how much of the stack it needs and how much new memory. This file stops the build if one of those numbers isn't what the claim
 says any more, and it shows which ones got worse. So nothing gets bigger without somebody noticing.

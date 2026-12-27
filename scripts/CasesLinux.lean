@@ -1,5 +1,4 @@
 import Tests.X86.Program
-import Tests.X86.Life
 import Tests.Claims
 
 /-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something or to wait, what it makes of a program file, and
@@ -129,8 +128,8 @@ def run (name : String) (f : List Byte) (replies : List Reply) : IO Unit := do
     cores := cores.push (core p.core)
   IO.println s!"run;{name};{"/".intercalate (replies.map reply)};{events all};{"/".intercalate cores.toList}"
 
-/-- The whole programs, each with the normal Lean program next to it. The ones that show pictures are here too. -/
-def programs : List (String × IO Unit × List Byte) := Program.all ++ [("life", Life.main, Life.main.file)]
+/-- The whole programs, each with the normal Lean program next to it. -/
+def programs : List (String × IO Unit × List Byte) := Program.all
 
 def main : IO Unit := do
   IO.setRandSeed 1
@@ -165,7 +164,7 @@ def main : IO Unit := do
   load "most" (manyEntries 1170)
   refuse "tooMany" (manyEntries 1171)
   for (name, _, f) in programs do
-    unless name = "tenThousand" || name = "life" do
+    unless name = "tenThousand" do
       for i in [0:12] do
         let replies ← (List.range 25).mapM fun k => do
           match ← below 12 with

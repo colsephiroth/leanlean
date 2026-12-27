@@ -18,7 +18,7 @@ set_option linter.panic false
 open Lean Meta Elab Term
 
 /-- The functions that every pool needs, in the order in which they use each other. -/
-def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
+def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.spendNote, ``LeanLean.restoreNote, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
   ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText,

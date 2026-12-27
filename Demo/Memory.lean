@@ -1,5 +1,5 @@
-import Tests.X86.LifeStep
-import Tests.X86.LifePicture
+import Demo.Step
+import Demo.Picture
 
 /-! How much new memory a step and a picture can take. The compiler says that for each function: that's `f.room`. Here it's the same for every board with 44 rows, whatever is on it. So a program that shows 840 of
 them knows beforehand how much it needs. -/

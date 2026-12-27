@@ -5,7 +5,8 @@
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
-# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped: it all runs, on our server or on GitHub.
+# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, only the demo is ever skipped: it was checked in the pull request that changed it.
+# All the rest runs there, on our server or on GitHub.
 #
 # If our own server is free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it isn't, or if it stops halfway, `lake build` does the
 # work on GitHub as before. Only our own branches go to the server.
@@ -71,6 +72,7 @@ jobs:
           changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
           def safe(f):
               if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
+              if f in (b"site/film.txt.gz", b"site/life.json"): return False   # these come from the demo, and are compared with it
               return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
           other = [f for f in changed if not safe(f)]
           skip = bool(changed) and not other
@@ -122,11 +124,19 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Get the program that unpacks Lean and the cache
+      - name: Get what GitHub's computers have already
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd
+          sudo apt-get install -y --no-install-recommends zstd python3
       - *checkout
+      - &demo
+        name: See if the demo changed
+        id: demo
+        # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with. For that, demo.yml looks once a day.
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
+          echo "The demo changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - &lean
         if: steps.look.outputs.skip != 'yes'
         name: Get the Lean that lean-toolchain asks for
@@ -149,10 +159,17 @@ jobs:
         name: Build, and check every proof
         if: steps.look.outputs.skip != 'yes'
         run: lake build
+      - &democheck
+        name: Check every proof of the demo, and what the site says about it
+        if: steps.demo.outputs.changed == 'yes' && steps.look.outputs.skip != 'yes'
+        run: |
+          lake build DemoChecks
+          python3 -I site/make.py --demo
+          git diff --exit-code site/life.json
       - &programs
-        name: Build the programs too, for the cache
+        name: Build the program too, for the cache
         if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
-        run: lake build native program
+        run: lake build native
       - &save
         name: Keep what's built for pull requests
         # One for each kind of chip. The one for x86-64 comes from the job `lake build` or `server`.
@@ -179,9 +196,11 @@ jobs:
     steps:
       - *checkout
       - *look
+      - *demo
       - *lean
       - *restore
       - *build
+      - *democheck
       - *programs
       - *save
 
@@ -201,6 +220,7 @@ jobs:
     steps:
       - *checkout
       - *look
+      - *demo
       - *lean
       - *restore
       - name: Get LLVM, which reads the same bytes
@@ -222,13 +242,15 @@ jobs:
         run: |
           lake build CasesLinux
           lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
-      - name: Write a program to the disk and run it
-        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+      - name: Write the demo to the disk and run it
+        if: matrix.chip == 'x86-64' && steps.demo.outputs.changed == 'yes'
         run: |
           lake exe program
           ./life > film.txt
           # 840 pictures, and each one begins at the top of the screen.
           test "$(grep -c $'\x1b\\[H' film.txt)" = 840
+          # The site plays back what the program wrote. If that has changed: gzip -9n < film.txt > site/film.txt.gz
+          gunzip -c site/film.txt.gz | cmp - film.txt
       - name: Check every proof on Arm too, before anything goes into the cache
         if: matrix.chip == 'Arm' && github.event_name == 'push'
         run: lake build
