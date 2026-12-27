@@ -2879,7 +2879,8 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
           let (e, same?) ← f h
           running { (← s.swap type spot.fill spot.e e same?) with said := s.said }
         let some (q, is) ← onWords s p | deciding p inst (go true yes) (go false no)
-        decidingWord q (fun h => go true yes (mkApp4 (mkConst ``Iff.mpr) p q is h)) (fun h => do go false no (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) p q is, h]))
+        -- The words are what's asked about. What that says about the numbers is worth a note too.
+        decidingWord q (fun h => noting p (mkApp4 (mkConst ``Iff.mpr) p q is h) (go true yes)) (fun h => do noting (mkNot p) (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) p q is, h]) (go false no))
 
 where
   sameSize? (s : Now) (e : Expr) : MakeM (Option Expr) := do
