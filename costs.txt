@@ -295,6 +295,8 @@ Tests.Making.join | 5289 | 288 | Tests.Making.join.room xs ys: 24 for each turn 
 Tests.Making.join.arm | 5608 | 320 | Tests.Making.join.arm.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.joined | 8311 | 400 | Tests.Making.joined.room xs: 40 once, a block for a string for each turn of `loopOver`
 Tests.Making.joined.arm | 9316 | 544 | Tests.Making.joined.arm.room xs: 40 once, a block for a string for each turn of `loopOver`
+Tests.Making.largestOf | 2686 | 256 | Tests.Making.largestOf.room xs: 0 for each turn of `goOver`
+Tests.Making.largestOf.arm | 3188 | 304 | Tests.Making.largestOf.arm.room xs: 0 for each turn of `goOver`
 Tests.Making.lastDigit | 10684 | 624 | Tests.Making.lastDigit.room n: 16 and a block for a number, if it's too big for a word
 Tests.Making.lastDigit.arm | 12636 | 1008 | Tests.Making.lastDigit.arm.room n: 16 and a block for a number, if it's too big for a word
 Tests.Making.lastOne | 2267 | 192 | 16
@@ -343,6 +345,8 @@ Tests.Making.plusLarge | 16200 | 496 | Tests.Making.plusLarge.room n: 48 and 5 b
 Tests.Making.plusLarge.arm | 19572 | 752 | Tests.Making.plusLarge.arm.room n: 48 and 5 blocks for numbers that are too big for a word
 Tests.Making.power | 19217 | 528 | Tests.Making.power.room n k: 24 once, 2 blocks for numbers that are too big for a word for each turn of `powOver`
 Tests.Making.power.arm | 22548 | 816 | Tests.Making.power.arm.room n k: 24 once, 2 blocks for numbers that are too big for a word for each turn of `powOver`
+Tests.Making.productOf | 11632 | 432 | Tests.Making.productOf.room xs p: a block for a number, if it's too big for a word for each turn of `productOf`
+Tests.Making.productOf.arm | 13460 | 704 | Tests.Making.productOf.arm.room xs p: a block for a number, if it's too big for a word for each turn of `productOf`
 Tests.Making.repeated | 4612 | 352 | Tests.Making.repeated.room s: a block for a string
 Tests.Making.repeated.arm | 5296 | 448 | Tests.Making.repeated.arm.room s: a block for a string
 Tests.Making.sameOr | 6600 | 368 | Tests.Making.sameOr.room s t: 40 and 2 blocks for strings
