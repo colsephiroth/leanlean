@@ -30,13 +30,13 @@ def putLine (b : Buf) (n : Nat) (h : 1 < b.size) : Buf :=
 /-! ## They do what `toString` does -/
 
 /-- The digits of a number, as bytes of text. -/
-private def digits (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8Wrapping
+def digits (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8Wrapping
 
 private theorem digit_byte : ∀ d < 10, (Nat.digitChar d).val.toUInt8Wrapping = 48 + UInt8.ofNat d := by decide
 
-private theorem digits_small {n : Nat} (h : n < 10) : digits n = [48 + .ofNat (n % 10)] := by
+theorem digits_small {n : Nat} (h : n < 10) : digits n = [48 + .ofNat (n % 10)] := by
   rw [digits, Nat.toDigits_of_lt_base h, List.map_singleton, digit_byte n h, Nat.mod_eq_of_lt h]
-private theorem digits_big {n : Nat} (h : ¬ n < 10) : digits n = digits (n / 10) ++ [48 + .ofNat (n % 10)] := by
+theorem digits_big {n : Nat} (h : ¬ n < 10) : digits n = digits (n / 10) ++ [48 + .ofNat (n % 10)] := by
   rw [digits, Nat.toDigits_of_base_le (by decide) (by omega), List.map_append, List.map_singleton, digit_byte _ (Nat.mod_lt _ (by decide))]; rfl
 
 private theorem length_from (n soFar : Nat) (h : soFar + n ≤ 2 ^ 64) : lengthFrom n soFar h = soFar + (digits n).length := by
@@ -75,8 +75,8 @@ private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = 
     have len : i < b.items.out.toList.length := by simpa using h
     rw [List.drop_set, List.drop_eq_getElem_cons len]; simp
 
-/-- The text of a number is made of its digits. -/
-private theorem bytes_line (n : Nat) : asBytes (toString n ++ "\n") = (digits n ++ [10]).map UInt8.toBitVec := by
+/-- The text of a number is made of its digits, one byte for each. -/
+theorem bytes_number (n : Nat) : (toString n).toByteArray.data.toList = digits n ∧ (toString n).length = (digits n).length := by
   have each (cs : List Char) (small : ∀ c ∈ cs, c.isDigit) : cs.utf8Encode.data.toList = cs.map fun c => c.val.toUInt8 := by
     induction cs with
     | nil => rfl
@@ -90,9 +90,16 @@ private theorem bytes_line (n : Nat) : asBytes (toString n ++ "\n") = (digits n 
       rw [List.utf8Encode_cons, List.utf8Encode_singleton, String.utf8EncodeChar_eq_singleton one, List.map_cons, ← ih fun c h => small c (.tail _ h)]
       rfl
   have := each _ fun c h => Nat.isDigit_of_mem_toDigits (b := 10) (n := n) (by decide) (by decide) h
-  rw [asBytes, String.toByteArray_append, Nat.toString_eq_ofList_toDigits, String.toByteArray_ofList]
-  show ((Nat.toDigits 10 n).utf8Encode ++ "\n".toByteArray).data.toList.map _ = _
-  rw [ByteArray.data_append, Array.toList_append, this]; rfl
+  rw [Nat.toString_eq_ofList_toDigits, String.toByteArray_ofList, this]
+  exact ⟨rfl, by simp [digits]⟩
+
+private theorem bytes_line (n : Nat) : asBytes (toString n ++ "\n") = (digits n ++ [10]).map UInt8.toBitVec := by
+  rw [asBytes, String.toByteArray_append, ByteArray.data_append, Array.toList_append, (bytes_number n).1]; rfl
+
+/-- A number that fits in a register has 20 digits at most. -/
+theorem digits_short {n : Nat} (h : n < 2 ^ 64) : (digits n).length ≤ 20 := by
+  have := (Nat.length_toDigits_le_iff (b := 10) (n := n) (k := 20) (by decide) (by decide)).2 (by omega)
+  simpa [digits] using this
 
 /-- **English:** count from 1 on, for the end of the line, and you get the length of the whole line. -/
 theorem lengthFrom_one (n : Nat) (h : 1 + n ≤ 2 ^ 64) : lengthFrom n 1 h = (asBytes (toString n ++ "\n")).length := by

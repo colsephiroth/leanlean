@@ -428,7 +428,9 @@ inductive Todo where
   | look (v : Expr)
   /-- How long the array `v` is. -/
   | size (v : Expr)
-  /-- One step with an array, and everything that it needs is there. -/
+  /-- Something about strings that are there, and the answer goes in a register. -/
+  | text
+  /-- One step with an array or a string, and everything that it needs is there. -/
   | row
   /-- `h` proves `p`, so note that. With the name of that note, `go` says what this is the same as. -/
   | first (p h : Expr) (go : Expr → MetaM (Expr × Expr))
@@ -664,6 +666,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   if f.isLet || f.isMData || f.isProj then
     let g ← headFirst f
     if g != f then return ← ready (.again (mkAppN g args) none)
+  if e.isStringLit then return ← ready .row
   let .const c us := f | throwError "I don't know how to work this out:{indentExpr e}"
   let env ← getEnv
   if let some info ← getMatcherInfo? c then
@@ -693,6 +696,10 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     let proof (yes : Bool) (q h : Expr) : MetaM Expr := do
       let (q', is) ← s.before q
       let p := args[1]!
+      if let (``Eq, #[_, a, _]) := q'.getAppFnArgs then if let (``textSame, #[s, t]) := a.getAppFnArgs then
+        let iff := mkApp2 (mkConst ``textSame_iff) s t
+        let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
+        return ← if yes then mkAppM ``Iff.mp #[iff, h] else mkAppM ``mt #[← mkAppM ``Iff.mpr #[iff], h]
       unless ← isDefEq q' p do
         let p := if yes then p else mkNot p
         return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return (← byNumbers p).replaceFVar h' h
@@ -808,6 +815,25 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   | ``Array.swap, #[α, xs, i, j, hi, hj] =>
     let (p, q) := (← less i xs, ← less j xs)
     noted (mkAnd p q) (andOf p q hi hj) (mkAppN (mkConst ``swapAt) #[α, xs, i, j]) ``swapAt_eq #[hi, hj]
+  | ``BEq.beq, #[.const ``String _, _, a, b] => ready (.again (mkApp2 (mkConst ``textSame) a b) none)
+  | ``String.length, _ | ``String.utf8ByteSize, _ | ``textSame, _ =>
+    for i in [0:args.size] do
+      let spot ← find s args[i]! true
+      unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
+    ready .text
+  | ``Nat.repr, #[.app n@(.const ``UInt64.toNat _) x] =>
+    -- Any number in a register will do, also one that's too big for a `Nat` that somebody links to.
+    let spot ← find s x false
+    let put (z : Expr) := mkApp f (mkApp n z)
+    match spot.todo with
+    | .done => if isSmall x then ready .row else return some { todo := .bind, e := x, fill := put, whole := false }
+    | _ => return some (spot.inside put)
+  | ``String.push, #[t, x] =>
+    let some x' ← getCharValue? x | throwError "So far I can only add a letter that's written in the program:{indentExpr e}"
+    ready (.again (mkApp2 (mkConst ``String.append) t (mkStrLit x'.toString)) (some (mkApp2 (mkConst ``push_text) t x)))
+  | ``String.singleton, #[x] | ``Char.toString, #[x] =>
+    let some x' ← getCharValue? x | throwError "So far I can only make a string from a letter that's written in the program:{indentExpr e}"
+    ready (.again (mkStrLit x'.toString) (some (mkApp (mkConst ``singleton_text) x)))
   | ``Array.emptyWithCapacity, #[α, _] | ``Array.mkEmpty, #[α, _] => ready (.again (mkApp (mkConst ``Array.empty [0]) α) none)
   | ``Array.mk, #[α, l] | ``List.toArray, #[α, l] =>
     -- `#[x, y, …]` is one `push` after the other.
@@ -828,7 +854,7 @@ where
   another : MetaM (Option Spot) := do
     let some (e', h) ← otherWay? e | return none
     return some { todo := .first (mkConst ``True) (mkConst ``True.intro) fun _ => return (e', h), e }
-  /-- Which arguments are there when the program runs, and whether the block links to them. The other ones are numbers. -/
+  /-- Which arguments are there when the program runs, and whether they're values. The other ones are numbers. -/
   places? : Name → Option (List (Nat × Bool))
     | ``Array.empty => some []
     | ``Array.push => some [(1, true), (2, true)]
@@ -836,6 +862,8 @@ where
     | ``itemIn => some [(2, true), (3, false)]
     | ``putAt => some [(1, true), (3, true), (2, false)]
     | ``swapAt => some [(1, true), (2, false), (3, false)]
+    | ``String.append => some [(0, true), (1, true)]
+    | ``Nat.repr => some [(0, false)]
     | _ => none
 
 /-- The next thing that a function in `New` does. -/
@@ -984,6 +1012,18 @@ where
 /-- A question about numbers. -/
 partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MetaM Spot := do
   if p.getAppFn.isLambda then return ← asking s e p.headBeta inst put yes no
+  -- For two strings there's a loop that finds out, and what comes back is a `Bool`.
+  let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``String then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
+  if let some x := p'.find? fun x => x.isAppOfArity ``Eq 3 && (x.getArg! 0).isConstOf ``String && !x.hasLooseBVars then
+    let f ← withLocalDeclD `p (.sort .zero) fun p => withLocalDeclD `i (mkApp (mkConst ``Decidable) p) fun i => do mkLambdaFVars #[p, i] (put p i)
+    let around ← withLocalDeclD `q (.sort .zero) fun q => do mkLambdaFVars #[q] (p'.replace fun y => if y == x then some q else none)
+    let is ← mkCongrArg around (mkApp2 (mkConst ``textSame_eq) (x.getArg! 1) (x.getArg! 2))
+    let some (_, _, q) := (← inferType is).eq? | throwError "no equation"
+    let q := q.headBeta
+    let is := saying (eqOf (.sort .zero) p q) is
+    let inst' ← synthInstance (mkApp (mkConst ``Decidable) q)
+    let type ← inferType e
+    return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) }
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then
@@ -2108,9 +2148,56 @@ def rawNat (i : Expr) : MetaM (Expr × Expr) := do
   let w := match i.nat? <|> i.rawNatLit? with | some n => wordIs n | none => word
   return (w, saying (eqOf wordType w word) (mkApp2 (mkConst ``rfl [1]) wordType w))
 
+/-- Where the bytes of a string start. -/
+def textAt (way : Way) : MetaM Nat := do
+  let some n := (← number? (mkApp (mkConst ``Rows.textAt) (mkApp (mkConst ``Layout.rows) way.layout))).bind (·.nat?) | throwError "I can't work out where the bytes of a string are."
+  return n
+/-- A string literal: how many boxes it takes, its bytes, and how many letters it has. -/
+def literal (way : Way) (e : Expr) : MetaM (Nat × List UInt8 × Nat) := do
+  let .lit (.strVal t) := e | throwError "That's no string literal:{indentExpr e}"
+  let bytes := t.toByteArray.data.toList
+  let n := (← textAt way) + 8 * ((bytes.length + (← endsOf way.layout).length + 7) / 8)
+  let n := max 16 (8 * ((n + 7) / 8))
+  if n ≥ cellTop then throwError "So far a string in the program can't be longer than {cellTop} boxes, and this one takes {n}."
+  return (n, bytes, t.length)
+/-- A block for the text of a number that fits in a register. It has 20 digits at most, and what comes at the end is written as one word. -/
+def numberRoom (way : Way) : MetaM Nat := return 8 * (((← textAt way) + 28 + 7) / 8)
+
+/-- Make the function that writes this literal. -/
+def textFor (way : Way) (e : Expr) : MetaM Name := do
+  let .lit (.strVal t) := e | throwError "That's no string literal:{indentExpr e}"
+  let name := way.counts ++ `text ++ .mkSimple t ++ (← getEnv).mainModule
+  if (← getEnv).contains name then return name
+  let (n, bytes, letters) ← literal way e
+  let mut all := bytes ++ (← endsOf way.layout).map .ofNat
+  let mut words := []
+  while !all.isEmpty do
+    words := wordIs (bytesWord (all.takeAtMost 8)) :: words
+    all := all.dropAtMost 8
+  withLocalDeclsDND #[(`desk, wordType), (`a, wordType), (`l, ghostType natType), (`R, ghostType holdersType), (`P, poolType)] fun xs => do
+    let #[desk, a, l, R, P] := xs | unreachable!
+    let l' := ghostOut natType l
+    let rest := ghostOut holdersType R
+    let holding (h : Expr) := mkApp3 (mkConst ``List.cons [0]) holderType h rest
+    let pre := mkAnd (way.fine desk P (holding (roomHolder a n))) (mkAnd (notZero a) (mkApp3 (mkConst ``Eq [1]) natType (leftOf desk P) l'))
+    withLocalDeclD `h pre fun h => do
+      let bs ← mkListLit (mkConst ``UInt8) (bytes.map toExpr)
+      let made := mkApp2 (mkConst ``Made.text) bs (mkNatLit letters)
+      let fn := mkAppN (mkConst ``Pool.text) #[way.layout, way.C, desk, a, mkNatLit n, bs, mkNatLit letters, listOf wordType words.reverse]
+      let .forallE _ ok _ _ ← whnfR (← inferType fn) | throwError "'Pool.text' wants something else."
+      let value ← mkLambdaFVars (xs.push h) (← straighten (mkAppN fn #[← mkDecideProof ok, l, R, P, h]))
+      let type ← mkForallFVars (xs.push h) (way.took desk l' (holding (valueHolder a made)))
+      addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
+  return name
+
 /-- How many boxes this step can take. -/
 def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
   let args := e.getAppArgs
+  if e.isStringLit then return some (mkNatLit (← literal way e).1)
+  if e.isAppOf ``Nat.repr then return some (mkNatLit (← numberRoom way))
+  if e.isAppOf ``String.append then
+    let bytes (s : Expr) : Expr := mkApp (mkConst ``String.utf8ByteSize) s
+    return some (mkApp3 (mkConst ``textNeed) (mkNatLit (← textAt way)) (mkNatLit (← endsOf way.layout).length) (← addOf (bytes args[0]!) (bytes args[1]!)))
   let some at_ ← number? (mkApp (mkConst ``Rows.linksAt) (mkApp (mkConst ``Layout.rows) way.layout)) | throwError "I can't work out where the links of an array are."
   let need (k : Expr) : Option Expr := some (mkApp2 (mkConst ``rowNeed) at_ k)
   let size (xs : Expr) : MetaM Expr := mkAppM ``Array.size #[xs]
@@ -2135,10 +2222,73 @@ def sizing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM E
       noting (← ltOf spot.e (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 61])) (← mkAppM ``size_small #[is, s.fine]) fun _ => do
         k (← s.swap natType spot.fill spot.e n (some got))
 
-/-- One step with an array. -/
+/-- Something about strings: how long one is, or whether two are the same. -/
+def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let args := spot.e.getAppArgs
+  let c := spot.e.getAppFn.constName!
+  let wordFor (v : Expr) : MetaM Expr := do
+    let some kn := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
+    return kn.word
+  let there (v : Expr) : MakeM Now := do
+    let some i := s.has.findIdx? (·.isFor v) | throwError "I lost this value:{indentExpr v}"
+    s.front i
+  if c == ``textSame then
+    let holds (v : Expr) : MakeM Expr := do
+      let some i := s.has.findIdx? (·.isFor v) | throwError "I lost this value:{indentExpr v}"
+      let R := ghostOut holdersType m.R
+      let mut h := mkApp3 (mkConst ``List.Mem.head [0]) holderType (← s.has[i]!.say) (← sayAll (s.has.drop (i + 1)) R)
+      for j in (List.range i).reverse do
+        h := mkApp5 (mkConst ``List.Mem.tail [0]) holderType (← s.has[i]!.say) (← s.has[j]!.say) (← sayAll (s.has.drop (j + 1)) R) h
+      return h
+    let (a, b) := (args[0]!, args[1]!)
+    let bytes (v : Expr) : Expr := ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v)
+    let letters (v : Expr) : Expr := ghost natType (mkApp (mkConst ``String.length) v)
+    let pre ← mkAppM ``same_pre #[s.fine, ← holds a, ← holds b]
+    return ← calling (← poolFn ``sameText) #[m.desk, ← wordFor a, ← wordFor b, bytes a, bytes b, letters a, letters b, ← s.rest 0, s.P] pre fun r _ h => do
+      naming `same (mkConst ``Bool) r fun x => do
+        noting (← mkEq spot.e x) (← mkAppM ``same_got #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
+  let s ← there args[0]!
+  let (place, can, got, small) := if c == ``String.length then (``Rows.lettersAt, ``letters_can, ``letters_got, ``letters_small) else (``Rows.sizeAt, ``bytes_can, ``bytes_got, ``bytes_small)
+  let can ← mkAppM can #[s.fine]
+  let w := mkAppN (mkConst ``Pool.get) #[mkNatLit 64, s.P, ← wordFor args[0]!, mkApp (mkConst place) (mkApp (mkConst ``Layout.rows) m.way.layout), can]
+  let w ← if c == ``String.length then pure w else mkAppM ``HSub.hSub #[w, wordIs (← endsOf m.way.layout).length]
+  naming `n wordType w fun n => do
+    let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) n
+    noting (eqOf natType spot.e n) (← mkAppM got #[s.fine, can]) fun is => do
+      noting (← ltOf spot.e (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 63])) (← mkAppM small #[s.fine]) fun _ => do
+        k (← s.swap natType spot.fill spot.e n (some is))
+
+/-- A string from the program, or from a number. Either way it's clear how many boxes that takes. -/
+def writing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let e := spot.e
+  let some n := (← rowNeedFor m.way e).bind (·.nat?) | throwError "I don't know how much room this needs:{indentExpr e}"
+  s.spends n fun s => do
+  withRoom s n fun s => do
+    let .room a _ nz := s.has[0]! | throwError "there's no room"
+    let l ← s.left
+    let rest ← s.rest 1
+    let start ← mkAppM ``And.intro #[nz, mkApp2 (mkConst ``rfl [1]) natType l]
+    if e.isStringLit then
+      let .lit (.strVal t) := e | unreachable!
+      let is := mkApp (mkConst ``made_text) (← mkListLit (mkConst ``Char) (t.toList.map toExpr))
+      return ← calling (← textFor m.way e) #[m.desk, a, ghost natType l, rest, s.P] (← mkAppM ``And.intro #[s.fine, start]) fun P _ h => do
+        let some (_, _, bytes) := (← inferType is).eq? | throwError "no equation"
+        let is := saying (eqOf madeType (← madeOfValue (mkConst ``String) e) bytes) is
+        withCell s spot a P (← mkAppM ``took_as #[h, is]) s.has.tail none k
+    let i := e.appArg!
+    let (iw, hi) ← rawNat i
+    let small ← if i.isAppOfArity ``UInt64.toNat 1 then pure (mkApp (mkConst ``UInt64.toNat_lt) i.appArg!) else byNumbers (← ltOf i (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64]))
+    let pre ← mkAppM ``number_pre #[m.way.C, s.fine, start, ← mkDecideProof (← mkAppM ``NumberRoom #[m.way.layout, mkNatLit n])]
+    calling (← poolFn ``numberText) #[m.desk, a, iw, wordIs (n - (← textAt m.way)), ghost natType (mkNatLit n), ghost natType l, rest, s.P] pre fun P _ h => do
+      withCell s spot a P (← mkAppM ``number_took #[h, hi, small]) s.has.tail none k
+
+/-- One step with an array or a string. -/
 def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
+  if e.isStringLit || e.isAppOf ``Nat.repr then return ← writing s spot k
   let args := e.getAppArgs
   let c := e.getAppFn.constName!
   let type ← inferType e
@@ -2169,11 +2319,11 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
             noting (← s.fineFor has) fine fun fine => do k (← (← { s with has, fine }.itself).swap type spot.fill e v none)
   let some need ← rowNeedFor m.way e | throwError "I don't know how much room this needs:{indentExpr e}"
   let (before, is') ← s.before need
-  let vs : List Expr := match c with | ``Array.empty => [] | ``Array.push => [args[1]!, args[2]!] | ``putAt => [args[1]!, args[3]!] | _ => [args[1]!]
+  let vs : List Expr := match c with | ``Array.empty => [] | ``Array.push => [args[1]!, args[2]!] | ``String.append => [args[0]!, args[1]!] | ``putAt => [args[1]!, args[3]!] | _ => [args[1]!]
   gathering s vs later fun s => do
     let made ← madeOfValue type e
     let l ← s.left
-    let is ← itemwiseFor type
+    let is ← if type.isConstOf ``String then pure rflTrue else itemwiseFor type
     s.spending need before is' fun s n => do
       let count := vs.length
       let more := #[ghost madeType made, ← s.rest count, ghost natType l, ghost natType need, s.P]
@@ -2183,6 +2333,9 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
       let (f, own, pre) ← show MakeM (Name × Array Expr × Expr) from match c with
         | ``Array.empty => return (``emptyArray, #[], ← mkAppM ``empty_pre #[is, s.fine, room])
         | ``Array.push => return (``pushArray, (← array ()) ++ (← item args[2]!), ← mkAppM ``push_pre #[is, s.fine, room])
+        | ``String.append =>
+          let text (v : Expr) : MetaM (Array Expr) := return #[ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v), ghost natType (mkApp (mkConst ``String.length) v), ← wordFor v]
+          return (``appendText, (← text args[0]!) ++ (← text args[1]!), ← mkAppM ``append_pre #[s.fine, room])
         | ``Array.pop => return (``popArray, ← array (), ← mkAppM ``pop_pre #[is, s.fine, room])
         | ``putAt => do
           let (iw, hi) ← rawNat args[2]!
@@ -2224,6 +2377,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       match spot.todo with
       | .again .. | .first .. => throwError "that's done already"
       | .size v => sizing s spot v running
+      | .text => reading s spot running
       | .row => rowStep s spot running
       | .made =>
         let some (α, make, fill) := makeIn? s.cur | throwError "I lost the 'make'."
@@ -2326,7 +2480,7 @@ partial def costing (s : Now) : MakeM Expr := do
         return (← instantiateMVars body).replaceFVars #[n, is] #[e, ← mkEqRefl e]
   match spot.todo with
   | .again .. | .first .. => throwError "that's done already"
-  | .size _ => number spot.e true spot.fill
+  | .size _ | .text => number spot.e true spot.fill
   | .row =>
     let more ← named spot.e (← neverAddress (← inferType spot.e)) fun _ s => costing s
     match ← rowNeedFor m.way spot.e with
@@ -2477,6 +2631,7 @@ partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
   if t.isForall then return ← no "a function in a value"
   let .const c us := t.getAppFn | return ← no "a value of this type"
   if c == ``Array then return ← sayable t.appArg! (t :: seen)
+  if c == ``String then return
   if ownWay.contains c then return ← no "a value of this type"
   let .inductInfo info ← getConstInfo c | return ← no "a value of this type"
   if info.numIndices > 0 then return ← no "a type that depends on a number"

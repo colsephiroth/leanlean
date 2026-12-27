@@ -122,7 +122,7 @@ def newRow (C : Counts L) (desk n : Word) (R : Erased (List Holder)) (P : Pool) 
 
 theorem Taken.same {P P' : Pool} (h : Taken C desk n P R a P') (e : R = R') : Taken C desk n P R' a P' := e ▸ h
 
-private theorem room_same {x : Word} {i j : Nat} (e : i = j) (h : x.toNat = rowRoom i ∧ IsSize (rowRoom i)) : x.toNat = rowRoom j ∧ IsSize x.toNat := by subst e; exact ⟨h.1, h.1 ▸ h.2⟩
+theorem room_same {x : Word} {i j : Nat} (e : i = j) (h : x.toNat = rowRoom i ∧ IsSize (rowRoom i)) : x.toNat = rowRoom j ∧ IsSize x.toNat := by subst e; exact ⟨h.1, h.1 ▸ h.2⟩
 
 theorem Copying.count {c₀ : Piece} {i j : Nat} (h : Copying C desk c₀ c a w r i i R) (e : i = j) : Copying C desk c₀ c a w r j j R := e ▸ h
 

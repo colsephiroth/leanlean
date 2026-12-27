@@ -758,6 +758,19 @@ def room_for(k):
     return max(32, 1 << (24 + 8 * k - 1).bit_length())
 
 
+def text_room(n):
+    """How many boxes a string of `n` bytes takes, if it's made out of two others."""
+    return max(32, 1 << (32 + n).bit_length())
+
+
+def literal(text):
+    """How many boxes a string takes that's written in the program."""
+    return 32 + (len(text.encode()) + 8) // 8 * 8
+
+
+NUMBER_TEXT = 64
+
+
 def pushes(n, first=0):
     """What `n` pushes can take, if each of them needs a new block."""
     return sum(room_for(first + i + 1) for i in range(n))
@@ -785,6 +798,18 @@ class Row(Cell):
         return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag]) + len(self.links).to_bytes(8, "little") + ((self.size - 24) // 8).to_bytes(8, "little")
 
 
+class Text(Cell):
+    """A string: how many bytes there are with the 0 at the end, how many there's room for, how many letters that is, and then the bytes."""
+    def __init__(self, text):
+        super().__init__(249, [])
+        data = text.encode() + b"\0"
+        self.size = fits(32 + len(data) + random.choice([0, 0, 1, 9, 50]))
+        self.inside = len(data).to_bytes(8, "little") + (self.size - 32).to_bytes(8, "little") + len(text).to_bytes(8, "little") + data + random.randbytes(self.size - 32 - len(data))
+
+    def head(self, count):
+        return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag])
+
+
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
     if kind in ("nat", "byte", "answer"):
@@ -809,6 +834,8 @@ def build(kind, x, known):
         out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x)])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
+    elif kind == "text":
+        out = Text(x)
     elif kind[0] == "array":
         out = Row([build(kind[1], y, known) for y in x])
     known[key] = out
@@ -882,6 +909,12 @@ class Pool:
             return out
         if kind[0] == "pair":
             return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
+        if kind == "text":
+            data = bytes(self.memory[w + 32 - BLOCKS:w + 32 - BLOCKS + self.word(w + 8)])
+            text = data[:-1].decode()
+            if data[-1] != 0 or self.word(w + 8) > self.word(w + 16) or self.word(w + 24) != len(text):
+                sys.exit("A string says something wrong about itself.")
+            return text
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
         return None if w == NIL else (self.read(kind[1], link(0)),)
@@ -897,6 +930,8 @@ class Pool:
                     size, links, first = self.word(w + 4, 2), self.word(w + 6, 1), 8
                     if self.word(w + 7, 1) == 246:
                         size, links, first = 24 + 8 * self.word(w + 16), self.word(w + 8), 24
+                    if self.word(w + 7, 1) == 249:
+                        size, links = 32 + self.word(w + 16), 0
                     tiles.append((w, size))
                     todo += [self.word(w + first + 8 * i) for i in range(links)]
         for w, n in counts.items():
@@ -947,6 +982,7 @@ def way(t, x):
 
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
+TEXTS = ("list", "text")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
 MAKES = {
@@ -996,7 +1032,37 @@ MAKES = {
     "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
     "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
               lambda t, i, x: room_for(len(t)) + max([room_for(len(r) + 1) for r in t], default=0), None),
-    "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS, None)}
+    "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS, None),
+    # Strings. A literal and the text of a number get blocks of their own, and `++` makes room for more if there isn't enough.
+    "greeting": (["bare word"], "text", lambda _: "hi, é ∀ 🎉", lambda _: literal("hi, é ∀ 🎉"), None),
+    "nothing": (["bare word"], "text", lambda _: "", lambda _: literal(""), None),
+    "together": (["text"] * 2, "text", lambda s, t: s + t, lambda s, t: joins(s, t), None),
+    "twice": (["text"], "text", lambda s: s + s, lambda s: joins(s, s), None),
+    "shout": (["text"], "text", lambda s: s + "!", lambda s: literal("!") + joins(s, "!"), None),
+    "endLine": (["text"], "text", lambda s: s + "\n", lambda s: literal("\n") + joins(s, "\n"), None),
+    "numberText": (["nat"], "text", str, lambda n: NUMBER_TEXT, None),
+    "wordText": (["bare word"], "text", lambda n: str(n // 4), lambda n: NUMBER_TEXT, None),
+    "hello": (["text"], "text", lambda s: f"Hello, {s}!", lambda s: literal("Hello, ") + literal("!") + joins("Hello, ", s, "!"), None),
+    "answer": (["text", "nat"], "text", lambda s, n: f"{s} = {n}\n", lambda s, n: literal(" = ") + NUMBER_TEXT + literal("\n") + joins(s, " = ", str(n), "\n"), None),
+    "orNobody": (["text"], "text", lambda s: s or "nobody", lambda s: literal("") + literal("nobody"), None),
+    "longer": (["text"] * 2, "text", lambda s, t: t if len(s) < len(t) else s, lambda s, t: 0, 0),
+    "sameOr": (["text"] * 2, "text", lambda s, t: s if s == t else f"{s}/{t}", lambda s, t: literal("/") + joins(s, "/", t), None),
+    "lines": ([TEXTS], "text", lambda xs: "".join(x + "\n" for x in xs), lambda xs: literal("") + sum(literal("\n") + joins(x, "\n", "".join(y + "\n" for y in xs[i + 1:])) for i, x in enumerate(xs)), None),
+    "joined": ([("array", "text")], "text", "".join, lambda xs: literal("") + joins("", *xs), None),
+    "commas": ([NATS], "text", lambda xs: "".join(f"{x}, " for x in xs) + ".", lambda xs: literal(".") + sum(NUMBER_TEXT + literal(", ") + joins(str(x), ", ", "".join(f"{y}, " for y in xs[i + 1:]) + ".") for i, x in enumerate(xs)), None),
+    "stars": (["nat"], "text", lambda n: "*" * n, lambda n: literal("") + n * literal("*") + joins("", *"*" * n), None),
+    "withName": ([("array", "text"), "text"], ("array", "text"), lambda xs, s: xs + [s + "."], lambda xs, s: literal(".") + joins(s, ".") + room_for(len(xs) + 1), None),
+    "without": ([TEXTS, "text"], TEXTS, lambda xs, s: [x for x in xs if x != s], lambda xs, s: CONS * len(xs), 0),
+    "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: 2 * NUMBER_TEXT + literal("and") + 3 * CONS, None)}
+
+
+def joins(first, *more):
+    """What it can take to put all of these behind the first one, one after the other, if each time there's a new block."""
+    out, n = 0, len(first.encode())
+    for text in more:
+        n += len(text.encode())
+        out += text_room(n)
+    return out
 
 
 def exchange(xs, i, j):
@@ -1034,6 +1100,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62)]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
+            "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
     def some(kind):
@@ -1047,12 +1114,16 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars"):
                     xs[0] = few()
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
+                    xs[1] = random.choice(xs[0])
+                if name == "Making.sameOr" and random.random() < 0.5:
+                    xs[1] = xs[0]
+                if name == "Making.without" and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]

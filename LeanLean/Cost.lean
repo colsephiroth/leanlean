@@ -128,15 +128,21 @@ def written (e : Expr) : MetaM String := do
   let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr e
   return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
 
-/-- What one way through a function comes to: so many boxes, and so many blocks for an array. How big a block has to be depends on the array. -/
+/-- What one way through a function comes to: so many boxes, so many blocks for an array, and so many for a string. How big such a block has to be depends on what's in it. -/
 structure Sum where
   boxes  : Nat := 0
   blocks : Nat := 0
+  texts  : Nat := 0
   deriving BEq, Inhabited
-def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks⟩
+def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks, max a.texts b.texts⟩
+def Sum.add (a b : Sum) : Sum := ⟨a.boxes + b.boxes, a.blocks + b.blocks, a.texts + b.texts⟩
 def Sum.words (s : Sum) : String :=
-  let blocks := if s.blocks == 1 then "a block for an array" else s!"{s.blocks} blocks for arrays"
-  if s.blocks == 0 then toString s.boxes else if s.boxes == 0 then blocks else s!"{s.boxes} and {blocks}"
+  let blocks (n : Nat) (one many : String) : List String := if n == 0 then [] else [if n == 1 then s!"a block for {one}" else s!"{n} blocks for {many}"]
+  match (if s.boxes == 0 then [] else [toString s.boxes]) ++ blocks s.blocks "an array" "arrays" ++ blocks s.texts "a string" "strings" with
+  | [] => "0"
+  | [a] => a
+  | [a, b] => s!"{a} and {b}"
+  | l => ", ".intercalate (l.take (l.length - 1)) ++ s!" and {l.getLast!}"
 
 /-- What one time through a function adds up to, at most: `ends` if it's done then, and `again` if it calls itself. The compiler writes `f.room` for a function that makes values, and this looks into it.
 Those that call themselves are in `loops`, and the others are counted right where they're used. -/
@@ -180,11 +186,12 @@ where
     | .lam .., #[] => lambdaTelescope e fun _ b => through self b
     | .const ``HAdd.hAdd _, #[_, _, _, _, a, b] => do
       let (as, bs) := (← through self a, ← through self b)
-      return few (as.flatMap fun (n, x) => bs.map fun (m, y) => (⟨n.boxes + m.boxes, n.blocks + m.blocks⟩, x || y))
+      return few (as.flatMap fun (n, x) => bs.map fun (m, y) => (n.add m, x || y))
     | .const ``rowNeed _, #[a, k] =>
       -- With the length known, it's a number.
       if let (some a, some k) := (a.nat? <|> a.rawNatLit?, k.nat? <|> k.rawNatLit?) then return [({ boxes := rowNeed a k }, false)]
       return [({ blocks := 1 }, false)]
+    | .const ``textNeed _, _ => return [({ texts := 1 }, false)]
     | .const ``dite _, #[_, _, _, a, b] | .const ``ite _, #[_, _, _, a, b] => return few ((← through self a) ++ (← through self b))
     | f@(.fvar _), _ => if self == some f then return [({}, true)] else unknown
     | .const c _, args =>
@@ -209,7 +216,7 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
   unless room matches .str _ "room" do return (← written e, "")
   let (t, { loops, other, never }) ← (turnOf room).run {}
   if t.again.isNone && loops.isEmpty && other.isEmpty && !never then
-    if t.ends.blocks == 0 then return (toString t.ends.boxes, "")
+    if t.ends.blocks == 0 && t.ends.texts == 0 then return (toString t.ends.boxes, "")
     return (← written e, t.ends.words)
   -- `half.making_loop.room` is about a `loop`.
   let env ← getEnv
