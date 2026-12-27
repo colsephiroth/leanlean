@@ -12,10 +12,7 @@
     "big-numbers",
     "below-zero",
     "handed",
-    {
-     "name": "Make new functions",
-     "state": "progress"
-    },
+    "closures",
     {
      "name": "Hand values both ways",
      "state": "scope"
@@ -1048,7 +1045,7 @@
    "state": "built",
    "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
    "why": "Most Lean programs do this all the time.",
-   "gap": "The code of a function that gets handed over has to be below address 2⁶³. That's a condition in the claim, and Linux always puts programs there. Before each such call, the code looks how much stack is left, and if that's too little it's the same error as for no memory. The functions that get handed over have to be put together by hand so far, and one that needs more stack the bigger its argument is can't be handed over yet.",
+   "gap": "The code of a function that gets handed over has to be below address 2⁶³. That's a condition in the claim, and Linux always puts programs there. Before each such call, the code looks how much stack is left, and if that's too little it's the same error as for no memory. A function in `New` can't get one yet.",
    "on": [
     "LeanLean/Functions.lean",
     "LeanLean/X86/Functions.lean",
@@ -1084,6 +1081,48 @@
     "Tests/X86/Handed.lean",
     "Tests/X86/HandedClaims.lean",
     "Tests/Arm/Handed.lean"
+   ],
+   "rests": [
+    "linux"
+   ]
+  },
+  {
+   "id": "closures",
+   "name": "Make new functions",
+   "state": "built",
+   "does": "Make a function while the program runs, like `fun x => x + k`, that remembers what it needs: keep it in a list, give it back, call it later, and clean it up.",
+   "why": "With this, compiled code can use functions the way that all Lean code does.",
+   "gap": "A new function can only remember values and numbers, and a function in `New` can't make one yet. The code of all the new functions has to be where the function that makes them looks for it. That's a condition in the claim, and whoever puts the program together shows it.",
+   "on": [
+    "LeanLean/Making.lean | def liftOf",
+    "LeanLean/Functions.lean | def closure"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.closure",
+     "name": "closure",
+     "purpose": "What a new function is: code that gets its own cell, and what comes in.",
+     "math": "closure(f, c) = (x ↦ f(c, x))",
+     "english": "The cell c holds everything that it remembers."
+    },
+    {
+     "lean": "LeanLean.Lib.Kept",
+     "name": "Kept",
+     "purpose": "What has to be true about the code of a new function, so that a cell with its address stands for one.",
+     "math": "code lies at a, and for every e and x it comes back from a cell for (a, e) and a word for x with a word for f((a, e), x), or with 0 if there's no room",
+     "english": "`compile_def` proves this for each new function, wherever its code ends up."
+    }
+   ],
+   "kids": [
+    "handed"
+   ],
+   "tried": [
+    "Tests/Fresh.lean",
+    "Tests/X86/Fresh.lean",
+    "Tests/X86/FreshMore.lean",
+    "Tests/X86/FreshClaims.lean",
+    "Tests/Arm/Fresh.lean",
+    "Tests/Arm/FreshMore.lean"
    ],
    "rests": [
     "linux"

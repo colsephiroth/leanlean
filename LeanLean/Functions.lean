@@ -402,6 +402,46 @@ theorem spend_less {h : 1280 ≤ spare.toNat} {m : Nat} : max m (spend spare h).
 theorem spend_le {h : 1280 ≤ spare.toNat} {c m : Nat} (mine : c ≤ 256) (least : m ≤ 1024) : c + max m (spend spare h).toNat ≤ spare.toNat := by rw [spend_toNat]; omega
 theorem spend_le' {h : 1280 ≤ spare.toNat} {c : Nat} (mine : c ≤ 256) : c + (spend spare h).toNat ≤ spare.toNat := by rw [spend_toNat]; omega
 
+/-! ### Making a new one
+
+`fun x => x + k` is an ordinary cell too: the address of its code, and what it remembers, here `k`. The code gets that cell and the argument. -/
+
+/-- **Math:** closure(f, c) = (x ↦ f(c, x))
+
+**English:** `f` is the function with everything that it remembers as an argument, and `c` is that together with the address of the code. -/
+def closure {E α β : Type} (f : Nat × E → Held α → β) (c : Nat × E) : α → β := fun x => f c ⟨x⟩
+
+/-- **The code for a new function is there, and it's right, whatever it remembers.**
+
+**Math:** there's `code` at a in the text, a as a number fits in a word, and for all e, x, w, v, every s with 1024 ≤ s < 2³¹ and every pool P where w stands for (a, e), v for x, and the note says s, there's an r with
+Comes(code, (desk, w, v, P), r, s) and Gives(desk, f((a, e), x), note(s) :: others, left(P), room(closure(f, (a, e)), x, s), r) -/
+structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Type} [MadeOf E] [MadeOf α] [MadeOf β] (code : List Byte) (f : Nat × E → Held α → β) (a : Word) : Prop where
+  there : lib.on.Has code a
+  small : L.nat.of a.toNat < 2 ^ 64
+  keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+      ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+/-- The cell for it is the new function. -/
+theorem Fine.closing {E : Type} [MadeOf E] {code : List Byte} {f : Nat × E → Held α → β} {a : Word} (k : lib.Kept code f a) {c : Piece 64} {e : E} (h : Fine C desk c (.value w (made (a.toNat, e)) :: R)) :
+    Fine C desk c (.value w (made (closure f (a.toNat, e))) :: R) :=
+  h.closed (f := closure f (a.toNat, e)) (i := 0) (a := a) (ps := [.linked (made e)]) (code := code) ⟨k.small, k.there, fun desk x v spare others P enough h => k.keeps e desk x w v spare others P enough h⟩
+
+theorem at_most {a b : Nat} (h : a ≤ b) : max a b ≤ b := by omega
+theorem its_own (a : Word) : (BitVec.ofNat 64 a.toNat) = a := by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
+/-- The address, as a word that isn't one of a cell. -/
+theorem address_word (i : InWord) (a : Word) : (a <<< i.shift) + BitVec.ofNat 64 i.plus = BitVec.ofNat 64 (i.of a.toNat) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, InWord.of, Nat.shiftLeft_eq]
+  rw [Nat.mul_comm a.toNat, ← Nat.add_mod]
+
+/-- A function finds its own address in its cell. -/
+theorem Fine.home {E : Type} [MadeOf E] {c : Nat × E} {p : Piece 64} (h : Fine C desk p (.value w (made c) :: R)) (small : L.nat.of c.1 < 2 ^ 64) : Can p w C.linkAt ∧ p.num (w.toNat + C.linkAt) >>> L.nat.shift = BitVec.ofNat 64 c.1 := by
+  obtain ⟨n, e⟩ := c
+  obtain ⟨can, num⟩ := Fine.first (i := 0) (n := n) (ps := [.linked (made e)]) h small
+  exact ⟨can, by rw [num]; exact L.nat.back small⟩
+
 theorem Gives.more {y : Made} {R : List Holder} {l b m n : Nat} {r : Word × Pool 64} (h : Gives C desk y R l m r) (le : b + m ≤ l + n) : Gives C desk y R b n r where
   found z := ⟨(h.found z).1, by have := (h.found z).2; omega⟩
   none z := ⟨(h.none z).1, by have := (h.none z).2; omega⟩
@@ -474,5 +514,25 @@ theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Pass
   refine ⟨y.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
   · have := y.2; simp only [Erased.out_mk] at this; exact is ▸ this
   · have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
+
+/-- With more room than there is, any answer will do that's right. -/
+theorem Gives.anyway {y : Made} {R : List Holder} {m n : Nat} {P : Pool 64} {r : Word × Pool 64} (h : Gives C desk y R (P.bytes.out.left desk) m r) (le : min m (2 ^ 64) ≤ n) :
+    Gives C desk y R (P.bytes.out.left desk) n r := by
+  have lt : P.bytes.out.left desk < 2 ^ 64 := Piece.left_lt _ _
+  exact ⟨fun z => ⟨(h.found z).1, by have := (h.found z).2; omega⟩, fun z => ⟨(h.none z).1, by have := (h.none z).2; omega⟩⟩
+
+omit lib in
+open Compile in
+/-- If the claim for its code holds and the code is in the text, then it's kept. -/
+theorem Lib.Kept.of {H : Chip} {R : Calls H} {lib : Lib T C} (K : Speaks H R T) (none_ : T.text = [] ∧ T.base = 0) {E : Type} [MadeOf E] {code : List Byte} {f : Nat × E → Held α → β} {a : Word} (there : lib.on.Has code a)
+    (small : L.nat.of a.toNat < 2 ^ 64)
+    (h : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
+      ∃ stack room, stack ≤ spare.toNat ∧ min room (2 ^ 64) ≤ lib.room (closure f (a.toNat, e)) x spare ∧
+        MakesAnywhere lib.on code C desk (desk, w, v, P) (f (a.toNat, e) ⟨x⟩) (.note spare :: others) P room stack) : lib.Kept code f a where
+  there := there
+  small := small
+  keeps e desk x w v spare others P enough fine :=
+    let ⟨_, _, deep, room, r, comes, gives, keeps⟩ := h e desk x w v spare others P enough fine
+    ⟨r, comes.more (K.with none_ lib.base lib.text) deep enough.small, gives.anyway room, keeps⟩
 
 end LeanLean

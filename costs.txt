@@ -113,6 +113,34 @@ Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0
 Tests.Flag.raise.arm | 12 | 0 | 0
+Tests.Fresh.addEach | 11005 | max (64 + (64 * ks.length + 240)) (max 208 (BitVec.toNat spare)) | Tests.Fresh.addEach.room lib x ks spare: 48 for each turn of `adders`, 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.addEach.arm | 12876 | max (64 + (80 * ks.length + 256)) (max 224 (BitVec.toNat spare)) | Tests.Fresh.addEach.arm.room lib x ks spare: 48 for each turn of `adders`, 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.addToAll | 13837 | 544 | Tests.Fresh.addToAll.room k xs: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Fresh.addToAll.arm | 16156 | 832 | Tests.Fresh.addToAll.arm.room k xs: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Fresh.adders | 4214 | 64 * ks.length + 240 | Tests.Fresh.adders.room ks: 48 for each turn of `adders`
+Tests.Fresh.adders.arm | 4676 | 80 * ks.length + 256 | Tests.Fresh.adders.arm.room ks: 48 for each turn of `adders`
+Tests.Fresh.after | 2037 | 208 | 64
+Tests.Fresh.after.arm | 2216 | 224 | 64
+Tests.Fresh.again | 12441 | 72 * n + 496 | Tests.Fresh.again.room k n: 64 and a block for a number, if it's too big for a word for each turn of `again` and 40 at its end
+Tests.Fresh.again.arm | 14648 | 80 * n + 752 | Tests.Fresh.again.arm.room k n: 64 and a block for a number, if it's too big for a word for each turn of `again` and 40 at its end
+Tests.Fresh.before | 1846 | 208 | 40
+Tests.Fresh.before.arm | 1920 | 224 | 40
+Tests.Fresh.callEach | 4960 | max 240 (BitVec.toNat spare) | Tests.Fresh.callEach.room lib x fs spare: 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.callEach.arm | 6140 | max 256 (BitVec.toNat spare) | Tests.Fresh.callEach.arm.room lib x fs spare: 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.chained | 7348 | 64 * ks.length + 256 | Tests.Fresh.chained.room ks: 96 for each turn of `chained` and 48 at its end
+Tests.Fresh.chained.arm | 9316 | 80 * ks.length + 272 | Tests.Fresh.chained.arm.room ks: 96 for each turn of `chained` and 48 at its end
+Tests.Fresh.deeper | 2381 | 208 | 112
+Tests.Fresh.deeper.arm | 2676 | 224 | 112
+Tests.Fresh.oneOf | 2166 | 208 | 40
+Tests.Fresh.oneOf.arm | 2360 | 224 | 40
+Tests.Fresh.plain | 2272 | 208 | 96
+Tests.Fresh.plain.arm | 2496 | 224 | 96
+Tests.Fresh.plus | 1846 | 208 | 40
+Tests.Fresh.plus.arm | 1920 | 224 | 40
+Tests.Fresh.scaled | 4148 | 288 | 80
+Tests.Fresh.scaled.arm | 4572 | 320 | 80
+Tests.Fresh.shiftEach | 10918 | max (64 + (64 * ks.length + 240)) (max 208 (BitVec.toNat spare)) | Tests.Fresh.shiftEach.room lib x ks spare: 48 for each turn of `shifts`, 40 for each turn of `callAll`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.shiftEach.arm | 12604 | max (64 + (80 * ks.length + 256)) (max 224 (BitVec.toNat spare)) | Tests.Fresh.shiftEach.arm.room lib x ks spare: 48 for each turn of `shifts`, 40 for each turn of `callAll`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.andThen | 1936 | max 208 (BitVec.toNat spare) | Tests.Handed.andThen.room lib f g x spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.andThen.arm | 2252 | max 224 (BitVec.toNat spare) | Tests.Handed.andThen.arm.room lib f g x spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.behind | 7333 | 288 | Tests.Handed.behind.room c xs: 24 for each turn of `reverseAux`

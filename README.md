@@ -1655,10 +1655,71 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 **What doesn't work yet:**
 
-- Making a new function while the program runs, like `fun x => x + k`, and giving `f x` a second argument later. So the ones that get handed over in the tests are put together by hand.
-- Handing over a function that needs more stack the bigger its argument is, like one that goes through a tree. It would have to look at the note each time that it calls itself, and so far only functions that call an unknown one do that.
 - A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
+
+### Functions that make a function
+
+`fun x => x + k` is a new function for every `k`. The compiled code can make those while it runs, keep them in a list, and give them back:
+
+```lean
+def adders (ks : List Nat) : List (Nat → Nat) := match ks with
+  | [] => []
+  | k :: ks => (fun x => x + k) :: adders ks
+
+compile_def adders
+
+theorem adders_compiled (lib : Lib linux leanCounts) (ks : List Nat) (desk w home : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: others)) (kept : adders.making.kept lib home) (small : 64 * ks.length + 240 < 2 ^ 31) :
+    MakesAnywhere lib.on adders.code leanCounts desk (desk, w, home, P) (adders ks) others P (adders.room ks) (64 * ks.length + 240)
+```
+
+- **Math:** let ks be a list of n numbers with 64n + 240 < 2³¹. If w stands for ks in a pool where everything is right, and the code of `fun x => x + k` lies in the text and ends at home, then the code always comes back from (w, home) with a word that stands for [x ↦ x + k : k ∈ ks], or with 0 if there weren't room(ks) free boxes in a row. It needs 64n + 240 boxes of stack.
+- **English:** you get a real list of real functions, and each remembers its own `k`. What a word for one of them promises is the same as [above](#functions-that-get-a-function), so whoever can call a function can call these.
+
+**How it's done.** `compile_def` turns `fun x => x + k` into a function of its own. It gets the new cell and `x`, and it finds `k` in the cell:
+
+```lean
+def closure {E α β : Type} (f : Nat × E → Held α → β) (c : Nat × E) : α → β := fun x => f c ⟨x⟩
+
+structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Type} [MadeOf E] [MadeOf α] [MadeOf β] (code : List Byte) (f : Nat × E → Held α → β) (a : Word) : Prop where
+  there : lib.on.Has code a
+  small : L.nat.of a.toNat < 2 ^ 64
+  keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+      ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+```
+
+- **Math:** closure(f, c) is the function x ↦ f(c, x). Kept(code, f, a) says that code lies at a, that a fits in a link, and that for every e, every x and every s with 1024 ≤ s < 2³¹ the code comes back from a cell for (a, e) and a word for x with a word for f((a, e), x), in s boxes of stack, or with 0.
+- **English:** making a function is making an ordinary pair: first the address of the code, and then everything that the function remembers. With `Kept`, that pair is the function. No step in the machine code does that, only the proof. It remembers only what it needs, and it holds that like any other cell does, so it all gets cleaned up together.
+
+**Where the code is.** The code for new functions lies in one row, `adders.making.block`, somewhere in the text. The function that makes them gets one more argument, `home`: the address where that row ends. A new function that makes another one finds `home` with the address in its own cell. `compile_def` proves that each piece keeps its promise wherever it lies, as `adders.making_new_1.promise`, so whoever puts a program together only has to put the row into the text.
+
+Here nothing is left open. `shiftEach x ks` makes a new function for each number, puts them all in a list, calls each one, and cleans them up:
+
+```lean
+def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts ks)
+
+theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
+    (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 3702, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
+```
+
+- **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
+- **English:** the two pieces of code are all that there is, and nothing in the claim is unknown any more. The 104 boxes for each number are 48 for the function and its place in the first list, and 56 for the answer and its place in the second.
+
+**However deep it goes.** Whoever calls an unknown function can't know how much of the stack that needs. So a new function looks at the note itself before it calls itself in the middle, like for each item of a list or each part of a tree, and so does everything that it calls. If too little is left, that's the same error as for no memory. A function like `doubled` can have two versions of its code that way: this one for new functions, and the one without the note, whose claim says how much stack it needs.
+
+**Two arguments** are two functions: `fun x y => x + y + k` gets `x` and gives back a new function that remembers `x` and `k`. So giving a function only some of its arguments works too, and so do `f ∘ g` and `flip f`.
+
+**No new one if it's clear which one it is.** In `xs.map fun x => x + k`, the compiler knows the function, and puts it right into the loop. There's no cell and no call.
+
+**What doesn't work yet:**
+
+- It can only remember values and numbers, not blocks of memory or proofs.
+- Making one in a function in `New`.
+- One that compares two letters.
+- The list of costs says how big the code of the function itself is, and not yet how big the row with the code of its new functions is.
 
 ### What a function costs
 
@@ -1879,7 +1940,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
    4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [an `Int` that fits in a word](#numbers-below-0). Larger `Int`s come next.
-   5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done. Making new ones while the program runs is next.
+   5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done, and [making new ones](#functions-that-make-a-function) while the program runs is too.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
 
@@ -2055,6 +2116,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
+- `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
+- `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.

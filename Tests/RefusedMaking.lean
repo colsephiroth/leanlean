@@ -33,22 +33,6 @@ compile_def at_
 
 /-! ## Functions -/
 
-def adder (k : Nat) : Option (Nat → Nat) := some (· + k)
-/--
-error: So far I can't make a new function while the program runs, only use one that comes in:
-  fun x => x + k
--/
-#guard_msgs in
-compile_def adder
-
-def later (f : Nat → Nat → Option Nat) (x : Nat) : Option (Nat → Option Nat) := some fun y => f y x
-/--
-error: So far I can't make a new function while the program runs, only use one that comes in:
-  fun y => f y x
--/
-#guard_msgs in
-compile_def later
-
 /-- Without the `@&`, it keeps the function, and that takes a pool. `Handed.lean` has one of those. -/
 def atZero (f : @& (Nat → UInt64)) : UInt64 := f 0
 /--
@@ -60,7 +44,7 @@ compile_def atZero
 
 def tryIt (f : Nat → Option Nat) (x : Nat) : New (Option Nat) := make (f x)
 /--
-error: So far a function in `New` can't get another function, unless it's clear from the start which one.
+error: So far a function in `New` can't get another function or make one, unless it's clear from the start which one.
 -/
 #guard_msgs in
 compile_def tryIt
