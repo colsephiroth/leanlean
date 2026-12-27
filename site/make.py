@@ -3,7 +3,7 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, colors.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. life.json has the pieces of Game of Life in it, for a page of their own. Both come from
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. life.json has the pieces of Game of Life in it, for a page of their own. Both come from
 - ideas.json, next to this file: the ideas, their states and their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
@@ -254,7 +254,7 @@ text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
 with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.dump(dict(repo=data["repo"], checked=data["checked"], pieces=life), f, ensure_ascii=False, separators=(",", ":"))
-for f in ("map.js", "colors.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
+for f in ("map.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, read("site/index.html"))
 if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
 with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)

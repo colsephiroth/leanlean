@@ -18,7 +18,7 @@ import struct
 import subprocess
 import sys
 
-from functions import BLOCKS, SIZE, check, check_heap, check_making, check_rows, check_values
+from functions import BLOCKS, SIZE, check, check_handed, check_heap, check_making, check_rows, check_values
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -75,13 +75,13 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes = [], {}, {}, {}, {}, {}
+cases, codes, heap_codes, value_codes, row_codes, make_codes, hand_codes = [], {}, {}, {}, {}, {}, {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
-    elif kind in ("code", "heap", "value", "row", "make"):
-        {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind in ("code", "heap", "value", "row", "make", "hand"):
+        {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -137,8 +137,9 @@ for text, code, before, after, (spot,), there, then in cases:
     kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else "store eight" if text.startswith("mov qword") else
           "load eight" if "qword ptr" in text else
           "number" if text.startswith("mov ") and text.split(", ")[1].isdigit() else "low four bytes" if text.startswith("mov ") and text.split(", ")[1].strip("e") in SHORT else
-          text.split()[0] + " number" if text.split(", ")[-1].lstrip("-").isdigit() else text.split()[0]] += 1
-if len(kinds) != 34:
+          text.split()[0] + " number" if text.split(", ")[-1].lstrip("-").isdigit() else
+          "jump to a register" if text.startswith("jmp r") else text.split()[0]] += 1
+if len(kinds) != 35:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
@@ -188,6 +189,18 @@ def call(name, stack, code, *args):
     return after["rax"], after["rdx"]
 
 
+def beside(name, code, others):
+    """The same code with some other functions behind it, in any order and with some bytes in between, and where each of them starts."""
+    places = {}
+    for n, c in random.sample(list(others.items()), len(others)):
+        code += b"\xcc" * random.randrange(20)
+        places[n] = FUNCTION + len(code)
+        code += c
+    if len(code) >= FUNCTION_SIZE:
+        sys.exit(f"There's no room for {name} and the functions that it gets.")
+    return code, places
+
+
 def same_memory(name):
     if any(os.pread(box, len(data), place) != data for place, data in memory.items()):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
@@ -198,6 +211,7 @@ check_heap(heap_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS)
 check_values(value_codes, call, memory[BLOCKS], same_memory, "on this chip")
 check_rows(row_codes, call, memory[BLOCKS], same_memory, "on this chip")
 check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_handed(hand_codes, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 

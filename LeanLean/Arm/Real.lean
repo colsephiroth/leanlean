@@ -27,7 +27,7 @@ def exact : Exact onBare where
 trust in anything new. So it can be called from the same program as a C function. -/
 theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {n : Nat} (r : Returns bare code x y n) :
     Returns (bareOn real) code x y n := by
-  refine returns_on exact (onReal real) rfl (fun c c' e i => ?_) (fun _ h => h)
+  refine returns_on exact (onReal real) rfl ⟨rfl, rfl⟩ rfl (fun c c' e i => ?_) (fun _ h => h)
     (show ∀ q ∈ ([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] : List Reg), q ∈ theirs by decide) r
   have e : c = c'.1 := e
   subst e
