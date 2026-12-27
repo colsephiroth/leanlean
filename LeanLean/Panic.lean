@@ -25,8 +25,9 @@ What it goes by:
 - Only what runs counts. A `!` in a proof or in a type doesn't.
 - A default that somebody picked is fine, as in `xs.getD i 0`.
 
-It isn't proved, and nothing depends on it. Only files that import it get the warnings. In our own code they're errors, and the files of the compiler switch them off: there, a wrong
-default can only end in an error, because Lean checks every proof that comes out. -/
+It isn't proved, and nothing depends on it. Only files that import it get the warnings. In our own code they're errors. The files that
+only write proofs switch them off: there, a wrong default can only end in an error, because Lean checks every proof that comes out. `Tests/PanicClaims.lean` checks that no claim is built from anything in
+those files. -/
 
 namespace LeanLean.Panic
 open Lean Meta Elab Command Linter
@@ -56,7 +57,7 @@ initialize addEnvLinterOption linter.panic
 
 /-- Does this come with Lean? -/
 def isLeans (env : Environment) (f : Name) : Bool :=
-  (env.getModuleIdxFor? f).any fun i => [`Init, `Std, `Lean, `Lake].contains env.header.moduleNames[i]!.getRoot
+  (env.getModuleIdxFor? f).any fun i => [`Init, `Std, `Lean, `Lake].contains ((env.header.moduleNames[i.toNat]?.map (·.getRoot)).getD .anonymous)
 
 /-- Is this in the package that we're in now? Lake tells Lean which package a file belongs to. If there's no package, only files without one count, and never the ones that come with Lean. -/
 def isOurs (env : Environment) (f : Name) : Bool := match env.getModuleIdxFor? f with

@@ -51,7 +51,7 @@ partial def spots (e : Lean.Expr) : StateRefT (Array MessageData) TermElabM Unit
   | .const .. | .app .. =>
     if ← isProof e then return
     if let .const f _ := e.getAppFn then
-      if hasMark f || isEnd (← getEnv) f || madeUp.any (·.1 == f) then modify (·.push m!"`{.ofConstName f}`")
+      if hasMark f || isEnd (← getEnv) f || LeanLean.Panic.madeUp.any (·.1 == f) then modify (·.push m!"`{.ofConstName f}`")
     if let some odd ← (try odd? e catch _ => pure none) then
       unless ← holds odd.fine false do
         let shown ← addMessageContextFull m!"`{e}`"
@@ -83,6 +83,17 @@ def wrong? (f : Name) (file : Array String) (line : Nat) : TermElabM (Option Mes
   if found.isEmpty then return none
   return m!"A claim is built from `{.ofConstName f}`, and Lean can't rule out a made-up answer in there: {MessageData.joinSep found.toList ", "}"
 
+/-! It does find something: a default in what a definition only says, and one in a file where the warning is off. If there's no reason above, `X86.field` isn't fine either. -/
+
+def EvenPages (length page : Nat) : Prop := length % page = 0
+def FullPages (length page : Nat) : Prop := page ≠ 0 ∧ length % page = 0
+
+run_cmd Command.liftTermElabM do
+  let odd (f : Name) : TermElabM Bool := return (← wrong? f #[] 1).isSome
+  unless (← odd ``EvenPages) && (← odd ``Compile.Num.eval) && (← odd ``X86.field) && !(← odd ``FullPages) && !(← odd ``Returns) do throwError "this doesn't tell them apart"
+
+/-! ## Our claims -/
+
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   let root := ((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD "."
@@ -90,7 +101,7 @@ run_cmd Command.liftTermElabM do
   for module in env.header.moduleNames, data in env.header.moduleData do
     if module.getRoot == `Tests then claims := claims ++ data.constNames.filter isClaim
   let mut files : NameMap (Array String) := {}
-  let mut looked := 0
+  let mut looked : Nat := 0
   for f in ← reached claims do
     let some module := (env.getModuleIdxFor? f).bind (env.header.moduleNames[·.toNat]?) | continue
     let some range := (← findDeclarationRanges? f).map (·.range) | continue
