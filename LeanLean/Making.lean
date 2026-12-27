@@ -718,6 +718,9 @@ def majorOf? (f : Name) : MetaM (Option Nat) := do
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == v)
 
+/-- `e`, with nothing left of the proofs in it. -/
+def withoutProofs (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do if (← isProof e) then return .done (mkConst ``True.intro) else return .continue)
+
 /-- Is there something in here that hasn't got a number yet? -/
 def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e) && !(s.closed.any fun (_, p) => p.role == .linked && mentions p.v e)
 
@@ -1032,7 +1035,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       let e' ← headFirst e
       if e' != e then return ← ready (.again e' none)
   if native then if let some spot ← natural s e linked then return spot
-  if native && isPure s e then
+  -- A proof in there can still be about a value. That doesn't matter, because it isn't there when the program runs.
+  if ← pure native <&&> (pure (isPure s e) <||> return isPure s (← withoutProofs e)) then
     if ← isQuiet e then return ← ready (if linked then .box else .done)
     if let some spot ← quietly e then return spot
   -- Something is done with a number that's still in a box.
@@ -3534,7 +3538,10 @@ partial def costing (s : Now) : MakeM Expr := do
     let type ← whnfR (← inferType e)
     withLocalDeclD `n type fun n => do
       withLocalDeclD `is (← mkEq e n) fun is => do
-        let s := { s with cur := fill n, said := (e, n, is) :: s.said }
+        -- There may be a proof about it in there. It gets to know why it's the same.
+        let cur := fill n
+        let cur ← if ← isTypeCorrect cur then pure cur else forEvery e n is cur
+        let s := { s with cur, said := (e, n, is) :: s.said }
         let go : MakeM Expr := costing s
         let body ← if !type.isConstOf ``Nat || free then go else do
           let p ← goesInWord n
@@ -3614,7 +3621,6 @@ where
   plus (a b : Expr) : MetaM Expr := do
     let b ← instantiateMVars b
     if b == mkNatLit 0 then return a else addOf a b
-  withoutProofs (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do if (← isProof e) then return .done (mkConst ``True.intro) else return .continue)
   have_ (s : Now) (v : Expr) (free : Bool) : MakeM Now := do
     let type ← inferType v
     let free := free || (← neverAddress type)
