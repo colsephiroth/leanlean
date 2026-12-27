@@ -810,7 +810,7 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
@@ -1086,6 +1086,7 @@ inductive Part (α : Type) where
 inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
+  | int (i : Int)
   | cell (tag : Nat) (parts : List (Part Made))
   | array (items : List Made)
   | bytes (items : List UInt8)
@@ -1098,7 +1099,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1110,6 +1111,7 @@ structure Layout where
   bare   : Nat → Word
   alone  : (size : Nat) → Option InWord
   nat    : InWord
+  intBits : Nat
   real   : Word → Prop
   rows   : Rows
   tag_inside  : ∀ ks, tagAt < size ks
@@ -1118,10 +1120,11 @@ structure Layout where
   parts_apart : ∀ ks i j k l, i ≠ j → ks[i]? = some k → ks[j]? = some l → partAt ks i + k.size ≤ partAt ks j ∨ partAt ks j + l.size ≤ partAt ks i
   bare_once   : ∀ i j, i < 256 → j < 256 → bare i = bare j → i = j
   bare_unreal : ∀ i, i < 256 → ¬ real (bare i)
+  int_fits    : 0 < intBits ∧ nat.of (2 ^ intBits) ≤ 2 ^ 64
 ```
 
-- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
-- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last six lines are proofs that two things never land in the same box and that nobody takes a number for an address.
+- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, a number of bits for a small whole number, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
+- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last seven lines are proofs that two things never land in the same box, that nobody takes a number for an address, and that a small `Int` fits in a word.
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
@@ -1133,6 +1136,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | boxed {w : Word} {s n : Nat} (is : L.alone s = none) (real : L.real w) (room : L.size [.inside s] ≤ 2 ^ bits)
       (there : (L.bytes (w.setWidth bits) ⟨0, [.inside s n]⟩).PartOf c) : Stands L c w (.number s n)
   | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Stands L c w (.nat n)
+  | int {w : Word} {i : Int} (small : L.Holds i) (word : w = BitVec.ofNat 64 (L.intOf i)) : Stands L c w (.int i)
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
@@ -1273,7 +1277,7 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **Cleaning up** takes no extra memory and 160 boxes of stack, however deep a value is. While it goes through a value that nobody needs, it keeps its place in the counts of the cells that it's about to free.
 - **How much room:** `half.room xs` says how many boxes are enough. `compile_def` writes that function too, by going through `half` once more and counting every new cell. It counts too much rather than too little, because it doesn't know who else has the list.
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
-- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip.
+- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip: `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`.
 
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
@@ -1492,13 +1496,84 @@ This is what works so far, for numbers of any size:
 - **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `a / b`, `a % b`, `a ^ b`, `a <<< b`, `a >>> b`, `a &&& b`, `a ||| b`, `a ^^^ b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
 - **Asking:** `<`, `≤`, `=`, `≠` and `==`, also as a part of a longer question
 - **Large numbers in the program**, like `123456789012345678901234567890`, and `x.toNat` of any `UInt64`
+- **Answering with one:** `def sumOf (xs : List Nat) : Nat`
 - **To something else:** `toString n`, and `UInt64.ofNat n`, which is the lowest word. The same goes for `UInt32`, `UInt16` and `UInt8`
 
 **What doesn't work yet:**
 
-- A function that answers with a `Nat`, and one that only looks at values. There a `Nat` still has to fit in a register, and the claim says so.
-- `Int`, and everything that looks at one.
+- Looking at a value that's marked `@&`, with a number from 2⁶³ on in it. The claim says that the value lies in memory the way small numbers do. Without the mark it works, and then the function cleans the value up.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
+
+#### Which way a function goes
+
+A function like `def twice (n : Nat) : Nat` needs no pool. If its numbers fit, it's three instructions. So `compile_def` tries the small way first, and there are two versions to have:
+
+```lean
+compile_def twice
+compile_def twice at any size
+
+theorem twice_fits (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) :
+  Returns linux twice.code n (twice n)
+
+theorem twice_any (n : Nat) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
+  Makes linux twice.any.code leanCounts desk (desk, w, P) (twice n) others P (twice.any.room n) 480
+```
+
+- **Math:** the first one says that for all n with n < 2⁶⁴ and 2n < 2⁶⁴, calling the code with n always comes back with 2n. The second one says that for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if fewer than room(n) boxes in a row were free.
+- **English:** both are proved to give what the same Lean function gives. So they can't disagree, whoever picks one of them. The first one is 7 bytes and takes about a nanosecond. The second one is 5,853 bytes, takes about 7 for a small number, and has no limit.
+
+If a function doesn't fit in registers at all, `compile_def` goes through a pool on its own. That's so for two kinds:
+
+- **A number that may not fit,** like in `n * m > 1000`, or in `factorialBy n (p * (n + 1))`, where it gets larger each time around. This is only for a function that gets or gives a `Nat`.
+- **A value that the function keeps,** like in `def isThere (x : Nat) (xs : List Nat) : Bool`. Somebody has to clean that up. With `@&` in front of the type the function only looks, and then the code is small again.
+
+If neither way works, the error is the one from the first way. For a function that keeps a value, it says how to only look.
+
+### Numbers below 0
+
+An `Int` can be below 0. Lean has two constructors for it, and for the compiler it's a value like any other:
+
+```lean
+structure Place where
+  x : Int
+  y : Int
+
+def Place.turn (p : Place) : Place := ⟨-p.y, p.x⟩
+
+theorem turn_compiled (p : Place) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made p) :: others)) :
+    Makes linux Place.turn.code leanCounts desk (desk, w, P) p.turn others P (Place.turn.room p) 240
+
+theorem turn_small (p : Place) (small : -2 ^ 31 < p.y ∧ p.y < 2 ^ 31) : Place.turn.room p = 24
+```
+
+- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 240 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
+- **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and the numbers in it need none.
+
+**What an `Int` looks like.** In Lean, an `Int` can be as large as you like. This limit is LeanLean's, and it's only for now: so far there's only a word for one from −2³¹ to 2³¹ − 1. Larger ones [come next](#the-order-of-work).
+
+```lean
+def Layout.intOf (L : Layout) (i : Int) : Nat := L.nat.of (BitVec.ofInt L.intBits i).toNat
+```
+
+- **Math:** int(i) = 2 · (i mod 2³²) + 1, for −2³¹ ≤ i < 2³¹
+- **English:** it's 32 bits, and below 0 it's counted down from 2³². So −1 looks like 2³² − 1. The 1 at the end says that it's no address. That's how Lean's own runtime does it on a computer with 64 bits.
+
+If one gets larger than that on the way, the function gives the same error as for no memory, and `f.room` says so: then it's 2⁶⁴ − 1, and nobody has that much. It's never a wrong number.
+
+**How it works out something.** An `Int` is `Int.ofNat n` or `Int.negSucc n`, and the second one is −n − 1. A question about the word says which one it is, and gives n. From there on it's a function on natural numbers. So `intAdd` in `Whole.lean` is ordinary Lean with four cases, and `int_add` proves that it's Lean's own `+`. `Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those.
+
+This is what works so far, in functions that make values:
+
+- **Working out:** `i + j`, `i - j`, `i * j`, `-i`, `i / j`, `i % j`, `i.natAbs`, `min`, `max`, and `(n : Int)` for a `Nat`
+- **Asking:** `<`, `≤`, `=`, `≠` and `==`, and `match i with | .ofNat n => … | .negSucc n => …`
+- **Keeping them:** in lists, arrays, trees and structures of your own
+
+**What doesn't work yet:**
+
+- One that needs more than 32 bits. Lean's own programs can work with those, and ours can't yet. Lean has a block for them, like the one for a large `Nat`, so what's there for large `Nat`s can be used again.
+- Functions that answer with a number and only look at values. They don't know what an `Int` looks like.
+- Powers, bits and `toString`.
 
 ### Functions that get a function
 
@@ -1574,7 +1649,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 **What doesn't work yet:**
 
-- A function argument in a function in `New`, in one that answers with a number, or in one that calls C.
+- A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
 
 ### Functions that make a function
@@ -1857,7 +1932,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done. `Int` comes next.
+   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [an `Int` that fits in a word](#numbers-below-0). Larger `Int`s come next.
    5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done, and [making new ones](#functions-that-make-a-function) while the program runs is too.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
@@ -1967,6 +2042,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/BigDivide.lean` | dividing, bit by bit, and what's left over |
 | 5 | `LeanLean/BigBits.lean` | `&&&`, `\|\|\|` and `^^^`, word by word |
 | 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
+| 5 | `LeanLean/Whole.lean` | `Int`: asking its word something, taking it apart, making a new one, and working with it |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -1990,6 +2066,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
 | 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean. `Pool/Digits.lean` and `Pool/DigitsArm.lean` are for numbers of any size as text |
+| 5 | `Pool/Whole.lean` | `Pool/WholeArm.lean` | adding, multiplying and dividing `Int`s as machine code |
 | 6 | `X86/Program.lean` | | what a whole program promises |
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
 | 6 | `X86/Pictures.lean` | | the same for a program that shows one picture after the other |
@@ -2024,8 +2101,12 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
+- `WhichWay.lean`, `X86/WhichWay.lean` and `Arm/WhichWay.lean`: functions that use registers, a pool, or either one, and their machine code.
+- `Answers.lean`, `X86/Answers.lean` and `Arm/Answers.lean`: functions that answer with a number of any size, and their machine code.
 - `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
+- `Whole.lean`, `X86/Whole.lean`, `X86/WholeMore.lean`, `Arm/Whole.lean` and `Arm/WholeMore.lean`: functions on numbers that can be below 0, and their machine code.
+- `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.

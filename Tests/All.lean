@@ -14,6 +14,7 @@ import Tests.RefusedValues
 import Tests.RefusedMaking
 import Tests.Layouts
 import Tests.OtherCounts
+import Tests.OtherWhole
 import Tests.Tools
 import Tests.Before
 import Tests.X86.Compiled
@@ -37,8 +38,14 @@ import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
+import Tests.X86.Whole
+import Tests.X86.WholeMore
 import Tests.X86.AnySizeClaims
+import Tests.X86.WholeClaims
 import Tests.X86.Dividing
+import Tests.X86.Answers
+import Tests.X86.WhichWay
+import Tests.X86.OtherCounts
 import Tests.X86.HandedClaims
 import Tests.X86.FreshClaims
 import Tests.X86.Arrays
@@ -68,7 +75,12 @@ import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
+import Tests.Arm.Whole
+import Tests.Arm.WholeMore
 import Tests.Arm.Dividing
+import Tests.Arm.Answers
+import Tests.Arm.WhichWay
+import Tests.Arm.OtherCounts
 import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore

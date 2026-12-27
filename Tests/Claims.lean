@@ -81,6 +81,10 @@ open Lean Elab Term Meta in
 /-- All the functions from this part of the tests that have code, `Tests.Values` for example: what to call them, the name, and the bytes. -/
 elab "codes_of " part:ident : term => do
   let known := (← forOthers).map (·.1) |>.filter fun f => part.getId.isPrefixOf f && !f.isInternal && !f.components.contains `block
+  -- Two of those in `Tests/WhichWay.lean` only use registers. They're tried with the ones for numbers.
+  let known ← known.filterM fun f => do
+    if part.getId != `Tests.Making then return true
+    forallTelescope (← getConstInfo (f ++ `compiled)).type fun _ said => return !said.isAppOf ``Returns
   mkListLit (← mkAppM ``Prod #[mkConst ``String, ← mkAppM ``Prod #[mkConst ``Name, mkApp (mkConst ``List [0]) (mkConst ``Byte)]]) <|
     ← known.mapM fun f => do
       let short := (f.components.drop 2).filter (· != `arm)
