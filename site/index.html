@@ -25,7 +25,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#fbfcfc,#22292b);--paper:light-dark(#ffffff,#2c3538);--ink:light-dark(#1d1f27,#f1f3ec);--soft:light-dark(#565b66,#b4bdb9);--line:light-dark(#8d94a0,#7d8885);--pale:light-dark(#eef1f3,#1a2022);
 --blue:light-dark(#1b51d6,#8db8ff);--green:light-dark(#15803d,#83dd96);--red:light-dark(#d3202f,#ff8f8a);--orange:light-dark(#cf5a00,#ffb163);--solid:light-dark(#1b51d6,#2f5fd0);
---sticky:light-dark(#ffe86b,#f3d95a);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
+--sand:light-dark(#fdeedd,#382d22);--sticky:light-dark(#ffe86b,#f3d95a);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
 --type:light-dark(#0b6b78,#6fd3dc);--v1:light-dark(#b04a00,#ffb163);--v2:light-dark(#b0148a,#ff9ce0);--v3:light-dark(#6d35d9,#c5adff);--v4:light-dark(#6b6200,#e3d75a);
 --sans:"Shantell Sans","Comic Sans MS","Comic Neue",system-ui,sans-serif;--pen:"Caveat Brush","Shantell Sans","Comic Sans MS",cursive;--mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;--math:"STIX Two Text","Cambria Math","STIX Two Math",Georgia,serif;
 --wob:255px 18px 225px 15px/15px 225px 18px 255px}
@@ -174,15 +174,23 @@ body>section{display:none}
 .find ul button{display:block;width:100%;text-align:start;background:none;border:0;border-bottom:1.5px dashed var(--line);padding:8px 12px;overflow-wrap:anywhere}
 .find ul button:hover,.find ul button:focus-visible{background:var(--hi)}
 .find small{color:var(--soft);font-size:14px;display:block}
-/* the tray with the markers: each one shows the parts in its state */
+/* the names of the two sides, at the border between them. They go where it goes, and wait at the edge when it's out of sight */
+.sides{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;visibility:hidden}.sides.seen{visibility:visible}.plain .sides{display:none}
+.sides button{position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;background:var(--bg);border:0;border-radius:var(--wob);padding:3px 13px 5px;min-height:44px;font:400 26px/1.1 var(--pen);color:light-dark(#0f6b33,#83dd96);will-change:transform}
+.sides button+button{color:light-dark(#a84600,#ffb163);background:var(--sand)}.sides button:hover{text-decoration:underline;text-underline-offset:5px}
+.sides button::before,.sides button::after{white-space:pre}
+.sides .left::before{content:"← "}.sides .right::after{content:" →"}.sides .up::before{content:"↑ "}.sides .down::after{content:" ↓"}
+/* what the filter leaves */
+.only{position:absolute;z-index:4;left:max(1.4vw,14px);bottom:calc(var(--tray) + 14px);max-width:min(560px,calc(100% - 28px));display:flex;gap:12px;align-items:center;background:var(--paper);border:2.5px solid var(--ink);border-radius:var(--wob);padding:6px 8px 6px 18px;font-size:16px;line-height:1.35;box-shadow:0 8px 22px var(--lift)}.only[hidden]{display:none}
+.only button{flex:none;min-height:40px;padding:0 14px;font-weight:700;background:none;border:2px solid var(--line);border-radius:var(--wob)}.only button:hover{background:var(--hi)}
+/* the tray with the markers: each one goes to a side of the map */
 .rail{position:absolute;z-index:7;inset:auto 0 0;height:var(--tray);padding:0 max(1.4vw,14px);display:flex;align-items:stretch;gap:6px;color:light-dark(#2b3036,#e8ecea);background:linear-gradient(light-dark(#e9edef,#566063),light-dark(#cfd6d9,#434c4f) 78%,light-dark(#aeb6bb,#30383a));border-top:2px solid light-dark(#fff,#7b8689);box-shadow:0 -1px 0 light-dark(#9aa3a9,#15191a),0 -7px 16px var(--lift)}
 .rail button{background:none;border:0;padding:0 9px}
 .pick{display:grid;grid-template-columns:auto 1fr;align-content:start;text-align:start;align-items:baseline;gap:0 7px;font-weight:600;font-size:15px;line-height:1.25}
 .pick svg{grid-column:1/-1;width:104px;height:24px;margin-top:-5px;overflow:visible;transition:transform .16s ease-out}
 .pick b{font:400 22px/1 var(--pen)}
 .pick:hover svg{transform:translateY(-3px)}
-.pick[aria-pressed=true] svg{transform:translateY(-13px) rotate(-3deg)}
-.pick[aria-pressed=true]{font-weight:800;text-decoration:underline 2.5px var(--red);text-underline-offset:4px}
+.pick:hover{text-decoration:underline 2.5px;text-underline-offset:4px}
 .tools{position:absolute;z-index:8;right:max(1vw,10px);bottom:0;height:var(--tray);display:flex;align-items:center;gap:2px;color:light-dark(#2b3036,#e8ecea)}
 .tools button{background:none;border:0;min-height:44px;min-width:44px;padding:0 11px;font-weight:600;font-size:15px;border-radius:var(--wob)}
 .tools .sign{font:400 32px/1 var(--pen)}
@@ -221,7 +229,9 @@ body>section{display:none}
 .d .chips button:hover,.wait button:hover,.cmd button:hover{background:var(--hi)}
 .d .chips .lean{font:13px var(--mono)}
 .d .chips .hand{border-style:dashed}
-.d .ask{background:var(--sticky);color:#22242b;padding:12px 16px;margin-top:18px;transform:rotate(-.6deg);font-size:16px}
+.d .chips .trust{border:2.5px dashed var(--orange);border-radius:4px;background:var(--sand)}
+.d .just{border:2.5px solid var(--ink);border-radius:var(--wob);background:none;min-height:42px;padding:0 16px;font-weight:700;font-size:15px;margin-top:12px}.d .just:hover{background:var(--hi)}
+.list .side{margin-top:34px;padding-top:14px;border-top:5px double var(--orange)}
 .d .src{font-size:15px;margin-top:6px}
 .d .x{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;gap:10px;margin:0 -10px;padding:18px 0 8px;background:var(--paper)}
 @media(hover:hover){.d .x button:hover{background:var(--hi)}}
@@ -270,16 +280,14 @@ body>section{display:none}
 .rail{padding:0 4px;gap:0;justify-content:space-between}
 .rail button{padding:0 2px;flex:1 1 0}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
-.pick[aria-pressed=true] svg{transform:translateY(-9px) rotate(-3deg)}
 }
 
 /* what's next, trust, try */
 .lane{margin-top:26px}
 .lane h3{font:400 28px/1.1 var(--pen);margin-bottom:12px}
 .lane ol{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px 16px}
-.lane button{width:100%;height:100%;min-height:66px;text-align:start;padding:10px 15px;font:700 16px/1.25 var(--sans)}
-.lane button small{display:block;font:500 14px var(--sans);margin-top:3px}
-.lane button.idea{color:#22242b}
+.lane button,.lane .next{width:100%;height:100%;min-height:66px;text-align:start;padding:10px 15px;font:700 16px/1.25 var(--sans)}
+.lane small{display:block;font:500 14px var(--sans);margin-top:3px}
 .trust{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 48px;margin-top:28px}
 .trust b{display:block;font-size:19px;margin-bottom:2px}
 .cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:22px;max-width:900px}
@@ -464,14 +472,14 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 
 <div class="band" id="stands"><div class="in">
 <h2>Where it stands</h2>
-<p class="lead">One mark for every part of the plan. Press a row to see those parts on the map.</p>
+<p class="lead">The first row is what we've built. The second is what all of it depends on, and nobody has proved that. Press a row to go there on the map.</p>
 <div class="tally" id="tally"><p class="note">Counting…</p></div>
 <div class="go"><a href="#map" data-sk="go">Open the map</a><a href="#log" data-sk="btn">Read how we got here</a></div>
 </div></div>
 
 <div class="band" id="order"><div class="in"><h2>What comes next, in order</h2><p class="lead">New things get built on x86-64 first. Arm follows once they're stable.</p><div id="lanes"></div></div></div>
 
-<div class="band" id="trust"><div class="in"><h2>What you still have to trust</h2><p class="lead">A proof is always about a description. These are the places where the description meets the world.</p>
+<div class="band" id="trust"><div class="in"><h2>What you still have to trust</h2><p class="lead">A proof is always about a description. These are the places where the description meets the world. On <a href="#meaning">the map</a> you can see what rests on each of them.</p>
 <ol class="trust">
 <li><b>Lean's proof checker</b>The build stops if a proof rests on more than Lean's own three axioms.</li>
 <li><b>Our description of the chip</b>No proof can show that it matches the metal. So we compare it with real chips, one instruction at a time. It says nothing about time.</li>
@@ -521,11 +529,13 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <div class="find"><input id="q" type="search" autocomplete="off" placeholder="Find an idea or a theorem" aria-label="Find an idea or a theorem"><ul id="hits" hidden></ul></div>
 <button type="button" id="menu" aria-expanded="false" aria-controls="tools">Menu</button>
 <div class="tools" id="tools"><button type="button" class="sign" data-do="out" aria-label="Zoom out">–</button><button type="button" class="sign" data-do="in" aria-label="Zoom in">+</button><button type="button" data-do="fit">See all</button><button type="button" data-do="everything">Unfold all</button><button type="button" data-do="over">Start over</button><button type="button" data-do="list" id="aslist">List</button><button type="button" data-do="help">Help</button></div>
-<canvas id="board" tabindex="0" role="application" aria-label="The map, drawn on a board. The arrow keys go from node to node, Enter opens one, and the space bar folds and unfolds it. The button “List” has the same as text."></canvas>
+<canvas id="board" tabindex="0" role="application" aria-label="The map, drawn on a board, in two parts: what we've built, and what it depends on that isn't proved. The arrow keys go from node to node, Enter opens one, and the space bar folds and unfolds it. The button “List” has the same as text."></canvas>
+<div class="sides" id="sides"><button type="button" data-side="0" tabindex="-1">What we've built</button><button type="button" data-side="1" tabindex="-1">What we depend on, not proved</button></div>
+<div class="only" id="only" hidden><span></span><button type="button">Show all</button></div>
 <div class="list" id="list"></div>
 <p class="wait" id="wait">Loading the newest data…</p>
 <div class="sheet" id="sheet"><aside class="d" id="d" aria-label="Details"></aside></div>
-<div class="rail" id="bar" role="group" aria-label="Show only the parts that are"></div>
+<div class="rail" id="bar" role="group" aria-label="The two sides of the map"></div>
 <p class="sr" id="say" role="status"></p>
 </section>
 
@@ -540,8 +550,9 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <aside class="tasks" id="tasks" aria-labelledby="th" hidden><header><h3 id="th">Tasks</h3><span id="ta"></span><button type="button" id="tx">Close</button></header><div id="tl"></div></aside></section>
 
 <template id="how"><h3 tabindex="-1">How the map works</h3>
-<p style="margin-top:12px">Each box is an idea, a definition or a theorem. Press one to read about it. The number on its right unfolds what it's made of, and the number on its left what leads to it. Keep unfolding and you get to the axioms, the few facts that Lean takes without a proof.</p>
-<h4>Lines and boxes</h4><div class="key"><svg viewBox="0 0 36 10"><path d="M1 6C12 3 22 7 35 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>a link read out of Lean</span><svg viewBox="0 0 36 10"><path d="M1 6C12 3 22 7 35 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/></svg><span>a link written by hand</span><i class="sw" data-sk="thm"></i><span>a theorem, with a proof</span><i class="sw" data-sk="lean"></i><span>a definition</span></div>
+<p style="margin-top:12px">Each box is an idea, a definition or a theorem. Press one to read about it. The number on its right unfolds what it's made of, and the number on its left what leads to it.</p>
+<h4>The border</h4><p>In front of the wide orange line is what we've built. Behind it is what all of that depends on and nobody has proved: you have to trust it. Each thin orange line goes from something we've built to something that it depends on. The number on the left of a trusted box says how many parts of LeanLean rest on it. Press the number, and only those stay.</p>
+<h4>Boxes and lines</h4><div class="key"><i class="sw" data-sk="built"></i><span>built, and proved with Lean</span><i class="sw" data-sk="tool"></i><span>built, but not a proof: a tool or a check</span><i class="sw" data-sk="trust"></i><span>not proved, and we depend on it</span><svg viewBox="0 0 36 10"><path d="M1 6C12 3 22 7 35 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>a link read out of Lean</span><svg viewBox="0 0 36 10"><path d="M1 6C12 3 22 7 35 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/></svg><span>a link written by hand</span><i class="sw" data-sk="thm"></i><span>a theorem, with a proof</span><i class="sw" data-sk="lean"></i><span>a definition</span></div>
 <h4>Moving around</h4><dl class="keys"><dt>Drag</dt><dd>move the board</dd><dt>Wheel or pinch</dt><dd>zoom</dd><dt>Arrow keys</dt><dd>go from box to box</dd><dt>Enter</dt><dd>read about it</dd><dt>Space</dt><dd>fold and unfold, with Shift upwards</dd><dt>+, – and 0</dt><dd>zoom, and see all of it</dd><dt>/</dt><dd>search</dd><dt>T</dt><dd>how long each picture takes</dd></dl></template>
 <footer>
 <svg class="pens" viewBox="0 0 560 44" preserveAspectRatio="xMinYMax meet" aria-hidden="true"><g stroke="#1d1f27" stroke-width="2" stroke-linejoin="round"><path fill="#f4f6f7" d="M8 26H92V42H8Z"/><path fill="#1b51d6" d="M92 25H132L136 29V39L132 43H92Z"/><path fill="#f4f6f7" d="M160 27H244V43H160Z"/><path fill="#d3202f" d="M244 26H284L288 30V40L284 44H244Z"/><path fill="#f4f6f7" d="M306 26H388V42H306Z"/><path fill="#15803d" d="M388 25H428L432 29V39L428 43H388Z"/><path fill="#5b6470" d="M458 14H546V30H458Z"/><path fill="#e8e2d2" d="M460 30H544V43H460Z"/></g></svg>
@@ -562,9 +573,9 @@ const f1=n=>Math.round(n*10)/10,
  shade=(w,h,R,gap,to=1)=>{let d='';const W=w*to;for(let c=gap*.8;c<W+h-gap*.4;c+=gap*(.85+R()*.3))d+=stroke(Math.min(c,W)-1,Math.max(1,c-W),Math.max(1,c-h),Math.min(c,h)-1,R,1.2);return d},
  loop=(w,h,R)=>{const n=15,p=[];for(let i=0;i<=n+1;i++){const a=-2.3+i/n*6.6,g=1+i/n*.07+(R()-.5)*.035;p.push([w/2+Math.cos(a)*(w/2+7)*g,h/2+Math.sin(a)*(h/2-1)*g])}return`M${f1(p[0][0])} ${f1(p[0][1])}`+p.slice(1,-1).map((q,i)=>`Q${f1(q[0])} ${f1(q[1])} ${f1((q[0]+p[i+2][0])/2)} ${f1((q[1]+p[i+2][1])/2)}`).join('')};
 /* what each kind of thing looks like: the color of its line, how it's filled, and its width */
-const PEN={built:['green',{shade:9}],progress:['orange',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],ax:['ink',{fill:'ink'}],
+const PEN={built:['green',{shade:9}],progress:['orange',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],tool:['green',{}],trust:['orange',{wide:3,dash:'12 7'}],trustlean:['orange',{wide:2,dash:'12 7'}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],
  btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
-const look=n=>n.t=='idea'?n.x.state||'group':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.t=='lib'?n.x[3]=='theorem'?'libthm':'lib':'ax';
+const look=n=>n.t=='idea'?n.trusted?'trust':!n.x.state?'group':n.x.how?'tool':'built':n.trusted?'trustlean':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.x[3]=='theorem'?'libthm':'lib';
 function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2.3,edge=o.loop?loop:o.pill?pill:square,p=(d,s)=>`<path d="${d}" style="${s}"/>`,small=h<24;let s='';
  if(o.arrow)s=p(stroke(2,h/2,w-3,h/2,R,2.4)+`M${w-15} ${h/2-7}L${w-2} ${h/2}L${w-14} ${h/2+7}`,`stroke:var(--${c});stroke-width:${wide}`);else{
  if(o.fill){if(o.fill=='sticky'&&!small)s+=p(`M3 ${h-6}L${w-2} ${h-6}L${w-3} ${h+4}Q${w*.6} ${h-1} 6 ${h+3}Z`,'fill:#0003');s+=p(patch(w,h,R),`fill:var(--${o.fill})`)}
@@ -576,7 +587,7 @@ function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2
 const redraw=new ResizeObserver(l=>{for(const{target:e}of l){const w=e.offsetWidth,h=e.offsetHeight;if(!w||e.dataset.at==w+' '+h)continue;e.dataset.at=w+' '+h;e.querySelector(':scope>.skx')?.remove();e.insertAdjacentHTML('beforeend',pic(e.dataset.sk,w,h,e.textContent.slice(0,40)))}});
 const ink=r=>r.querySelectorAll('[data-sk]').forEach(e=>redraw.observe(e));
 /* tally marks: four strokes, and the fifth one across them */
-const tally=(n,s)=>{const c=s=='idea'?'orange':s=='progress'?'orange':s=='out'?'line':PEN[s][0],R=rng(s);let d='',x=4;for(let i=1;i<=n;i++){if(i%5){d+=stroke(x+R()*3,2,x-1+R()*3,31,R,2);x+=9}else{d+=stroke(x-42,26,x,7,R,2);x+=14}}return`<svg viewBox="0 0 ${Math.max(x,300)} 34" width="${Math.max(x,300)}" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="${d}" style="stroke:var(--${s=='idea'?'ink':c})"/></svg>`};
+const tally=(n,s)=>{const c=PEN[s][0],R=rng(s);let d='',x=4;for(let i=1;i<=n;i++){if(i%5){d+=stroke(x+R()*3,2,x-1+R()*3,31,R,2);x+=9}else{d+=stroke(x-42,26,x,7,R,2);x+=14}}return`<svg viewBox="0 0 ${Math.max(x,300)} 34" width="${Math.max(x,300)}" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="${d}" style="stroke:var(--${c})"/></svg>`};
 
 /* the little machine at the top */
 const top64=1n<<64n,run=()=>{const v=$('x').value.trim();let a='type a whole number',b='',c='';
@@ -662,32 +673,33 @@ $('cmds').innerHTML=cmds(CMDS);$('cmds2').innerHTML=cmds([CMDS[0],CMDS[2]]);
 $('cmds').onclick=$('cmds2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;
  navigator.clipboard.writeText(t.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600)}).catch(()=>{getSelection().selectAllChildren(t);b.textContent='Selected'})};
 
-const STATE={built:['Built','It\'s on main, with its proof. “In part” means that something it\'s meant to do is still missing.'],
- progress:['In progress','Somebody is working on it now, and it isn\'t on main yet.'],
- scope:['In scope','The design or the plan has it as something to build, and nobody has started.'],
- idea:['Idea for later','Written down, but not decided. It\'s neither in scope nor ruled out.'],
- out:['Out of scope','Put off until something needs it, or left out for good. Each one says which.']};
+/* the list of what comes next, on the first page */
+const PLAN={built:'Built',progress:'In progress',scope:'In scope'};
 const KIND={theorem:'A theorem, with a proof that Lean has checked',def:'A definition',abbrev:'A definition, used as a short name',structure:'A definition: several things that belong together',class:'A definition: something that a type can have',instance:'A definition: how one type does it',inductive:'A definition: all the ways that something can be made'};
 const AX=[[1,'propext','Two statements that follow from each other are equal.'],[2,'Classical.choice','If something exists, you may take one, even if nobody says how to find it.'],[4,'Quot.sound','If you say that things count as the same, they\'re equal once you\'ve grouped them that way.']];
 
 /* one graph: ideas, Lean's definitions and theorems, facts from Lean's library, and axioms */
-let G,LF,N=new Map(),KEYS=[],sel=null,states=new Set(),map=null,plain=false;
-const LOOKS=['group','built','progress','scope','idea','out','lean','thm','lib','libthm','ax'],kidsOf=k=>N.get(k).kids;
+let G,LF,N=new Map(),KEYS=[],sel=null,only=0,map=null,plain=false;
+const LOOKS=['group','built','tool','trust','trustlean','lean','thm','lib','libthm'],kidsOf=k=>N.get(k).kids;
 function build(d){G=d;N=new Map();
  const put=(k,o)=>N.set(k,Object.assign({k,i:N.size,kids:[],pars:[]},o)),used=new Map();
- for(const x of d.ideas)put(x.id,{t:'idea',x,name:x.name});
- d.lean.forEach((x,i)=>{let s='lean-'+x.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/-$/,'');used.set(s,(used.get(s)||0)+1);if(used.get(s)>1)s+='-'+used.get(s);x.key=s;put(s,{t:'lean',x,name:x.name})});
+ for(const x of d.ideas)put(x.id,{t:'idea',x,name:x.name,needs:x.needs});
+ const bit=new Map(d.trusted.map((x,i)=>[x.id,1<<i]));for(const x of d.trusted)put(x.id,{t:'idea',x,name:x.name,needs:x.needs,trusted:true});
+ d.lean.forEach((x,i)=>{let s='lean-'+x.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/-$/,'');used.set(s,(used.get(s)||0)+1);if(used.get(s)>1)s+='-'+used.get(s);x.key=s;put(s,{t:'lean',x,name:x.name,needs:(x.needs||0)|(x.trusted||[]).reduce((m,t)=>m|bit.get(t),0),trusted:!!x.trusted})});
  const L=i=>d.lean[i].key;
- d.library.forEach((a,i)=>{if(a[3]!='axiom')put('library-'+i,{t:'lib',x:a,name:a[0]})});
- for(const a of AX)put('axiom-'+a[0],{t:'ax',x:a,name:a[1]});
+ d.library.forEach((a,i)=>{if(a[3]!='axiom')put('library-'+i,{t:'lib',x:a,name:a[0],needs:a[2]?bit.get('checker'):0})});
+ for(const a of AX)put('axiom-'+a[0],{t:'ax',x:a,name:a[1],needs:bit.get('checker'),trusted:true});
  const B=i=>{const a=d.library[i];return a[3]=='axiom'?'axiom-'+AX.find(z=>z[1]==a[0])[0]:'library-'+i};
- const link=(a,b,how)=>{const A=N.get(a);if(a==b||A.kids.some(z=>z[0]==b))return;A.kids.push([b,how]);N.get(b).pars.push([a,how])};
- for(const x of d.ideas){(x.kids||[]).forEach(k=>link(x.id,k,'hand'));(x.defs||[]).forEach(i=>link(x.id,L(i),'hand'));(x.more||[]).forEach(i=>link(x.id,L(i),'hand'))}
+ const link=(a,b,how)=>{const A=N.get(a);if(a==b||A.trusted&&!N.get(b).trusted||A.kids.some(z=>z[0]==b))return;A.kids.push([b,how]);N.get(b).pars.push([a,how])};
+ for(const a of AX)link('checker','axiom-'+a[0],'hand');
+ for(const x of [...d.ideas,...d.trusted]){(x.kids||[]).forEach(k=>link(x.id,k,'hand'));(x.defs||[]).forEach(i=>link(x.id,L(i),'hand'));(x.more||[]).forEach(i=>link(x.id,L(i),'hand'))}
  for(const x of d.lean){(x.says||[]).forEach(i=>link(x.key,L(i),'lean'));(x.uses||[]).forEach(i=>link(x.key,L(i),'lean'));(x.lib||[]).forEach(i=>link(x.key,B(i),'lean'))}
  d.library.forEach((a,i)=>{if(a[3]!='axiom')AX.forEach(z=>a[2]&z[0]&&link('library-'+i,'axiom-'+z[0],'lean'))});KEYS=[...N.keys()]}
-const small=n=>{const x=n.x;if(n.t!='idea'||!x.state)return'';return x.state=='built'?(x.gap?'Built in part':''):x.state=='out'?(x.tag||'Out of scope'):STATE[x.state][0]};
+const small=n=>n.t=='idea'&&n.x.how||'';
+/* the trusted ideas that something rests on, and the parts that rest on a trusted idea */
+const needs=m=>G.trusted.filter((x,i)=>m>>i&1).map(x=>x.id),parts=()=>G.ideas.filter(x=>x.state),resting=x=>parts().filter(y=>y.needs&x.needs);
 /* details */
-const chip=(k,how)=>{const n=N.get(k);return`<button type="button" class="${n.t=='idea'?'':'lean'} ${how||''}" data-go="${k}">${esc(n.name)}</button>`},
+const chip=(k,how)=>{const n=N.get(k);return`<button type="button" class="${n.t=='idea'?'':'lean'} ${how||''} ${n.trusted?'trust':''}" data-go="${k}">${esc(n.name)}</button>`},
  chips=(l,max=24)=>`<div class="chips">${l.slice(0,max).map(z=>Array.isArray(z)?chip(z[0],z[1]=='hand'?'hand':''):chip(z)).join('')}${l.length>max?`<span class="note">and ${l.length-max} more in the graph</span>`:''}</div>`,
  link=(x,g=G||LF)=>`${g.repo}/blob/${g.checked.commit}/${x.file}${x.line?'#L'+x.line:''}`,
  src=x=>`<p class="src"><a href="${esc(link(x))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
@@ -702,28 +714,33 @@ const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH
  low=h=>h.replace(/[₀-₉ᵢₖ₊₋]+/g,s=>set('sub',LOW,s)).replace(/[ⁿ⁻⁰¹²³⁴-⁹]+/g,s=>set('sup',HIGH,s));
 const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent);
  p.innerHTML=c.lean(p.textContent);m.innerHTML=low(c.math(m.textContent))}};
-const sketch=x=>{const c=colors(x.lean,x.math);return`<h4>A sketch, not real code</h4><p class="note">${esc(x.from)}</p><pre>${c.lean(x.lean)}</pre><p class="m">${c.math(x.math)}</p>`};
 function details(k){const n=N.get(k),x=n.x;let h='';
- if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id);
-  h=`<h3 tabindex="-1">${esc(x.name)}</h3>`+(s?`<p class="st"><i class="sw" data-sk="${s}"></i>${s=='built'&&x.gap?'Built in part':STATE[s][0]}${s=='out'&&x.tag?': '+x.tag.toLowerCase():''}</p>`:'<p class="st">An idea, with others inside it</p>')
-  +`<p>${txt(x.does)}</p><h4>What it's for</h4><p>${txt(x.why)}</p>`
-  +(x.covers?`<h4>What's being built</h4><p>${txt(x.covers)}</p>`:'')+(x.gap?`<h4>What's still missing</h4><p>${txt(x.gap)}</p>`:'')+(x.until?`<h4>When it comes back</h4><p>${txt(x.until)}</p>`:'')
-  +(ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'')}</p>`+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):s&&s!='built'?'<h4>Definition</h4><p>None yet. It isn\'t on main, so there\'s nothing to show.</p>':s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':'')
-  +(x.sketch?sketch(x.sketch):'')
-  +(x.rests?.length?'<h4>Rests on, says Lean</h4>'+chips(x.rests):'')+(s&&x.kids?.length?'<h4>Needs, written by hand</h4>'+chips(x.kids.map(z=>[z,'hand'])):!s&&x.kids?'<h4>Inside it</h4>'+chips(x.kids.map(z=>[z,'hand'])):'')
-  +(by.length?'<h4>Other ideas rest on it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')
-  +(x.unsure?`<div class="ask"><b>Not sure it belongs here.</b> ${txt(x.unsure)}</div>`:'')+(x.sorted?`<h4>Why it's sorted this way</h4><p>${txt(x.sorted)}</p>`:'')
-  +(x.on?`<details><summary>Files on main that show it</summary><ul>${x.on.map(f=>f.split(' | ')[0]).map(f=>`<li><a href="${esc(link({file:f}))}">${esc(f)}</a></li>`).join('')}</ul></details>`:'')}
+ const depends=m=>{const l=needs(m);return l.length?`<h4>Depends on, without a proof</h4>${chips(l)}`:''};
+ if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id),
+   part=(h4,t)=>t?`<h4>${h4}</h4><p>${txt(t)}</p>`:'',
+   defs=ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'')}</p>`+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):'',
+   files=x.on?`<details><summary>Files on main that show it</summary><ul>${x.on.map(f=>f.split(' | ')[0]).map(f=>`<li><a href="${esc(link({file:f}))}">${esc(f)}</a></li>`).join('')}</ul></details>`:'';
+  h=`<h3 tabindex="-1">${esc(x.name)}</h3>`;
+  if(n.trusted){const r=resting(x),all=parts().length;
+   h+=`<p class="st"><i class="sw" data-sk="trust"></i>${x.how=='Tested, not proved'?'Tested, but not proved. We depend on it.':'Not proved, and we depend on it.'}</p>`+part('What we trust',x.does)+part('If that\'s wrong',x.wrong)+part('Why there\'s no proof',x.why)+part('How far it\'s checked',x.tested)+(x.by?chips(x.by):'')+part('What it leaves out',x.gap)
+   +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these on the map'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
+   +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
+  else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
+  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)
+  +(defs||(s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':''))
+  +(x.rests?.length?'<h4>Uses, says Lean</h4>'+chips(x.rests):'')+(x.kids?.length?`<h4>${s?'Needs, written by hand':'Inside it'}</h4>`+chips(x.kids.map(z=>[z,'hand'])):'')
+  +(by.length?'<h4>Other ideas use it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')+files}
  else if(n.t=='lean'){const ax=AX.filter(a=>(x.axioms||0)&a[0]),says=(x.says||[]).map(i=>G.lean[i].key),uses=(x.uses||[]).map(i=>G.lean[i].key),lb=(x.lib||[]).length+(x.plain||0);
-  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>`+body(x)
+  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)
   +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)
   +(x.with?`<h4>Defined together with</h4><p><code>${x.with.map(esc).join('</code>, <code>')}</code></p>`:'')
   +(says.length?`<h4>What it says mentions</h4>`+chips(says):'')+(uses.length?`<h4>${x.kind=='theorem'?'The proof':'The rest of it'} uses</h4>`+chips(uses):'')
   +(lb?`<p class="src note">And ${lb} thing${lb>1?'s':''} from Lean's own library${(x.lib||[]).length?`, ${x.lib.length} of which rest${x.lib.length==1?'s':''} on an axiom`:''}.</p>`:'')
+  +(x.trusted?`<h4>Part of</h4>${chips(x.trusted)}`:depends(x.needs||0))
   +`<h4>Axioms at the very bottom</h4>`+(ax.length?chips(ax.map(a=>'axiom-'+a[0])):'<p>None at all.</p>')
   +(n.pars.length?'<h4>Used by</h4>'+chips(n.pars):'')}
  else if(n.t=='lib')h=`<h3 class="c" tabindex="-1">${esc(n.name)}</h3><p class="st">${x[3]=='theorem'?'A theorem':'A definition'} from Lean's own library</p><p>It comes with Lean, in <code>${esc(x[1])}</code>. The steps inside Lean's library aren't in this graph, only the axioms at the end of them.</p><h4>Axioms at the very bottom</h4>${chips(n.kids)}<h4>Used by</h4>${chips(n.pars)}`;
- else h=`<h3 class="c" tabindex="-1">${esc(n.name)}</h3><p class="st">One of Lean's three axioms</p><p>${x[2]}</p><h4>What it's for</h4><p>An axiom is where a proof ends: Lean takes it without a proof. The build stops if anything rests on more than these three.</p><h4>Used by</h4>${chips(n.pars)}`;
+ else h=`<h3 class="c" tabindex="-1">${esc(n.name)}</h3><p class="st">One of Lean's three axioms</p><p>${x[2]}</p><h4>What it's for</h4><p>An axiom is where a proof ends: Lean takes it without a proof. The build stops if anything rests on more than these three.</p><h4>Used by</h4>${chips(n.pars.filter(z=>z[0]!='checker'))}`;
  return h}
 /* the sheet of paper: a node's details, or how the map works */
 const wide=()=>innerWidth>1000,sheet=$('sheet');
@@ -745,8 +762,8 @@ function shut(back){if(!sheet.classList.contains('open'))return;if(full)smaller(
 function go(k,o={}){map?.go(N.get(k).i);marks();select(k,o);map?.show(N.get(k).i)}
 
 /* the board as the map sees it */
-const HAND=matchMedia('(pointer:coarse)').matches?['Tap a box to read it.','The number on its right unfolds what it\'s made of, the one on its left what leads to it.','Drag to move, pinch to zoom.']:['Click a box to read it.','The number on its right unfolds what it\'s made of, the one on its left what leads to it.','Drag to move. The wheel or a pinch zooms.'];
-const what=n=>n.t=='idea'?n.x.state?(n.x.state=='built'&&n.x.gap?'Built in part':STATE[n.x.state][0]):'Idea with others inside':n.t=='lean'?n.x.kind+' in '+n.x.file:n.t=='lib'?'From Lean\'s library':'Axiom';
+const HAND=()=>innerWidth<700?['Above the orange line is what we\'ve built. Below it is what that depends on, and nobody has proved it.','Tap a box to read it.']:['Left of the orange line is what we\'ve built. Right of it is what that depends on, and nobody has proved it.',(matchMedia('(pointer:coarse)').matches?'Tap':'Click')+' a box to read it. The number on its right unfolds what it\'s made of, the one on its left what leads to it.'];
+const what=n=>n.t=='idea'?n.trusted?'Not proved, we depend on it':n.x.state?n.x.how||'Built':'Idea with others inside':(n.trusted?'Not proved, we depend on it: ':'')+(n.t=='lean'?n.x.kind+' in '+n.x.file:n.t=='lib'?'From Lean\'s library':'Axiom');
 const hides=(k,dir)=>{const h=map.about(dir,N.get(k).i);return h==-2?'':h==-1?dir?'':'unfolded':!h?'':h+(dir?' hidden above':' hidden under it')};
 const tell=k=>{$('say').textContent=[N.get(k).name,what(N.get(k)),hides(k,0),hides(k,1)].filter(Boolean).join(', ')};
 const PART=[['',''],['Fold away what it\'s made of','Show what it\'s made of'],['Fold away what leads to it','Show what leads to it']];
@@ -754,40 +771,53 @@ const hears={
  board(){if(!wide())shut();menu(false)},
  open(i){const k=KEYS[i];menu(false);select(k,{focus:!wide()});map.show(i);tell(k)},
  move(i){const k=KEYS[i];sel=k;if(sheet.classList.contains('open')&&wide())select(k);else history.replaceState(null,'','#'+k);tell(k)},
- fold(i,dir){tell(KEYS[i])},
- over(i,part){const c=$('board'),n=N.get(KEYS[i]);c.style.cursor='pointer';const h=part==1||part==2?map.about(part-1,i):0;c.title=part==3?'Show more':part?PART[part][h==-1?0:1]+(h>0?': '+h+' hidden':''):n.t=='idea'?'':n.name},
+ fold(i,dir){marks();tell(KEYS[i])},
+ shore,
+ over(i,part){const c=$('board'),n=N.get(KEYS[i]);c.style.cursor='pointer';const h=part==1||part==2?map.about(part-1,i):0;c.title=part==3?'Show more':part==2&&n.trusted&&n.t=='idea'?only==n.needs?'Show all again':'Show only what rests on it':part?PART[part][h==-1?0:1]+(h>0?': '+h+' hidden':''):n.t=='idea'?'':n.name},
  nothing(){$('board').style.cursor='';$('board').title=''},
  broken(){map=null;asList(true,'The drawing stopped working. Here\'s all of it as a list.')}};
+/* the names of the two sides stand at the border. When it's out of sight, they wait at the edge of the window, with an arrow */
+let wideAs=[0,0,0],was='';
+const sides=$('sides'),[SA,SB]=sides.children,measure=()=>{was='';wideAs=[SA.offsetWidth,SB.offsetWidth,SA.offsetHeight]};
+function shore(at,across){const on=at==at;if(sides.classList.contains('seen')!=on)sides.classList.toggle('seen',on);if(!on)return;
+ if(!wideAs[0])measure();const [a,b,h]=wideAs,[x,y,w,high]=free(innerWidth,innerHeight),gap=12;let l,ends,put;
+ if(across){l=Math.round(Math.max(y,Math.min(y+high,at)));ends=[at<y+h?'up':'',at>y+high-h?'down':''];
+  put=[ends[1]?'':[8,ends[0]?y+4:l-h-7],ends[0]?'':[8,ends[1]?y+high-h-4:l+7]]}
+ else{const low=x+a+gap*2,most=x+w-b-gap*2;l=Math.round(most<low?low:Math.max(low,Math.min(most,at)));ends=[at<l-1?'left':'',at>l+1?'right':''];put=[[l-gap-a,y-48],[l+gap,y-48]]}
+ const now=ends.join();if(now!=was){was=now;[SA,SB].forEach((e,i)=>e.className=ends[i])}
+ [SA,SB].forEach((e,i)=>e.style.transform=put[i]?`translate(${put[i][0]}px,${put[i][1]}px)`:'translate(0,-99px)')}
+document.fonts?.addEventListener('loadingdone',measure);addEventListener('resize',measure);
 /* what's free of the bars and the paper */
-const free=(w,h)=>{const open=sheet.classList.contains('open'),top=wide()?66:104,tray=$('bar').offsetHeight;return wide()?[0,top,w-(open?444:0),h-top-tray]:[0,top,w,h-top-(open?Math.min(innerHeight*.62,560):tray)]};
-async function start(){const nodes=[...N.values()].map(n=>({name:n.name,small:small(n),look:LOOKS.indexOf(look(n)),idea:n.t=='idea',state:n.t=='idea'&&n.x.state?Object.keys(STATE).indexOf(n.x.state)+1:0}));
+const free=(w,h)=>{const open=sheet.classList.contains('open'),top=(wide()?66:104)+(w<700?0:52),tray=$('bar').offsetHeight;return wide()?[0,top,w-(open?444:0),h-top-tray]:[0,top,w,h-top-(open?Math.min(innerHeight*.62,560):tray)]};
+async function start(){const nodes=[...N.values()].map(n=>({name:n.name,small:small(n),look:LOOKS.indexOf(look(n)),idea:n.t=='idea',part:n.t=='idea'&&!!n.x.state,trusted:!!n.trusted,needs:n.needs||0}));
  const links=[...N.values()].flatMap(n=>n.kids.map(([k,how])=>[n.i,N.get(k).i,how=='hand'?1:0]));
  const {open}=await import('./map.js');
- return open($('board'),{start:['leanlean','layer-5','promise'].map(k=>N.get(k).i),note:HAND,nodes,links},free,hears)}
+ return open($('board'),{start:(innerWidth<700?['leanlean']:['leanlean','layer-5','promise']).map(k=>N.get(k).i),note:HAND(),nodes,links},free,hears)}
 
 /* the same as a list */
 const row=k=>{const n=N.get(k),c=n.kids.length;return`<li><button type="button" data-open="${k}" class="${n.t=='idea'?'':'lean'}">${esc(n.name)}<small>${esc(what(n))}</small></button>${c?`<button type="button" data-sub="${k}" aria-expanded="false" aria-label="${esc(n.name)}: what it's made of, ${c}">${n.t=='idea'&&!n.x.state?c+' inside':'made of '+c}</button><ul hidden></ul>`:''}</li>`};
-function sub(b,on){const u=b.nextElementSibling;if(!u.firstChild)u.innerHTML=kidsOf(b.dataset.sub).filter(z=>!states.size||shows(z[0])).map(z=>row(z[0])).join('');u.hidden=!on;b.setAttribute('aria-expanded',on)}
-/* with a marker picked up, only ideas in its state, and the ones around them */
-const shows=k=>{const n=N.get(k);return n.t!='idea'||(n.x.state?states.has(n.x.state):n.kids.some(z=>N.get(z[0]).t=='idea'&&shows(z[0])))};
+function sub(b,on){const u=b.nextElementSibling;if(!u.firstChild)u.innerHTML=kidsOf(b.dataset.sub).filter(z=>!only||shows(z[0])).map(z=>row(z[0])).join('');u.hidden=!on;b.setAttribute('aria-expanded',on)}
+/* with the filter on, only ideas that rest on something trusted, and the ones around them */
+const shows=k=>{const n=N.get(k);return n.t!='idea'||(n.needs&only)>0};
 function asList(on,why){plain=on;$('map').classList.toggle('plain',on);$('aslist').textContent=on?'Board':'List';
  for(const b of $('tools').children)b.hidden=!map&&!/help/.test(b.dataset.do)||on&&!/list|help/.test(b.dataset.do);
  if(!on){map?.resize();return}
- $('list').innerHTML=`<h3 tabindex="-1" style="font:400 34px/1.1 var(--pen)">The map as a list</h3><p class="lead">${why||''} Press a name to read about it. The number next to it unfolds what it's made of, down to the axioms.</p><ul style="margin-top:16px">${row('leanlean')}</ul>`;
+ $('list').innerHTML=`<h3 tabindex="-1" style="font:400 34px/1.1 var(--pen)">The map as a list</h3><p class="lead">${why||''} Press a name to read about it. The number next to it unfolds what it's made of, down to the axioms.</p><h3 style="margin-top:20px">What we've built</h3><ul>${row('leanlean')}</ul><h3 class="side">What we depend on, not proved</h3><ul>${G.trusted.filter(x=>!only||x.needs&only).map(x=>row(x.id)).join('')}</ul>`;
  const more=()=>{for(const b of $('list').querySelectorAll('[data-sub][aria-expanded=false]')){const n=N.get(b.dataset.sub);if(n.t=='idea'&&!n.x.state){sub(b,true);return more()}}};more()}
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open)go(b.dataset.open,{focus:!wide()});else if(b.dataset.sub)sub(b,b.getAttribute('aria-expanded')!='true')};
 
 /* the markers in the tray */
 const marker=c=>`<path fill="#f4f6f7" d="M2 6H62V21H2Z"/><path fill="var(--${c})" d="M62 5H92L95 8V19L92 22H62Z"/><path d="M8 11H50" opacity=".25"/>`,
- THING={built:marker('green'),progress:marker('orange'),scope:marker('blue'),idea:'<path fill="#e8cf4e" d="M24 8H82V23H24Z"/><path fill="#ffe86b" d="M22 3L80 2L82 18Q50 16 23 19Z"/>',out:'<path fill="#5b6470" d="M18 2H88V13H18Z"/><path fill="#e8e2d2" d="M20 13H86V22H20Z"/>'};
-function bar(){const c={};G.ideas.forEach(x=>x.state&&(c[x.state]=(c[x.state]||0)+1));
- $('bar').innerHTML=Object.entries(STATE).map(([s,v])=>`<button type="button" class="pick" data-s="${s}" aria-pressed="${states.has(s)}"><svg viewBox="0 0 104 24" aria-hidden="true" stroke="#1d1f27" stroke-width="1.8" stroke-linejoin="round">${THING[s]}</svg><b>${c[s]||0}</b><span>${v[0]}</span></button>`).join('')}
-/* the map puts a marker back by itself if you go to something that it hides */
-function marks(){if(!map)return;const m=map.mask();states=new Set(Object.keys(STATE).filter((_,i)=>m>>i&1));$('bar').querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',states.has(b.dataset.s)))}
-const picked=()=>Object.keys(STATE).reduce((m,z,i)=>m|(states.has(z)?1<<i:0),0);
-function filter(s){states.has(s)?states.delete(s):states.add(s);if(!wide())shut();map?.filter(picked());
- $('bar').querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',states.has(b.dataset.s)));if(plain)asList(true);$('say').textContent=states.size?'Only '+[...states].map(z=>STATE[z][0]).join(', '):'Everything again'}
-$('bar').onclick=e=>{const b=e.target.closest('[data-s]');if(b)filter(b.dataset.s)};
+ THING=[marker('green'),marker('orange')];
+function bar(){$('bar').innerHTML=[[parts().length,'Built'],[G.trusted.length,'Trusted, not proved']].map(([n,t],i)=>`<button type="button" class="pick" data-side="${i}"><svg viewBox="0 0 104 24" aria-hidden="true" stroke="#1d1f27" stroke-width="1.8" stroke-linejoin="round">${THING[i]}</svg><b>${n}</b><span>${t}</span></button>`).join('')}
+/* the filter: only what rests on something trusted. The map takes it off by itself if you go to something that it hides */
+function marks(){if(map)only=map.mask();const l=needs(only);$('only').hidden=!only;$('only').firstElementChild.innerHTML=only?`Only what rests on <b>${l.map(k=>esc(N.get(k).name)).join('</b> or <b>')}</b>`:'';
+ for(const b of $('d').querySelectorAll('[data-only]'))b.textContent=only==b.dataset.only?'Show all again':'Show only these on the map'}
+function filter(m){only=m;map?.filter(m);if(!wide())shut();marks();if(plain)asList(true);$('say').textContent=m?$('only').firstElementChild.textContent:'Everything again'}
+$('only').lastElementChild.onclick=()=>filter(0);
+$('d').addEventListener('click',e=>{const b=e.target.closest('[data-only]');if(b)filter(only==b.dataset.only?0:+b.dataset.only)});
+const aside=i=>{if(plain)$('list').querySelectorAll('h3')[i+1]?.scrollIntoView();else{if(!wide())shut();map?.side(i)}};
+$('bar').onclick=$('sides').onclick=e=>{const b=e.target.closest('[data-side]');if(b)aside(+b.dataset.side)};
 const menu=on=>{$('tools').classList.toggle('open',on);$('menu').setAttribute('aria-expanded',on)};
 $('menu').onclick=()=>menu(!$('tools').classList.contains('open'));
 $('tools').onclick=e=>{const d=e.target.closest('button')?.dataset.do;if(!d)return;
@@ -811,18 +841,15 @@ document.addEventListener('keydown',e=>{if(tab!='map'||e.ctrlKey||e.metaKey||e.a
  else if(e.key=='/'&&!full&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
 
 const day=()=>new Date(G.checked.date).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
-/* the end of the help: the five states, and which version of main this is */
+/* the end of the help: which version of main this is */
 const facts=()=>{const c=G.checked,n=G.numbers,f=v=>v.toLocaleString('en-US');
- return`<h4>The five states</h4><div class="key">${Object.entries(STATE).map(([s,v])=>`<i class="sw" data-sk="${s}"></i><span><b>${v[0]}</b>${v[1]}</span>`).join('')}</div>
- <h4>Not sure where they belong</h4>${chips(G.ideas.filter(x=>x.unsure).map(x=>x.id))}
- <h4>Which version this is</h4><p>This is main at <a href="${G.repo}/commit/${c.commit}"><code>${c.commit.slice(0,7)}</code></a>, “${esc(c.subject)}”, from ${day()}, with Lean ${esc(c.lean)}. ${f(n.nodes)} definitions and theorems with ${f(n.links)} links between them, read out of the compiled library. The ideas, their states and their words are written by hand.</p>`};
+ return` <h4>Which version this is</h4><p>This is main at <a href="${G.repo}/commit/${c.commit}"><code>${c.commit.slice(0,7)}</code></a>, “${esc(c.subject)}”, from ${day()}, with Lean ${esc(c.lean)}. ${f(n.nodes)} definitions and theorems with ${f(n.links)} links between them, read out of the compiled library. The ideas and their words are written by hand, and so is what nobody has proved. What rests on it comes out of Lean, wherever Lean can know: a claim rests on our description of a chip if that description is in what the claim says.</p>`};
 function words(){
  $('foot').textContent='The map shows main from '+day()+'.';
- $('lanes').innerHTML=G.lanes.map(l=>`<div class="lane"><h3>${esc(l.name)}</h3><ol>${l.parts.map(i=>N.get(i).x).map(x=>`<li><button type="button" class="${x.state}" data-sk="${x.state}" data-go="${x.id}"><span>${esc(x.name)}</span><small>${x.state=='built'&&x.gap?'Built in part':STATE[x.state][0]}</small></button></li>`).join('')}</ol></div>`).join('');
- const many={};G.ideas.forEach(x=>x.state&&(many[x.state]=(many[x.state]||0)+1));
- $('tally').innerHTML=Object.entries(STATE).map(([s,v])=>`<button type="button" data-jump="${s}" aria-label="${v[0]}: ${many[s]||0} parts. Show them on the map"><b>${many[s]||0}</b><span>${v[0]}</span>${tally(many[s]||0,s)}</button>`).join('');
+ $('lanes').innerHTML=G.lanes.map(l=>`<div class="lane"><h3>${esc(l.name)}</h3><ol>${l.parts.map(i=>i.name?i:N.get(i).x).map(x=>x.id?`<li><button type="button" data-sk="built" data-go="${x.id}"><span>${esc(x.name)}</span><small>Built</small></button></li>`:`<li><div class="next" data-sk="${x.state}"><span>${esc(x.name)}</span><small>${PLAN[x.state]}</small></div></li>`).join('')}</ol></div>`).join('');
+ $('tally').innerHTML=[[parts().length,'Built','built'],[G.trusted.length,'Trusted, not proved','trust']].map(([n,t,k],i)=>`<button type="button" data-jump="${i}" aria-label="${t}: ${n}. Show them on the map"><b>${n}</b><span>${t}</span>${tally(n,k)}</button>`).join('');
  ink($('lanes'))}
-$('tally').onclick=e=>{const b=e.target.closest('[data-jump]');if(!b)return;history.pushState(null,'','#map');page();states.clear();filter(b.dataset.jump)}
+$('tally').onclick=e=>{const b=e.target.closest('[data-jump]');if(!b)return;history.pushState(null,'','#map');page();setTimeout(()=>aside(+b.dataset.jump),60)}
 
 /* the chat log. log/chat.json is {"messages":[{"id","at","day":"2026-12-26","time":"2:06 AM","by","text","reply_to"?,"task"?,"reaction"?}]}, oldest first.
    log/tasks.json is {"tasks":[{"id","title","now"?,"now_at"?,"at","origin"?,"state":"working|done|closed","end"?,"said"?,"said_at"?,"links"?,"steps":[{"text","found"?,"from"?,"done"?}]}]}; times are UTC.
@@ -935,7 +962,7 @@ addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});
 ink(document);
 async function load(){page();const pens=import('./colors.js').then(m=>{colors=m.colors;ours();if(L4){showPiece(held);$('rule').dataset.n='';life.to(life.k)}}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words();if(L4)showPiece(held)}
  catch(e){console.error(e);$('wait').innerHTML='The data for the map didn\'t load. <button type="button" id="again">Try again</button>';$('again').onclick=()=>{$('wait').textContent='Loading the newest data…';load()};return}
- try{map=await start();if(states.size)map.filter(picked())}catch(e){console.error(e);asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}
+ try{map=await start();if(only)map.filter(only)}catch(e){console.error(e);asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}
  await pens;$('wait').textContent='';route();if(history.state?.full&&sel&&tab=='map')spread(true)}
 load();
 }
