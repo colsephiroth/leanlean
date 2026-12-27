@@ -5,6 +5,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`index.html`:** the page, with no build step.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
+- **`colors.js`:** the colors of the Lean and the math in a note. A name that stands in both has the same color in both.
 - **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
