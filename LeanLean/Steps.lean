@@ -17,6 +17,17 @@ attribute [local instance] lowestFirst
 theorem Erased.into.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p a) : p (Erased.mk a).out := by rwa [Erased.out_mk]
 theorem Erased.outOf.{u} {α : Sort u} {p : α → Prop} {a : α} (h : p (Erased.mk a).out) : p a := by rwa [Erased.out_mk] at h
 
+/-- `x`, where its type speaks of `a` and somebody wants to hear about `(Erased.mk a).out`, which is the same.
+
+**Math:** x ∈ T(a), and a = a′, so x ∈ T(a′)
+
+**English:** a place in the list `xs` is also a place in what's called `xs` elsewhere. -/
+noncomputable def Erased.along {α : Type} (T : α → Type) {a : α} (x : T a) : T (Erased.mk a).out := (Erased.out_mk a).symm ▸ x
+theorem Erased.along_same {α : Type} (T : α → Type) {a : α} (x : T a) : HEq (Erased.along T x) x := by
+  have there {a b : α} (h : a = b) (x : T a) : HEq (h ▸ x : T b) x := by cases h; rfl
+  exact there _ x
+theorem of_heq {α : Type} {p : α → Prop} {x w : α} (h : p x) (same : HEq w x) : p w := eq_of_heq same ▸ h
+
 /-! ## The answer -/
 
 /-- What one of these functions promises. `r` is a word and the pool.
