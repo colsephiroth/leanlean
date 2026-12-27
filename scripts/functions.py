@@ -1359,7 +1359,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
-            # So far only a number that fits in a word can become text.
+            # So far an `Int` has to fit in a word.
+            too_big = False
             try:
                 can = (what or merge)(*xs)
             except OverflowError:
@@ -1371,10 +1372,9 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                if unused >= most:
+                if unused >= most and not too_big:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif too_big or pool.read(gives, w) != can:
-            elif pool.read(gives, w) != (what or merge)(*xs):
                 sys.exit(f"{name} gave a wrong answer.")
             elif alone and new is not None:
                 in_place += 1
