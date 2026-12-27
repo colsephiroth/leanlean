@@ -28,6 +28,7 @@ import Tests.X86.LoopCheats
 import Tests.X86.Numbers
 import Tests.X86.NumberCheats
 import Tests.X86.Named
+import Tests.X86.FromLean
 import Tests.X86.Values
 import Tests.X86.ValueCheats
 import Tests.X86.Rows
@@ -40,6 +41,8 @@ import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.Whole
 import Tests.X86.WholeMore
+import Tests.X86.Single
+import Tests.X86.Days
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.Dividing
@@ -66,6 +69,7 @@ import Tests.Arm.StackCheats
 import Tests.Arm.Numbers
 import Tests.Arm.NumberCheats
 import Tests.Arm.Named
+import Tests.Arm.FromLean
 import Tests.Arm.Values
 import Tests.Arm.Rows
 import Tests.Arm.Making
@@ -76,6 +80,8 @@ import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
+import Tests.Arm.Single
+import Tests.Arm.Days
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay

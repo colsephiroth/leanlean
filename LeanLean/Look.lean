@@ -305,6 +305,9 @@ theorem Account.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : Li
     {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt8 bits) (x : UInt8) (part : (p.holds x).PartOf l) : Account start lent (ws ++ [.got p.addr x.toBitVec]) held := by
   simpa using h.lookLent (c := .mk l) (on_loan i is) p (.mk x) (by simpa using part)
 
+/-- A name that's known by its number has that number. -/
+theorem which_named {α : Type} [Choice α] {b : UInt8} {x : Erased α} (h : which x.out = b.toNat) (ha : a.eval xs gs = BitVec.ofNat 64 b.toNat) :
+    a.eval xs gs = BitVec.ofNat 64 (which (Choice.named b x h)) := ha.trans (congrArg (BitVec.ofNat 64) (Choice.which_named h).symm)
 /-- To compare two names, compare their numbers. -/
 theorem same_choice {b : Num} {α : Type} [Choice α] {x y : α} (ha : a.eval xs gs = BitVec.ofNat 64 (which x)) (hb : b.eval xs gs = BitVec.ofNat 64 (which y)) :
     (Cond.same a b).holds xs gs ↔ x = y :=

@@ -869,6 +869,8 @@ theorem larger_compiled (x y : UInt64) : Returns linux larger.code (x, y) (large
 - **Math:** for all x and y, the code always comes back from (x, y) with max(x, y)
 - **English:** there are two ways through the 17 bytes, and one claim for both. The compiler proves each way and puts the proofs together with "either x < y or not".
 
+Lean's own library is full of small functions that choose, and they work the same way. `compile_def` looks inside, and puts what they do right where you use them. So `compare x y`, `Nat.ble`, or Lean's test whether a byte can be in a web address need nothing from you. And two structures with a single number in them, like two places in a string, can be compared like the numbers. If a library function is written in C, like `mixHash`, there's nothing to look into, and the error says so.
+
 ### Multiplying, dividing and bits
 
 Here too, you write what you'd write anyway, and the machine code gives the answer that Lean gives, also where the chip has another idea:
@@ -895,7 +897,7 @@ example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mo
 ```
 
 - **Math:** the code is: if n < 64 then ⌊a / 2ⁿ⌋, and else 0
-- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places.
+- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places. For a `Nat`, `2 ^ n` is the same as moving a 1 up by n places, so that works too.
 
 ### Loops
 
@@ -1285,6 +1287,28 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
 - **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip: `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`.
 
+**Names, and a `Bool` in a structure.** A lot of code chooses between names, like the days of a week. These functions can match on them, compare them, put them in a list or a structure, and get them out again:
+
+```lean
+inductive Day where
+  | mon | tue | wed | thu | fri | sat | sun
+  deriving DecidableEq
+
+structure Task where
+  day  : Day
+  done : Bool
+  what : String
+
+def freeDays (ds : List Day) : List Day := ds.filter fun d => d = .sat ∨ d = .sun
+def Task.turn (t : Task) : Task := { t with done := !t.done }
+
+compile_def freeDays
+compile_def Task.turn
+```
+
+- **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
+- **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
+
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
 ```lean
@@ -1336,7 +1360,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. A `ByteArray`.
+- A number of two or four bytes as a part of a value. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
@@ -2133,6 +2157,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
 - `Numbers.lean`: the ones that multiply, divide and work with bits.
+- `FromLean.lean`, `X86/FromLean.lean` and `Arm/FromLean.lean`: functions that use small ones from Lean's own library.
 - `Named.lean`, `X86/Named.lean` and `Arm/Named.lean`: the names that say what happens when an answer doesn't fit, what they give, and functions with them as machine code.
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
@@ -2165,6 +2190,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
+- `Single.lean`, `X86/Single.lean` and `Arm/Single.lean`: functions on structures with one number in them, and on things that come with a proof, and their machine code.
+- `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.

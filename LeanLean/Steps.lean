@@ -334,6 +334,10 @@ theorem Fine.byte_can {i j : Nat} {ps : List (Part Made)} {x : UInt8} (h : Fine 
 theorem Fine.bool_can {i j : Nat} {ps : List (Part Made)} {x : Bool} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 x.toNat)) :
     w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk (UInt8.ofNat x.toNat)).out.toBitVec :=
   h.byte_can (at_.trans (by rw [← bool_byte]))
+theorem Fine.which_can {α : Type} [Choice α] {i j : Nat} {ps : List (Part Made)} {x : α} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 (which x))) :
+    w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk (UInt8.ofNat (which x))).out.toBitVec :=
+  h.byte_can (at_.trans (by rw [← Choice.in_byte]))
+theorem Pool.getWhich_is {α : Type} [Choice α] {x : α} {o : Nat} (can) : which x = (P.getByte w o (.mk (UInt8.ofNat (which x))) can).toNat := by rw [Pool.getByte_eq, Erased.out_mk, ← Choice.in_byte]
 theorem Pool.getBool_is {x : Bool} {o : Nat} (can) : x = (P.getByte w o (.mk (UInt8.ofNat x.toNat)) can != 0) := by rw [Pool.getByte_eq, Erased.out_mk]; exact bool_of_byte rfl
 theorem Pool.getByte_is {x : UInt8} {o : Nat} (can) : x = P.getByte w o (.mk x) can := by rw [Pool.getByte_eq, Erased.out_mk]
 
