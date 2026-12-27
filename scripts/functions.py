@@ -1414,7 +1414,8 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
         name = "Handed." + name_
         kinds = ["function" if is_one(k) else ("list", "function") if k[0] == "list" and is_one(k[1]) else k for k in gets]
         for _ in range(400):
-            (least, most_), code = codes[name]
+            stacks, code = codes[name]
+            least, most_ = (0, 0) if name_ == "oneEach" else stacks
             # If it calls one of those, it also gets how much of the stack they may use.
             asks = least != most_
             # One that calls itself in the middle takes 256 off each time.
@@ -1437,6 +1438,8 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                     break
                 except MemoryError:
                     pass
+            if name_ == "oneEach":
+                stack = stacks[len(xs[0])]
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, stack, code, BLOCKS, *map(pool.where, words))[0]

@@ -68,6 +68,7 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
+    else if f = ``Handed.oneEach then (List.range 24).map (List.replicate 9)
     else if (`Tests.Handed).isPrefixOf f then
       -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
       [List.replicate 9 0, List.replicate 9 1536]
