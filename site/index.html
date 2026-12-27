@@ -317,7 +317,8 @@ body>section{display:none}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
 }
 
-/* the explorer: a function, its steps and its machine code. What belongs together has the same color */
+/* the explorer: a function, its steps and its machine code. What belongs together has the same color. All of it stays in here, because the other pages use names like `at` for something else */
+:where(#code){
 .ex{--t0:light-dark(#dbe7ff,#2b4168);--t1:light-dark(#d9f2df,#24503a);--t2:light-dark(#ffe3cc,#65421f);--t3:light-dark(#f7dcf0,#5b2f52);--t4:light-dark(#e6defc,#443a70);--t5:light-dark(#d3f0f2,#1f5057);--t6:light-dark(#ecedbd,#4d4f1c);--t7:light-dark(#ffdcda,#6a3330);
 max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px 34px;align-items:start}
 .exhead{grid-column:1/-1;display:flex;align-items:baseline;gap:6px 34px}.exhead h1{font-size:clamp(38px,4vw,54px);white-space:nowrap}.exhead .lead{font-size:16px;line-height:1.45;max-width:98ch;margin:0}
@@ -371,6 +372,7 @@ max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;d
 #exmain .about h3{font:400 40px/1.04 var(--pen);color:var(--ink);margin:0}#exmain .about h3.c{font:600 24px/1.3 var(--mono)}.about>.onmap{float:right;margin-left:14px;border-color:var(--green)!important}.about .st{clear:none}
 .about>p,.about>ul{max-width:80ch}#exmain .about .m{padding:4px 0 2px}.about pre{font-size:14px}
 @media(min-width:1001px){.about .both{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 34px;align-items:start}}
+}
 
 /* what's next, trust, try */
 .lane{margin-top:26px}
