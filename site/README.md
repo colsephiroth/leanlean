@@ -25,13 +25,15 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. A change to the main README is no reason to wait: its words only show up on the map once they're checked, and the page goes online before that.
 
 The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
 A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. A merge doesn't wait for that, so look at it first.
+
+If it changes nothing but the site, no Lean gets built for it, and the answer is there after a few minutes. Main can have newer Lean that isn't checked yet. Then `fits.py` says which parts of the change have to wait for that, and only what's wrong in any case fails.
 
 If the site still can't be made after a merge, the last good one stays online, and an issue called "The site stopped updating" opens by itself. It closes again once the site can be made.
 

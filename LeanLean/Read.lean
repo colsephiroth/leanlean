@@ -37,9 +37,10 @@ structure Backend extends Computer where
   ok     : Whole → Bool
   /-- How long code can get. -/
   reach  : Nat
-  /-- The bytes of a function with gaps for its calls, how to fill them in, and how much of the stack a call takes. -/
+  /-- The bytes of a function with gaps for its calls, how to fill them in, the bytes of one call, and how much of the stack a call takes. -/
   shape  : Nat → Tree → Shape
   filled : (Option Nat → Nat) → Shape → List Byte
+  call   : Nat → Nat → List Byte
   even   : Nat
   frame  : Nat → Nat → List Num → Nat → Nat
   /-- The name of its `Pieces`, for the proofs. -/
@@ -72,6 +73,8 @@ def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := 
 structure Part where
   /-- How long its own part is. -/
   length : Nat
+  /-- Its calls: which of the others, and where. -/
+  gaps   : Array (Option Nat × Nat)
   /-- The functions that it calls, under the names that come before `code`. -/
   others : Array Name
   deriving Inhabited

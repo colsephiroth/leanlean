@@ -52,21 +52,27 @@ jobs:
           key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
           lookup-only: true
+      # The same list as in check.yml, which says why only a pull request into main counts.
+      - name: See if this changes nothing but the site
+        id: look
+        if: github.base_ref == 'main'
+        run: git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I .github/matters.py
       - name: See if the site needs Lean for this
         id: checked
         env:
           KEY: ${{ steps.main.outputs.cache-matched-key }}
-        run: python3 -I site/checked.py "$RUNNER_TEMP/checked" "$KEY" try
+          HOW: ${{ steps.look.outputs.skip == 'yes' && 'page' || 'try' }}
+        run: python3 -I site/checked.py "$RUNNER_TEMP/checked" "$KEY" "$HOW"
       - &rust
         name: Get the Rust that site/map asks for, and test the map
         working-directory: site/map
         run: |
           rustup toolchain install
           cargo test --locked
-      # Lean only reads the links here. Nothing gets built, except for a pull request that changes Lean or the ideas.
+      # Lean only reads the links here. Nothing gets built, except for a pull request that changes more than the site.
       - &lean
         name: Get the Lean that lean-toolchain asks for
-        if: steps.checked.outputs.links == 'no' || steps.checked.outputs.quick == 'no'
+        if: steps.checked.outputs.links == 'no' || steps.checked.outputs.build == 'yes'
         run: |
           version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
           mkdir ~/lean
@@ -74,7 +80,7 @@ jobs:
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
       - &restore
         name: Get that build
-        if: (steps.checked.outputs.links == 'no' || steps.checked.outputs.quick == 'no') && steps.main.outputs.cache-matched-key != ''
+        if: (steps.checked.outputs.links == 'no' || steps.checked.outputs.build == 'yes') && steps.main.outputs.cache-matched-key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
@@ -87,11 +93,15 @@ jobs:
             [ -d "$c" ] || continue
             CHECKED=$c python3 -I site/make.py "$RUNNER_TEMP/site-$(basename "$c")"
           done
+      # Main can have new Lean that its own check isn't through with. That says nothing about this pull request, so nobody builds it here. This says what has to wait for it.
+      - name: See if the changes fit the newest proofs that are checked
+        if: steps.checked.outputs.fits == 'yes'
+        run: python3 -I site/fits.py "$RUNNER_TEMP/checked"
       - name: Build what the map is about
-        if: steps.checked.outputs.quick == 'no'
+        if: steps.checked.outputs.build == 'yes'
         run: lake build LeanLean Tests
       - name: Make the site as it'd be once all of it is checked
-        if: steps.checked.outputs.quick == 'no'
+        if: steps.checked.outputs.build == 'yes'
         run: python3 -I site/make.py "$RUNNER_TEMP/site"
 
   # This job runs only for what's on main already, and it's the only one that can write to the repository.

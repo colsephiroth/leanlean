@@ -317,7 +317,8 @@ body>section{display:none}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
 }
 
-/* the explorer: a function, its steps and its machine code. What belongs together has the same color */
+/* the explorer: a function, its steps and its machine code. What belongs together has the same color. All of it stays in here, because the other pages use names like `at` for something else */
+:where(#code){
 .ex{--t0:light-dark(#dbe7ff,#2b4168);--t1:light-dark(#d9f2df,#24503a);--t2:light-dark(#ffe3cc,#65421f);--t3:light-dark(#f7dcf0,#5b2f52);--t4:light-dark(#e6defc,#443a70);--t5:light-dark(#d3f0f2,#1f5057);--t6:light-dark(#ecedbd,#4d4f1c);--t7:light-dark(#ffdcda,#6a3330);
 max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px 34px;align-items:start}
 .exhead{grid-column:1/-1;display:flex;align-items:baseline;gap:6px 34px}.exhead h1{font-size:clamp(38px,4vw,54px);white-space:nowrap}.exhead .lead{font-size:16px;line-height:1.45;max-width:98ch;margin:0}
@@ -371,6 +372,7 @@ max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;d
 #exmain .about h3{font:400 40px/1.04 var(--pen);color:var(--ink);margin:0}#exmain .about h3.c{font:600 24px/1.3 var(--mono)}.about>.onmap{float:right;margin-left:14px;border-color:var(--green)!important}.about .st{clear:none}
 .about>p,.about>ul{max-width:80ch}#exmain .about .m{padding:4px 0 2px}.about pre{font-size:14px}
 @media(min-width:1001px){.about .both{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 34px;align-items:start}}
+}
 
 /* what's next, trust, try */
 .lane{margin-top:26px}
@@ -565,6 +567,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <p class="lead">The first row is what we've built. The second is what all of it depends on, and nobody has proved that. Press a row to go there on the map.</p>
 <div class="tally" id="tally"><p class="note">Counting…</p></div>
 <div class="go"><a href="#map" data-sk="go">Open the map</a><a href="#log" data-sk="btn">Read how we got here</a></div>
+<p class="note" style="margin-top:18px">Everything made with Claude Duet.</p>
 </div></div>
 
 <div class="band" id="order"><div class="in"><h2>What comes next, in order</h2><p class="lead">New things get built on x86-64 first. Arm follows once they're stable.</p><div id="lanes"></div></div></div>
@@ -655,7 +658,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <h4>Moving around</h4><dl class="keys"><dt>Drag</dt><dd>move the board</dd><dt>Wheel or pinch</dt><dd>zoom</dd><dt>Arrow keys</dt><dd>go from box to box</dd><dt>Enter</dt><dd>read about it</dd><dt>Space</dt><dd>fold and unfold, with Shift upwards</dd><dt>+, – and 0</dt><dd>zoom, and see all of it</dd><dt>/</dt><dd>search</dd><dt>T</dt><dd>how long each picture takes</dd></dl></template>
 <footer>
 <svg class="pens" viewBox="0 0 560 44" preserveAspectRatio="xMinYMax meet" aria-hidden="true"><g stroke="#1d1f27" stroke-width="2" stroke-linejoin="round"><path fill="#f4f6f7" d="M8 26H92V42H8Z"/><path fill="#1b51d6" d="M92 25H132L136 29V39L132 43H92Z"/><path fill="#f4f6f7" d="M160 27H244V43H160Z"/><path fill="#d3202f" d="M244 26H284L288 30V40L284 44H244Z"/><path fill="#f4f6f7" d="M306 26H388V42H306Z"/><path fill="#15803d" d="M388 25H428L432 29V39L428 43H388Z"/><path fill="#5b6470" d="M458 14H546V30H458Z"/><path fill="#e8e2d2" d="M460 30H544V43H460Z"/></g></svg>
-<div class="tray">LeanLean is free software under the Apache License 2.0, like Lean itself. The code is on <a href="https://github.com/colsephiroth/leanlean">GitHub</a>. <span id="foot"></span></div></footer>
+<div class="tray">LeanLean is free software under the Apache License 2.0, like Lean itself. The code is on <a href="https://github.com/colsephiroth/leanlean">GitHub</a>. Everything made with Claude Duet. <span id="foot"></span></div></footer>
 
 <script>
 {
@@ -766,7 +769,7 @@ async function lifeOpen(k){if(!L4){try{const r=await fetch('life.json',{cache:'n
   showPiece(L4.some(x=>'life-'+x.id==k)?k.slice(5):'main-plays')}
  if(k!='life'&&L4.some(x=>'life-'+x.id==k)){if(held!=k.slice(5))showPiece(k.slice(5));$('web').scrollIntoView()}}
 
-const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 6 minutes and 3 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe program\n./life'],['Build everything, and check every proof. That takes about 30 minutes and 8 to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
+const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 7 minutes and 3 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe program\n./life'],['Build everything, and check every proof. That takes 30 to 40 minutes and up to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
 ,cmds=l=>l.map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
 $('cmds').innerHTML=cmds(CMDS);$('cmds2').innerHTML=cmds(CMDS.slice(0,2));
 $('cmds').onclick=$('cmds2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;

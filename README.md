@@ -4,6 +4,8 @@
 
 Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
+Everything made with Claude Duet.
+
 Everything here has one of three jobs:
 
 - **State the proof:** describe memory and the chip, and say what Safe means.
@@ -72,8 +74,8 @@ This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compil
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
-| `lake exe program`, only the demo and what it's made with | 6 minutes | 3 GB | 0.6 GB |
-| `lake build`, everything, with every proof checked again at the end | 30 minutes | 8 to 9 GB | 1.9 GB |
+| `lake exe program`, only the demo and what it's made with | 7 minutes | 3 GB | 0.7 GB |
+| `lake build`, everything, with every proof checked again at the end | 30 to 40 minutes | 7 to 9 GB | 2 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
 

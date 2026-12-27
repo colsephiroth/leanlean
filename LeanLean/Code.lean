@@ -1796,6 +1796,26 @@ variable (P) in
 /-- **English:** the function's own part at byte `at_`, with its calls to where the others begin. -/
 def put (at_ : Nat) (begins : List Nat) (s : Shape) : List Byte := P.filled (startOf fun f => pick begins f - at_) s
 
+/-! `put` is the compiler's own word, and no claim should need it. So the code in a claim is plain bytes, one piece after the other, and this proves that it's the same. -/
+
+variable (P) in
+/-- One call, in a function at byte `at_`. -/
+def callAt (at_ : Nat) (begins : List Nat) (f : Option Nat) (gap : Nat) : List Byte := P.bytes (P.call (startOf (fun f => pick begins f - at_) f) gap)
+variable (P) in
+/-- The gaps, filled in, each with what comes after it. -/
+def putGaps (at_ : Nat) (begins : List Nat) (gaps : List (Option Nat × Nat × List Byte)) : List Byte :=
+  gaps.flatMap fun (f, gap, more) => P.callAt at_ begins f gap ++ more
+
+theorem put_first {a : Nat} {bs : List Nat} {first rest all : List Byte} {gaps : List (Option Nat × Nat × List Byte)} (h : P.putGaps a bs gaps ++ rest = all) :
+    P.put a bs ⟨first, gaps⟩ ++ rest = first ++ all := by rw [← h]; exact List.append_assoc ..
+theorem put_gap {a gap : Nat} {bs : List Nat} {f : Option Nat} {call more rest all : List Byte} {gaps : List (Option Nat × Nat × List Byte)}
+    (is : P.callAt a bs f gap = call) (h : P.putGaps a bs gaps ++ rest = all) :
+    P.putGaps a bs ((f, gap, more) :: gaps) ++ rest = call ++ (more ++ all) := by
+  rw [← h, ← is]; simp only [putGaps, List.flatMap_cons, List.append_assoc]
+theorem put_done {a : Nat} {bs : List Nat} {rest all : List Byte} (h : rest = all) : P.putGaps a bs [] ++ rest = all := h
+theorem put_other {code rest all : List Byte} (h : rest = all) : code ++ rest = code ++ all := h ▸ rfl
+theorem size_same {code all : List Byte} {n : Nat} (h : code = all) (size : all.length = n) : code.length = n := h ▸ size
+
 /-- Wherever it stands, it's equally long. -/
 theorem filled_length (start start' : Option Nat → Nat) (s : Shape) : (P.filled start s).length = (P.filled start' s).length := by
   simp only [filled, List.length_append, List.length_flatMap, P.call_length]
