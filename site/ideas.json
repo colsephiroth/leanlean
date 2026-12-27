@@ -1187,12 +1187,16 @@
     {
      "lean": "LeanLean.Writing",
      "name": "Writing",
-     "purpose": "A string that's half written: a block, and the bytes that are in it so far. Nobody has seen it yet."
+     "purpose": "A string that's half written: a block, and the bytes that are in it so far. Nobody has seen it yet.",
+     "math": "at a there's an empty block with r boxes, and byte i of the text in it is bsᵢ, for each i below |bs|",
+     "english": "The first bytes are there, and the rest of the block is still free to write in."
     },
     {
      "lean": "LeanLean.appendText",
      "name": "appendText",
-     "purpose": "`s ++ t` for a pool. It keeps the block of `s` if nobody else has it and there's enough room."
+     "purpose": "`s ++ t` for a pool. It keeps the block of `s` if nobody else has it and there's enough room.",
+     "math": "from words for s and t to a word for s · t, or 0 if there's no room",
+     "english": "Write the bytes of `t` behind the ones of `s`, and clean up what nobody needs any more."
     },
     {
      "lean": "LeanLean.bytes_number",
