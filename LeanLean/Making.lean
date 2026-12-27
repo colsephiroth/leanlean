@@ -256,6 +256,39 @@ partial def ghostIn? (e : Expr) : Option Expr :=
   | .mdata _ b | .proj _ _ b => ghostIn? b
   | _ => none
 
+/-- The proofs in `p` that are about `g`, and what they prove. -/
+partial def proofsAbout (g p : Expr) : MetaM (Array (Expr × Expr)) := do return (← (visit p).run ({}, #[])).2.2
+where visit (e : Expr) : StateT (ExprSet × Array (Expr × Expr)) MetaM Unit := do
+  if (← get).1.contains e || e.isAtomic || e.isAppOf ``Subtype.val then return
+  modify fun (seen, found) => (seen.insert e, found)
+  match e with
+  | .app .. =>
+    visit e.getAppFn
+    for a in e.getAppArgs do
+      if ← pure (!a.hasLooseBVars && !a.isSort) <&&> isProof a then
+        let t ← instantiateMVars (← inferType a)
+        if (t.find? (· == g)).isSome && !(← get).2.any (·.1 == a) then modify fun (seen, found) => (seen, found.push (a, t))
+      else visit a
+  | .lam _ t b _ | .forallE _ t b _ => visit t; visit b
+  | .letE _ t v b _ => visit t; visit v; visit b
+  | .mdata _ b | .proj _ _ b => visit b
+  | _ => return
+
+/-- `z ↦ p` with `z` in the place of `g`. A proof in `p` that's about `g` has to be about `z` then, so `p` gets said for every such proof. The other two are those proofs, and how to say it for proofs of `p`.
+
+**Math:** z ↦ ∀ h : q(z), p(z, h)
+
+**English:** The same thing about any z, whichever proof there is that z is one of those that `p` speaks of. -/
+def motiveOf (p g : Expr) : MetaM (Expr × Array (Expr × Expr)) := do
+  let abstractGhost (e : Expr) : Expr :=
+    (e.replace fun x => if x == g then some (.fvar ⟨`ghost⟩) else if x.isAppOf ``Subtype.val then some x else none).abstract #[.fvar ⟨`ghost⟩]
+  let about ← proofsAbout g p
+  let α := g.getArg! 0
+  if about.isEmpty then return (.lam `z α (abstractGhost p) .default, #[])
+  let all ← withLocalDeclsDND (about.map fun (_, t) => (`h, t)) fun hs => do
+    mkForallFVars hs (p.replace fun x => about.findIdx? (·.1 == x) |>.map (hs[·]!))
+  return (.lam `z α (abstractGhost all) .default, about)
+
 /-- `p`, from a proof of the same with `a` in the place of every `(Erased.mk a).out`. -/
 partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
   match p with
@@ -264,17 +297,27 @@ partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
   | _ => pure ()
   let some g := ghostIn? p | return h
   let (α, a) := (g.getArg! 0, g.appArg!.appArg!)
-  let q := Expr.lam `z α (← abstractGhost p g) .default
-  return mkAppN (mkConst ``Erased.into) #[α, q, a, ← intoGhosts (q.beta #[a]) h]
-where abstractGhost (p g : Expr) : MetaM Expr := return (replaceOutside p g).abstract #[.fvar ⟨`ghost⟩]
-      replaceOutside (p g : Expr) : Expr := p.replace fun x => if x == g then some (.fvar ⟨`ghost⟩) else if x.isAppOf ``Subtype.val then some x else none
+  let (q, about) ← motiveOf p g
+  -- Two proofs of the same are the same, so it doesn't matter which one it was.
+  let rec without (p : Expr) : Nat → (Expr → MetaM Expr) → MetaM Expr
+    | 0, k => k p
+    | i + 1, k => do
+      let .forallE n t b _ := p | throwError "I didn't expect this:{indentExpr p}"
+      withLocalDeclD n t fun x => do mkLambdaFVars #[x] (← without (b.instantiate1 x) i k)
+  let h ← without (q.beta #[a]) about.size fun p => intoGhosts p h
+  return mkAppN (mkApp4 (mkConst ``Erased.into) α q a h) (about.map (·.1))
 
 /-- The same the other way: `h` is a proof of `p`, and this gives back what's left without ghosts, with a proof of that. -/
 partial def outOfGhosts (p h : Expr) : MetaM (Expr × Expr) := do
   let some g := ghostIn? p | return (p, h)
   let (α, a) := (g.getArg! 0, g.appArg!.appArg!)
-  let q := Expr.lam `z α (← intoGhosts.abstractGhost p g) .default
-  outOfGhosts (q.beta #[a]) (mkAppN (mkConst ``Erased.outOf) #[α, q, a, h])
+  let (q, about) ← motiveOf p g
+  let mut h := h
+  if !about.isEmpty then
+    let .forallE .. := (q.beta #[g]) | throwError "I didn't expect this:{indentExpr p}"
+    h ← withLocalDeclsDND (about.map fun (_, t) => (`h, t)) fun hs => mkLambdaFVars hs h
+  let proofs ← about.mapM fun (x, t) => do return (← outOfGhosts t x).2
+  outOfGhosts (proofs.foldl (fun e x => e.bindingBody!.instantiate1 x) (q.beta #[a])) (mkAppN (mkApp4 (mkConst ``Erased.outOf) α q a h) proofs)
 
 /-- Give something a name, and go on. -/
 def naming (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
@@ -733,6 +776,8 @@ inductive Todo where
   | closed (v : Expr)
   /-- `h` proves `p`, so note that. With the name of that note, `go` says what this is the same as. -/
   | first (p h : Expr) (go : Expr → MetaM (Expr × Expr))
+  /-- The program never gets here, because `h` proves `False`. -/
+  | never (h : Expr)
   /-- Ask whether `p` is true. What it comes to for either answer is there, given the proof. -/
   | ask (p inst : Expr) (yes no : Expr → MetaM (Expr × Option Expr))
 
@@ -747,6 +792,31 @@ structure Spot where
   op?   : Option (Expr × (Expr → Expr)) := none
   /-- This is a structure that comes apart, and it does so everywhere at once. -/
   everywhere : Bool := false
+
+/-- Everything that the proofs in `e` say. -/
+partial def factsIn (e : Expr) : MetaM (Array (Expr × Expr)) := do return (← (visit e).run #[]).2
+where visit (e : Expr) : StateT (Array (Expr × Expr)) MetaM Unit := do
+  for a in e.getAppArgs do
+    if a.hasLooseBVars || a.isSort then continue
+    if ← isProof a then
+      let t ← instantiateMVars (← inferType a)
+      unless (← get).any (·.1 == t) do modify (·.push (t, a))
+    else if a.isApp then visit a
+
+/-- A proof that the program never gets to `e`, if what `e` knows can't all be true: like that a list isn't empty, for the empty one. -/
+def never? (e : Expr) : MetaM (Option Expr) := do
+  let facts ← factsIn e
+  if let some (_, h) := facts.find? (·.1.isConstOf ``False) then return some h
+  -- What's been noted about memory would only be in the way.
+  let mut others := #[]
+  for d in ← getLCtx do if !d.isLet then if ← isProp d.type then others := others.push d.fvarId
+  let types ← facts.foldrM (init := mkConst ``False) fun (t, _) p => mkArrow t p
+  let alone ← tryCatchRuntimeEx (some <$> withErasedFVars others do
+    let g ← mkFreshExprMVar types
+    let (rest, _) ← Elab.runTactic g.mvarId! (← `(tactic| (intros; first | contradiction | (simp_all; done))))
+    if rest.isEmpty then instantiateMVars g else throwError "no") fun e => if e.isInterrupt then throw e else return none
+  if let some h := alone then return some (mkAppN h (facts.map (·.2)))
+  return (← byNumbers? types).map (mkAppN · (facts.map (·.2)))
 
 /-- A number that takes some work is worked out once, also if it's there more than once. -/
 def Spot.once (s : Spot) : MetaM Spot := do
@@ -1752,22 +1822,37 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then there a else match a with
       | .lam n t b bi => if places.all (· < i) then .lam n (there t) b bi else a
       | _ => a
+  /- The same with a proof of it, for `h : v = z`. If there's a proof about `v` among the arguments, like that a number is in range, it has to be about `z` from there on. So it gets to know that they're the same. -/
+  let turned (v z h : Expr) : MetaM (Expr × Option Expr) := do
+    let about ← args.anyM fun a => do return (← isProof a) && mentions v (← inferType a)
+    if !about then return (swap v z, some (← swapping v z h swap))
+    let (α, β) := (← inferType v, ← inferType e)
+    let F ← withLocalDeclD `z α fun x => do withLocalDeclD `is (← mkEq v x) fun is => do mkLambdaFVars #[x, is] (← forEvery v x is (swap v x))
+    let h ← mkExpectedTypeHint h (← mkEq v z)
+    let e' := F.beta #[z, h]
+    return (e', some (saying (← mkEq e e') (mkAppN (mkConst ``same_through [← getLevel α, ← getLevel β]) #[α, β, v, F, z, h])))
   -- An `Int` is one of its two constructors, and there's a function that says which.
   if (← whnfR (← inferType major)).isConstOf ``Int && major.isFVar then
     let same := mkApp (mkConst ``int_which) major
     let some (_, _, which) := (← inferType same).eq? | throwError "no equation"
-    return { e, todo := .again (swap major which) (some (← swapping major which same swap)) }
+    let (e', is) ← turned major which same
+    return { e, todo := .again e' is }
   if s.closed.any fun (_, p) => p.role == .linked && p.v == major then unless ← isNative (← inferType major) do return { todo := .look major, e }
   if let some k := s.knownFor major then
     unless ← isNative k.type do
       match k.now? with
       | none => return { todo := .look major, e }
-      | some (now, is, _) => return { todo := .again (swap major now) (some (← swapping major now is swap)) (some major), e }
+      | some (now, is, _) =>
+        let (e', is) ← turned major now is
+        return { todo := .again e' is (some major), e }
   let type ← whnfR (← inferType major)
+  if ← isProp type then
+    let some h ← never? stuck | throwError "I can't tell yet which one this is:{indentExpr major}\nin{indentExpr e}"
+    return { e, todo := .never h }
   if type.isConstOf ``Bool then
     let (t, f) := (mkConst ``true, mkConst ``false)
-    let yes (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major t, some (← swapping major t h swap))
-    let no (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major f, some (← swapping major f (mkApp2 (mkConst ``not_true) major h) swap))
+    let yes (h : Expr) : MetaM (Expr × Option Expr) := turned major t h
+    let no (h : Expr) : MetaM (Expr × Option Expr) := turned major f (mkApp2 (mkConst ``not_true) major h)
     return { e, todo := .ask (eqOf type major t) (mkApp2 (mkConst ``instDecidableEqBool) major t) yes no }
   if ← isNameType type then
     -- One question after the other: is it the first name? The second one?
@@ -1795,8 +1880,8 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     let zero := mkConst ``Nat.zero
     let less ← mkAppM ``HSub.hSub #[major, mkNatLit 1]
     let more := mkApp (mkConst ``Nat.succ) less
-    let yes (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major zero, some (← swapping major zero h swap))
-    let no (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major more, some (← swapping major more (mkApp2 (mkConst ``one_less) major h) swap))
+    let yes (h : Expr) : MetaM (Expr × Option Expr) := turned major zero h
+    let no (h : Expr) : MetaM (Expr × Option Expr) := turned major more (mkApp2 (mkConst ``one_less) major h)
     return { e, todo := .ask (eqOf type major (mkNatLit 0)) (mkApp2 (mkConst ``instDecidableEqNat) major (mkNatLit 0)) yes no }
   throwError "I can't tell yet which one this is:{indentExpr major}\nin{indentExpr e}"
 where
@@ -3103,20 +3188,26 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
-    if m == .gone then
+    if ← pure (m == .gone) <&&> notM (isProof a) then
       for x in (collectFVars {} a).fvarIds do
         let x := mkFVar x
         if ← here x then unless outside.contains x do outside := outside.push x
-  let dyn := (args.zip ms).filter (·.2 != .gone) |>.map (·.1)
-  withLocalDeclsDND (← (outside ++ dyn).mapM fun a => return (← freshName, ← inferType a)) fun xs => do
-    let mut args' := #[]
-    let mut i := outside.size
-    for (a, m) in args.zip ms do
-      if m == .gone then args' := args'.push (a.replaceFVars outside xs[:outside.size]) else
-        args' := args'.push xs[i]!; i := i + 1
-    let what ← mkLambdaFVars xs (mkAppN f args')
-    if what.hasFVar then throwError "So far I can't call a function when the type of what it gets depends on another value:{indentExpr e}"
-    return (named what, outside ++ dyn)
+  withLocalDeclsDND (← outside.mapM fun a => return (← freshName, ← inferType a)) fun out => do
+    let rec go' (l : List (Expr × Matters)) (xs dyn args' : Array Expr) : MetaM (Expr × Array Expr) := do
+      match l with
+      | [] =>
+        let what ← mkLambdaFVars (out ++ xs) (mkAppN f args')
+        if what.hasFVar then throwError "So far I can't call a function when the type of what it gets depends on another value:{indentExpr e}"
+        return (named what, outside ++ dyn)
+      | (a, m) :: l =>
+        if m == .gone && !(← isProof a) then return ← go' l xs dyn (args'.push (a.replaceFVars outside out))
+        -- What it's a proof of, or how long an array is, can speak of the other arguments. The function itself says how.
+        let mut type ← inferType a
+        if m == .gone || type.hasFVar then
+          let .forallE _ t _ _ ← whnfCore (← inferType (mkAppN f args')) | throwError "I didn't expect this type:{indentExpr (← inferType (mkAppN f args'))}"
+          type := t
+        withLocalDeclD (← freshName) type fun x => go' l (xs.push x) (dyn.push a) (args'.push x)
+    go' (args.zip ms).toList #[] #[] #[]
 where
   freshName : MetaM Name := return `x
   named (e : Expr) : Expr := go e 1
@@ -3125,14 +3216,20 @@ where
     | e => e
 
 /-- The function's own arguments, and the ones for the pool: what a call of the second function looks like. -/
-def lowArgs (s : Now) (args : Array Expr) : MetaM (Array Expr × List Expr) := do
+def lowArgs (s : Now) (f : Expr) (first args : Array Expr) : MetaM (Array Expr × List Expr) := do
   let mut out := #[]
   let mut vs := []
   for x in args do
     let type ← inferType x
     match s.knownFor x with
     | some k => out := out ++ #[ghost type x, k.word]; vs := vs ++ [x]
-    | none => out := out.push x
+    | none =>
+      -- For the other function, a proof is about what's only there for the proofs.
+      let x ← if ← isProof x then do
+          let .forallE _ p _ _ ← whnfCore (← inferType (mkAppN f (first ++ out))) | throwError "I didn't expect this type."
+          pure (saying p (← intoGhosts p x))
+        else pure x
+      out := out.push x
   return (out, vs)
 
 /-- What's next needs `need` boxes at most, and `is` says that it's what the count has here. -/
@@ -3205,7 +3302,8 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   withSpare s fun s spare alsoSpare paid? => do
   let some need := low.need?.map (·.beta (args ++ spare)) | throwError "I don't know how much room '{low.name}' needs."
   let (before, is) ← s.before need
-  let (args', vs) ← lowArgs s args
+  let f := if mine then m.self else low.fn
+  let (args', vs) ← lowArgs s f #[m.desk] args
   -- Where the code is of the functions that it makes.
   let home? ← if !low.home then pure none else if mine then pure (some (m.home?.get!, m.kept?.get!)) else some <$> placedAt low.name
   let args' := args' ++ (home?.map (·.1)).toArray ++ spare.map fun s => if s.isAppOfArity ``Erased.out 2 then s.appArg! else ghost wordType s
@@ -3213,7 +3311,6 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
     let h ← alsoSpare h
     let some (_, kept) := home? | return h
     mkAppM ``And.intro #[h, kept]
-  let f := if mine then m.self else low.fn
   let type ← inferType e
   let count := vs.length
   let later (v : Expr) : Bool := !spot.whole && s.wants v (spot.fill (mkConst ``Nat.zero))
@@ -3838,6 +3935,12 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
         let a ← s.makes make fill
         let b ← mkAppM ``Asks.Toward.yes #[a]
         running { s with cur, same := saying (← sameFor cur) b }
+      -- Any answer will do here. This is the shortest one.
+      | .never h =>
+        let r := mkApp2 (mkConst ``Prod [0, 0]) wordType poolType
+        let p ← giveUp.givesFor
+        let it := mkAppN (mkConst ``Prod.mk [0, 0]) #[wordType, poolType, wordIs 0, s.P]
+        return mkApp4 (mkConst ``Subtype.mk [1]) r p it (mkApp2 (mkConst ``False.elim [0]) (p.beta #[it]) h)
       | .done =>
         unless spot.whole do throwError "I don't know what to do with this:{indentExpr spot.e}"
         let left (s : Now) : MakeM Expr := do byNumbers (← leOf (ghostOut natType m.b) (← addOf (← s.left) (ghostOut natType m.n)))
@@ -3968,7 +4071,7 @@ partial def costing (s : Now) : MakeM Expr := do
     match ← rowNeedFor m.way spot.e with
     | some need => plus need more
     | none => return more
-  | .done => return mkNatLit 0
+  | .done | .never _ => return mkNatLit 0
   | .made => costing (put (mkApp3 (mkConst ``Asks.done) (mkNatLit 64) spot.e.appFn!.appArg! spot.e.appArg!))
   | .look v => choosing_ s v
   | .unbox v =>
@@ -4212,6 +4315,9 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
       | x :: l => do
         let type ← inferType x
         if (← mattersFor type) == .native then return ← withWords l params (args.push x) has k
+        if ← isProp type then
+          let .forallE _ p _ _ ← whnfCore (← inferType (mkAppN low.fn args)) | throwError "I didn't expect this type."
+          return ← withWords l params (args.push (← intoGhosts p x)) has k
         withLocalDeclD ((← x.fvarId!.getUserName).eraseMacroScopes.appendAfter "_word") wordType fun w => do
           withWords l (params.push w) (args ++ #[ghost type x, w]) (has.push (valueHolder w (← madeOfValue type x))) k
     withWords xs.toList #[] #[desk] #[] fun words args has => do
@@ -4374,8 +4480,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   lambdaTelescope what fun xs e => do
     for x in xs do
       let type ← inferType x
-      if ← isProp type then throwError "So far a function that makes values can't ask for a proof:{indentExpr type}"
-      sayable type
+      unless ← isProp type do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
   let mut name := base
@@ -4413,16 +4518,19 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
       match l with
       | [] => k params args values known has
       | x :: l => do
-        let type ← inferType x
+        let type := (← inferType x).replaceFVars xs[:args.size] args
         let n := (← x.fvarId!.getUserName).eraseMacroScopes
-        if (← mattersFor type) == .native then
-          return ← withLocalDeclD n type fun x' => withArgs (l.map (·.replaceFVar x x')) (params.push x') (args.push x') values known has k
+        -- A number in a register, or a proof, which isn't there when the program runs.
+        if (← mattersFor type) == .native || (← isProp type) then
+          return ← withLocalDeclD n type fun x' => withArgs l (params.push x') (args.push x') values known has k
         withLocalDeclD n (ghostType type) fun x' => withLocalDeclD (n.appendAfter "_word") wordType fun w => do
           let v := ghostOut type x'
           let free ← neverAddress type
           withArgs l (params ++ #[x', w]) (args.push v) (values.push v) (known ++ [{ v, word := w, type, free }]) (has ++ [.value v w v free]) k
     withLocalDeclD `desk wordType fun desk => do
     withArgs xs.toList #[desk] #[] #[] [] [] fun params args values known has => do
+    -- From here on it's only about the new ones.
+    withErasedFVars (xs.map (·.fvarId!)) do
     withLocalDeclsDND (if spares then #[(`spare, ghostType wordType)] else #[]) fun spare => do
     withLocalDeclsDND (if homed && !lifted then #[(`home, wordType)] else #[]) fun home => do
     let params := params ++ home ++ spare
@@ -4473,7 +4581,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                 notingSmall h' fun h' => do
                 noting few h' fun few => do
                   -- Every argument gets a name of its own.
-                  naming_ args.toList #[] fun names => do
+                  naming_ args #[] fun names => do
                     let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
                     let known := known.map fun k => { k with v := sub k.v }
                     let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
@@ -4625,7 +4733,7 @@ where
         let mut has := []
         for x in args do
           let type ← inferType x
-          if (← mattersFor type) == .native then continue
+          if (← mattersFor type) == .native || (← isProp type) then continue
           let free ← neverAddress type
           known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
           has := has ++ [.value x (wordIs 0) x free]
@@ -4640,11 +4748,15 @@ where
     if e.isAppOfArity ``applied 4 then some (.app (plainCalls (e.getArg! 2)) (get (plainCalls e.appArg!)))
     else if e.isAppOfArity ``Held.get 2 then some (get (plainCalls e.appArg!)) else none
   get (x : Expr) : Expr := if x.isAppOfArity ``Held.mk 2 then x.appArg! else .proj ``Held 0 x
-  naming_ (l : List Expr) (done : Array Expr) (k : Array Expr → MakeM Expr) : MakeM Expr := do
-    match l with
-    | [] => k done
-    | x :: l => if x.isFVar then naming_ l (done.push x) k else do
-      imagining `x (← inferType x) x fun v => naming_ l (done.push v) k
+  naming_ (args done : Array Expr) (k : Array Expr → MakeM Expr) : MakeM Expr := do
+    let some x := args[done.size]? | k done
+    let type ← inferType x
+    -- A proof is about the others, and from here on about their names.
+    if ← isProp type then
+      let type := type.replace fun y => if y.isFVar then none else (args.zip done).findSome? fun (a, n) => if y == a then some n else none
+      return ← imagining `h type x fun v => naming_ args (done.push v) k
+    if x.isFVar then return ← naming_ args (done.push x) k
+    imagining `x type x fun v => naming_ args (done.push v) k
   /-- Define it. If it calls itself, it's by recursion over all its arguments together, and there's an equation for the reader that says what it does. -/
   addLow (name : Name) (all : Array Expr) (type self body : Expr) (size? measure? : Option Expr) (made : Bool := true) (always : Bool := false) : TermElabM Unit := do
     let lib := if always || usesLib body || usesLib type then #[libVar] else #[]
