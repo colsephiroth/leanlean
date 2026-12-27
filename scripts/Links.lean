@@ -773,7 +773,7 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
       -- What a function does with the values that it makes is a second function, and that one only talks about memory. So nothing in there stands in the first one.
       let direct := !p.components.any fun n => (n.toString.splitOn "making").length > 1
       let ctx : Core.Context := { fileName := "", fileMap := default, options, maxHeartbeats := 0, currNamespace := f.getPrefix, openDecls := [.simple `LeanLean []] }
-      let ((args, steps), _) ← ((lambdaBoundedTelescope proof 5 fun _ proof => steps proof tree (calls.toArray.map (·.toString)) p.toString (sources.find? (unmangle f)) part direct).run' : CoreM _).toIO ctx { env := env' }
+      let ((args, steps), _) ← ((Meta.lambdaBoundedTelescope proof 5 fun _ proof => steps proof tree (calls.toArray.map (·.toString)) p.toString (sources.find? (unmangle f)) part direct).run' : CoreM _).toIO ctx { env := env' }
       let position (a : String.Pos.Raw) := let p := map.toPosition a; [p.line, p.column]
       rows := rows.push <| Json.mkObj [("for", toString f), ("name", toString p), ("arm", toJson isArm), ("own", toJson own.length), ("bytes", toJson all.length),
         ("calls", toJson (calls.map (·.toString))), ("starts", toJson starts), ("args", toJson args), ("lines", Json.arr lines),
