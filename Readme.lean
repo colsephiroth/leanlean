@@ -1,4 +1,6 @@
-import Tests.All
+import Tests.PanicFits
+import Tests.Rules
+import Tests.Sizes
 import Tests.X86.All
 import Tests.Arm.Choices
 
