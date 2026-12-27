@@ -17,10 +17,11 @@ on:
 permissions:
   contents: read
 
-# A newer version of the same pull request stops the older run.
+# A newer version of the same pull request stops the older run. On main, a run always gets to finish, and only the newest merge waits for it. Otherwise one merge after the other would stop
+# the run before, and nothing would get into the cache.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The rule for main on GitHub knows these jobs by their names.
 jobs:

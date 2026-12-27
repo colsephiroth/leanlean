@@ -109,24 +109,35 @@ def toCheck (files : Array Name) (now : Option (Array String)) : IO (Array Name)
     out := more.foldl .insert out
   return files.filter (out.contains ·)
 
-/-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them.
+/-- Is there nothing in this file but the names of other files, like in `LeanLean.lean`? With `module` at the top, Lean writes down a file in more than one part, and then this doesn't try to find out. -/
+def onlyImports (file : Name) : IO Bool := do
+  if ← (modToFilePath ".lake/build/lib/lean" file "olean.server").pathExists then return false
+  return (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.constants.isEmpty
 
-It runs once for each program, and four times for everything else, all at the same time. Each of the four gets about as much to do, going by how much the build wrote down for a file. Each run goes through one file after
-the other, because each file needs a lot of memory for a moment. -/
+/-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them, except the ones that have nothing in them.
+
+When it gets `LeanLean.X86`, it also goes through everything in the folder `LeanLean/X86`, so those files don't get a run of their own. Every other file does, and four runs go at the same time. When one is done, the next
+one starts, the biggest first, so there's something to do for all four until almost the end. More than four would need a lot of memory: a run takes up to 2.5 GB. -/
 def checkedAgain (files : Array Name) : IO Unit := do
-  let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
-  let sized ← library.mapM fun file => return (file, (← (modToFilePath ".lake/build/lib/lean" file "olean").metadata).byteSize)
-  let mut parts : Array (Array Name × UInt64) := .replicate 4 (#[], 0)
-  for (file, size) in sized.qsort (·.2 > ·.2) do
-    let least := (Array.range parts.size).foldl (fun i j => if parts[j]!.2 < parts[i]!.2 then j else i) 0
-    parts := parts.modify least fun (files, sum) => (files.push file, sum + size)
-  let runs ← ((parts.map (·.1)).filter (!·.isEmpty) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
-    cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ part.map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] })
+  let files ← files.filterM fun file => return !(← onlyImports file)
+  let size (file : Name) : IO UInt64 := return (← (modToFilePath ".lake/build/lib/lean" file "olean").metadata).byteSize
+  let runs ← (files.filter fun file => !files.any fun other => other != file && other.isPrefixOf file).mapM fun run => do
+    return (run, ← (files.filter run.isPrefixOf).foldlM (fun sum file => return sum + (← size file)) 0)
+  let queue := (runs.qsort (·.2 > ·.2)).map (·.1)
+  let checker := ((← IO.appDir) / "leanchecker").toString
+  let next ← IO.mkRef 0
+  let workers ← (Array.range 4).mapM fun _ => IO.asTask (prio := .dedicated) do
+    let mut gone := #[]
+    repeat
+      let some file := queue[← next.modifyGet fun i => (i, i + 1)]? | break
+      let out ← IO.Process.output { cmd := checker, args := #["-v", file.toString], env := #[("LEAN_NUM_THREADS", "1")] }
+      unless out.exitCode = 0 do
+        next.set queue.size   -- so the others stop too
+        throw <| .userError s!"Lean's separate checker didn't accept a proof in {file} (it ended with {out.exitCode}).\n{out.stdout}\n{out.stderr}"
+      gone := gone ++ out.stdout.splitOn "\n"
+    return gone
   let mut gone := #[]
-  for run in runs do
-    let out ← IO.ofExcept run.get
-    unless out.exitCode = 0 do throw <| .userError s!"Lean's separate checker didn't accept a proof (it ended with {out.exitCode}).\n{out.stdout}\n{out.stderr}"
-    gone := gone ++ out.stdout.splitOn "\n"
+  for worker in workers do gone := gone ++ (← IO.ofExcept worker.get)
   for file in files do
     unless gone.contains s!"replaying {file}" do throw <| .userError s!"Lean's separate checker didn't go through {file}"
 
