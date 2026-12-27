@@ -224,11 +224,9 @@ def nextParts (args : Array Expr) : ReadM (Array Expr) := do
   let parts ← (← realArgs args[:r.own]).mapM fun (x, i) => comesInHere fType x i
   return if r.new?.isNone then parts else parts.push args.back!
 
-/-- Go through the function once. `parts` are its arguments the way they come in, and `body` is what it does. -/
-def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
+/-- Take the arguments apart. If there's more than one with memory, the account starts with the memory of all of them. -/
+def begin_ (parts : Array Expr) (owned : Array (Expr × Nat)) : ReadM Unit := do
   let r ← read
-  -- Take the arguments apart. If there's more than one, the account starts with the memory of all of them.
-  let owned ← parts.zipIdx.filterM fun (x, _) => return !(← isLoan x) && (← carries x)
   let own? := owned[0]?.map (·.2)
   modify fun s => { s with tokens := #[{ hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased r.start }] }
   let lines ← if owned.size > 1 || r.new?.isSome then split 0 r.came r.whole else pure #[]
@@ -239,6 +237,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
     crossOff 0
     modify fun s => { s with tokens := s.tokens.push { hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased m } }
   let only := (← get).tokens.size - 1
+  modify fun s => { s with only }
   for x in parts do
     -- A value to look at. Its memory is in the list of loans, but there's no permission for it.
     if let some a ← atParts? x then
@@ -258,14 +257,24 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
         let some i ← lineFor? first c | oops x wrong
         modify fun s => { s with tokens := s.tokens.modify i ({ · with hole, term := x }) }
     unless (← get).holes.size ≤ count + 1 do oops x "So far an argument can only have one permission in it."
-    modify fun s => { s with opened := s.opened.push (opened, x), closed := #[] }
+    modify fun s => { s with opened := s.opened.push (opened, x), closed := 0, stand := {} }
     -- Can this block go back to the heap?
     if r.new?.isSome && !lent && (← whnfR (← inferType x)).isAppOf ``Buf then
       if let some h ← findLocalDeclWithType? (keepType x) then addHome x (mkFVar h)
+
+/-- Go through the function once. `parts` are its arguments the way they come in, and `body` is what it does. With a mark, begin there, and not at the start. -/
+def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : ReadM Leaf := do
+  let r ← read
+  let owned ← parts.zipIdx.filterM fun (x, _) => return !(← isLoan x) && (← carries x)
+  if mark?.isNone then begin_ parts owned
+  let only := (← get).only
   let opened := (← get).opened
   let body := body.replaceFVars (opened.map (·.2)) (opened.map (·.1))
   let (found, goes?) ← match r.new? with
-    | none => pure (← goThrough body (last := true), none)
+    | none => do
+      let found ← goThrough ((mark?.map (·.rest)).getD body) (last := true)
+      let same? ← (← get).frames.foldrM (init := found.same?) fun (e, now, h) same? => andThen e now found.val (some h) same?
+      pure ({ found with same? }, none)
     | some m => do
       let h := r.params.back!
       let heap := h.replaceFVars (opened.map (·.2)) (opened.map (·.1))
@@ -360,8 +369,8 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
           | .call a n => pure <| .call (← all a) (← all n)
         return .step st (← all act) (← all does) kind
       | .chose c yes right => return .chose c yes (← all right)
-    selves := ← s.selves.mapM fun me => return { me with less := ← all me.less, fits := ← me.fits.mapM (·.mapM all) }
-    rooms := s.rooms
+    selves := ← s.selves.mapM fun me => return { me with args := ← me.args.mapM all, less := ← all me.less, fits := ← me.fits.mapM (·.mapM all) }
+    rooms := ← s.rooms.mapM fun (mark, n, i) => return (mark, ← all n, i)
     gs := ← all r.gs
     acts := ← all (listOf (sized ``Act) s.acts.toList)
     held := ← all (heldList s.tokens)
@@ -376,24 +385,29 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
       | .again args gives came line piece memory loans k =>
         pure <| Finish.again args (← all gives) (← all came) line (← all piece) (← all memory) (← all loans) k }
 
-/-- Go through the function, once for each way. `shared` remembers what's the same for all of them: the functions that it calls, for example. -/
-partial def allWays (r : Reader) (start : Reading) (parts : Array Expr) (body : Expr) (shared : IO.Ref Reading) : MetaM Ways := do
+/-- Go through the function. The first time, that's until there's a question. Then it goes on from there, once for each answer. `shared` remembers what's the same for all of them: the functions that it calls, for example. -/
+partial def allWays (r : Reader) (start : Reading) (parts : Array Expr) (body : Expr) (shared : IO.Ref Reading) (mark? : Option Mark := none) : MetaM Ways := do
   if r.trail.size > 40 then throwError "This has too many questions on one way."
-  let r := { r with gs := ← mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``List [0]) (sized ``Got)) }
+  if let some m := mark? then setMCtx m.mctx
+  let gs ← if mark?.isSome then pure r.gs else mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``List [0]) (sized ``Got))
+  let r := { r with gs, names := (← getLCtx).numIndices }
+  r.mark.set none
+  let start := (mark?.map (·.state)).getD start
   let old ← shared.get
   let go : ReadM (Leaf ⊕ Question) := do
-    try return .inl (← oneWay parts body)
+    try return .inl (← oneWay parts body mark?)
     catch e =>
       if let .internal id _ := e then
         if id == askFirst then if let some q := (← get).question? then return .inr q
       throw e
-  let (result, s) ← (go.run r).run { start with fns := old.fns, busy := old.busy, made := old.made, tried := old.tried }
-  shared.set { start with fns := s.fns, busy := s.busy, made := s.made, tried := s.tried }
+  let (result, s) ← (go.run r).run { start with fns := old.fns, busy := old.busy, made := old.made, tried := old.tried, carried := old.carried }
+  shared.set { start with fns := s.fns, busy := s.busy, made := s.made, tried := s.tried, carried := s.carried }
   match result with
   | .inl l => return .one l
   | .inr q =>
+    let mark? := (← r.mark.get) <|> mark?
     let side (yes : Bool) := withLocalDeclD `h (if yes then q.prop else not q.prop) fun h => do
-      return (h, ← allWays { r with trail := r.trail.push (yes, h) } start parts body shared)
+      return (h, ← allWays { r with trail := r.trail.push (yes, h) } start parts body shared mark?)
     return .two q (← side true) (← side false)
 
 namespace Ways
@@ -959,7 +973,7 @@ where
     let loop? := measure?.map fun measure => ({ measure, stack := mkFVar ⟨`LeanLean.stack⟩, code := backend.of ``Pieces.bytesOf #[mkConst program], tidy } : Loop)
     let xs := wordsOf (← inferType came) (← instOf came) came
     let compile (f : Name) : MetaM Unit := withLCtx outside instances do compileWith f (← getConstInfo f) trust? (made := true)
-    let reader : Reader := { backend, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m }
+    let reader : Reader := { backend, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let (body, unfolds?) ← if loop?.isSome then do
         let eq? ← match forLoop? (← getEnv) name with

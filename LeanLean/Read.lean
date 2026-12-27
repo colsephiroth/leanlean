@@ -184,43 +184,6 @@ structure Loop where
   /-- For a function in `New`: what the reader writes for what comes of it, with these arguments and this heap. -/
   tidy    : Expr := default
 
-/-- What doesn't change while the reader goes through a function. -/
-structure Reader where
-  backend : Backend
-  /-- The function that's being compiled. -/
-  self    : Name
-  loop?   : Option Loop
-  target  : Expr
-  trust?  : Option Trust
-  /-- The function's arguments, with the proofs about them. For each value that it may look at, there's one more: where that is. If it may ask for memory, the heap comes last. -/
-  params  : Array Expr
-  /-- How many of those are the function's own. -/
-  own     : Nat
-  /-- What comes in when it's called. -/
-  came    : Expr
-  /-- The numbers that it's made of. -/
-  words   : Array Expr
-  xs      : Expr
-  start   : Expr
-  /-- The proof of `Passed.whole came`. -/
-  whole   : Expr := default
-  /-- The pieces that are only lent to the function. -/
-  lent    : Expr
-  /-- What the reader writes for the list of everything that the function got. -/
-  gs      : Expr
-  /-- Numbers that have to be below 2⁶⁴. -/
-  fits    : Array Expr
-  /-- The answers so far. -/
-  trail   : Array (Bool × Expr)
-  /-- Is this a function that may ask for new memory? Then the last thing that comes in is a heap, and this is what the function does, with its own arguments. -/
-  new?    : Option Expr := none
-  /-- The proof that this is what the equation of the function says, if Lean needs one. -/
-  unfolds? : Option Expr := none
-  /-- How many things it may get, if registers can be used again once a thing isn't needed any more. -/
-  most    : Nat := 0
-  /-- Compile a function that the reader made. -/
-  compile : Name → MetaM Unit
-
 structure Reading where
   tokens  : Array Token := #[]
   /-- The permissions that are only lent to the function: what the reader writes for each, and its piece. They aren't lines in the account. -/
@@ -234,8 +197,9 @@ structure Reading where
   fns     : Array (Name × Fn) := #[]
   /-- Everything that the reader has written something else for, oldest first. -/
   holes   : Array (Expr × Expr) := #[]
-  /-- What the first of these stand for, with no placeholders left in it. -/
-  closed  : Array Expr := #[]
+  /-- What the first `closed` of these stand for, with no placeholders left in it. -/
+  closed  : Nat := 0
+  stand   : Std.HashMap Expr Expr := {}
   /-- The proof that the account is as it is: its type is `Account start lent acts tokens`. -/
   account : Expr
   /-- Arguments that have been taken apart. -/
@@ -275,6 +239,57 @@ structure Reading where
   items   : Array (Expr × Expr) := #[]
   /-- Numbers in an answer that comes with a proof: which field that is, and what the reader writes for it. -/
   fields  : Array (Expr × Expr) := #[]
+  /-- The line of the account that the function's own memory is on. -/
+  only    : Nat := 0
+  /-- The very last thing that the function does is the value of the whole function. Here's how the reader got from there to what it looks at now: what it was, what it is, and the proof
+  that it's the same. The oldest comes first. -/
+  frames  : Array (Expr × Expr × Expr) := #[]
+
+/-- Where the reader was when it began with the last thing that it does. The two sides of a question can both go on from here. -/
+structure Mark where
+  state : Reading
+  mctx  : MetavarContext
+  rest  : Expr
+
+/-- What doesn't change while the reader goes through a function. -/
+structure Reader where
+  backend : Backend
+  /-- The function that's being compiled. -/
+  self    : Name
+  loop?   : Option Loop
+  target  : Expr
+  trust?  : Option Trust
+  /-- The function's arguments, with the proofs about them. For each value that it may look at, there's one more: where that is. If it may ask for memory, the heap comes last. -/
+  params  : Array Expr
+  /-- How many of those are the function's own. -/
+  own     : Nat
+  /-- What comes in when it's called. -/
+  came    : Expr
+  /-- The numbers that it's made of. -/
+  words   : Array Expr
+  xs      : Expr
+  start   : Expr
+  /-- The proof of `Passed.whole came`. -/
+  whole   : Expr := default
+  /-- The pieces that are only lent to the function. -/
+  lent    : Expr
+  /-- What the reader writes for the list of everything that the function got. -/
+  gs      : Expr
+  /-- Numbers that have to be below 2⁶⁴. -/
+  fits    : Array Expr
+  /-- The answers so far. -/
+  trail   : Array (Bool × Expr)
+  /-- Is this a function that may ask for new memory? Then the last thing that comes in is a heap, and this is what the function does, with its own arguments. -/
+  new?    : Option Expr := none
+  /-- The proof that this is what the equation of the function says, if Lean needs one. -/
+  unfolds? : Option Expr := none
+  /-- How many things it may get, if registers can be used again once a thing isn't needed any more. -/
+  most    : Nat := 0
+  /-- Compile a function that the reader made. -/
+  compile : Name → MetaM Unit
+  mark    : IO.Ref (Option Mark)
+  /-- How many names there are at the start. A mark is only good where there are no others. -/
+  names   : Nat := 0
 
 /-- How many bits an address has, on the kind of computer that the reader makes code for. Nothing else in here knows it. -/
 class Size where
@@ -345,15 +360,14 @@ What a placeholder stands for can have older ones in it. So each one is worked o
 memory, and not many copies of it. With a long function that decides whether it takes a second or a minute. -/
 def known (e : Expr) : ReadM Expr := do
   let s ← get
-  let close (e : Expr) : Expr := if s.opened.isEmpty then e else e.replace fun x => s.opened.findSome? fun (opened, x') => if x == opened then some x' else none
-  let holes := s.holes.map (·.1)
-  let put (e : Expr) (closed : Array Expr) : Expr :=
-    if e.hasExprMVar then (e.abstract holes[:closed.size].toArray).instantiateRev closed else e
-  if s.closed.size < s.holes.size then
-    let mut closed := s.closed
-    for (_, term) in s.holes[closed.size:] do closed := closed.push (put (close term) closed)
-    modify fun s => { s with closed }
-  return put (close e) (← get).closed
+  let close (e : Expr) : Expr := if s.opened.isEmpty then e else e.replace fun x => if x.isMVar || x.isFVar || x.isApp then s.opened.findSome? fun (opened, x') => if x == opened then some x' else none else none
+  let put (e : Expr) (stand : Std.HashMap Expr Expr) : Expr :=
+    e.replace fun x => if !x.hasExprMVar then some x else if x.isMVar then stand[x]? else none
+  if s.closed < s.holes.size then
+    let mut stand := s.stand
+    for (hole, term) in s.holes[s.closed:] do stand := stand.insertIfNew hole (put (close term) stand)
+    modify fun s => { s with stand, closed := s.holes.size }
+  return put (close e) (← get).stand
 
 /-- What the reader says for the parts of a value isn't for people. This shows them as `xs.head`. -/
 partial def readable (e : Expr) : MetaM Expr := do
@@ -802,14 +816,15 @@ def root : Expr → Expr
   | e => e
 
 /-- Is this a part of a function that may ask for memory? -/
-def isNew (e : Expr) : MetaM Bool := do
+def isNew (e type : Expr) : MetaM Bool := do
   if e.isLambda || e.isSort || e.isForall then return false
-  return (← whnfR (← inferType e)).isAppOf ``Asks
+  return (← whnfR type).isAppOf ``Asks
 
 /-- Is there a permission somewhere in a value of this type? -/
-def carries (e : Expr) : ReadM Bool := do
-  if ← Once.isGone e then return false
-  inside (← instantiateMVars (← inferType e))
+def carries (e : Expr) (type? : Option Expr := none) : ReadM Bool := do
+  let type ← instantiateMVars (← type?.getDM (inferType e))
+  if ← Once.isGoneType type then return false
+  inside type
 where
   /-- A proof that comes with a value has no memory in it, but it can be long. So it's left out from the start. -/
   inside (type : Expr) : ReadM Bool := do
@@ -824,21 +839,22 @@ where
       return b
 
 /-- Does the machine have to do something to get this? -/
-def needed (e : Expr) : ReadM Bool := do
+def needed (e type : Expr) : ReadM Bool := do
   if e.isFVar || e.isMVar || e.isSort || e.isLit || e.isLambda || e.isForall then return false
-  let type ← inferType e
   if type.isSort || type.isForall then return false
   if ← isProp type then return false
-  if ← Once.isGone e then return false
-  if ← carries e then return true
+  if ← Once.isGoneType type then return false
+  if ← carries e type then return true
   let busy : ReadM Bool := do return e.hasExprMVar || (← get).seen.any (mentions ·.val e) || (← e.getUsedConstants.anyM isBusy)
-  if ← isNumber e then
+  let simple ← whnfR type
+  let simple ← if simple.isAppOfArity ``Id 1 then whnfR simple.appArg! else pure simple
+  if ← isNumberType simple then
     -- Something like `2 ^ 8` is just a number.
     if !e.hasFVar && !e.hasExprMVar && type.isConstOf ``Nat then
       let env ← getEnv
       unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
     return ← busy
-  let .const c _ := (← typeOf e).getAppFn | return false
+  let .const c _ := simple.getAppFn | return false
   if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
   busy
 where isInductivePredicate? (c : Name) : ReadM Bool := do return (← getEnv).find? c matches some (.inductInfo _)
@@ -2490,9 +2506,9 @@ mutual
 
 /-- Work `e` out as far as it has to do with permissions, loading, choosing and calling. What comes back has the reader's placeholders for that, and no
 steps left to do. `last` says that nothing comes after this: it's the function's answer. -/
-partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
+partial def oneStep (e type : Expr) (last : Bool := false) : ReadM Found := do
   if (← get).called.contains (root e) then return { val := e }
-  unless ← needed e do return { val := e }
+  unless ← needed e type do return { val := e }
   match e with
   | .letE _ _ v b _ =>
     let r ← goThrough v
@@ -2506,8 +2522,7 @@ partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
     | none => part e r.val i last
     | some h =>
       let f ← swap s r.val h (.proj c i (.bvar 0))
-      let r' ← part f.val r.val i last
-      return { r' with same? := ← andThen e f.val r'.val f.same? r'.same? }
+      follow e f last (part f.val r.val i last)
   | .app .. | .const .. =>
     let args := e.getAppArgs
     match e.getAppFn.consumeMData with
@@ -2528,13 +2543,21 @@ partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
   if let some w := (← get).waiting.find? (·.hole == e) then
     loadWaiting w
     return { val := e }
-  if ← isNew e then return { val := e }
-  oneStep e last
+  let type ← instantiateMVars (← inferType e)
+  if ← isNew e type then return { val := e }
+  if last then if (← getLCtx).numIndices == (← read).names then (← read).mark.set (some { state := ← get, mctx := ← getMCtx, rest := e })
+  oneStep e type last
 
-/-- Go on with `f`, which is what `e` comes to so far. -/
-partial def next (e : Expr) (f : Found) (last : Bool) : ReadM Found := do
-  let r ← goThrough f.val last
+/-- Go on with `f`, which is what `e` comes to so far. If that's the last thing, `oneWay` puts the two proofs together in the end. -/
+partial def follow (e : Expr) (f : Found) (last : Bool) (more : ReadM Found) : ReadM Found := do
+  if last then
+    if let some h := f.same? then modify fun s => { s with frames := s.frames.push (e, f.val, h) }
+    return ← more
+  let r ← more
   return { r with same? := ← andThen e f.val r.val f.same? r.same? }
+
+partial def next (e : Expr) (f : Found) (last : Bool) : ReadM Found :=
+  follow e f last (goThrough f.val last)
 
 /-- Work out some of the arguments first, one after the other. -/
 partial def argsFirst (e : Expr) (which : Nat → Bool := fun _ => true) : ReadM Found := do
@@ -2877,8 +2900,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     return ← overRow e args[5]! fun e b => mkAppM ``for_in_bytes #[b, e.getArg! 6, e.getArg! 7]
   if ← isCalled f then
     let r ← argsFirst e
-    let r' ← call r.val f (← afterSize f r.val.getAppArgs) last
-    return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
+    return ← follow e r last do call r.val f (← afterSize f r.val.getAppArgs) last
   if privateToUserName f == `LeanLean.Permission.mk then oops e "This makes up a permission out of nothing."
   if (f == ``False.elim || f == ``False.rec) && n ≥ 2 then
     -- Nobody ever gets here, so it doesn't matter what the answer is.
@@ -2895,7 +2917,8 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       let k := info.numParams
       let r ← argsFirst e (· == k)
       let args := r.val.getAppArgs
-      let field ← part (mkAppN e.getAppFn args[:k + 1]) args[k]! info.i (last && n == k + 1)
+      if last && n == k + 1 then return ← follow e r last (part r.val args[k]! info.i last)
+      let field ← part (mkAppN e.getAppFn args[:k + 1]) args[k]! info.i false
       let there := mkAppN field.val args[k + 1:]
       let f ← match field.same? with
         | none => pure { val := there }
@@ -2910,7 +2933,8 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let there? ← if (← getMatcherInfo? f).isSome then
         match ← reduceMatcher? e' with | .reduced e'' => pure (some e'') | _ => pure none
       else iota? e' from_
-    let r' ← if let some e'' := there? then goThrough e'' last
+    return ← follow e r last do
+      if let some e'' := there? then goThrough e'' last
       else if (← getMatcherInfo? f).isSome then
         let some e'' ← delta? e' | oops e "I can't look into this."
         goThrough e'' last
@@ -2920,13 +2944,12 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
         let f ← swap v new h (mkAppN e'.getAppFn (e'.getAppArgs.set! from_ (.bvar 0)))
         let some e'' ← iota? f.val from_ | oops e "I can't look into this."
         next e' { f with val := e'' } last
-    return { r' with same? := ← andThen e e' r'.val r.same? r'.same? }
   if let some info ← getSparseCasesOnInfo f then if n ≥ info.arity then
     -- Some of the constructors have a way of their own, and all the others go the same way.
     let at_ := info.majorPos
     let r ← argsFirst e (· == at_)
     let args := r.val.getAppArgs
-    let r' ← match ← sparse? info r.val with
+    return ← follow e r last do match ← sparse? info r.val with
       | some e' => goThrough e' last
       | none => do
         let (new, h) ← whichOne e args[at_]!
@@ -2942,7 +2965,6 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
         let some (_, _, now) := (← inferType same).eq? | oops e "I can't look into this."
         let some e' ← sparse? info now.headBeta | oops e "I can't look into this."
         next r.val { val := e', same? := some same } last
-    return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
   if notYet.contains f then oops e onlyKnow
   -- Any other function: first its arguments, then what it does with them.
   if ← callsItself f then oops e "This function calls itself, and so far I can't do that on this kind of computer."
@@ -2950,8 +2972,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   let some e' ← unfoldDefinition? r.val |
     if ← isNumber e then oops e onlyKnow
     oops e "I can't look into this function."
-  let r' ← goThrough e' last
-  return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
+  follow e r last (goThrough e' last)
 where
   /-- Go on with the right case, if it's clear which one that is. `at_` is the place of what the cases are about. -/
   iota? (e : Expr) (at_ : Nat) : ReadM (Option Expr) := do
@@ -2995,8 +3016,7 @@ where
       | some h => swap xs r.val h (← kabstract e xs)
     let same ← rule there.val r.val
     let some (_, _, loop) := (← inferType same).eq? | oops e "I can't look into this loop."
-    let r' ← next there.val { val := loop, same? := some same } last
-    return { r' with same? := ← andThen e there.val r'.val there.same? r'.same? }
+    follow e there last (next there.val { val := loop, same? := some same } last)
   permission (own : Expr) : ReadM Expr := do
     let r ← goThrough own
     if r.same?.isSome then oops own "So far I can't choose between two permissions here."
