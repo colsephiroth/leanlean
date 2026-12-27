@@ -1414,11 +1414,15 @@
   {
    "id": "strict-own",
    "name": "Our own code in the stricter mode",
-   "state": "progress",
-   "does": "The heap, the code that makes and cleans up lists, and all the examples say it when something is supposed to wrap around.",
-   "why": "We shouldn't ask for something that we don't do ourselves.",
-   "sorted": "Decided on December 26, together with the names.",
-   "covers": "Everything that ends up as machine code. The files of the compiler itself come later, if at all: there, a wrong answer can only end in an error, because Lean checks every proof that comes out.",
+   "state": "built",
+   "does": "Everything that our claims are built from, the heap, and all the examples build in the strict mode. A test goes through every definition that a claim reaches. If Lean can't rule out a made-up answer there, a line has to say why it's fine.",
+   "why": "A made-up answer inside a definition could make a claim say less than it seems to, and the proof would still check.",
+   "on": [
+    "lakefile.toml | linter.panic.strict",
+    "LeanLean/Memory.lean | import LeanLean.PanicMath",
+    "Tests/PanicClaims.lean"
+   ],
+   "gap": "14 files that only write proofs switch the warning off. A wrong answer there can only end in an error, because Lean checks every proof that comes out.",
    "kids": [
     "strict"
    ]

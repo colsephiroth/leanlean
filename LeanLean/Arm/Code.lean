@@ -9,6 +9,9 @@ in `Code.lean`. -/
 namespace LeanLean.Arm
 open Compile
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-! ## Registers -/
 
 /-- Number `d` of the registers to work in: `x9` to `x15`, which Arm's rules leave free. None of them ever has an argument in it, so it doesn't matter how many of those there are. -/

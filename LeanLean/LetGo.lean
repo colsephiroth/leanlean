@@ -364,6 +364,8 @@ structure Going where
 
 namespace Going
 def room (L : Layout) (g : Going) : Word × Nat := (g.o.at_, L.room g.o.kinds)
+-- In `Going.Shown`, `more` says that `next` is one of the links.
+set_option linter.panic false in
 def words (g : Going) : List Word := g.o.links.drop g.next
 end Going
 

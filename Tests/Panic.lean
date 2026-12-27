@@ -6,6 +6,9 @@ front of `in`, there may be no warning at all.
 
 The warning is off here for everything else, or the build would show all of them again. -/
 
+-- Our own code is in the strict mode, and here it's about the warnings.
+set_option linter.panic.strict false
+
 namespace Tests
 open Lean Elab Command LeanLean
 

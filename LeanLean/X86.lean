@@ -420,6 +420,8 @@ def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if
 def Core.pushed (c : Core) : Core :=
   { c.set rsp (c.r rsp - 8) with wrote := fun a => (a - (c.r rsp - 8)).toNat < 8 || c.wrote a }
 
+-- `Able` leaves out a `div` that has no answer, and `ofShift` doesn't look at the bit if nothing moves.
+set_option linter.panic false in
 /-- **Math:** each of these also does pc := pc + the length of the instruction, except ret and call. Call that new pc `next`.
 - mov: d := s
 - num: d := v

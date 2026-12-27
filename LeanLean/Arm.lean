@@ -246,6 +246,8 @@ def base (c : Core) (r : Reg) : Word := if r = 31 then c.sp else c.x r
 /-- The same for writing: there, number 31 is the stack pointer. -/
 def setBase (c : Core) (r : Reg) (v : Word) : Core := if r = 31 then { c with sp := v } else c.set r v
 
+-- Dividing by 0 gives 0 on an Arm chip, just as in Lean.
+set_option linter.panic false in
 /-- **Math:** each of these also does pc := pc + 4, except ret and the ones that jump.
 - add: x_d := x_n + x_m mod 2⁶⁴
 - ret: pc := x_n

@@ -11,6 +11,9 @@ other, and where the two ways after a question are. So is the proof.
 
 namespace LeanLean.Compile
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {T : Target 64}
 
 /-! ## Numbers -/

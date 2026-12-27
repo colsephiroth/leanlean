@@ -120,16 +120,16 @@ unused, in a free cell, in an empty cell that somebody in `R` has, or in a cell 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 
-/-- **Math:** the number at desk + 8 minus the number at desk
+/-- **Math:** max(b - a, 0), where a is the number at desk and b the one at desk + 8
 
 **English:** how many boxes are left that nobody has ever used. -/
-noncomputable def Piece.left (c : Piece bits) (desk : Word) : Nat := (c.num (desk.toNat + 8)).toNat - (c.num desk.toNat).toNat
+noncomputable def Piece.left (c : Piece bits) (desk : Word) : Nat := (c.num (desk.toNat + 8)).toNat.saturatingSub (c.num desk.toNat).toNat
 
 variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat}
 
 theorem Good.left (g : Good C desk c M free rooms lo hi) : c.left desk = hi - lo := by
   have := g.new_in; have := g.order; have := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
-  rw [Piece.left, g.low, g.high, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+  rw [Piece.left, Nat.saturatingSub_eq, g.low, g.high, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
 
 /-- **Math:** if c is exactly the n boxes from desk on, at(c, desk) = desk + 4096, at(c, desk + 8) = desk + n, and at(c, desk + s) = 0 for every other s on the desk, then the pool is fine and nobody holds
 anything of it, and left(c) = n - 4096

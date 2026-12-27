@@ -23,6 +23,9 @@ Nothing here has to be trusted. If it reads a function wrongly, the proof doesn'
 namespace LeanLean.Compile.Command
 open Lean Meta Elab
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 /-- A kind of computer that the compiler can make code for. What the compiler works out comes from its `Pieces`, and so does the proof. -/
 structure Backend extends Computer where
   limits : Limits

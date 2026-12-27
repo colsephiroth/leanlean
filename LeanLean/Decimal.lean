@@ -30,9 +30,9 @@ def putLine (b : Buf) (n : Nat) (h : 1 < b.size) : Buf :=
 /-! ## They do what `toString` does -/
 
 /-- The digits of a number, as bytes of text. -/
-private def digits (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8
+private def digits (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8Wrapping
 
-private theorem digit_byte : ∀ d < 10, (Nat.digitChar d).val.toUInt8 = 48 + UInt8.ofNat d := by decide
+private theorem digit_byte : ∀ d < 10, (Nat.digitChar d).val.toUInt8Wrapping = 48 + UInt8.ofNat d := by decide
 
 private theorem digits_small {n : Nat} (h : n < 10) : digits n = [48 + .ofNat (n % 10)] := by
   rw [digits, Nat.toDigits_of_lt_base h, List.map_singleton, digit_byte n h, Nat.mod_eq_of_lt h]

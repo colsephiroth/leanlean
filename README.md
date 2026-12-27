@@ -541,7 +541,7 @@ What gets through:
 - a `!` in what a theorem says, because that doesn't run
 - in the normal setting, a function from another package that does this and doesn't have a `!` in its name
 
-The compiler's own files don't get the warning, because a wrong default there can only end in an error: Lean checks every proof that comes out.
+Our own code is in the strict mode too: everything that our claims are built from, the heap, and all the examples. The files that only write proofs switch it off, because a wrong default there can only end in an error: Lean checks every proof that comes out. That isn't enough for a definition that a claim is built from. If a default hides in there, the claim says less than it seems to, and its proof still checks. So a test goes through all of those, and also through what they only say and never run. If Lean can't rule out a made-up answer somewhere, a line above has to say why it's fine. On an Arm chip, for example, dividing by 0 really does give 0.
 
 ### Rules for values
 
@@ -1540,6 +1540,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
 - `PanicFits.lean`: the same for what doesn't fit, what the strict mode does, and what Lean can rule out.
+- `PanicClaims.lean`: no claim is built on a made-up answer, unless a line says why that's fine.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
