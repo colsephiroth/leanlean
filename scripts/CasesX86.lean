@@ -14,6 +14,7 @@ import Tests.X86.AnySizeMore
 import Tests.X86.Whole
 import Tests.X86.WholeMore
 import Tests.X86.Dividing
+import Tests.X86.Answers
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts

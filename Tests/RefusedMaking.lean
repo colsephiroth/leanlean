@@ -49,10 +49,10 @@ error: So far I can't make a new function while the program runs, only use one t
 #guard_msgs in
 compile_def later
 
-def atZero (f : Nat → Nat) : Nat := f 0
+def atZero (f : Nat → UInt64) : UInt64 := f 0
 /--
 error: So far a function that answers with a number can't get another function, unless it's clear from the start which one:
-  Nat → Nat
+  Nat → UInt64
 -/
 #guard_msgs in
 compile_def atZero

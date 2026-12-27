@@ -33,6 +33,11 @@ def table (f : Nat → Option Nat) (n : Nat) : List (Option Nat) := match n with
   | 0 => []
   | n + 1 => f n :: table f n
 
+/-- The answer can be a number of any size too. -/
+def firstFrom (f : Option Nat → List Nat) : Nat := match f none with
+  | [] => 0
+  | x :: _ => x
+
 /-! ## Lean's own loops -/
 
 def maps (f : UInt64 → UInt64) (xs : List UInt64) : List UInt64 := xs.map f

@@ -14,6 +14,7 @@ compile_def chosen
 compile_def both
 compile_def times
 compile_def table
+compile_def firstFrom
 compile_def maps
 compile_def keepIf
 compile_def fromLeft
