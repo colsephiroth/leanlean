@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Is our description of Linux right?
 
-Compares what Lean says with the Linux of this very computer, in four ways:
+Compares what Lean says with the Linux of this very computer, in five ways:
 
 - One write at a time, from any registers: how many bytes come out, what the program gets back, and which registers change.
+- One wait at a time, from any registers: whether it takes at least so long, what the program gets back, and which registers change.
 - Program files: what's in memory when Linux has just started one, what may be done with it, and where the program begins. `readelf`, which other people wrote, has to see the same
   in them. There's also a file that's too much for Linux.
 - Whole programs, one step after the other, from the first instruction to the last, next to what Lean says for each step. Linux takes the text in small bites, or says no on the way.
@@ -25,6 +26,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 # The same as in CasesLinux.lean.
 ASK, TEXT, TEXT_SIZE, PAGE = 0x10000, 0x20000, 8192, 4096
@@ -35,7 +37,8 @@ CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
 FLAGS = [0, 2, 4, 6, 7, 11]  # carry, parity, half, zero, sign, over
 FLAG_BITS = sum(1 << b for b in FLAGS)
 SYSCALL = b"\x0f\x05"
-BAD_FILE, TOO_BIG, FULL = 9, 27, 28
+BAD_FILE, BAD_PLACE, TOO_BIG, FULL = 9, 14, 27, 28
+WRITE, WAIT = 1, 35
 
 libc = ctypes.CDLL(None, use_errno=True)
 libc.mmap.restype = ctypes.c_void_p
@@ -103,7 +106,7 @@ cases = collections.defaultdict(list)
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     cases[kind].append(parts)
-if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("load", 20), ("refuse", 1), ("run", 20), ("file", 4))):
+if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("wait", 100), ("load", 20), ("refuse", 1), ("run", 20), ("file", 4))):
     sys.exit("The cases from Lean are missing.")
 
 # One write at a time. `out` is a file that's only in memory, and both processes see it.
@@ -135,7 +138,7 @@ def ask(number, *args):
 
 said = collections.Counter()
 output_is = None
-for before, after, reply, text, no, _ in cases["ask"]:
+for before, after, reply, text, no, _, _ in cases["ask"]:
     before, after, text = ints(before), ints(after), bytes(ints(text))
     took, error, rcx, r11 = ints(reply)
     count = before[7 + 2]
@@ -162,9 +165,32 @@ for before, after, reply, text, no, _ in cases["ask"]:
 if os.pread(box, TEXT_SIZE, TEXT) != filled or os.pread(box, PAGE, ASK)[:2] != SYSCALL:
     sys.exit("A write changed something in memory.")
 limit(pid, resource.RLIM_INFINITY)
+print(f"{len(cases['ask'])} writes ({', '.join(f'{n} {k}' for k, n in said.items())}): Linux {platform.release()} agrees.")
+
+# One wait at a time.
+longest = 0
+for before, after, reply, text, no, _, nanos, there in cases["wait"]:
+    before, after, nanos = ints(before), ints(after), int(nanos)
+    _, error, rcx, r11 = ints(reply)
+    state = with_core(base, before)
+    os.pwrite(box, bytes(ints(there)), state["rdi"])
+    # Linux says no if it can't look at how long to wait. So for a no, that's somewhere else, and Lean doesn't know.
+    if error not in (0, BAD_PLACE):
+        sys.exit("How should Linux say that?")
+    put(pid, dict(state, rdi=8) if error else state)
+    start = time.monotonic_ns()
+    step(pid, "a wait")
+    took = time.monotonic_ns() - start
+    now = dict(get(pid), rcx=rcx, r11=r11, rdi=state["rdi"])
+    what = f"wait, and Linux says no: {os.strerror(error)}" if error else f"wait for {nanos} ns"
+    same(now, with_core(state, after, now), what)
+    if took < nanos or bool(error) != (no == "1") or os.pread(box, 16, state["rdi"]) != bytes(ints(there)):
+        sys.exit(f"{what}: it took {took} ns, and Lean says something else.")
+    os.pwrite(box, filled, TEXT)
+    longest = max(longest, nanos)
+print(f"{len(cases['wait'])} waits, the longest one for {longest / 1e9:.3f} s: Linux agrees, and none was over too early.")
 os.kill(pid, signal.SIGKILL)
 os.waitpid(pid, 0)
-print(f"{len(cases['ask'])} writes ({', '.join(f'{n} {k}' for k, n in said.items())}): Linux {platform.release()} agrees.")
 
 folder = tempfile.TemporaryDirectory()
 
@@ -240,7 +266,7 @@ for name, file in cases["refuse"]:
 print(f"{len(cases['refuse'])} program file that's too much for Linux: we don't take it either.")
 
 steps, codes = 0, collections.Counter()
-for name, replies, text, no, code, cores in cases["run"]:
+for name, replies, text, no, code, waited, cores in cases["run"]:
     replies = [ints(r) for r in replies.split("/")] if replies else []
     cores = [ints(c) for c in cores.split("/")]
     pid, box = begin(files[name])
@@ -252,12 +278,13 @@ for name, replies, text, no, code, cores in cases["run"]:
     put(pid, state)
     for i, core in enumerate(cores[1:], 1):
         what = f"{name}, step {i}"
-        asks = os.pread(box, 2, state["pc"]) == SYSCALL and state["rax"] == 1
+        asks = os.pread(box, 2, state["pc"]) == SYSCALL and state["rax"] in (WRITE, WAIT)
         if asks:
             took, error, rcx, r11 = replies.pop(0) if replies else (2**64, 0, 0, 0)
             limit(pid, 0 if error else resource.RLIM_INFINITY)
-            # To have Linux take less, we ask for less, and the program doesn't know.
-            put(pid, dict(state, rdx=min(took, state["rdx"]) if not error else state["rdx"]))
+            # To have Linux take less, we ask for less, and the program doesn't know. For a no to a wait, we ask it to look somewhere else.
+            other = {"rdx": min(took, state["rdx"])} if not error and state["rax"] == WRITE else {"rdi": 8} if error and state["rax"] == WAIT else {}
+            put(pid, dict(state, **other))
         left = step(pid, what)
         if left is not None:
             if i != len(cores) - 1 or str(left) != code:
@@ -265,7 +292,7 @@ for name, replies, text, no, code, cores in cases["run"]:
             break
         now = get(pid)
         if asks:
-            now.update(rcx=rcx, r11=r11, rdx=state["rdx"])
+            now.update(rcx=rcx, r11=r11, rdx=state["rdx"], rdi=state["rdi"])
         same(now, with_core(state, core, now), what)
         if asks:
             put(pid, now)

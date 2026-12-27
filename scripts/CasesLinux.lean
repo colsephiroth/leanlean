@@ -1,7 +1,7 @@
 import Tests.X86.Program
 import Tests.Claims
 
-/-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something, what it makes of a program file, and
+/-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something or to wait, what it makes of a program file, and
 what our programs do from their first instruction to their last. One case per line. -/
 
 open LeanLean X86 Linux Tests Tests.X86
@@ -22,10 +22,11 @@ def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, 
 def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat)
 def reply (r : Reply) : String := numbers [r.took, r.error.elim 0 (·.val + 1), r.rcx.toNat, r.r11.toNat]
 def bytes (bs : List Byte) : String := numbers (bs.map (·.toNat))
-/-- What came out, whether Linux said no, and the number that the program left, if it quit. -/
+/-- What came out, whether Linux said no, the number that the program left, if it quit, and how long it waited. -/
 def events (es : List Event) : String :=
   let quit := es.findSome? fun | .quit e => some e.toNat | _ => none
-  s!"{bytes (output es)};{if es.contains .refused then 1 else 0};{quit.elim "" toString}"
+  let waited := (es.map fun | .waited n => n | _ => 0).sum
+  s!"{bytes (output es)};{if es.contains .refused then 1 else 0};{quit.elim "" toString};{waited}"
 
 /-- One write, from any registers. -/
 def askOnce (count : Nat) (r : Reply) : IO Unit := do
@@ -37,6 +38,18 @@ def askOnce (count : Nat) (r : Reply) : IO Unit := do
   let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else BitVec.ofNat 8 (filled a.toNat)
   let some ((p, _), es) := process.step (⟨c, fun _ => r, false⟩, m) | throw (.userError "stuck")
   IO.println s!"ask;{core c};{core p.core};{reply r};{events es}"
+
+/-- One wait, from any registers. -/
+def waitOnce (seconds nanos : Nat) (r : Reply) : IO Unit := do
+  let regs ← (List.range 16).mapM fun _ => number
+  let at_ := textAt + (← below (textSize - 15))
+  let regs := ((regs.set 0 35).set 6 0).set 7 (BitVec.ofNat 64 at_)
+  let bit := return some ((← below 2) = 0)
+  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
+  let time := little 8 seconds ++ little 8 nanos
+  let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else if at_ ≤ a.toNat ∧ a.toNat < at_ + 16 then time[a.toNat - at_]! else 0
+  let some ((p, _), es) := process.step (⟨c, fun _ => r, false⟩, m) | throw (.userError "stuck")
+  IO.println s!"wait;{core c};{core p.core};{reply r};{events es};{bytes time}"
 
 /-- What Linux should make of this file. -/
 def load (name : String) (f : List Byte) : IO Unit := do
@@ -128,6 +141,12 @@ def main : IO Unit := do
       askOnce count (← no 9 (by decide))
       askOnce count (← no 27 (by decide))
       askOnce count (← no 28 (by decide))
+  -- Up to two thousandths of a second, and twice more than a whole one. EFAULT: Linux can't look there.
+  for _ in [0:200] do
+    waitOnce 0 (← below 2000000) (← yes 0)
+    waitOnce 0 (← below 2000000) (← no 14 (by decide))
+  waitOnce 1 0 (← yes 0)
+  waitOnce 1 (← below 1000) (← yes 0)
   for (name, _, file) in Program.all do load name file
   for i in [0:60] do
     let f ← anyFile
