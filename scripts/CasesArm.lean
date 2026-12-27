@@ -9,6 +9,7 @@ import Tests.Arm.Rows
 import Tests.Arm.Rules
 import Tests.Arm.Making
 import Tests.Arm.Named
+import Tests.Arm.FromLean
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
@@ -16,6 +17,8 @@ import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
+import Tests.Arm.Single
+import Tests.Arm.Days
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay
@@ -165,6 +168,8 @@ def main : IO Unit := do
     IO.println s!"code;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   for (name, f, bytes) in codes_of Tests.Named do
     IO.println s!"code;Named.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  for (name, f, bytes) in codes_of Tests.FromLean do
+    IO.println s!"code;FromLean.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, bytes) in [("make", ``Heap.make, Heap.make.arm.code), ("new", ``Heap.new, Heap.new.arm.code), ("back", ``Heap.back, Heap.back.arm.code), ("copy", ``Tests.copy, Tests.copy.arm.code),
       ("twoBlocks", ``twoBlocks, twoBlocks.arm.code), ("orSmaller", ``orSmaller, orSmaller.arm.code), ("twoCopies", ``twoCopies, twoCopies.arm.code), ("many", ``many, many.arm.code),

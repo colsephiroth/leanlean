@@ -223,7 +223,10 @@ mutual
 partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Expr) := do
   let goal ← mkAppM ``MadeOf #[type]
   if let some i ← synthInstance? goal then return some i
-  let some c := (← whnf type).getAppFn.constName? | return none
+  -- Another name for a type that's there already, like `def Offset := Int`.
+  let same ← whnf type
+  let some c := same.getAppFn.constName? | return none
+  unless type.getAppFn.isConstOf c do return ← madeOf? same working
   -- An array is described already, but maybe not what's in it.
   if c == ``Array then
     let α := (← whnf type).appArg!
