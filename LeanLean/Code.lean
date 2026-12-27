@@ -311,6 +311,7 @@ structure Pieces extends Numbers where
   few_link   : ∀ q, Own q → q ∉ calls.link
   reach_le   : reach ≤ 2 ^ 31
   compare_right : ∀ a b, toChip.Quiet (compare a b) ∧ ∀ c m, Compared (exec c m (compare a b)).1 (r c a) (r c b) ∧ ∀ q, r (exec c m (compare a b)).1 q = r c q
+  compares_right : ∀ {a v}, limits.compares v = true → (compareWith a v).isSome = true
   compareWith_right : ∀ {a v i}, compareWith a v = some i → v < limits.number → Own a →
     toChip.Quiet i ∧ ∀ c m, Compared (exec c m i).1 (r c a) (BitVec.ofNat 64 v) ∧ ∀ q, r (exec c m i).1 q = r c q
   skip_length : ∀ same k, (bytes (skip same k)).length = skipLength
@@ -343,8 +344,46 @@ structure Whole where
   tree  : Tree
   deriving Lean.ToExpr, Inhabited
 
-def condOk (L : Limits) (n g : Nat) : Cond → Bool
-  | .same a b | .below a b => a.ok L n g (L.room n - g) && b.ok L n g (L.room n - g - 1)
+/-- Both numbers of a question go in registers, one after the other. -/
+def pairOk (L : Limits) (n g : Nat) (a b : Num) : Bool := a.ok L n g (L.room n - g) && b.ok L n g (L.room n - g - 1)
+/-- The second one goes inside of the instruction, and only the first one needs a register. -/
+def withOk (L : Limits) (n g : Nat) (a : Num) (v : Nat) : Bool := L.compares v && v < L.number && a.ok L n g (L.room n - g)
+
+/-- The two numbers of a question, and which question it is. -/
+def Cond.first : Cond → Num | .same a _ | .below a _ => a
+def Cond.second : Cond → Num | .same _ b | .below _ b => b
+def Cond.isSame : Cond → Bool | .same .. => true | .below .. => false
+/-- A question about one number and one that's written in the code: those two. To ask if two numbers are equal, it doesn't matter which one comes first. -/
+def Cond.lit? : Cond → Option (Num × Nat)
+  | .same a (.lit v) | .below a (.lit v) | .same (.lit v) a => some (a, v)
+  | _ => none
+
+theorem Cond.lit_is : {q : Cond} → {a : Num} → {v : Nat} → q.lit? = some (a, v) → (q.first = a ∧ q.second = .lit v) ∨ (q.first = .lit v ∧ q.second = a ∧ q.isSame = true)
+  | .same x y, a, v, h => by unfold lit? at h; split at h <;> cases h <;> rename_i e <;> cases e <;> first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl, rfl⟩
+  | .below x y, a, v, h => by unfold lit? at h; split at h <;> cases h <;> rename_i e <;> cases e <;> exact .inl ⟨rfl, rfl⟩
+
+/-- Both numbers go in registers, one after the other, or one of them goes inside of the instruction. -/
+def condOk (L : Limits) (n g : Nat) (q : Cond) : Bool :=
+  q.lit?.any (fun (a, v) => L.compares v && v < L.number && a.ok L n g (L.room n - g)) || (q.first.ok L n g (L.room n - g) && q.second.ok L n g (L.room n - g - 1))
+
+theorem condOk_is {L : Limits} {n g : Nat} {q : Cond} (h : condOk L n g q = true) :
+    (∃ a v, q.lit? = some (a, v) ∧ L.compares v = true ∧ v < L.number ∧ a.ok L n g (L.room n - g) = true) ∨
+      (q.first.ok L n g (L.room n - g) = true ∧ q.second.ok L n g (L.room n - g - 1) = true) := by
+  simp only [condOk, Bool.or_eq_true, Bool.and_eq_true] at h
+  refine h.imp_left fun h => ?_
+  match e : q.lit?, h with
+  | some (a, v), h =>
+    simp only [Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨a, v, rfl, h.1.1, h.1.2, h.2⟩
+
+/-- Each of the two numbers can be worked out by itself. -/
+theorem condOk_each {L : Limits} {n g : Nat} {q : Cond} (h : condOk L n g q = true) : (∃ r, q.first.ok L n g r = true) ∧ ∃ r, q.second.ok L n g r = true := by
+  rcases condOk_is h with ⟨a, v, e, _, small, ok⟩ | h
+  · have lit : (Num.lit v).ok L n g 1 = true := by simp [Num.ok, small]
+    rcases Cond.lit_is e with ⟨h, h'⟩ | ⟨h, h', _⟩ <;> rw [h, h']
+    · exact ⟨⟨_, ok⟩, _, lit⟩
+    · exact ⟨⟨_, lit⟩, _, ok⟩
+  · exact ⟨⟨_, h.1⟩, _, h.2⟩
 
 def movesOk (L : Limits) (n got : Nat) : Nat → List (Num × Nat) → Bool
   | _, [] => true
@@ -364,11 +403,6 @@ def treeOk (L : Limits) (f n : Nat) : Nat → List Nat → Tree → Bool
   | _, l, .done answer => answerOk L n l.length (answer.map (·.at_ l))
   | _, l, .again args => args.length = n && movesOk L n l.length l.length (changed (args.map (·.at_ l)))
 
-/-- The two numbers of a question, and which question it is. -/
-def Cond.first : Cond → Num | .same a _ | .below a _ => a
-def Cond.second : Cond → Num | .same _ b | .below _ b => b
-def Cond.isSame : Cond → Bool | .same .. => true | .below .. => false
-
 namespace Pieces
 variable (P : Pieces)
 
@@ -382,10 +416,8 @@ def stepCode (start : Option Nat → Nat) (n off g : Nat) : Step → List P.Inst
   | .forget _ => []
   | .call f args kept _ => P.around.before n g args ++ [P.call (start f) (off + (P.assemble (P.around.before n g args)).length)] ++ P.around.behind n g args kept
 
-/-- A question about one number and one that goes inside of the instruction: the first one, and the instruction. To ask if two numbers are equal, it doesn't matter which one comes first. -/
-def condWith (n g : Nat) : Cond → Option (Num × P.Instr)
-  | .same a (.lit v) | .below a (.lit v) | .same (.lit v) a => (P.compareWith (P.reg n a g) v).map (a, ·)
-  | _ => none
+/-- A question about one number and one that goes inside of the instruction: the first one, and the instruction. -/
+def condWith (n g : Nat) (q : Cond) : Option (Num × P.Instr) := q.lit?.bind fun (a, v) => (P.compareWith (P.reg n a g) v).map (a, ·)
 
 /-- Work out both numbers of a question, and compare them. -/
 def condCode (n g : Nat) (q : Cond) : List P.Instr :=
@@ -912,12 +944,11 @@ theorem cond_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : Li
       ∀ r, P.rank xs.length r ≤ g → P.r (P.run s (P.condCode xs.length g q)).1 r = P.r s.1 r := by
   -- One number that has to be worked out, and one that's inside of the instruction.
   have one {a : Num} {v room : Nat} {i : P.Instr} (h : P.compareWith (P.reg xs.length a g) v = some i) (hi : 0 < room → g + room ≤ P.limits.room xs.length)
-      (oka : a.ok P.limits xs.length g room = true) {room' : Nat} (okv : (Num.lit v).ok P.limits xs.length g room' = true) :
+      (oka : a.ok P.limits xs.length g room = true) (small : v < P.limits.number) :
       P.Calm s (P.code xs.length a g ++ [i]) ∧ P.Compared (P.run s (P.code xs.length a g ++ [i])).1 (a.eval xs gs) ((Num.lit v).eval xs gs) ∧
         ∀ r, P.rank xs.length r ≤ g → P.r (P.run s (P.code xs.length a g ++ [i])).1 r = P.r s.1 r := by
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at okv
     obtain ⟨qa, va, -, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g room s le (Nat.le_refl _) hi oka has got
-    obtain ⟨qc, does⟩ := P.compareWith_right h okv.1 (Numbers.reg_rank few le (Nat.le_refl _) hi a oka).1
+    obtain ⟨qc, does⟩ := P.compareWith_right h small (Numbers.reg_rank few le (Nat.le_refl _) hi a oka).1
     refine ⟨qa.append (qc.calm _), ?_, fun r hr => ?_⟩
     · rw [Chip.run_append]
       have := (does (P.run s (P.code xs.length a g)).1 (P.run s (P.code xs.length a g)).2).1
@@ -926,24 +957,26 @@ theorem cond_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : Li
   unfold condCode
   split
   · next a i h =>
-    unfold condWith at h
-    split at h
-    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
-      simp only [condOk, Bool.and_eq_true] at ok
-      obtain ⟨c, f, k⟩ := one hj (by omega) ok.1 ok.2
-      exact ⟨c, ⟨_, _, f, Iff.rfl⟩, k⟩
-    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
-      simp only [condOk, Bool.and_eq_true] at ok
-      obtain ⟨c, f, k⟩ := one hj (by omega) ok.1 ok.2
-      exact ⟨c, ⟨_, _, f, Iff.rfl⟩, k⟩
-    · obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 h; cases e
-      simp only [condOk, Bool.and_eq_true] at ok
-      obtain ⟨c, f, k⟩ := one hj (by omega) ok.2 ok.1
-      exact ⟨c, ⟨_, _, f, eq_comm⟩, k⟩
-    · cases h
-  · have ok : (Cond.first q).ok P.limits xs.length g (P.limits.room xs.length - g) = true ∧
+    obtain ⟨⟨a, v⟩, e, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨i, hi, h⟩ := Option.map_eq_some_iff.1 h; cases h
+    have ⟨small, room, few', oka⟩ : v < P.limits.number ∧ ∃ room, (0 < room → g + room ≤ P.limits.room xs.length) ∧ a.ok P.limits xs.length g room = true := by
+      rcases condOk_is ok with ⟨a', v', e', _, small, ok⟩ | ok
+      · rw [e] at e'; cases e'; exact ⟨small, _, by omega, ok⟩
+      · rcases Cond.lit_is e with ⟨h, h'⟩ | ⟨h, h', _⟩ <;> rw [h, h'] at ok <;> simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
+        · exact ⟨ok.2.1, _, by omega, ok.1⟩
+        · exact ⟨ok.1.1, _, by omega, ok.2⟩
+    obtain ⟨c, f, k⟩ := one hi few' oka small
+    refine ⟨c, ⟨_, _, f, ?_⟩, k⟩
+    cases q <;> rcases Cond.lit_is e with ⟨h, h'⟩ | ⟨h, h', _⟩ <;> simp only [Cond.first, Cond.second] at h h' <;> subst h h' <;>
+      first | exact Iff.rfl | exact eq_comm | contradiction
+  · next none_ =>
+    have ok : (Cond.first q).ok P.limits xs.length g (P.limits.room xs.length - g) = true ∧
         (Cond.second q).ok P.limits xs.length g (P.limits.room xs.length - g - 1) = true := by
-      cases q <;> (simp only [condOk, Bool.and_eq_true] at ok; exact ok)
+      rcases condOk_is ok with ⟨a, v, e, fits, _⟩ | ok
+      · have := P.compares_right (a := P.reg xs.length a g) fits
+        simp only [condWith, e, Option.bind_some, Option.map_eq_none_iff] at none_
+        rw [none_] at this; cases this
+      · exact ok
     have is : (if q.isSame then (Cond.first q).eval xs gs = (Cond.second q).eval xs gs else ((Cond.first q).eval xs gs).toNat < ((Cond.second q).eval xs gs).toNat) ↔ q.holds xs gs := by
       cases q <;> exact Iff.rfl
     generalize Cond.first q = a at *
@@ -1055,7 +1088,8 @@ theorem pack_right {N : Nat} (few : N ≤ P.limits.args) {l : List Nat} {gs : Li
 
 theorem at_cond {L : Limits} {xs : List Word} {n : Nat} {l : List Nat} {gs gs' : List (Got 64)} (v : Views l gs gs') (q : Cond) (ok : condOk L n l.length (q.at_ l) = true) :
     (q.at_ l).holds xs gs' ↔ q.holds xs gs := by
-  cases q <;> (simp only [Cond.at_, condOk, Bool.and_eq_true] at ok; simp only [Cond.at_, Cond.holds]; rw [at_eval v _ ok.1, at_eval v _ ok.2])
+  obtain ⟨⟨_, a⟩, _, b⟩ := condOk_each ok
+  cases q <;> (simp only [Cond.at_, Cond.first, Cond.second] at a b; simp only [Cond.at_, Cond.holds]; rw [at_eval v _ a, at_eval v _ b])
 theorem at_same (l : List Nat) (q : Cond) : (q.at_ l).isSame = q.isSame := by cases q <;> rfl
 
 /-- **From one point of the function to another**, whichever way it goes. -/

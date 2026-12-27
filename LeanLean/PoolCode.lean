@@ -191,6 +191,8 @@ structure Way where
   layout : Expr
   /-- Open the old cell before making a new one of the same size? That way a list that nobody else has never needs more memory. But then more has to be remembered at once. -/
   early  : Bool := true
+  /-- Does the function put everything that it needs after a call into one cell? That takes the fewest registers, and some memory. -/
+  packs  : Bool := false
   /-- The computer that it's for. Only functions that get handed around need to know. -/
   target : Expr := default
   /-- How many registers there are to work in, for a function that gets so many numbers. -/

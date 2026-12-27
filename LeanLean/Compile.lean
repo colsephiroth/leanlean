@@ -858,6 +858,10 @@ def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Ex
     let claim ← mkAppM ``Returns #[mkApp (mkConst b.onto) real, mkConst (f ++ b.names ++ `code), came, y, toExpr stack]
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
 
+def outOfRegisters {α : Type} (backend : Backend) (name : Name) (count : Nat) : MetaM α := do
+  throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
+    Put a part of it in a function of its own, and write @[noinline] in front of that."
+
 /-- What `compile_def` does, for a function of this name. -/
 partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo f
@@ -999,7 +1003,9 @@ where
         let again ← if pool then pure ways else allWays { reader with most := 64 } first parts body shared
         let tree := again.tree
         let tries := (List.range (backend.limits.room words.size + 1)).reverse.map fun full => again.map (Ways.along · (Ways.Tree.tidied full 0 [] tree))
-        pure ((tries.find? fits).getD ways)
+        let some ways := tries.find? fits |
+          outOfRegisters backend name words.size
+        pure ways
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
@@ -1073,8 +1079,7 @@ where
       (always : Nat) (allWhole : Array Expr → Expr) (loop? : Option Loop) (body : Expr) (unfolds? : Option Expr) (ways : Ways) (fns : Array (Name × Fn)) (c : Common) (y : Expr)
       (program code compiled : Name) : MetaM Unit := do
     let p : Whole := { fns := (fns.map (·.2)).toList, count := c.count, tree := ways.tree }
-    unless backend.ok p do throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room c.count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
-      Put a part of it in a function of its own, and write @[noinline] in front of that."
+    unless backend.ok p do outOfRegisters backend name c.count
     unless backend.fits p do throwError "'{name}' is too big, with everything that it calls."
     let stack ← stackOf backend loop? params c.count ways
     -- What it calls has a name already, so its bytes don't stand here again.

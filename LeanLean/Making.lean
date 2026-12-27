@@ -2843,7 +2843,10 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
   -- The numbers first.
   if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k none there
   -- Somebody may have a copy of one of the links. It comes out of the cell in a moment, so the copy can go now.
-  if just?.isNone && !kn.free && !mentions v s.cur then
+  let stays := mentions v s.cur || kn.free || just?.isSome
+  -- With few registers left, no link comes out of the cell only to be let go of. Whoever lets go of the cell does that too.
+  let stays := stays || !m.way.early && parts.any fun p => p.role == .linked && !wanted.any (·.v == p.v)
+  if !stays then
     if let some p := parts.find? fun p => p.role == .linked && s.has.any (·.isFor p.v) then
       let some i := s.has.findIdx? (·.isFor p.v) | throwError "I lost a part of this:{indentExpr v}"
       return ← dropFirst (← s.front i) fun s => gettingAt s v k none (there.push p.v)
@@ -2853,7 +2856,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
   let w := kn.word
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let links := wanted.filter (·.role == .linked)
-  if mentions v s.cur || kn.free || just?.isSome then
+  if stays then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
   let some real := kn.real? | throwError "I don't know that this is an address:{indentExpr v}"
@@ -3315,6 +3318,12 @@ partial def gathering (s : Now) (vs : List Expr) (later : Expr → Bool) (k : No
     | v :: l => sharing s v (vs.countP (· == v) + if later v then 1 else 0) fun s => copies s l
   copies (← s.itself) vs.eraseDups
 
+/-- The newest value is `e`, which has just been made. So everybody knows what's in it. -/
+def Now.madeOf (s : Now) (e : Expr) (parts : Array Piece') : MetaM Now := do
+  unless parts.all (fun p => p.v.isFVar && p.role == .linked) do return s
+  let k :: known := s.known | return s
+  return { s with known := { k with now? := some (e, saying (← mkEq k.v e) (← mkEqRefl e), parts) } :: known }
+
 /-- Make a cell for a constructor. -/
 def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
@@ -3379,7 +3388,15 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
       let pre ← mkAppM ``And.intro #[s.fine, ← mkAppM ``And.intro #[nz, mkApp2 (mkConst ``rfl [1]) natType l]]
       calling f (args ++ #[ghost natType l, ← s.rest (links.length + 1), s.P]) pre fun P _ h => do
         let h ← match ← asBytes c.cidx there.toList with | some is => mkAppM ``took_as #[h, saying (← mkEq (← madeOfValue type e) (← mkEqRhs is)) is] | none => pure h
-        withCell s spot a P h (s.has.drop (links.length + 1)) none k
+        withCell s spot a P h (s.has.drop (links.length + 1)) none fun s => do
+          -- What's needed after a call comes back out of the cell under the names that it had before.
+          if m.way.packs then
+            let mut parts := #[]
+            for ((r, x), j) in there.zipIdx do
+              let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit j)) | throwError "I can't work out where the parts of this are:{indentExpr e}"
+              parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j }
+            k (← s.madeOf e parts)
+          else k s
 where
   /-- A `Bool` or a name goes into its box as a byte. The cell with those bytes is the same one. -/
   asBytes (tag : Nat) (there : List (Role × Expr)) : MetaM (Option Expr) := do
@@ -4142,6 +4159,32 @@ def Spot.copies (spot : Spot) : MetaM Bool := do
   let .const c _ := (← whnf (← inferType v)).getAppFn | return false
   return (getStructureInfo? (← getEnv) c).isSome
 
+/-- With hardly any registers left, everything that's needed after a call goes into one cell before it: `let kept := (a, b); …`, with `kept.1` for `a` and `kept.2` for `b` from there on.
+That's one register for all of them. What came in as an argument stays in its register anyway. -/
+def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) := do
+  let .call := spot.todo | return none
+  if spot.whole then return none
+  withLocalDeclD `z (← inferType spot.e) fun z => do
+    let rest := spot.fill z
+    let held := s.has.filterMap fun | .value v _ _ false => some v | _ => none
+    let closed := s.closed.filterMap fun (_, p) => if p.role == .linked then some p.v else none
+    let mut later := #[]
+    for v in held ++ closed do
+      if v.isFVar && !args.contains v && !later.contains v && mentions v rest then unless ← neverAddress (← inferType v) do later := later.push v
+    if later.size < 2 then return none
+    unless ← later.allM fun v => return (← getLevel (← inferType v)).isEquiv 1 do return none
+    let pair ← later.pop.foldrM (init := later.back!) fun a b => mkAppM ``Prod.mk #[a, b]
+    let type ← inferType pair
+    withLocalDeclD `kept type fun kept => do
+      let mut parts := #[]
+      let mut others := kept
+      for _ in later.pop do
+        parts := parts.push (← mkAppM ``Prod.fst #[others])
+        others ← mkAppM ``Prod.snd #[others]
+      -- What goes into the call is still as it was.
+      let rest := (rest.replaceFVars later (parts.push others)).replaceFVar z spot.e
+      return some (.letE `kept type pair (rest.abstract #[kept]) false)
+
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
   worldApart s.cur fun cur? => do
@@ -4149,6 +4192,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
+  if m.way.packs then if let some cur ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
   if let .again e same? _ means? := spot.todo then
     let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
     -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
@@ -4163,12 +4207,22 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
     let about := spot.about s
     let unwanted (h : Has) : Bool := match h with | .value v .. => !s.wants v s.cur | _ => false
-    if m.way.early then
+    -- If it's too much already, there's no need to write the rest of it this way.
+    if !m.way.packs then
       let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a).eraseDups
       if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
     -- With few registers left, what nobody needs goes first, before the next cell gets opened.
+    -- Only a question about something that's in a register comes before that. The answer to it needs no register any more after that.
+    let first := !m.way.early && spot.todo matches .ask .. && !s.closed.any fun (_, p) => mentions p.v about
+    let unwanted (h : Has) : Bool := !first && unwanted h
     if !m.way.early && s.has.any unwanted then return ← dropAll (← s.itself) unwanted running
     if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v about then
+      -- Is there enough of the stack for this call? With few registers left, that comes before its arguments come out of their cells.
+      if let (false, .call, false, some spare) := (m.way.early, spot.todo, s.paid?.isSome, m.spare?) then
+        let (what, _) ← splitCall s spot.e
+        let mine := what == m.what
+        let asks ← if mine then pure !spot.whole else pure (← m.lowFor what).spare
+        if asks then return ← affording s spare fun s _ => running s
       if p.role matches .inside _ then return ← loading s k.v p running
       let small ← pure !(← isOnly k.type) <&&> neverAddress (← inferType p.v)
       if small && spot.looks then return ← peeking s k.v p running
@@ -4262,6 +4316,7 @@ partial def costing (s : Now) : MakeM Expr := do
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
+  if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
   if let .again e same? _ means? := spot.todo then
     let type ← inferType spot.e
     let said := if spot.everywhere then s.said else s.renamed type spot.e e same?
@@ -4357,7 +4412,10 @@ partial def costing (s : Now) : MakeM Expr := do
       return ← named e true fun v s => do
         let is := saying (← mkEq v e) (← mkEqRefl e)
         costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (e, is, #[]) } else k }
-    plus (mkNatLit (← m.way.room kinds)) (← named e false fun _ s => costing s)
+    plus (mkNatLit (← m.way.room kinds)) (← named e false fun _ s => do
+      unless m.way.packs do return ← costing s
+      let there := ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).filter (·.1 != .gone)
+      costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j })))
   | .close =>
     let (f, env) ← liftOf m.root s spot.e
     m.place (← m.lowFor (← liftWhat f))
@@ -4533,20 +4591,26 @@ structure Going where
   spares  : Bool := false
   /-- Does it open old cells early, so that new ones can go there? -/
   early   : Bool := true
+  /-- Does it put what's needed after a call in a cell? -/
+  packs   : Bool := false
+  /-- Everything that was finished on the way. A second try starts with it, so that nobody compiles the same function twice. -/
+  done    : IO.Ref (Option Environment)
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. If that isn't enough either, everything that it calls has to look too. -/
 def withSpare (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
   let before ← saveState
+  let done ← IO.mkRef none
   let rec go (how : Going) : Nat → TermElabM Low
     | 0 => write how
     | more + 1 => do
       try write how catch e =>
         let .internal id _ := e | throw e
         let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
-          else if id == needsFewer && how.early then pure { how with early := false } else throw e
+          else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs then pure { how with packs := true } else throw e
         before.restore
+        if let some env := ← done.get then setEnv env
         go how more
-  go { careful } 3
+  go { careful, done } 4
 
 /-- Compile this one, and first everything that it calls. -/
 partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : TermElabM Unit := do
@@ -4555,6 +4619,12 @@ partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : T
   let some low := (lows.getState (← getEnv)).find? (·.name == name) | throwError "I lost '{name}'."
   for u in low.uses do compileLow backend u (deep - 1)
   compile backend (mkIdent name)
+
+/-- Compile it right away. If there aren't enough registers to do it the best way, there's one that needs fewer. -/
+def compileNow (backend : Backend) (low : Low) (how : Going) : TermElabM Unit := do
+  try withLCtx {} {} <| compileLow backend low.name catch e =>
+    if how.early || !how.packs then if (← e.toMessageData.toString).contains "too much to remember" then throw (.internal needsFewer)
+    throw e
 
 /-- `spare.toNat < 2 ^ 31` -/
 def smallSpare (x : Expr) : MetaM Expr := do ltOf (← mkAppM ``BitVec.toNat #[x]) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 31])
@@ -4758,7 +4828,7 @@ def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
   let ours := way
-  let way := { way with early := way.early && how.early }
+  let way := { way with early := way.early && how.early, packs := how.packs }
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
@@ -4785,8 +4855,13 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let lowFor (w : Expr) : MetaM Low := do
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
-    let (low, _) ← (withSpare careful fun how => makeLow ours backend root (what :: doing) w how).run
+    let old ← getEnv
+    let (low, _) ← (withSpare careful fun how => do
+      let low ← makeLow ours backend root (what :: doing) w how
+      unless measure?.isSome && low.deep do compileNow backend low how
+      return low).run
     if measure?.isSome && low.deep then throw (.internal needsCare)
+    unless old.contains low.name do how.done.set (some (← getEnv))
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
   let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
@@ -5014,7 +5089,14 @@ where
       let plain? := measure?
       let measure? ← measure?.mapM fun measure => mkLambdaFVars xs (measure.beta args)
       let size? ← measure?.mapM fun measure => do
-        let size := name ++ `size
+        -- It may be there from the first try.
+        let mut size := name ++ `size
+        let mut i := 1
+        repeat
+          let some (.defnInfo d) := (← getEnv).find? size | break
+          if d.value == measure then return mkConst size
+          i := i + 1
+          size := name ++ (`size).appendIndexAfter i
         addDecl <| .defnDecl { name := size, levelParams := [], type := ← inferType measure, value := measure, hints := .abbrev, safety := .safe }
         return mkConst size
       let type ← mkForallFVars xs natType
@@ -5180,21 +5262,10 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
-  let fewest ← IO.mkRef false
-  let go (way : Way) : TermElabM Low := do
-    let low ← withSpare false fun how => do
-      unless how.early do fewest.set true
-      makeLow way backend after [] what how
-    compileLow backend low.name
+  let low ← withSpare false fun how => do
+    let low ← makeLow way backend after [] what how
+    compileNow backend low how
     return low
-  -- If there aren't enough registers to do it the best way, there's one that needs fewer.
-  let before ← saveState
-  let low ← try go way catch e =>
-    unless (← e.toMessageData.toString).contains "too much to remember" do throw e
-    -- That was the one already.
-    if ← fewest.get then throw e
-    before.restore
-    go { way with early := false }
   -- The claim.
   let code := after ++ `code
   addAndCompile <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkConst (low.name ++ backend.names ++ `code), hints := .abbrev, safety := .safe }
