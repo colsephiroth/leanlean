@@ -9,6 +9,7 @@ open LeanLean LeanLean.Arm
 
 compile_def plus for arm
 compile_def chained for arm
+compile_def again for arm
 compile_def addEach for arm
 compile_def shiftEach for arm
 

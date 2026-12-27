@@ -1479,6 +1479,7 @@ FRESH = {
     "plain": ([NATS], ("list", "new"), lambda xs: [lambda x: x, lambda x: x + 1] if xs else [], ["nat"], "nat"),
     "plus": (["nat"], ("option", "new"), lambda k: (lambda x: lambda y: x + y + k,), ["nat", "nat"], "nat"),
     "chained": ([NATS], ("list", "new"), chained, ["nat"], "nat"),
+    "again": (["nat", "nat"], ("option", "new"), lambda k, n: (lambda x: x + k * n,), ["nat"], "nat"),
     "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
     "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
     "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None)}
@@ -1501,6 +1502,8 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
             first, again, home = beside(name, code, block, codes["Fresh.call"][1])
             while True:
                 xs, ys = [some[k]() for k in gets], [some[k]() for k in asks]
+                if name_ == "again":
+                    xs[1] %= 9
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
                 # These are for the new functions, so until then they're ours.
@@ -1513,12 +1516,12 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "addEach", "shiftEach") else 1536
+            enough = 3584 if name_ in ("chained", "again", "addEach", "shiftEach") else 1536
             spare = random.choice([1024, 1279, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
             later = [pool.where(c) for c in later]
-            n = max([len(x) for x in xs if isinstance(x, list)], default=0)
+            n = xs[1] if name_ == "again" else max([len(x) for x in xs if isinstance(x, list)], default=0)
 
             def do(what_, stack, bytes_, *args):
                 """One call, and a look at everything afterwards. `mine` is what's still held."""

@@ -60,7 +60,7 @@ structure Placed where
 /-- The text, and what's known about the functions in it, for everything that gets written here. It's always the same variable, so nobody has to hand it on. In the functions that come out it's the first argument,
 if they need it. -/
 def libVar : Expr := .fvar ⟨`LeanLean.lib⟩
-def usesLib (e : Expr) : Bool := e.hasAnyFVar (· == libVar.fvarId!)
+def usesLib (e : Expr) : Bool := (e.find? (· == libVar)).isSome
 
 /-- While a function gets written, it can turn out that it calls one that somebody handed over. Then it all starts again, with the note that says how much of the stack is left for that. -/
 initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsSpare
@@ -399,7 +399,7 @@ def knownFor (s : Now) (v : Expr) : Option Known := s.known.find? (·.v == v)
 /-- The proof that somebody holds `v`. -/
 def holding (s : Now) (v : Expr) : MakeM Expr := do
   let some i := s.has.findIdx? (fun | .value v' .. => v' == v | .room .. => false) | throwError "I lost this value:{indentExpr v}"
-  let R := ghostOut holdersType (← read).R
+  let R := (← read).tail
   let mut h := mkApp3 (mkConst ``List.Mem.head [0]) holderType (← s.has[i]!.say) (← sayAll (s.has.drop (i + 1)) R)
   for j in (List.range i).reverse do
     h := mkApp5 (mkConst ``List.Mem.tail [0]) holderType (← s.has[i]!.say) (← s.has[j]!.say) (← sayAll (s.has.drop (j + 1)) R) h
@@ -2532,14 +2532,16 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
 def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let ms ← find.fnArgs f args
+  let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
+  -- A function that this one got itself is an argument like any other, and stays in its place.
+  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
     if m == .gone then
       for x in (collectFVars {} a).fvarIds do
         let x := mkFVar x
-        if (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x)) then unless outside.contains x do outside := outside.push x
+        if ← here x then unless outside.contains x do outside := outside.push x
   let dyn := (args.zip ms).filter (·.2 != .gone) |>.map (·.1)
   withLocalDeclsDND (← (outside ++ dyn).mapM fun a => return (← freshName, ← inferType a)) fun xs => do
     let mut args' := #[]
@@ -2758,6 +2760,14 @@ where
 
 /-! ### New functions -/
 
+/-- `f (g x)`, for `(f ∘ g) x`, and the same for a few more that only put functions together. -/
+def spelledOut (e : Expr) : MetaM Expr :=
+  Core.transform e (pre := fun e => do
+    let some n := e.getAppFn.constName? | return .continue
+    unless [``id, ``Function.comp, ``Function.const, ``flip].contains n do return .continue
+    let some e ← unfoldDefinition? e | return .continue
+    return .visit e.headBeta)
+
 /-- `x`, for `(x, y).1`. -/
 def fieldsOut (e : Expr) : MetaM Expr := do
   let env ← getEnv
@@ -2812,7 +2822,7 @@ def liftOf (root : Name) (s : Now) (e : Expr) : MetaM (Name × Expr) := do
     for i in [0:outside.size] do
       if i + 1 == outside.size then parts := parts.push rest else
         parts := parts.push (← mkAppM ``Prod.fst #[rest]); rest ← mkAppM ``Prod.snd #[rest]
-    let body := (mkApp e (← mkAppM ``Held.get #[x])).headBeta
+    let body ← spelledOut (mkApp e (← mkAppM ``Held.get #[x])).headBeta
     mkLambdaFVars #[c, x] (body.replaceFVars outside parts)
   if let some (_, name) := (lifts.getState (← getEnv)).find? (·.1 == value) then return (name, env)
   let mut i := 1
@@ -3540,8 +3550,8 @@ def answerOf_ (e : Expr) : MetaM (Expr × Bool) := do
 /-- Whoever calls a function by its word only knows that there are 1024 boxes of the stack. -/
 def tooDeep {α : Type} (low : Low) : TermElabM α := do
   let f := low.what.getLambdaBody.getAppFn
-  let e ← lambdaTelescope (← unfoldDefinition? f).get! fun xs e => mkLambdaFVars xs[1:] e
-  throwError "So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:{indentExpr e}"
+  lambdaTelescope (← unfoldDefinition? f).get! fun xs e => do
+    throwError "So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:{indentExpr (← mkLambdaFVars xs[1:] e)}"
 
 /-- What has to be true about the code that a function needs. `home` is where that ends. The code of a new function finds that in its own cell `c`. -/
 def keptAt (way : Way) (kept : Name) (home? : Option Expr) (c : Expr) : MetaM Expr := do
@@ -3623,7 +3633,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
         plain (← instantiateMVars (← inferType proof)) proof #[] #[] fun conditions conditions' returns proof => do
           let args := returns.getAppArgs
           let anywhere := returns.isAppOfArity ``Comes 10
-          if isNew && anywhere then throwError "So far a function in `New` can't get another function, unless it's clear from the start which one."
+          if isNew && anywhere then throwError "So far a function in `New` can't get another function or make one, unless it's clear from the start which one."
           unless returns.isAppOfArity ``Returns 10 || anywhere do throwError "I didn't expect this claim:{indentExpr returns}"
           let (T, x, stack) := (args[1]!, args[7]!, args[9]!)
           let code := mkConst code

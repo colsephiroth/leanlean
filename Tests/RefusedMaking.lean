@@ -59,7 +59,7 @@ compile_def atZero
 
 def tryIt (f : Nat → Option Nat) (x : Nat) : New (Option Nat) := make (f x)
 /--
-error: So far a function in `New` can't get another function, unless it's clear from the start which one.
+error: So far a function in `New` can't get another function or make one, unless it's clear from the start which one.
 -/
 #guard_msgs in
 compile_def tryIt

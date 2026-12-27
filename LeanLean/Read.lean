@@ -581,7 +581,8 @@ def prove? (p : Expr) : ReadM (Option Expr) := do
   let place := mkApp (mkAppN p (s.asked.map (·.2.2))) (mkRawNatLit s.facts.size)
   if let some proof? := s.tried[place]? then
     let lctx ← getLCtx
-    unless proof?.any (·.hasAnyFVar (!lctx.contains ·)) do return proof?
+    -- The same part can be in a proof very often. `find?` looks at each one only once, and `hasAnyFVar` doesn't.
+    unless proof?.any fun h => (h.find? fun x => x.isFVar && !lctx.contains x.fvarId!).isSome do return proof?
   let facts ← s.facts.mapM known
   let proof? ← withErasedFVars later do
     let facts := facts ++ (← rulesIn #[p]).map (fun (rule, proof) => hinted rule proof)

@@ -40,7 +40,14 @@ def chained (ks : List Nat) : List (Nat → Nat) := match ks with
     | f :: fs => (fun x => f (x + k)) :: f :: fs
 
 /-- One after the other, with two that somebody else hands over. -/
-def after (f g : Nat → Nat) : Option (Nat → Nat) := some fun x => f (g x)
+def after (f g : Nat → Nat) : Option (Nat → Nat) := some (f ∘ g)
+
+/-- Add `k` for `n` times, with one function behind the other. -/
+def again (k n : Nat) : Option (Nat → Nat) := match n with
+  | 0 => some id
+  | n + 1 => match again k n with
+    | none => none
+    | some f => some (f ∘ (· + k))
 
 /-! ## Make some and use them -/
 

@@ -90,4 +90,32 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
   rw [shiftEach_is, r, show max (64 + (64 * ks.length + 240)) (max 208 s.toNat) = s.toNat by omega] at c
   exact c
 
+/-! ## What's refused -/
+
+def double (xs : List UInt64) : List UInt64 := match xs with
+  | [] => []
+  | x :: xs => x.wrappingAdd x :: double xs
+def later (k : UInt64) : Option (List UInt64 → List UInt64) := some fun xs => k :: double xs
+/--
+error: So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:
+  fun x => c.snd :: double x.get
+-/
+#guard_msgs in
+compile_def later
+
+def sameLetter (c : Char) : Option (Char → Bool) := some fun d => c == d
+/--
+error: So far I can only compare numbers, and this compares values:
+  x_1.snd = x_2.get
+-/
+#guard_msgs in
+compile_def sameLetter
+
+def inNew (k : Nat) : New (List (Nat → Nat)) := make [fun x => x + k]
+/--
+error: So far a function in `New` can't get another function or make one, unless it's clear from the start which one.
+-/
+#guard_msgs in
+compile_def inNew
+
 end Tests.Fresh

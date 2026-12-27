@@ -1627,7 +1627,7 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
 - **English:** the two pieces of code are all that there is, and nothing in the claim is unknown any more. The 104 boxes for each number are 48 for the function and its place in the first list, and 56 for the answer and its place in the second.
 
-**Two arguments** are two functions: `fun x y => x + y + k` gets `x` and gives back a new function that remembers `x` and `k`. So giving a function only some of its arguments works too.
+**Two arguments** are two functions: `fun x y => x + y + k` gets `x` and gives back a new function that remembers `x` and `k`. So giving a function only some of its arguments works too, and so do `f ∘ g` and `flip f`.
 
 **No new one if it's clear which one it is.** In `xs.map fun x => x + k`, the compiler knows the function, and puts it right into the loop. There's no cell and no call.
 

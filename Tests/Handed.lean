@@ -54,8 +54,8 @@ def orThisOne (o : Option (Nat → Nat)) (f : Nat → Nat) : Option (Nat → Nat
 
 /-! ## Something to hand over
 
-So far the compiler can't make a new function while the program runs. But a claim says exactly what it has to be: a cell with the address of some code in front, and then whatever that code wants to remember.
-So here are four such pieces of code. What they get first is that whole cell. The `Option` at the end is `none`, and is a place where a function could be. It's there so that the claim is the one for code that others can call. -/
+The compiler can make new functions itself, and `Fresh.lean` has those. But a claim says exactly what one has to be: a cell with the address of some code in front, and then whatever that code wants to remember.
+So here are four such pieces of code, put together by hand. What they get first is that whole cell. The `Option` at the end is `none`, and is a place where a function could be. It's there so that the claim is the one for code that others can call. -/
 
 /-- What's in the cell of `(x :: ·)`: the address of the code, and `x`. -/
 abbrev Remembers := Nat × UInt64 × Option (Nat → Nat)
