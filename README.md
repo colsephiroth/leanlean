@@ -1637,6 +1637,7 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 - It can only remember values and numbers, not blocks of memory or proofs.
 - Making one in a function in `New`.
 - One that compares two letters.
+- The list of costs says how big the code of the function itself is, and not yet how big the row with the code of its new functions is.
 
 ### What a function costs
 
