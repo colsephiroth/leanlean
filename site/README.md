@@ -30,6 +30,10 @@ The list of links between proofs is kept next to the finished site, in `proofs.j
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
+A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from doesn't pass its checks.
+
+If the site still can't be made after a merge, the last good one stays online, and an issue called "The site stopped updating" opens by itself. It closes again once the site can be made.
+
 ## The map
 
 The map runs as WebAssembly, on a canvas that fills the window. `map/` becomes one file, `map.wasm`, and that file isn't in the repository: the job builds it from the source each time, with the Rust that `map/rust-toolchain.toml` names and no packages from outside. The same Rust always makes the same bytes. So you can check the file on the site: `make.py` prints its SHA-256, on your computer and in the job on GitHub.
