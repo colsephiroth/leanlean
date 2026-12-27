@@ -1,4 +1,5 @@
 import LeanLean.X86.Pictures
+import LeanLean.Making
 
 /-! # Layer 6: from a Lean `main` to a file that Linux can run
 
@@ -21,7 +22,7 @@ def printed (name : Name) : MetaM (Expr × Expr) := do
   let some value := info.value? | throwError "I can't look into '{name}'."
   unless ← isDefEq info.type (mkApp (mkConst ``IO) (mkConst ``Unit)) do throwError "A program has the type IO Unit, and '{name}' has the type{indentExpr info.type}"
   let (``IO.println, #[α, how, x]) := (← zetaReduce value).consumeMData.getAppFnArgs |
-    throwError "So far I can only make a program that prints one number, like this:\n  def {name.getString!} : IO Unit := IO.println (gcd 1071 462)"
+    throwError "So far I can only make a program that prints one number, like this:\n  def {name.getString!} : IO Unit := IO.println (gcd 1071 462)\nOr one that shows one picture after the other. The comment of `compile_program` has an example."
   unless [``Nat, ``UInt64].any (← whnfR α).isConstOf do throwError "So far a program can print a Nat or a UInt64, and this has the type{indentExpr α}"
   -- Somebody could have another idea of how to write a number.
   unless ← isDefEq how (← synthInstance (mkApp (mkConst ``ToString [0]) (← whnfR α))) do throwError "So far a program can only print a number the way Lean normally does."
@@ -64,17 +65,20 @@ def showing? (value : Expr) : MetaM (Option Showing) := do
   return some ⟨σ, first, look, next, count, ms⟩
 
 /-- Compile one part of a program, and give back the name that it has. A part without a name gets one: that's `part`. -/
-def compilePart (f : Ident) (part : Name) (e : Expr) : MetaM Name := do
+def compilePart (f : Ident) (part : Name) (e : Expr) : TermElabM Name := do
   let name ← match e with
     | .const c [] => pure c
     | _ => do
       addAndCompile <| .defnDecl { name := part, levelParams := [], type := ← inferType e, value := e, hints := .abbrev, safety := .safe }
+      enableRealizationsForConst part
       pure part
-  unless (← getEnv).contains (name ++ `compiled) do compile x86 (mkIdentFrom f (`_root_ ++ name))
+  unless (← getEnv).contains (name ++ `compiled) do
+    unless ← makesValue name do throwError "So far a program can only show pictures if this makes a new value or text, and it doesn't:{indentExpr e}"
+    compileMaking x86 (mkIdentFrom f (`_root_ ++ name))
   return name
 
 /-- What `compile_program` does with a program that shows pictures. -/
-def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : MetaM Unit := do
+def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : TermElabM Unit := do
   let (file, plays) := (name ++ `file, name ++ `plays)
   let first ← compilePart f (name ++ `first) it.first
   let look ← compilePart f (name ++ `look) it.look
@@ -82,7 +86,7 @@ def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : Meta
   let deepest (g : Name) : MetaM Nat := do
     let says := (← getConstInfo (g ++ `compiled)).type
     forallTelescope says fun _ said => do
-      unless said.isAppOf ``Makes do throwError "So far a program can only show pictures if '{g}' makes a new value or text, and it doesn't."
+      unless said.isAppOf ``Makes do throwError "So far a program can only show pictures if '{g}' makes a new value or text, whatever it gets."
       let some k ← getNatValue? said.appArg! | throwError "I can't see how much of the stack '{g}' needs."
       return k
   let k := max (← deepest first) (max (← deepest look) (← deepest next))

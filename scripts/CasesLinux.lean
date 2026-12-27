@@ -1,4 +1,5 @@
 import Tests.X86.Program
+import Tests.X86.Life
 import Tests.Claims
 
 /-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something or to wait, what it makes of a program file, and
@@ -128,8 +129,17 @@ def run (name : String) (f : List Byte) (replies : List Reply) : IO Unit := do
     cores := cores.push (core p.core)
   IO.println s!"run;{name};{"/".intercalate (replies.map reply)};{events all};{"/".intercalate cores.toList}"
 
+/-- The whole programs, each with the normal Lean program next to it. The ones that show pictures are here too. -/
+def programs : List (String × IO Unit × List Byte) := Program.all ++ [("life", Life.main, Life.main.file)]
+
 def main : IO Unit := do
   IO.setRandSeed 1
+  -- The whole files. The script starts them right away, and here the ordinary Lean programs run at the same time, because one of them takes a while.
+  let mut said := []
+  for (name, program, file) in programs do
+    IO.println s!"file;{name};{bytes file}"
+    said := said ++ [(name, ← IO.asTask (prio := .dedicated) do return (← IO.FS.withIsolatedStreams program).1)]
+  (← IO.getStdout).flush
   let word := return BitVec.ofNat 64 (← below (2 ^ 64))
   let yes (took : Nat) : IO Reply := return ⟨took, none, ← word, ← word⟩
   let no (e : Nat) (_ : 0 < e ∧ e ≤ 4095) : IO Reply := return ⟨0, some ⟨e - 1, by omega⟩, ← word, ← word⟩
@@ -147,25 +157,23 @@ def main : IO Unit := do
     waitOnce 0 (← below 2000000) (← no 14 (by decide))
   waitOnce 1 0 (← yes 0)
   waitOnce 1 (← below 1000) (← yes 0)
-  for (name, _, file) in Program.all do load name file
+  for (name, _, file) in programs do load name file
   for i in [0:60] do
     let f ← anyFile
     if (loads f).isSome then load s!"any{i}" f
   -- The entries may take 65536 bytes at most.
   load "most" (manyEntries 1170)
   refuse "tooMany" (manyEntries 1171)
-  for (name, _, f) in Program.all do
-    unless name = "tenThousand" do
+  for (name, _, f) in programs do
+    unless name = "tenThousand" || name = "life" do
       for i in [0:12] do
         let replies ← (List.range 25).mapM fun k => do
           match ← below 12 with
-          | 0 => if i < 6 then yes 1 else no 27 (by decide)
+          | 0 => if i < 6 then yes 1 else no 14 (by decide)
           | 1 => if i < 6 || k = 0 then yes 1 else yes 0
           | 2 | 3 | 4 => yes ((← below 20) + 1)
           | _ => yes 1
         run name f replies
       run name f []
-  -- The whole files, and what the ordinary Lean programs print.
-  for (name, program, file) in Program.all do
-    let (said, _) ← IO.FS.withIsolatedStreams program
-    IO.println s!"file;{name};{bytes file};{bytes (asBytes said)}"
+  -- What the ordinary Lean programs print.
+  for (name, text) in said do IO.println s!"said;{name};{bytes (asBytes (← IO.ofExcept text.get))}"

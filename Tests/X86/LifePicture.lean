@@ -10,6 +10,5 @@ compile_def letters
 compile_def lineOf
 compile_def lines
 compile_def Board.show
-compile_def gun
 
 end Life

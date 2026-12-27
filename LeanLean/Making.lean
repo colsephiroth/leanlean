@@ -2813,7 +2813,11 @@ where
     let counts (l : Array Expr) : Array Expr := if made then l.pop else l
     let define (value : Expr) : MetaM Unit := do
       addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
-    let some size := size? | return ← define (← mkLambdaFVars all body)
+    let some size := size? | do
+      define (← mkLambdaFVars all body)
+      -- So that the reader can say `rw [f.room]`.
+      unless made do enableRealizationsForConst name
+      return
     let some measure := measure? | return
     let result ← inferType body
     -- All the arguments in one.

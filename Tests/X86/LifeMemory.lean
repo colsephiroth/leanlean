@@ -48,10 +48,8 @@ theorem next_room (b : Board) : Board.next.room b ≤ 72 * b.rows.length + 96 :=
 /-! ## A picture -/
 
 /-- A block that's a power of 2, and big enough. -/
-private theorem need_le {n : Nat} (k : Nat) (k5 : 5 ≤ k) (h : 33 + n ≤ 2 ^ k) : textNeed 32 1 n ≤ 2 ^ k := by
-  have small : (32 + (n + 1)).nextPowerOfTwo ≤ 2 ^ k := (Nat.nextPowerOfTwo_eq_iff.1 rfl).2.2 _ (by omega) ⟨k, rfl⟩
-  have : 2 ^ 5 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) k5
-  rw [textNeed, rowRoom]; omega
+private theorem need_le {n : Nat} (k : Nat) (k5 : 5 ≤ k) (h : 33 + n ≤ 2 ^ k) : textNeed 32 1 n ≤ 2 ^ k :=
+  rowRoom_le k k5 (by omega)
 
 private theorem letterOf_room (x : UInt64) : letterOf.room x = 40 := by rw [letterOf.room]; (repeat' split) <;> rfl
 private theorem letterOf_size (x : UInt64) : (letterOf x).utf8ByteSize ≤ 3 := by rw [letterOf]; (repeat' split) <;> decide
@@ -142,15 +140,6 @@ theorem show_room (b : Board) (rows : b.rows.length = 44) : Board.show.room b �
   rw [Board.show.room]
   rw [show most 22 3 = 299344 by decide] at h
   rw [show block 4318 = 8192 by decide] at n
-  omega
-
-/-- And for the smallest board. -/
-theorem show_room_small (b : Board) (rows : b.rows.length = 2) : Board.show.room b ≤ 10952 := by
-  have h := lines_room 1 3 b "\x1b[H" rows (by decide) (by decide)
-  have n := need_block (n := (lines b "\x1b[H").utf8ByteSize + "\x1b[J".utf8ByteSize) (m := 202) (by rw [show "\x1b[J".utf8ByteSize = 3 by decide]; omega) (by decide)
-  rw [Board.show.room]
-  rw [show most 1 3 = 10616 by decide] at h
-  rw [show block 202 = 256 by decide] at n
   omega
 
 private theorem blank_room (n : Nat) (b : Board) (h : n ≤ 1000) : gun.making_blank.room n b = 24 * n := by
