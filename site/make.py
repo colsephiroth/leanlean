@@ -3,7 +3,7 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, card.png and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
+What goes in: the page (index.html, map.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
 - ideas.json, next to this file: the ideas, their states and their words, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
@@ -212,7 +212,12 @@ data = dict(
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
-for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
+for f in ("map.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
+# The page says how big Game of Life is. That number comes from costs.txt, which the build checks.
+size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
+page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", f"{int(size[1]):,}" if size else "", read("site/index.html"))
+if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
+with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.

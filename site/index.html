@@ -91,6 +91,20 @@ body>section{display:none}
 .demo input{flex:1;font-family:var(--mono)}
 .demo .stick{color:#22242b;justify-self:end;width:min(100%,430px);margin-top:18px;transform:rotate(-1.4deg);padding:18px 22px 20px}
 .demo .stick h3{color:#22242b}
+/* the film: what Game of Life printed */
+.film{display:grid;gap:12px}
+.screen{padding:14px;color:var(--blue)}.screen canvas{display:block;width:100%;height:auto;aspect-ratio:64/44}
+.reel{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.reel button{min-height:44px;padding:0 16px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:var(--wob)}#play{min-width:92px}
+.reel button:hover:enabled{background:var(--hi)}.reel button:disabled{opacity:.5;cursor:default}
+.reel span{margin-left:auto;font-variant-numeric:tabular-nums}
+.film .stick{color:#22242b;padding:16px 22px 20px;transform:rotate(-1deg);margin:4px 6px 6px}.film .stick h3{margin-bottom:4px}
+.pairs{display:grid;gap:34px;margin-top:34px}
+.pairs h3{font:400 28px/1.1 var(--pen);margin-bottom:12px}
+.pairs h4{color:var(--soft);font:700 16px/1.3 var(--sans);margin-bottom:8px}
+.pairs .two{display:grid;grid-template-columns:1.15fr 1fr;gap:20px 34px;padding:20px 24px}
+.m sub,.m sup{font-size:.7em;line-height:0}
+.pairs section>p{max-width:78ch;margin-top:12px}
 
 /* why */
 .ways{display:grid;gap:30px;margin-top:34px}
@@ -303,7 +317,7 @@ body>section{display:none}
 @media(max-height:480px){.hello{display:none}.v-log .top{padding-block:2px}}
 @media(max-width:820px){.split{grid-template-columns:minmax(0,1fr)}.way{grid-template-columns:1fr}}
 @media(max-width:620px){.way ol{flex-direction:column;align-items:stretch}.way li.to,.way.ours li.to{flex:none;max-width:none;padding:6px 0}.to i{display:none}.to::before{content:"↓ ";font-weight:800}
-.demo .two{grid-template-columns:1fr;gap:14px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}body:not(.v-map,.v-log) .top{gap:0 12px}.top b{flex-basis:100%}body:not(.v-map,.v-log) .top>a{font-size:22px;padding:0 6px}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
+.demo .two,.pairs .two{grid-template-columns:minmax(0,1fr);gap:14px}.pairs .two{padding:16px 16px 18px}.pairs pre{font-size:13px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}body:not(.v-map,.v-log) .top{gap:0 12px}.top b{flex-basis:100%}body:not(.v-map,.v-log) .top>a{font-size:22px;padding:0 6px}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
 
 /* the tray under the board */
 footer{margin-top:20px}
@@ -322,6 +336,57 @@ footer{margin-top:20px}
 <svg class="under" viewBox="0 0 470 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 10C90 2 170 3 250 7S400 12 466 4"/></svg>
 <p class="big">You write ordinary functions in Lean. They become machine code, together with a proof that the machine code does exactly what your function says.</p>
 <div class="go"><a href="#map" data-sk="go">Open the map</a><a href="https://github.com/colsephiroth/leanlean" data-sk="btn">See the code</a></div>
+</div>
+<figure class="film">
+<div class="screen" data-sk="btn"><canvas id="film" width="640" height="440" role="img" aria-label="Game of Life. A pattern in the top left corner sends out gliders, one after the other. They come back in on the other side, and in the end they run into the pattern that made them."></canvas></div>
+<div class="reel"><button type="button" id="play" disabled>Play</button><button type="button" id="again0" disabled>Start over</button><span id="at" class="note">Getting the pictures…</span></div>
+<figcaption class="stick" data-sk="idea"><h3>This is a whole program, written in Lean</h3><p>It plays Conway's Game of Life. It became a file of <b><!--size-->60,840<!--/size--> bytes</b> with nothing in it from C or from Lean's runtime, and it's proved that every cell in all 840 pictures is the way the rules say.</p></figcaption>
+<p class="note">You're watching a recording: these are the pictures that the program printed on Linux, at the speed it asks for.</p>
+</figure></div></div>
+
+<div class="band" id="game"><div class="in">
+<h2>The proof is about the rules, not about the code</h2>
+<p class="lead">The program works out 64 cells at once, because one at a time would take too long. What's proved about it doesn't mention any of that. It only talks about the rules that everybody knows, and about what shows up on the screen.</p>
+<div class="pairs">
+<section><h3>The program</h3><div class="two" data-sk="btn"><div><h4>In Lean</h4><pre tabindex="0">def main : IO Unit := do
+  let mut board := gun
+  for _ in [0:840] do
+    IO.print board.show
+    IO.sleep 50
+    board := board.next
+
+compile_program main with 256 MB</pre></div><div><h4>The same in math</h4><p class="m">b<sub>0</sub> = gun and b<sub>k+1</sub> = next(b<sub>k</sub>)
+For k = 0, …, 839, in this order: print show(b<sub>k</sub>), then wait 0.05 seconds</p></div></div>
+<p>An ordinary Lean <code>main</code>. <code>gun</code> is a pattern that sends out a new glider every 30 steps. The last line makes the file, together with its proof.</p></section>
+<section><h3>The rules</h3><div class="two" data-sk="btn"><div><h4>In Lean</h4><pre tabindex="0">def life (w : World) : World := fun r c =&gt;
+  match neighbors w r c with
+  | 2 =&gt; w r c
+  | 3 =&gt; true
+  | _ =&gt; false</pre></div><div><h4>The same in math</h4><p class="m">life(w)(r, c) is
+true, if neighbors(w, r, c) = 3
+w(r, c), if neighbors(w, r, c) = 2
+false, if it's any other number</p></div></div>
+<p>The world is a plane without an end, and each cell is alive or not. <code>neighbors</code> counts how many of the eight cells around it are alive. With three neighbors a cell is alive next, with two it stays as it is, and with any other number it's dead.</p></section>
+<section><h3>What's proved</h3><div class="two" data-sk="proved"><div><h4>In Lean</h4><pre tabindex="0">def film (n : Nat) (w : World) :
+    List Act :=
+  (List.range n).flatMap fun k =&gt;
+    [.print (picture 22 (Nat.repeat life k w)),
+     .wait 50000000]
+
+theorem main_plays :
+    Plays main.file (film 840 gun.world)</pre></div><div><h4>The same in math</h4><p class="m">film(n, w) = picture(22, w), wait, picture(22, life(w)), wait, …, picture(22, life<sup>n−1</sup>(w)), wait
+Plays(main.file, film(840, world(gun)))</p></div></div>
+<p>Start the file, and it shows the gun, then what the rules make of it, and so on, 840 pictures in all, with a wait of at least 0.05 seconds after each. Then it quits. If Linux refuses something on the way, it stops early, with an error.</p></section>
+</div>
+<div class="facts">
+<div><h3>What the proof covers</h3><p>Everything that the program does, from its first instruction to its last: the rules, the pictures, the memory it asks for, and that it touches no other.</p></div>
+<div><h3>What's still trusted</h3><p>The chip and Linux do what we wrote down about them, Lean's proof checker is right, and your window shows text the way it should. <a href="#trust">The whole list</a> is further down.</p></div>
+<div><h3>Look closer</h3><p><a href="#life">See it on the map</a>, with every step of the proof, or <a href="#try">run it yourself</a>.</p></div>
+</div></div></div>
+
+<div class="band" id="close"><div class="in split"><div>
+<h2>Up close: a function of 7 bytes</h2>
+<p class="lead">The big program is made of pieces like this one. Type a number, and see what the chip does with it. Each piece comes with its own proof, and the proof of the whole file is put together from those.</p>
 </div>
 <div class="demo">
 <div class="two" data-sk="btn"><div><h3>You write this, in Lean</h3><pre>def double (x : UInt64) :
@@ -344,7 +409,7 @@ footer{margin-top:20px}
 <div class="facts">
 <div><h3>It isn't a new language</h3><p>It's a normal library. Every LeanLean function is a real Lean function, and Lean itself hasn't had to change.</p></div>
 <div><h3>No proof, no program</h3><p>If the compiler misses something, there's no proof and so no code. You get an error, never a wrong program.</p></div>
-<div><h3>Early, but real</h3><p>It compiles functions for x86-64 and 64-bit Arm. On x86-64 Linux, normal Lean programs can call them, and a first whole program prints a number with nothing under it but Linux.</p></div>
+<div><h3>Early, but real</h3><p>It compiles functions for x86-64 and 64-bit Arm. They can work with lists, arrays, strings, types of your own, and whole numbers from 0 up, however big. On x86-64 Linux, normal Lean programs can call the ones that work with simple numbers and memory, and whole programs like the one above run with nothing under them but Linux.</p></div>
 </div></div></div>
 
 <div class="band" id="stands"><div class="in">
@@ -420,7 +485,7 @@ const f1=n=>Math.round(n*10)/10,
  loop=(w,h,R)=>{const n=15,p=[];for(let i=0;i<=n+1;i++){const a=-2.3+i/n*6.6,g=1+i/n*.07+(R()-.5)*.035;p.push([w/2+Math.cos(a)*(w/2+7)*g,h/2+Math.sin(a)*(h/2-1)*g])}return`M${f1(p[0][0])} ${f1(p[0][1])}`+p.slice(1,-1).map((q,i)=>`Q${f1(q[0])} ${f1(q[1])} ${f1((q[0]+p[i+2][0])/2)} ${f1((q[1]+p[i+2][1])/2)}`).join('')};
 /* what each kind of thing looks like: the color of its line, how it's filled, and its width */
 const PEN={built:['green',{shade:9}],progress:['orange',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],ax:['ink',{fill:'ink'}],
- btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
+ btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
 const look=n=>n.t=='idea'?n.x.state||'group':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.t=='lib'?n.x[3]=='theorem'?'libthm':'lib':'ax';
 function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2.3,edge=o.loop?loop:o.pill?pill:square,p=(d,s)=>`<path d="${d}" style="${s}"/>`,small=h<24;let s='';
  if(o.arrow)s=p(stroke(2,h/2,w-3,h/2,R,2.4)+`M${w-15} ${h/2-7}L${w-2} ${h/2}L${w-14} ${h/2+7}`,`stroke:var(--${c});stroke-width:${wide}`);else{
@@ -441,7 +506,29 @@ const top64=1n<<64n,run=()=>{const v=$('x').value.trim();let a='type a whole num
  [a,b,c].forEach((t,i)=>$('run').rows[i].cells[2].textContent=t)};
 $('x').oninput=run;
 
-$('cmds').innerHTML=[['Get it, build it, and check every proof','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native'],['Make the program that prints a number, and run it','lake exe program\n./gcd']]
+/* the film at the top. film.txt.gz is what the program wrote, byte by byte, and .github/workflows/check.yml compares it with a new run each time. A letter shows two cells, one above the other.
+   So nothing here knows the rules of the game: this only reads the letters. */
+{const c=$('film'),x=c.getContext('2d'),W=64,H=44,R=rng('film'),shake=Array.from({length:W*H*4},()=>(R()-.5)*1.6),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ let F=[],k=0,on=!still,seen=false,last=0,due=0,done=false;
+ const paint=()=>{const w=Math.round(c.clientWidth*Math.min(devicePixelRatio||1,2));if(!w||!F[k])return;if(c.width!=w){c.width=w;c.height=Math.round(w*H/W)}
+  const s=w/W,u=s/10;x.clearRect(0,0,c.width,c.height);x.fillStyle=getComputedStyle(c).color;x.beginPath();
+  F[k].forEach((l,r)=>{let i=0;for(const a of l){for(const[y,z]of[[2*r,a=='█'||a=='▀'],[2*r+1,a=='█'||a=='▄']])if(z){const q=(y*W+i)*4,e=n=>shake[q+n]*u,X=i*s+u*.7,Y=y*s+u*.7,d=s-u*1.4;x.moveTo(X+e(0),Y+e(1));x.lineTo(X+d+e(2),Y+e(3));x.lineTo(X+d+e(1),Y+d+e(0));x.lineTo(X+e(3),Y+d+e(2));x.closePath()}i++}});x.fill()},
+ say=()=>{$('at').textContent=done&&k==F.length-1?`All ${F.length} pictures. The program has quit.`:`Picture ${k+1} of ${done?F.length:840}`;$('play').textContent=on?'Pause':'Play'},
+ step=t=>{if(!on||!seen||document.hidden){last=0;return}
+  if(last)due+=Math.min(t-last,100);last=t;let n=0;while(due>=50){due-=50;n++}
+  if(n&&k<F.length-1){k=Math.min(k+n,F.length-1);paint();say()}
+  if(done&&k==F.length-1){on=false;last=0;say();return}requestAnimationFrame(step)},
+ go=()=>{if(on&&seen&&!last){last=performance.now();requestAnimationFrame(step)}};
+ $('play').onclick=()=>{on=!on;if(on&&done&&k==F.length-1)k=0;paint();say();go()};
+ $('again0').onclick=()=>{k=0;due=0;on=true;paint();say();go()};
+ document.addEventListener('visibilitychange',go);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);new ResizeObserver(paint).observe(c);
+ const get=async()=>{try{const r=await fetch('film.txt.gz');if(!r.ok)throw r.status;
+   let b=await r.blob();if(new Uint8Array(await b.slice(0,1).arrayBuffer())[0]==31)b=await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+   F=(await b.text()).split('\x1b[H').slice(1).map(p=>p.split('\x1b[K\n').slice(0,-1));done=true;for(const i of['play','again0'])$(i).disabled=false;paint();say();go()}
+  catch(e){console.error(e);$('at').textContent='The recording didn\'t load.'}};
+ let asked=false;new IntersectionObserver(l=>{seen=l[l.length-1].isIntersecting;if(seen&&!asked){asked=true;get()}go()}).observe(c)}
+
+$('cmds').innerHTML=[['Get it, build it, and check every proof','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native'],['Make the Game of Life program and play it in your terminal, on Linux with an Intel or AMD chip','lake exe program\n./life']]
  .map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
 $('cmds').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;
  navigator.clipboard.writeText(t.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600)}).catch(()=>{getSelection().selectAllChildren(t);b.textContent='Selected'})};
@@ -687,7 +774,7 @@ $('lq').oninput=()=>C&&sift();$('lc').onchange=()=>C&&sift();
 document.querySelector('.top [data-tab=log]').addEventListener('click',()=>{if(tab=='log'&&C){plainAgain();mark='';toEnd()}});
 document.addEventListener('keydown',e=>{if(tab=='log'&&e.key=='Escape'&&$('tasks').classList.contains('open')&&narrow()){sheetTasks(false);$('tasksb').focus()}});
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
-const SECTIONS=['home','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
+const SECTIONS=['home','game','close','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
 let tab='home';
 function page(){const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
  document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
