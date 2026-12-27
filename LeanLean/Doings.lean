@@ -67,20 +67,21 @@ theorem Leads.read [MadeOf β] {r : ST.Ref σ β} (h : Leads y (F (S.read? r))) 
   exact ⟨x, Store.get?_iff.1 there, k⟩
 
 /-- Writing comes next. So the reference is there, and there's an `x` in it. -/
-theorem Leads.swap [MadeOf β] {r : ST.Ref σ β} {x : β} (h : Leads y (F (S.swap? r x))) (strict : F none = none) : ∃ old, S[refNumber r.ref]? = some ⟨old⟩ ∧ Leads y (F (now old (S.put r x))) := by
+theorem Leads.swap [MadeOf β] {r : ST.Ref σ β} {x : β} (h : Leads y (F (S.swap? r x))) (strict : F none = none) :
+    ∃ old S', S' = S.put r x ∧ S[refNumber r.ref]? = some ⟨old⟩ ∧ Leads y (F (now old S')) := by
   obtain ⟨p, e, k⟩ := h.call strict
   simp only [Store.swap?, Option.bind_eq_some_iff] at e
   obtain ⟨old, there, e⟩ := e
   cases e
-  exact ⟨old, Store.get?_iff.1 there, k⟩
+  exact ⟨old, _, rfl, Store.get?_iff.1 there, k⟩
 
 /-- A new reference comes next. Its number is the next one. -/
 theorem Leads.new {F : Option (ST.Ref σ β × Store) → Option (α × Store)} [MadeOf β] {x : β} (h : Leads y (F (S.new? x))) (strict : F none = none) :
-    ∃ r : ST.Ref σ β, refNumber r.ref = S.length ∧ Leads y (F (now r (S ++ [⟨x⟩]))) := by
+    ∃ (r : ST.Ref σ β) (S' : Store), S' = S ++ [⟨x⟩] ∧ refNumber r.ref = S.length ∧ Leads y (F (now r S')) := by
   obtain ⟨p, e, k⟩ := h.call strict
   simp only [Store.new?] at e
   split at e
-  · rename_i n; cases e; exact ⟨_, n, k⟩
+  · rename_i n; cases e; exact ⟨_, _, rfl, n, k⟩
   · cases e
 
 end Doing
@@ -99,14 +100,14 @@ theorem Store.made_new [MadeOf β] (S : Store) (x : β) : S.made ++ [MadeOf.made
 theorem Got.on [MadeOf β] {S : Store} {r : ST.Ref σ β} {x : β} {P : Pool} {o : Word × Pool} (h : Got C desk P (MadeOf.made x) (.value w (.ref (refNumber r.ref)) :: .store S.made :: R) o) :
     Fine C desk o.2.bytes.out (.value o.1 (MadeOf.made x) :: .value w (MadeOf.made r) :: .store S.made :: R) := h.fine
 /-- After `swapRef`: `x` is in the reference, and you have what was there. -/
-theorem Swapped.on [MadeOf β] {S : Store} {r : ST.Ref σ β} {x old : β} {P : Pool} {o : Word × Pool}
+theorem Swapped.on [MadeOf β] {S S' : Store} {r : ST.Ref σ β} {x old : β} {P : Pool} {o : Word × Pool} (e : S' = S.put r x)
     (h : Swapped C desk P (MadeOf.made old) (.value w (.ref (refNumber r.ref)) :: .store (S.made.set (refNumber r.ref) (MadeOf.made x)) :: R) o) :
-    Fine C desk o.2.bytes.out (.value o.1 (MadeOf.made old) :: .value w (MadeOf.made r) :: .store (S.put r x).made :: R) := by
-  have := h.fine; rwa [Store.made_put] at this
+    Fine C desk o.2.bytes.out (.value o.1 (MadeOf.made old) :: .value w (MadeOf.made r) :: .store S'.made :: R) := by
+  subst e; have := h.fine; rwa [Store.made_put] at this
 /-- After `newRef`: there's one more reference, with `x` in it. -/
-theorem Began.on [MadeOf β] {S : Store} {r : ST.Ref σ β} {x : β} {b n : Nat} {o : Word × Pool} (h : Began C desk S.made (MadeOf.made x) R b n o) (is : refNumber r.ref = S.length) (ne : o.1 ≠ 0) :
-    Fine C desk o.2.bytes.out (.value o.1 (MadeOf.made r) :: .store (S ++ [⟨x⟩] : Store).made :: R) := by
-  have := (h.found ne).1
+theorem Began.on [MadeOf β] {S S' : Store} {r : ST.Ref σ β} {x : β} {b n : Nat} {o : Word × Pool} (e : S' = S ++ [⟨x⟩]) (h : Began C desk S.made (MadeOf.made x) R b n o) (is : refNumber r.ref = S.length) (ne : o.1 ≠ 0) :
+    Fine C desk o.2.bytes.out (.value o.1 (MadeOf.made r) :: .store S'.made :: R) := by
+  subst e; have := (h.found ne).1
   rw [Store.made_length, ← is, Store.made_new] at this; exact this
 
 /-! ## The promise -/

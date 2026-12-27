@@ -3903,11 +3903,17 @@ def around (spot : Spot) : MakeM (Expr × Expr) := do
   let p := mkApp3 (mkConst ``Eq [2]) all (F.beta #[nothing type]) (nothing all)
   return (F, saying p (mkApp2 (mkConst ``rfl [2]) all (nothing all)))
 
-/-- `S ++ [k]` -/
-def withOneMore (S k : Expr) : Expr :=
-  let kept := mkConst ``LeanLean.Kept
-  mkAppN (mkConst ``HAppend.hAppend [1, 1, 1]) #[storeType, mkApp (mkConst ``List [1]) kept, storeType,
-    mkApp2 (mkConst ``instHAppendOfAppend [1]) storeType (mkApp (mkConst ``List.instAppend [1]) kept), S, mkApp3 (mkConst ``List.cons [1]) kept k (mkApp (mkConst ``List.nil [1]) kept)]
+/-- `h : ∃ a b …, p`: give those names, and nobody can look into them. What's in the references is written down with what was in them before, so without names of their own the terms would get longer with each step. -/
+partial def withHidden (h : Expr) (done : Array Expr) (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
+  let t ← whnfR (← inferType h)
+  unless t.isAppOfArity ``Exists 2 do return ← k done h
+  let .const _ us := t.getAppFn | unreachable!
+  let (α, p) := (t.appFn!.appArg!, t.appArg!)
+  let a := mkApp3 (mkConst ``Classical.choose us) α p h
+  naming `x (ghostType α) (ghost α a) fun e => do
+    let x := ghostOut α e
+    let q := p.beta #[x]
+    noting q (saying q (mkApp4 (mkConst ``Erased.into (ghostLevel α)) α p a (mkApp3 (mkConst ``Classical.choose_spec us) α p h))) fun h => withHidden h (done.push x) k
 
 /-- Read a reference, write it, or make one. -/
 def stepRef (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -3924,7 +3930,7 @@ def stepRef (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let numberOf (r : Expr) : MetaM Expr := do mkAppM ``refNumber #[← mkAppM ``ST.Ref.ref #[r]]
   let y := ghostOut m.yType m.y
   let next (thm : Name) (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
-    withFields (← mkAppOptM thm #[none, m.answer, none, F, y, S, args[2]!, args[4]!, s.same, strict]) #[] k
+    withHidden (← mkAppOptM thm #[none, m.answer, none, F, y, S, args[2]!, args[4]!, s.same, strict]) #[] k
   -- `v` has a name now, `S'` is what's in the references, and these hold something.
   let goOn (s : Now) (x w S' : Expr) (rest : Expr → List Has) (fine same : Expr) : MakeM Expr := do
     let free ← neverAddress (← inferType x)
@@ -3954,25 +3960,26 @@ def stepRef (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     gathering s [x] later fun s => do
       let some i := s.has.findIdx? (·.isFor r) | throwError "I lost this value:{indentExpr r}"
       let s ← s.fronts [i, 0, ← s.storeAt]
-      withFields (← mkAppOptM ``Doing.Leads.swap #[none, m.answer, none, F, y, S, args[2]!, r, x, s.same, strict]) #[] fun xs h => do
-        let old := xs[0]!
+      withHidden (← mkAppOptM ``Doing.Leads.swap #[none, m.answer, none, F, y, S, args[2]!, r, x, s.same, strict]) #[] fun xs h => do
+        let (old, S') := (xs[0]!, xs[1]!)
+        let h' := Expr.proj ``And 1 h
         let (mx, mold) := (← madeOfValue (← inferType x) x, ← madeOfValue (← inferType old) old)
         let l ← s.left
-        let there ← mkAppM ``Store.made_at #[Expr.proj ``And 0 h]
+        let there ← mkAppM ``Store.made_at #[Expr.proj ``And 0 h']
         let pre ← mkAppM ``And.intro #[s.fine, there]
-        calling (← poolFn ``swapRef) #[← wordFor r, ← wordFor x, ghost wordType m.desk, ghost natType (← numberOf r), ghost listType (made S), ghost madeType mold, ghost madeType mx, ← s.rest 3, s.P] pre fun o _ h' => do
+        calling (← poolFn ``swapRef) #[← wordFor r, ← wordFor x, ghost wordType m.desk, ghost natType (← numberOf r), ghost listType (made S), ghost madeType mold, ghost madeType mx, ← s.rest 3, s.P] pre fun o _ gives => do
           naming `w wordType (.proj ``Prod 0 o) fun w => naming `P poolType (.proj ``Prod 1 o) fun P => do
-            noting (← leOf l (leftOf m.desk P)) (← mkAppM ``Nat.le_of_eq #[← mkEqSymm (← mkAppM ``Swapped.left #[h'])]) fun _ => do
-              imagining `S storeType (← mkAppM ``Store.put #[S, r, x]) fun S' => do
-                goOn { s with P } old w S' (fun _ => s.has[0]! :: .store S' :: s.has.drop 3)
-                  (← mkAppOptM ``Swapped.on #[none, none, none, none, none, none, none, none, S, r, x, old, none, none, h']) (.proj ``And 1 h)
+            noting (← leOf l (leftOf m.desk P)) (← mkAppM ``Nat.le_of_eq #[← mkEqSymm (← mkAppM ``Swapped.left #[gives])]) fun _ => do
+              goOn { s with P } old w S' (fun _ => s.has[0]! :: .store S' :: s.has.drop 3)
+                (← mkAppOptM ``Swapped.on #[none, none, none, none, none, none, none, none, S, S', r, x, old, none, none, some (.proj ``And 0 h), gives]) (.proj ``And 1 h')
   | some ``Store.new? =>
     let x := args[4]!
     let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero))
     gathering s [x] later fun s => do
       let s ← s.fronts [0, ← s.storeAt]
-      withFields (← mkAppOptM ``Doing.Leads.new #[none, m.answer, none, y, S, F, args[2]!, x, s.same, strict]) #[] fun xs h => do
-        let r := xs[0]!
+      withHidden (← mkAppOptM ``Doing.Leads.new #[none, m.answer, none, y, S, F, args[2]!, x, s.same, strict]) #[] fun xs h => do
+        let (r, S') := (xs[0]!, xs[1]!)
+        let last := Expr.proj ``And 1 h
         let mx ← madeOfValue (← inferType x) x
         let l ← s.left
         let some n ← number? (mkApp (mkConst ``refRoom) m.way.layout) | throwError "I can't work out how much room a reference needs."
@@ -3985,9 +3992,8 @@ def stepRef (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
                 let has := s.has.drop 1
                 noting (← { s with P }.fineFor has) (← mkAppM ``And.left #[mkApp (← mkAppM ``Began.none #[h']) z]) fun fine => giveUp { s with P, fine, has })
               (fun nz => do
-                imagining `S storeType (withOneMore S (← mkAppM ``LeanLean.Kept.mk #[x])) fun S' => do
-                  goOn { s with P } r w S' (fun _ => .store S' :: s.has.drop 2)
-                    (← mkAppOptM ``Began.on #[none, none, none, none, none, none, none, S, r, x, none, none, none, h', some (.proj ``And 0 h), nz]) (.proj ``And 1 h))
+                goOn { s with P } r w S' (fun _ => .store S' :: s.has.drop 2)
+                  (← mkAppOptM ``Began.on #[none, none, none, none, none, none, none, S, S', r, x, none, none, none, some (.proj ``And 0 h), h', some (.proj ``And 0 last), nz]) (.proj ``And 1 last))
   | _ => throwError "I don't know this step with a reference:{indentExpr spot.e}"
 
 /-- Call another function that works with references, or this one again. -/
@@ -4019,7 +4025,7 @@ def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr 
     let answer := type.appFn!.appArg!
     let some inst ← madeOf? answer | throwError "I can't describe yet what a value of this type is made of:{indentExpr answer}"
     let y := ghostOut m.yType m.y
-    withFields (← mkAppOptM ``Doing.Leads.call #[m.answer, answer, F, y, e, s.same, strict]) #[] fun ps h => do
+    withHidden (← mkAppOptM ``Doing.Leads.call #[m.answer, answer, F, y, e, s.same, strict]) #[] fun ps h => do
       let p := ps[0]!
       let l ← s.left
       let after := s.has.drop (count + 1)
@@ -4039,7 +4045,6 @@ def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr 
                 let (x, S') := (.proj ``Prod 0 p, .proj ``Prod 1 p)
                 let free ← neverAddress answer
                 let _ := inst
-                imagining `S storeType S' fun S' => do
                 withNew { s with P } x w free fun s v => do
                   let has := .value v w v free :: .store S' :: after
                   noting (← s.fineFor has) (mkApp (← mkAppM ``GivesOn.found #[h']) nz) fun fine => do
@@ -4358,7 +4363,7 @@ where
     match e with
     | .letE n t v b _ => do
       -- The reader wants to see what a note says.
-      let v ← if ← isProp t then saying t <$> named t v else visit v
+      let v ← if ← isProp t then saying t <$> named t v else if v.isAppOf ``Erased.mk && v.appArg!.isAppOf ``Classical.choose then hidden t v else visit v
       withLetDecl n t v fun x => do mkLetFVars #[x] (usedLetOnly := false) (← visit (b.instantiate1 x))
     | .lam n t b bi => withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← visit (b.instantiate1 x))
     | .mdata d b => return .mdata d (← visit b)
@@ -4371,6 +4376,24 @@ where
         if ← isProof a then named (← inferType a) a else visit a
       return mkAppN (← visit e.getAppFn) args
     | _ => return e
+  /-- Something that's only there for the proofs, and that nobody can work out: it's what a proof says there is. With a name of its own, Lean sees that two of those are the same without looking into them. It only depends on what
+  the proof is about, and not on the proof. -/
+  hidden (t v : Expr) : StateT Nat MetaM Expr := do
+    let mut used : FVarIdSet := {}
+    let mut todo := (collectFVars (collectFVars {} t) v).fvarIds
+    while !todo.isEmpty do
+      let x := todo.back!
+      todo := todo.pop
+      if used.contains x then continue
+      used := used.insert x
+      todo := todo ++ (collectFVars {} (← x.getType)).fvarIds
+    let xs := (← getLCtx).foldl (init := #[]) fun xs d => if used.contains d.fvarId then xs.push d.toExpr else xs
+    let i ← getModify (· + 1)
+    let name := root ++ (`_hidden).appendIndexAfter i
+    let value := (← xs.foldrM (init := v) fun x e => return .lam (← x.fvarId!.getUserName) (← inferType x) (e.abstract #[x]) .default)
+    let type := (← xs.foldrM (init := t) fun x e => return .forallE (← x.fvarId!.getUserName) (← inferType x) (e.abstract #[x]) .default)
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .opaque, safety := .safe }
+    return mkAppN (mkConst name) xs
   /-- What it's about can use things that got a name on the way. The theorem says those names again, so that only the arguments are left. -/
   named (t v : Expr) : StateT Nat MetaM Expr := do
     if v.isAtomic then return v
