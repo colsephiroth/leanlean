@@ -141,6 +141,13 @@ Being right comes first, and speed comes back later. Pull request 30, with const
 - **README:** not there. Layer 5 only says what’s slow.
 - **From:** “i'm thinking we just put performance work on hold till later, you know whole premature optimization dealio” [Dec 26, 6:03 PM](chat/2026-12-26.md#JTiJi2yBQzc98wsYadzCfi) · “we're planning on adding all the instructions eventually” [Dec 26, 6:03 PM](chat/2026-12-26.md#7nzH15ePVkffXFyfvSCKkA) · “Merge 30” [Dec 26, 6:04 PM](chat/2026-12-26.md#AN4swgisrNmH8DMyxmNFZg)
 
+#### The compiler comes before the site and the demo
+
+The focus is the compiler on its way to compiling Lean itself. I take that to mean that the site, the map and the example program finish what’s nearly done and get no extras.
+
+- **README:** the order of work
+- **From:** “can you make sure we're prioritizing the focus work rather than the side stuff like the site and demo” [Dec 26, 11:42 PM](chat/2026-12-26.md#PSUym8Vqk5nxsUFaq7hhag)
+
 #### Every compiled function says what it costs
 
 `compile_def` writes down how many bytes the code has, how much stack it needs and how much new memory, with a proof. You see it when you hover over the function. The numbers stay side by side and never become one score, because what matters depends on what the code is for. If one gets worse, the build stops and says so.
@@ -350,9 +357,9 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **State:** the first two are built. Reading arrays and strings is built too, and so is making and changing arrays. Making strings is being built
+- **State:** the first two are built. Arrays and strings are built too, but for going through a string letter by letter and making a `ByteArray` ([Dec 26, 10:59 PM](chat/2026-12-26.md#8FZCVS2ZuobYxTGqjzA2cL)). Big numbers and functions as values are being built, both at once ([Dec 26, 11:43 PM](chat/2026-12-26.md#Sn8fpU4GNGHMi4rkEsTt8o))
 - **README:** the order of work
-- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz) · “Merge 40” [Dec 26, 9:57 PM](chat/2026-12-26.md#Mb8EjFFqcaTbCNj5StGzjW)
+- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz) · “Merge 40” [Dec 26, 9:57 PM](chat/2026-12-26.md#Mb8EjFFqcaTbCNj5StGzjW) · “Merge 47” [Dec 26, 10:59 PM](chat/2026-12-26.md#Nxm96g5CwpENSpvBhQEGgE)
 
 #### A word `make` for values that may not fit in memory
 
@@ -384,7 +391,7 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 A whole program that draws the game as it moves, with a proof that it follows the rules. It takes the place of the one that prints a number.
 
 - **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
-- **State:** being built. Printing it has to wait until strings can be made.
+- **State:** being built. Strings can be made now, so what’s left for printing it is that `compile_program` learns to print text.
 - **README:** not there yet
 - **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP)
 
@@ -622,7 +629,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `345d943`, December 26. I changed neither.
+Compared with the README on `main` at `f31eb44`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
