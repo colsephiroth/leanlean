@@ -15,6 +15,7 @@
     "handed",
     "closures",
     "with-io",
+    "unknown-values",
     {
      "name": "Hand values both ways",
      "state": "scope"
@@ -148,7 +149,8 @@
     "small-types",
     "below-zero",
     "handed",
-    "with-io"
+    "with-io",
+    "unknown-values"
    ]
   },
   {
@@ -1135,12 +1137,41 @@
    ]
   },
   {
+   "id": "unknown-values",
+   "name": "Hand on what nobody can describe",
+   "state": "built",
+   "does": "A function can keep a value, hand it on or let go of it, even if nobody here can say what it looks like in memory: a number with a decimal point in a list, a `Thunk`, or a reference. It can also be a part of a bigger value.",
+   "why": "The settings that Lean's own compiler takes along have such parts. With this, a function in `CoreM` can compile.",
+   "gap": "The function can't look inside. What such a value is made of stays open in the claim, and whoever has one says what it is.",
+   "on": [
+    "LeanLean/Functions.lean | other : ∀ {α : Type}, α → Made",
+    "LeanLean/Describe.lean"
+   ],
+   "tried": [
+    "Tests/Unknown.lean",
+    "Tests/X86/Unknown.lean",
+    "Tests/X86/UnknownClaims.lean",
+    "Tests/Arm/Unknown.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Lib",
+     "name": "Lib",
+     "purpose": "Everything that's known about the rest of the program: the code of the functions that get handed around, how much memory those need, and what the values are made of that nobody here can describe."
+    }
+   ],
+   "kids": [
+    "make-values",
+    "handed"
+   ]
+  },
+  {
    "id": "with-io",
    "name": "Functions in IO",
    "state": "built",
-   "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
+   "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle. It can also get, make and call other functions in `IO`.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
-   "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing.",
    "on": [
     "LeanLean/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
     "LeanLean/RowWays.lean | theorem each_way"
@@ -1150,6 +1181,9 @@
     "Tests/X86/WithIO.lean",
     "Tests/X86/WithIOLoops.lean",
     "Tests/X86/WithIOClaims.lean",
+    "Tests/FreshIO.lean",
+    "Tests/X86/FreshIO.lean",
+    "Tests/Arm/FreshIO.lean",
     "Tests/Arm/WithIO.lean",
     "Tests/Arm/WithIOLoops.lean"
    ],

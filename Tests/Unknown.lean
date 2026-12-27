@@ -1,7 +1,7 @@
 import LeanLean.Named
 import Lean.CoreM
 
-/-! Functions that get values that nobody here can describe, like a number with a decimal point in a list, or a function in `IO`. They can keep one, hand it on, or let go of it.
+/-! Functions that get values that nobody here can describe, like a number with a decimal point in a list, or a reference. They can keep one, hand it on, or let go of it.
 `Tests/X86/Unknown.lean` and `Tests/Arm/Unknown.lean` compile them. -/
 
 namespace Tests.Making

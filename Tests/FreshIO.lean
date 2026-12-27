@@ -10,10 +10,11 @@ def actions (n : Nat) : List (IO Nat) := [return n, return n + 1, throw (.userEr
 /-- One that wants a number first. -/
 def later (k : Nat) : Option (Nat → IO Nat) := some fun x => if x < k then throw (.userError "no") else return x - k
 
-/-- One for each number, and with a 0 it stops with an error. -/
+/-- One for each number, and with a 0 it stops with an error when somebody does it. -/
+def halfOf (k : Nat) : IO Nat := if k = 0 then throw (.userError "no") else return k / 2
 def halfEach (ks : List Nat) : List (IO Nat) := match ks with
   | [] => []
-  | k :: ks => (if k = 0 then throw (.userError "no") else return k / 2) :: halfEach ks
+  | k :: ks => halfOf k :: halfEach ks
 
 /-- Do all of these, one after the other. The first error ends it. -/
 def doAll (as : List (IO Nat)) : IO (List Nat) := match as with

@@ -1350,7 +1350,18 @@ compile_def allNotZero
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
 - **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
-**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk`, a function in `IO`, or a reference. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
+A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
+
+```lean
+def actions (n : Nat) : List (IO Nat) := [return n, return n + 1, throw (.userError "no")]
+
+compile_def actions
+```
+
+- **Math:** actions(n) = [(world ↦ ok n), (world ↦ ok (n + 1)), (world ↦ error "no")]
+- **English:** each thing to do is a new function that wants the world. Whoever does one calls it and hands over a word for the world. There's nothing in that word, but a call always hands over one word for each thing. What it means that a cell stands for such a function is the same as for any other: call it, and out comes what the function gives.
+
+**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk`, a `Task` or a reference. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
 
 ```lean
 structure Settings where
@@ -1428,7 +1439,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - A number of two or four bytes as a part of a value. A `ByteArray`.
-- In `IO`: a reference (`IO.mkRef`), the time, tasks, files and printing. Getting a function that's in `IO` itself. `compile_program` can print and wait, with a claim of its own.
+- In `IO`: a reference (`IO.mkRef`), the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
@@ -2264,6 +2275,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/WithIOClaims.lean`: what such a claim looks like, and what comes of one of the functions.
 - `Unknown.lean`, `X86/Unknown.lean` and `Arm/Unknown.lean`: functions that hand on values that nobody here can describe, and their machine code.
 - `X86/UnknownClaims.lean`: what such a claim looks like.
+- `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
