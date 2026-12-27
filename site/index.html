@@ -587,7 +587,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 
 <div class="band" id="try"><div class="in"><h2>Try it</h2><p class="lead">You need <a href="https://lean-lang.org/install/">Lean</a> and nothing else. We build it on Linux, on Intel, AMD and 64-bit Arm chips. We haven't tried a Mac or Windows yet. The times are for 4 cores of a cloud computer.</p>
 <div id="cmds"></div>
-<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Every piece of Lean in it is checked against the code, too.</p>
+<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Once a day, a check compares every piece of Lean in it with the code.</p>
 </div></div>
 </section>
 
@@ -827,8 +827,9 @@ const steps=x=>!x.proof?'':`<h4 class="told">The proof, step by step</h4>`+x.pro
  all={code:[...k.map(s=>s.code),d.code,m.code].join('\n\n'),says:[...p.of,...d.says||[]],uses:p.steps.flatMap(s=>s.by||[])},say=s=>txt(s,c,all,p.names),
  by=(l,see)=>l?.length||see?.length?chips([...(see||[]),...(l||[]).map(j=>G.lean[j].key)]):'';
  return`<section class="proof">${x.proof.length>1?`<h5>${i+1}. ${say(p.name)}</h5>`:''}<p><b>What we want to show.</b> ${say(p.show)}</p>${chips([d.key])}<p><b>What we start from.</b> ${say(p.start)}</p><ol>${p.steps.map(s=>`<li><p><b>${say(s.say)}</b> ${say(s.why)}</p>${s.code?`<div class="pair"><pre tabindex="0">${c.lean(s.code)}</pre><p class="m">${low(c.math(s.math))}</p></div>`:''}${by(s.by,s.see)}</li>`).join('')}</ol><p><b>Where that ends.</b> ${say(p.end)}</p>${p.see?chips(p.see):''}</section>`}).join('');
-/* the compiled functions that belong to a part, for the explorer */
-const made4=(k,here)=>{const l=G.functions.filter(f=>f.ideas.includes(k)&&f.key!=here);return l.length?`<h4>${here?'Other functions with it':'See the machine code'}</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
+/* the compiled functions that belong to a part, for the explorer. Nearly all of them are tests, and their names say nothing on the map. So a note there has one link, to the first one in the explorer's list for that part. */
+const made4=(k,here)=>{const l=G.functions.filter(f=>f.ideas.includes(k)&&f.key!=here);if(l.length&&!here)return`<h4>See the machine code</h4><div class="chips"><a href="#code-${(l.find(f=>f.ideas[0]==k)||l[0]).key}">Open the code explorer</a></div>`;
+ return l.length?`<h4>Other functions with it</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
 /* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
 const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH=['ⁿ⁻⁰¹²³⁴⁵⁶⁷⁸⁹','n−0123456789'],set=(t,[a,b],s)=>`<${t}>${[...s].map(z=>b[a.indexOf(z)]).join('')}</${t}>`,
  low=h=>h.replace(/[₀-₉ᵢₖ₊₋]+/g,s=>set('sub',LOW,s)).replace(/[ⁿ⁻⁰¹²³⁴-⁹]+/g,s=>set('sup',HIGH,s));

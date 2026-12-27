@@ -25,7 +25,7 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. A change to the main README is no reason to wait: its words only show up on the map once they're checked, and the page goes online before that.
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because nothing checks them before a merge. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 
 The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
@@ -82,7 +82,7 @@ It shows every function that the tests compile, next to its x86-64 and Arm code.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 
-`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. A part of the map without a compiled function has its note only on the map.
+`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. Only the names of the functions are different: most of them are tests, so a note on the map just has a link to the explorer. A part of the map without a compiled function has its note only on the map.
 
 ## Game of Life
 
@@ -141,7 +141,7 @@ A part with a proof behind it can tell that proof step by step, for people who d
 
 Read the Lean proof first, and tell how that one goes. `make.py` knows from Lean what a proof uses, so it stops if a step goes by something that this proof doesn't use any more. It can't tell if the words are right.
 
-Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
+Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README, a chapter in `Snippets` or right there.
 
 In all these texts, a name from Lean goes in backticks, and a word that isn't one doesn't. The page puts each name on a tile, in the color that it has in the code next to it, and shows what it means when you point at it or press it. Most names are English words too, so without the tile nobody can tell.
 
