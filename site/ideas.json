@@ -199,7 +199,7 @@
   {
    "id": "checks",
    "name": "Checks",
-   "does": "They aren't a layer. They run at the end of every build, on every pull request, and on `main` after a merge. A merge doesn't wait for them. So what this map says about proofs comes from the newest version of `main` that passed.",
+   "does": "They aren't a layer. They run at the end of every build, on every pull request, and on `main` after a merge. A merge doesn't wait for them. So what this map says about proofs comes from the newest version of `main` that passed, and an issue on GitHub says when `main` doesn't.",
    "why": "They go over everything above, on every change.",
    "kids": [
     "build-checks",
