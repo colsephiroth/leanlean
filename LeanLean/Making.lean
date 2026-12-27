@@ -1342,11 +1342,12 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     if (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return ← generic
     ready (.again (mkApp (mkConst ``bigText) n) (some (mkApp (mkConst ``nat_repr) n)))
   | ``String.push, #[t, x] =>
-    let some x' ← getCharValue? x | throwError "So far I can only add a letter that's written in the program:{indentExpr e}"
-    ready (.again (mkApp2 (mkConst ``String.append) t (mkStrLit x'.toString)) (some (mkApp2 (mkConst ``push_text) t x)))
-  | ``String.singleton, #[x] | ``Char.toString, #[x] =>
-    let some x' ← getCharValue? x | throwError "So far I can only make a string from a letter that's written in the program:{indentExpr e}"
-    ready (.again (mkStrLit x'.toString) (some (mkApp (mkConst ``singleton_text) x)))
+    if let some x' ← getCharValue? x then return ← ready (.again (mkApp2 (mkConst ``String.append) t (mkStrLit x'.toString)) (some (mkApp2 (mkConst ``push_text) t x)))
+    ready (.again (mkApp2 (mkConst ``String.append) t (mkApp (mkConst ``String.singleton) x)) (some (mkApp2 (mkConst ``push_letter) t x)))
+  | ``Char.toString, #[x] => ready (.again (mkApp (mkConst ``String.singleton) x) none)
+  | ``String.singleton, #[x] =>
+    if let some x' ← getCharValue? x then return ← ready (.again (mkStrLit x'.toString) (some (mkApp (mkConst ``singleton_text) x)))
+    generic
   | ``Array.emptyWithCapacity, #[α, _] | ``Array.mkEmpty, #[α, _] => ready (.again (mkApp (mkConst ``Array.empty [0]) α) none)
   | ``Array.mk, #[α, l] | ``List.toArray, #[α, l] =>
     -- `#[x, y, …]` is one `push` after the other.
@@ -1365,7 +1366,7 @@ where
     for (i, linked) in places do
       let some a := args[i]? | return none
       -- It's the place of an item. So it's small, because nothing is that long.
-      if !linked && c != ``Nat.repr && s.isValue a && !s.sized.contains args[1 + if c == ``itemIn then 1 else 0]! then
+      if !linked && c != ``Nat.repr && c != ``String.singleton && s.isValue a && !s.sized.contains args[1 + if c == ``itemIn then 1 else 0]! then
         unless ← isBelow a s.bits do return ← ready (.short args[1 + if c == ``itemIn then 1 else 0]!)
       let spot ← find s a linked
       let put (z : Expr) := mkAppN f (args.set! i z)
@@ -1382,7 +1383,7 @@ where
     | ``putAt => some [(1, true), (3, true), (2, false)]
     | ``swapAt => some [(1, true), (2, false), (3, false)]
     | ``String.append => some [(0, true), (1, true)]
-    | ``Nat.repr => some [(0, false)]
+    | ``Nat.repr | ``String.singleton => some [(0, false)]
     | _ => none
 
 /-- The next thing that a function in `New` does. -/
@@ -1721,7 +1722,7 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
     -- A power or a shift is a product or a division from here on, for the count too.
-    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || type.isConstOf ``Char || isShortType type then (e, e', h) :: s.said else s.said
+    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || ((e'.isFVar || e'.isAppOf ``Char.mk) && (type.isConstOf ``Char || isShortType type)) then (e, e', h) :: s.said else s.said
   | none => s.said
 
 /-- Put `e'` in the place of the part that's next. -/
@@ -3067,7 +3068,7 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
       | ``divNat | ``modNat => pure (a, ← addOf (← addOf (words a) (words b)) (mkNatLit 1))
       | _ => pure (e, mkNatLit 1)
     return some (mkApp5 (mkConst ``numberNeed) (← num (mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) way.layout))) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
-  if e.isAppOf ``Nat.repr then return some (mkNatLit (← numberRoom way))
+  if e.isAppOf ``Nat.repr || e.isAppOf ``String.singleton then return some (mkNatLit (← numberRoom way))
   if e.isAppOf ``String.append then
     let bytes (s : Expr) : Expr := mkApp (mkConst ``String.utf8ByteSize) s
     return some (mkApp3 (mkConst ``textNeed) (mkNatLit (← textAt way)) (mkNatLit (← endsOf way.layout).length) (← addOf (bytes args[0]!) (bytes args[1]!)))
@@ -3229,17 +3230,22 @@ def writing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         let is := saying (eqOf madeType (← madeOfValue (mkConst ``String) e) bytes) is
         withCell s spot a P (← mkAppM ``took_as #[h, is]) s.has.tail none k
     let i := e.appArg!
+    let empty ← mkAppM ``number_pre #[m.way.C, s.fine, start, ← mkDecideProof (← mkAppM ``NumberRoom #[m.way.layout, mkNatLit n])]
+    let cap := wordIs (n - (← textAt m.way))
+    if e.isAppOf ``String.singleton then
+      let x := mkApp (mkConst ``Char.val) i
+      return ← calling (← poolFn ``oneText) #[m.desk, a, x, cap, ghost natType (mkNatLit n), ghost natType l, ghost (mkConst ``Char) i, rest, s.P] (← mkAppM ``letter_text_pre #[empty, ← mkEqRefl x]) fun P _ h => do
+        withCell s spot a P (← mkAppM ``letter_took #[h]) s.has.tail none k
     let (iw, hi) ← rawNat i
     let small ← if i.isAppOfArity ``UInt64.toNat 1 then pure (mkApp (mkConst ``UInt64.toNat_lt) i.appArg!) else byNumbers (← ltOf i (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64]))
-    let pre ← mkAppM ``number_pre #[m.way.C, s.fine, start, ← mkDecideProof (← mkAppM ``NumberRoom #[m.way.layout, mkNatLit n])]
-    calling (← poolFn ``numberText) #[m.desk, a, iw, wordIs (n - (← textAt m.way)), ghost natType (mkNatLit n), ghost natType l, rest, s.P] pre fun P _ h => do
+    calling (← poolFn ``numberText) #[m.desk, a, iw, cap, ghost natType (mkNatLit n), ghost natType l, rest, s.P] empty fun P _ h => do
       withCell s spot a P (← mkAppM ``number_took #[h, hi, small]) s.has.tail none k
 
 /-- One step with an array or a string. -/
 def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
-  if e.isStringLit || e.isAppOf ``Nat.repr then return ← writing s spot k
+  if e.isStringLit || e.isAppOf ``Nat.repr || e.isAppOf ``String.singleton then return ← writing s spot k
   if (natOp? e).isSome || isSmall e then return ← numberStep s spot k
   let args := e.getAppArgs
   let c := e.getAppFn.constName!
