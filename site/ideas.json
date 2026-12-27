@@ -1035,11 +1035,14 @@
    "id": "below-zero",
    "name": "Numbers below 0, with Int",
    "state": "built",
-   "does": "A function that makes values can use `Int`: `+`, `-`, `*`, `/`, `%`, comparisons, and `match` on which side of 0 it is. It can keep them in lists, arrays, trees and structures.",
+   "does": "A function that makes values can use `Int`, with numbers as large as you like on both sides of 0: `+`, `-`, `*`, `/`, `%`, comparisons, and `match` on which side it is. It can keep them in lists, arrays, trees and structures. The answer is right for every input, or the function says that memory ran out.",
    "why": "Lean's own code uses `Int` a lot. More than half of its functions need it somewhere, and the type that Lean keeps its expressions in has one too.",
-   "gap": "In Lean, an `Int` can be as large as you like. Here it has to fit in 32 bits so far, and that limit is LeanLean's, not Lean's. If one doesn't fit, the function says that memory ran out, and never gives a wrong number. Powers, text and functions that only look at an `Int` come later.",
+   "gap": "Powers, bits, text and functions that only look at an `Int`.",
    "on": [
     "LeanLean/Whole.lean",
+    "LeanLean/BigInt.lean",
+    "LeanLean/Pool/Ints.lean",
+    "LeanLean/Pool/IntsArm.lean",
     "LeanLean/Pool/Whole.lean",
     "LeanLean/Pool/WholeArm.lean"
    ],
@@ -1060,11 +1063,18 @@
      "english": "It's 32 bits, counted down from 2³² below 0, and a 1 at the end that says it's no address."
     },
     {
-     "lean": "LeanLean.intAdd",
-     "name": "intAdd",
-     "purpose": "`i + j` with the four cases written out, so that the compiler only needs to know natural numbers.",
-     "math": "intAdd(i, j) = i + j",
-     "english": "Add two numbers, by which side of 0 each one is on."
+     "lean": "LeanLean.Counts.sized",
+     "name": "Counts.sized",
+     "purpose": "How a block says that its number is below 0. It's how Lean's own runtime does it.",
+     "math": "size(k) = k for i > 0, and 2³¹ − k with a 1 in front for i < 0, if |i| has k digits",
+     "english": "The digits say how far the number is from 0. How many there are says the sign too."
+    },
+    {
+     "lean": "LeanLean.int_add",
+     "name": "int_add",
+     "purpose": "Our `+` is Lean's own. Small numbers go through registers, and larger ones through natural numbers, by which side of 0 each one is on.",
+     "math": "intAdd(i, j) = i + j for all i and j",
+     "english": "Whatever two numbers you add, the machine code gives what Lean gives."
     }
    ],
    "more": [
@@ -1754,6 +1764,7 @@
     "scripts/CasesX86.lean",
     "scripts/CasesArm.lean",
     ".github/workflows/check.yml | run on",
+    ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
     "scripts/CasesLinux.lean"
    ]
@@ -1973,7 +1984,7 @@
    "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. `lake exe native` goes over many thousands of values that Lean's runtime made. How a number from 2⁶³ on looks hasn't been compared yet.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. `lake exe native` goes over many thousands of values that Lean's runtime made. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips"
    ],
