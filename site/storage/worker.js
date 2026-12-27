@@ -2,10 +2,10 @@
 // Every ten minutes it looks for a new sealed file on the branch `log-data`, opens it and keeps what's inside. Visitors can only read.
 //
 // The file: 4 bytes n, n bytes of a wrapped key (RSA-OAEP, SHA-256), 12 bytes iv, and then, under AES-GCM:
-// 4 bytes h, h bytes of JSON {"at", "files": {name: {"sha", "size"}}}, and the files one after the other, each one gzipped.
+// 4 bytes h, h bytes of JSON {"at", "files": {name: {"sha", "size"}}}, and the files one after the other. The two JSON files are gzipped, and the pictures are WebP as they are.
 // Only this Worker has the key that opens it. So nothing from the chat can be read on that branch, not even in an old commit.
 const FROM = 'https://raw.githubusercontent.com/colsephiroth/leanlean/log-data/log.bin'
-const NAMES = ['chat.json', 'tasks.json']
+const NAMES = ['chat.json', 'tasks.json'], PICTURE = /^pictures\/[\w-]+\.webp$/
 
 export async function open(sealed, jwk) {
   const S = crypto.subtle, size = at => new DataView(at.buffer, at.byteOffset, 4).getUint32(0, true), n = size(sealed)
@@ -27,7 +27,10 @@ export async function look(env) {
   const { head, files } = await open(new Uint8Array(await r.arrayBuffer()), env.KEY)
   // An older file never takes the place of a newer one: something may have been taken down in between.
   if (had && head.at <= had.at) return 'not newer'
-  for (const name of NAMES) if (files[name] && head.files[name].sha !== had?.files[name]?.sha) await env.LOG.put(name, files[name], { metadata: { sha: head.files[name].sha } })
+  // The pictures go first, so the chat never names one that isn't there yet.
+  for (const name of Object.keys(files).reverse()) if ((NAMES.includes(name) || PICTURE.test(name)) && head.files[name].sha !== had?.files[name]?.sha) await env.LOG.put(name, files[name], { metadata: { sha: head.files[name].sha } })
+  // A picture that isn't in the newest file any more was taken down.
+  for (const name of Object.keys(had?.files ?? {})) if (PICTURE.test(name) && !files[name]) await env.LOG.delete(name)
   await env.LOG.put('head', JSON.stringify(head), { metadata: { etag: r.headers.get('etag') } })
   return 'new: ' + head.at
 }
@@ -37,10 +40,10 @@ export default {
   async fetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Only reading here.\n', { status: 405, headers: { allow: 'GET, HEAD' } })
     const name = new URL(request.url).pathname.replace(/^\/log\//, '')
-    const { value, metadata } = NAMES.includes(name) ? await env.LOG.getWithMetadata(name, 'stream') : {}
+    const picture = PICTURE.test(name), { value, metadata } = picture || NAMES.includes(name) ? await env.LOG.getWithMetadata(name, 'stream') : {}
     if (!value) return new Response('Not here.\n', { status: 404 })
-    const headers = { 'content-type': 'application/json; charset=utf-8', 'content-encoding': 'gzip', 'cache-control': 'public, max-age=60', etag: `W/"${metadata.sha}"`, 'x-content-type-options': 'nosniff' }
+    const headers = { ...(picture ? { 'content-type': 'image/webp' } : { 'content-type': 'application/json; charset=utf-8', 'content-encoding': 'gzip' }), 'cache-control': `public, max-age=${picture ? 600 : 60}`, etag: `W/"${metadata.sha}"`, 'x-content-type-options': 'nosniff' }
     if ((request.headers.get('if-none-match') || '').includes(metadata.sha)) { await value.cancel(); return new Response(null, { status: 304, headers }) }
-    return new Response(request.method === 'HEAD' ? null : value, { headers, encodeBody: 'manual' })
+    return new Response(request.method === 'HEAD' ? null : value, { headers, ...(picture ? {} : { encodeBody: 'manual' }) })
   },
 }
