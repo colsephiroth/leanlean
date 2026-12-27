@@ -517,18 +517,18 @@ It shows what’s built, in progress, in scope and out of scope, as one graph th
 
 #### A public site that follows `main`
 
-The site is about the project, with a tab for the map and one for the chat log. It looks hand-drawn, like a whiteboard. Its source is in the repo, and GitHub makes it again after every merge. It’s at [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), on Cloudflare.
+The site is about the project, with a tab for the map and one for the chat log. It looks hand-drawn, like a whiteboard. The chat log reads like the chat itself, with the tasks next to it as they stood at that moment. Its source is in the repo, and GitHub makes it again after every merge. It’s at [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), on Cloudflare.
 
 - **Before:** A private page first. It had a plain look like a business page, with the map on the front.
 - **README:** Where everything is
-- **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](https://leanlean.fillinger.xyz/#log-8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](https://leanlean.fillinger.xyz/#log-2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](https://leanlean.fillinger.xyz/#log-GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](https://leanlean.fillinger.xyz/#log-2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](https://leanlean.fillinger.xyz/#log-2gmsZLq6h8rECB4xE7ZMJH) · “looks great let's get it up on cloudflare” [Dec 26, 3:04 AM](https://leanlean.fillinger.xyz/#log-S4ZNE6UAqLy3XHSZq4ZvUn) · “Merge it” [Dec 26, 3:18 AM](https://leanlean.fillinger.xyz/#log-FotYDDAhqTMnqgyGxE5Ga6)
+- **From:** “we should build this as it's own public site” [Dec 26, 2:02 AM](https://leanlean.fillinger.xyz/#log-8xZF6GhUoT4jjW5TasQS2G) · “design it as a claude artifact for now since i'm guessing that is easier for you” [Dec 26, 2:03 AM](https://leanlean.fillinger.xyz/#log-2p7xtGqHUTSRkMEmcwkgDv) · “on the website thing i want to add a tab of the chat log” [Dec 26, 2:24 AM](https://leanlean.fillinger.xyz/#log-GqiMVEGXkYMGoQUUgbvDsQ) · “the map itself should have it's own tab rather than be on the main page” [Dec 26, 2:32 AM](https://leanlean.fillinger.xyz/#log-2gmsZLq6h8rECB4xE7ZMJH) · “whiteboard style” [Dec 26, 2:32 AM](https://leanlean.fillinger.xyz/#log-2gmsZLq6h8rECB4xE7ZMJH) · “looks great let's get it up on cloudflare” [Dec 26, 3:04 AM](https://leanlean.fillinger.xyz/#log-S4ZNE6UAqLy3XHSZq4ZvUn) · “Merge it” [Dec 26, 3:18 AM](https://leanlean.fillinger.xyz/#log-FotYDDAhqTMnqgyGxE5Ga6) · “make the chat log more like our real chat log here” [Dec 27, 4:19 AM](https://leanlean.fillinger.xyz/#log-4w8u7WHKLkTfLoyfe1En8J) · “could reconstruct the timeline of tasks too” [Dec 27, 4:20 AM](https://leanlean.fillinger.xyz/#log-54aGFhpso2tuXacuTeAaNi)
 
 #### This log
 
-The design log and the chat, word for word, in the repo and updated after every merge.
+The decisions are in the repo and get updated after every merge. The chat, word for word, is on the site, with the tasks, their steps and their times. Both come from storage at Cloudflare. New messages get copied there about once an hour, checked first, with no pull request.
 
-- **Before:** My first plans: a private log updated once a day, and then a cleaned chat without names.
-- **From:** “might be useful to keep a log of this channel since that's where we're discussing design” [Dec 26, 2:15 AM](https://leanlean.fillinger.xyz/#log-WuS1YmX3yk6ndCciVi46h2) · “update the log+commit+push after every merge” [Dec 26, 2:24 AM](https://leanlean.fillinger.xyz/#log-34K6ufBEsseYNDHrXH8LMJ) · “i was leaning verbatim since i think that is really interesting to share” [Dec 26, 2:26 AM](https://leanlean.fillinger.xyz/#log-H2NxqQptAPVYvi4rVuWhzz) · “you can push the log to the repo” [Dec 26, 2:44 AM](https://leanlean.fillinger.xyz/#log-JYxKCtemSAuF2wiwddCj9j)
+- **Before:** The chat as files in the repo, updated after every merge. My first plans were a private log updated once a day, and then a cleaned chat without names.
+- **From:** “might be useful to keep a log of this channel since that's where we're discussing design” [Dec 26, 2:15 AM](https://leanlean.fillinger.xyz/#log-WuS1YmX3yk6ndCciVi46h2) · “update the log+commit+push after every merge” [Dec 26, 2:24 AM](https://leanlean.fillinger.xyz/#log-34K6ufBEsseYNDHrXH8LMJ) · “i was leaning verbatim since i think that is really interesting to share” [Dec 26, 2:26 AM](https://leanlean.fillinger.xyz/#log-H2NxqQptAPVYvi4rVuWhzz) · “you can push the log to the repo” [Dec 26, 2:44 AM](https://leanlean.fillinger.xyz/#log-JYxKCtemSAuF2wiwddCj9j) · “it makes more sense to just stream it over to our cloudflare storage to use on the site” [Dec 27, 4:26 AM](https://leanlean.fillinger.xyz/#log-F671KavMNfaMvFJ872CqNK) · “then you can send the tasks with their details too” [Dec 27, 4:26 AM](https://leanlean.fillinger.xyz/#log-F671KavMNfaMvFJ872CqNK) · “Yes, all three” [Dec 27, 4:55 AM](https://leanlean.fillinger.xyz/#log-Msoy8fhVmDzg9vp8LegDGH)
 
 ## For later
 
@@ -634,7 +634,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `c293960`, December 27. I changed neither.
+Compared with the README on `main` at `603fac9`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](https://leanlean.fillinger.xyz/#log-94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.

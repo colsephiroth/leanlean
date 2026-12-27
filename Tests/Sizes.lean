@@ -83,7 +83,7 @@ theorem mark_memory (b : Buf bits) (h : 0 < b.size) (a : Address bits) (v : Byte
 
 **English:** the promise itself, and everything that's needed to prove it, works for any size of address. -/
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h) := by
-  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
+  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, apart, -⟩ -
     have begins : c.pc = place := begins
     have called : c.back = back := called
@@ -128,7 +128,7 @@ theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) co
         match k, hk with
         | 0, _ => cases List.mem_singleton.1 hv; exact .inl mine
         | 1, _ => cases hv)
-    refine ⟨_, path, rfl, ⟨fun i hi => match i, hi with | 0, _ => argument.words 0 (show 0 < 2 by decide) | 1, _ => argument.words 1 (show 1 < 2 by decide), fun a v hv => ?_, nofun⟩, fun a ha _ => ?_, trivial⟩
+    refine ⟨_, path.mono (fun _ => .inl) (fun _ => id) fun _ => .inr, rfl, ⟨fun i hi => match i, hi with | 0, _ => argument.words 0 (show 0 < 2 by decide) | 1, _ => argument.words 1 (show 1 < 2 by decide), fun a v hv => ?_, nofun⟩, fun a ha _ => ?_, trivial⟩
     · show put m [(b.address, 7)] a = v
       rcases mark_memory b h a v hv with ⟨rfl, rfl⟩ | ⟨ne, hv⟩
       · simp [put]

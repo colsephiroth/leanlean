@@ -1,4 +1,5 @@
 import LeanLean.C
+import LeanLean.Functions
 import LeanLean.RowRoom
 
 /-! # Layer 5: what a compiled function costs
@@ -82,8 +83,8 @@ def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Uni
     let args := said.getAppArgs
     let last := args.size - 1
     let stack := args[last]!
-    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew
-    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
+    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere
+    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Comes || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
     let nat := mkConst ``Nat
     let some_ (n : Expr) := mkApp2 (mkConst ``Option.some [0]) nat n
     let room ← if isMaking then pure (some_ args[last - 1]!) else do
@@ -155,6 +156,8 @@ structure Turn where
 structure Found where
   loops : Array (Name × Turn) := #[]
   other : Array String := #[]
+  /-- Does it call functions that somebody handed over? -/
+  handed : Bool := false
   /-- Is there a way with a number that doesn't fit in a word? Then the function always gives the error there, and its room is more than there is. -/
   never : Bool := false
 
@@ -203,6 +206,10 @@ where
       if let .str t "casesOn" := c then if let some (.inductInfo i) := (← getEnv).find? t then
         let first := i.numParams + 1 + i.numIndices + 1
         return few (← args[first:first + i.ctors.length].toArray.toList.flatMapM (through self))
+      -- A function that somebody handed over.
+      if c == ``Lib.room then
+        modify ({ · with handed := true })
+        return [({}, false)]
       unless c matches .str _ "room" do return ← unknown
       if (← get).loops.any (·.1 == c) then return [({}, false)]
       -- It gets its place now, so that they stay in the order in which they run.
@@ -219,8 +226,8 @@ where
 def sayRoom (e : Expr) : MetaM (String × String) := do
   let .const room _ := e.getAppFn | return (← written e, "")
   unless room matches .str _ "room" do return (← written e, "")
-  let (t, { loops, other, never }) ← (turnOf room).run {}
-  if t.again.isNone && loops.isEmpty && other.isEmpty && !never then
+  let (t, { loops, other, handed, never }) ← (turnOf room).run {}
+  if t.again.isNone && loops.isEmpty && other.isEmpty && !handed && !never then
     if t.ends.blocks == 0 && t.ends.texts == 0 && t.ends.numbers == 0 then return (toString t.ends.boxes, "")
     return (← written e, t.ends.words)
   -- `half.making_loop.room` is about a `loop`.
@@ -230,7 +237,7 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
     | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
     | n => n.toString
   let one (n : Name) (t : Turn) : String := s!"{(t.again.getD {}).words} for each turn of `{short n.getPrefix}`" ++ if t.ends == {} then "" else s!" and {t.ends.words} at its end"
-  let all := (if t.again.isSome then #[one room t] else if t.ends == {} then #[] else #[s!"{t.ends.words} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`") ++
+  let all := (if t.again.isSome then #[one room t] else if t.ends == {} then #[] else #[s!"{t.ends.words} once"]) ++ (loops.filter fun (_, t) => t.again != some {} || t.ends != {} || !handed).map (fun (n, t) => one n t) ++ (if handed then #["what the functions need that it gets"] else #[]) ++ other.map (s!"and `{·}`") ++
     if never then #["and it always fails if a number gets too big for a word"] else #[]
   return (← written e, ", ".intercalate all.toList)
 
