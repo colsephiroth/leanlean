@@ -1851,7 +1851,7 @@
    "does": "What each of thirty-five instructions does and which bytes it has, written by hand after Intel's manual. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
    "why": "Intel and AMD publish no exact model of their chips, so there's nothing to prove it against.",
    "wrong": "The proofs would be about a chip that nobody has. On yours, the same code could do something else.",
-   "tested": "More than 58,000 single instructions did the same on an Intel Xeon and on an AMD EPYC, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "More than 95,000 single instructions did the same on an Intel Xeon and on an AMD EPYC, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
    "by": [
     "real-chips"
    ],
@@ -1888,7 +1888,7 @@
    "does": "The same for Arm: what each of twenty-eight instructions does, which bytes it has, and how functions call each other. It's written by hand after Arm's manual.",
    "why": "A proof is about a description. No proof can show that the description matches the metal.",
    "wrong": "The proofs would be about a chip that nobody has. On a real one, the same code could do something else.",
-   "tested": "10,400 single instructions did the same on a Neoverse N2, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "11,200 single instructions did the same on a Neoverse N2 and on a Neoverse V3, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
    "by": [
     "real-chips"
    ],
