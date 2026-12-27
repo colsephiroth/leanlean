@@ -18,6 +18,13 @@ here = os.path.dirname(os.path.abspath(__file__))
 folder, checked = os.path.abspath(sys.argv[1]), os.environ.get("CHECKED")
 clone = os.path.join(checked, "code") if checked else os.path.dirname(here)
 hand = json.load(open(os.path.join(clone, "site", "ideas.json"), encoding="utf-8"))
+if "trusted" not in hand:
+    # The checked version is older than this form of ideas.json. So the newest one stands in for it, without the parts whose files aren't checked yet.
+    hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
+    later = {x["id"] for x in hand["ideas"] if not all(os.path.isfile(os.path.join(clone, f.partition(" | ")[0])) for f in x.get("on", []))}
+    hand["ideas"] = [dict(x, **({"kids": [k for k in x["kids"] if k not in later]} if "kids" in x else {})) for x in hand["ideas"] if x["id"] not in later]
+    for l in hand["lanes"]: l["parts"] = [i for i in l["parts"] if isinstance(i, dict) or i not in later]
+    if later: print("Not checked yet, so it isn't on the map:", ", ".join(sorted(later)))
 bad = []
 
 def run(*a, cwd=clone): return subprocess.run(a, cwd=cwd, capture_output=True, text=True)
@@ -345,6 +352,10 @@ with open(os.path.join(here, "index.html"), encoding="utf-8") as f: page = f.rea
 page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, page)
 if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
 with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
+# How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
+with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
+    json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
+with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("wrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
