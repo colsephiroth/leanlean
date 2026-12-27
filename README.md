@@ -1407,11 +1407,12 @@ You see it when you hover over `f.code`, `f.compiled`, or the `f` in `compile_de
 #cost gcd           -- 'gcd' costs 71 bytes of code, no stack, no new memory. That's proved.
 #cost factorial     -- at most `32 * n + 32` boxes of stack, no new memory. That's proved.
 #cost Making.half   -- 288 boxes of stack, at most `Making.half.room xs` boxes of new memory (40 for each turn of `loop`, 24 for each turn of `reverseAux`)
+#cost Making.oneMore   -- at most `Making.oneMore.room xs x` boxes of new memory (a block for an array)
 #cost gcd for arm   -- That's proved.
 ```
 
-- **Math:** stack(gcd, (a, b)) = room(gcd, (a, b)) = 0, stack(factorial, n) = 32n + 32, and room(half, xs) = 40|xs| + 24|xs|
-- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself.
+- **Math:** stack(gcd, (a, b)) = room(gcd, (a, b)) = 0, stack(factorial, n) = 32n + 32, and room(half, xs) = 40|xs| + 24|xs|. For `oneMore`, room(xs, x) = rowRoom(24 + 8 · (|xs| + 1)).
+- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself. How big a block for an array has to be depends on the array, so there it only says how many blocks.
 
 So a proof can use them. Here are two ways to halve every number in a list, `half` with a `map` and `halve` as a function that calls itself:
 
