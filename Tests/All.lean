@@ -14,6 +14,7 @@ import Tests.RefusedValues
 import Tests.RefusedMaking
 import Tests.Layouts
 import Tests.OtherCounts
+import Tests.OtherWhole
 import Tests.Tools
 import Tests.Before
 import Tests.X86.Compiled

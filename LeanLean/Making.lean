@@ -207,6 +207,19 @@ def unseen (v : Expr) (is : Expr → MakeM (Expr × Expr)) (k : Expr → MakeM E
 def knowing (p h : Expr) (k : MakeM Expr) : MakeM Expr := do
   withLocalDeclD (← mkFreshUserName `h) p fun x => do return (← instantiateMVars (← k)).replaceFVar x h
 
+/-- Two numbers that get multiplied in `p`, and neither of them is clear. -/
+partial def multiplied (p : Expr) : List (Expr × Expr) := go p []
+where
+  clear (e : Expr) : Bool := (e.nat? <|> e.rawNatLit?).isSome || e.isAppOf ``HPow.hPow || e.hasLooseBVars
+  go (e : Expr) (out : List (Expr × Expr)) : List (Expr × Expr) := match e with
+    | .app .. =>
+      let out := e.getAppArgs.foldl (fun out x => go x out) out
+      match e.getAppFnArgs with
+      | (``HMul.hMul, #[.const ``Nat _, _, _, _, a, b]) => if clear a || clear b || out.contains (a, b) then out else (a, b) :: out
+      | _ => out
+    | .mdata _ e | .proj _ _ e => go e out
+    | _ => out
+
 /-- What gets divided by a number that isn't clear, in `p`, and what to know about that. -/
 partial def divided (p : Expr) : List (Expr × Expr × Name) := (go p).run [] |>.2
 where
@@ -224,18 +237,27 @@ where
     unless a.hasLooseBVars || b.hasLooseBVars || (b.nat? <|> b.rawNatLit?).isSome || (← get).any (fun (a', b', t) => a' == a && b' == b && t == thm) do modify ((a, b, thm) :: ·)
 
 /-- Prove something about numbers from what's been noted. -/
-def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
-  let go : MetaM (Option Expr) := do
+partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
+  let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
     let g ← mkFreshExprMVar p
     let mut goal := g.mvarId!
-    -- `omega` doesn't know much about dividing by a number that isn't clear.
-    for (a, b, thm) in divided p do
-      let h := mkApp2 (mkConst thm) a b
-      goal := (← (← goal.assert `h (← inferType h) h).intro1).2
+    for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
     let (rest, _) ← Elab.runTactic (← goal.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
     if rest.isEmpty then return some (← instantiateMVars g) else return none
   -- With large numbers around, Lean can also get lost.
-  tryCatchRuntimeEx go fun e => if e.isInterrupt then throw e else return none
+  let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
+  -- `omega` doesn't know much about dividing by a number that isn't clear.
+  let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
+  if let some h ← try_ facts then return some h
+  -- And nothing about multiplying two of those. Two numbers that are up to 2³¹ still fit in a word together, and that's what comes up in an `Int`.
+  let mut more := []
+  for (a, b) in multiplied p do
+    let most := mkNatLit (2 ^ 31)
+    if let some ha ← byNumbers? (← mkAppM ``LE.le #[a, most]) without then if let some hb ← byNumbers? (← mkAppM ``LE.le #[b, most]) without then
+      let h ← mkAppM ``mul_most #[ha, hb]
+      more := (← inferType h, h) :: more
+  if more.isEmpty then return none
+  try_ (facts ++ more)
 def byNumbers (p : Expr) : MetaM Expr := do
   let some h ← byNumbers? p | throwError "I can't see that this holds:{indentExpr p}"
   return h

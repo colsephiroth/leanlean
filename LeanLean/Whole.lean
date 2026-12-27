@@ -188,6 +188,8 @@ theorem int_which (i : Int) : i = if intNeg i = true then .negSucc (intPart i) e
 /-- What's left after dividing is never more than what was there, and it's less than what it was divided by. -/
 theorem mod_most (a b : Nat) : a % b ≤ a ∧ (b = 0 ∨ a % b < b) := ⟨Nat.mod_le a b, by rcases Nat.eq_zero_or_pos b with h | h; exact .inl h; exact .inr (Nat.mod_lt a h)⟩
 
+theorem mul_most {a b : Nat} (ha : a ≤ 2147483648) (hb : b ≤ 2147483648) : a * b ≤ 4611686018427387904 := Nat.mul_le_mul ha hb
+
 /-! ## Working something out
 
 In Lean, `Int.add` and the others go by which constructors the two numbers are. So does each of these. They're functions of their own, so that a program calls them, and doesn't have all the cases in it each time. -/

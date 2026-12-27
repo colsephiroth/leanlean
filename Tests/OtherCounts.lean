@@ -100,8 +100,6 @@ namespace Making
 compile_other halve add flips insert toList firstTwice
 -- Here two bytes come at the end of a string, so nothing may count on Lean's one 0.
 compile_other hello answer sameOr
--- An `Int` in a word has 20 bits there.
-compile_other Place.turn signs
 
 example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 240 < 2 ^ 31) :
     Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 240) := halve.other.compiled xs desk w others P h stack
