@@ -4730,7 +4730,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                   -- Every argument gets a name of its own.
                   naming_ args #[] fun names => do
                     let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
-                    let known := known.map fun k => { k with v := sub k.v }
+                    let known := known.map fun k => { k with v := sub k.v, type := sub k.type }
                     let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
                     let needs := need.beta (names ++ spare)
                     unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
@@ -4897,11 +4897,9 @@ where
   get (x : Expr) : Expr := if x.isAppOfArity ``Held.mk 2 then x.appArg! else .proj ``Held 0 x
   naming_ (args done : Array Expr) (k : Array Expr → MakeM Expr) : MakeM Expr := do
     let some x := args[done.size]? | k done
-    let type ← inferType x
-    -- A proof is about the others, and from here on about their names.
-    if ← isProp type then
-      let type := type.replace fun y => if y.isFVar then none else (args.zip done).findSome? fun (a, n) => if y == a then some n else none
-      return ← imagining `h type x fun v => naming_ args (done.push v) k
+    -- A type can speak of the others, above all what a proof proves, and from here on it's about their names.
+    let type := (← inferType x).replace fun y => if y.isFVar then none else (args.zip done).findSome? fun (a, n) => if y == a then some n else none
+    if ← isProp type then return ← imagining `h type x fun v => naming_ args (done.push v) k
     if x.isFVar then return ← naming_ args (done.push x) k
     imagining `x type x fun v => naming_ args (done.push v) k
   /-- Define it. If it calls itself, it's by recursion over all its arguments together, and there's an equation for the reader that says what it does. -/
