@@ -946,6 +946,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 3 z)
     if args.size > 4 then throwError "I don't know how to work this out:{indentExpr e}"
     return ← ready .call
+  -- A letter made of its number, with the proof that there is such a letter: only the number is there when the program runs.
+  if native && (env.find? c matches some (.ctorInfo _)) then if let some spot ← boxedIn s e args then return spot
   if let some info ← getMatcherInfo? c then
     let first := info.getFirstDiscrPos
     return ← choosing s e (List.range info.numDiscrs |>.map (first + ·))
@@ -1101,11 +1103,25 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
   let asks (p : Expr) (h : Expr) : MetaM (Option Spot) := do
     if isPure s e then return none
     ready (.again (← mkAppOptM ``Decidable.decide #[p, none]) (some h))
-  if let some (e', h) ← letterWay? e then return ← ready (.again e' (some h))
+  if let some (e', h) ← letterWay? e then
+    -- Which place that is may be written there, like in `⟨i⟩` or `0`.
+    let plain ← Meta.transform e' fun x => do
+      let some p := x.app1? ``String.Pos.Raw.byteIdx | return .continue
+      let v ← if p.hasFVar then whnfCore p else whnf p
+      let v ← if v.isAppOfArity ``String.Pos.Raw.mk 1 then pure v else if let some v ← unfoldDefinition? p then whnfCore v else pure v
+      return if v.isAppOfArity ``String.Pos.Raw.mk 1 then .done v.appArg! else .done x
+    return ← ready (.again plain (some h))
   match e.getAppFnArgs with
   | (``BEq.beq, #[.const ``Nat _, _, a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq) a b)
   | (``bne, #[.const ``Nat _, _, a, b]) => return ← asks (mkNot (eqOf natType a b)) (mkApp2 (mkConst ``nat_bne) a b)
   | (``Char.ofNat, #[n]) => if (numeral? n).isNone then return ← ready (.again (mkApp (mkConst ``letterOf) n) (some (mkApp (mkConst ``letterOf_is) n)))
+  | (``letterBelow, #[n]) =>
+    let spot ← find s n false
+    match spot.todo with
+    | .done =>
+      if isSmall n then return ← ready (.again (← unfoldDefinition e) none)
+      return some { todo := .bind, e := n, fill := mkApp e.appFn!, whole := false }
+    | _ => return some (spot.inside (mkApp e.appFn!))
   | (``Nat.beq, #[a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq') a b)
   | (``Nat.ble, #[a, b]) => return ← asks (← leOf a b) (mkApp2 (mkConst ``nat_ble) a b)
   | (``Nat.blt, #[a, b]) => return ← asks (← ltOf a b) (mkApp2 (mkConst ``nat_blt) a b)
@@ -1223,10 +1239,11 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     ready .text
   -- Is there a byte at all? Then it's in a block, and the place fits in a register.
   | ``letterAt, #[t, i] => ready (.again (← opened (← mkEqRhs (mkApp2 (mkConst ``letterAt_in) t i))) (some (mkApp2 (mkConst ``letterAt_in) t i)))
-  | ``letterIn, #[t, i, h] =>
+  | ``letterIn, #[t, i, h] => ready (.first (← mkAppM ``LT.lt #[i, mkApp (mkConst ``String.utf8ByteSize) t]) h fun _ => return (mkApp2 (mkConst ``letterHere) t i, mkApp3 (mkConst ``letterIn_here) t i h))
+  | ``letterHere, #[t, i] =>
     let spot ← find s t true
-    unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f #[z, i, h])
-    let put (z : Expr) := mkAppN f #[t, z, h]
+    unless spot.todo matches .done do return some (spot.inside fun z => mkApp2 f z i)
+    let put (z : Expr) := mkApp2 f t z
     let spot ← find s i false
     match spot.todo with
     | .done => if isSmall i then ready .text else return some { todo := .bind, e := i, fill := put, whole := false }
@@ -3050,7 +3067,7 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         let u64 := mkConst ``UInt64
         let x' := mkApp (mkConst ``UInt64.ofBitVec) x
         noting (eqOf u64 spot.e x') (← mkAppM ``low_got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x' (some is))
-  if c == ``letterIn then
+  if c == ``letterHere then
     let (t, i) := (args[0]!, args[1]!)
     let (iw, hi) ← rawNat i
     let less ← byNumbers (← ltOf i (mkApp (mkConst ``String.utf8ByteSize) t))
@@ -3058,9 +3075,13 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← calling (← poolFn ``letterText) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
       naming `n (mkConst ``UInt32) r fun x => do
         let small ← byNumbers (← ltOf (mkApp (mkConst ``String.utf8ByteSize) t) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 63]))
-        let is ← mkAppM ``letter_is #[← mkAppM ``letter_got #[h, hi, less, small]]
-        let c' ← mkEqRhs is
-        noting (← mkEq spot.e c') is fun is => do k (← s.swap (mkConst ``Char) spot.fill spot.e c' (some is))
+        let is ← mkAppM ``letter_got #[h, hi, less, small]
+        -- That there is such a letter gets a name, so that nothing about the string is left in the new one.
+        let valid ← mkAppM ``letter_valid #[is]
+        noting (← mkAppM ``Nat.isValidChar #[mkApp (mkConst ``UInt32.toNat) x]) valid fun valid => do
+          let c' := mkApp2 (mkConst ``Char.mk) x valid
+          noting (← mkEq spot.e c') (← mkAppM ``Char.ext #[← mkExpectedTypeHint is (← mkEq (mkApp (mkConst ``Char.val) spot.e) (mkApp (mkConst ``Char.val) c'))]) fun is => do
+            k (← s.swap (mkConst ``Char) spot.fill spot.e c' (some is))
   if c == ``textSame then
     let (a, b) := (args[0]!, args[1]!)
     let bytes (v : Expr) : Expr := ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v)

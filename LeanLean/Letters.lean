@@ -218,17 +218,24 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
 
-/-- The letter with this number. If there's none, it's the one with number 0, because that's what Lean says. -/
-def letterOf (n : Nat) : Char := if h : n < 55296 ∨ 57343 < n ∧ n < 1114112 then ⟨UInt32.ofNat n, by
+/-- The letter with this number, for a number that's small. If there's none, it's the one with number 0, because that's what Lean says. -/
+def letterBelow (n : Nat) : Char := if h : n < 55296 ∨ 57343 < n ∧ n < 1114112 then ⟨UInt32.ofNat n, by
   have : (UInt32.ofNat n).toNat = n := UInt32.toNat_ofNat_of_lt' (show n < 4294967296 by omega)
   show (UInt32.ofNat n).toNat.isValidChar
   rw [this]; exact h⟩ else '\x00'
+/-- The same for any number. -/
+def letterOf (n : Nat) : Char := if n < 1114112 then letterBelow n else '\x00'
 theorem letterOf_is (n : Nat) : Char.ofNat n = letterOf n := by
-  rw [Char.ofNat, letterOf]
+  have : Char.ofNat n = letterBelow n := by
+    rw [Char.ofNat, letterBelow]
+    split
+    · rename_i h
+      have : n < 4294967296 := by have : n < 55296 ∨ 57343 < n ∧ n < 1114112 := h; omega
+      exact Char.ext (UInt32.toNat_inj.1 (UInt32.toNat_ofNat_of_lt' this).symm)
+    · rfl
+  rw [this, letterOf]
   split
-  · rename_i h
-    have : n < 4294967296 := by have : n < 55296 ∨ 57343 < n ∧ n < 1114112 := h; omega
-    exact Char.ext (UInt32.toNat_inj.1 (UInt32.toNat_ofNat_of_lt' this).symm)
   · rfl
+  · rw [letterBelow, dite_eq_right (by omega)]
 
 end LeanLean

@@ -56,7 +56,10 @@ def letterText (C : Counts L) (desk : Erased Word) (w i : Word) (s : Erased Stri
 /-! What the compiler knows about that step. -/
 
 /-- The letter at place `i`, when there's a byte. -/
-def letterIn (s : String) (i : Nat) (_ : i < s.utf8ByteSize) : Char := letterAt s i
+@[noinline] def letterIn (s : String) (i : Nat) (_ : i < s.utf8ByteSize) : Char := letterAt s i
+/-- The same, and the proof is somewhere else. -/
+@[noinline] def letterHere (s : String) (i : Nat) : Char := letterAt s i
+theorem letterIn_here (s : String) (i : Nat) (h : i < s.utf8ByteSize) : letterIn s i h = letterHere s i := rfl
 theorem letterAt_in (s : String) (i : Nat) : letterAt s i = if h : i < s.utf8ByteSize then letterIn s i h else 'A' := by
   split
   · rfl
@@ -66,7 +69,9 @@ theorem letter_pre (h : Fine C desk P.bytes.out R) (hs : .value w (MadeOf.made s
     Fine C desk P.bytes.out R ∧ .value w (.text (textBytes s) s.length) ∈ R ∧ iw.toNat < (textBytes s).length := by
   have := (h.text_says hs).2.2; rw [textBytes_length] at this
   refine ⟨h, hs, ?_⟩; rw [is, BitVec.toNat_ofNat, textBytes_length, Nat.mod_eq_of_lt (by omega)]; exact less
-theorem letter_got {i : Nat} {iw : Word} {x : UInt32} (h : x = letterCode s iw.toNat) (is : iw = BitVec.ofNat 64 i) (less : i < s.utf8ByteSize) (small : s.utf8ByteSize < 2 ^ 63) : (letterIn s i less).val = x := by
+theorem letter_got {i : Nat} {iw : Word} {x : UInt32} (h : x = letterCode s iw.toNat) (is : iw = BitVec.ofNat 64 i) (less : i < s.utf8ByteSize) (small : s.utf8ByteSize < 2 ^ 63) : (letterHere s i).val = x := by
   rw [h, is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; rfl
+
+theorem letter_valid {c : Char} {x : UInt32} (h : c.val = x) : x.toNat.isValidChar := h ▸ c.valid
 
 end LeanLean
