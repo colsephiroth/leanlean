@@ -2546,8 +2546,9 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     if yes then return r
     let zero := mkNatLit 0
     return { val := zero, same? := ← andThen e r.val zero r.same? (some (mkApp3 (mkConst ``no_less) a b h)) }
-  -- 2 ^ n is a 1 that moves up by n places.
-  | ``HPow.hPow, #[α, _, _, _, b, n] => if (← whnfR α).isConstOf ``Nat && (← literal? b) == some 2 && (← literal? n).isNone then
+  -- 2 ^ n is a 1 that moves up by n places. For other powers, there's no instruction.
+  | ``HPow.hPow, #[α, _, _, _, b, n] =>
+    unless (← whnfR α).isConstOf ``Nat && (← literal? b) == some 2 && (← literal? n).isNone do return ← argsFirst e
     let val := mkApp6 (mkConst ``HShiftLeft.hShiftLeft [0, 0, 0]) α α α (← synthInstance (mkApp3 (mkConst ``HShiftLeft [0, 0, 0]) α α α)) (mkNatLit 1) n
     return ← next e { val, same? := some (mkApp (mkConst ``two_pow) n) } last
   | ``and, #[x, y] =>
