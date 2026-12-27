@@ -61,7 +61,8 @@ fn read(bytes: &[u8]) -> App {
     let nodes = (0..r.number())
         .map(|_| {
             let kind = r.number();
-            Node { look: kind as u8, idea: kind >> 8 & 1 == 1, state: (kind >> 16) as u8, name: r.text(), small: r.text(), ..Node::default() }
+            let is = |i: u32| kind >> i & 1 == 1;
+            Node { look: kind as u8, idea: is(8), part: is(9), trusted: is(10), needs: r.number() as u32, name: r.text(), small: r.text(), ..Node::default() }
         })
         .collect();
     let links = (0..r.number()).map(|_| Link { from: r.number(), to: r.number(), by_hand: r.number() == 1 }).collect();
@@ -148,7 +149,12 @@ pub extern "C" fn start_over() {
 pub extern "C" fn filter(mask: u32) {
     with(|a| a.filter(mask));
 }
-/// The states that the filter lets through now, one bit each.
+/// Go to what's in front of the border (0), or to what's behind it (1).
+#[unsafe(no_mangle)]
+pub extern "C" fn side(trusted: u32) {
+    with(|a| a.side(trusted == 1));
+}
+/// The filter: only what rests on one of these trusted ideas, one bit each.
 #[unsafe(no_mangle)]
 pub extern "C" fn mask() -> u32 {
     with(|a| a.folds.mask)
@@ -186,6 +192,7 @@ pub extern "C" fn prepare() -> bool {
 /// - the sheet of letters: where it is, its height, and the first and the last row that's new
 /// - the scale, whether letters stand on whole pixels, the color of the faint links, and where these and the marks go
 /// - how many boxes are in the window, and how many are unfolded
+/// - where the border is, and whether it lies across
 /// - then for each new list its number, where it is and how many things it has
 /// - then for each tile its number, where it goes, how many parts of its boxes and of its letters to draw, and for each part where it starts and how many things it has
 ///
@@ -203,6 +210,7 @@ pub extern "C" fn picture(now: f64) -> *const f32 {
             let [r, g, b, see] = p.faint;
             to.extend([p.scale, p.still as u32 as f32, r, g, b, see, p.marks.0, p.marks.1]);
             to.extend([p.boxes, a.unfolded()].map(bits));
+            to.extend([p.shore.0, p.shore.1 as u32 as f32]);
             for (i, list) in &p.new {
                 let (at, n) = list.place();
                 to.extend([*i, at, n].map(bits));

@@ -81,6 +81,8 @@ pub struct Picture {
     /// How many boxes that is.
     pub boxes: usize,
     pub marks: (f32, f32),
+    /// Where the border is, in real pixels from the left, or from the top in an outline. Not a number means that there's none.
+    pub shore: (f32, bool),
     pub scale: f32,
     /// Letters stand on whole pixels while the zoom rests.
     pub still: bool,
@@ -137,6 +139,8 @@ pub struct App {
     over: Option<Hit>,
     /// Where the nodes slide from, and since when.
     slide: Option<(Vec<Option<(f32, f32)>>, f64)>,
+    /// Where the border slides from.
+    shore: Option<f32>,
     marked: Option<Marked>,
     /// Something else is selected or under the mouse now.
     stale: bool,
@@ -190,6 +194,7 @@ impl App {
             chosen: None,
             over: None,
             slide: None,
+            shore: None,
             marked: None,
             stale: false,
             tiles: Tiles::default(),
@@ -215,6 +220,7 @@ impl App {
             return;
         }
         let before: Vec<Option<(f32, f32)>> = (0..self.g.nodes.len()).map(|k| self.shown.has(k).then(|| (self.place(k).0.x, self.place(k).0.y))).collect();
+        let (shore, turned) = (self.lay.shore, self.lay.outline);
         self.shown = self.folds.shown(&self.g);
         let outline = self.outline();
         let fits = (width(outline, self.screen.0 as f32), self.touch);
@@ -244,6 +250,7 @@ impl App {
         let from: Vec<Option<(f32, f32)>> = before.into_iter().map(|o| o.map(|(x, y)| (x + by.0, y + by.1))).collect();
         let moves = !self.calm && self.shown.keys.len() <= STILL && from.iter().any(|o| o.is_some());
         self.slide = moves.then_some((from, self.time()));
+        self.shore = shore.filter(|_| moves && turned == outline).map(|v| v + if outline { by.1 } else { by.0 });
         self.tiles.clear();
         (self.loose, self.marked) = (None, None);
         self.over = None;
@@ -279,6 +286,10 @@ impl App {
     }
 
     fn number(&self, dir: usize, k: usize) -> String {
+        // On something trusted, the left number says how many parts rest on it. Pressing it leaves only those.
+        if let (UP, Some(bit)) = (dir, self.g.bit(k)) {
+            return if self.folds.mask == bit { "–".to_string() } else { self.g.resting(bit).to_string() };
+        }
         if self.g.nodes[k].next[dir].is_empty() {
             return String::new();
         }
@@ -331,6 +342,15 @@ impl App {
             }
         }
         (b, 1.)
+    }
+
+    /// Where the border is right now.
+    fn shore(&self) -> Option<f32> {
+        let to = self.lay.shore?;
+        Some(match (&self.slide, self.shore) {
+            (Some((_, since)), Some(from)) => from + (to - from) * ease((self.last - since) / FOLD) as f32,
+            _ => to,
+        })
     }
 
     // ---- what the page asks for
@@ -419,6 +439,18 @@ impl App {
         let z = (((f.w - 36.) / a.w).min((f.h - 36.) / a.h) as f64).clamp(0.004, 1.);
         let to = self.with_middle(z, a.x + a.w / 2., a.y + a.h / 2., 0.5, 0.5);
         self.fly(to);
+    }
+
+    /// Go to what's in front of the border, or to what's behind it: its upper left corner, and as much of it as reads well.
+    pub fn side(&mut self, trusted: bool) {
+        let mut boxes = self.shown.keys.iter().filter(|&&k| self.g.nodes[k].trusted == trusted).map(|&k| self.lay.at[k]);
+        let Some(first) = boxes.next() else { return };
+        let (b, f) = (boxes.fold(first, |a, b| a.join(&b)), self.free);
+        let z = if self.outline() { 1. } else { ((f.w - 60.) / b.w).min((f.h - 70.) / b.h).clamp(0.6, 1.1) } as f64;
+        // The border itself should be there to see, and some of what's on the other side of it.
+        let left = if self.outline() || !trusted { 24. } else { (f.w * 0.36).min(f.w - b.w * z as f32 - 24.).max(70.) };
+        let high = if trusted && self.outline() { 90. } else { 34. };
+        self.fly(Camera { x: b.x as f64 - (f.x + left) as f64 / z, y: b.y as f64 - (f.y + high) as f64 / z, z });
     }
 
     /// The camera that has a point of the board at a part of the free space.
@@ -653,6 +685,13 @@ impl App {
     }
 
     fn fold(&mut self, dir: usize, k: usize) {
+        if let (UP, Some(bit)) = (dir, self.g.bit(k)) {
+            self.filter(if self.folds.mask == bit { 0 } else { bit });
+            self.choose(k);
+            self.show(k, true);
+            self.news.push(News::Fold(k, dir));
+            return;
+        }
         self.folds.fold(&self.g, &self.shown, dir, k);
         self.refresh(Some(k));
         self.news.push(News::Fold(k, dir));
@@ -811,7 +850,7 @@ impl App {
     }
 
     fn scene<'a>(&'a self, at: &'a dyn Fn(usize) -> (Box, f32), region: Box, tile: bool, origin: (f32, f32), level: Level) -> Scene<'a> {
-        Scene { g: &self.g, shown: &self.shown, lay: &self.lay, labels: &self.labels, at, inks: self.inks, region, tile, origin, level }
+        Scene { g: &self.g, shore: self.shore(), shown: &self.shown, lay: &self.lay, labels: &self.labels, at, inks: self.inks, region, tile, origin, level }
     }
 
     fn make_tile(&mut self, new: &mut Vec<(usize, List)>, spot: Spot) {
@@ -923,7 +962,9 @@ impl App {
         let paint = !good || stale || sliding || last != self.last_draw;
         let draw = last.0.clone();
         self.last_draw = last;
-        Picture { paint, again: more || sliding || !still || !matches!(self.motion, Motion::Rest), new, draw, boxes, marks, scale: pixels as f32, still, faint }
+        let across = self.lay.outline;
+        let shore = (self.shore().map_or(f32::NAN, |v| if across { put((0., v)).1 } else { put((v, 0.)).0 }), across);
+        Picture { paint, again: more || sliding || !still || !matches!(self.motion, Motion::Rest), new, draw, boxes, marks, shore, scale: pixels as f32, still, faint }
     }
 
     /// What to draw of a tile: only the boxes that reach into the window.
@@ -964,6 +1005,7 @@ impl App {
             new.push((0, List::Faint(faint)));
         }
         let mut marks = vec![];
+        scene.shore(&mut marks, m.zoom as f32);
         let over = match self.over {
             Some(Hit::Node(k) | Hit::Number(_, k)) => Some(k),
             _ => None,
