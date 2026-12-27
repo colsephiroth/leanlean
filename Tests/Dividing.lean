@@ -1,6 +1,7 @@
 import LeanLean.Panic
+import LeanLean.Named
 
-/-! Functions that divide numbers of any size, and make powers of them. `Tests/X86/Dividing.lean` and `Tests/Arm/Dividing.lean` compile them. -/
+/-! Functions that divide numbers of any size, make powers of them, and work with their bits. `Tests/X86/Dividing.lean` and `Tests/Arm/Dividing.lean` compile them. -/
 
 namespace Tests.Making
 
@@ -23,5 +24,10 @@ def power (n k : Nat) : List Nat := [n ^ k]
 def shifted (n k : Nat) : List Nat := [n <<< k, n >>> k]
 /-- Powers that are written in the program. -/
 def nearPowers (n : Nat) : List Nat := [2 ^ 64 + n, n % 2 ^ 32, n >>> 70]
+
+/-- The bits of two numbers. -/
+def bitsOfBoth (n m : Nat) : List Nat := [n &&& m, n ||| m, n ^^^ m]
+/-- **Math:** n mod 2⁶⁴ -/
+def lowest (n : Nat) : Option UInt64 := some (.ofNatWrapping n)
 
 end Tests.Making

@@ -12,5 +12,7 @@ compile_def digitsOf for arm
 compile_def power for arm
 compile_def shifted for arm
 compile_def nearPowers for arm
+compile_def bitsOfBoth for arm
+compile_def lowest for arm
 
 end Tests.Making
