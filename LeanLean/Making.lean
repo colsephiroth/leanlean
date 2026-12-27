@@ -3537,6 +3537,12 @@ def answerOf_ (e : Expr) : MetaM (Expr × Bool) := do
   | (``Asks, #[_, β]) => return (β, true)
   | _ => return (type, false)
 
+/-- Whoever calls a function by its word only knows that there are 1024 boxes of the stack. -/
+def tooDeep {α : Type} (low : Low) : TermElabM α := do
+  let f := low.what.getLambdaBody.getAppFn
+  let e ← lambdaTelescope (← unfoldDefinition? f).get! fun xs e => mkLambdaFVars xs[1:] e
+  throwError "So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:{indentExpr e}"
+
 /-- What has to be true about the code that a function needs. `home` is where that ends. The code of a new function finds that in its own cell `c`. -/
 def keptAt (way : Way) (kept : Name) (home? : Option Expr) (c : Expr) : MetaM Expr := do
   if let some x := home? then return mkApp2 (mkConst kept) libVar x
@@ -3609,6 +3615,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
                 let h ← intoGhosts d h
                 plain (b.instantiate1 h) (mkApp proof h) (conditions ++ hs) (conditions'.push h) k
             withLocalDeclD n (bareGhosts d) fun h => do
+            if isLift (← getEnv) (low.what.getLambdaBody.getAppFn.constName?.getD .anonymous) then tooDeep low
             let some h' ← sameBare (bareGhosts d) d h | throwError "I can't say this in a simpler way:{indentExpr d}"
             plain (b.instantiate1 h') (mkApp proof h') (conditions.push h) (conditions'.push h') k
           | _ => k conditions conditions' type proof
@@ -3644,7 +3651,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
   let of (part : Name) := low.name ++ backend.names ++ part
   if (← getEnv).contains (of `promise) then return
   claiming way backend low low.what (of `code) (of `claim)
-  let hard {α : Type} : TermElabM α := throwError "So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:{indentExpr low.what}"
+  let hard {α : Type} : TermElabM α := tooDeep low
   controlAt MetaM fun run => onlyLib way <| run do
   withLocalDeclD `a wordType fun a => do
   let goal ← closing.keptBy way low a

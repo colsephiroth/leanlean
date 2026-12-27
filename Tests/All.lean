@@ -71,6 +71,7 @@ import Tests.Arm.AnySizeMore
 import Tests.Arm.Dividing
 import Tests.Arm.Handed
 import Tests.Arm.Fresh
+import Tests.Arm.FreshMore
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

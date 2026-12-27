@@ -1,4 +1,5 @@
 import Tests.X86.Fresh
+import Tests.X86.FreshMore
 
 /-! What a claim about a function that makes new functions looks like, and one with nothing left open. -/
 
