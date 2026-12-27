@@ -2046,7 +2046,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Tools.lean`: what the tests for each chip share.
 - `Claims.lean`: what the two programs in `scripts/` share.
-- `All.lean` and `X86/All.lean`: lists of all of these. The build says so if one is missing.
+- `All.lean`, `X86/All.lean` and `Arm/All.lean`: lists of all of these. The build says so if one is missing.
 
 `Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, how the proofs are checked, and Lean. How it works is in `scripts/CheckProofs.lean`.
 
