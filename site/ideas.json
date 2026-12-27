@@ -1655,7 +1655,7 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after each merge, this runs on our own server when it's free, and on GitHub when it isn't.",
    "why": "A file could switch off Lean's first check. This catches that.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
