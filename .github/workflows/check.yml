@@ -1,4 +1,4 @@
-# On each pull request, and on main after a merge: checks every proof, and runs the compiled code on real chips.
+# On each pull request, and on main after a merge: checks every proof, and runs the compiled code on a real x86-64 chip. arm.yml does the Arm chip, next to this and in a queue of its own.
 #
 # A merge doesn't wait for this. We test a pull request before it goes in, and it gets checked here too, but it may go in before that's done. So main can have something in it that doesn't hold,
 # until its own check says so. When merges come close together, only the newest one waits for the check that's running. It has all the others in it, so the newest main always ends up checked.
@@ -8,14 +8,14 @@
 # so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
-# A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
-# The three jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if it hasn't changed since the last version of main that passed.
+# A pull request that can't make a difference to a proof or to the compiled code skips all of that. matters.py has a short list of what's safe to skip for, and anything that isn't on it gets everything.
+# The jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if it hasn't changed since the last version of main that passed.
 # All the rest runs there, on our server or on GitHub.
 #
-# If our own server is free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it isn't, or if it stops halfway, `lake build` does the
-# work on GitHub as before. Only our own branches go to the server.
+# If our own server is free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it isn't, or if it stops halfway or never
+# begins, `lake build` does the work on GitHub. Only our own branches go to the server. On main, it's worth waiting for the server while it's busy with something else, because GitHub takes much longer.
 # To keep a check away from the server, run it again: only the first try goes there.
-# `run on x86-64` and `run on Arm` are always GitHub's.
+# `run on x86-64` is always GitHub's.
 #
 # Nobody else can change what's in the cache. GitHub keeps one for each branch, and a pull request can read main's but not write to it: whatever a pull request saves,
 # also if it changes this file, is only for later runs of that same pull request.
@@ -37,14 +37,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# GitHub has two rules for main that make a merge wait for `lake build`, `run on x86-64` and `run on Arm`. They're switched off. They know these jobs by their names, so keep those.
+# GitHub has two rules for main that make a merge wait for `lake build`, `run on x86-64` and `run on Arm`, which is in arm.yml. They're switched off. They know these jobs by their names, so keep those.
 jobs:
   where:
     name: find a computer
     # Somebody else's pull request never gets here, and then the job `server` doesn't run either.
     if: github.actor == 'colsephiroth' && github.run_attempt == 1 && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: write   # to cancel the question to the server. Nothing from the pull request runs in this job.
@@ -70,19 +70,7 @@ jobs:
           if [ "$SERVER" = success ]; then echo "The server has done all of this, and it passed."; echo "skip=yes" >> "$GITHUB_OUTPUT"; exit; fi
           if [ "$SERVER" = failure ] && [ "$ANSWERED" = yes ]; then echo "::error::This failed on the server. The job 'lake build on our server' says where."; exit 1; fi
           if [ "$CAN_SKIP" != true ]; then exit; fi
-          # With --no-renames, a file that moves counts at both places.
-          git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I -c '
-          import os, sys
-          changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
-          def safe(f):
-              if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
-              if f in (b"site/film.txt.gz", b"site/life.json"): return False   # these come from the demo, and are compared with it
-              return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
-          other = [f for f in changed if not safe(f)]
-          skip = bool(changed) and not other
-          print(f"{len(changed)} files changed.", "None of them matters here, so the rest is skipped." if skip else f"Everything runs, because of {other[:10]}.")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out: print("skip=" + ("yes" if skip else "no"), file=out)
-          '
+          git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I .github/matters.py
       - name: See if our server is free
         id: ask
         if: steps.look.outputs.skip != 'yes'
@@ -96,9 +84,17 @@ jobs:
           began=$(date -u -d "$(gh api "$actions/runs/$GITHUB_RUN_ID" --jq .created_at) - 1 minute" +%Y-%m-%dT%H:%M:%SZ)
           # If this job had to wait for a computer, an answer from before says nothing any more. Then it asks once more.
           fresh=$(date -u -d "30 seconds ago" +%Y-%m-%dT%H:%M:%SZ)
+          # Is one of our own builds running there? Its computer has the name of the server.
+          busy() {
+            for r in $(gh api "$actions/workflows/check.yml/runs?status=in_progress&per_page=20" --jq '.workflow_runs[].id'); do
+              gh api "$actions/runs/$r/jobs?per_page=100" --jq '.jobs[] | select(.status == "in_progress" and (.runner_name // "" | startswith("thehoard-"))) | .id'
+            done | grep -q .
+          }
           server=no
           try=1
           end=$((SECONDS + 120))
+          last=$((SECONDS + 900))
+          next=$((SECONDS + 60))
           while [ $SECONDS -lt $end ]; do
             read -r id now status conclusion changed < <(gh api "$actions/workflows/server.yml/runs?event=$GITHUB_EVENT_NAME&head_sha=$COMMIT&per_page=10" \
               --jq "[.workflow_runs[] | select(.created_at >= \"$began\")][0] // empty | \"\(.id) \(.run_attempt) \(.status) \(.conclusion) \(.updated_at)\"")
@@ -107,7 +103,12 @@ jobs:
               if [ $try = 2 ] || [[ "$changed" > "$fresh" ]]; then server=yes; break; fi
               gh api -X POST "$actions/runs/$id/rerun" && try=2
             fi
-            sleep 4
+            # A pull request goes to GitHub after two minutes. Main waits for up to 15, but only while the server is busy.
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ $SECONDS -ge $next ]; then
+              next=$((SECONDS + 60))
+              if busy; then end=$((SECONDS + 120 < last ? SECONDS + 120 : last)); fi
+            fi
+            sleep 5
           done
           if [ $server = no ] && [ -n "$id" ] && [ "$status" != completed ]; then gh api -X POST "$actions/runs/$id/cancel"; fi
           if [ $server = yes ]; then echo "It's free, so it does the work."; else echo "It isn't free or isn't there, so GitHub does the work."; fi
@@ -119,6 +120,10 @@ jobs:
     if: needs.where.outputs.server == 'yes'
     runs-on: thehoard-leanlean
     timeout-minutes: 60
+    # Only so that `instead` can call it off.
+    concurrency: &seat
+      group: server-${{ github.run_id }}
+      cancel-in-progress: true
     env:
       # How many files Lean works on at the same time.
       LEAN_NUM_THREADS: 8
@@ -194,8 +199,8 @@ jobs:
         run: lake build native
       - &save
         name: Keep what's built for pull requests
-        # One for each kind of chip. The one for x86-64 comes from the job `lake build` or `server`.
-        if: github.event_name == 'push' && matrix.chip != 'x86-64' && steps.look.outputs.skip != 'yes'
+        # arm.yml keeps one for Arm.
+        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
@@ -205,6 +210,43 @@ jobs:
         id: answered
         if: always()
         run: echo "answered=yes" >> "$GITHUB_OUTPUT"
+
+  # The server can go away just after it said that it's free. Then nobody would pick up its job for a day, and the next check of main would wait as long.
+  begins:
+    name: see that the server begins
+    needs: where
+    if: needs.where.outputs.server == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+    outputs:
+      late: ${{ steps.wait.outputs.late }}
+    steps:
+      - id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Two checks can both hear that it's free, and then one of them has to wait for the other.
+          end=$((SECONDS + 1200))
+          while [ $SECONDS -lt $end ]; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "lake build on our server") | .status') || status=
+            case "$status" in in_progress|completed) echo "It has begun."; exit;; esac
+            sleep 10
+          done
+          echo "It hasn't begun, so GitHub does the work."
+          echo "late=yes" >> "$GITHUB_OUTPUT"
+
+  # In a group like this one, a new job stops the older one. That takes away only the job that nobody picked up, and all the others go on.
+  instead:
+    name: call the server off
+    needs: begins
+    if: needs.begins.outputs.late == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: *seat
+    steps:
+      - run: echo "GitHub does the work."
 
   build:
     name: lake build
@@ -228,14 +270,8 @@ jobs:
       - *save
 
   run:
-    name: run on ${{ matrix.chip }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {chip: x86-64, computer: ubuntu-24.04, cases: CasesX86, compare: compare_x86.py}
-          - {chip: Arm, computer: ubuntu-24.04-arm, cases: CasesArm, compare: compare_arm.py}
-    runs-on: ${{ matrix.computer }}
+    name: run on x86-64
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
       run:
@@ -254,20 +290,20 @@ jobs:
           sudo apt-get install -y --no-install-recommends llvm
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake build ${{ matrix.cases }}
+        run: lake build CasesX86
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/${{ matrix.cases }}.lean | scripts/${{ matrix.compare }}
+        run: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
       - name: Call the compiled functions from a normal Lean program
-        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+        if: steps.look.outputs.skip != 'yes'
         run: lake exe native
       - name: Compare our description of Linux with this one, and run the whole programs
-        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+        if: steps.look.outputs.skip != 'yes'
         run: |
           lake build CasesLinux
           lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
       - name: Write the demo to the disk and run it
-        if: matrix.chip == 'x86-64' && steps.demo.outputs.changed == 'yes'
+        if: steps.demo.outputs.changed == 'yes'
         run: |
           lake exe program
           ./life > film.txt
@@ -275,10 +311,6 @@ jobs:
           test "$(grep -c $'\x1b\\[H' film.txt)" = 840
           # The site plays back what the program wrote. If that has changed: gzip -9n < film.txt > site/film.txt.gz
           gunzip -c site/film.txt.gz | cmp - film.txt
-      - name: Check every proof on Arm too, before anything goes into the cache
-        if: matrix.chip == 'Arm' && github.event_name == 'push'
-        run: lake build
-      - *save
 
   # A merge doesn't wait for the checks, so nobody would have to look when main doesn't pass. An issue says so, and goes away by itself.
   tell:
@@ -287,33 +319,18 @@ jobs:
     # A check of main that never began, because a newer merge took its place, says nothing.
     if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
+      contents: read
       actions: read
       issues: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - env:
+      - *checkout
+      - run: bash .github/tell.sh
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PASSED: ${{ needs.build.result == 'success' && needs.run.result == 'success' }}
+          JOBS: lake build, run on x86-64
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Main doesn't pass its check
-        run: |
-          open=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[] | select(.title == env.TITLE) | .number')
-          if [ "$PASSED" = true ]; then
-            for n in $open; do
-              gh api "repos/$GH_REPO/issues/$n/comments" -f body="Main passes again, as of $GITHUB_SHA: $RUN" --silent
-              gh api -X PATCH "repos/$GH_REPO/issues/$n" -f state=closed --silent
-            done
-            exit
-          fi
-          failed=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name == "lake build" or .name == "run on x86-64" or .name == "run on Arm") | select(.status == "completed" and .conclusion != "success") | "`\(.name)`"] | join(", ")') || failed=
-          body="${failed:-The check} didn't pass on main, as of $GITHUB_SHA. $RUN says why.
-
-          Until this is fixed, the newest main may have something in it that doesn't hold. leanlean.fillinger.xyz shows only proofs from the last version that passed. This closes by itself once main passes again."
-          # If it's open already, it says what the newest check found.
-          if [ -n "$open" ]; then
-            for n in $open; do gh api -X PATCH "repos/$GH_REPO/issues/$n" -f body="$body" --silent; done
-          else
-            gh api "repos/$GH_REPO/issues" -f title="$TITLE" -f body="$body" --silent
-          fi

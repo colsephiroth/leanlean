@@ -1754,6 +1754,7 @@
     "scripts/CasesX86.lean",
     "scripts/CasesArm.lean",
     ".github/workflows/check.yml | run on",
+    ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
     "scripts/CasesLinux.lean"
    ]
