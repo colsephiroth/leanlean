@@ -37,6 +37,12 @@ jobs:
           mkdir ~/lean
           curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      - &rust
+        name: Get the Rust that site/map asks for, and test the map
+        working-directory: site/map
+        run: |
+          rustup toolchain install
+          cargo test --locked
       - &build
         name: Build what the map is about
         run: lake build LeanLean Tests
@@ -58,6 +64,7 @@ jobs:
     steps:
       - *checkout
       - *lean
+      - *rust
       - *build
       - *make
       # The branch always has just one commit, so the repository doesn't grow with every merge.

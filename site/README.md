@@ -2,9 +2,12 @@
 
 The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, and the chat log.
 
-- **`index.html`:** the whole page, with no build step.
+- **`index.html`:** the page, with no build step.
+- **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
+- **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
 - **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
+- **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
 
 ## How it gets online
@@ -13,7 +16,25 @@ After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
+## The map
+
+The map runs as WebAssembly, on a canvas that fills the window. `map/` becomes one file, `map.wasm`, and that file isn't in the repository: the job builds it from the source each time, with the Rust that `map/rust-toolchain.toml` names and no packages from outside. The same Rust always makes the same bytes. So you can check the file on the site: `make.py` prints its SHA-256, on your computer and in the job on GitHub.
+
+- **`graph.rs`:** what's folded, and so what shows.
+- **`layout.rs`:** where each box goes.
+- **`pen.rs`, `text.rs` and `board.rs`:** the strokes, the letters and how they make up a picture.
+- **`app.rs`:** the camera, and what a click, a pinch or a key does.
+- **`lib.rs`:** the way in and out.
+
+`map.js` sends it the graph and what your fingers do, and gets back lists of lines and letters. It hands them to the graphics chip (WebGL 2) as they are. The browser draws each letter once, at the size that's needed. All else on the page is normal HTML: search, the sheet with the details, and the same map as a list, for screen readers and for browsers that can't draw it.
+
+`cargo test` in `map/` tries it without a browser.
+
+This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
+
 ## See it on your own computer
+
+You need Lean, and [Rust](https://rustup.rs) for the map. Without Rust, the page shows the list.
 
 ```sh
 lake build
