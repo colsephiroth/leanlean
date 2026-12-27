@@ -2,6 +2,7 @@
 #
 # Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
 # so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
+# The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
 # The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped.
