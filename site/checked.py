@@ -12,6 +12,7 @@ What belongs together stays together:
 - The definitions, the proofs and the README's words come from a version that's checked.
 - ideas.json says what's built. So it comes from the newest version that still has the same Lean as the checked one. life.json was read out of Lean, so it counts as Lean here.
 - The page itself is the newest one, except when one merge changes Lean and the page at once. Then the page waits for that check too, with everything after it.
+  README.md holds nothing back here. The page takes its words about definitions from the checked version anyway, so new ones only show up once main's check has compared the README with the code.
 
 In FOLDER, for make.py: `code`, the files to read Lean, ideas.json and life.json from, `checked.json`, and `proofs.json.xz` if there's a list already.
 A pull request has to work with each version that the site may take the proofs from after the merge, which can be much older than the pull request: the newest build, and the list that's on the site now.
@@ -29,6 +30,7 @@ def git(*a, ok=(0,), raw=False):
     return r.returncode if len(ok) > 1 else r.stdout if raw else r.stdout.decode().strip()
 # What a proof can depend on, or the words next to it. life.json was read out of Lean, and main's check compares it, so it waits for that too. Links.lean only reads the result, so it goes with the page.
 LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "README.md", "site/life.json", ":!scripts/Links.lean"]
+HOLDS = [f for f in LEAN if f != "README.md"]     # what the page waits for if it changes in the same merge
 PAGE = ["--", "site", "scripts/Links.lean", ":!site/ideas.json", ":!site/life.json", ":!site/README.md"]
 def same(a, b, what): return git("diff", "--quiet", a, b, *what, ok=(0, 1)) == 0
 def before(a, b): return git("merge-base", "--is-ancestor", a, b, ok=(0, 1)) == 0
@@ -51,7 +53,7 @@ def choose(proofs):
     code = next(c for c in line if same(proofs, c, LEAN))
     page = code
     for c in reversed(line[:line.index(code)]):
-        if not same(c + "~1", c, LEAN) and not same(c + "~1", c, PAGE): break
+        if not same(c + "~1", c, HOLDS) and not same(c + "~1", c, PAGE): break
         page = c
     return code, page
 
