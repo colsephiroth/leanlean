@@ -8,7 +8,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
 - **`colors.js`:** the colors of the Lean and the math, in a note on the map and on the first page. A name that stands in both has the same color in both.
 - **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
-- **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
+- **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
@@ -44,6 +44,10 @@ Press T on the map to see how long its pictures take, on your browser and your g
 `cargo test` in `map/` tries it without a browser.
 
 This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
+
+The map shows what's there, in two halves with a wide orange border between them. In front of it is what's built. Behind it is what all of that depends on and nobody has proved: our descriptions of the chips and of Linux, Lean's checker, the hardware and a few more. Plans aren't on the map. The first page has the next few, and the README and the design log have all of them.
+
+Each orange line over the border says that a part rests on something that isn't proved. Lean gives those lines, as far as it can: `make.py` follows what a theorem says, and the definitions in it, but not its proof. If that needs our description of a chip, the theorem is only as good as the description. Where Lean can't see it, `rests` in `ideas.json` names it by hand. A feature of the compiler gets its lines from the compiled functions in the tests that `tried` names.
 
 Only the library goes on the map: what's in `LeanLean/`, and the checks that go over it. Tests, examples and programs don't, and `make.py` stops if one gets in. An idea that's only shown by an example needs a definition or a theorem from the library in its place. The tests that back an idea can stand under `tried` in `ideas.json`. `make.py` looks if they're still there, and the page doesn't show them.
 
@@ -81,14 +85,13 @@ Then open http://localhost:8000. The chat log only loads on the real site, unles
 
 ## When something gets built or decided
 
-Change `ideas.json`. Each idea has one of five states:
+Change `ideas.json`. A part goes in once it's on main, so there are only two kinds:
 
-- **`built`:** it's on main, and `on` names the files of the library that show it. `gap` says what's still missing, and then the page says "Built in part".
-- **`progress`:** somebody is working on it, and it isn't on main yet.
-- **`scope`:** the README has it as something to build, and nobody has started.
-- **`idea`:** written down, but not decided.
-- **`out`:** put off, or left out for good. `until` says when it comes back.
+- **`ideas`:** what's built. `on` names the files of the library that show it. `gap` says what its limits are. If it's a tool or a check and not a proof, `how` says so, and `unproved` says why nobody has to trust it, or who does.
+- **`trusted`:** what isn't proved, and what everything else depends on. Each one needs `does` (what we trust), `why` (why there's no proof), `wrong` (what happens if it's wrong) and `tested` (how far it's checked). `on` and `defs` name the definitions in the library that say it, and Lean's links to those become the lines over the border. For something without a definition, `marks` or `rests` do that.
 
-Every file in `LeanLean/` has to belong to an idea, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
+`lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
+
+Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
 
 Solid links on the map come from Lean. Dashed ones are the `kids` in `ideas.json`.
