@@ -1522,7 +1522,7 @@ theorem turn_small (p : Place) (small : -2 ^ 31 < p.y ∧ p.y < 2 ^ 31) : Place.
 - **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 240 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
 - **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and the numbers in it need none.
 
-**What an `Int` looks like.** So far there's only a word for one from −2³¹ to 2³¹ − 1:
+**What an `Int` looks like.** In Lean, an `Int` can be as large as you like. This limit is LeanLean's, and it's only for now: so far there's only a word for one from −2³¹ to 2³¹ − 1. Larger ones [come next](#the-order-of-work).
 
 ```lean
 def Layout.intOf (L : Layout) (i : Int) : Nat := L.nat.of (BitVec.ofInt L.intBits i).toNat
@@ -1543,7 +1543,7 @@ This is what works so far, in functions that make values:
 
 **What doesn't work yet:**
 
-- One that needs more than 32 bits. Lean has a block for those, like the one for a large `Nat`.
+- One that needs more than 32 bits. Lean's own programs can work with those, and ours can't yet. Lean has a block for them, like the one for a large `Nat`, so what's there for large `Nat`s can be used again.
 - Functions that answer with a number and only look at values. They don't know what an `Int` looks like.
 - Powers, bits and `toString`.
 
