@@ -3,6 +3,7 @@
 
     python3 -I site/checked.py FOLDER KEY         on main: also goes to the newest version of the page that may go online
     python3 -I site/checked.py FOLDER KEY try     for a pull request: looks at the site as it'd be after the merge
+    python3 -I site/checked.py FOLDER KEY page    the same, for one that changes nothing but the site
 
 KEY is the name of the newest build that main has put into GitHub's cache, or nothing. check.yml puts one there only when every proof has passed, and the name ends with its commit.
 The site has the last list of links with it (proofs.json.xz), for when no newer build is there. So most of the time this needs no Lean at all.
@@ -14,11 +15,12 @@ What belongs together stays together:
 
 In FOLDER, for make.py: `code`, the files to read Lean, ideas.json and life.json from, `checked.json`, and `proofs.json.xz` if there's a list already.
 A pull request has to work with each version that the site may take the proofs from after the merge, which can be much older than the pull request: the newest build, and the list that's on the site now.
-So FOLDER has one folder like that for each of them, `1` and `2`. If what the pull request changes isn't in there, it also has to build its own Lean.
-For the steps after this one: `links` is no if a list is missing, so that Lean has to read it, and `quick` is no if the pull request has to build its own.
+So FOLDER has one folder like that for each of them, `1` and `2`. If what the pull request changes isn't in there, there's more to do. One that changes only the site gets compared with the newest of these
+versions, in FOLDER-newest, and fits.py does that. Every other one has to build its own Lean.
+For the steps after this one: `links` is no if a list is missing, so that Lean has to read it. `fits` is yes if fits.py has something to do, and `build` is yes if the pull request has to build its own Lean.
 """
 import hashlib, json, lzma, os, subprocess, sys
-folder, key, trying = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:] == ["try"]
+folder, key, trying, page_only = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:] in (["try"], ["page"]), sys.argv[3:] == ["page"]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def git(*a, ok=(0,), raw=False):
@@ -60,7 +62,7 @@ if len(found) == 2 and before(found[0][0], found[1][0]): found.reverse()     # t
 found = [(c, l, *choose(c)) for c, l in found]
 found = [x for x in found if not x[1] or x[1]["reader"] == reader(x[3])]
 if not found:
-    if trying: say(quick="no", links="no"); sys.exit()
+    if trying: say(build="yes", fits="no", links="no"); sys.exit()
     sys.exit("Main has no checked build yet, so the site stays as it is. It gets made again when main's check is done.")
 
 name = lambda c: git("log", "-1", "--format=%h %s", c)
@@ -78,10 +80,12 @@ if trying:
     # A page that comes together with new Lean waits for its check, so it never meets an older version. Every other page does, right after the merge.
     after = [x for x in found if x[3] == head]
     if len(after) == 2 and after[0][0] == after[1][0]: after.pop()
-    # Is what the pull request changes in what gets made from the newest one? If not, build its own Lean, and see if its ideas.json fits that.
-    quick = found[0] in after and (found[0][2] == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, ["--", "site/ideas.json"])))
+    # Is what the pull request changes in what gets made from the newest one?
+    enough = found[0] in after and (found[0][2] == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, ["--", "site/ideas.json"])))
     for n, (proofs, links, code, _) in enumerate(after, 1): put(os.path.join(folder, str(n)), proofs, links, code, head)
-    say(quick="yes" if quick else "no", links="yes" if all(x[1] for x in after) else "no")
+    fits = page_only and not enough
+    if fits: put(folder + "-newest", *found[0][:3], head)
+    say(build="no" if enough or fits else "yes", fits="yes" if fits else "no", links="yes" if all(x[1] for x in after + found[:1] * fits) else "no")
 else:
     git("checkout", "-q", "--detach", found[0][3])
     put(folder, *found[0])
