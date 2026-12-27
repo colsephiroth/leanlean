@@ -137,8 +137,18 @@ structure Counts (L : Layout) where
   big_apart : bigRoom.Apart bigSize
   big_fits  : bigAt / 8 + 2 * bigMost < 2 ^ bigRoom.width ∧ bigAt / 8 + 2 * bigMost < 2 ^ bigSize.width ∧ bigMost < 2 ^ 32
 
+/-- **Math:** intOf(i) = word(n) for an n < 2ᵇ, so it's below 2⁶⁴ -/
+theorem Layout.int_num (L : Layout) (i : Int) : L.intOf i < 2 ^ 64 := by
+  refine Nat.lt_of_lt_of_le ?_ L.int_fits.2
+  have := Nat.mul_lt_mul_of_pos_left (BitVec.ofInt L.intBits i).isLt (Nat.pow_pos (n := L.nat.shift) (show 0 < 2 by decide))
+  simp only [intOf, InWord.of]; omega
+
 namespace Counts
 variable {L : Layout} (C : Counts L)
+
+include C in
+/-- A word for a small `Int` is no address. -/
+theorem int_unreal {i : Int} (_small : L.Holds i) : ¬ L.real (BitVec.ofNat 64 (L.intOf i)) := C.nat_unreal _ (L.int_num i)
 
 /-- **Math:** the word with t, l, s and n in the four sets of bits, and zeros everywhere else
 
