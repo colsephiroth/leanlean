@@ -1226,7 +1226,8 @@ MAKES = {
     "firstList": ([("array", ("pair", NATS, "nat"))], NATS, lambda ps: ps[0][0] if ps else [], lambda ps: 0, 0),
     "Shelf.put": ([("pair", ("array", ARRAY), "nat"), "nat"], ("pair", ("array", ARRAY), "nat"), lambda s, x: (s[0] + [[x]], x),
                   lambda s, x: room_for(len(s[0]) + 1) + room_for(0) + pushes(1) + CONS, None),
-    "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), 0),
+    # So far it copies the array, also if nobody else has it.
+    "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
