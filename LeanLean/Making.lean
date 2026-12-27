@@ -4701,6 +4701,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     for x in xs do
       let type ← inferType x
       if ← isProp type then throwError "So far a function that makes values can't ask for a proof:{indentExpr type}"
+      if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
       unless ← isWorld type do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
