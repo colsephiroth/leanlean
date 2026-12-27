@@ -15,8 +15,10 @@ theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!" := rfl
 /-- One block for each literal, and one for each `++`. -/
 theorem hello_room (name : String) : hello.room name = 40 + (textNeed 32 1 (7 + name.utf8ByteSize) + (40 + textNeed 32 1 ((String.append "Hello, " name).utf8ByteSize + 1))) := rfl
 
-/-- Any number that fits in a register has at most 20 digits, so it's always the same. -/
-theorem numberText_room (n : Nat) (small : n < 2 ^ 63) : numberText.room n = 64 := by simp [numberText.room, small]
+/-- A number with up to 18 digits always takes the same room. A longer one gets cut into pieces, and then it depends on how many there are. -/
+theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64 := by
+  have h : n < 1000000000000000000 := small
+  simp [numberText.room, LeanLean.bigText.room, h]
 
 /-! ## What it says no to -/
 

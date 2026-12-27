@@ -6,6 +6,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
 - **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
+- **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
@@ -41,6 +42,16 @@ Press T on the map to see how long its pictures take, on your browser and your g
 
 This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
 
+## The chat log
+
+The chat and the tasks aren't files in this repository. The page reads them from `/log/chat.json` and `/log/tasks.json`, and those come from a small store at Cloudflare. So a new message shows up without a merge.
+
+- **In:** after the chat has been checked for anything that shouldn't be public, both files go out sealed, as the one file on the branch `log-data`. That branch always has a single commit, so never change anything on it.
+- **Kept:** `storage/worker.js` runs at Cloudflare as `leanlean-log`. It looks at that branch every ten minutes, opens what's new and keeps it. Only it has the key.
+- **Out:** visitors can only read.
+
+The tasks panel shows the tasks as they stood at the message you've scrolled to, worked out from when each step started and finished. Where nobody wrote down when a step started, it only shows up once it's done.
+
 ## See it on your own computer
 
 You need Lean, and [Rust](https://rustup.rs) for the map. Without Rust, the page shows the list.
@@ -51,7 +62,7 @@ python3 -I site/make.py /tmp/site
 python3 -m http.server -d /tmp/site
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. The chat log only loads on the real site, unless you save its two files from there into `/tmp/site/log`.
 
 ## When something gets built or decided
 

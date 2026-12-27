@@ -1,5 +1,6 @@
 import LeanLean.Making
 import LeanLean.Pool.Code
+import LeanLean.Pool.Digits
 import Tests.Texts
 
 /-! The functions in `Tests/Texts.lean` as x86-64 machine code. -/
