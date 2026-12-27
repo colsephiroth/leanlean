@@ -25,7 +25,7 @@ inductive Role where
   deriving Inhabited, BEq, Repr
 
 /-- Numbers that come with Lean, and how many boxes they take. -/
-def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``UInt64, 8)]
+def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``Char, 4), (``UInt64, 8)]
 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int]

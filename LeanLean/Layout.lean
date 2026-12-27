@@ -127,6 +127,7 @@ instance {α : Type} [Choice α] : Passed α bits where
 instance : MadeOf UInt8 where made x := .number 1 x.toNat
 instance : MadeOf UInt16 where made x := .number 2 x.toNat
 instance : MadeOf UInt32 where made x := .number 4 x.toNat
+instance : MadeOf Char where made x := .number 4 x.toNat
 instance : MadeOf UInt64 where made x := .number 8 x.toNat
 instance : MadeOf Bool where made x := .number 1 x.toNat
 instance : MadeOf Nat where made n := .nat n

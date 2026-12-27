@@ -123,6 +123,17 @@ ON_NUMBERS |= {"FromLean." + name: f for name, f in {
     "exclusive": ([CLOSE] * 2, lambda x, y: (x == 0) != (y == 0)), "order": ([CLOSE] * 4, lambda x, y, a, b: which(x, y) if x != y else which(a, b)),
     "isBefore": ([CLOSE] * 2, lambda i, j: i < j), "isSame": ([CLOSE] * 2, lambda i, j: i == j), "inAndOut": ([A], lambda n: n),
     "powerOfTwo": ([FAR], lambda n: 2**n if n < 64 else 0), "salted": ([A], lambda x: x ^ 1723), "topBit": ([A], lambda x: x >> 63)}.items()}
+# Letters, as their numbers, and numbers of four bytes and of two.
+LETTER = lambda: ord(random.choice(["a", "z", "A", "Z", "0", "9", " ", "\n", "@", "[", "`", "{", chr(random.randrange(128)), chr(random.choice([127, 128, 2047, 2048, 65535, 65536])), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))]))
+FOUR = lambda: random.choice([0, 1, 31, 32, 2**31, 2**32 - 1, random.randrange(40), random.getrandbits(32)])
+TWO = lambda: random.choice([0, 1, 255, 256, 2**15, 2**16 - 1, random.getrandbits(16)])
+ON_NUMBERS |= {"FromLean." + name: f for name, f in {
+    "capital": ([LETTER], lambda c: c - 32 if 97 <= c <= 122 else c), "plainLetter": ([LETTER], lambda c: c < 128 and chr(c).isalnum()),
+    "between": ([LETTER], lambda c: chr(c) in " \t\r\n"), "bytesOf": ([LETTER], lambda c: len(chr(c).encode())),
+    "further": ([LETTER, FOUR], lambda c, k: (c - 97 + k) % 26 + 97 if 97 <= c <= 122 else c),
+    "mix": ([FOUR] * 2, lambda x, y: (((x + 3 * y) % 2**32 ^ (x << 5) % 2**32) - y // (x | 1)) % 2**32),
+    # Lean moves by the lowest five bits of `k`.
+    "turn": ([FOUR] * 2, lambda x, k: (x << k % 32) % 2**32 | x >> (32 - k) % 32), "small": ([TWO] * 2, lambda x, y: (x * y - (x & y)) % 2**16)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {
@@ -739,6 +750,15 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             b, a = s.encode(), v.text(s)
             z = random.choice(b + b"a")
             return {"letters": ([a], [len(s)]), "length": ([a], [len(b)]), "isEmpty": ([a], [not s]), "firstByte": ([a], [at(b, 0, 0)]), "often": ([a, z], [b.count(z)])}[name]
+        if name in ("letterAt", "nextPlace", "startsWithA", "readNumber"):
+            s = random.choice(["", "a", "é", *"0149", "12a"]) + random.choice([text(9), "0815", "42\0"])
+            b, a = s.encode(), v.text(s)
+            starts = dict(places(s))
+            i = random.choice([place(b), random.choice([*starts, 0])])
+            c = chr(starts.get(i, ord("A"))) if i < len(b) else ""
+            digits_, v_ = "".join(itertools.takewhile(lambda c: c in "0123456789", map(chr, letters_from(s, i)))), y % 2**32
+            return {"letterAt": ([a, i], [ord(c or "?")]), "nextPlace": ([a, i], [i + len(c.encode()) if c else len(b)]), "startsWithA": ([a], [s[:1] == "a"]),
+                    "readNumber": ([a, i, v_], [int(str(v_) + digits_) % 2**32])}[name]
         if name in ("same", "differ"):
             s = text(20)
             t = random.choice([s, text(20), s[:-1] + "x", s + "\0"])
@@ -758,7 +778,7 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             if not number(call(full, stacks[0], code, *args), want):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 39:
+    if len(codes) != 43:
         sys.exit("The functions on arrays and strings aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at arrays, bytes and strings ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
@@ -879,7 +899,7 @@ class Big(Cell):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer", "day") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day", "letter", "four", "two") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int" and -(2**31) <= x < 2**31:
         return bare(x % 2**32)
@@ -970,7 +990,7 @@ class Pool:
 
     def read(self, kind, w):
         """Which value this word is."""
-        if kind in ("nat", "byte", "answer", "day"):
+        if kind in ("nat", "byte", "answer", "day", "letter", "four", "two"):
             if w % 2 == 1:
                 return w // 2
             if kind != "nat" or self.word(w + 7, 1) != BIG:
@@ -1252,6 +1272,28 @@ def factorials(n, k, m):
     return out
 
 
+def places(text):
+    """Where each letter starts, counted in bytes, and which one it is."""
+    return list(zip(itertools.accumulate((len(c.encode()) for c in text), initial=0), map(ord, text)))
+
+
+def letters_from(text, p):
+    """What Lean finds if it goes on from here. In the middle of a letter it says that there's an A, and takes one byte."""
+    starts, out = dict(places(text)), []
+    while p < len(text.encode()):
+        c = starts.get(p, ord("A"))
+        out, p = out + [c], p + len(chr(c).encode())
+    return out
+
+
+def is_letter(n):
+    return n < 0xD800 or 0xDFFF < n < 0x110000
+
+
+written = lambda cs: "".join(map(chr, cs))
+# Lean only does this for the letters from a to z.
+loud = lambda s: "".join(c.upper() if "a" <= c <= "z" else c for c in s)
+LETTERS = ("list", "letter")
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 INTS = ("list", "int")
@@ -1329,6 +1371,22 @@ MAKES = {
     "Task.turn": ([TASK], TASK, lambda t: (t[0], 1 - t[1], t[2]), lambda t: 24, 0),
     "Task.late": ([TASK, "bare day"], ("option", "text"), lambda t, d: None if t[1] or t[0] != d else (t[2],), lambda t, d: 16, None),
     "Mark.day": ([("pair", "day", "answer")], ("list", "day"), lambda m: [m[0]], lambda m: CONS, 0),
+    # The letters of a string, each one as its number. Python counts letters, and Lean counts bytes.
+    "lettersFrom": (["text", "nat"], LETTERS, lambda s, p: letters_from(s, p), lambda s, p: CONS * len(letters_from(s, p)), None),
+    "putLetters": ([LETTERS, "text"], "text", lambda cs, s: s + written(cs), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *written(cs)), None),
+    "louder": ([LETTERS, "text"], "text", lambda cs, s: s + loud(written(cs)), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *loud(written(cs))), None),
+    "codes": ([LETTERS], NATS, lambda cs: cs, lambda cs: CONS * len(cs), 0),
+    "fromCodes": ([NATS], LETTERS, lambda ns: [n if is_letter(n) else ord("?") for n in ns], lambda ns: CONS * len(ns), 0),
+    "digitsIn": ([LETTERS], LETTERS, lambda cs: [c for c in cs if 48 <= c < 58], lambda cs: CONS * len(cs), 0),
+    "quoted": (["bare letter"], "text", lambda c: f"'{chr(c)}'", lambda c: NUMBER_TEXT + 2 * literal("'") + joins("'", chr(c), "'"), None),
+    "firsts": ([TEXTS], LETTERS, lambda ss: [ord(s[0]) for s in ss if s], lambda ss: CONS * len(ss), 0),
+    "letterThere": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), None), lambda s, n: 16, None),
+    "otherIds": ([NATS, "nat"], NATS, lambda xs, i: [x for x in xs if x != i], lambda xs, i: CONS * len(xs), 0),
+    "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
+    "smallOnes": ([("list", "two"), "bare two"], ("list", "two"), lambda xs, k: [x for x in xs if x < k], lambda xs, k: CONS * len(xs), 0),
+    "signsIn": ([LETTERS], BYTES, lambda cs: [{"+": 1, "-": 2, "∀": 3}.get(chr(c), 0) for c in cs], lambda cs: CONS * len(cs), 0),
+    "startsWith": ([LETTERS], ("option", "nat"), lambda cs: (16,) if written(cs[:2]) == "0x" else (8,) if written(cs[:1]) == "0" else None, lambda cs: 16, None),
+    "monthOf": (["text"], ("option", "nat"), lambda s: {"jan": (1,), "feb": (2,), "märz": (3,)}.get(s), lambda s: 16 + literal("jan") + literal("feb") + literal("märz"), None),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
@@ -1495,6 +1553,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
+            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")}, "four": FOUR, "two": TWO, "bare two": TWO,
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -1516,6 +1575,18 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
+                if name in ("Making.lettersFrom", "Making.letterThere"):
+                    # A string of up to 23 bytes, and in it where a letter starts, or any other place.
+                    xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
+                    xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
+                if name == "Making.fromCodes":
+                    xs[0] = [random.choice([x, some("letter"), 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000]) for x in xs[0]]
+                if name in ("Making.signsIn", "Making.startsWith") and random.random() < 0.7:
+                    xs[0] = [ord(random.choice("+-∀0x" if name == "Making.signsIn" else "00xy")) for _ in xs[0]]
+                if name == "Making.monthOf" and random.random() < 0.7:
+                    xs[0] = random.choice(["jan", "feb", "märz", "mars", "ja", "jan!"])
+                if name == "Making.otherIds" and xs[0] and random.random() < 0.7:
+                    xs[1] = random.choice(xs[0])
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
                 if name in ("Making.ask", "Making.askSmall"):
@@ -1558,6 +1629,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             sizes = [len(x) if isinstance(x, list) else deep(x) if k == "tree" else x for k, x in zip(gets, xs) if k == "tree" or k == "nat" or k[0] == "list"]
+            if name == "Making.lettersFrom":
+                sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
             before = bytes(blocks_memory)
             w = call(name, stacks[24 * m + n], code, BLOCKS, *map(pool.where, words))[0]

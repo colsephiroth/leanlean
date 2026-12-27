@@ -98,6 +98,28 @@ instance : Passed UInt8 bits where
   memory _ := .empty
   one _ _ h _ _ _ _ _ := UInt8.toBitVec_inj.1 (byte_once (List.cons.inj h).1)
 
+/-- A number of two or four bytes takes up a whole register too, with zeros in front. -/
+instance : Passed UInt16 bits where
+  words x := [BitVec.ofNat 64 x.toNat]
+  memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := UInt16.toNat_inj.1 (by
+    have := congrArg BitVec.toNat (List.cons.inj h).1; have := x.toNat_lt; have := y.toNat_lt
+    simp only [BitVec.toNat_ofNat] at *; omega)
+instance : Passed UInt32 bits where
+  words x := [BitVec.ofNat 64 x.toNat]
+  memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := UInt32.toNat_inj.1 (by
+    have := congrArg BitVec.toNat (List.cons.inj h).1; have := x.toNat_lt; have := y.toNat_lt
+    simp only [BitVec.toNat_ofNat] at *; omega)
+
+/-- A letter is its number in Unicode, as in Lean's own programs. `'a'` is 97. -/
+instance : Passed Char bits where
+  words c := [BitVec.ofNat 64 c.toNat]
+  memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := Char.ext (UInt32.toNat_inj.1 (by
+    have := congrArg BitVec.toNat (List.cons.inj h).1; have := x.val.toNat_lt; have := y.val.toNat_lt
+    simp only [BitVec.toNat_ofNat, Char.toNat] at *; omega))
+
 /-- Yes is 1 and no is 0, as in C and in Lean's own programs. -/
 instance : Passed Bool bits where
   words x := [if x then 1 else 0]

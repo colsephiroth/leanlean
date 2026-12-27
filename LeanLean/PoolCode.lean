@@ -1,5 +1,7 @@
 import LeanLean.RowOps
 import LeanLean.TextMade
+import LeanLean.LetterMade
+import LeanLean.LetterText
 import LeanLean.BigMade
 import LeanLean.BigBits
 import LeanLean.BigInt
@@ -21,7 +23,7 @@ open Lean Meta Elab Term
 def natFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.spendNote, ``LeanLean.restoreNote, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
-  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText,
+  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.putLetter, ``LeanLean.oneText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText, ``LeanLean.sixText, ``LeanLean.letterStarts, ``LeanLean.letterText, ``LeanLean.afterText,
   ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,

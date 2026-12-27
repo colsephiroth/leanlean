@@ -22,14 +22,6 @@ theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64
 
 /-! ## What it says no to -/
 
-def withLetter (s : String) (c : Char) : String := s.push c
-/--
-error: So far I can only add a letter that's written in the program:
-  s.push c
--/
-#guard_msgs in
-compile_def withLetter
-
 def upper (s : String) : String := s.toUpper
 /--
 error: So far I can't call a function when the type of what it gets depends on another value:

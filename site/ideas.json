@@ -826,7 +826,7 @@
    "state": "built",
    "does": "A function can read an array, a `ByteArray` or a string: one thing out of it, how many there are, all of it in a loop, or if two strings are the same. A normal Lean program can hand over its own, and nothing gets copied.",
    "why": "Nearly every real program needs them. It's the first half of the third of the five pieces.",
-   "gap": "The letters of a string, text that's written in a function that only looks, and leaving a loop early.",
+   "gap": "Text that's written in a function that only looks, and leaving a loop early.",
    "on": [
     "LeanLean/Same.lean",
     "LeanLean/Rows.lean"
@@ -910,22 +910,31 @@
    "id": "strings",
    "name": "Make and change strings",
    "state": "built",
-   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. If nobody else has the string and there's room, more goes in right where it is.",
+   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
-   "gap": "The letters of a string one by one, like in `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
+   "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
    "more": [
     "LeanLean.leanCounts.appendText.compiled"
    ],
    "on": [
     "LeanLean/Text.lean",
     "LeanLean/TextMore.lean",
-    "LeanLean/TextMade.lean"
+    "LeanLean/TextMade.lean",
+    "LeanLean/Letters.lean",
+    "LeanLean/LetterMade.lean",
+    "LeanLean/LetterText.lean"
    ],
    "tried": [
     "Tests/Texts.lean",
     "Tests/X86/Texts.lean",
     "Tests/X86/TextClaims.lean",
-    "Tests/Arm/Texts.lean"
+    "Tests/Arm/Texts.lean",
+    "Tests/Letters.lean",
+    "Tests/X86/Letters.lean",
+    "Tests/Arm/Letters.lean",
+    "Tests/LettersLook.lean",
+    "Tests/X86/LettersLook.lean",
+    "Tests/Arm/LettersLook.lean"
    ],
    "defs": [
     {
@@ -948,6 +957,13 @@
      "purpose": "The text that Lean writes for a number is one byte for each digit. So the code can write the digits one by one.",
      "math": "text(n) = d₁ … dₖ, the decimal digits of n, with one byte for each",
      "english": "What `toString n` gives is just the digits of n."
+    },
+    {
+     "lean": "LeanLean.letterAt_is",
+     "name": "letterAt_is",
+     "purpose": "Lean finds a letter by going through the string from the start. This says that looking at one to four bytes gives the same one.",
+     "math": "get(s, p) = the letter that the bytes of s from p on say, or A if no letter starts there",
+     "english": "The machine code may look right at the place, and the answer is still Lean's."
     }
    ],
    "kids": [
