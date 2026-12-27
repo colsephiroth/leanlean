@@ -132,11 +132,11 @@ def Made.slots (L : Layout) : Made → List (Nat × Made)
   | .cell _ ps => ps.zipIdx.filterMap (slot? L (ps.map Part.kind))
   | _ => []
 
-/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(fn(…)) = true
+/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(int(…)) = row(fn(…)) = true
 
-**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
+**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` or `Int` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
 def Made.row : Made → Bool
-  | .array _ | .bytes _ | .text .. | .nat _ | .fn _ => true
+  | .array _ | .bytes _ | .text .. | .nat _ | .int _ | .fn _ => true
   | _ => false
 
 /-- How many boxes a pool gives to the first cell of this value. -/
@@ -227,8 +227,7 @@ theorem Good.slots (g : Good C desk c M free rooms lo hi notes) (r : Right L M (
   rw [← hw] at is; have hw := hw.symm
   cases is with
   | number i is _ word => exact absurd (hw ▸ r.real o mem) (word ▸ C.alone_unreal _ i _ is ‹_›)
-  | nat | big => cases row
-  | int small word => exact absurd (hw ▸ r.real o mem) (word ▸ C.int_unreal small)
+  | nat | big | int | bigInt => cases row
   | bare i small word => exact absurd (hw ▸ r.real o mem) (word ▸ L.bare_unreal i small)
   | array => cases row
   | bytes => cases row
@@ -606,9 +605,9 @@ theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form 
     obtain ⟨a, b, e, s, t, l⟩ := in_
     rw [ite_eq_right (by rw [a]; exact fun e => n2 ((same_count t3 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n3 ((same_count t3 t2).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n6 ((same_count t3 t4).1 e)), t]
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-  case big r ws =>
+  case big r ws below =>
     obtain ⟨a, b, e, m, m', s, t, l⟩ := in_
-    rw [ite_eq_right (by rw [a]; exact fun e => n4 ((same_count t4 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n5 ((same_count t4 t2).1 e).symm), ite_eq_left (by rw [a]), s, Counts.get_bigRoom m m']
+    rw [ite_eq_right (by rw [a]; exact fun e => n4 ((same_count t4 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n5 ((same_count t4 t2).1 e).symm), ite_eq_left (by rw [a]), s, Counts.word_bigRoom m m']
     exact boxes_array size.1 big.2.2.2.1 (by omega) small
 
 /-- An array, by its head. -/

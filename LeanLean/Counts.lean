@@ -80,9 +80,11 @@ hold it, each in some bits of its own.
 - the j-th link of every cell starts at linkAt + 8j, if no number in the cell has more than 8 boxes
 - real(w) if and only if w and mask have no bit in common, and every multiple of 8 is real
 - no word that stands for a number or for a constructor without parts is real
+- an `Int` in a word has at most 32 bits
 - three more numbers for constructors, for an array, a `ByteArray` and a string, and one place more, roomAt. In such a row, the places for the head, the size, the room and the letters share no box, and they come before
   everything that's in it
-- one more number for a constructor, bigTag, for a big `Nat`, two sets of bits that share none, a place bigAt behind all the others, and a number bigMost, such that both sets of bits can say 2 · bigMost and more
+- one more number for a constructor, bigTag, for a big `Nat` or `Int`, three sets of bits that share none, the last one with a single bit, a place bigAt behind all the others, and a number bigMost, such that the first two
+  sets of bits can say 2 · bigMost and more
 
 **English:** the links come one after the other, so whoever cleans up finds them without knowing what type the value had. `mask` is how a machine sees whether a word is an address. A cell with
 more than `most` holders can't be counted any more. It stays for good, and then its count says 0.
@@ -90,7 +92,10 @@ more than `most` holders can't be counted any more. It stays for good, and then 
 An array, a `ByteArray` and a string have a head too. It says a size of 0, because their own number says how big they are: at `roomAt` is how many things there's room for.
 
 A `Nat` that's too big for a word is a row of words with a head like that. Where the others have their size, it says how many words there are and how many there's room for, each in some bits of its own. At `roomAt` is the
-address of the first word. The words are right behind that, at `bigAt`, but whoever only follows the address doesn't have to know that. -/
+address of the first word. The words are right behind that, at `bigAt`, but whoever only follows the address doesn't have to know that.
+
+An `Int` that's too big for a word has the same kind of block, with how far it is from 0 in its words. If it's below 0, the bit `bigSign` is 1, and how many words there are is counted down from the top of its bits. So an `Int` that's
+large and not below 0 looks just like the `Nat`. -/
 structure Counts (L : Layout) where
   headAt : Nat
   tag    : Bits
@@ -109,6 +114,7 @@ structure Counts (L : Layout) where
   bytesMark : Nat
   bigRoom : Bits
   bigSize : Bits
+  bigSign : Bits
   bigAt   : Nat
   bigMost : Nat
   most_pos  : 1 ≤ most
@@ -124,6 +130,7 @@ structure Counts (L : Layout) where
   real_even : ∀ w : Word, w.toNat % 8 = 0 → L.real w
   alone_unreal : ∀ s i n, L.alone s = some i → i.of n < 2 ^ 64 → ¬ L.real (BitVec.ofNat 64 (i.of n))
   nat_unreal : ∀ n, L.nat.of n < 2 ^ 64 → ¬ L.real (BitVec.ofNat 64 (L.nat.of n))
+  int_short : L.intBits ≤ 32
   row_tags : arrayTag < 2 ^ tag.width ∧ bytesTag < 2 ^ tag.width ∧ textTag < 2 ^ tag.width ∧ bytesMark < 2 ^ links.width ∧ arrayTag ≠ bytesTag ∧ arrayTag ≠ textTag ∧ bytesTag ≠ textTag
   row_apart : (headAt + 8 ≤ L.rows.sizeAt ∨ L.rows.sizeAt + 8 ≤ headAt) ∧ (headAt + 8 ≤ roomAt ∨ roomAt + 8 ≤ headAt) ∧ (L.rows.sizeAt + 8 ≤ roomAt ∨ roomAt + 8 ≤ L.rows.sizeAt)
   row_first : (headAt + 8 ≤ L.rows.linksAt ∧ L.rows.sizeAt + 8 ≤ L.rows.linksAt ∧ roomAt + 8 ≤ L.rows.linksAt ∧ L.rows.linksAt % 8 = 0) ∧
@@ -135,6 +142,7 @@ structure Counts (L : Layout) where
   big_tags  : bigTag < 2 ^ tag.width ∧ arrayTag ≠ bigTag ∧ bytesTag ≠ bigTag ∧ textTag ≠ bigTag
   big_first : headAt + 8 ≤ bigAt ∧ L.rows.sizeAt + 8 ≤ bigAt ∧ roomAt + 8 ≤ bigAt ∧ bigAt % 8 = 0 ∧ bigAt < 2 ^ 31
   big_apart : bigRoom.Apart bigSize
+  big_sign  : bigSign.width = 1 ∧ bigRoom.Apart bigSign ∧ bigSize.Apart bigSign
   big_fits  : bigAt / 8 + 2 * bigMost < 2 ^ bigRoom.width ∧ bigAt / 8 + 2 * bigMost < 2 ^ bigSize.width ∧ bigMost < 2 ^ 32
 
 /-- **Math:** intOf(i) = word(n) for an n < 2ᵇ, so it's below 2⁶⁴ -/
@@ -247,6 +255,56 @@ theorem get_bigSize {r k : Nat} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.b
   simp only [Bits.Apart] at h
   rw [bigInfo, BitVec.toNat_or, Nat.testBit_or, C.bigRoom.put_bit_out hr (by omega)]; simp
 
+-- No block has 2ˡ words or more: `Obj.In` says so.
+set_option linter.panic false in
+/-- **Math:** size(k, false) = k and size(k, true) = (2ˡ − k) mod 2ˡ, with l = |bigSize|
+
+**English:** what a big number says in the place for its size. Below 0 that's counted down from the top. -/
+def sized (C : Counts L) (k : Nat) (below : Bool) : Nat := if below then (2 ^ C.bigSize.width - k) % 2 ^ C.bigSize.width else k
+
+/-- **Math:** the word with r, size(k, below) and below in the three sets of bits for a big number, and zeros everywhere else
+
+**English:** the same as `bigInfo`, for a number that can be below 0. -/
+def bigWord (C : Counts L) (r k : Nat) : Bool → Word
+  | false => C.bigInfo r k
+  | true => C.bigInfo r (C.sized k true) ||| C.bigSign.put 1
+
+theorem sized_fits {k : Nat} (hk : k < 2 ^ C.bigSize.width) (below : Bool) : C.sized k below < 2 ^ C.bigSize.width := by
+  cases below
+  · exact hk
+  · exact Nat.mod_lt _ (Nat.pow_pos (by decide))
+theorem sized_back {k : Nat} (hk : k < 2 ^ C.bigSize.width) : (2 ^ C.bigSize.width - C.sized k true) % 2 ^ C.bigSize.width = k := by
+  show (_ - (_ - k) % _) % _ = k
+  by_cases z : k = 0
+  · subst z; rw [Nat.sub_zero, Nat.mod_self, Nat.sub_zero, Nat.mod_self]
+  · rw [Nat.mod_eq_of_lt (a := _ - k) (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+
+private theorem sign_fits (C : Counts L) : 1 < 2 ^ C.bigSign.width := by rw [C.big_sign.1]; decide
+
+theorem word_bigRoom {r k : Nat} {below : Bool} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.bigSize.width) : C.bigRoom.get (C.bigWord r k below) = BitVec.ofNat 64 r := by
+  cases below
+  · exact get_bigRoom hr hk
+  · refine get_put hr fun i a b => ?_
+    have h := C.big_apart; have h' := C.big_sign.2.1
+    simp only [Bits.Apart] at h h'
+    rw [bigWord, bigInfo, BitVec.toNat_or, BitVec.toNat_or, Nat.testBit_or, Nat.testBit_or, C.bigSize.put_bit_out (sized_fits hk true) (by omega), C.bigSign.put_bit_out C.sign_fits (by omega)]; simp
+theorem word_bigSize {r k : Nat} {below : Bool} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.bigSize.width) : C.bigSize.get (C.bigWord r k below) = BitVec.ofNat 64 (C.sized k below) := by
+  cases below
+  · exact get_bigSize hr hk
+  · refine get_put (sized_fits hk true) fun i a b => ?_
+    have h := C.big_apart; have h' := C.big_sign.2.2
+    simp only [Bits.Apart] at h h'
+    rw [bigWord, bigInfo, BitVec.toNat_or, BitVec.toNat_or, Nat.testBit_or, Nat.testBit_or, C.bigRoom.put_bit_out hr (by omega), C.bigSign.put_bit_out C.sign_fits (by omega)]; simp
+theorem word_bigSign {r k : Nat} {below : Bool} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.bigSize.width) : C.bigSign.get (C.bigWord r k below) = BitVec.ofNat 64 below.toNat := by
+  have h := C.big_sign.2.1; have h' := C.big_sign.2.2
+  simp only [Bits.Apart] at h h'
+  refine get_put (by cases below; exact Nat.lt_trans Nat.one_pos C.sign_fits; exact C.sign_fits) fun i a b => ?_
+  have none_ (s : Nat) (hs : s < 2 ^ C.bigSize.width) : (C.bigInfo r s).toNat.testBit i = false := by
+    rw [bigInfo, BitVec.toNat_or, Nat.testBit_or, C.bigRoom.put_bit_out hr (by omega), C.bigSize.put_bit_out hs (by omega)]; rfl
+  cases below
+  · rw [bigWord, none_ k hk]; simp [Bits.put]
+  · rw [bigWord, BitVec.toNat_or, Nat.testBit_or, none_ _ (sized_fits hk true)]; rfl
+
 end Counts
 
 /-! ## Lean's own way -/
@@ -281,14 +339,16 @@ private theorem links_first (ks : List Kind) (i : Nat) (small : ∀ s, Kind.insi
 /-- **Lean's own way to count.**
 
 **Math:** headAt = 0, and the head is count + 2³² · size + 2⁴⁸ · links + 2⁵⁶ · tag, with 32, 16, 8 and 8 bits. most = 2³¹ − 1, mask = 1 and linkAt = 8. For an array the tag is 246, for a `ByteArray` 248, for a
-string 249, and roomAt = 16. For a big `Nat` the tag is 250, at 8 it says room + 2³² · size, with 31 bits each, and bigAt = 24.
+string 249, and roomAt = 16. For a big `Nat` the tag is 250, at 8 it says room + 2³² · size, with 31 bits each and the sign in the last bit, and bigAt = 24.
 
 **English:** the eight boxes that `leanLayout` keeps for Lean's own use. A count below 0 is how Lean marks a cell that several threads share. We can't change one of those yet, so nothing
 here gives such a count a meaning.
 
 A big `Nat` is what Lean calls an `mpz_object`. After the head comes a number the way the GMP library writes it down: 4 boxes for how many words there's room for, 4 for how many there are, and 8 for the address of the first one. GMP puts
 the words in a block of their own. We put them right behind it, and so does Lean when it writes a file with values in it. Whoever follows the address finds them either way. Only somebody who gives the number back has to
-know which one it is. The sign of an `Int` goes into the highest bit of the size, so that one always stays 0 here. -/
+know which one it is.
+
+GMP says that a number is below 0 by the sign of its size: −3 there means three words, and the number is below 0. In 4 boxes, −3 is 2³² − 3. So the highest bit is 1 then, and the other 31 say 2³¹ − 3. -/
 def leanCounts : Counts leanLayout where
   headAt := 0
   tag    := { shift := 56, width := 8 }
@@ -306,6 +366,7 @@ def leanCounts : Counts leanLayout where
   bigTag   := 250
   bigRoom  := { shift := 0, width := 31 }
   bigSize  := { shift := 32, width := 31 }
+  bigSign  := { shift := 63, width := 1 }
   bigAt    := 24
   bigMost  := 2 ^ 29
   bytesMark := 1
@@ -328,6 +389,7 @@ def leanCounts : Counts leanLayout where
     simp only [leanLayout] at h ⊢; split at h
     · cases h
     · cases h; simp only [InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
+  int_short := by decide
   nat_unreal n small := by simp only [leanLayout, InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
   row_tags := by decide
   row_apart := by decide
@@ -337,6 +399,7 @@ def leanCounts : Counts leanLayout where
   big_tags := by decide
   big_first := by decide
   big_apart := by simp only [Bits.Apart]; omega
+  big_sign := ⟨rfl, by simp only [Bits.Apart]; omega, by simp only [Bits.Apart]; omega⟩
   big_fits := by decide
 
 end LeanLean
