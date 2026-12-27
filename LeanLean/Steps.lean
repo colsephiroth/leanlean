@@ -228,7 +228,7 @@ theorem Fine.can_head' {c : Piece} (h : Fine C desk c (.value w m :: R)) (real :
 private theorem small_tag (C : Counts L) {c : Piece} (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = true) : m.tag < 256 := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number | nat | big | boxed | array | bytes | text | fn => cases cell
+  | number | nat | int | big | boxed | array | bytes | text | fn => cases cell
   | bare i small => exact small
   | cell o mem _ _ tag =>
     have := (g.shown o mem).fit.tag
