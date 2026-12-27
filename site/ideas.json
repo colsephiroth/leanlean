@@ -481,9 +481,10 @@
    "name": "Functions that call functions",
    "state": "built",
    "does": "One compiled function calls another. The proof of the caller uses only what the other one promises, not how it works.",
-   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too.",
+   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too. The code of each function is there once, however many others call it.",
    "on": [
-    "LeanLean/Middle.lean | def Answers"
+    "LeanLean/Middle.lean | def Answers",
+    "LeanLean/Code.lean | def Linked"
    ],
    "tried": [
     "Tests/Functions.lean | def nineTimes",
@@ -496,6 +497,13 @@
      "lean": "LeanLean.Compile.Answers",
      "name": "Answers",
      "purpose": "All that a caller may know about the function it calls: that function's own promise."
+    },
+    {
+     "lean": "LeanLean.Compile.Pieces.Linked",
+     "name": "Linked",
+     "purpose": "It says where everybody stands in code that functions share. The proof about a function holds in any code where this is so.",
+     "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b > a with Linked(g, code, b), and f's calls go to b",
+     "english": "The function is there, and everything that it calls is there further on. Two functions that call the same one can both point to one copy of it."
     }
    ]
   },

@@ -1447,7 +1447,7 @@ no room, and no memory gets lost either way. For any function that gets a block 
 Some claims have conditions in front, where everyone can see them. `n_fits : n < 2 ^ 64` says that a `Nat` has to fit in a register. `room` says that there has to be
 enough stack, if how much that is depends on the argument.
 
-A function that `f` uses becomes part of `f.code`. If it's marked with Lean's own `@[noinline]`, or if it calls itself, it becomes a call, and the other function has to be
+The code of a function that `f` uses is part of `f.code`, once, however many others in there use it too. If it's marked with Lean's own `@[noinline]`, or if it calls itself, it becomes a call, and the other function has to be
 compiled first.
 
 `compile_def f trusting g` is for a function that calls the C function `g`. Then `f.compiled` has a condition: `g`'s C code does what `g` says.
