@@ -113,7 +113,7 @@ structure ArrayIn (C : Counts L) (c : Piece) (w : Word) (r : Nat) (ws : List Wor
   ok    : IsSize r
   below : w.toNat + r < 2 ^ 64
 
-theorem Good.array {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj} {ms : List Made} {Q : List Word} (g : Good C desk c M free rooms lo hi) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.array ms)) :
+theorem Good.array {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj} {ms : List Made} {Q : List Word} (g : Good C desk c M free rooms lo hi notes) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.array ms)) :
     ∃ n, o.form = .array n ∧ o.room L = n ∧ ArrayIn C c o.at_ n o.links ∧ ∃ len : o.links.length = ms.length, ∀ i (h : i < ms.length), Is L M (o.links[i]'(len ▸ h)) ms[i] := by
   obtain ⟨w, hw⟩ : ∃ w, w = o.at_ := ⟨_, rfl⟩
   rw [← hw] at is; have hw := hw.symm
@@ -143,7 +143,7 @@ theorem Fine.array_at {ms : List Made} (h : Fine C desk c R) (mem : .value w (.a
 
 /-! ## Sharing changes only heads -/
 
-theorem Good.head_far {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o p : Obj} (g : Good C desk c M free rooms lo hi) (hp : p ∈ M) (hm : o ∈ M) (v : Word) {i : Nat} (hi' : i + 8 ≤ o.room L)
+theorem Good.head_far {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o p : Obj} (g : Good C desk c M free rooms lo hi notes) (hp : p ∈ M) (hm : o ∈ M) (v : Word) {i : Nat} (hi' : i + 8 ≤ o.room L)
     (off : C.headAt + 8 ≤ i ∨ i + 8 ≤ C.headAt) : (c.putNum (BitVec.ofNat 64 (p.at_.toNat + C.headAt)) v).num (o.at_.toNat + i) = c.num (o.at_.toNat + i) := by
   have cp := g.cell_in hp; have co := g.cell_in hm
   have hin := (g.shown p hp).heads

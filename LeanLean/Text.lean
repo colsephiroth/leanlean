@@ -57,7 +57,7 @@ theorem Fine.write_byte (h : Fine C desk c (.room a n :: R)) (ne : a ≠ 0) (v :
   obtain ⟨M, free, lo, hi, g, r, vals⟩ := h
   rw [rooms_cons ne] at g
   have at_ : (BitVec.ofNat 64 (a.toNat + i)).toNat = a.toNat + i := Address.ofNat_small (by omega)
-  have k : Good C desk (c.putByte (BitVec.ofNat 64 (a.toNat + i)) v) M free ((a, n) :: R.flatMap Holder.rooms) lo hi := g.scribble (.head _)
+  have k : Good C desk (c.putByte (BitVec.ofNat 64 (a.toNat + i)) v) M free ((a, n) :: R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) := g.scribble (.head _)
     (fun y hy => Piece.putByte_other (by omega) fun e => hy (by simp only [Tile.Has] at *; omega))
     (Piece.has_putByte (big.2 _ (by simp only [Tile.Has]; omega)))
   exact ⟨⟨M, free, lo, _, by rw [rooms_cons ne]; exact k, r, vals⟩, k.left.trans g.left.symm⟩
@@ -88,7 +88,7 @@ structure TextIn (C : Counts L) (c : Piece) (w : Word) (r : Nat) (bs : List UInt
   ok    : IsSize r
   below : w.toNat + r < 2 ^ 64
 
-theorem Good.text {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj} {Q : List Word} (g : Good C desk c M free rooms lo hi) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.text bs l)) :
+theorem Good.text {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj} {Q : List Word} (g : Good C desk c M free rooms lo hi notes) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.text bs l)) :
     ∃ n, o.form = .text n bs l ∧ o.room L = n ∧ TextIn C c o.at_ n bs l ∧ o.links = [] := by
   obtain ⟨w, hw⟩ : ∃ w, w = o.at_ := ⟨_, rfl⟩
   rw [← hw] at is; have hw := hw.symm

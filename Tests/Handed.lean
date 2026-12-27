@@ -28,6 +28,11 @@ def times (f : List UInt64 → List UInt64) (n : Nat) (xs : List UInt64) : List 
   | 0 => xs
   | n + 1 => times f n (f xs)
 
+/-- What it gives for each number below `n`. -/
+def table (f : Nat → Option Nat) (n : Nat) : List (Option Nat) := match n with
+  | 0 => []
+  | n + 1 => f n :: table f n
+
 /-- The answer can be a number of any size too. -/
 def firstFrom (f : Option Nat → List Nat) : Nat := match f none with
   | [] => 0
@@ -44,6 +49,9 @@ def fromLeft (f : List Nat → Nat → List Nat) (xs : List Nat) : List Nat := x
 def fromRight (f : Nat → List Nat → List Nat) (xs : List Nat) : List Nat := xs.foldr f []
 def keepIfArray (f : Nat → Bool) (xs : Array Nat) : Array Nat := xs.filter f
 
+/-- One that comes out of a list. -/
+def callEach (fs : List (Nat → Option Nat)) (x : Nat) : List (Option Nat) := fs.map (· x)
+
 /-! ## Trees -/
 
 def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match t with
@@ -55,6 +63,7 @@ def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match 
 A function is a value like any other, so it can lie in a list, and nobody has to call it. -/
 
 def keepTwo (f : Nat → Nat) : List (Nat → Nat) := [f, f]
+def oneEach (xs : List Nat) (f : Nat → Nat) : List (Nat → Nat) := match xs with | [] => [] | _ :: xs => f :: oneEach xs f
 def orThisOne (o : Option (Nat → Nat)) (f : Nat → Nat) : Option (Nat → Nat) := match o with | none => some f | some g => some g
 
 /-! ## Something to hand over
