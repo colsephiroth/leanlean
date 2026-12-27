@@ -172,7 +172,7 @@ body>section{display:none}
 .d .en{white-space:pre-line}
 .d .chips{display:flex;flex-wrap:wrap;gap:7px}
 .d .chips button,.d .x{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:4px 13px;font-size:15px;text-align:start;overflow-wrap:anywhere}
-.d .chips button:hover,.days button:hover,.chat .turn button:hover,.wait button:hover,.cmd button:hover{background:var(--hi)}
+.d .chips button:hover,.wait button:hover,.cmd button:hover{background:var(--hi)}
 .d .chips .lean{font:13px var(--mono)}
 .d .chips .hand{border-style:dashed}
 .d .ask{background:var(--sticky);color:#22242b;padding:12px 16px;margin-top:18px;transform:rotate(-.6deg);font-size:16px}
@@ -221,36 +221,89 @@ body>section{display:none}
 .cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:22px;max-width:900px}
 .cmd p{grid-column:1/-1;font-weight:700}
 .cmd pre{background:var(--pale);border-radius:6px;padding:12px 16px}
-.cmd button,.chat .turn button,.wait button{min-height:46px;min-width:88px;background:none;border:2.5px solid var(--ink);border-radius:var(--wob);padding:0 18px}
+.cmd button,.wait button{min-height:46px;min-width:88px;background:none;border:2.5px solid var(--ink);border-radius:var(--wob);padding:0 18px}
 
-/* chat log */
-.chat{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px 50px;margin-top:26px;align-items:start}
-.days{position:sticky;top:16px;display:grid;gap:8px;padding:3px}
-.days button{min-height:46px;text-align:start;background:none;border:2.5px solid var(--line);border-radius:var(--wob);padding:4px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center;white-space:nowrap}
-.days button[aria-pressed=true]{background:var(--hi);border-color:var(--ink);font-weight:800}
-.days small{font-size:15px}
-.logbar{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;margin-top:20px}
-.logbar input[type=search]{flex:1 1 240px;max-width:480px}
-.logbar label{display:inline-flex;align-items:center;gap:8px;min-height:44px}.logbar label input{width:21px;height:21px;accent-color:var(--solid)}
-#msgs{max-width:820px}
-.msg{padding:12px 20px 14px;margin-top:10px;font-size:16px}
-.msg.cole{border:2.5px solid var(--blue);border-radius:var(--wob);background:var(--paper);width:fit-content;max-width:100%;margin-block:20px 14px}
-.msg.at{outline:3px dashed var(--red);outline-offset:5px}
-.msg header{display:flex;flex-wrap:wrap;gap:0 12px;align-items:baseline;font-size:15px;color:var(--soft);margin-bottom:2px}
-.msg header b{font:400 23px/1.2 var(--pen);color:var(--ink)}.msg.cole header b{color:var(--blue)}
-.msg header a{color:inherit;text-decoration:none}.msg header a:hover{text-decoration:underline}
-.msg .re{display:block;color:var(--soft);font-size:15px;text-decoration:none;border-left:3px solid var(--line);padding-left:10px;margin:4px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.msg p,.msg ul,.msg ol,.msg pre{margin-top:8px}.msg ul,.msg ol{padding-left:24px}.msg header+p{margin-top:0}
-.msg pre{background:var(--pale);border-radius:6px;padding:10px 14px}
-.msg small{font-size:14px;color:var(--soft)}
-.msg mark{background:var(--hi);color:inherit}
-.msg p,.msg li{overflow-wrap:anywhere}
-.chat h3{font:400 34px/1.1 var(--pen);margin:0 0 8px}
-.chat .turn{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
-@media(max-width:820px){.chat{grid-template-columns:minmax(0,1fr)}.days{position:static;display:flex;overflow-x:auto}.days button{flex:none}
-.split{grid-template-columns:minmax(0,1fr)}.way{grid-template-columns:1fr}}
+/* chat log: the conversation fills the window, with the tasks next to it as they stood right then */
+.v-log{height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+.v-log footer{display:none}
+.v-log .top{flex:none;padding-block:8px 10px}
+.v-log>#log{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);border-top:2px solid var(--line)}
+.talk{position:relative;display:flex;flex-direction:column;min-height:0}
+.hello{flex:none;padding:10px max(2vw,16px) 12px;border-bottom:1.5px dashed var(--line);color:var(--soft);font-size:15.5px;line-height:1.45}
+.hello p{max-width:880px;margin:auto}.hello p+p{font-size:14.5px}
+#roll{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;padding:58px max(2vw,14px) 18px}
+#roll:focus{outline:0}#roll:focus-visible{outline:3px dashed var(--red);outline-offset:-5px}
+#msgs{max-width:880px;margin:auto;display:flow-root}
+.sep{text-align:center;color:var(--soft);font-size:14px;margin:26px 0 10px}.sep b{color:var(--ink)}
+.msg{display:grid;justify-items:start;margin-top:4px;outline:0}
+.msg.one{margin-top:16px}.sep+.msg.one{margin-top:8px}
+.msg.cole{justify-items:end}
+.who{font-size:13.5px;color:var(--soft);text-decoration:none;padding:0 12px 2px}.who b{color:var(--ink)}.who:hover time{text-decoration:underline}
+.bub{max-width:min(86%,720px);padding:9px 15px 10px;border-radius:20px;font-size:16px;line-height:1.5;background:light-dark(#eef1f4,#333d40);position:relative}
+.msg.end .bub{border-bottom-left-radius:6px}
+.cole .bub{background:var(--solid);color:#fff}.msg.cole.end .bub{border-radius:20px 20px 6px 20px}
+.cole .bub a{color:inherit}
+.msg.at .bub{outline:3px dashed var(--red);outline-offset:2px}
+.bub>*+*{margin-top:8px}.bub ul,.bub ol{padding-left:22px}.bub li+li{margin-top:3px}
+.bub p,.bub li{overflow-wrap:anywhere}
+.bub pre{background:var(--bg);border-radius:10px;padding:9px 12px;font-size:13px}
+.bub code{background:light-dark(#1d1f2712,#ffffff17);border-radius:5px;padding:1px 4px}.bub pre code{background:none;padding:0}
+.cole .bub code,.cole .bub pre{background:#0003}
+.bub mark{background:light-dark(#ffe86b,#f3d95a);color:#22242b}
+.bub small{font-size:13.5px;opacity:.75}
+.bub .pict{display:block;border:2px dashed var(--line);border-radius:12px;padding:8px 12px;font-size:14.5px;color:var(--soft)}.pict summary{cursor:pointer;font-weight:700;min-height:26px}.pict div{margin-top:6px}
+.file{display:flex;gap:8px;align-items:baseline;border:1.5px solid var(--line);border-radius:12px;padding:6px 11px;font-size:15px;background:var(--bg);color:var(--ink);width:fit-content;max-width:100%}
+.cole .bub .file a{color:var(--blue)}
+.gone{background:none!important;border:2px dashed var(--line);color:var(--soft)!important;font-style:italic}
+.re{max-width:min(80%,600px);margin:2px 10px 3px;padding:3px 12px;font-size:14px;color:var(--soft);text-decoration:none;border-left:3px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.re:hover{color:var(--ink)}
+.cole .re{border-left:0;border-right:3px solid var(--line)}
+.on{display:flex;align-items:center;gap:7px;max-width:86%;background:none;border:0;padding:3px 10px;font-size:14px;color:var(--soft);text-align:start}.on:hover{color:var(--ink);text-decoration:underline}
+.react{justify-self:start;margin:-9px 0 0 12px;z-index:1;background:var(--bg);border:1.5px solid var(--line);border-radius:20px;padding:0 8px;font-size:14px;line-height:24px}.cole .react{margin:-9px 12px 0 0;justify-self:end}
+.ev{display:flex;justify-content:center;margin:12px 0}
+.ev button{display:flex;gap:8px;align-items:center;max-width:94%;background:none;border:1.5px dashed var(--line);border-radius:22px;padding:4px 14px;min-height:34px;font-size:14px;line-height:1.35;color:var(--soft);text-align:start}
+@media(hover:hover){.ev button:hover,.go2:hover{background:var(--hi);color:var(--ink)}.task>button:hover{background:var(--hi)}}.ev b{color:var(--ink);font-weight:600}
+.ring{flex:none;width:17px;height:17px;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke:var(--orange);align-self:center}.ring.done{stroke:var(--green)}.ring.closed{stroke:var(--line)}
+/* which day you're in: it follows the scrolling, and it jumps */
+.pickday{position:absolute;z-index:3;top:10px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+.pickday select{pointer-events:auto;font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:22px;min-height:38px;padding:0 12px;box-shadow:0 3px 10px var(--lift);max-width:80%}
+.rollbox{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+#down{position:absolute;z-index:3;bottom:12px;left:50%;transform:translateX(-50%);min-height:42px;padding:0 18px;font-size:15px;font-weight:700;background:var(--paper);border:2px solid var(--ink);border-radius:22px;box-shadow:0 3px 10px var(--lift)}
+.logbar{flex:none;display:flex;gap:10px 16px;align-items:center;padding:10px max(2vw,14px) max(12px,env(safe-area-inset-bottom));border-top:1.5px dashed var(--line)}
+.logbar>div{display:flex;gap:inherit;align-items:center;flex:1;max-width:880px;margin:auto}
+.logbar input[type=search]{flex:1 1 100px;border-radius:24px}
+.logbar label{display:inline-flex;align-items:center;gap:8px;min-height:44px;white-space:nowrap}.logbar label input{width:21px;height:21px;accent-color:var(--solid)}
+#tasksb{display:none}
+/* the tasks */
+.tasks{display:flex;flex-direction:column;min-height:0;border-left:2px solid var(--line);background:var(--paper)}
+.tasks header{flex:none;display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding:12px 18px 8px;border-bottom:1.5px dashed var(--line)}
+.tasks h3{font:400 30px/1 var(--pen)}.tasks header span{color:var(--soft);font-size:14.5px}.tasks header button{display:none}
+#tl{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 24px}
+#tl h4{font:700 15px/1.3 var(--sans);color:var(--soft);padding:14px 10px 4px}
+#tl h4 button{background:none;border:0;padding:4px 0;font-weight:700;color:inherit;min-height:36px}#tl h4 button:hover{color:var(--ink);text-decoration:underline}
+.task{border-radius:14px}.task.open{background:light-dark(#eef1f4,#394346);margin:4px 0;padding-bottom:12px}
+.task>button{display:grid;grid-template-columns:17px minmax(0,1fr) auto;gap:0 11px;width:100%;text-align:start;background:none;border:0;padding:9px 10px;border-radius:14px;font-size:15.5px;line-height:1.35}
+.task .ring{align-self:start;margin-top:2px}
+.task b{font-weight:600}.task small{font-size:13.5px;color:var(--soft)}.task>button small.now{grid-column:2/-1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.task .more{padding:0 14px 0 38px;font-size:14.5px;line-height:1.45}
+.task .more ol{list-style:none;padding:0;margin:8px 0}.task .more li{display:grid;grid-template-columns:15px minmax(0,1fr);gap:0 9px;padding:4px 0;overflow-wrap:anywhere}
+.task .more li>i{font-style:normal;font-weight:800;color:var(--green)}.task .more li.now>i{color:var(--orange)}
+.task .more q{quotes:none;display:block;border-left:3px solid var(--line);padding-left:10px;margin:8px 0;overflow-wrap:anywhere}
+.go2{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:3px 13px;font-size:14.5px}
+.links{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+@media(max-width:1000px){
+.v-log .top b{display:none}
+.v-log>#log{grid-template-columns:minmax(0,1fr)}
+#tasksb{display:inline-flex;align-items:center;gap:7px;min-height:46px;padding:0 14px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:24px;white-space:nowrap}
+.tasks{display:none;position:fixed;z-index:20;inset:auto 0 0;height:min(74dvh,640px);border:0;border-top:2.5px solid var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -10px 34px #0005}
+.tasks.open{display:flex}
+.tasks header button{display:block;margin-left:auto;background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:40px;padding:0 14px;font-size:15px}
+}
+@media(max-width:700px){.v-log .top{gap:0;justify-content:space-between;flex-wrap:nowrap}.v-log .top>a{font-size:21px;padding:0 5px;white-space:nowrap}.hello{font-size:14.5px;line-height:1.38}.hello p+p{font-size:13.5px}.logbar{gap:10px}.logbar>div{gap:10px}.bub{max-width:90%}.logbar label{font-size:15px;gap:6px}}
+/* a very low window, like a phone on its side: the line at the top scrolls away with the rest */
+@media(max-height:480px){.hello{display:none}.v-log .top{padding-block:2px}}
+@media(max-width:820px){.split{grid-template-columns:minmax(0,1fr)}.way{grid-template-columns:1fr}}
 @media(max-width:620px){.way ol{flex-direction:column;align-items:stretch}.way li.to,.way.ours li.to{flex:none;max-width:none;padding:6px 0}.to i{display:none}.to::before{content:"↓ ";font-weight:800}
-.demo .two{grid-template-columns:1fr;gap:14px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}body:not(.v-map) .top{gap:0 12px}.top b{flex-basis:100%}body:not(.v-map) .top>a{font-size:22px;padding:0 6px}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
+.demo .two{grid-template-columns:1fr;gap:14px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}body:not(.v-map,.v-log) .top{gap:0 12px}.top b{flex-basis:100%}body:not(.v-map,.v-log) .top>a{font-size:22px;padding:0 6px}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
 
 /* the tray under the board */
 footer{margin-top:20px}
@@ -333,11 +386,15 @@ footer{margin-top:20px}
 <p class="sr" id="say" role="status"></p>
 </section>
 
-<section class="band" id="log" style="padding-top:20px"><div class="in"><h2>Chat log</h2>
-<p class="lead">Watch me be a dumbass chasing a goal I don't fully understand and that might not even be possible, because I'm not an expert in this field. It's all here, day by day. – Cole</p>
-<p class="lead">This log is also <a href="https://github.com/colsephiroth/leanlean/tree/main/log">in the repo</a>, next to a list of the design decisions and their reasons.</p>
-<div class="logbar"><input id="lq" type="search" autocomplete="off" placeholder="Search the whole chat" aria-label="Search the whole chat"><label><input type="checkbox" id="lc"> Only Cole</label><span class="note" id="ln" role="status"></span></div>
-<div class="chat"><nav class="days" id="days" aria-label="Days"></nav><div id="msgs"><p class="note">Loading the chat…</p></div></div></div></section>
+<section id="log" aria-labelledby="lh"><div class="talk"><h2 class="sr" id="lh">Chat log</h2>
+<div class="hello"><p>Watch me be a dumbass chasing a goal I don't fully understand and that might not even be possible, because I'm not an expert in this field. It's all here, day by day. – Cole</p>
+<p><a href="https://github.com/colsephiroth/leanlean/blob/main/log/design.md">What we decided, and why</a></p></div>
+<div class="rollbox"><div class="pickday"><select id="ld" aria-label="Go to a day"></select></div>
+<div id="roll" tabindex="0" role="region" aria-label="The conversation"><div id="msgs"><p class="note" style="text-align:center">Loading the chat…</p></div></div>
+<button type="button" id="down" hidden>Newest ↓</button></div>
+<div class="logbar"><div><input id="lq" type="search" autocomplete="off" placeholder="Search" aria-label="Search the chat"><label><input type="checkbox" id="lc"> Only Cole</label><button type="button" id="tasksb" aria-expanded="false" aria-controls="tasks" hidden>Tasks</button></div></div>
+<p class="sr" id="ln" role="status"></p></div>
+<aside class="tasks" id="tasks" aria-labelledby="th" hidden><header><h3 id="th">Tasks</h3><span id="ta"></span><button type="button" id="tx">Close</button></header><div id="tl"></div></aside></section>
 
 <template id="how"><h3 tabindex="-1">How the map works</h3>
 <p style="margin-top:12px">Each box is an idea, a definition or a theorem. Press one to read about it. The number on its right unfolds what it's made of, and the number on its left what leads to it. Keep unfolding and you get to the axioms, the few facts that Lean takes without a proof.</p>
@@ -531,34 +588,104 @@ function words(){
  ink($('lanes'))}
 $('tally').onclick=e=>{const b=e.target.closest('[data-jump]');if(!b)return;history.pushState(null,'','#map');page();states.clear();filter(b.dataset.jump)}
 
-/* the chat log. chat.json is {"messages":[{"id","at","day":"2026-12-26","time":"2:06 AM","by","text","reply_to"?,"task"?,"reaction"?}]}, oldest first */
-let C=null,dayNow='';
-const lid=m=>'log-'+String(m.id).replace(/[^A-Za-z0-9]/g,''),cole=m=>m.by!='Claude',
- dayName=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),dayShort=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+/* the chat log. log/chat.json is {"messages":[{"id","at","day":"2026-12-26","time":"2:06 AM","by","text","reply_to"?,"task"?,"reaction"?}]}, oldest first.
+   log/tasks.json is {"tasks":[{"id","title","now"?,"now_at"?,"at","origin"?,"state":"working|done|closed","end"?,"said"?,"said_at"?,"links"?,"steps":[{"text","found"?,"from"?,"done"?}]}]}; times are UTC.
+   Both come from storage, not from the repository: site/README.md says how. */
+let C=null,TS=[],V=[],lo=0,hi=0,end=true,mark='',opened='',allDone=false,byId=new Map(),byTask=new Map(),byName=new Map();
+const roll=$('roll'),box=$('msgs'),lid=m=>'log-'+String(m.id).replace(/[^A-Za-z0-9]/g,''),cole=m=>m.by!='Claude',ms=t=>Date.parse(t.length==17?t.slice(0,16)+':00Z':t),
+ plainName=t=>t.replace(/\W+/g,' ').trim().toLowerCase(),ET={timeZone:'America/New_York'},
+ dayName=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),dayShort=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}),
+ dayF=new Intl.DateTimeFormat('en-CA',{...ET,year:'numeric',month:'2-digit',day:'2-digit'}),clockF=new Intl.DateTimeFormat('en-US',{...ET,hour:'numeric',minute:'2-digit'}),
+ hours=new Map(),dayOf=t=>{const h=Math.floor(t/36e5);let d=hours.get(h);if(!d)hours.set(h,d=dayF.format(t));return d},clock=t=>clockF.format(t).replace(/\u202f/g,' ');
+const ring=k=>`<svg class="ring ${k}" viewBox="0 0 20 20" aria-hidden="true">${k=='done'?'<circle cx="10" cy="10" r="8"/><path d="M6.300 10.500L9 13L13.800 7.500"/>':k=='closed'?'<circle cx="10" cy="10" r="8"/><path d="M7 10H13"/>':'<circle cx="10" cy="10" r="8" stroke-dasharray="4.200 4.200"/>'}</svg>`,
+ title=(t,at=Infinity)=>t.now&&(!t.now_at||ms(t.now_at)<=at)?t.now:t.title,taskRef=(id,t,c='ref')=>c=='ref'?`<a class="ref" href="#log" role="button" data-task="${id}">${t}</a>`:`<button type="button" class="${c}" data-task="${id}">${t}</button>`;
 const closed=/^https:\/\/claude\.ai\/(artifact|code|chat|share|project)\b/;
 /* the little Markdown that a chat uses; everything is escaped first */
-function md(t,q){const keep=[],hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
+function md(t,q){t=String(t);const files=[];t=t.replace(/^\[attached: (.+?)(?: (https:\/\/\S+))?\]$/gm,(_,n,u)=>{files.push(`<span class="file"><svg width="13" height="15" viewBox="0 0 13 15" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none;align-self:center" aria-hidden="true"><path d="M1.500 1.500H8L11.500 5V13.500H1.500ZM7.500 1.500V5.500H11.500"/></svg><span>${u&&!closed.test(u)?`<a href="${esc(u)}">${esc(n)}</a>`:esc(n)+(u?' <small>(a private page)</small>':'')}</span></span>`);return''});
+ if(t.startsWith('[picture]')){const l=t.slice(9).trim().split('\n'),n=(l[0]||'').replace(/^Title: /,'').replace(/_/g,' ');return`<details class="pict"><summary>A picture: ${esc(n)}</summary><div>${md(l.slice(1).join('\n')||n,q)}</div></details>`}
+ const keep=[],hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
  let s=String(t).replace(/\r/g,'').replace(/```[^\n]*\n([\s\S]*?)```/g,(_,c)=>'\n\n'+hold('<pre>'+esc(c.replace(/\n$/,''))+'</pre>')+'\n\n').replace(/`([^`\n]+)`/g,(_,c)=>hold('<code>'+esc(c)+'</code>'));
  const hit=q&&new RegExp('('+esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')|&#\\d+;','gi');
- const inline=x=>{x=esc(x);if(hit)x=x.replace(hit,(m,a)=>a?'<mark>'+m+'</mark>':m);return x.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,(_,a,u)=>{u=u.replace(/<\/?mark>/g,'');return closed.test(u)?`${a} <small>(a private page)</small>`:`<a href="${u}">${a}</a>`}).replace(/(^|[\s(])(https:\/\/[^\s<>)\]&]+)/g,(_,b,u)=>b+(closed.test(u)?'<small>(a private page)</small>':`<a href="${u}">${u}</a>`))};
+ const inline=x=>{x=esc(x);x=x.replace(/\[([^\]\n]+)\](?!\()/g,(o,n)=>{const id=byName.get(plainName(n.replace(/&#(\d+);/g,(_,c)=>String.fromCharCode(c))));return id?hold(taskRef(id,n)):o});if(hit)x=x.replace(hit,(m,a)=>a?'<mark>'+m+'</mark>':m);return x.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,(_,a,u)=>{u=u.replace(/<\/?mark>/g,'');return closed.test(u)?`${a} <small>(a private page)</small>`:`<a href="${u}">${a}</a>`}).replace(/(^|[\s(])(https:\/\/[^\s<>)\]&]+)/g,(_,b,u)=>b+(closed.test(u)?'<small>(a private page)</small>':`<a href="${u}">${u}</a>`))};
  return s.split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return'';if(/^\u0001\d+\u0002$/.test(b))return b;
   const out=[];let list='',para=[];const flush=()=>{if(para.length)out.push('<p>'+para.map(inline).join('<br>')+'</p>');para=[]},close=()=>{if(list)out.push('</'+list+'>');list=''};
   for(const l of b.split('\n')){const m=l.match(/^\s*(?:([-*•])|\d+[.)])\s+(.*)/);if(m){flush();const k=m[1]?'ul':'ol';if(list!=k){close();out.push('<'+k+'>');list=k}out.push('<li>'+inline(m[2])+'</li>')}else{close();para.push(l.replace(/^#+\s*/,''))}}
-  flush();close();return out.join('')}).join('').replace(/\u0001(\d+)\u0002/g,(_,i)=>keep[i])}
+  flush();close();return out.join('')}).join('').replace(/\u0001(\d+)\u0002/g,(_,i)=>keep[i]).replace(/\u0001(\d+)\u0002/g,(_,i)=>keep[i])+files.join('')}
 const short=t=>{t=t.replace(/[`*#]+/g,'').replace(/\s+/g,' ').trim();return t.length>110?t.slice(0,110)+'…':t};
-const msg=(m,q,withDay)=>{const o=m.reply_to&&C.find(z=>z.id==m.reply_to);return`<article class="msg${cole(m)?' cole':''}" id="${lid(m)}"><header><b>${esc(m.by)}</b><a href="#${lid(m)}">${withDay?dayShort(m.day)+', ':''}${esc(m.time)}</a>${m.task?`<span>in “${esc(m.task)}”</span>`:''}${m.reaction?`<span title="Reaction">${esc(m.reaction)}</span>`:''}</header>${o?`<a class="re" href="#${lid(o)}">${esc(o.by)}: ${esc(short(o.text))}</a>`:''}${md(m.text,q)}</article>`};
-function logDraw(){if(!C)return;const q=$('lq').value.trim(),only=$('lc').checked,fit=m=>!only||cole(m),days=[...new Set(C.map(m=>m.day))];
- if(!days.includes(dayNow))dayNow=days[days.length-1];
- $('days').innerHTML=days.map(d=>`<button type="button" data-day="${d}" aria-pressed="${!q&&d==dayNow}">${dayShort(d)}<small>${C.filter(m=>m.day==d&&fit(m)).length}</small></button>`).join('');
- if(q.length>1){const l=q.toLowerCase(),r=C.filter(m=>fit(m)&&(m.text.toLowerCase().includes(l)||(m.task||'').toLowerCase().includes(l)));$('ln').textContent=r.length+(r.length==1?' message':' messages')+(r.length>200?', the newest 200 shown':'');$('msgs').innerHTML=r.slice(-200).reverse().map(m=>msg(m,q,1)).join('')||'<p>No message has that in it. Try fewer words.</p>';return}
- $('ln').textContent='';const i=days.indexOf(dayNow);
- $('msgs').innerHTML=`<h3 tabindex="-1">${dayName(dayNow)}</h3>`+C.filter(m=>m.day==dayNow&&fit(m)).map(m=>msg(m)).join('')+`<div class="turn">${i?`<button type="button" data-day="${days[i-1]}">Earlier: ${dayShort(days[i-1])}</button>`:''}${i<days.length-1?`<button type="button" data-day="${days[i+1]}">Later: ${dayShort(days[i+1])}</button>`:''}</div>`}
-async function logOpen(k){if(!C){try{const r=await fetch('chat.json',{cache:'no-cache'});if(!r.ok)throw r.status;const j=await r.json(),l=(Array.isArray(j)?j:j.messages||[]).filter(m=>m&&m.day&&m.text);if(!l.length)throw 'empty';C=l}
-  catch(e){$('msgs').innerHTML='<h3>The log isn\'t here yet</h3><p>We\'re still tidying it up. It\'ll show up on this page when it\'s ready.</p>';return}}
- const m=C.find(m=>lid(m)==k);if(m){dayNow=m.day;$('lq').value='';$('lc').checked=false}
- logDraw();if(m){const e=$(k);e.classList.add('at');e.scrollIntoView({block:'center'})}}
-$('log').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;dayNow=b.dataset.day;$('lq').value='';logDraw();const h=$('msgs').querySelector('h3');h.focus({preventScroll:true});if(h.getBoundingClientRect().top<0||b.closest('.turn'))$('log').querySelector('.chat').scrollIntoView()});
-$('lq').oninput=logDraw;$('lc').onchange=logDraw;
+/* what's in the conversation: messages, and the moments when a task was added or finished */
+const GAP=36e5,RUN=3e5;
+function items(){const q=$('lq').value.trim().toLowerCase(),only=$('lc').checked,l=[];
+ for(const m of C)if((!only||cole(m))&&(q.length<2||m.text.toLowerCase().includes(q)||(m.task||'').toLowerCase().includes(q)))l.push({t:ms(m.at),m});
+ if(q.length<2&&!only){for(const t of TS){const o=byId.get(t.origin);l.push({t:Math.max(ms(t.at),o?ms(o.at):0)+1,add:t});if(t.end&&t.state=='done')l.push({t:ms(t.end)+2,fin:t})}l.sort((a,b)=>a.t-b.t)}
+ return l}
+const searching=()=>$('lq').value.trim().length>1;
+/* what stands above an item depends only on its neighbours, so any piece of the conversation can be drawn by itself */
+function draw(i){const x=V[i],p=V[i-1],n=V[i+1],q=searching()?$('lq').value.trim():'',d=dayOf(x.t);let h='';
+ if(!p||dayOf(p.t)!=d)h=`<p class="sep"><b>${dayName(d)}</b> ${clock(x.t)}</p>`;else if(x.t-p.t>GAP&&!q)h=`<p class="sep">${clock(x.t)}</p>`;
+ if(x.add)return h+`<div class="ev" data-i="${i}">${taskRef(x.add.id,`${ring('')}<span>New task: <b>${esc(x.add.title)}</b></span>`,'')}</div>`;
+ if(x.fin)return h+`<div class="ev" data-i="${i}">${taskRef(x.fin.id,`${ring('done')}<span>Finished: <b>${esc(title(x.fin,x.t))}</b></span>`,'')}</div>`;
+ const m=x.m,one=!!h||!p?.m||p.m.by!=m.by||x.t-p.t>RUN||!!m.task||!!q,last=!n?.m||n.m.by!=m.by||n.t-x.t>RUN||dayOf(n.t)!=d||!!q,o=m.reply_to&&byId.get(m.reply_to),k=lid(m),tid=m.task&&byName.get(plainName(m.task));
+ return h+`<article class="msg${cole(m)?' cole':''}${one?' one':''}${last?' end':''}${k==mark?' at':''}" id="${k}" data-i="${i}" tabindex="-1">${tid?taskRef(tid,ring('')+esc(m.task),'on'):m.task?`<span class="on">${esc(m.task)}</span>`:''}${one?`<a class="who" href="#${k}"><b>${esc(m.by)}</b> <time datetime="${esc(m.at)}">${esc(m.time)}</time></a>`:`<span class="sr">${esc(m.by)}, ${esc(m.time)}</span>`}${o?`<a class="re" href="#${lid(o)}">${esc(o.by)}: ${esc(short(o.text))}</a>`:''}<div class="bub${m.text=='[left out]'?' gone':''}" title="${esc(m.time)}">${m.text=='[left out]'?'left out':md(m.text,q)}</div>${m.reaction?`<span class="react" title="Reaction">${esc(m.reaction)}</span>`:''}</article>`}
+/* only a piece is on the page at a time, and it grows and shrinks at its ends while you scroll */
+const STEP=50,MOST=260,html=(a,b)=>{let h='';for(let i=a;i<b;i++)h+=draw(i);return h},first=()=>box.querySelector('[data-i]');
+function piece(a,b){lo=Math.max(0,a);hi=Math.min(V.length,b);box.innerHTML=html(lo,hi)}
+const holds=(e,f)=>{const y=e.getBoundingClientRect().top;f();roll.scrollTop+=e.getBoundingClientRect().top-y};
+const drop=(from,n)=>{for(;n>0;n--){const e=from=='top'?box.firstElementChild:box.lastElementChild;if(!e)return;if(!e.dataset.i)n++;e.remove()}if(from=='bottom'&&box.lastElementChild?.matches('.sep'))box.lastElementChild.remove()};
+function grow(){if(!V.length)return;const seen=()=>[...box.children].find(e=>e.dataset.i&&e.getBoundingClientRect().bottom>roll.getBoundingClientRect().top)||first();
+ if(roll.scrollTop<1200&&lo>0){const a=Math.max(0,lo-STEP);holds(seen(),()=>{const t=document.createElement('template');t.innerHTML=html(a,lo);box.prepend(t.content);lo=a;if(hi-lo>MOST){drop('bottom',hi-lo-MOST);hi=lo+MOST}})}
+ else if(roll.scrollHeight-roll.scrollTop-roll.clientHeight<1200&&hi<V.length){const b=Math.min(V.length,hi+STEP);holds(seen(),()=>{const t=document.createElement('template');t.innerHTML=html(hi,b);box.append(t.content);hi=b;if(hi-lo>MOST){drop('top',hi-lo-MOST);lo=hi-MOST;while(box.firstElementChild?.matches('.sep')&&V[lo]&&!html(lo,lo+1).startsWith('<p'))box.firstElementChild.remove()}})}}
+const toEnd=()=>{piece(V.length-60,V.length);end=true;roll.scrollTop=roll.scrollHeight;where()};
+function toItem(i,how){piece(i-40,i+60);end=false;const e=box.querySelector(`[data-i="${i}"]`);if(!e)return;const r=()=>{const g=e.getBoundingClientRect(),w=roll.getBoundingClientRect();roll.scrollTop+=g.top-w.top-(how=='top'?96:Math.max(70,(w.height-g.height)/2))};r();grow();r();where();return e}
+/* where you are: the day at the top, and the tasks as they stood at the last thing you can see */
+let then=0,due=false;
+function where(){const w=roll.getBoundingClientRect(),l=[...box.children].filter(e=>e.dataset.i);end=hi==V.length&&roll.scrollHeight-roll.scrollTop-roll.clientHeight<60;$('down').hidden=end||!V.length;
+ const top=l.find(e=>e.getBoundingClientRect().bottom>w.top+50),low=l.findLast(e=>e.getBoundingClientRect().top<w.bottom-30);
+ if(top)$('ld').value=dayOf(V[top.dataset.i].t);
+ const t=end&&!searching()&&!$('lc').checked?Infinity:low?V[low.dataset.i].t:0;if(t!=then){then=t;tasks()}}
+roll.addEventListener('scroll',()=>{if(due)return;due=true;requestAnimationFrame(()=>{due=false;grow();where()})},{passive:true});
+new ResizeObserver(()=>{if(end&&tab=='log')roll.scrollTop=roll.scrollHeight}).observe(box);new ResizeObserver(()=>{if(end&&tab=='log')roll.scrollTop=roll.scrollHeight}).observe(roll);
+function days(){const n={};for(const x of V)if(x.m){const d=dayOf(x.t);n[d]=(n[d]||0)+1}$('ld').innerHTML=Object.entries(n).map(([d,c])=>`<option value="${d}">${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})} · ${c}</option>`).join('');$('ld').hidden=!V.length}
+/* searching, and only Cole: the same conversation with fewer messages in it */
+function sift(){V=items();mark='';days();const q=searching(),only=$('lc').checked;
+ $('ln').textContent=q||only?V.length+(V.length==1?' message':' messages'):'';
+ if(!V.length){box.innerHTML='<p class="note" style="text-align:center">No message has that in it. Try fewer words.</p>';$('down').hidden=true;return}toEnd()}
+const plainAgain=()=>{const f=searching()||$('lc').checked||$('lq').value;$('lq').value='';$('lc').checked=false;if(f)V=items();days();return f};
+const get=async f=>{const r=await fetch('log/'+f,{cache:'no-cache'});if(!r.ok)throw f+' '+r.status;return r.json()};
+function take(c,t){C=c.messages.filter(m=>m&&m.at&&m.text);if(!C.length)throw'empty';TS=(t?.tasks||[]).filter(x=>x&&x.id&&x.at);byId=new Map(C.map(m=>[m.id,m]));byTask=new Map(TS.map(x=>[x.id,x]));byName=new Map();for(const x of TS)for(const n of[x.now,x.title])if(n)byName.set(plainName(n),x.id);$('tasks').hidden=$('tasksb').hidden=!TS.length;V=items();days()}
+let stamp='';
+async function logOpen(k){if(!C){try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json').catch(()=>null)]);take(c,t);stamp=c.last+c.updated+t?.updated;setInterval(news,12e4)}
+  catch(e){console.error(e);box.innerHTML='<p style="text-align:center">The chat didn\'t load. <button type="button" class="go2" id="lagain">Try again</button></p>';$('lagain').onclick=()=>{box.innerHTML='';logOpen(k)};return}
+  toEnd()}
+ const i=/^log-./.test(k)?C.findIndex(m=>lid(m)==k):-1;if(i<0){if(k=='log'&&!end&&!box.childElementCount)toEnd();return}
+ plainAgain();mark=k;const e=toItem(V.findIndex(x=>x.m==C[i]));e?.focus({preventScroll:true})}
+/* new messages turn up by themselves while the page is open */
+async function news(){if(tab!='log'||document.hidden)return;try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json')]),s=c.last+c.updated+t.updated;if(s==stamp)return;stamp=s;
+ const a=end,l=first(),keep=l&&V[l.dataset.i],y=l?.getBoundingClientRect().top;take(c,t);if(a)return toEnd();const i=V.findIndex(x=>keep?.m?x.m?.id==keep.m.id:x.t==keep?.t);if(i<0)return;const n=hi-lo;piece(i,i+n);roll.scrollTop+=first().getBoundingClientRect().top-y;then=0;where()}catch{}}
+/* the tasks, as they stood at the moment `then` */
+const ago=d=>{const m=Math.round(d/6e4);return m<1?'now':m<60?m+'m':m<2880?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
+function at(x,t){const by=s=>s&&ms(s)<=t,steps=x.steps.filter(s=>by(s.done)||by(s.from)).map(s=>({s,done:by(s.done)})),over=x.state!='working'&&by(x.end),now=over?null:steps.filter(s=>!s.done).at(-1);
+ return{x,steps,over,now,last:Math.max(ms(x.at),...x.steps.flatMap(s=>[s.done,s.from]).filter(by).map(ms),over?ms(x.end):0)}}
+function card(z,t){const{x,steps,over,now,last}=z,o=opened==x.id,k=over?x.state:'';
+ return`<div class="task${o?' open':''}"><button type="button" data-open-task="${x.id}" aria-expanded="${o}">${ring(k)}<b>${esc(title(x,t))}</b><small>${ago(t-last)}</small>${over?'':`<small class="now">Working${now?' · '+esc(now.s.text):''}</small>`}</button>${o?`<div class="more">${over&&x.said?`<q>${md(x.said)}</q>`:''}<ol>${steps.sort((a,b)=>a.done&&b.done?ms(a.s.done)-ms(b.s.done):b.done-a.done).map(({s,done})=>`<li${done?'':' class="now"'}><i aria-label="${done?'Finished':over?'Not finished':'Working on it'}">${done?'✓':over?'–':'✱'}</i><span>${txt(s.text)}${done&&s.found?`: ${txt(s.found)}`:''} <small>${done?stampOf(s.done):''}</small></span></li>`).join('')}</ol>${steps.length?'':'<p class="note">No steps yet.</p>'}<div class="links"><button type="button" class="go2" data-start="${x.id}">See where it started</button>${over?`<button type="button" class="go2" data-over="${x.id}">See where it ended</button>`:''}${(over&&x.links||[]).map(u=>`<a href="${esc(u)}">${esc(u.replace(/^.*colsephiroth\/([\w-]+)\/pull\/(\d+)$/,(_,r,n)=>(r=='leanlean'?'':r+' ')+'#'+n))}</a>`).join('')}</div></div>`:''}</div>`}
+const stampOf=s=>dayShort(dayOf(ms(s)))+', '+clock(ms(s));
+function tasks(){if(!TS.length)return;const nowT=then==Infinity,t=nowT?Math.max(Date.parse(C.at(-1).at),...TS.flatMap(x=>[x.end||x.at,...x.steps.flatMap(s=>[s.done||x.at,s.from||x.at])]).map(ms)):then,l=TS.filter(x=>ms(x.at)<=t).map(x=>at(x,t)),w=l.filter(z=>!z.over).sort((a,b)=>b.last-a.last),f=l.filter(z=>z.over).sort((a,b)=>b.last-a.last),some=allDone?f:f.filter((z,i)=>i<6||z.x.id==opened);
+ $('ta').textContent=nowT?'as they stand now':'as of '+dayShort(dayOf(t))+', '+clock(t);$('tasksb').innerHTML=`Tasks${w.length?' · '+w.length:''}`;
+ const h=`<h4>Working · ${w.length}</h4>${w.map(z=>card(z,t)).join('')||'<p class="note" style="padding:0 10px">Nothing right then.</p>'}${f.length?`<h4>Finished${f.some(z=>z.x.state=='closed')?' or stopped':''} · ${f.length}</h4>${some.map(z=>card(z,t)).join('')}${f.length>6?`<h4><button type="button" data-all>${allDone?'Show fewer':'Show all '+f.length}</button></h4>`:''}`:''}`;
+ if($('tl').dataset.h!=h){const y=$('tl').scrollTop,a=document.activeElement?.closest?.('#tl')&&(document.activeElement.dataset.openTask);$('tl').innerHTML=h;$('tl').dataset.h=h;$('tl').scrollTop=y;if(a)$('tl').querySelector(`[data-open-task="${a}"]`)?.focus({preventScroll:true})}}
+const sheetTasks=on=>{$('tasks').classList.toggle('open',on);$('tasksb').setAttribute('aria-expanded',on)},narrow=()=>innerWidth<=1000;
+function showTask(id){const x=byTask.get(id);if(!x)return;opened=id;if(!V.length||ms(x.at)>then)then=ms(x.at)+1;$('tl').dataset.h='';tasks();sheetTasks(true);const e=$('tl').querySelector(`[data-open-task="${id}"]`);e?.parentNode.scrollIntoView({block:'nearest'});e?.focus({preventScroll:true})}
+$('log').addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+ if(d.task){e.preventDefault();showTask(d.task)}
+ else if(d.openTask){opened=opened==d.openTask?'':d.openTask;tasks()}
+ else if('all'in d){allDone=!allDone;tasks()}
+ else if(d.start||d.over){const id=d.start||d.over;plainAgain();mark='';toItem(V.findIndex(x=>(d.start?x.add:x.fin)?.id==id||d.over&&!V.some(y=>y.fin?.id==id)&&x.t>=ms(byTask.get(id).end)));if(narrow())sheetTasks(false)}
+ else if(/^#log-/.test(b.getAttribute('href')||'')){e.preventDefault();const k=b.getAttribute('href').slice(1);if(hashed()!=k)history.pushState(null,'','#'+k);logOpen(k)}});
+$('ld').onchange=e=>{mark='';toItem(V.findIndex(x=>dayOf(x.t)==e.target.value),'top')};
+$('down').onclick=()=>{mark='';if(hashed()!='log')history.replaceState(null,'','#log');toEnd();roll.focus({preventScroll:true})};
+$('tasksb').onclick=()=>sheetTasks(!$('tasks').classList.contains('open'));$('tx').onclick=()=>{sheetTasks(false);$('tasksb').focus()};
+$('lq').oninput=()=>C&&sift();$('lc').onchange=()=>C&&sift();
+document.querySelector('.top [data-tab=log]').addEventListener('click',()=>{if(tab=='log'&&C){plainAgain();mark='';toEnd()}});
+document.addEventListener('keydown',e=>{if(tab=='log'&&e.key=='Escape'&&$('tasks').classList.contains('open')&&narrow()){sheetTasks(false);$('tasksb').focus()}});
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
 const SECTIONS=['home','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
 let tab='home';

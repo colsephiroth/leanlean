@@ -296,15 +296,4 @@ So far a loop can only count up by one.
 #guard_msgs in
 compile_def everyOther
 
-/-! There's no single instruction for numbers this big, so far. -/
-
-def bigNumber (x : UInt64) : UInt64 := x.wrappingAdd 0x100000000
-/--
-error: I can't turn this into x86-64 code yet:
-  4294967296
-So far I only know numbers below 4294967296.
--/
-#guard_msgs in
-compile_def bigNumber
-
 end Tests

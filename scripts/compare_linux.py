@@ -106,12 +106,15 @@ def quiet():
 
 
 folder = tempfile.TemporaryDirectory()
+# Linux doesn't start a file that somebody can still write to. A process that's just starting has a
+# copy of every file that's open here, so no process starts while a file is being written.
+no_file_open = threading.Lock()
 
 
 def on_disk(name, file):
     path = os.path.join(folder.name, name)
     if not os.path.exists(path):
-        with open(path, "wb") as f:
+        with no_file_open, open(path, "wb") as f:
             f.write(file)
         os.chmod(path, 0o755)
     return path
@@ -122,9 +125,14 @@ full_speed = {}
 
 def run_it(name, path):
     """A program at full speed: what it left, what it printed, and how many seconds that took."""
-    start = time.monotonic()
-    done = subprocess.run([path], capture_output=True, timeout=200)
-    full_speed[name] = (done.returncode, done.stdout, done.stderr, time.monotonic() - start)
+    with no_file_open:
+        start = time.monotonic()
+        program = subprocess.Popen([path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        printed, complaints = program.communicate(timeout=200)
+    finally:
+        program.kill()
+    full_speed[name] = (program.returncode, printed, complaints, time.monotonic() - start)
 
 
 cases, threads = collections.defaultdict(list), {}
