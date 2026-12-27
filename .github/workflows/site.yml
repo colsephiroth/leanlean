@@ -1,9 +1,17 @@
-# After each merge into main: makes the site and puts the finished files on the branch `site`, which Cloudflare serves. site/README.md says more.
+# Makes the site and puts the finished files on the branch `site`, which Cloudflare serves. site/README.md says more.
+#
+# After each merge into main, it doesn't wait for the proofs: check.yml goes over those by itself. What the site says about them comes from the newest version of main that has them all checked,
+# and site/checked.py finds that one. So a change to the page is there soon after its merge, and new proofs once they're checked: this runs again each time that main's check is done.
 # A pull request that changes the site only gets a try.
 name: Make the site
 
 on:
   push:
+    branches: [main]
+  # Always runs this file, and all other files, as they are on main.
+  workflow_run:
+    workflows: [Check the proofs and run the code]
+    types: [completed]
     branches: [main]
   pull_request:
     paths: [site/**, scripts/Links.lean, .github/workflows/site.yml]
@@ -11,7 +19,7 @@ on:
 permissions:
   contents: read
 
-# Only the newest version matters.
+# Only the newest version matters. Each run looks for the newest checked proofs by itself, also when that check went wrong, so none is lost when it stops an older one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,7 +29,7 @@ jobs:
     name: try it
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -30,57 +38,85 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - &lean
-        name: Get the Lean that lean-toolchain asks for
-        run: |
-          version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
-          mkdir ~/lean
-          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
-          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+          fetch-depth: 0
+      # Only the name of the newest build from main's check, which never reads one itself. check.yml says more.
+      - &newest
+        name: Look for the newest build that main has checked
+        id: main
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+          lookup-only: true
+      - name: See if the site needs Lean for this
+        id: checked
+        env:
+          KEY: ${{ steps.main.outputs.cache-matched-key }}
+        run: python3 -I site/checked.py "$RUNNER_TEMP/checked" "$KEY" try
       - &rust
         name: Get the Rust that site/map asks for, and test the map
         working-directory: site/map
         run: |
           rustup toolchain install
           cargo test --locked
-      # From main's check, which never reads it. check.yml says more. The job below builds from nothing.
-      - name: Start from what main has built
+      # Lean only reads the links here. Nothing gets built, except for a pull request that changes Lean or the ideas.
+      - &lean
+        name: Get the Lean that lean-toolchain asks for
+        if: steps.checked.outputs.links == 'no'
+        run: |
+          version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+          mkdir ~/lean
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      - &restore
+        name: Get that build
+        if: steps.checked.outputs.links == 'no' && steps.main.outputs.cache-matched-key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
-          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
-      - &build
-        name: Build what the map is about
+          key: ${{ steps.main.outputs.cache-matched-key }}
+          fail-on-cache-miss: true
+      - name: Build what the map is about
+        if: steps.checked.outputs.quick == 'no'
         run: lake build LeanLean Tests
-      - &make
-        name: Make the site
+      - name: Make the site
+        env:
+          CHECKED: ${{ steps.checked.outputs.quick == 'yes' && format('{0}/checked', runner.temp) || '' }}
         run: python3 -I site/make.py "$RUNNER_TEMP/site"
 
   # This job runs only for what's on main already, and it's the only one that can write to the repository.
   put:
     name: put it on the branch site
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
     steps:
       - *checkout
-      - *lean
+      - *newest
+      - name: Find the newest version with all its proofs checked
+        id: checked
+        env:
+          KEY: ${{ steps.main.outputs.cache-matched-key }}
+        run: python3 -I site/checked.py "$RUNNER_TEMP/checked" "$KEY"
       - *rust
-      - *build
-      - *make
+      - *lean
+      - *restore
+      - name: Make the site
+        run: CHECKED="$RUNNER_TEMP/checked" python3 -I site/make.py "$RUNNER_TEMP/site"
       # The branch always has just one commit, so the repository doesn't grow with every merge.
       - name: Write over the branch
         env:
           TOKEN: ${{ github.token }}
         run: |
+          commit=$(git rev-parse HEAD)
           cd "$RUNNER_TEMP/site"
           git init -q -b site
           git add -A
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "The site for $GITHUB_SHA"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "The site for $commit"
           git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" site
