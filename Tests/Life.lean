@@ -272,4 +272,158 @@ theorem next_right (b : Board) : b.next.world = life b.world := by
   · have none_ (b : Board) (h : ¬ 0 < b.rows.length) (r c : Int) : b.world r c = false := by simp only [Board.world, h, ↓reduceDIte]
     rw [none_ _ (by rwa [next_length]), life, neighbors]; simp [none_ b pos]
 
+/-! ## What to print
+
+A letter on the screen is about twice as high as it's wide, and there are letters that are only half full. So each letter shows two cells, one above the other, and the cells come out square. -/
+
+/-- Two cells as one letter: the one on top, and the one under it. -/
+def letter : (top bottom : Bool) → Char
+  | true, true => '█'
+  | true, false => '▀'
+  | false, true => '▄'
+  | false, false => ' '
+
+/-- **Math:** letter(w(2i, 0), w(2i + 1, 0)) ⋯ letter(w(2i, 63), w(2i + 1, 63)), and then the end of the line
+
+**English:** line `i` of the picture shows 64 cells of the two rows `2i` and `2i + 1`. `\x1b[K` tells the screen to wipe the rest of the line. -/
+def line (w : World) (i : Nat) : String := .ofList ((List.range 64).map fun (c : Nat) => letter (w (2 * i) c) (w (2 * i + 1) c)) ++ "\x1b[K\n"
+
+/-- What a part of the world looks like, as text for the screen.
+
+**Math:** picture(n, w) = home · line(w, 0) ⋯ line(w, n - 1) · wipe
+
+**English:** `n` lines. `\x1b[H` tells the screen to go back to the top on the left, so each picture is right on top of the one before. `\x1b[J` tells it to wipe everything below. -/
+def picture (n : Nat) (w : World) : String := "\x1b[H" ++ .join ((List.range n).map (line w)) ++ "\x1b[J"
+
+/-! ## Quicker pictures
+
+A row is a number already, so the letters come right out of its bits. The next function gets half a line at once: 32 cells from the row on top are in the lower half of `x`, and the ones under them are in the upper half. -/
+
+@[noinline] def letterOf (x : UInt64) : String :=
+  if x &&& 1 = 1 then if x >>> 32 &&& 1 = 1 then "█" else "▀"
+  else if x >>> 32 &&& 1 = 1 then "▄" else " "
+
+def letters (n : Nat) (x : UInt64) : String := match n with
+  | 0 => ""
+  | n + 1 => letterOf x ++ letters n (x >>> 1)
+
+@[noinline] def lineOf (top bottom : UInt64) : String :=
+  letters 32 (top <<< 32 >>> 32 ||| bottom <<< 32) ++ letters 32 (top >>> 32 ||| bottom >>> 32 <<< 32) ++ "\x1b[K\n"
+
+def lines (b : Board) (s : String) : String := match b with
+  | .edge => s
+  | .row top below => match below with
+    | .edge => s
+    | .row bottom below => lines below (s ++ lineOf top bottom)
+
+/-- The picture of a whole board. If the last row is all by itself, it isn't there. -/
+def Board.show (b : Board) : String := lines b "\x1b[H" ++ "\x1b[J"
+
+/-! ### The proof -/
+
+private theorem odd (x : UInt64) : x &&& 1 = 1 ↔ cell x 0 = true := by
+  rw [← UInt64.toBitVec_inj, UInt64.toBitVec_and, show (1 : UInt64).toBitVec = 1#64 from rfl]
+  constructor
+  · intro h; have := congrArg (·.getLsbD 0) h; simpa [cell] using this
+  · intro h; ext i hi; cases i with
+    | zero => simpa [cell] using h
+    | succ i => simp [BitVec.getElem_one]
+
+private theorem up (x : UInt64) (c : Nat) : cell (x >>> 32) c = cell x (c + 32) := by simp [cell, UInt64.toBitVec_shiftRight, Nat.add_comm 32 c]
+private theorem next (x : UInt64) (c : Nat) : cell (x >>> 1) c = cell x (c + 1) := by simp [cell, UInt64.toBitVec_shiftRight, Nat.add_comm 1 c]
+private theorem down (x : UInt64) (c : Nat) (h : c < 64) : cell (x <<< 32) c = (decide (32 ≤ c) && cell x (c - 32)) := by
+  simp only [cell, UInt64.toBitVec_shiftLeft, show (32 : UInt64).toBitVec % 64 = 32#64 from rfl, BitVec.shiftLeft_eq', BitVec.getLsbD_shiftLeft, show (32#64).toNat = 32 from rfl]
+  simp only [h, decide_true, Bool.true_and]; congr 1; rw [← decide_not]; exact decide_eq_decide.2 Nat.not_lt
+private theorem either (x y : UInt64) (c : Nat) : cell (x ||| y) c = (cell x c || cell y c) := by simp [cell]
+private theorem nothing (x : UInt64) (c : Nat) (h : 64 ≤ c) : cell x c = false := BitVec.getLsbD_of_ge _ _ h
+
+private theorem letterOf_is (x : UInt64) : letterOf x = .ofList [letter (cell x 0) (cell x 32)] := by
+  rw [letterOf]; simp only [odd, up]
+  cases cell x 0 <;> cases cell x 32 <;> exact String.toList_inj.1 (by simp [letter])
+
+private theorem letters_is (n : Nat) (x : UInt64) : letters n x = .ofList ((List.range n).map fun c => letter (cell x c) (cell x (c + 32))) := by
+  induction n generalizing x with
+  | zero => rfl
+  | succ n ih =>
+    rw [letters, ih, letterOf_is]; simp only [next]
+    exact String.toList_inj.1 (by simp [List.range_succ_eq_map, Function.comp_def, Nat.add_right_comm])
+
+private theorem lineOf_is (top bottom : UInt64) : lineOf top bottom = .ofList ((List.range 64).map fun c => letter (cell top c) (cell bottom c)) ++ "\x1b[K\n" := by
+  rw [lineOf, letters_is, letters_is, ← String.ofList_append]
+  congr 2
+  rw [show List.range 64 = List.range 32 ++ (List.range 32).map (· + 32) from rfl, List.map_append, List.map_map]
+  congr 1 <;> refine List.map_congr_left fun c hc => ?_ <;> rw [List.mem_range] at hc
+  · have h : c + 32 < 64 := by omega
+    simp [either, up, down _ _ h, down _ _ (show c < 64 by omega), show ¬ 32 ≤ c by omega, nothing]
+  · have h : c + 32 < 64 := by omega
+    simp [either, up, down _ _ h, down _ _ (show c < 64 by omega), show ¬ 32 ≤ c by omega, nothing]
+
+private theorem lines_is (rows : List UInt64) (b : Board) (s : String) (h : b.rows = rows) :
+    lines b s = s ++ .join ((List.range (rows.length / 2)).map fun i => .ofList ((List.range 64).map fun c => letter (cell (rows[2 * i]?.getD 0) c) (cell (rows[2 * i + 1]?.getD 0) c)) ++ "\x1b[K\n") := by
+  subst h
+  fun_induction lines b s with
+  | case1 s => exact String.toList_inj.1 (by simp [Board.rows])
+  | case2 x s => exact String.toList_inj.1 (by simp [Board.rows])
+  | case3 s top bottom below ih =>
+    rw [ih, lineOf_is]
+    simp only [Board.rows, List.length_cons, show (below.rows.length + 1 + 1) / 2 = below.rows.length / 2 + 1 by omega, List.range_succ_eq_map, List.map_cons, List.map_map, Function.comp_def, Nat.mul_succ]
+    exact String.toList_inj.1 (by simp [String.toList_join])
+
+/-- **Math:** show(b) = picture(⌊n / 2⌋, world(b)), where n is how many rows b has
+
+**English:** the quick picture is the right one, for every board. -/
+theorem show_right (b : Board) : b.show = picture (b.rows.length / 2) b.world := by
+  rw [Board.show, lines_is _ _ _ rfl, picture]
+  congr 3
+  refine List.map_congr_left fun i hi => ?_
+  rw [List.mem_range] at hi
+  have cell (k c : Nat) (hk : k < b.rows.length) (hc : c < 64) : b.world k c = cell (b.rows[k]?.getD 0) c := by
+    have at_ : ((k : Int) % b.rows.length).natAbs = k ∧ ((c : Int) % 64).natAbs = c := by rw [Int.emod_eq_of_lt (by omega) (by omega)]; omega
+    simp only [Board.world, show 0 < b.rows.length by omega, ↓reduceDIte, at_.1, at_.2, List.getElem?_eq_getElem hk, Option.getD_some, Life.cell]
+  rw [line]
+  congr 2
+  refine List.map_congr_left fun c hc => ?_
+  rw [List.mem_range] at hc
+  rw [← cell (2 * i) c (by omega) hc, ← cell (2 * i + 1) c (by omega) hc]; rfl
+
+/-! ## Something to look at -/
+
+/-- `n` empty rows above a board. -/
+def blank (n : Nat) (below : Board) : Board := match n with
+  | 0 => below
+  | n + 1 => .row 0 (blank n below)
+
+/-- A row from its two halves, 32 cells each. -/
+def halves (left right : UInt64) : UInt64 := left ||| right <<< 32
+
+/-- Bill Gosper found this in 1970. Every 30 steps a new glider comes out of it, and flies off to the right and down. Our board has only 44 rows, so they soon come back around and hit the gun, and in
+the end everything stands still. The lowest bit is on the left, so the numbers are hard to read. `gun_drawn` says what it looks like. -/
+def gun : Board :=
+  blank 2 <|
+  .row 0x10000000 <|
+  .row 0x14000000 <|
+  .row (halves 0x3030000 0xc0) <|
+  .row (halves 0x3088000 0xc0) <|
+  .row 0x3104030 <|
+  .row 0x14344030 <|
+  .row 0x10104000 <|
+  .row 0x88000 <|
+  .row 0x30000 <|
+  blank 33 .edge
+
+/-- A row the way that anybody would draw it: an O is a cell that's alive. -/
+def drawn (row : String) : UInt64 := row.toList.foldr (fun x rest => if x = 'O' then rest <<< 1 ||| 1 else rest <<< 1) 0
+
+/-- What the gun looks like. -/
+theorem gun_drawn : gun.rows = List.replicate 2 0 ++ [
+    "............................O...........",
+    "..........................O.O...........",
+    "................OO......OO............OO",
+    "...............O...O....OO............OO",
+    "....OO........O.....O...OO..............",
+    "....OO........O...O.OO....O.O...........",
+    "..............O.....O.......O...........",
+    "...............O...O....................",
+    "................OO......................"  ].map drawn ++ List.replicate 33 0 := by decide +kernel
+
 end Life

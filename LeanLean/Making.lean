@@ -2736,6 +2736,9 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
                       let (needs', is) ← opened need names
                       s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
           addLow name all type self (← nameProofs name (← instantiateMVars body)) size? (measure?.map (·.beta args))
+    -- Whoever asked for a call to `f` means the function that does the work too.
+    if let some f := what.getLambdaBody.getAppFn.constName? then
+      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
     let low : Low := { name, chip, what, need? := some need, uses := (← used.get).map (·.name) }
     modifyEnv (lows.addEntry · low)
     return low

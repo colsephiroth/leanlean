@@ -99,7 +99,7 @@ def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : Meta
   let six : List (Option Expr) := List.replicate 6 none
   let mut proof ← mkAppOptM ``plays_pictures
     ([given it.σ, none, given it.first, given it.look, given it.next] ++ codes.map given ++ six ++ numbers.map given ++ [first, look, next].map fun g => given (mkConst (g ++ `compiled))).toArray
-  for _ in List.range 4 do
+  for _ in List.range 5 do
     let .forallE _ easy _ _ ← whnfR (← inferType proof) | throwError "I lost track of what's left to show."
     proof := mkApp proof (← mkDecideProof easy)
   let claim ← instantiateMVars (← inferType proof)
