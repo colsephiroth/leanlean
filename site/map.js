@@ -98,7 +98,8 @@ function painter(canvas) {
     for (let i = 0, k = 0; k < 4 * most; k += 4) for (const c of [0, 1, 2, 2, 1, 3]) order[i++] = k + c;
     gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
   };
-  const one = l => { if (!l?.n) return; gl.bindVertexArray(l.all); gl.drawElements(gl.TRIANGLES, 6 * l.n, gl.UNSIGNED_INT, 0); paint.things += l.n; };
+  /* All of a list, or some parts of it: where each one starts, and how many things it has. */
+  const one = (l, parts = [[0, l?.n]]) => { if (!l?.n) return; gl.bindVertexArray(l.all); for (const [from, n] of parts) { gl.drawElements(gl.TRIANGLES, 6 * n, gl.UNSIGNED_INT, 24 * from); paint.things += n; } };
   const thin = (w, h, scale, x, y, ink) => { gl.useProgram(faint.p); gl.uniform2f(faint.screen, w, h); gl.uniform3f(faint.place, scale, x, y); gl.uniform4f(faint.ink, ...ink); gl.bindVertexArray(lists[0].all); gl.drawArrays(gl.LINES, 0, lists[0].n * 2); paint.things += lists[0].n; };
   /* Tens of thousands of faint links are a lot of work, even for a graphics chip. So they get drawn once, with a quarter of a screen more on each side, and that picture moves along with the board.
      While the zoom changes, it gets stretched, and drawn anew once that would show. */
@@ -106,7 +107,7 @@ function painter(canvas) {
     const W = Math.ceil(w * 1.5), H = Math.ceil(h * 1.5), look = ink.join(), fits = () => {
       if (!crowd || crowd.old || crowd.W != W || crowd.H != H) return null;
       const by = scale / crowd.scale, left = x - crowd.x * by, up = y - crowd.y * by;
-      return (still ? by == 1 && crowd.look == look : by > .6 && by < 1.7) && left <= 0 && up <= 0 && left + W * by >= w && up + H * by >= h ? [left, up, W * by, H * by] : null;
+      return (still ? by == 1 && crowd.look == look && Math.abs(left - Math.round(left)) + Math.abs(up - Math.round(up)) < .01 : by > .6 && by < 1.7) && left <= 0 && up <= 0 && left + W * by >= w && up + H * by >= h ? [left, up, W * by, H * by] : null;
     };
     let spot = fits();
     if (!spot) {
@@ -156,11 +157,11 @@ function painter(canvas) {
       const place = use(lines);
       for (const [i, x, y] of tiles) { gl.uniform3f(place, scale, x, y); one(lists[2 + 3 * i]); }
       gl.uniform3f(place, scale, ...marks); one(lists[1]);
-      for (const [i, x, y] of tiles) { gl.uniform3f(place, scale, x, y); one(lists[3 + 3 * i]); }
+      for (const [i, x, y, boxes] of tiles) { gl.uniform3f(place, scale, x, y); one(lists[3 + 3 * i], boxes); }
       if (!high) return;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       const spot = use(letters); gl.uniform2f(letters.sheet, WIDTH, high); gl.uniform1f(letters.still, still); gl.uniform1f(letters.sharp, 16 * scale / 4);
-      for (const [i, x, y] of tiles) { gl.uniform3f(spot, scale, x, y); one(lists[4 + 3 * i]); }
+      for (const [i, x, y, , words] of tiles) { gl.uniform3f(spot, scale, x, y); one(lists[4 + 3 * i], words); }
     },
   };
   return paint;
@@ -172,11 +173,11 @@ function clock(canvas, paint) {
   const box = document.createElement('pre'), chip = gl.getExtension('EXT_disjoint_timer_query_webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
   box.style.cssText = 'position:absolute;z-index:9;left:12px;top:76px;margin:0;padding:10px 12px;font:13px/1.5 ui-monospace,Consolas,monospace;background:#111d;color:#fff;border-radius:6px;pointer-events:none;white-space:pre';
   canvas.after(box);
-  const now = () => performance.now(), kept = { gap: [], code: [], chip: [] }, open = [];
+  const now = () => performance.now(), kept = { gap: [], hand: [], code: [], chip: [] }, open = [];
   let last = 0, went = false, stopped = false;
   const add = (k, v) => { kept[k].push(v); if (kept[k].length > 240) kept[k].shift(); };
   const line = (name, l) => { const s = [...l].sort((a, b) => a - b), at = p => (s[Math.min(s.length - 1, s.length * p | 0)] ?? 0).toFixed(1).padStart(6); return name + (s.length ? `${at(.5)} usual ${at(.95)} slow ${at(1)} worst` : '  not known'); };
-  const write = () => { if (stopped) return; box.textContent = [`${canvas.width} × ${canvas.height} pixels, ${paint.things} things`, info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL).slice(0, 70) : '', line('between pictures', kept.gap), line('our code        ', kept.code), line('graphics chip   ', kept.chip), 'in milliseconds, over the last 240 pictures'].filter(Boolean).join('\n'); setTimeout(write, 400); };
+  const write = () => { if (stopped) return; box.textContent = [`${canvas.width} × ${canvas.height} pixels, ${paint.boxes?.join(' boxes in the window of ')} unfolded, ${paint.things} lines and letters`, info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL).slice(0, 70) : '', line('between pictures', kept.gap), line('behind your hand', kept.hand), line('our code        ', kept.code), line('graphics chip   ', kept.chip), 'in milliseconds, over the last 240 pictures'].filter(Boolean).join('\n'); setTimeout(write, 400); };
   write();
   return {
     /* Draw, and have the graphics chip say how long it took. The answer comes a few pictures later. */
@@ -187,8 +188,8 @@ function clock(canvas, paint) {
       show();
       if (q) { gl.endQuery(chip.TIME_ELAPSED_EXT); open.push(q); }
     },
-    /* Gaps only count while something moves. */
-    done(took, more) { const t = now(); add('code', took); if (went && t - last < 1000) add('gap', t - last); last = t; went = more; },
+    /* Gaps only count while something moves. `fed` is when the mouse was where this picture has it. The way to the screen comes on top, and no page can see that. */
+    done(took, more, fed) { const t = now(); add('code', took); if (fed) add('hand', t - fed); if (went && t - last < 100) add('gap', t - last); last = t; went = more; },
     stop() { stopped = true; box.remove(); return null; },
   };
 }
@@ -211,7 +212,7 @@ function pack({ start, note, nodes, links }) {
  */
 export async function open(canvas, graph, free, on) {
   const file = fetch(new URL('map.wasm', import.meta.url), { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('map.wasm: ' + r.status); return r.arrayBuffer(); });
-  let paint = painter(canvas), times = null, ready = () => {}, stopped = false, asked = 0;
+  let paint = painter(canvas), times = null, ready = () => {}, stopped = false, asked = 0, fed = 0;
 
   /* The letters: the browser draws each one once, white on black, and map/src/text.rs works out the rest. */
   const pen = document.createElement('canvas').getContext('2d', { alpha: false, willReadFrequently: true });
@@ -237,20 +238,25 @@ export async function open(canvas, graph, free, on) {
   const NEWS = [, 'board', 'open', 'move', 'over', 'nothing', 'fold'];
   const hear = () => { for (let n; (n = call.news());) on[NEWS[n & 15]](n >>> 8, n >> 4 & 15); };
   const wake = () => { if (!asked && !stopped) asked = requestAnimationFrame(draw); };
-  function draw() {
+  /* The browser says when each picture is due. Going by that, and not by when this runs, keeps the steps even. */
+  function draw(due = performance.now()) {
     asked = 0;
     if (!canvas.width || !canvas.clientWidth || paint.gl.isContextLost()) return;
-    const from = performance.now(), at = call.picture(from);
+    const from = performance.now(), at = call.picture(due);
     if (stopped) return;
     const { buffer } = raw.memory, bits = new Uint32Array(buffer, at), place = new Float32Array(buffer, at), [todo, lists, tiles, sheet, rows, first, end] = bits;
     if (end) paint.letters(buffer, sheet, rows, first, end);
-    let i = 15;
-    for (; i < 15 + 3 * lists; i += 3) paint.keep(bits[i], buffer, bits[i + 1], bits[i + 2]);
+    let i = 17;
+    for (; i < 17 + 3 * lists; i += 3) paint.keep(bits[i], buffer, bits[i + 1], bits[i + 2]);
     if (todo & 1) {
-      const where = Array.from({ length: tiles }, (_, k) => [bits[i + 3 * k], place[i + 3 * k + 1], place[i + 3 * k + 2]]), show = () => paint.draw(place[7], place[8], place.subarray(9, 13), place.subarray(13, 15), where);
+      const parts = n => Array.from({ length: n }, () => [bits[i++], bits[i++]]);
+      const where = Array.from({ length: tiles }, () => { const [t, , , boxes, words] = bits.subarray(i, i += 5); return [t, place[i - 4], place[i - 3], parts(boxes), parts(words)]; });
+      const show = () => paint.draw(place[7], place[8], place.subarray(9, 13), place.subarray(13, 15), where);
+      paint.boxes = [bits[15], bits[16]];
       times ? times.draw(show) : show();
     }
-    times?.done(performance.now() - from, todo & 2);
+    times?.done(performance.now() - from, todo & 2 || canvas.classList.contains('drag'), fed);
+    fed = 0;
     if (todo & 2) wake();
   }
   const act = name => (...a) => { const r = call[name](...a); hear(); wake(); return r; };
@@ -278,14 +284,18 @@ export async function open(canvas, graph, free, on) {
   // ---- fingers, mouse and wheel
   const spot = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, now = () => performance.now();
   canvas.addEventListener('pointerdown', e => { if (e.button) return; canvas.setPointerCapture(e.pointerId); act('press')(e.pointerId, ...spot(e), now()); });
-  canvas.addEventListener('pointermove', e => { if (e.pointerType != 'mouse' && !canvas.hasPointerCapture(e.pointerId)) return; if (call.moved(e.pointerId, ...spot(e), now())) { hear(); wake(); } canvas.classList.toggle('drag', e.buttons == 1); });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType != 'mouse' && !canvas.hasPointerCapture(e.pointerId)) return;
+    if (call.moved(e.pointerId, ...spot(e), now())) { fed = e.timeStamp; hear(); wake(); }
+    canvas.classList.toggle('drag', e.buttons == 1);
+  });
   canvas.addEventListener('pointerup', e => { canvas.classList.remove('drag'); act('release')(e.pointerId, now(), 0); });
   canvas.addEventListener('pointercancel', e => { canvas.classList.remove('drag'); act('release')(e.pointerId, now(), 1); });
   canvas.addEventListener('pointerleave', () => act('leave')());
   // A mouse wheel zooms. Two fingers on a trackpad move the board, and pinching there comes as a wheel with Ctrl. How a scroll starts tells which one it is.
   let mouse = false, turned = 0;
   canvas.addEventListener('wheel', e => {
-    e.preventDefault();
+    e.preventDefault(); fed = e.timeStamp;
     const line = e.deltaMode == 1 ? 33 : e.deltaMode == 2 ? 400 : 1, x = e.deltaX * line, t = now(), notch = !e.deltaMode && e.wheelDeltaY && e.wheelDeltaY % 120 == 0 && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1;
     if (t - turned > 220) mouse = e.deltaMode > 0 || notch || !e.deltaX && Math.abs(e.deltaY) >= 50;
     // A Mac makes the first notch of a wheel tiny, so go by the notches where the browser tells them.
