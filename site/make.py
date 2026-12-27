@@ -328,7 +328,7 @@ def needs(i):
             if j in pieces: got.append(j)
             elif inside(j): found.update(home.get(number.get(j), ()))
             else: todo.append(j)
-    return got, [o for o, _ in found.most_common()]
+    return got, sorted(found, key=lambda o: (-found[o], o))      # always in the same order, because this gets compared
 # How big the program is comes from the demo itself, where Lean checks it.
 size = re.search(r"^example : main\.file\.length = (\d+) ", read("Demo/Program.lean"), re.M)
 size = f"{int(size[1]):,}" if size else ""
