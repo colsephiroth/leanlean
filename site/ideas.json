@@ -1373,6 +1373,88 @@
    "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.is_bare",
+     "name": "Which constructor is it, if there's no cell",
+     "show": "The code compares the word of a value with a fixed number. The two are the same exactly if the value is constructor number `i`, one that has no parts, like the empty list.",
+     "start": "A word that stands for a value, and what kind of value it can be. A constructor without parts is only a number in the word. One with parts is the address of a cell.",
+     "steps": [
+      {
+       "say": "There are two cases.",
+       "why": "Either the word is a number for a constructor without parts, or it's an address. Those are the only two ways to stand for such a value.",
+       "by": [
+        "LeanLean.Stands"
+       ]
+      },
+      {
+       "say": "If it's a number, two constructors never have the same one.",
+       "why": "The layout has a proof of that. So the words are the same exactly if the constructors are.",
+       "by": [
+        "LeanLean.Layout"
+       ]
+      },
+      {
+       "say": "If it's an address, it's never the same as such a number.",
+       "why": "The layout keeps the two apart, and has a proof of that. In Lean's own layout, an address ends in a 0 and those numbers end in a 1.",
+       "see": [
+        "layout"
+       ]
+      },
+      {
+       "say": "And then the value isn't constructor number `i` either.",
+       "why": "It's in a cell, so it has parts, and `i` has none."
+      }
+     ],
+     "end": "So one comparison is enough, and it never says yes for the wrong value. If no such number fits, there is a cell, and the box with the tag says which constructor it is.",
+     "names": {
+      "i": "The number of the constructor that the code asks for."
+     }
+    },
+    {
+     "of": "LeanLean.Compile.Stands.link",
+     "name": "Follow a link, and you get to the right part",
+     "show": "A cell links to its parts, like a list links to its rest. Load the word at the right place in the cell, and it stands for that part.",
+     "start": "A word that stands for a value with parts, in memory that's on loan. And the number `j` of the part.",
+     "steps": [
+      {
+       "say": "The value has parts, so there is a cell.",
+       "why": "A constructor without parts has no part number `j`."
+      },
+      {
+       "say": "The eight boxes at the place for part `j` have its word in them.",
+       "why": "That's what the layout says about cells, eight times: once for each box.",
+       "by": [
+        "LeanLean.Layout.word_there"
+       ],
+       "see": [
+        "layout"
+       ]
+      },
+      {
+       "say": "So the load gives that word.",
+       "why": "Eight bytes in a row are one word, the lowest byte first. Those boxes are part of what's on loan, so the code may look at them.",
+       "by": [
+        "LeanLean.Compile.number_is"
+       ],
+       "see": [
+        "lending"
+       ]
+      },
+      {
+       "say": "And that word stands for the part.",
+       "why": "When a word stands for a value, each link in its cell stands for that part. It's in the definition."
+      }
+     ],
+     "end": "Now the code has a word that stands for a smaller value, and it can go on in the same way. That's how it gets through a list. Whether Lean's runtime really puts its values there is tested and not proved.",
+     "see": [
+      "lean-values"
+     ],
+     "names": {
+      "j": "The number of the part that the code wants."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Look.lean",
     "LeanLean/Describe.lean"
@@ -1403,6 +1485,51 @@
    "state": "built",
    "does": "Says which bytes a value turns into, and when a word in memory really is a given value.",
    "why": "Nothing else in the compiler knows these details. Another way can be swapped in later without touching the rest.",
+   "proof": [
+    {
+     "of": "LeanLean.Layout.part_there",
+     "show": "A cell with several parts goes into a row of boxes. Look in the boxes for part `i`, and you find just the bytes of part `i`.",
+     "start": "A layout. It says where the tag goes and where each part goes. And it comes with proofs that each part is inside the cell, that no two parts share a box, and that no part is on top of the tag.",
+     "steps": [
+      {
+       "say": "Say what the cell has in each box.",
+       "why": "Take a box. If it's the one for the tag, the tag is in it. If not, go through the parts, and the first one that has this box says which byte is in it.",
+       "by": [
+        "LeanLean.Layout.bytes"
+       ]
+      },
+      {
+       "say": "Part `i` isn't on top of the tag.",
+       "why": "The layout has a proof of that. So the box is one that a part has to answer for.",
+       "by": [
+        "LeanLean.Layout"
+       ]
+      },
+      {
+       "say": "Part `i` does have this box.",
+       "why": "It's one of the boxes from the start of the part to its end."
+      },
+      {
+       "say": "No other part has it.",
+       "why": "Take another part `j`. The layout has a proof that the two share no box. So the search can't stop too early, at a part that isn't the right one.",
+       "by": [
+        "LeanLean.Layout"
+       ]
+      },
+      {
+       "say": "So it's the byte that part `i` says.",
+       "why": "The first part that answers is part `i`, because it's the only one."
+      }
+     ],
+     "end": "Nothing in here says how Lean lays out its values. It holds for any layout that comes with those proofs. Lean's own way is one of them, and that it's the way Lean's runtime does it is tested and not proved. The small sums with places are done by `omega`.",
+     "see": [
+      "lean-values"
+     ],
+     "names": {
+      "j": "Any other part, by its number."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Layout.lean | structure Layout"
    ],
@@ -1429,6 +1556,105 @@
    "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more.",
    "why": "It's the second and biggest of the five pieces. With it you can compile things like `xs.map (· / 2)`, or put a number in a tree.",
    "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share.",
+   "proof": [
+    {
+     "of": "LeanLean.leanCounts.letGo.compiled",
+     "name": "Letting go of a value",
+     "show": "When you let go of a value, all of it that nobody else has goes back to the pool. Nobody else notices, however deep the value is, and it takes no extra memory.",
+     "start": "A pool that's in order. That means that each cell says how many hold it and the number is right, and that each box of the pool belongs to exactly one thing: a cell, a free cell, or the part that was never used.",
+     "steps": [
+      {
+       "say": "The code is a loop. Say what's true each time around.",
+       "why": "There's one word to let go of next, and a list of cells on their way out. All the counts are right, if you count the word and the links that are still to do. And everybody else still has what they had.",
+       "by": [
+        "LeanLean.Loose"
+       ]
+      },
+      {
+       "say": "At the start, that's true.",
+       "why": "The word is the value that you let go of, and the list is empty.",
+       "by": [
+        "LeanLean.Fine.loose"
+       ]
+      },
+      {
+       "say": "If the word isn't an address, there's nothing to do for it.",
+       "why": "It's a small number or a name, and it's all in the word. So the list says what's next."
+      },
+      {
+       "say": "If others hold the cell too, its count goes down by one.",
+       "why": "The count was right with you in it. You're gone, so now it's right again. The others still have the cell, and nothing in it changed.",
+       "by": [
+        "LeanLean.Letting.less"
+       ]
+      },
+      {
+       "say": "If you were the last one, nobody needs the cell.",
+       "why": "Its count was 1, and counts are right. So there's no link to it and nobody has it. It comes off the books, and now its own links are what's left to let go of.",
+       "by": [
+        "LeanLean.Loose.last"
+       ]
+      },
+      {
+       "say": "The list of what's still to do is in those cells.",
+       "why": "Nobody else has such a cell, so its first link can say which cell comes next, and its count can say how far along it is. That's why there's no extra memory.",
+       "by": [
+        "LeanLean.ToDo"
+       ]
+      },
+      {
+       "say": "It comes to an end.",
+       "why": "Count the links in all cells, the links still to do and the cells on their way out. Each time around, that sum gets smaller.",
+       "by": [
+        "LeanLean.toLetGo"
+       ]
+      },
+      {
+       "say": "At the end, the pool is in order again.",
+       "why": "Nothing's in hand and the list is empty. So what's true each time around now says just that: all counts are right, no box is lost, and none was given back twice.",
+       "by": [
+        "LeanLean.Letting.done"
+       ]
+      }
+     ],
+     "end": "All of that is about a Lean function. `compile_def` made its machine code and this claim about it. Each function that you compile calls that code by itself, at the place where it doesn't need a value any more.",
+     "see": [
+      "compile-def",
+      "heap"
+     ]
+    },
+    {
+     "of": "LeanLean.leanCounts.share.compiled",
+     "name": "Sharing a value",
+     "show": "If a value is needed in two places, nobody makes a copy. Its cell says that one more holds it, and after that, both have it.",
+     "start": "A pool that's in order, and somebody in it who has the value.",
+     "steps": [
+      {
+       "say": "If the word isn't an address, there's nothing to do.",
+       "why": "The value is all in the word, and a word can be copied."
+      },
+      {
+       "say": "If the cell has no count, there's nothing to do either.",
+       "why": "A cell with a 0 there is never given back. So it doesn't matter how many hold it."
+      },
+      {
+       "say": "Otherwise the count goes up by one.",
+       "why": "It was right before. Now there's one more who holds the cell, so it's right again. Nothing else in memory changes, so everybody still has what they had.",
+       "by": [
+        "LeanLean.Seen.share_more"
+       ]
+      },
+      {
+       "say": "If the count is as high as it can get, the cell stops counting.",
+       "why": "One more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, and it's never wrong.",
+       "by": [
+        "LeanLean.Seen.share_most"
+       ]
+      }
+     ],
+     "end": "That's what makes changing in place possible. If a count says 1, nobody else can see the cell, so the code may use it again for the new value."
+    }
+   ],
    "more": [
     "LeanLean.leanCounts.share.compiled",
     "LeanLean.leanCounts.letGo.compiled"
@@ -1493,6 +1719,35 @@
    "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure.",
    "why": "Lean's own code has types like that everywhere, for the kinds of things that it works with.",
    "gap": "A function with many names and a loop gets long, because each name has a way of its own through it.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.same_choice",
+     "show": "To see if two names are the same, like two days of a week, the code only compares their numbers.",
+     "start": "A type that's a choice between names. Lean gives each name a number: the first one is 0, the next one is 1. And it comes with two proofs: the numbers are all below 256, and two names never have the same number.",
+     "steps": [
+      {
+       "say": "The registers have the numbers of the two names.",
+       "why": "That's how a name goes into a register."
+      },
+      {
+       "say": "Nothing got lost on the way in.",
+       "why": "A register has room for numbers up to 2⁶⁴ - 1, and these are below 256. So the registers are the same exactly if the numbers are.",
+       "code": "which x < 256",
+       "math": "which(x) < 256",
+       "by": [
+        "LeanLean.Compile.same_nat"
+       ]
+      },
+      {
+       "say": "And the numbers are the same exactly if the names are.",
+       "why": "One way is clear: the same name has the same number. The other way is the proof that comes with the type.",
+       "code": "which x = which y → x = y",
+       "math": "which(x) = which(y) ⇒ x = y"
+      }
+     ],
+     "end": "So a question about names becomes a single compare instruction. For the days of a week, or any other type like that, Lean finds the two proofs by going through all the names."
+    }
+   ],
    "on": [
     "LeanLean/Layout.lean | class Choice"
    ],
@@ -1521,6 +1776,38 @@
    "does": "A word, `make`, for functions that ask for memory: it makes an ordinary value, and if there's no room for it, the function can catch that and go on.",
    "why": "To Lean, a list is simply there, and nothing can go wrong with it. `make` says where it can go wrong, so a function can do something else when there's no room.",
    "gap": "A smaller second try may also fail, because the promise doesn't say when it works. And a function that uses `make` can't call itself yet.",
+   "proof": [
+    {
+     "of": "LeanLean.Asks.Comes.sure",
+     "show": "A function that uses `make` can end in more than one way, because memory can run out at any `make`. But if there was enough memory to begin with, only one answer can come out.",
+     "start": "A list of what can come out of a function. It says that each `make` gets its value, or the function goes on with the error. And it allows the error only if there wasn't enough memory.",
+     "steps": [
+      {
+       "say": "Go through the function from the start to the end.",
+       "why": "It does something, and at some point it's at a `make`, or it's done.",
+       "by": [
+        "LeanLean.Asks.Comes"
+       ]
+      },
+      {
+       "say": "If it's done, there's one answer.",
+       "why": "It's what the function says there, a value or an error of its own."
+      },
+      {
+       "say": "At a `make`, the value is there.",
+       "why": "The other way is the error, and that one needs a proof that there wasn't enough memory. But there was. So the function goes on with the value, and that's a smaller piece of the same kind."
+      },
+      {
+       "say": "So there's only one way through.",
+       "why": "At each `make` only one way was left. So the answer is the one that you get if there's always room."
+      }
+     ],
+     "end": "That's why you can read such a function as if memory never ran out, and still know what happens when it does. How much is enough stands in the claim for the machine code. That the code does ask only for what it counted is the work of `compile_def`.",
+     "see": [
+      "make-values"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/New.lean | def make",
     "LeanLean/Steps.lean | def MakesNew"
@@ -1558,6 +1845,98 @@
    "does": "A function can read an array, a `ByteArray` or a string: one thing out of it, how many there are, all of it in a loop, or if two strings are the same. A normal Lean program can hand over its own, and nothing gets copied.",
    "why": "Nearly every real program needs them. It's the first half of the third of the five pieces.",
    "gap": "Text that's written in a function that only looks, and leaving a loop early.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.for_in_array",
+     "name": "Going through an array is a loop that counts",
+     "show": "`for x in xs` does the same as counting from 0 up to the size of `xs` and looking at `xs[i]` each time.",
+     "start": "How Lean itself goes through an array. It counts how many things are left, and starts with all of them.",
+     "steps": [
+      {
+       "say": "Turn the loop that counts into a function that calls itself.",
+       "why": "That's proved under Loops, for any loop that counts.",
+       "by": [
+        "LeanLean.Compile.for_in_is_turns"
+       ],
+       "see": [
+        "loops"
+       ]
+      },
+      {
+       "say": "If nothing's left, both stop.",
+       "why": "Lean's loop is at 0. The other one is at the end of the array, because the place is always the size minus what's left. Both give what they have by now."
+      },
+      {
+       "say": "If something's left, both look at the same thing.",
+       "why": "Lean's loop takes the one at the size minus what's left. That's `i`."
+      },
+      {
+       "say": "And then both do the same.",
+       "why": "If the turn says stop, both stop with that. If it says go on, both have one less to go."
+      },
+      {
+       "say": "So they're the same for an array of any size.",
+       "why": "It's true for nothing left, and if it's true for some number left, it's true for one more."
+      }
+     ],
+     "end": "The compiler only has to know how to count and how to look at `xs[i]`. The place `i` is always inside the array, and that's part of the same proof, so there's nothing to check when the code runs.",
+     "names": {
+      "xs": "The array.",
+      "i": "The place in the array that this turn is about."
+     }
+    },
+    {
+     "of": "LeanLean.equalText_iff",
+     "name": "Comparing two strings",
+     "show": "Our function goes through two strings, one byte after the other. It says yes exactly if the two are the same string.",
+     "start": "Two strings, `s` and `t`. In memory, a string is a row of bytes.",
+     "steps": [
+      {
+       "say": "If they aren't the same size, the answer is no, and that's right.",
+       "why": "Two strings that are the same have the same size."
+      },
+      {
+       "say": "If they are, compare them from some place on.",
+       "why": "We show this for every place `i`: the answer is yes exactly if all the bytes from there to the end are the same.",
+       "by": [
+        "LeanLean.equalBytesFrom_iff"
+       ]
+      },
+      {
+       "say": "At the end, there's nothing left to compare.",
+       "why": "So the answer is yes, and all of the bytes that are left are the same, because there aren't any."
+      },
+      {
+       "say": "If this byte isn't the same, the answer is no.",
+       "why": "And that's right, since one byte that isn't the same is enough."
+      },
+      {
+       "say": "If it is, the rest decides.",
+       "why": "All the bytes from here on are the same exactly if this one is and all the ones after it are."
+      },
+      {
+       "say": "From the start on, that's all the bytes.",
+       "why": "So the answer is yes exactly if the two rows of bytes are the same.",
+       "by": [
+        "LeanLean.equalBytes_iff"
+       ]
+      },
+      {
+       "say": "And then the strings are the same.",
+       "why": "Lean's library has a proof that two strings with the same bytes are the same string."
+      }
+     ],
+     "end": "So `s == t` in your function can become this loop. For the machine code of the loop there's a proof from `compile_def`, like for any other function.",
+     "see": [
+      "compile-def"
+     ],
+     "names": {
+      "s": "One string.",
+      "t": "The other string.",
+      "i": "The place where the comparing goes on."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Same.lean",
     "LeanLean/Rows.lean"
