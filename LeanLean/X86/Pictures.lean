@@ -519,7 +519,7 @@ structure Reel (whole : List Byte) (lent : Word → Prop) (N S count nanos toSha
   lookAt  : Sits whole codeLook toLook
   nextAt  : Sits whole codeNext toNext
   away  : 293 ≤ toShare ∧ 293 ≤ toDrop ∧ 293 ≤ toLook ∧ 293 ≤ toNext
-  deep  : 152 ≤ S ∧ k₂ + 8 ≤ S ∧ k₃ + 8 ≤ S
+  deep  : 168 ≤ S ∧ k₂ + 8 ≤ S ∧ k₃ + 8 ≤ S
   time  : nanos < 2 ^ 63
   looks : ∀ x w others (P : Pool), Fine leanCounts desk P.bytes.out (.value w (made x) :: others) → Makes linux codeLook leanCounts desk (desk, w, P) (look x) others P (forLook x) k₂
   nexts : ∀ x w others (P : Pool), Fine leanCounts desk P.bytes.out (.value w (made x) :: others) → Makes linux codeNext leanCounts desk (desk, w, P) (next x) others P (forNext x) k₃
@@ -756,7 +756,7 @@ end
 /-! ## The whole program -/
 
 /-- How much stack the program brings along, if none of its functions needs more than `k` boxes. It's a multiple of 16, as the rules for calls want it. -/
-def stackFor (k : Nat) : Nat := 16 * ((max k 144 + 23) / 16)
+def stackFor (k : Nat) : Nat := 16 * ((max k 160 + 23) / 16)
 
 /-- The program: the code in front, the two functions of the pool that it needs, and its own three. `N` is how big the pool is. -/
 def picturesCode (codeFirst codeLook codeNext : List Byte) (k N count nanos : Nat) : List Byte :=
@@ -871,7 +871,7 @@ theorem plays_pictures {σ : Type} [MadeOf σ] {first : σ} {look : σ → Strin
     Plays (picturesFile codeFirst codeLook codeNext k N count nanos) (reel look next nanos count first) := by
   obtain ⟨whole, hw⟩ : ∃ whole, whole = picturesCode codeFirst codeLook codeNext k N count nanos := ⟨_, rfl⟩
   obtain ⟨S, hS⟩ : ∃ S, S = stackFor k := ⟨_, rfl⟩
-  have S1 : k + 8 ≤ S ∧ 152 ≤ S ∧ S ≤ 2 ^ 30 := by simp only [stackFor] at hS; omega
+  have S1 : k + 8 ≤ S ∧ 168 ≤ S ∧ S ≤ 2 ^ 30 := by simp only [stackFor] at hS; omega
   have shareLength : leanCounts.share.code.length < 2 ^ 20 := by decide +kernel
   have dropLength : leanCounts.letGo.code.length < 2 ^ 20 := by decide +kernel
   have total : whole.length = 293 + (leanCounts.share.code.length + (leanCounts.letGo.code.length + (codeFirst.length + (codeLook.length + codeNext.length)))) := by
@@ -902,7 +902,7 @@ theorem plays_pictures {σ : Type} [MadeOf σ] {first : σ} {look : σ → Strin
   obtain ⟨lookSits, nextSits⟩ := parts.split
   simp only [goAround_length, Nat.zero_add] at shareSits dropSits firstSits lookSits nextSits
   have at_ := placed begin_
-  have K := Reel.mk (σ := σ) room small (by omega) at_ shareSits dropSits lookSits nextSits (by omega) (by omega : 152 ≤ S ∧ k₂ + 8 ≤ S ∧ k₃ + 8 ≤ S) time (fun x w o P => looks x desk w o P) fun x w o P => nexts x desk w o P
+  have K := Reel.mk (σ := σ) room small (by omega) at_ shareSits dropSits lookSits nextSits (by omega) (by omega : 168 ≤ S ∧ k₂ + 8 ≤ S ∧ k₃ + 8 ≤ S) time (fun x w o P => looks x desk w o P) fun x w o P => nexts x desk w o P
   -- The run.
   have run : ∀ s, Starts ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole (N + S), false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate (N + S) 0, true⟩]⟩ s →
       ∃ es code t, Trail (row codeAt whole.length) (owned N S) lent s (es ++ [.quit code]) t ∧ t.1.over = true ∧

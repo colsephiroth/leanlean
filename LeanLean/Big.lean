@@ -330,9 +330,6 @@ def finishBig (C : Counts L) (desk a r k : Word) (left : Erased Nat) (n : Erased
 
 /-! ## A block for a new one -/
 
-/-- How many boxes a pool needs for a new number `n`, if there may be `k` words in it for a while. `at_` is where the words start. A number below `limit` goes into a word, and nobody can have more than `most` words. -/
-def numberNeed (limit at_ most n k : Nat) : Nat := if n < limit then 0 else if k ≤ most then rowRoom (at_ + 8 * k) else tooMuch
-
 theorem rowRoom_twice (n : Nat) (h : 32 ≤ n) : rowRoom n ≤ 2 * n := by
   obtain ⟨k, k5, e, least⟩ := rowRoom_power n
   by_cases k6 : k = 5

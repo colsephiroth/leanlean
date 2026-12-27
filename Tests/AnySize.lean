@@ -3,7 +3,6 @@ import LeanLean.Named
 /-! Functions that work with numbers of any size. `Tests/X86/AnySize.lean` and `Tests/Arm/AnySize.lean` compile them. -/
 
 namespace Tests.Making
-open LeanLean
 
 /-- What comes out of two numbers. -/
 def workOut (a b : Nat) : List Nat := [a + b, a.saturatingSub b, a * b]
