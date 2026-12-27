@@ -3579,11 +3579,16 @@ where
 partial def makesValue (f : Name) : MetaM Bool := do
   -- A function that works for every size of address is about blocks.
   if ← anySize f then return false
-  forallTelescopeReducing (← getConstInfo f).type fun _ type => do
+  let _ : Size := ⟨64⟩
+  let whole := (← getConstInfo f).type
+  forallTelescopeReducing whole fun xs type => do
     let type ← whnfR type
+    -- A `Nat` fits in a register or it doesn't. If there's a value to clean up, that takes a pool anyway, and then the answer can be of any size.
+    if type.isConstOf ``Nat then return ← (← realArgs xs).anyM fun (x, i) => do
+      let α ← inferType x
+      return !isMarkedBorrowed (argument whole i) && (← isValueType α) && (← passing? α).isNone
     let type ← match type.getAppFnArgs with | (``Asks, #[_, β]) => whnfR β | _ => pure type
     if type.isSort || (← isProp type) || (← isNumber type) then return false
-    let _ : Size := ⟨64⟩
     if (← passing? type).isSome then return false
     unless type.getAppFn.isConst do return false
     return (← madeOf? type).isSome
