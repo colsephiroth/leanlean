@@ -1,11 +1,11 @@
-import Tests.Making
-import Tests.Texts
 import LeanLean.Making
 
 /-! Another made-up layout, to see that no habit of Lean's own got into the parts that make values and clean up. `Tests/Layouts.lean` does that for looking at them.
 
 Here a word stands for a number if it ends in 101, so n is 8n + 5, and the first word of a cell has everything in another place: which constructor it is comes first, and the count right after that, with only 16 bits. After 200
-holders nobody counts any more, and the cell stays for good. -/
+holders nobody counts any more, and the cell stays for good.
+
+The functions are in `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`. Each chip has a file of its own, because the proofs for a pool take a few gigabytes while they're made. -/
 
 namespace Tests
 open LeanLean Compile
@@ -82,27 +82,18 @@ def otherCounts : Counts other where
   big_apart := by simp only [Bits.Apart]; omega
   big_fits := by decide
 
-open Command in
-def forOther : List Backend := [{ x86 with names := `other, layout := other, layoutName := ``other }, { arm with names := `otherArm, layout := other, layoutName := ``other }]
-
 fill_in_pool otherCounts
-open Command in
-run_cmd Lean.Elab.Command.liftTermElabM do for b in forOther do compilePool b ``otherCounts
 
 open Command in
-/-- `compile_def` for both kinds of computer, with the other layout. -/
-elab "compile_other " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do
-  for f in fs do for b in forOther do compileMaking b f ``otherCounts
+/-- This layout for one of the two kinds of computer. -/
+def withOther (b : Backend) (name : Lean.Name) : Backend := { b with names := name, layout := other, layoutName := ``other }
 
-namespace Making
-compile_other halve add flips insert toList firstTwice
--- Here two bytes come at the end of a string, so nothing may count on Lean's one 0.
-compile_other hello wordText sameOr
+open Command in
+/-- `compile_def` for x86-64, with the other layout. -/
+elab "compile_other " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do for f in fs do compileMaking (withOther x86 `other) f ``otherCounts
 
-example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 240 < 2 ^ 31) :
-    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 240) := halve.other.compiled xs desk w others P h stack
+open Command in
+/-- `compile_def … for arm`, with the other layout. -/
+elab "compile_other_arm " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do for f in fs do compileMaking (withOther arm `otherArm) f ``otherCounts
 
-example (name : String) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made name) :: others)) :
-    ∃ stack, Makes X86.linux hello.other.code otherCounts desk (desk, w, P) (hello name) others P (hello.other.room name) stack := ⟨_, hello.other.compiled name desk w others P h⟩
-end Making
 end Tests

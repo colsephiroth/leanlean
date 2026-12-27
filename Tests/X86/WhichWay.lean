@@ -21,7 +21,7 @@ compile_def commonOf at any size
 /-! ## One Lean function, two promises -/
 
 /-- Seven bytes: `mov rax, rdi`, `add rax, rdi` and `ret`. The claim asks for numbers that fit. -/
-example (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) : Returns linux twice.code n (twice n) := twice.compiled n n_fits answer_fits
+theorem twice_fits (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) : Returns linux twice.code n (twice n) := twice.compiled n n_fits answer_fits
 example : twice.code.length = 7 := by decide +kernel
 
 /-- This one asks for nothing, and it's for every number. -/

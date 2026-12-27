@@ -1269,7 +1269,7 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **Cleaning up** takes no extra memory and 160 boxes of stack, however deep a value is. While it goes through a value that nobody needs, it keeps its place in the counts of the cells that it's about to free.
 - **How much room:** `half.room xs` says how many boxes are enough. `compile_def` writes that function too, by going through `half` once more and counting every new cell. It counts too much rather than too little, because it doesn't know who else has the list.
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
-- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip.
+- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip: `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`.
 
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
@@ -1505,11 +1505,11 @@ A function like `def twice (n : Nat) : Nat` needs no pool. If its numbers fit, i
 compile_def twice
 compile_def twice at any size
 
-theorem twice.compiled (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) :
+theorem twice_fits (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) :
   Returns linux twice.code n (twice n)
 
-theorem twice.any.compiled (n : Nat) (desk w : Word) (others : List Holder) (P : Pool)
-    (fine : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
+theorem twice_any (n : Nat) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
   Makes linux twice.any.code leanCounts desk (desk, w, P) (twice n) others P (twice.any.room n) 480
 ```
 

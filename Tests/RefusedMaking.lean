@@ -16,12 +16,12 @@ error: So far a function that makes values gets everything to keep, so leave out
 #guard_msgs in
 compile_def lend
 
-def twice {α : Type} (x : α) : List α := [x, x]
+def twoTimes {α : Type} (x : α) : List α := [x, x]
 /--
 error: So far I can only compile functions for one fixed type, and 'α' can be any type.
 -/
 #guard_msgs in
-compile_def twice
+compile_def twoTimes
 
 def with_ (xs : List UInt64) (f : UInt64 → UInt64) : List UInt64 := xs.map f
 /--
