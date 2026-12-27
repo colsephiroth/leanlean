@@ -9,8 +9,12 @@ const STEP: usize = 12;
 pub struct Node {
     pub look: u8,
     pub idea: bool,
-    /// 0 is an idea that holds others, or no idea at all. 1 to 5 are the states, in the page's order.
-    pub state: u8,
+    /// An idea that's a part of LeanLean, and not only a name for others inside it.
+    pub part: bool,
+    /// Nobody has proved it, and the rest depends on it. These have a side of the board of their own.
+    pub trusted: bool,
+    /// The trusted ideas that it rests on, one bit each, in the order of `Graph::trusted`. A trusted node has its own bit.
+    pub needs: u32,
     pub name: String,
     /// The small line under the name.
     pub small: String,
@@ -53,6 +57,8 @@ impl Bits {
 pub struct Graph {
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
+    /// The ideas on the trusted side. They always show.
+    pub trusted: Vec<usize>,
     /// Everything that a node leads to, however far, in both directions.
     far: [Bits; 2],
 }
@@ -82,7 +88,18 @@ impl Graph {
             }
             bits
         });
-        Graph { nodes, links, far }
+        let trusted = (0..n).filter(|&i| nodes[i].idea && nodes[i].trusted).collect();
+        Graph { nodes, links, trusted, far }
+    }
+
+    /// Its bit in `Node::needs`, if it's one of the trusted ideas.
+    pub fn bit(&self, k: usize) -> Option<u32> {
+        self.trusted.iter().position(|&t| t == k).map(|i| 1 << i)
+    }
+
+    /// How many parts rest on some of the trusted ideas.
+    pub fn resting(&self, mask: u32) -> usize {
+        self.nodes.iter().filter(|x| x.part && !x.trusted && x.needs & mask != 0).count()
     }
 
     pub fn leads(&self, dir: usize, from: usize, to: usize) -> bool {
@@ -98,7 +115,7 @@ pub struct Folds {
     limit: [Vec<usize>; 2],
     /// With a filter on: the ideas that may show.
     only: Option<Vec<bool>>,
-    /// The states that the filter lets through, one bit each.
+    /// The filter: only what rests on one of these trusted ideas, one bit each. 0 is no filter.
     pub mask: u32,
 }
 
@@ -108,6 +125,8 @@ pub struct Shown {
     pub keys: Vec<usize>,
     bits: Vec<u64>,
     pub links: Vec<usize>,
+    /// What rests on which trusted idea: a line over the border from everything that shows, unless something that it's unfolded into has the same line.
+    pub trust: Vec<(usize, usize)>,
     /// The nodes with a link from above.
     led: Vec<bool>,
     /// "12 more under …": the direction, the node and how many.
@@ -134,7 +153,7 @@ impl Folds {
     pub fn start(g: &Graph, open: &[usize]) -> Folds {
         let n = g.nodes.len();
         let mut f = Folds {
-            anchors: vec![0],
+            anchors: std::iter::once(0).chain(g.trusted.iter().copied()).collect(),
             open: [vec![false; n], vec![false; n]],
             limit: [vec![STEP; n], vec![STEP; n]],
             only: None,
@@ -154,12 +173,12 @@ impl Folds {
         f
     }
 
-    /// Only the ideas in some states, and the way down to them.
+    /// Only what rests on some of the trusted ideas, and the way down to it.
     pub fn filter(g: &Graph, mask: u32) -> Folds {
         fn walk(g: &Graph, f: &mut Folds, only: &mut [bool], i: usize) -> bool {
             let x = &g.nodes[i];
-            if x.state > 0 {
-                let fits = f.mask >> (x.state - 1) & 1 == 1;
+            if x.part {
+                let fits = f.mask & x.needs != 0;
                 only[i] |= fits;
                 return fits;
             }
@@ -175,8 +194,12 @@ impl Folds {
         }
         let mut f = Folds::start(g, &[]);
         f.mask = mask;
+        f.anchors.retain(|&a| g.bit(a).is_none_or(|b| b & mask != 0));
         let mut only = vec![false; g.nodes.len()];
         walk(g, &mut f, &mut only, 0);
+        for &t in &g.trusted {
+            only[t] = true;
+        }
         f.only = Some(only);
         f
     }
@@ -187,6 +210,8 @@ impl Folds {
         for &a in &self.anchors {
             s.add(a);
         }
+        // What a node rests on, unless something says so already that it's unfolded into.
+        let mut rests: Vec<u32> = g.nodes.iter().map(|x| if x.trusted { 0 } else { x.needs }).collect();
         let mut at = 0;
         while at < s.keys.len() {
             let k = s.keys[at];
@@ -207,6 +232,7 @@ impl Folds {
                         continue;
                     }
                     s.add(j);
+                    rests[g.links[e].from] &= !g.nodes[g.links[e].to].needs;
                     if !drawn[e] {
                         drawn[e] = true;
                         s.links.push(e);
@@ -215,6 +241,22 @@ impl Folds {
                 }
                 if all.len() > first {
                     s.more.push((dir, k, all.len() - first));
+                }
+            }
+        }
+        for i in 0..s.keys.len() {
+            let k = s.keys[i];
+            if !g.nodes[k].trusted {
+                let over = g.trusted.iter().enumerate().filter(|&(b, &t)| rests[k] >> b & 1 == 1 && s.has(t)).map(|(_, &t)| (k, t));
+                let over: Vec<(usize, usize)> = over.collect();
+                s.trust.extend(over);
+                continue;
+            }
+            // On the trusted side, everything hangs from its idea.
+            for &(j, e) in &g.nodes[k].next[UP] {
+                if g.nodes[j].trusted && s.has(j) && !drawn[e] {
+                    drawn[e] = true;
+                    s.links.push(e);
                 }
             }
         }
@@ -237,7 +279,7 @@ impl Folds {
             self.open[UP][k] = true;
         } else {
             self.open[UP][k] = false;
-            self.anchors.retain(|&a| !g.leads(UP, k, a));
+            self.anchors.retain(|&a| !g.leads(UP, k, a) || g.nodes[a].trusted);
             for a in 0..g.nodes.len() {
                 if g.leads(UP, k, a) {
                     self.open[UP][a] = false;
@@ -263,7 +305,7 @@ impl Folds {
             }
             for &(j, _) in &g.nodes[a].next[DOWN] {
                 let x = &g.nodes[j];
-                if x.idea && (x.state == 0 || j == k) && path(g, j, k, to) {
+                if x.idea && (!x.part || j == k) && path(g, j, k, to) {
                     to.push(a);
                     return true;
                 }
@@ -274,6 +316,10 @@ impl Folds {
             return;
         }
         if g.nodes[k].idea {
+            if g.nodes[k].trusted {
+                self.anchors.push(k);
+                return;
+            }
             if self.only.is_some() {
                 *self = Folds::start(g, start);
             }
@@ -296,7 +342,7 @@ impl Folds {
 pub mod tests {
     use super::*;
 
-    /// 400 nodes that only link to later ones, the first 40 of them ideas.
+    /// 400 nodes that only link to later ones, the first 40 of them ideas. The last 20 are on the trusted side: 5 ideas, and what's in them.
     pub fn sample() -> Graph {
         let mut seed = 7u32;
         let mut dice = |n: usize| {
@@ -304,12 +350,22 @@ pub mod tests {
             (seed >> 8) as usize % n
         };
         let nodes: Vec<Node> = (0..400)
-            .map(|i| Node { idea: i < 40, state: if !(10..40).contains(&i) { 0 } else { (i % 5 + 1) as u8 }, name: format!("Node.number{i}"), ..Node::default() })
+            .map(|i| Node {
+                idea: i < 40 || (380..385).contains(&i),
+                part: (10..40).contains(&i) || (380..385).contains(&i),
+                trusted: i >= 380,
+                needs: if i >= 380 { 1 << (i % 5) } else if i < 10 { 31 } else { 1 << (i % 5) | 1 << (i % 3) },
+                name: format!("Node.number{i}"),
+                ..Node::default()
+            })
             .collect();
         let mut links: Vec<Link> = vec![];
-        for to in 1..400 {
+        for to in (1..380).chain(385..400) {
+            if to >= 385 {
+                links.push(Link { from: 380 + to % 5, to, by_hand: true });
+            }
             for _ in 0..3 {
-                let from = if to < 10 { 0 } else if to < 40 { dice(10) } else { 10 + dice(to - 10) };
+                let from = if to < 10 { 0 } else if to < 40 { dice(10) } else { 10 + dice(to.min(380) - 10) };
                 if !links.iter().any(|l| l.from == from && l.to == to) {
                     links.push(Link { from, to, by_hand: to < 40 });
                 }
@@ -339,11 +395,28 @@ pub mod tests {
     }
 
     #[test]
-    fn a_filter_shows_only_its_states() {
+    fn a_filter_shows_what_rests_on_something() {
         let g = sample();
         let s = Folds::filter(&g, 0b10).shown(&g);
-        assert!(s.keys.iter().all(|&i| matches!(g.nodes[i].state, 0 | 2)));
-        assert!(s.keys.iter().filter(|&&i| g.nodes[i].state == 2).count() > 3);
+        assert!(s.keys.iter().all(|&i| !g.nodes[i].part || g.nodes[i].needs & 2 != 0));
+        assert_eq!(s.keys.iter().filter(|&&i| g.nodes[i].part && !g.nodes[i].trusted).count(), g.resting(2));
+        assert_eq!(s.keys.iter().filter(|&&i| g.nodes[i].trusted).count(), 1);
+    }
+
+    /// However it's folded: everything that shows has a way over the border to each trusted idea that it rests on, itself or through what it's unfolded into.
+    #[test]
+    fn the_border_never_hides_anything() {
+        let g = sample();
+        for f in [Folds::start(&g, &[]), Folds::start(&g, &[0, 1, 2, 12]), Folds::all(&g)] {
+            let s = f.shown(&g);
+            assert!(g.trusted.iter().all(|&t| s.has(t)));
+            for &k in s.keys.iter().filter(|&&k| !g.nodes[k].trusted) {
+                for (b, &t) in g.trusted.iter().enumerate().filter(|(b, _)| g.nodes[k].needs >> b & 1 == 1) {
+                    let below = s.links.iter().any(|&e| g.links[e].from == k && g.nodes[g.links[e].to].needs >> b & 1 == 1);
+                    assert!(s.trust.contains(&(k, t)) != below);
+                }
+            }
+        }
     }
 
     #[test]
@@ -362,7 +435,7 @@ pub mod tests {
             assert!(f.is_open(&f.shown(&g), UP, k));
             f.fold(&g, &f.shown(&g), UP, k);
             let s = f.shown(&g);
-            assert!(s.has(k) && !s.keys.iter().any(|&a| g.leads(UP, k, a)));
+            assert!(s.has(k) && !s.keys.iter().any(|&a| g.leads(UP, k, a) && !g.nodes[a].trusted));
         }
     }
 }
