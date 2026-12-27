@@ -12,6 +12,7 @@ import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
 import Tests.X86.Catching
+import Tests.X86.Handed
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -77,6 +78,7 @@ def spelled : Instr → String
   | .shlNum d n => s!"shl {name d}, {n.toNat}"
   | .shrNum d n => s!"shr {name d}, {n.toNat}"
   | .low32 d s => s!"mov {name32 d}, {name32 s}"
+  | .jmpReg s => s!"jmp {name s}"
 
 def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
@@ -106,6 +108,7 @@ def tryOne (i : Instr) : IO Unit := do
       -- The chip only does this if the answer fits in one register, so if `rdx` is below the number that it divides by.
       let regs := if regs[s.toNat]! = 0 then regs.set s.toNat 1 else regs
       pure (regs.set 2 (regs[2]! % regs[s.toNat]!), 0, [])
+    | .jmpReg s => pure (regs.set s.toNat (← below (2 ^ 47)), 0, [])
     | _ => pure (regs, 0, [])
   let bit := return some ((← below 2) = 0)
   let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
@@ -148,6 +151,7 @@ def main : IO Unit := do
         tryOne (.push a)
         tryOne (.pop a)
       tryOne (.not a)
+      for _ in [0:4] do tryOne (.jmpReg a)
       for _ in [0:16] do
         unless a = rdx do tryOne (.div a)
         tryOne (.shl a)
@@ -206,3 +210,6 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
+  for (name, f, bytes) in codes_of Tests.Handed do
+    IO.println s!"hand;Handed.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"

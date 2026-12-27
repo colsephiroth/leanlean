@@ -207,7 +207,7 @@ theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Retur
 
 /-! ## Why the condition is about `linuxOn real`
 
-C also uses instructions that our description doesn't have. For `linux`, our own thirty-four instructions, the condition would be false for such C, because it has no meaning there. The
+C also uses instructions that our description doesn't have. For `linux`, our own thirty-five instructions, the condition would be false for such C, because it has no meaning there. The
 claim would be empty, and nobody would notice: the C is right. -/
 
 @[noinline] def negative (x : UInt64) : UInt64 := x.wrappingNeg
@@ -263,6 +263,9 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
     rw [h0] at f0
     cases i with
     | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
+    | jmpReg s =>
+      have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
+      rw [h1] at f1; simp [Instr.bytes] at f1
     | call => exact absurd f0 (by simp [Instr.bytes])
     | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])

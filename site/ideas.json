@@ -1720,7 +1720,7 @@
    "id": "x86",
    "name": "x86-64 with Linux",
    "state": "built",
-   "does": "An ordinary Intel or AMD chip, described with thirty-four instructions, and the rules for how functions call each other on Linux.",
+   "does": "An ordinary Intel or AMD chip, described with thirty-five instructions, and the rules for how functions call each other on Linux.",
    "why": "It's the chip in most PCs and servers. New things get built here first.",
    "on": [
     "LeanLean/X86.lean | theorem decode_iff",
