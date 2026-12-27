@@ -1167,7 +1167,7 @@ A program uses one layout all the way through, and every claim says which one. T
 
 **What doesn't work yet:**
 
-- Looking at an `Int`, a float, a `UInt16`, a `UInt32`, a function, or a type that depends on a number.
+- Looking at an `Int`, a float, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
 - A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
@@ -1207,12 +1207,12 @@ This is what works so far:
 
 - **Arrays:** `xs[i]`, `xs[i]?`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
 - **`ByteArray`:** `b[i]`, `b[i]?`, `b.size`, `for x in b` and `==`.
-- **Strings:** `s.length` and `s.utf8ByteSize`, which are both only one load, `==`, and the bytes: `s.getUTF8Byte` and `for b in s.toUTF8`.
+- **Strings:** `s.length` and `s.utf8ByteSize`, which are both only one load, `==`, and the bytes: `s.getUTF8Byte` and `for b in s.toUTF8`. And [the letters](#the-letters-of-a-string), with `p.get? s`, `s.front?` and the like.
 
 `for x in xs` turns into a loop that counts, with `xs[i]` in the place of `x`. Lean has its own way to go through an array, and `for_in_array` in `Loop.lean` proves that it comes to the same. When two strings are compared, the code calls
 `equalText` from `Same.lean`, which goes through both, one byte after the other. That's Lean too, with a proof that it answers right, where Lean's own programs use a piece of C.
 
-**What doesn't work yet:** text that's written in a function that only looks, like in `s == "yes"`. In a function that makes a value, it works. Making [arrays](#making-and-changing-arrays) and [strings](#making-strings) has parts of its own, further down. The letters of a string, because a letter takes one byte or up to four. Going through an array with something else than the functions
+**What doesn't work yet:** text that's written in a function that only looks, like in `s == "yes"`. In a function that makes a value, it works. Making [arrays](#making-and-changing-arrays) and [strings](#making-strings) has parts of its own, further down. Lean's own functions that go through a whole string, like `s.any`. Going through an array with something else than the functions
 above, like `foldr`, and leaving a loop early with `return`.
 
 ### Making values and cleaning up
@@ -1353,7 +1353,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- A number of two or four bytes as a part of a value. A `ByteArray`.
+- A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
@@ -1454,15 +1454,51 @@ def textNeed (at_ more k : Nat) : Nat := rowRoom (at_ + (k + more))
 This is what works so far:
 
 - **Text in the program:** `"any text"`. The machine code has the bytes in it, eight at a time, and writes them into a new block each time.
-- **Putting together:** `s ++ t`, `s!"…{x}…"`, and `s.push 'x'` with a letter that's written in the program.
+- **Putting together:** `s ++ t`, `s!"…{x}…"`, `s.push c`, `c.toString` and `String.singleton c`.
 - **Numbers:** `toString n`, for a `UInt64` or any `Nat`. Up to 18 digits, and for every `UInt64`, that's always a block of 64 boxes, because such a number has at most 20 digits. A longer one gets cut into pieces of 18 digits, and each piece is text on its own. The proof says that these digits are the ones of Lean's own `toString`.
 - **Questions:** `s = t`, `s == t`, `s.isEmpty`, `s.length` and `s.utf8ByteSize`. `s == "yes"` writes the text into a block, compares, and gives the block back.
 
 **What doesn't work yet:**
 
-- The letters of a string, one by one, and everything that's made of that, like `s.toUpper`, `s.splitOn` or a `Char` in a variable.
+- Lean's own functions that go through a whole string, like `s.toUpper`, `s.splitOn` and `s.toList`. A function of your own that does the same works, as [below](#the-letters-of-a-string).
 - Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
 - Negative numbers and fractions as text.
+
+#### The letters of a string
+
+A `Char` takes one byte in a string, or up to four. So nobody can jump to the fifth letter. Lean has places in a string for that, `String.Pos.Raw`, which count bytes:
+
+```lean
+def lettersFrom (s : String) (p : String.Pos.Raw) : List Char :=
+  if h : p.atEnd s then [] else p.get' s h :: lettersFrom s (p.next' s h)
+termination_by s.utf8ByteSize - p.byteIdx
+
+def louder (cs : List Char) (out : String) : String := match cs with
+  | [] => out
+  | c :: cs => louder cs (out.push c.toUpper)
+
+compile_def lettersFrom
+compile_def louder
+```
+
+- **Math:** lettersFrom(c₁ … cₙ, 0) = [c₁, …, cₙ], and louder([c₁, …, cₙ], s) = s · upper(c₁) · … · upper(cₙ)
+- **English:** the first one takes a string apart, and the second one puts one together, with every letter from a to z as a capital.
+
+To read a letter, the machine looks at its first byte. That says how many there are, and then it puts the bits of all of them together. Lean's own functions for that go through the string from the start each time. The compiler has a function that only looks at the one to four bytes, with a proof that it gives the same:
+
+```lean
+theorem letterAt_is (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get s p = letterAt s p.byteIdx
+```
+
+- **Math:** for every string s and every p, the letter of s at byte p is what the bytes from p on say. If no letter starts there, it's A, as in Lean.
+- **English:** that a string only ever has whole letters in it is part of Lean's own type `String`. So the code never has to check a byte that comes after the first.
+
+This works in functions that make values, and in ones that only look:
+
+- **From a string:** `p.get s`, `p.get' s h`, `p.get? s`, `p.next s`, `p.next' s h`, `p.atEnd s`, `s.front` and `s.front?`
+- **With a letter:** `=`, `<`, `≤`, `c.toNat`, `c.val`, `c.utf8Size`, `c.toUpper`, `c.toLower`, `c.isDigit`, `c.isAlpha`, `c.isWhitespace` and their kind, and `match c with | 'a' => …`. The same goes for `match s with | "yes" => …` on a string
+- **From a number:** `Char.ofNat n`, and `Char.ofNatAux n h` with a proof that there's such a letter
+- **Numbers like that in general:** a letter is a `UInt32`, so those work too, and `UInt16`. Like all numbers here, they go in a register, and in a list they sit in the word itself.
 
 ### Numbers of any size
 
@@ -2008,6 +2044,9 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
 | 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
 | 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
+| 5 | `LeanLean/Letters.lean` | how one to four bytes make a letter, and that Lean's functions find the same one |
+| 5 | `LeanLean/LetterMade.lean` | the letter at a place in a string that's in a pool, and where the next one starts |
+| 5 | `LeanLean/LetterText.lean` | a letter as one byte to four, in a string of its own |
 | 5 | `LeanLean/BigMath.lean` | the math of numbers in several words: adding and multiplying with what's carried over |
 | 5 | `LeanLean/Big.lean` | what a large number looks like, making one, and throwing away the words that it doesn't need |
 | 5 | `LeanLean/BigSum.lean` | adding, subtracting and comparing, word by word |
@@ -2086,6 +2125,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
 - `Single.lean`, `X86/Single.lean` and `Arm/Single.lean`: functions on structures with one number in them, and on things that come with a proof, and their machine code.
 - `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
+- `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
+- `LettersLook.lean`, `X86/LettersLook.lean` and `Arm/LettersLook.lean`: functions that answer with a letter or a number of two or four bytes, and ones that look at the letters of a string.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.

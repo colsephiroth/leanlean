@@ -903,7 +903,7 @@ class Big(Cell):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer", "day", "letter") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day", "letter", "four", "two") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int":
         return bare(x % 2**32)
@@ -994,7 +994,7 @@ class Pool:
 
     def read(self, kind, w):
         """Which value this word is."""
-        if kind in ("nat", "byte", "answer", "day", "letter"):
+        if kind in ("nat", "byte", "answer", "day", "letter", "four", "two"):
             if w % 2 == 1:
                 return w // 2
             if kind != "nat" or self.word(w + 7, 1) != BIG:
@@ -1295,6 +1295,11 @@ MAKES = {
     "firsts": ([TEXTS], LETTERS, lambda ss: [ord(s[0]) for s in ss if s], lambda ss: CONS * len(ss), 0),
     "letterThere": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), None), lambda s, n: 16, None),
     "otherIds": ([NATS, "nat"], NATS, lambda xs, i: [x for x in xs if x != i], lambda xs, i: CONS * len(xs), 0),
+    "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
+    "smallOnes": ([("list", "two"), "bare two"], ("list", "two"), lambda xs, k: [x for x in xs if x < k], lambda xs, k: CONS * len(xs), 0),
+    "signsIn": ([LETTERS], BYTES, lambda cs: [{"+": 1, "-": 2, "∀": 3}.get(chr(c), 0) for c in cs], lambda cs: CONS * len(cs), 0),
+    "startsWith": ([LETTERS], ("option", "nat"), lambda cs: (16,) if written(cs[:2]) == "0x" else (8,) if written(cs[:1]) == "0" else None, lambda cs: 16, None),
+    "monthOf": (["text"], ("option", "nat"), lambda s: {"jan": (1,), "feb": (2,), "märz": (3,)}.get(s), lambda s: 16 + literal("jan") + literal("feb") + literal("märz"), None),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
@@ -1445,7 +1450,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
-            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")},
+            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")}, "four": FOUR, "two": TWO, "bare two": TWO,
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -1473,6 +1478,10 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
                 if name == "Making.fromCodes":
                     xs[0] = [random.choice([x, some("letter"), 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000]) for x in xs[0]]
+                if name in ("Making.signsIn", "Making.startsWith") and random.random() < 0.7:
+                    xs[0] = [ord(random.choice("+-∀0x" if name == "Making.signsIn" else "00xy")) for _ in xs[0]]
+                if name == "Making.monthOf" and random.random() < 0.7:
+                    xs[0] = random.choice(["jan", "feb", "märz", "mars", "ja", "jan!"])
                 if name == "Making.otherIds" and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:

@@ -16,5 +16,10 @@ compile_def quoted
 compile_def firsts
 compile_def letterThere
 compile_def otherIds
+compile_def oneUp
+compile_def smallOnes
+compile_def signsIn
+compile_def startsWith
+compile_def monthOf
 
 end Tests.Making

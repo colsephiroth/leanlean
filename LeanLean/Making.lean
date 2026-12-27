@@ -762,10 +762,10 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
     unless (← byNumbers? (← mkAppM ``LE.le #[b, a])).isSome do return false
   let env ← getEnv
   if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome then return false
-  unless (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot do
-    unless (← callsItself c) || Lean.Compiler.hasNoInlineAttribute env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
-  -- Some of Lean's own start with a question too, like `Char.toUpper`.
-  if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
+  if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
+    -- Some of these start with a question too, like `Char.toUpper`.
+    if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
+  else unless (← callsItself c) || Lean.Compiler.hasNoInlineAttribute env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -1075,8 +1075,17 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   -- A letter made of its number, with the proof that there is such a letter: only the number is there when the program runs.
   if native && (env.find? c matches some (.ctorInfo _)) then if let some spot ← boxedIn s e args then return spot
   if let some info ← getMatcherInfo? c then
+    if let some e' ← byWriting? e then return ← ready (.again e' none)
     let first := info.getFirstDiscrPos
     return ← choosing s e (List.range info.numDiscrs |>.map (first + ·))
+  if (c == ``Eq.ndrec_symm || c == ``Eq.ndrec) && args.size ≥ 6 then
+    -- Lean puts this in when it knows more about something than before. What's in there stays the same.
+    let .lam _ _ β _ := args[2]! | throwError "I can't look into this:{indentExpr e}"
+    let β := β.headBeta
+    let [u, v] := us | throwError "I can't look into this:{indentExpr e}"
+    unless β.hasLooseBVars do
+      let same := mkAppN (mkConst (if c == ``Eq.ndrec_symm then ``ndrec_same else ``ndrec_same') [v, u]) #[args[0]!, β, args[1]!, args[4]!, args[3]!, args[5]!]
+      return { e := mkAppN f args[:6], todo := .again args[3]! (some same), fill := fun z => mkAppN z args[6:], whole := false }
   if let some i ← majorOf? c then
     if _ : i < args.size then return ← choosing s e [i]
   if let some spot ← rowing s e c args then return spot
@@ -1557,6 +1566,19 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
       return { todo := .again now (some is) (some b), e := b, fill := put, whole := false, op? := only.map fun _ => (b, id), everywhere := only.isSome }
   | _ => return spot.inside put
 
+/-- Does this `match` go by letters, numbers of a fixed size, or strings that are written in it? Then it's one question after the other. A `match` on a `Nat` counts down, so there it's only for larger ones. -/
+partial def byWriting? (e : Expr) : MetaM (Option Expr) := do
+  let some e' ← delta? e | return none
+  let mut e' ← headFirst e'.headBeta
+  while (← getSparseCasesOnInfo (e'.getAppFn.constName?.getD .anonymous)).isSome do
+    let some e'' ← delta? e' | return none
+    e' ← headFirst e''.headBeta
+  unless e'.isAppOf ``dite do return none
+  let some (α, _, _) := (e'.getArg! 1).eq? | return none
+  if [``Char, ``String, ``UInt8, ``UInt16, ``UInt32, ``UInt64].any α.isConstOf then return some e'
+  let large (x : Expr) : Bool := match x.eq? with | some (.const ``Nat _, _, n) => (numeral? n).any (8 < ·) | _ => false
+  return if (e'.find? large).isSome then some e' else none
+
 /-- Something that depends on which constructors these arguments are. -/
 partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   let f := e.getAppFn
@@ -1589,7 +1611,12 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   let some i ← majorOf? c | return { todo := .again stuck none, e }
   let major := stuck.getAppArgs[i]!
   -- Put `z` in the place of `v`, in the arguments that count here.
-  let swap (v z : Expr) : Expr := mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then a.replace fun x => if x == v then some z else none else a
+  -- What comes after them may ask for a proof about it, like that it's none of the constructors that have a way of their own.
+  let swap (v z : Expr) : Expr :=
+    let there (a : Expr) : Expr := a.replace fun x => if x == v then some z else none
+    mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then there a else match a with
+      | .lam n t b bi => if places.all (· < i) then .lam n (there t) b bi else a
+      | _ => a
   -- An `Int` in a word is one of its two constructors, and the word says which.
   if (← whnfR (← inferType major)).isConstOf ``Int && major.isFVar then
     let same := mkApp (mkConst ``int_which) major
@@ -1641,7 +1668,13 @@ where
   /-- A value can stay one: its word says if it's 0. -/
   sideOfNat (s : Now) (a : Expr) : MetaM (Option Spot) := do if s.isValue a then return none else sideOf s a
   swapping (a b h : Expr) (put : Expr → Expr → Expr) : MetaM Expr := do
-    withLocalDeclD `z (← inferType a) fun z => do mkCongrArg (← mkLambdaFVars #[z] (put a z)) (← mkExpectedTypeHint h (← mkEq a b))
+    let α ← inferType a
+    withLocalDeclD `z α fun z => do
+      let to := put a z
+      -- After a `match` was opened up, the type may still say how to work it out for each `z`.
+      let β ← Core.betaReduce (← inferType to)
+      if mentions z β then throwError "So far I can't look at something when the type of the rest depends on it:{indentExpr a}"
+      return mkAppN (mkConst ``congrArg [← getLevel α, ← getLevel β]) #[α, β, a, b, ← mkLambdaFVars #[z] to, ← mkExpectedTypeHint h (← mkEq a b)]
 
 /-- A question about numbers. -/
 partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MetaM Spot := do

@@ -37,6 +37,22 @@ def firsts (ss : List String) : List Char := match ss with
 /-- The letter at any place, if there is one. In the middle of a letter, or behind the end, there's none. -/
 def letterThere (s : String) (n : Nat) : Option Char := String.Pos.Raw.get? s ⟨n⟩
 
+/-- One more for each number, and after the largest one with four bytes comes 0. -/
+def oneUp (xs : List UInt32) : List UInt32 := xs.map (·.wrappingAdd 1)
+def smallOnes (xs : List UInt16) (k : UInt16) : List UInt16 := xs.filter (· < k)
+
+/-- A `match` on letters or strings is one question after the other. -/
+def signsIn (cs : List Char) : List UInt8 := cs.map fun c => match c with | '+' => 1 | '-' => 2 | '∀' => 3 | _ => 0
+def startsWith (cs : List Char) : Option Nat := match cs with
+  | '0' :: 'x' :: _ => some 16
+  | '0' :: _ => some 8
+  | _ => none
+def monthOf (s : String) : Option Nat := match s with
+  | "jan" => some 1
+  | "feb" => some 2
+  | "märz" => some 3
+  | _ => none
+
 structure Id where
   number : Nat
   deriving DecidableEq

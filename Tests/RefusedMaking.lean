@@ -90,13 +90,13 @@ error: So far I can't do this with a value of this type:
 #guard_msgs in
 compile_def only
 
-def small (x : UInt32) : List UInt32 := [x]
-/--
-error: I don't know yet how a function gets or gives back something of type
-  UInt32
--/
+structure Token where
+  letter : Char
+  line   : Nat
+def token (c : Char) (n : Nat) : Token := ⟨c, n⟩
+/-- error: So far I can't make a cell with a number of 4 boxes in it. -/
 #guard_msgs in
-compile_def small
+compile_def token
 
 /-! ## What it does -/
 

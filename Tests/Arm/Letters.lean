@@ -16,5 +16,10 @@ compile_def quoted for arm
 compile_def firsts for arm
 compile_def letterThere for arm
 compile_def otherIds for arm
+compile_def oneUp for arm
+compile_def smallOnes for arm
+compile_def signsIn for arm
+compile_def startsWith for arm
+compile_def monthOf for arm
 
 end Tests.Making
