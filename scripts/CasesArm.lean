@@ -12,6 +12,8 @@ import Tests.Arm.Named
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
+import Tests.Arm.AnySize
+import Tests.Arm.AnySizeMore
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

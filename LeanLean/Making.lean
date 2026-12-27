@@ -1322,12 +1322,19 @@ def answerMade (x : Expr) : MakeM Expr := do
   let m ← read
   return if m.isNew then x else mkApp m.made x
 
+/-- Remember that a number is said in another way from here on. -/
+def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
+  | some h =>
+    -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
+    if (numeral? e).isSome then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
+  | none => s.said
+
 /-- Put `e'` in the place of the part that's next. -/
 def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) : MakeM Now := do
   let m ← read
   let cur := fill e'
   let y := ghostOut m.yType m.y
-  let said := match same? with | some h => if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said | none => s.said
+  let said := s.renamed type e e' same?
   let same ← match same? with
     | none => pure s.same
     | some h =>
@@ -2503,6 +2510,7 @@ def textFor (way : Way) (e : Expr) : MetaM Name := do
 /-- How many boxes this step can take. -/
 def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
   let args := e.getAppArgs
+  if e.isStringLit then return some (mkNatLit (← literal way e).1)
   if let some (f, a, b) := (natOp? e).orElse fun _ => if isSmall e then some (``wordNat, e, e) else none then
     let num (x : Expr) : MetaM Expr := do
       let some n ← number? x | throwError "I can't work out how big numbers lie in memory."
@@ -2515,7 +2523,6 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
       | ``mulNat => pure (e, ← addOf (words a) (words b))
       | _ => pure (e, mkNatLit 1)
     return some (mkApp5 (mkConst ``numberNeed) (← num (mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) way.layout))) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
-  if e.isStringLit then return some (mkNatLit (← literal way e).1)
   if e.isAppOf ``Nat.repr then return some (mkNatLit (← numberRoom way))
   if e.isAppOf ``String.append then
     let bytes (s : Expr) : Expr := mkApp (mkConst ``String.utf8ByteSize) s
@@ -2802,7 +2809,8 @@ partial def costing (s : Now) : MakeM Expr := do
   let m ← read
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
-  if let .again e _ _ means? := spot.todo then return ← costing (put e { s with said := means?.toList ++ s.said })
+  if let .again e same? _ means? := spot.todo then
+    return ← costing (put e { s with said := means?.toList ++ s.renamed (← inferType spot.e) spot.e e same? })
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
   if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v (spot.about s) then
@@ -3190,7 +3198,10 @@ where
     -- The proof that comes last doesn't count for how big the arguments are.
     let counts (l : Array Expr) : Array Expr := if made then l.pop else l
     let define (value : Expr) : MetaM Unit := do
-      addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
+      -- When Lean compares a count with what it says, it should look into the count first, and not work out the numbers in there. With a large one, that would take forever.
+      let env ← getEnv
+      let hints := if made then .regular 0 else .regular (getMaxHeight env value + 1)
+      addDecl <| .defnDecl { name, levelParams := [], type, value, hints, safety := .safe }
     let some size := size? | do
       define (← mkLambdaFVars all body)
       -- So that the reader can say `rw [f.room]`.

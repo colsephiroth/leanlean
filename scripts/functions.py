@@ -1,5 +1,6 @@
 """What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
 import collections
+import itertools
 import math
 import random
 import sys
@@ -1043,6 +1044,33 @@ def downs(n, xs):
     return sum(number_room(n - i, words_of(n - i)) for i in range(min(n, len(xs))))
 
 
+LARGE = 123456789012345678901234567890
+
+
+def product_room(a, b):
+    return number_room(a * b, words_of(a) + words_of(b))
+
+
+def large_room(n):
+    """A large number in the program is made from smaller ones."""
+    high = n >> 62 << 62
+    return product_room(n >> 62, 1 << 62) + adds([high], n - high)
+
+
+def fibs(n, a, b):
+    out = []
+    for _ in range(n):
+        out, a, b = out + [a], b, a + b
+    return out
+
+
+def factorials(n, k, m):
+    out = []
+    for _ in range(n):
+        out, k, m = out + [m], k + 1, m * k
+    return out
+
+
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 TEXTS = ("list", "text")
@@ -1074,6 +1102,16 @@ MAKES = {
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
+    # Numbers of any size. Each new one that doesn't go in a word gets a block.
+    "workOut": (["nat"] * 2, NATS, lambda a, b: [a + b, max(a - b, 0), a * b], lambda a, b: adds([a], b) + number_room(a, words_of(a)) + product_room(a, b) + 3 * CONS, None),
+    "ask": (["bare byte", "nat", "nat"], ANSWERS, lambda k, a, b: [int([a < b, a <= b, a > b, a == b, a != b, a < b + 1 and a != b][min(k, 5)])], lambda k, a, b: CONS + (adds([b], 1) if k >= 5 else 0), None),
+    "askSmall": (["bare byte", "nat"], ANSWERS, lambda k, a: [int([a < 1000, a <= 1000, a > 1000, a == 1000, a != 1000, a < 1000 or a == 2000][min(k, 5)])], lambda k, a: CONS, None),
+    "inOrder": (["nat"] * 2, NATS, lambda a, b: [min(a, b), max(a, b)], lambda a, b: 2 * CONS, None),
+    "fibs": (["nat"] * 3, NATS, lambda n, a, b: fibs(n, a, b), lambda n, a, b: CONS * n + sum(adds([x], y) for x, y in itertools.pairwise(fibs(n + 1, a, b))), None),
+    "factorials": (["nat"] * 3, NATS, lambda n, k, m: factorials(n, k, m), lambda n, k, m: CONS * n + sum(adds([k + i], 1) + product_room(x, k + i) for i, x in enumerate(factorials(n, k, m))), None),
+    "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
+    "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
+    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16, None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1180,13 +1218,16 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials"):
                     xs[0] = few()
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
+                if name in ("Making.ask", "Making.askSmall"):
+                    xs[0] = random.randrange(7)
+                    xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
                 if name == "Making.sameOr" and random.random() < 0.5:
                     xs[1] = xs[0]
                 if name == "Making.without" and xs[0] and random.random() < 0.7:
@@ -1228,7 +1269,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
             # So far only a number that fits in a word can become text.
-            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0])}.get(name_, bool)()
+            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0]), "lastDigit": lambda: xs[0] >= LIMIT}.get(name_, bool)()
             if name_ in CATCHES:
                 can = what(*xs)
                 got = pool.read(gives, w) if w else None

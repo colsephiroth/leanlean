@@ -73,7 +73,7 @@ def otherCounts : Counts other where
   row_letters := by decide
   row_small := by decide
   bigTag := 253
-  bigRoom := { shift := 24, width := 40 }
+  bigRoom := { shift := 24, width := 32 }
   bigSize := { shift := 0, width := 24 }
   bigAt := 40
   bigMost := 2 ^ 20
