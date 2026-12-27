@@ -67,6 +67,18 @@ LeanLean.slotWord | 95 | 32 | 0
 LeanLean.slotWord.arm | 112 | 16 | 0
 LeanLean.slotWord.other | 95 | 32 | 0
 LeanLean.slotWord.otherArm | 112 | 16 | 0
+Life.Board.next | 10423 | 256 | Life.Board.next.room b: 48 once, 24 for each turn of `flipOnto`, 24 for each turn of `slide`
+Life.Board.show | 27072 | 3056 | Life.Board.show.room b: 80 and a block for a string once, 40 and 3 blocks for strings for each turn of `lines`, 40 and a block for a string for each turn of `letters` and 40 at its end, and it always fails if a number gets too big for a word
+Life.across | 125 | 48 | 0
+Life.gun | 4542 | 2336 | Life.gun.room: 216 once, 24 for each turn of `blank`, and it always fails if a number gets too big for a word
+Life.letterOf | 708 | 32 | 40
+Life.letters | 6863 | 80 * n + 352 | Life.letters.room n x: 40 and a block for a string for each turn of `letters` and 40 at its end, and it always fails if a number gets too big for a word
+Life.lineOf | 13126 | 2960 | Life.lineOf.room top bottom: 40 and 2 blocks for strings once, 40 and a block for a string for each turn of `letters` and 40 at its end, and it always fails if a number gets too big for a word
+Life.lines | 20905 | 3024 | Life.lines.room b s: 40 and 3 blocks for strings for each turn of `lines`, 40 and a block for a string for each turn of `letters` and 40 at its end, and it always fails if a number gets too big for a word
+Life.main.file | 44042 | - | -
+Life.nextRow | 492 | 128 | 0
+Life.settle | 145 | 64 | 0
+Life.sum | 43 | 0 | 0
 Tests.Arm.callsWithEight.arm | 164 | 80 | 0
 Tests.Arm.minusEach.arm | 32 | 0 | 0
 Tests.Arm.onlyThere | 11 | 0 | 0
@@ -99,6 +111,8 @@ Tests.Making.before | 9672 | 336 | Tests.Making.before.room xs x: 32 once, a blo
 Tests.Making.before.arm | 10384 | 416 | Tests.Making.before.arm.room xs x: 32 once, a block for an array for each turn of `loopOver`, and it always fails if a number gets too big for a word
 Tests.Making.behind | 7583 | 304 | Tests.Making.behind.room xs ys: a block for an array for each turn of `goOver`, and it always fails if a number gets too big for a word
 Tests.Making.behind.arm | 8176 | 400 | Tests.Making.behind.arm.room xs ys: a block for an array for each turn of `goOver`, and it always fails if a number gets too big for a word
+Tests.Making.between | 4285 | 240 | 232
+Tests.Making.between.arm | 4840 | 240 | 232
 Tests.Making.big | 9653 | 336 | Tests.Making.big.room xs k: 32 once, a block for an array for each turn of `goOver`, and it always fails if a number gets too big for a word
 Tests.Making.big.arm | 10324 | 416 | Tests.Making.big.arm.room xs k: 32 once, a block for an array for each turn of `goOver`, and it always fails if a number gets too big for a word
 Tests.Making.both | 13734 | 304 | Tests.Making.both.room xs ys b: 24 once, 24 for each turn of `reverseAux`, 40 for each turn of `loop`
@@ -215,6 +229,8 @@ Tests.Making.swap | 3418 | 224 | 24
 Tests.Making.swap.arm | 3480 | 224 | 24
 Tests.Making.three | 8398 | 272 | Tests.Making.three.room x y: 80 and 3 blocks for arrays
 Tests.Making.three.arm | 9076 | 336 | Tests.Making.three.arm.room x y: 80 and 3 blocks for arrays
+Tests.Making.threeOf | 5694 | 48 * xs.length + 432 | Tests.Making.threeOf.room xs: 24 for each turn of `threeOf`, 24 for each turn of `copies`, and it always fails if a number gets too big for a word
+Tests.Making.threeOf.arm | 6044 | 48 * xs.length + 448 | Tests.Making.threeOf.arm.room xs: 24 for each turn of `threeOf`, 24 for each turn of `copies`, and it always fails if a number gets too big for a word
 Tests.Making.toArray | 11061 | 304 | Tests.Making.toArray.room xs: 32 once, a block for an array for each turn of `pushAll`
 Tests.Making.toArray.arm | 11692 | 400 | Tests.Making.toArray.arm.room xs: 32 once, a block for an array for each turn of `pushAll`
 Tests.Making.toList | 3690 | 80 * LeanLean.deep t + 272 | Tests.Making.toList.room t more: 24 for each turn of `toList`
@@ -227,6 +243,8 @@ Tests.Making.tryAdd | 1746 | 192 | 32
 Tests.Making.tryAdd.arm | 1744 | 192 | 32
 Tests.Making.turned | 6092 | 320 | Tests.Making.turned.room xs: a block for an array for each turn of `turnAround`, and it always fails if a number gets too big for a word
 Tests.Making.turned.arm | 6644 | 384 | Tests.Making.turned.arm.room xs: a block for an array for each turn of `turnAround`, and it always fails if a number gets too big for a word
+Tests.Making.twoOf | 2025 | 192 | 80
+Tests.Making.twoOf.arm | 2156 | 192 | 80
 Tests.Making.whereIs | 8436 | 288 | Tests.Making.whereIs.room xs x: 24 once, 24 for each turn of `loopOver` and 56 at its end, and it always fails if a number gets too big for a word
 Tests.Making.whereIs.arm | 9320 | 320 | Tests.Making.whereIs.arm.room xs x: 24 once, 24 for each turn of `loopOver` and 56 at its end, and it always fails if a number gets too big for a word
 Tests.Making.withName | 11822 | 352 | Tests.Making.withName.room xs s: 40, a block for an array and a block for a string
@@ -588,10 +606,14 @@ Tests.Values.withEmpty.tiny | 133 | 32 | 0
 Tests.Values.withEmpty.tinyArm | 188 | 32 | 0
 Tests.X86.Program.biggest.answer | 14 | 0 | 0
 Tests.X86.Program.biggest.file | 666 | - | -
+Tests.X86.Program.countdown.file | 16216 | - | -
+Tests.X86.Program.countdown.first | 2435 | 192 | 120
 Tests.X86.Program.main.answer | 107 | 32 | 0
 Tests.X86.Program.main.file | 759 | - | -
+Tests.X86.Program.rest | 3223 | 256 | 0
 Tests.X86.Program.tenThousand.answer | 87 | 320032 | 0
 Tests.X86.Program.tenThousand.file | 739 | - | -
+Tests.X86.Program.top | 8553 | 352 | Tests.X86.Program.top.room xs: 104 and a block for a string
 Tests.X86.Program.zero.answer | 7 | 0 | 0
 Tests.X86.Program.zero.file | 659 | - | -
 Tests.X86.another | 1204 | 120 | ?
