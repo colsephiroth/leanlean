@@ -89,14 +89,6 @@ error: So far I can't do this with a value of this type:
 #guard_msgs in
 compile_def only
 
-def paint (s : Shape) : Shape := .painted .red s
-/--
-error: So far I can't put one of several names in a value:
-  Color.red
--/
-#guard_msgs in
-compile_def paint
-
 def small (x : UInt32) : List UInt32 := [x]
 /--
 error: I don't know yet how a function gets or gives back something of type

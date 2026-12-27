@@ -5,6 +5,7 @@
    "parts": [
     "look-values",
     "make-values",
+    "names",
     "make",
     "look-rows",
     "arrays",
@@ -130,6 +131,7 @@
     "arrays",
     "strings",
     "big-numbers",
+    "names",
     "below-zero",
     "handed",
     "closures",
@@ -362,6 +364,7 @@
     "arrays",
     "strings",
     "big-numbers",
+    "names",
     "below-zero",
     "handed",
     "closures",
@@ -1028,7 +1031,10 @@
     "Tests/Arm/MakingMore.lean",
     "Tests/Arm/MakingSmall.lean",
     "Tests/Arm/MakingCalls.lean",
-    "Tests/X86/PoolCheats.lean"
+    "Tests/X86/PoolCheats.lean",
+    "Tests/Single.lean",
+    "Tests/X86/Single.lean",
+    "Tests/Arm/Single.lean"
    ],
    "defs": [
     {
@@ -1061,6 +1067,42 @@
     "heap",
     "new-memory",
     "layout"
+   ]
+  },
+  {
+   "id": "names",
+   "name": "Names, and a Bool in a structure",
+   "state": "built",
+   "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure.",
+   "why": "Lean's own code has types like that everywhere, for the kinds of things that it works with.",
+   "gap": "A function with many names and a loop gets long, because each name has a way of its own through it.",
+   "more": [
+    "Tests.Making.freeDays.compiled",
+    "Tests.Making.Task.turn.arm.compiled"
+   ],
+   "on": [
+    "Tests/Named.lean",
+    "Tests/X86/Named.lean",
+    "Tests/Arm/Named.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Making.freeDays",
+     "name": "freeDays",
+     "purpose": "Picks the days of a weekend out of a list. In a program, each day is only a number.",
+     "math": "freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}]",
+     "english": "Go through the days, and keep the free ones."
+    },
+    {
+     "lean": "LeanLean.Choice.named",
+     "name": "Choice.named",
+     "purpose": "Says which name a number stands for. The machine code only ever has the number.",
+     "math": "named(n) = the x with which(x) = n",
+     "english": "The name with this number."
+    }
+   ],
+   "kids": [
+    "make-values"
    ]
   },
   {
