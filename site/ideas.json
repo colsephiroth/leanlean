@@ -1805,7 +1805,7 @@
    "does": "In Lean, a program is a list of bytes, and the proof is about that list. A small function, `writeProgram`, puts it on the disk. An ordinary Lean program runs that function, so Lean's compiler and its runtime have a hand in it.",
    "why": "Lean has no proofs about what's on a disk.",
    "wrong": "The file could have other bytes in it than the ones that are proved.",
-   "tested": "For every pull request, GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording.",
+   "tested": "A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording.",
    "by": [
     "real-chips"
    ],
