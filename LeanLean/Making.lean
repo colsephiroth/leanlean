@@ -591,10 +591,19 @@ partial def goesRaw (e : Expr) (bits : Nat) : MetaM Bool := do
 
 /-- The arguments that something is about when the program runs. Where a question gets decided, there are proofs that speak of everything that was compared, and they aren't there then. -/
 def argsThere (e : Expr) : Array Expr :=
+  -- Of two values it's a function that says if they're the same, and it speaks of them too. For numbers, the machine goes by the question.
+  let rec asked (p : Expr) : Nat → Array Expr
+    | 0 => #[p]
+    | n + 1 => match p.getAppFnArgs with
+      | (``And, #[a, b]) | (``Or, #[a, b]) => asked a n ++ asked b n
+      | (``Not, #[a]) => asked a n
+      | (``Eq, #[α, _, _]) => if [``Nat, ``Int, ``String, ``Bool, ``Char, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``BitVec].any α.isAppOf then #[p] else #[]
+      | _ => #[p]
   let args := e.getAppArgs
   match e.getAppFn.constName? with
   | some ``Decidable.isTrue | some ``Decidable.isFalse => #[]
-  | some ``Decidable.decide | some ``ite | some ``dite => args[1:].toArray
+  | some ``Decidable.decide => asked (args[0]?.getD e) 20 ++ args[1:].toArray
+  | some ``ite | some ``dite => args[1:].toArray
   -- What was asked at first is only there for the proof.
   | some ``askFor => args[3:].toArray
   | some ``Eq.ndrec | some ``Eq.ndrec_symm | some ``Eq.rec => args[3:4].toArray ++ args[6:].toArray
