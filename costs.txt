@@ -1,0 +1,692 @@
+What every compiled function costs. The build checks these numbers, and Costs.lean says how to change them. `gcd.arm` is `gcd` for Arm, and the others are for x86-64.
+The stack and the new memory are what it needs at most, in boxes of one byte, and it can depend on the input. A ? is for something that the claim doesn't say.
+
+function | bytes of code | stack | new memory
+LeanLean.Buf.wipe | 53 | 0 | 0
+LeanLean.Buf.wipe.arm | 40 | 0 | 0
+LeanLean.Heap.Raw.close | 85 | 0 | ?
+LeanLean.Heap.Raw.close.arm | 56 | 0 | ?
+LeanLean.Heap.Raw.find | 120 | 0 | ?
+LeanLean.Heap.Raw.find.arm | 112 | 0 | ?
+LeanLean.Heap.Raw.spot | 54 | 0 | ?
+LeanLean.Heap.Raw.spot.arm | 56 | 0 | ?
+LeanLean.Heap.back | 325 | 72 | ?
+LeanLean.Heap.back.arm | 420 | 80 | ?
+LeanLean.Heap.look | 167 | 56 | ?
+LeanLean.Heap.look.arm | 204 | 64 | ?
+LeanLean.Heap.make | 372 | 64 | 0
+LeanLean.Heap.make.arm | 420 | 64 | 0
+LeanLean.Heap.new | 770 | 88 | ?
+LeanLean.Heap.new.arm | 944 | 96 | ?
+LeanLean.equalBytes | 174 | 64 | 0
+LeanLean.equalBytes.arm | 184 | 64 | 0
+LeanLean.equalBytes.tiny | 174 | 64 | 0
+LeanLean.equalBytes.tinyArm | 196 | 64 | 0
+LeanLean.equalBytesFrom | 91 | 0 | 0
+LeanLean.equalBytesFrom.arm | 68 | 0 | 0
+LeanLean.equalBytesFrom.tiny | 91 | 0 | 0
+LeanLean.equalBytesFrom.tinyArm | 72 | 0 | 0
+LeanLean.equalText | 204 | 64 | 0
+LeanLean.equalText.arm | 196 | 64 | 0
+LeanLean.equalText.tiny | 204 | 64 | 0
+LeanLean.equalText.tinyArm | 208 | 64 | 0
+LeanLean.equalTextFrom | 101 | 0 | 0
+LeanLean.equalTextFrom.arm | 72 | 0 | 0
+LeanLean.equalTextFrom.tiny | 101 | 0 | 0
+LeanLean.equalTextFrom.tinyArm | 76 | 0 | 0
+LeanLean.lengthFrom | 63 | 0 | 0
+LeanLean.putFrom | 140 | 0 | 0
+LeanLean.putLine | 231 | 56 | 0
+Tests.Arm.callsWithEight.arm | 164 | 80 | 0
+Tests.Arm.minusEach.arm | 32 | 0 | 0
+Tests.Arm.onlyThere | 11 | 0 | 0
+Tests.Arm.plusMany.arm | 16 | 0 | 0
+Tests.Arm.sumsUp | 80 | 56 | 0
+Tests.Arm.sumsUp.arm | 128 | 64 | 0
+Tests.Arm.timesItself.arm | 8 | 0 | 0
+Tests.Arm.twiceIfSmall'.arm | 20 | 0 | 0
+Tests.Flag.isRaised | 9 | 0 | 0
+Tests.Flag.isRaised.arm | 12 | 0 | 0
+Tests.Flag.raise | 17 | 0 | 0
+Tests.Flag.raise.arm | 12 | 0 | 0
+Tests.Making.above | 4028 | 208 | Tests.Making.above.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.above.arm | 4176 | 288 | Tests.Making.above.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.add | 3868 | 208 | Tests.Making.add.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.add.arm | 3884 | 288 | Tests.Making.add.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.add.other | 4154 | 208 | Tests.Making.add.other.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.add.otherArm | 3964 | 288 | Tests.Making.add.otherArm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.backwards | 1878 | 160 | Tests.Making.backwards.room xs: 24 for each turn of `reverseAux`
+Tests.Making.backwards.arm | 1888 | 208 | Tests.Making.backwards.arm.room xs: 24 for each turn of `reverseAux`
+Tests.Making.both | 7924 | 208 | Tests.Making.both.room xs ys b: 24 once, 24 for each turn of `reverseAux`, 40 for each turn of `loop`
+Tests.Making.both.arm | 8512 | 304 | Tests.Making.both.arm.room xs ys b: 24 once, 24 for each turn of `reverseAux`, 40 for each turn of `loop`
+Tests.Making.bothMaps | 9383 | 192 | Tests.Making.bothMaps.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`, 40 for each turn of `loop`
+Tests.Making.cap | 5019 | 208 | Tests.Making.cap.room xs k: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.cap.arm | 5720 | 288 | Tests.Making.cap.arm.room xs k: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.copies | 918 | 64 * n + 96 | Tests.Making.copies.room n x: 24 for each turn of `copies`, and it always fails if a number gets too big for a word
+Tests.Making.copies.arm | 852 | 64 * n + 96 | Tests.Making.copies.arm.room n x: 24 for each turn of `copies`, and it always fails if a number gets too big for a word
+Tests.Making.far | 4691 | 192 | Tests.Making.far.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.far.arm | 5060 | 272 | Tests.Making.far.arm.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.firstOnes | 2125 | 48 + (80 * n + 144) | Tests.Making.firstOnes.room xs n: 24 for each turn of `take`, and it always fails if a number gets too big for a word
+Tests.Making.firstOnes.arm | 2208 | 64 + (80 * n + 176) | Tests.Making.firstOnes.arm.room xs n: 24 for each turn of `take`, and it always fails if a number gets too big for a word
+Tests.Making.firstTwice | 965 | 80 | 24
+Tests.Making.firstTwice.arm | 912 | 80 | 24
+Tests.Making.firstTwice.other | 1042 | 80 | 24
+Tests.Making.firstTwice.otherArm | 928 | 80 | 24
+Tests.Making.flips | 4019 | 192 | Tests.Making.flips.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.flips.arm | 4032 | 272 | Tests.Making.flips.arm.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.flips.other | 4316 | 192 | Tests.Making.flips.other.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.flips.otherArm | 4116 | 272 | Tests.Making.flips.otherArm.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.fourTimes | 1450 | 96 | 72
+Tests.Making.fourTimes.arm | 1572 | 96 | 72
+Tests.Making.half | 4670 | 192 | Tests.Making.half.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.half.arm | 5056 | 272 | Tests.Making.half.arm.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.halfAndOne | 10806 | 208 | Tests.Making.halfAndOne.room o zs: 40 once, 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.halve | 3004 | 48 * xs.length + 128 | Tests.Making.halve.room xs: 40 for each turn of `halve`
+Tests.Making.halve.arm | 3436 | 48 * xs.length + 160 | Tests.Making.halve.arm.room xs: 40 for each turn of `halve`
+Tests.Making.halve.other | 3125 | 48 * xs.length + 128 | Tests.Making.halve.other.room xs: 40 for each turn of `halve`
+Tests.Making.halve.otherArm | 3448 | 48 * xs.length + 160 | Tests.Making.halve.otherArm.room xs: 40 for each turn of `halve`
+Tests.Making.head | 1758 | 160 | 16
+Tests.Making.head.arm | 1680 | 208 | 16
+Tests.Making.insert | 3479 | 80 * LeanLean.deep t + 144 | Tests.Making.insert.room t x: 32 for each turn of `insert` and 48 at its end
+Tests.Making.insert.arm | 4228 | 80 * LeanLean.deep t + 176 | Tests.Making.insert.arm.room t x: 32 for each turn of `insert` and 48 at its end
+Tests.Making.insert.other | 3611 | 80 * LeanLean.deep t + 144 | Tests.Making.insert.other.room t x: 32 for each turn of `insert` and 48 at its end
+Tests.Making.insert.otherArm | 4260 | 80 * LeanLean.deep t + 176 | Tests.Making.insert.otherArm.room t x: 32 for each turn of `insert` and 48 at its end
+Tests.Making.join | 2517 | 176 | Tests.Making.join.room xs ys: 24 for each turn of `reverseAux`
+Tests.Making.join.arm | 2488 | 224 | Tests.Making.join.arm.room xs ys: 24 for each turn of `reverseAux`
+Tests.Making.less | 4112 | 208 | Tests.Making.less.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.less.arm | 4184 | 288 | Tests.Making.less.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, and it always fails if a number gets too big for a word
+Tests.Making.low | 4003 | 208 | Tests.Making.low.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.low.arm | 4184 | 288 | Tests.Making.low.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.merge | 4793 | 80 * (xs.length + ys.length) + 160 | Tests.Making.merge.room xs ys: 48 for each turn of `merge`
+Tests.Making.merge.arm | 6228 | 80 * (xs.length + ys.length) + 192 | Tests.Making.merge.arm.room xs ys: 48 for each turn of `merge`
+Tests.Making.mirror | 2489 | 48 * LeanLean.deep t + 128 | Tests.Making.mirror.room t: 32 for each turn of `mirror`
+Tests.Making.mirror.arm | 2888 | 48 * LeanLean.deep t + 160 | Tests.Making.mirror.arm.room t: 32 for each turn of `mirror`
+Tests.Making.orNothing | 4693 | 192 | Tests.Making.orNothing.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.orNothing.arm | 5072 | 272 | Tests.Making.orNothing.arm.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.orSame | 5383 | 192 | Tests.Making.orSame.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.orSame.arm | 5696 | 272 | Tests.Making.orSame.arm.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.pair | 953 | 96 | 48
+Tests.Making.pair.arm | 860 | 96 | 48
+Tests.Making.swap | 1758 | 128 | 24
+Tests.Making.swap.arm | 1680 | 160 | 24
+Tests.Making.toList | 2033 | 80 * LeanLean.deep t + 176 | Tests.Making.toList.room t more: 24 for each turn of `toList`
+Tests.Making.toList.arm | 2152 | 80 * LeanLean.deep t + 224 | Tests.Making.toList.arm.room t more: 24 for each turn of `toList`
+Tests.Making.toList.other | 2176 | 80 * LeanLean.deep t + 176 | Tests.Making.toList.other.room t more: 24 for each turn of `toList`
+Tests.Making.toList.otherArm | 2192 | 80 * LeanLean.deep t + 224 | Tests.Making.toList.otherArm.room t more: 24 for each turn of `toList`
+Tests.Making.tryAdd | 916 | 96 | 32
+Tests.Making.tryAdd.arm | 844 | 96 | 32
+Tests.Making.zip | 3179 | 80 * xs.length + 144 | Tests.Making.zip.room xs ys: 48 for each turn of `zip`
+Tests.Making.zip.arm | 3776 | 80 * xs.length + 176 | Tests.Making.zip.arm.room xs ys: 48 for each turn of `zip`
+Tests.Named.addOr | 26 | 0 | 0
+Tests.Named.addOr.arm | 28 | 0 | 0
+Tests.Named.addStops | 32 | 0 | 0
+Tests.Named.addStops.arm | 32 | 0 | 0
+Tests.Named.addStopsByte | 37 | 0 | 0
+Tests.Named.addStopsByte.arm | 36 | 0 | 0
+Tests.Named.adds | 7 | 0 | 0
+Tests.Named.adds.arm | 8 | 0 | 0
+Tests.Named.atLeastZero | 23 | 0 | 0
+Tests.Named.atLeastZero.arm | 24 | 0 | 0
+Tests.Named.byteOr | 22 | 0 | 0
+Tests.Named.byteOr.arm | 28 | 0 | 0
+Tests.Named.divideOr | 145 | 0 | 0
+Tests.Named.divideOr.arm | 48 | 0 | 0
+Tests.Named.lastByte | 5 | 0 | 0
+Tests.Named.lastByte.arm | 8 | 0 | 0
+Tests.Named.mulOr | 94 | 0 | 0
+Tests.Named.mulOr.arm | 52 | 0 | 0
+Tests.Named.mulOrByte | 95 | 0 | 0
+Tests.Named.mulOrByte.arm | 52 | 0 | 0
+Tests.Named.mulStops | 94 | 0 | 0
+Tests.Named.mulStops.arm | 56 | 0 | 0
+Tests.Named.mulStopsByte | 92 | 0 | 0
+Tests.Named.mulStopsByte.arm | 52 | 0 | 0
+Tests.Named.plain | 7 | 0 | 0
+Tests.Named.plain.arm | 8 | 0 | 0
+Tests.Named.subOr | 20 | 0 | 0
+Tests.Named.subOr.arm | 24 | 0 | 0
+Tests.Named.subStops | 23 | 0 | 0
+Tests.Named.subStops.arm | 24 | 0 | 0
+Tests.Named.takeAway | 20 | 0 | 0
+Tests.Named.takeAway.arm | 24 | 0 | 0
+Tests.Named.wraps | 26 | 0 | 0
+Tests.Named.wraps.arm | 24 | 0 | 0
+Tests.Named.wrapsByte | 21 | 0 | 0
+Tests.Named.wrapsByte.arm | 20 | 0 | 0
+Tests.Rows.Bush.kid | 82 | 0 | 0
+Tests.Rows.Bush.kid.arm | 60 | 0 | 0
+Tests.Rows.Bush.kid.tiny | 82 | 0 | 0
+Tests.Rows.Bush.kid.tinyArm | 88 | 0 | 0
+Tests.Rows.Bush.near | 135 | 64 | 0
+Tests.Rows.Bush.near.arm | 156 | 64 | 0
+Tests.Rows.Bush.near.tiny | 135 | 64 | 0
+Tests.Rows.Bush.near.tinyArm | 176 | 64 | 0
+Tests.Rows.Person.letters | 154 | 64 | 0
+Tests.Rows.Person.letters.arm | 172 | 64 | 0
+Tests.Rows.Person.letters.tiny | 154 | 64 | 0
+Tests.Rows.Person.letters.tinyArm | 196 | 64 | 0
+Tests.Rows.ages | 113 | 48 | 0
+Tests.Rows.ages.arm | 136 | 48 | 0
+Tests.Rows.ages.tiny | 113 | 48 | 0
+Tests.Rows.ages.tinyArm | 148 | 48 | 0
+Tests.Rows.allBelow | 133 | 56 | 0
+Tests.Rows.allBelow.arm | 160 | 64 | 0
+Tests.Rows.allBelow.tiny | 126 | 56 | 0
+Tests.Rows.allBelow.tinyArm | 164 | 64 | 0
+Tests.Rows.anyTrue | 133 | 48 | 0
+Tests.Rows.anyTrue.arm | 144 | 48 | 0
+Tests.Rows.anyTrue.tiny | 126 | 48 | 0
+Tests.Rows.anyTrue.tinyArm | 148 | 48 | 0
+Tests.Rows.biggest | 141 | 48 | 0
+Tests.Rows.biggest.arm | 160 | 48 | 0
+Tests.Rows.biggest.tiny | 130 | 48 | 0
+Tests.Rows.biggest.tinyArm | 160 | 48 | 0
+Tests.Rows.byteAt | 44 | 0 | 0
+Tests.Rows.byteAt.arm | 36 | 0 | 0
+Tests.Rows.byteAt.tiny | 44 | 0 | 0
+Tests.Rows.byteAt.tinyArm | 40 | 0 | 0
+Tests.Rows.byteOr | 44 | 0 | 0
+Tests.Rows.byteOr.arm | 36 | 0 | 0
+Tests.Rows.byteOr.tiny | 44 | 0 | 0
+Tests.Rows.byteOr.tinyArm | 40 | 0 | 0
+Tests.Rows.bytes | 8 | 0 | 0
+Tests.Rows.bytes.arm | 12 | 0 | 0
+Tests.Rows.bytes.tiny | 8 | 0 | 0
+Tests.Rows.bytes.tinyArm | 16 | 0 | 0
+Tests.Rows.cell | 100 | 0 | 0
+Tests.Rows.cell.arm | 72 | 0 | 0
+Tests.Rows.cell.tiny | 90 | 0 | 0
+Tests.Rows.cell.tinyArm | 88 | 0 | 0
+Tests.Rows.deep | 80 | 0 | 0
+Tests.Rows.deep.arm | 60 | 0 | 0
+Tests.Rows.deep.tiny | 80 | 0 | 0
+Tests.Rows.deep.tinyArm | 76 | 0 | 0
+Tests.Rows.differ | 260 | 96 | 0
+Tests.Rows.differ.arm | 268 | 96 | 0
+Tests.Rows.differ.tiny | 260 | 96 | 0
+Tests.Rows.differ.tinyArm | 280 | 96 | 0
+Tests.Rows.dot | 277 | 56 | 0
+Tests.Rows.dot.arm | 280 | 64 | 0
+Tests.Rows.dot.tiny | 237 | 56 | 0
+Tests.Rows.dot.tinyArm | 272 | 64 | 0
+Tests.Rows.find | 310 | 112 | 0
+Tests.Rows.find.arm | 332 | 112 | 0
+Tests.Rows.find.tiny | 310 | 112 | 0
+Tests.Rows.find.tinyArm | 352 | 112 | 0
+Tests.Rows.first | 18 | 0 | 0
+Tests.Rows.first.arm | 16 | 0 | 0
+Tests.Rows.first.tiny | 8 | 0 | 0
+Tests.Rows.first.tinyArm | 16 | 0 | 0
+Tests.Rows.firstByte | 54 | 0 | 0
+Tests.Rows.firstByte.arm | 40 | 0 | 0
+Tests.Rows.firstByte.tiny | 54 | 0 | 0
+Tests.Rows.firstByte.tinyArm | 44 | 0 | 0
+Tests.Rows.get | 48 | 0 | 0
+Tests.Rows.get.arm | 44 | 0 | 0
+Tests.Rows.get.tiny | 41 | 0 | 0
+Tests.Rows.get.tinyArm | 48 | 0 | 0
+Tests.Rows.getD | 54 | 0 | 0
+Tests.Rows.getD.arm | 44 | 0 | 0
+Tests.Rows.getD.tiny | 47 | 0 | 0
+Tests.Rows.getD.tinyArm | 48 | 0 | 0
+Tests.Rows.has | 133 | 56 | 0
+Tests.Rows.has.arm | 160 | 64 | 0
+Tests.Rows.has.tiny | 126 | 56 | 0
+Tests.Rows.has.tinyArm | 164 | 64 | 0
+Tests.Rows.hash | 107 | 48 | 0
+Tests.Rows.hash.arm | 140 | 48 | 0
+Tests.Rows.hash.tiny | 107 | 48 | 0
+Tests.Rows.hash.tinyArm | 144 | 48 | 0
+Tests.Rows.isEmpty | 50 | 0 | 0
+Tests.Rows.isEmpty.arm | 32 | 0 | 0
+Tests.Rows.isEmpty.tiny | 50 | 0 | 0
+Tests.Rows.isEmpty.tinyArm | 36 | 0 | 0
+Tests.Rows.known | 379 | 160 | 0
+Tests.Rows.known.arm | 436 | 192 | 0
+Tests.Rows.known.tiny | 379 | 160 | 0
+Tests.Rows.known.tinyArm | 456 | 192 | 0
+Tests.Rows.last | 42 | 0 | 0
+Tests.Rows.last.arm | 32 | 0 | 0
+Tests.Rows.last.tiny | 35 | 0 | 0
+Tests.Rows.last.tinyArm | 36 | 0 | 0
+Tests.Rows.lastOr | 132 | 0 | 0
+Tests.Rows.lastOr.arm | 108 | 0 | 0
+Tests.Rows.lastOr.tiny | 118 | 0 | 0
+Tests.Rows.lastOr.tinyArm | 112 | 0 | 0
+Tests.Rows.length | 21 | 0 | 0
+Tests.Rows.length.arm | 12 | 0 | 0
+Tests.Rows.length.tiny | 21 | 0 | 0
+Tests.Rows.length.tinyArm | 16 | 0 | 0
+Tests.Rows.letters | 8 | 0 | 0
+Tests.Rows.letters.arm | 12 | 0 | 0
+Tests.Rows.letters.tiny | 8 | 0 | 0
+Tests.Rows.letters.tinyArm | 16 | 0 | 0
+Tests.Rows.maybe | 64 | 0 | 0
+Tests.Rows.maybe.arm | 44 | 0 | 0
+Tests.Rows.maybe.tiny | 57 | 0 | 0
+Tests.Rows.maybe.tinyArm | 48 | 0 | 0
+Tests.Rows.none? | 40 | 0 | 0
+Tests.Rows.none?.arm | 28 | 0 | 0
+Tests.Rows.none?.tiny | 40 | 0 | 0
+Tests.Rows.none?.tinyArm | 32 | 0 | 0
+Tests.Rows.often | 148 | 56 | 0
+Tests.Rows.often.arm | 172 | 64 | 0
+Tests.Rows.often.tiny | 148 | 56 | 0
+Tests.Rows.often.tinyArm | 176 | 64 | 0
+Tests.Rows.poly | 121 | 56 | 0
+Tests.Rows.poly.arm | 156 | 64 | 0
+Tests.Rows.poly.tiny | 114 | 56 | 0
+Tests.Rows.poly.tinyArm | 160 | 64 | 0
+Tests.Rows.same | 260 | 96 | 0
+Tests.Rows.same.arm | 268 | 96 | 0
+Tests.Rows.same.tiny | 260 | 96 | 0
+Tests.Rows.same.tinyArm | 280 | 96 | 0
+Tests.Rows.sameBytes | 230 | 96 | 0
+Tests.Rows.sameBytes.arm | 256 | 96 | 0
+Tests.Rows.sameBytes.tiny | 230 | 96 | 0
+Tests.Rows.sameBytes.tinyArm | 268 | 96 | 0
+Tests.Rows.search | 117 | 0 | 0
+Tests.Rows.search.arm | 104 | 0 | 0
+Tests.Rows.search.tiny | 107 | 0 | 0
+Tests.Rows.search.tinyArm | 104 | 0 | 0
+Tests.Rows.size | 8 | 0 | 0
+Tests.Rows.size.arm | 12 | 0 | 0
+Tests.Rows.size.tiny | 8 | 0 | 0
+Tests.Rows.size.tinyArm | 16 | 0 | 0
+Tests.Rows.sum | 113 | 48 | 0
+Tests.Rows.sum.arm | 136 | 48 | 0
+Tests.Rows.sum.tiny | 106 | 48 | 0
+Tests.Rows.sum.tinyArm | 140 | 48 | 0
+Tests.Rows.sumAll | 220 | 96 | 0
+Tests.Rows.sumAll.arm | 284 | 128 | 0
+Tests.Rows.sumAll.tiny | 213 | 96 | 0
+Tests.Rows.sumAll.tinyArm | 296 | 128 | 0
+Tests.Rows.sumByPlace | 113 | 48 | 0
+Tests.Rows.sumByPlace.arm | 136 | 48 | 0
+Tests.Rows.sumByPlace.tiny | 106 | 48 | 0
+Tests.Rows.sumByPlace.tinyArm | 140 | 48 | 0
+Tests.Rows.sumFrom | 71 | 0 | 0
+Tests.Rows.sumFrom.arm | 64 | 0 | 0
+Tests.Rows.sumFrom.tiny | 64 | 0 | 0
+Tests.Rows.sumFrom.tinyArm | 68 | 0 | 0
+Tests.Sizes.fillAll | 47 | 0 | 0
+Tests.Sizes.mark | 20 | 0 | 0
+Tests.Sizes.mark.arm | 12 | 0 | 0
+Tests.Sizes.sevens | 950 | 120 | ?
+Tests.Values.Color.isLast | 27 | 0 | 0
+Tests.Values.Color.isLast.arm | 24 | 0 | 0
+Tests.Values.Color.isLast.tiny | 27 | 0 | 0
+Tests.Values.Color.isLast.tinyArm | 24 | 0 | 0
+Tests.Values.Color.next | 47 | 0 | 0
+Tests.Values.Color.next.arm | 40 | 0 | 0
+Tests.Values.Color.next.tiny | 47 | 0 | 0
+Tests.Values.Color.next.tinyArm | 40 | 0 | 0
+Tests.Values.Even.sum | 100 | 64 * LeanLean.deep n | 0
+Tests.Values.Even.sum.arm | 112 | 48 * LeanLean.deep n | 0
+Tests.Values.Even.sum.tiny | 100 | 64 * LeanLean.deep n | 0
+Tests.Values.Even.sum.tinyArm | 128 | 48 * LeanLean.deep n | 0
+Tests.Values.Meters.add | 7 | 0 | 0
+Tests.Values.Meters.add.arm | 8 | 0 | 0
+Tests.Values.Meters.add.tiny | 7 | 0 | 0
+Tests.Values.Meters.add.tinyArm | 8 | 0 | 0
+Tests.Values.Path.length | 91 | 32 | 0
+Tests.Values.Path.length.arm | 104 | 16 | 0
+Tests.Values.Path.length.tiny | 84 | 32 | 0
+Tests.Values.Path.length.tinyArm | 108 | 16 | 0
+Tests.Values.Pixel.pick | 137 | 0 | 0
+Tests.Values.Pixel.pick.arm | 104 | 0 | 0
+Tests.Values.Pixel.pick.tiny | 130 | 0 | 0
+Tests.Values.Pixel.pick.tinyArm | 116 | 0 | 0
+Tests.Values.Pixel.sum | 45 | 0 | 0
+Tests.Values.Pixel.sum.arm | 32 | 0 | 0
+Tests.Values.Pixel.sum.tiny | 45 | 0 | 0
+Tests.Values.Pixel.sum.tinyArm | 40 | 0 | 0
+Tests.Values.Point.pick | 107 | 0 | 0
+Tests.Values.Point.pick.arm | 80 | 0 | 0
+Tests.Values.Point.pick.tiny | 100 | 0 | 0
+Tests.Values.Point.pick.tinyArm | 92 | 0 | 0
+Tests.Values.Point.sum | 24 | 0 | 0
+Tests.Values.Point.sum.arm | 16 | 0 | 0
+Tests.Values.Point.sum.tiny | 24 | 0 | 0
+Tests.Values.Point.sum.tinyArm | 24 | 0 | 0
+Tests.Values.Rose.child | 49 | 0 | 0
+Tests.Values.Rose.child.arm | 40 | 0 | 0
+Tests.Values.Rose.child.tiny | 49 | 0 | 0
+Tests.Values.Rose.child.tinyArm | 56 | 0 | 0
+Tests.Values.Shape.area | 249 | 64 * LeanLean.deep s | 0
+Tests.Values.Shape.area.arm | 248 | 48 * LeanLean.deep s | 0
+Tests.Values.Shape.area.tiny | 249 | 64 * LeanLean.deep s | 0
+Tests.Values.Shape.area.tinyArm | 272 | 48 * LeanLean.deep s | 0
+Tests.Values.Shape.isRed | 181 | 0 | 0
+Tests.Values.Shape.isRed.arm | 128 | 0 | 0
+Tests.Values.Shape.isRed.tiny | 181 | 0 | 0
+Tests.Values.Shape.isRed.tinyArm | 128 | 0 | 0
+Tests.Values.Term.eval | 385 | 80 * LeanLean.deep t | 0
+Tests.Values.Term.eval.arm | 592 | 96 * LeanLean.deep t | 0
+Tests.Values.Term.eval.tiny | 385 | 80 * LeanLean.deep t | 0
+Tests.Values.Term.eval.tinyArm | 616 | 96 * LeanLean.deep t | 0
+Tests.Values.Tree.has | 98 | 0 | 0
+Tests.Values.Tree.has.arm | 80 | 0 | 0
+Tests.Values.Tree.has.tiny | 91 | 0 | 0
+Tests.Values.Tree.has.tinyArm | 88 | 0 | 0
+Tests.Values.Tree.sum | 123 | 64 * LeanLean.deep t | 0
+Tests.Values.Tree.sum.arm | 164 | 64 * LeanLean.deep t | 0
+Tests.Values.Tree.sum.tiny | 116 | 64 * LeanLean.deep t | 0
+Tests.Values.Tree.sum.tinyArm | 164 | 48 * LeanLean.deep t | 0
+Tests.Values.addUp | 58 | 0 | 0
+Tests.Values.addUp.arm | 52 | 0 | 0
+Tests.Values.addUp.tiny | 51 | 0 | 0
+Tests.Values.addUp.tinyArm | 56 | 0 | 0
+Tests.Values.allTrue | 75 | 0 | 0
+Tests.Values.allTrue.arm | 56 | 0 | 0
+Tests.Values.allTrue.tiny | 68 | 0 | 0
+Tests.Values.allTrue.tinyArm | 60 | 0 | 0
+Tests.Values.biggest | 86 | 0 | 0
+Tests.Values.biggest.arm | 76 | 0 | 0
+Tests.Values.biggest.tiny | 75 | 0 | 0
+Tests.Values.biggest.tinyArm | 80 | 0 | 0
+Tests.Values.block | 1006 | 120 | ?
+Tests.Values.block.arm | 1236 | 128 | ?
+Tests.Values.both | 133 | max (32 + 48 * xs.length) (32 + 48 * ys.length) | 0
+Tests.Values.both.arm | 196 | max (32 + 48 * xs.length) (32 + 48 * ys.length) | 0
+Tests.Values.both.tiny | 126 | max (32 + 48 * xs.length) (32 + 48 * ys.length) | 0
+Tests.Values.both.tinyArm | 192 | max (32 + 32 * xs.length) (32 + 32 * ys.length) | 0
+Tests.Values.bytes | 58 | 0 | 0
+Tests.Values.bytes.arm | 52 | 0 | 0
+Tests.Values.bytes.tiny | 51 | 0 | 0
+Tests.Values.bytes.tinyArm | 56 | 0 | 0
+Tests.Values.count | 48 | 0 | 0
+Tests.Values.count.arm | 44 | 0 | 0
+Tests.Values.count.tiny | 48 | 0 | 0
+Tests.Values.count.tinyArm | 48 | 0 | 0
+Tests.Values.everyOther | 102 | 0 | 0
+Tests.Values.everyOther.arm | 80 | 0 | 0
+Tests.Values.everyOther.tiny | 88 | 0 | 0
+Tests.Values.everyOther.tinyArm | 88 | 0 | 0
+Tests.Values.far | 58 | 0 | 0
+Tests.Values.far.arm | 52 | 0 | 0
+Tests.Values.far.tiny | 51 | 0 | 0
+Tests.Values.far.tinyArm | 56 | 0 | 0
+Tests.Values.fill | 112 | 0 | 0
+Tests.Values.fill.arm | 92 | 0 | 0
+Tests.Values.fill.tiny | 105 | 0 | 0
+Tests.Values.fill.tinyArm | 96 | 0 | 0
+Tests.Values.first | 38 | 0 | 0
+Tests.Values.first.arm | 32 | 0 | 0
+Tests.Values.first.tiny | 28 | 0 | 0
+Tests.Values.first.tinyArm | 32 | 0 | 0
+Tests.Values.isThere | 68 | 0 | 0
+Tests.Values.isThere.arm | 52 | 0 | 0
+Tests.Values.isThere.tiny | 61 | 0 | 0
+Tests.Values.isThere.tinyArm | 56 | 0 | 0
+Tests.Values.longer | 275 | 48 * (xs.length + ys.length) + 48 | 0
+Tests.Values.longer.arm | 300 | 48 * (xs.length + ys.length) + 48 | 0
+Tests.Values.longer.sameLength | 91 | 0 | 0
+Tests.Values.longer.sameLength.arm | 76 | 0 | 0
+Tests.Values.longer.sameLength.tiny | 91 | 0 | 0
+Tests.Values.longer.sameLength.tinyArm | 84 | 0 | 0
+Tests.Values.longer.tiny | 275 | 48 * (xs.length + ys.length) + 48 | 0
+Tests.Values.longer.tinyArm | 316 | 48 * (xs.length + ys.length) + 48 | 0
+Tests.Values.member | 71 | 0 | 0
+Tests.Values.member.arm | 56 | 0 | 0
+Tests.Values.member.tiny | 64 | 0 | 0
+Tests.Values.member.tinyArm | 60 | 0 | 0
+Tests.Values.nth | 79 | 0 | 0
+Tests.Values.nth.arm | 68 | 0 | 0
+Tests.Values.nth.tiny | 69 | 0 | 0
+Tests.Values.nth.tinyArm | 72 | 0 | 0
+Tests.Values.often | 182 | 80 | 0
+Tests.Values.often.arm | 248 | 112 | 0
+Tests.Values.often.tiny | 175 | 80 | 0
+Tests.Values.often.tinyArm | 252 | 112 | 0
+Tests.Values.orElse | 35 | 0 | 0
+Tests.Values.orElse.arm | 32 | 0 | 0
+Tests.Values.orElse.tiny | 25 | 0 | 0
+Tests.Values.orElse.tinyArm | 32 | 0 | 0
+Tests.Values.pairCount | 48 | 0 | 0
+Tests.Values.pairs | 121 | 48 | 0
+Tests.Values.pairs.arm | 132 | 48 | 0
+Tests.Values.pairs.tiny | 107 | 48 | 0
+Tests.Values.pairs.tinyArm | 140 | 48 | 0
+Tests.Values.second | 59 | 0 | 0
+Tests.Values.second.arm | 52 | 0 | 0
+Tests.Values.second.tiny | 52 | 0 | 0
+Tests.Values.second.tinyArm | 56 | 0 | 0
+Tests.Values.times | 39 | 0 | 0
+Tests.Values.times.arm | 24 | 0 | 0
+Tests.Values.times.tiny | 25 | 0 | 0
+Tests.Values.times.tinyArm | 24 | 0 | 0
+Tests.Values.total | 82 | 48 * xs.length | 0
+Tests.Values.total.arm | 96 | 48 * xs.length | 0
+Tests.Values.total.tiny | 75 | 48 * xs.length | 0
+Tests.Values.total.tinyArm | 92 | 32 * xs.length | 0
+Tests.Values.withEmpty | 140 | 32 | 0
+Tests.Values.withEmpty.arm | 184 | 32 | 0
+Tests.Values.withEmpty.tiny | 133 | 32 | 0
+Tests.Values.withEmpty.tinyArm | 188 | 32 | 0
+Tests.X86.Program.biggest.answer | 14 | 0 | 0
+Tests.X86.Program.biggest.file | 666 | - | -
+Tests.X86.Program.main.answer | 107 | 32 | 0
+Tests.X86.Program.main.file | 759 | - | -
+Tests.X86.Program.tenThousand.answer | 87 | 320032 | 0
+Tests.X86.Program.tenThousand.file | 739 | - | -
+Tests.X86.Program.zero.answer | 7 | 0 | 0
+Tests.X86.Program.zero.file | 659 | - | -
+Tests.X86.another | 1204 | 120 | ?
+Tests.X86.forget | 580 | 80 | 0
+Tests.X86.minusOne | 38 | 32 | 0
+Tests.X86.next | 3732 | 192 | Tests.X86.next.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.X86.plusMany | 13 | 0 | 0
+Tests.X86.polynomialOnce | 78 | 32 | 0
+Tests.X86.polynomialTwice | 122 | 64 | 0
+Tests.X86.quadrupled | 48 | 32 | 0
+Tests.X86.same | 4 | 0 | 0
+Tests.X86.squared | 893 | 120 | ?
+Tests.X86.timesItself | 8 | 0 | 0
+Tests.X86.twiceIfSmall' | 24 | 0 | 0
+Tests.addEight.arm | 32 | 0 | 0
+Tests.addThree | 10 | 0 | 0
+Tests.addThree.arm | 12 | 0 | 0
+Tests.area | 8 | 0 | 0
+Tests.area.arm | 8 | 0 | 0
+Tests.atMost | 866 | 120 | ?
+Tests.atMost.arm | 1064 | 128 | ?
+Tests.average | 11 | 0 | 0
+Tests.average.arm | 12 | 0 | 0
+Tests.between | 131 | 0 | 0
+Tests.between.arm | 132 | 0 | 0
+Tests.blend | 22 | 0 | 0
+Tests.blend.arm | 20 | 0 | 0
+Tests.byteAt.arm | 16 | 0 | 0
+Tests.byteOr | 28 | 0 | 0
+Tests.byteOr.arm | 32 | 0 | 0
+Tests.bytes | 175 | 0 | 0
+Tests.bytes.arm | 76 | 0 | 0
+Tests.checksumToo | 104 | 56 | 0
+Tests.checksumToo.arm | 144 | 64 | 0
+Tests.chooseThenWrite | 145 | 0 | 0
+Tests.chooseThenWrite.arm | 88 | 0 | 0
+Tests.copy | 996 | 120 | ?
+Tests.copy.arm | 1236 | 128 | ?
+Tests.copyByte | 43 | 0 | 0
+Tests.copyByte.arm | 32 | 0 | 0
+Tests.copyInto | 95 | 0 | 0
+Tests.copyInto.arm | 80 | 0 | 0
+Tests.countDown | 48 | 0 | 0
+Tests.countDown.arm | 44 | 0 | 0
+Tests.countFirst | 149 | 64 | 0
+Tests.countFirst.arm | 184 | 80 | 0
+Tests.countUp | 32 | 0 | 0
+Tests.countUp.arm | 16 | 0 | 0
+Tests.deep | 1438 | 48 * n + 136 | ?
+Tests.deep.arm | 1868 | 48 * n + 160 | ?
+Tests.describe | 51 | 0 | 0
+Tests.describe.arm | 40 | 0 | 0
+Tests.digits | 56 | 0 | 0
+Tests.digits.arm | 48 | 0 | 0
+Tests.discount | 23 | 0 | 0
+Tests.discount.arm | 16 | 0 | 0
+Tests.divide | 104 | 0 | 0
+Tests.divide.arm | 24 | 0 | 0
+Tests.dotted | 135 | 80 | 0
+Tests.dotted.arm | 248 | 80 | 0
+Tests.double | 7 | 0 | 0
+Tests.double.arm | 8 | 0 | 0
+Tests.eighths | 25 | 0 | 0
+Tests.eighths.arm | 20 | 0 | 0
+Tests.eightyOneTimes | 98 | 64 | 0
+Tests.eightyOneTimes.arm | 180 | 64 | 0
+Tests.equal | 149 | 80 | 0
+Tests.equal.arm | 188 | 80 | 0
+Tests.equalFrom | 81 | 0 | 0
+Tests.equalFrom.arm | 64 | 0 | 0
+Tests.euclid | 81 | 0 | 0
+Tests.euclid.arm | 40 | 0 | 0
+Tests.exactChange | 7 | 0 | 0
+Tests.exactChange.arm | 8 | 0 | 0
+Tests.factorial | 91 | 32 * n + 32 | 0
+Tests.factorial.arm | 120 | 16 * n + 32 | 0
+Tests.fib | 130 | 32 * n | 0
+Tests.fib.arm | 128 | 32 * n | 0
+Tests.fill | 47 | 0 | 0
+Tests.fill.arm | 36 | 0 | 0
+Tests.fillFor | 145 | 64 | 0
+Tests.fillFor.arm | 184 | 80 | 0
+Tests.first | 9 | 0 | 0
+Tests.first.arm | 12 | 0 | 0
+Tests.firstFew | 183 | 56 | 0
+Tests.firstFew.arm | 216 | 64 | 0
+Tests.firstItem | 38 | 0 | 0
+Tests.firstItem.arm | 32 | 0 | 0
+Tests.fnv | 113 | 56 | 0
+Tests.fnv.arm | 160 | 64 | 0
+Tests.four | 59 | 0 | 0
+Tests.four.arm | 44 | 0 | 0
+Tests.gcd | 71 | 0 | 0
+Tests.gcd.arm | 68 | 0 | 0
+Tests.good | 20 | 0 | 0
+Tests.good.arm | 12 | 0 | 0
+Tests.grow | 1451 | 152 | ?
+Tests.grow.arm | 1884 | 176 | ?
+Tests.halfOf | 8 | 0 | 0
+Tests.halfOf.arm | 8 | 0 | 0
+Tests.hexDigit | 71 | 0 | 0
+Tests.hexDigit.arm | 52 | 0 | 0
+Tests.inOrder | 32 | 0 | 0
+Tests.inOrder.arm | 28 | 0 | 0
+Tests.isLetter | 133 | 0 | 0
+Tests.isLetter.arm | 116 | 0 | 0
+Tests.isThereRoom | 1206 | 120 | ?
+Tests.isThereRoom.arm | 1528 | 144 | ?
+Tests.itemAt | 15 | 0 | 0
+Tests.itemAt.arm | 16 | 0 | 0
+Tests.justSayNo | 13 | 0 | ?
+Tests.justSayNo.arm | 12 | 0 | ?
+Tests.larger | 17 | 0 | 0
+Tests.larger.arm | 20 | 0 | 0
+Tests.lendsInBetween | 132 | 48 | 0
+Tests.lendsInBetween.arm | 204 | 48 | 0
+Tests.lendsItOn | 91 | 48 | 0
+Tests.lendsItOn.arm | 144 | 48 | 0
+Tests.lendsThenWrites | 36 | 0 | 0
+Tests.lendsThenWrites.arm | 20 | 0 | 0
+Tests.lengthOf | 4 | 0 | 0
+Tests.lengthOf.arm | 4 | 0 | 0
+Tests.many | 1228 | 120 | ?
+Tests.many.arm | 1564 | 160 | ?
+Tests.mark | 20 | 0 | 0
+Tests.mark.arm | 12 | 0 | 0
+Tests.masks | 138 | 0 | 0
+Tests.masks.arm | 116 | 0 | 0
+Tests.maybe | 40 | 0 | 0
+Tests.maybe.arm | 24 | 0 | 0
+Tests.moves | 58 | 0 | 0
+Tests.moves.arm | 48 | 0 | 0
+Tests.natBits | 105 | 0 | 0
+Tests.natBits.arm | 32 | 0 | 0
+Tests.natMix | 24 | 0 | 0
+Tests.natMix.arm | 24 | 0 | 0
+Tests.nearEdges | 64 | 0 | 0
+Tests.nearEdges.arm | 64 | 0 | 0
+Tests.nearEdgesDown | 64 | 0 | 0
+Tests.nearEdgesDown.arm | 64 | 0 | 0
+Tests.nineTimes | 54 | 32 | 0
+Tests.nineTimes.arm | 96 | 32 | 0
+Tests.ones | 114 | 56 | 0
+Tests.ones.arm | 136 | 48 | 0
+Tests.orSmaller | 919 | 136 | ?
+Tests.orSmaller.arm | 1132 | 144 | ?
+Tests.orThem | 47 | 0 | 0
+Tests.orThem.arm | 52 | 0 | 0
+Tests.peek | 9 | 0 | 0
+Tests.peek.arm | 12 | 0 | 0
+Tests.percentAtMost | 26 | 0 | 0
+Tests.percentAtMost.arm | 24 | 0 | 0
+Tests.plusTen | 11 | 0 | 0
+Tests.plusTen.arm | 8 | 0 | 0
+Tests.polynomial | 78 | 32 | 0
+Tests.polynomial.arm | 104 | 32 | 0
+Tests.power | 100 | 0 | 0
+Tests.power.arm | 96 | 0 | 0
+Tests.quadruple | 16 | 0 | 0
+Tests.quadruple.arm | 16 | 0 | 0
+Tests.quarterOf | 52 | 32 | 0
+Tests.quarterOf.arm | 92 | 32 | 0
+Tests.readThenFree | 377 | 120 | ?
+Tests.readThenFree.arm | 512 | 144 | ?
+Tests.refund | 274 | 48 | Tests.refund.room paid price: 16 once, and it always fails if a number gets too big for a word
+Tests.refund.arm | 268 | 48 | Tests.refund.arm.room paid price: 16 once, and it always fails if a number gets too big for a word
+Tests.replace | 1214 | 136 | ?
+Tests.replace.arm | 1548 | 144 | ?
+Tests.rotate | 34 | 0 | 0
+Tests.rotate.arm | 24 | 0 | 0
+Tests.roundUp | 19 | 0 | 0
+Tests.roundUp.arm | 16 | 0 | 0
+Tests.same | 7 | 0 | 0
+Tests.same.arm | 4 | 0 | 0
+Tests.shiftBoth | 60 | 0 | 0
+Tests.shiftBoth.arm | 40 | 0 | 0
+Tests.shiftRight | 30 | 0 | 0
+Tests.shiftRight.arm | 24 | 0 | 0
+Tests.sixNumbers | 25 | 0 | 0
+Tests.sixNumbers.arm | 24 | 0 | 0
+Tests.sizeOnly | 364 | 104 | ?
+Tests.sizeOnly.arm | 496 | 144 | ?
+Tests.stamp | 61 | 32 | 0
+Tests.stamp.arm | 88 | 32 | 0
+Tests.sumBoth | 158 | max (32 + 32 * m) (max (32 + 32 * n) 48) | 0
+Tests.sumBoth.arm | 248 | max (32 + 16 * m) (max (32 + 16 * n) 48) | 0
+Tests.sumFrom | 58 | 0 | 0
+Tests.sumFrom.arm | 56 | 0 | 0
+Tests.sumOfThree | 37 | 0 | 0
+Tests.sumOfThree.arm | 24 | 0 | 0
+Tests.sumTo | 60 | 32 * n | 0
+Tests.sumTo.arm | 60 | 16 * n | 0
+Tests.swapTwo | 37 | 0 | 0
+Tests.swapTwo.arm | 20 | 0 | 0
+Tests.tenth | 19 | 0 | 0
+Tests.tenth.arm | 12 | 0 | 0
+Tests.thirteenTimes | 66 | 32 | 0
+Tests.thirteenTimes.arm | 96 | 32 | 0
+Tests.total | 54 | 0 | 0
+Tests.total.arm | 52 | 0 | 0
+Tests.totalFor | 100 | 56 | 0
+Tests.totalFor.arm | 140 | 64 | 0
+Tests.triple | 11 | 0 | 0
+Tests.triple.arm | 12 | 0 | 0
+Tests.tripled | 10 | 0 | 0
+Tests.tripled.arm | 12 | 0 | 0
+Tests.turnsThemAround | 92 | 104 | 0
+Tests.turnsThemAround.arm | 152 | 112 | 0
+Tests.twiceIfSmall | 24 | 0 | 0
+Tests.twiceIfSmall.arm | 20 | 0 | 0
+Tests.twiceSmall | 7 | 0 | 0
+Tests.twiceSmall.arm | 8 | 0 | 0
+Tests.twoBlocks | 1428 | 136 | ?
+Tests.twoBlocks.arm | 1904 | 176 | ?
+Tests.twoBytes | 33 | 0 | 0
+Tests.twoBytes.arm | 20 | 0 | 0
+Tests.twoCopies | 1720 | 168 | ?
+Tests.twoCopies.arm | 2396 | 208 | ?
+Tests.upTo | 64 | 32 * n.val | 0
+Tests.upTo.arm | 60 | 16 * n.val | 0

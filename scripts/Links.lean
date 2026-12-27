@@ -11,10 +11,10 @@ open Lean
 
 def unmangle (n : Name) : Name := (privateToUserName? n).getD n
 
-/-- What our own commands add next to a function `f`: the program in the middle `f._program`, the bytes `f.code` and the proof `f.compiled`, sometimes `f.keeps`, the same with `arm` in between, and
+/-- What our own commands add next to a function `f`: the program in the middle `f._program`, the bytes `f.code` and the proof `f.compiled`, sometimes `f.keeps`, the costs `f.cost` with their proof `f.cost_holds`, the same with `arm` in between, and
 `f.native` for normal Lean programs. They have no place in a file of their own. -/
 def isMade (n : Name) : Bool := match n with
-  | .str p "code" | .str p "compiled" | .str p "_program" | .str p "native" | .str p "keeps" => !p.isAnonymous
+  | .str p "code" | .str p "compiled" | .str p "_program" | .str p "native" | .str p "keeps" | .str p "cost" | .str p "cost_holds" => !p.isAnonymous
   | _ => false
 
 def written (env : Environment) (n : Name) : Bool := (declRangeExt.find? (level := .server) env n).isSome && !(unmangle n).isInternalDetail

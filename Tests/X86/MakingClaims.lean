@@ -29,6 +29,14 @@ theorem halve_room (xs : List UInt64) : halve.room xs = 40 * xs.length := by
   | nil => exact halve.room.does []
   | cons x xs ih => rw [halve.room.does]; simp only [ih, List.length_cons]; omega
 
+/-- **Math:** let n = |xs|. Then stack(half, xs) = 192 and room(half, xs) = 64n, while stack(halve, xs) = 48n + 128 and room(halve, xs) = 40n.
+
+**English:** two ways to halve every number in a list. Neither is simply the better one: `halve` needs less new memory, and `half` needs the same bit of stack however long the list is. Proofs can use these numbers. -/
+theorem half_or_halve (xs : List UInt64) :
+    (half.cost xs).stack = 192 ∧ (half.cost xs).room = some (64 * xs.length) ∧
+    (halve.cost xs).stack = 48 * xs.length + 128 ∧ (halve.cost xs).room = some (40 * xs.length) :=
+  ⟨rfl, congrArg some (half_room xs), rfl, congrArg some (halve_room xs)⟩
+
 def size : Tree UInt64 → Nat
   | .leaf => 0
   | .node l _ r => size l + 1 + size r
