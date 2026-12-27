@@ -2691,7 +2691,7 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 
 /-- After it's known which constructor `v` is, get whatever is needed from it. If `v` itself isn't needed any more, take it apart. -/
-partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Option Piece' := none) : MakeM Expr := do
+partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Option Piece' := none) (there : Array Expr := #[]) : MakeM Expr := do
   let some kn := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
   let some (now, is, parts) := kn.now? | throwError "I don't know which constructor this is:{indentExpr v}"
   let some i := s.has.findIdx? (·.isFor v) | return ← k s
@@ -2710,7 +2710,12 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
       let type ← inferType p.v
       noting (← s.fineFor has) s.fine fun fine => k { s with has, fine, known := { v := p.v, word := kn.word, type, free := kn.free, real? := kn.real? } :: s.known }
   -- The numbers first.
-  if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k
+  if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k none there
+  -- Somebody may have a copy of one of the links. It comes out of the cell in a moment, so the copy can go now.
+  if just?.isNone && !kn.free && !mentions v s.cur then
+    if let some p := parts.find? fun p => p.role == .linked && s.has.any (·.isFor p.v) then
+      let some i := s.has.findIdx? (·.isFor p.v) | throwError "I lost a part of this:{indentExpr v}"
+      return ← dropFirst (← s.front i) fun s => gettingAt s v k none (there.push p.v)
   let s ← (← s.front i).saidAs now is
   let (cell, _) ← cellOfNow c.cidx parts
   let rest ← s.rest 1
@@ -2756,8 +2761,8 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
       let new ← all.toList.zip words |>.mapM fun (p, (x, _)) => do
         let free ← neverAddress (← inferType p.v)
         return (Has.value p.v x p.v free, ({ v := p.v, word := x, type := ← inferType p.v, free } : Known))
-      -- Somebody may have asked already which constructor one of them is, and it has no parts. That stays true.
-      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, #[]), .. } => { k with now? := some (now, is, #[]) } | _ => k) ++ s.known
+      -- Somebody may have asked already which constructor one of them is. That stays true, and if it has no parts or it was there a moment ago, nobody asks again.
+      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, ps), .. } => if ps.isEmpty || there.contains k.v then { k with now? := some (now, is, ps) } else k | _ => k) ++ s.known
       let after := new.map (·.1) ++ s.has.tail
       let held := (words.toArray.zip made).foldr (fun ((x, _), mv) r => consHolder (valueHolder x mv) r) rest.appArg!
       let l ← s.left
@@ -3992,6 +3997,13 @@ def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .
 /-- May this step just look at a number that's in a cell? -/
 def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box || spot.todo matches .text
 
+/-- With few registers left, may this step get a copy of just the one field that it's about? A question may, and so may a look into a structure: `p.x` for a pair `p` that's in a list. -/
+def Spot.copies (spot : Spot) : MetaM Bool := do
+  if spot.looks then return true
+  let .look v := spot.todo | return false
+  let .const c _ := (← whnf (← inferType v)).getAppFn | return false
+  return (getStructureInfo? (← getEnv) c).isSome
+
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
   worldApart s.cur fun cur? => do
@@ -4023,7 +4035,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       let small ← pure !(← isOnly k.type) <&&> neverAddress (← inferType p.v)
       if small && spot.looks then return ← peeking s k.v p running
       -- With few registers left, a question about one thing gets a copy of just that one, and the rest of the cell stays where it is.
-      if !m.way.early && spot.looks && !(← isOnly k.type) then return ← gettingAt s k.v running p
+      if !m.way.early && !(← isOnly k.type) && (← spot.copies) then return ← gettingAt s k.v running p
       return ← gettingAt s k.v running
     let s ← s.itself
     dropAll s unwanted fun s => do
@@ -4118,12 +4130,14 @@ partial def costing (s : Now) : MakeM Expr := do
     return ← costing (put e { s with said := means?.toList ++ said })
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
+  let clean (s : Now) : Now := { s with has := s.has.filter fun h => match h with | .value v .. => s.wants v s.cur | _ => false }
+  let s := if m.way.early then s else clean s
   if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v (spot.about s) then
     if p.role matches .inside _ then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
-    if !m.way.early && spot.looks && !(← isOnly k.type) then return ← costing (← have_ s p.v false)
+    if !m.way.early && !(← isOnly k.type) && (← spot.copies) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
-  let s := { s with has := s.has.filter fun h => match h with | .value v .. => s.wants v s.cur | _ => false }
+  let s := clean s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
       notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do k v (← have_ (put v s) v free)
@@ -5030,14 +5044,19 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
+  let fewest ← IO.mkRef false
   let go (way : Way) : TermElabM Low := do
-    let low ← withSpare false fun how => makeLow way backend after [] what how
+    let low ← withSpare false fun how => do
+      unless how.early do fewest.set true
+      makeLow way backend after [] what how
     compileLow backend low.name
     return low
   -- If there aren't enough registers to do it the best way, there's one that needs fewer.
   let before ← saveState
   let low ← try go way catch e =>
     unless (← e.toMessageData.toString).contains "too much to remember" do throw e
+    -- That was the one already.
+    if ← fewest.get then throw e
     before.restore
     go { way with early := false }
   -- The claim.
