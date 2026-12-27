@@ -46,6 +46,46 @@ def unpack : (count n : Nat) → List Byte
   | 0, _ => []
   | count + 1, n => BitVec.ofNat 8 n :: unpack count (n >>> 8)
 
+/-! ## Bytes that have a name already
+
+The bytes of a function are its own code, and then the code of every function that it calls. Those have names, and a theorem that says how long each one is. So the proof checker only goes through the function's own
+part, and not through all the rest once more. -/
+
+variable {P : Pieces} {p : Whole} {own rest : List Byte} {n : Nat} {sizes : List Nat}
+
+/-- The function's own code, if it's `n` bytes long, and the functions that it calls have these sizes. -/
+abbrev ownBytes (P : Pieces) (p : Whole) (n : Nat) (sizes : List Nat) : List Byte :=
+  P.assemble (P.own p fun | none => 0 | some f => n + (sizes.takeAtMost f).sum)
+
+theorem sizes_cons {code : List Byte} {n : Nat} {fns : List Fn} {sizes : List Nat} (h : code.length = n) (more : fns.map (·.code.length) = sizes) :
+    (⟨code⟩ :: fns : List Fn).map (·.code.length) = n :: sizes := by rw [List.map_cons, h, more]
+
+theorem size_append {a b : List Byte} {n k : Nat} (h : a.length = n) (more : b.length = k) : (a ++ b).length = n + k := by rw [List.length_append, h, more]
+
+theorem ownBytes_eq (called : p.fns.map (·.code.length) = sizes) (long : P.ownLength p = n) : P.assemble (P.own p (P.start p)) = ownBytes P p n sizes := by
+  have : P.start p = fun | none => 0 | some f => n + (sizes.takeAtMost f).sum := by
+    funext f
+    cases f with
+    | none => rfl
+    | some f => simp [Pieces.start, List.takeAtMost, long, ← called, List.length_flatMap, List.map_take]
+  rw [this]
+
+theorem bytes_are (called : p.fns.map (·.code.length) = sizes) (long : P.ownLength p = n) (h : ownBytes P p n sizes = own) (r : p.fns.flatMap Fn.code = rest) : P.bytesOf p = own ++ rest := by
+  rw [Pieces.bytesOf, ownBytes_eq called long, h, r]
+
+theorem bytes_alone (h : P.bytesOf p = own ++ []) : P.bytesOf p = own := h.trans (List.append_nil _)
+
+theorem fits_are (called : p.fns.map (·.code.length) = sizes) (long : P.ownLength p = n) (h : ownBytes P p n sizes = own) (size : own.length = n) (small : Nat.blt (n + sizes.sum) P.reach = true) :
+    P.fits p = true := by
+  have rest : (p.fns.flatMap Fn.code).length = sizes.sum := by rw [List.length_flatMap, called]
+  rw [Pieces.fits, Pieces.bytesOf, ownBytes_eq called long, h, List.length_append, size, rest, long]
+  simpa using small
+
+theorem ok_are (called : p.fns.map (·.code.length) = sizes)
+    (ok : (decide (p.count ≤ P.limits.args) && treeOk P.limits p.fns.length p.count 0 [] p.tree && sizes.all fun n => decide (n % P.even = 0)) = true) : P.ok p = true := by
+  rw [← called, List.all_map] at ok
+  exact ok
+
 end LeanLean.Compile
 
 namespace LeanLean.Compile.Command
@@ -944,6 +984,11 @@ where
 
   /-- More bytes than this get written down in pieces, because Lean's proof checker can't go that deep. -/
   long : Nat := 4096
+  /-- One list of bytes after the other. -/
+  append (a b : Expr) : Expr :=
+    let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+    mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
+
   /-- The bytes, as a definition of their own. -/
   addCode (code : Name) (bytes : List Byte) : MetaM Unit := do
     if bytes.length > long then
@@ -955,7 +1000,6 @@ where
         addBytes piece (rest[:1024]).toArray.toList
         pieces := pieces.push (mkConst piece)
         rest := rest[1024:].toArray
-      let append (a b : Expr) := mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
       let value := pieces.pop.foldr append pieces.back!
       return ← addAndCompile <| .defnDecl { name := code, levelParams := [], type := list, value, hints := .abbrev, safety := .safe }
     addBytes code bytes
@@ -977,18 +1021,51 @@ where
       Put a part of it in a function of its own, and write @[noinline] in front of that."
     unless backend.fits p do throwError "'{name}' is too big, with everything that it calls."
     let stack ← stackOf backend loop? params c.count ways
-    deep <| addDecl <| .defnDecl { name := program, levelParams := [], type := mkConst ``Whole, value := toExpr p, hints := .abbrev, safety := .safe }
-    deep <| addCode code (backend.whole p)
+    -- What it calls has a name already, so its bytes don't stand here again.
+    let called := fns.map fun (f, _) => mkConst (f ++ backend.names ++ `code)
+    let fnList := listOf (mkConst ``Fn) (called.map (mkApp (mkConst ``Fn.mk))).toList
+    deep <| addDecl <| .defnDecl { name := program, levelParams := [], type := mkConst ``Whole, value := mkApp3 (mkConst ``Whole.mk) fnList (toExpr p.count) (toExpr p.tree), hints := .abbrev, safety := .safe }
+    let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+    let own := (backend.whole p).take ((backend.whole p).length - (fns.map (·.2.code.length)).sum)
+    let ownName := if fns.isEmpty then code else code ++ `own
+    deep <| addCode ownName own
+    let rest := called.foldr append (mkApp (mkConst ``List.nil [0]) (mkConst ``Byte))
+    unless fns.isEmpty do
+      addAndCompile <| .defnDecl { name := code, levelParams := [], type := list, value := append (mkConst ownName) rest, hints := .abbrev, safety := .safe }
     let P := mkConst program
     let whole := backend.of ``Pieces.bytesOf #[P]
     let fnsOf := mkApp (mkConst ``Whole.fns) P
     -- The bytes of the program are the code.
-    let isCode := if (backend.whole p).length > long then mkApp3 (mkConst ``sameBytes_eq) whole (mkConst code) rflTrue
-      else mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (mkConst code)
+    let nat := mkConst ``Nat
+    let sizes ← fns.mapM fun (f, _) => Costs.sizeOf (f ++ backend.names ++ `code)
+    let sizeList := listOf nat (sizes.map (mkNatLit ·.1)).toList
+    let sizesAre := (sizes.zip called).foldr (init := (mkApp (mkConst ``List.nil [0]) (mkConst ``Fn), mkApp (mkConst ``List.nil [0]) nat, mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``List [0]) nat) (mkApp (mkConst ``List.nil [0]) nat)))
+      fun ((n, h), g) (fs, ns, more) =>
+        (mkApp3 (mkConst ``List.cons [0]) (mkConst ``Fn) (mkApp (mkConst ``Fn.mk) g) fs, mkApp3 (mkConst ``List.cons [0]) nat (mkNatLit n) ns, mkAppN (mkConst ``sizes_cons) #[g, mkNatLit n, fs, ns, h, more])
+    let (n, ownSize) ← Costs.sizeOf ownName
+    -- The only place where the checker works out the bytes.
+    let mine := backend.of ``ownBytes #[P, mkNatLit n, sizeList]
+    let longIs := mkApp3 (mkConst ``Eq [1]) nat (backend.of ``Pieces.ownLength #[P]) (mkNatLit n)
+    let mineIs := mkApp3 (mkConst ``Eq [1]) list mine (mkConst ownName)
+    check name (program ++ `bytes) (mkApp2 (mkConst ``And) longIs mineIs) (mkApp4 (mkConst ``And.intro) longIs mineIs (mkApp2 (mkConst ``rfl [1]) nat (mkNatLit n))
+      (if n > long then mkApp3 (mkConst ``sameBytes_eq) mine (mkConst ownName) rflTrue else mkApp2 (mkConst ``rfl [1]) list (mkConst ownName)))
+    let isLong := mkApp3 (mkConst ``And.left) longIs mineIs (mkConst (program ++ `bytes))
+    let isOwn := mkApp3 (mkConst ``And.right) longIs mineIs (mkConst (program ++ `bytes))
+    let common := #[mkConst backend.pieces, P, mkConst ownName]
+    let bytesAre := mkAppN (mkConst ``bytes_are) (common ++ #[rest, mkNatLit n, sizeList, sizesAre.2.2, isLong, isOwn, mkApp2 (mkConst ``rfl [1]) list rest])
+    let isCode := if fns.isEmpty then mkApp4 (mkConst ``bytes_alone) (mkConst backend.pieces) P (mkConst code) bytesAre else bytesAre
+    unless fns.isEmpty do
+      -- How long it all is.
+      let (_, all, size) := (sizes.zip called).foldr (init := (mkApp (mkConst ``List.nil [0]) (mkConst ``Byte), 0, mkApp2 (mkConst ``rfl [1]) nat (mkNatLit 0)))
+        fun ((k, h), g) (b, m, more) => (append g b, k + m, mkAppN (mkConst ``size_append) #[g, b, mkNatLit k, mkNatLit m, h, more])
+      check name (code ++ `size) (mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) (mkConst code)) (mkNatLit (n + all)))
+        (mkAppN (mkConst ``size_append) #[mkConst ownName, rest, mkNatLit n, mkNatLit all, ownSize, size])
     let isTrue (b : Expr) := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) b (mkConst ``true)
     let (ok, fits) := (isTrue (backend.of ``Pieces.ok #[P]), isTrue (backend.of ``Pieces.fits #[P]))
     let ready := program ++ `ready
-    check name ready (mkApp2 (mkConst ``And) ok fits) (mkApp4 (mkConst ``And.intro) ok fits rflTrue rflTrue)
+    check name ready (mkApp2 (mkConst ``And) ok fits) (mkApp4 (mkConst ``And.intro) ok fits
+      (mkAppN (mkConst ``ok_are) #[mkConst backend.pieces, P, sizeList, sizesAre.2.2, rflTrue])
+      (mkAppN (mkConst ``fits_are) (common ++ #[mkNatLit n, sizeList, sizesAre.2.2, isLong, isOwn, ownSize, rflTrue])))
     let measureAt (args : Array Expr) := (loop?.map (·.measure.beta args)).getD (mkNatLit 0)
     let stackAt (args : Array Expr) : MetaM Expr := do
       return (← stack.say (measureAt params)).replaceFVars params args
