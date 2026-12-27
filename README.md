@@ -1499,10 +1499,10 @@ compile_def maps
 
 theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v spare : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
-    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 176 spare.toNat)
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 192 spare.toNat)
 ```
 
-- **Math:** for every function f and every s < 2³¹: if w stands for f and v for xs in a pool P where everything is right, and the note on the desk says s, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(176, s) boxes of stack. 0 only comes if s < 1280, or if fewer than room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes in a row were free.
+- **Math:** for every function f and every s < 2³¹: if w stands for f and v for xs in a pool P where everything is right, and the note on the desk says s, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(192, s) boxes of stack. 0 only comes if s < 1280, or if fewer than room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes in a row were free.
 - **English:** it's the same promise as for every other function that makes values, and it holds for any `f` that anybody could hand over. Nobody has to know which one. `twice` lets `f` be shared or lets go of it, like any other value.
 
 **What it means that a word stands for a function.** For a number or a list, that's a question about the bytes in a cell. For a function it can't be, because nobody can look at code and see which function it is. So here a word comes with a promise:

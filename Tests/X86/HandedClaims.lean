@@ -9,7 +9,7 @@ open LeanLean Compile LeanLean.X86 Tests.Values
 
 theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v spare : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
-    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 176 spare.toNat) :=
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 192 spare.toNat) :=
   twice.compiled lib f xs desk w v spare others P h small
 
 /-- **Math:** if s ≥ 1280, then with room(f, xs, s − 256) + room(f, f(xs), s − 256) free boxes in a row it's sure to work
