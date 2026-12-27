@@ -82,3 +82,4 @@ Change `ideas.json`. Each idea has one of five states:
 Every file in `LeanLean/` has to belong to an idea, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
 
 Solid links on the map come from Lean. Dashed ones are the `kids` in `ideas.json`.
+
