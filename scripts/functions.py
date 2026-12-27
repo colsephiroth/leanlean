@@ -1382,6 +1382,22 @@ MAKES = {
     "firsts": ([TEXTS], LETTERS, lambda ss: [ord(s[0]) for s in ss if s], lambda ss: CONS * len(ss), 0),
     "letterThere": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), None), lambda s, n: 16, None),
     "otherIds": ([NATS, "nat"], NATS, lambda xs, i: [x for x in xs if x != i], lambda xs, i: CONS * len(xs), 0),
+    # Functions that ask for a proof, and ones that call those and ask the question first.
+    "backFrom": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1], lambda xs, i: CONS * i, None),
+    "backFromAny": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1] if i <= len(xs) else [], lambda xs, i: CONS * i if i <= len(xs) else 0, None),
+    "addUp": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)], lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)), None),
+    "sums": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)] if len(xs) == len(ys) else [],
+             lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)) if len(xs) == len(ys) else 0, None),
+    "headAgain": ([NATS], NATS, lambda xs: xs[:1] + xs, lambda xs: CONS, None),
+    "headTwice": ([NATS], NATS, lambda xs: xs[:1] + xs, lambda xs: 2 * CONS, None),
+    "alone": ([("option", "text")], TEXTS, lambda o: [*o], lambda o: CONS, None),
+    "asList": ([("option", "text")], TEXTS, lambda o: [*o] if o else [], lambda o: CONS, None),
+    "smallName": (["nat"], "text", lambda n: LOW_NAMES[n], lambda n: literal(LOW_NAMES[n]), None),
+    "nameOf": (["nat"], "text", lambda n: LOW_NAMES[min(n, 3)], lambda n: literal(LOW_NAMES[min(n, 3)]), None),
+    "trade": ([ARRAY, "nat", "nat", "nat"], ARRAY, lambda xs, i, j, x: put(exchange(xs, i, j), i, x), lambda xs, i, j, x: 2 * room_for(len(xs)), 0),
+    "tradeAny": ([ARRAY, "nat", "nat", "nat"], ARRAY, lambda xs, i, j, x: put(exchange(xs, i, j), i, x) if i < len(xs) and j < len(xs) else xs, lambda xs, i, j, x: 2 * room_for(len(xs)), 0),
+    "insertVar": (["nat", NATS], NATS, insert_var, lambda v, vs: CONS * (len(vs) + 1), None),
+    "laterOf": (["nat"] * 2, NATS, lambda p, q: [max(p, q)], lambda p, q: CONS, None),
     "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
     "smallOnes": ([("list", "two"), "bare two"], ("list", "two"), lambda xs, k: [x for x in xs if x < k], lambda xs, k: CONS * len(xs), 0),
     "signsIn": ([LETTERS], BYTES, lambda cs: [{"+": 1, "-": 2, "∀": 3}.get(chr(c), 0) for c in cs], lambda cs: CONS * len(cs), 0),
@@ -1525,6 +1541,19 @@ def exchange(xs, i, j):
     return xs
 
 
+LOW_NAMES = ["zero", "one", "two", "many"]
+
+
+def put(xs, i, x):
+    return xs[:i] + [x] + xs[i + 1:]
+
+
+def insert_var(v, vs):
+    """In front of the first one that's larger, if `v` isn't there before that."""
+    at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
+    return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
+
+
 def both(xs, ys, b):
     zs = xs + ys
     return [([x // 2 for x in zs], zs), (zs, zs), None] if b else [None]
@@ -1579,6 +1608,21 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     # A string of up to 23 bytes, and in it where a letter starts, or any other place.
                     xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
                     xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
+                if name in ("Making.backFrom", "Making.backFromAny"):
+                    xs[1] = random.randrange(len(xs[0]) + (1 if name == "Making.backFrom" else 3))
+                if name == "Making.addUp" or name == "Making.sums" and random.random() < 0.7:
+                    xs[1] = [some("nat") for _ in xs[0]]
+                if name in ("Making.headAgain", "Making.trade"):
+                    xs[0] = xs[0] or [some("nat")]
+                if name == "Making.alone":
+                    xs[0] = xs[0] or (some("text"),)
+                if name in ("Making.smallName", "Making.nameOf"):
+                    xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
+                if name in ("Making.trade", "Making.tradeAny"):
+                    xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
+                if name == "Making.insertVar":
+                    xs[1] = sorted(xs[1])
+                    xs[0] = random.choice([xs[0], *xs[1]])
                 if name == "Making.fromCodes":
                     xs[0] = [random.choice([x, some("letter"), 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000]) for x in xs[0]]
                 if name in ("Making.signsIn", "Making.startsWith") and random.random() < 0.7:

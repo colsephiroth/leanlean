@@ -1065,6 +1065,10 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     cur := cur'
   return (cur, h)
 
+/-- The other way around: what this says by now. -/
+def Now.after (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
+  Now.before { s with said := ← s.said.reverse.mapM fun (old, new, is) => return (new, old, ← mkEqSymm is) } e
+
 /-- What this says once every structure in it has come apart, as far as that has happened, and the proof that it's the same. -/
 def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
   let env ← getEnv
@@ -1372,6 +1376,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let (p', apart) ← s.apart p
         if ← isDefEq q' p' then
           let is ← mkEqTrans (saying (eqOf (.sort .zero) p q') apart) is
+          let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
+          let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
+          return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
+        -- Or it's about something that has another way to work it out, like the length of a list.
+        let (later, was) ← s.after p
+        if ← pure (later != p) <&&> isDefEq q' later then
+          let is ← mkEqTrans (← mkEqSymm (saying (eqOf (.sort .zero) q' p) was)) is
           let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
           let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
           return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
