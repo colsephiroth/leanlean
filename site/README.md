@@ -25,7 +25,7 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. A change to the main README is no reason to wait: its words only show up on the map once they're checked, and the page goes online before that.
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because nothing checks them before a merge. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 
 The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
@@ -141,7 +141,7 @@ A part with a proof behind it can tell that proof step by step, for people who d
 
 Read the Lean proof first, and tell how that one goes. `make.py` knows from Lean what a proof uses, so it stops if a step goes by something that this proof doesn't use any more. It can't tell if the words are right.
 
-Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
+Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README, a chapter in `Snippets` or right there.
 
 In all these texts, a name from Lean goes in backticks, and a word that isn't one doesn't. The page puts each name on a tile, in the color that it has in the code next to it, and shows what it means when you point at it or press it. Most names are English words too, so without the tile nobody can tell.
 

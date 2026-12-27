@@ -1,0 +1,96 @@
+# Once a day: is the Lean that README.md and the chapters in Snippets show still what's in the code? scripts/Snippets.lean compares them, on main.
+#
+# No pull request and no merge waits for this. When something doesn't match, it opens an issue, and closes it again once everything matches.
+# On a day when neither the text nor any Lean has changed since it passed last, it ends after a few seconds.
+#
+# To run it at once: Actions > Check the snippets > Run workflow. That never skips anything.
+name: Check the snippets
+
+on:
+  schedule:
+    - cron: "47 8 * * *"   # by UTC, so it's night in New York
+  workflow_dispatch:
+  # Only to try a change to this file.
+  pull_request:
+    paths: [.github/workflows/snippets.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: compare the snippets with the code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: See if anything has changed since this passed
+        id: look
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # If GitHub doesn't answer, everything runs.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/snippets.yml/runs?branch=main&status=success&per_page=20" --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- README.md Snippets '*.lean' lean-toolchain lakefile.toml lake-manifest.json; then
+            echo "::notice::Neither the text nor any Lean has changed since this passed, so there's nothing to compare today."
+            echo "skip=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get the Lean that lean-toolchain asks for
+        if: steps.look.outputs.skip != 'yes'
+        run: |
+          version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+          mkdir ~/lean
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      # Only main's own check writes this, after every proof has passed. check.yml says more. Whatever has changed since then gets built here.
+      - name: Start from what main has built
+        if: steps.look.outputs.skip != 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+      - name: Build what they're about
+        if: steps.look.outputs.skip != 'yes'
+        run: lake build Snippets
+      - name: Compare them with the code, and with what Lean says
+        if: steps.look.outputs.skip != 'yes'
+        run: printf 'import Snippets\nrun_cmd Snippets.check' | lake env lean --stdin
+
+  tell:
+    name: say if they don't match
+    needs: compare
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/tell.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PASSED: ${{ needs.compare.result == 'success' }}
+          JOBS: compare the snippets with the code
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The snippets don't match the code
+          MEANS: Until this is fixed, README.md or a chapter in Snippets may show Lean that isn't what's in the code. No proof depends on them, and the site leaves out the math and the English of a piece that it can't match.
