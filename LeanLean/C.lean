@@ -77,7 +77,10 @@ initialize callees : SimplePersistentEnvExtension (Name × Compiled) (NameMap Co
 /-- What's known about the machine code of `f` for this kind of computer. It's written down under the name that comes before `code`. -/
 def Computer.callee? (c : Computer) (env : Environment) (f : Name) : Option Compiled := (callees.getState env).find? (f ++ c.names)
 
-unsafe def bytesOfUnsafe (code : Name) : CoreM (List Byte) := evalConst (List Byte) code
+unsafe def bytesOfUnsafe (code : Name) : CoreM (List Byte) := do
+  -- Only the packed one runs, if there is one: see `addBytes` in `Compile.lean`.
+  let packed := (Compiler.CSimp.ext.getState (← getEnv)).map.find? code
+  evalConst (List Byte) (packed.elim code (·.toDeclName))
 /-- Work out what `f.code` is. -/
 @[implemented_by bytesOfUnsafe] opaque bytesOf (code : Name) : CoreM (List Byte)
 
