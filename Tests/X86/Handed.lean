@@ -15,6 +15,7 @@ compile_def both
 compile_def times
 compile_def table
 compile_def firstFrom
+compile_def leavesNone
 compile_def maps
 compile_def keepIf
 compile_def fromLeft

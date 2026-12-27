@@ -810,7 +810,7 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
@@ -1277,7 +1277,7 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **Cleaning up** takes no extra memory and 160 boxes of stack, however deep a value is. While it goes through a value that nobody needs, it keeps its place in the counts of the cells that it's about to free.
 - **How much room:** `half.room xs` says how many boxes are enough. `compile_def` writes that function too, by going through `half` once more and counting every new cell. It counts too much rather than too little, because it doesn't know who else has the list.
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
-- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip.
+- **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip: `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`.
 
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
@@ -1496,13 +1496,39 @@ This is what works so far, for numbers of any size:
 - **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `a / b`, `a % b`, `a ^ b`, `a <<< b`, `a >>> b`, `a &&& b`, `a ||| b`, `a ^^^ b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
 - **Asking:** `<`, `≤`, `=`, `≠` and `==`, also as a part of a longer question
 - **Large numbers in the program**, like `123456789012345678901234567890`, and `x.toNat` of any `UInt64`
-- **Answering with one:** `def sumOf (xs : List Nat) : Nat`, if the function keeps a value that it gets
+- **Answering with one:** `def sumOf (xs : List Nat) : Nat`
 - **To something else:** `toString n`, and `UInt64.ofNat n`, which is the lowest word. The same goes for `UInt32`, `UInt16` and `UInt8`
 
 **What doesn't work yet:**
 
-- A function that only looks at values, and one that only has numbers, like `def twice (n : Nat) : Nat`. There a `Nat` still has to fit in a register, and the claim says so. Inside a function that makes or keeps values, the same `twice n` can be of any size.
+- Looking at a value that's marked `@&`, with a number from 2⁶³ on in it. The claim says that the value lies in memory the way small numbers do. Without the mark it works, and then the function cleans the value up.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
+
+#### Which way a function goes
+
+A function like `def twice (n : Nat) : Nat` needs no pool. If its numbers fit, it's three instructions. So `compile_def` tries the small way first, and there are two versions to have:
+
+```lean
+compile_def twice
+compile_def twice at any size
+
+theorem twice_fits (n : Nat) (n_fits : n < 2 ^ 64) (answer_fits : twice n < 2 ^ 64) :
+  Returns linux twice.code n (twice n)
+
+theorem twice_any (n : Nat) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
+  Makes linux twice.any.code leanCounts desk (desk, w, P) (twice n) others P (twice.any.room n) 480
+```
+
+- **Math:** the first one says that for all n with n < 2⁶⁴ and 2n < 2⁶⁴, calling the code with n always comes back with 2n. The second one says that for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if fewer than room(n) boxes in a row were free.
+- **English:** both are proved to give what the same Lean function gives. So they can't disagree, whoever picks one of them. The first one is 7 bytes and takes about a nanosecond. The second one is 5,853 bytes, takes about 7 for a small number, and has no limit.
+
+If a function doesn't fit in registers at all, `compile_def` goes through a pool on its own. That's so for two kinds:
+
+- **A number that may not fit,** like in `n * m > 1000`, or in `factorialBy n (p * (n + 1))`, where it gets larger each time around. This is only for a function that gets or gives a `Nat`.
+- **A value that the function keeps,** like in `def isThere (x : Nat) (xs : List Nat) : Bool`. Somebody has to clean that up. With `@&` in front of the type the function only looks, and then the code is small again.
+
+If neither way works, the error is the one from the first way. For a function that keeps a value, it says how to only look.
 
 ### Numbers below 0
 
@@ -1625,7 +1651,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 - Making a new function while the program runs, like `fun x => x + k`, and giving `f x` a second argument later. So the ones that get handed over in the tests are put together by hand.
 - Handing over a function that needs more stack the bigger its argument is, like one that goes through a tree. It would have to look at the note each time that it calls itself, and so far only functions that call an unknown one do that.
-- A function argument in a function in `New`, in one that answers with a `UInt64` or a smaller number, or in one that calls C.
+- A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
 
 ### What a function costs
@@ -2014,6 +2040,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
+- `WhichWay.lean`, `X86/WhichWay.lean` and `Arm/WhichWay.lean`: functions that use registers, a pool, or either one, and their machine code.
 - `Answers.lean`, `X86/Answers.lean` and `Arm/Answers.lean`: functions that answer with a number of any size, and their machine code.
 - `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.

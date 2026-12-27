@@ -16,12 +16,12 @@ error: So far a function that makes values gets everything to keep, so leave out
 #guard_msgs in
 compile_def lend
 
-def twice {α : Type} (x : α) : List α := [x, x]
+def twoTimes {α : Type} (x : α) : List α := [x, x]
 /--
 error: So far I can only compile functions for one fixed type, and 'α' can be any type.
 -/
 #guard_msgs in
-compile_def twice
+compile_def twoTimes
 
 def at_ (xs : List UInt64) (i : Nat) (h : i < xs.length) : List UInt64 := [xs[i]]
 /--
@@ -49,7 +49,8 @@ error: So far I can't make a new function while the program runs, only use one t
 #guard_msgs in
 compile_def later
 
-def atZero (f : Nat → UInt64) : UInt64 := f 0
+/-- Without the `@&`, it keeps the function, and that takes a pool. `Handed.lean` has one of those. -/
+def atZero (f : @& (Nat → UInt64)) : UInt64 := f 0
 /--
 error: So far a function that answers with a number can't get another function, unless it's clear from the start which one:
   Nat → UInt64

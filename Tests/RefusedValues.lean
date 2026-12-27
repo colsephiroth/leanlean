@@ -8,14 +8,10 @@ open LeanLean Compile
 
 /-! ## A function that answers with a number
 
-It can only look at values. The ones that make new ones are in `RefusedMaking.lean`. -/
+With `@&` in front of the type it can only look at values. The ones that make new ones are in `RefusedMaking.lean`. -/
 
+/-- Without the mark, a function keeps the list and has to clean it up. So this one goes through a pool, and nothing is wrong with it. -/
 def noMark (xs : List UInt64) : Bool := xs.isEmpty
-/--
-error: 'xs' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look:
-  (xs : @& List UInt64)
--/
-#guard_msgs in
 compile_def noMark
 
 /-- To Lean, the mark is only about the first `UInt64` here. -/
