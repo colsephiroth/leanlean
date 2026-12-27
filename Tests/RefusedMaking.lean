@@ -49,13 +49,6 @@ error: So far I can't make a new function while the program runs, only use one t
 #guard_msgs in
 compile_def later
 
-def callEach (fs : List (Nat → Nat)) (x : Nat) : List Nat := fs.map (· x)
-/--
-error: This calls a function that comes out of another value, and so far the claim can't say how much of the stack that takes. It can only talk about the function's own arguments.
--/
-#guard_msgs in
-compile_def callEach
-
 def atZero (f : Nat → Nat) : Nat := f 0
 /--
 error: So far a function that answers with a number can't get another function, unless it's clear from the start which one:

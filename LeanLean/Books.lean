@@ -366,16 +366,19 @@ the next one of its size is. -/
 def deskSize : Nat := 4096
 
 /-- Cells have to be smaller than this. The places on the desk from here on are for blocks that are bigger. -/
-def cellTop : Nat := 3680
+def cellTop : Nat := 3672
 
-/-- **Math:** n is a multiple of 8 with 16 ≤ n < 3680, or n = 2ᵏ with 12 ≤ k < 64
+/-- The last place on the desk. Whoever has a pool may write a number down there, and the pool's own functions never touch it. -/
+def noteAt : Nat := 4088
+
+/-- **Math:** n is a multiple of 8 with 16 ≤ n < 3672, or n = 2ᵏ with 12 ≤ k < 64
 
 **English:** the sizes that a block can have. A small one can have any multiple of 8. There are only a few big ones, so that the desk has a place for each. -/
 def IsSize (n : Nat) : Prop := (n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) ∨ ∃ k, 12 ≤ k ∧ k < 64 ∧ n = 2 ^ k
 
 -- Only sizes that a block can have go in here, and by `IsSize` a big one is 2ᵏ with 12 ≤ k. `IsSize.spot` proves that the answer is on the desk then.
 set_option linter.panic false in
-/-- **Math:** slotOf(n) = n if n < 3680, and otherwise 3680 + 8 · (⌊log₂ n⌋ − 12)
+/-- **Math:** slotOf(n) = n if n < 3672, and otherwise 3672 + 8 · (⌊log₂ n⌋ − 12)
 
 **English:** where on the desk it says which block of this size is the first free one. -/
 def slotOf (n : Nat) : Nat := if n < cellTop then n else cellTop + 8 * (n.log2 - 12)
@@ -392,6 +395,11 @@ theorem IsSize.spot {n : Nat} (h : IsSize n) : n % 8 = 0 ∧ 16 ≤ n ∧ 16 ≤
   rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩
   · rw [slotOf_small c]; unfold cellTop deskSize at *; omega
   · have := IsSize.big a; rw [slotOf_big a]; unfold cellTop deskSize; omega
+/-- The note is on the desk too, and no size of block has its place there. -/
+theorem IsSize.no_note {n : Nat} (h : IsSize n) : slotOf n + 8 ≤ noteAt := by
+  rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩
+  · rw [slotOf_small c]; unfold cellTop noteAt at *; omega
+  · rw [slotOf_big a]; unfold cellTop noteAt; omega
 theorem IsSize.top {n : Nat} (h : IsSize n) : n ≤ 2 ^ 63 := by
   rcases h with ⟨a, b, c⟩ | ⟨k, a, b, rfl⟩
   · unfold cellTop at c; omega
@@ -454,8 +462,8 @@ def tiles (L : Layout) (desk : Word) (M : List Obj) (free rooms : List (Word × 
 def shelf (free : List (Word × Nat)) (s : Nat) : List Word := (free.filter (·.2 = s)).map (·.1)
 
 /-- **English:** the memory `c` says what the books say: `M` are the cells with something in them, `free` the free ones, and `rooms` the empty ones that somebody has in hand. The boxes from `lo` to
-`hi` are the ones that nobody has ever used. -/
-structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) : Prop where
+`hi` are the ones that nobody has ever used. `notes` is what's known about the note at the end of the desk: nothing, or what it says. -/
+structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) (notes : List Word) : Prop where
   narrow : bits ≤ 64
   tiled  : Tiled c (tiles L desk M free rooms lo hi)
   order  : lo ≤ hi
@@ -464,8 +472,10 @@ structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (fre
   shelf  : ∀ s, IsSize s → Chain c (c.num (desk.toNat + slotOf s)) (shelf free s)
   sizes  : ∀ f ∈ free, IsSize f.2
   shown  : ∀ o ∈ M, Shown C c o
+  noted  : ∀ s ∈ notes, c.num (desk.toNat + noteAt) = s
+  one    : notes.length ≤ 1
 
-variable {C : Counts L} {desk : Word} {c d : Piece bits} {free rooms : List (Word × Nat)} {lo hi : Nat}
+variable {C : Counts L} {desk : Word} {c d : Piece bits} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word}
 
 theorem Chain.same {l : List Word} (h : ∀ a ∈ l, d.num a.toNat = c.num a.toNat) : ∀ {w : Word}, Chain c w l → Chain d w l := by
   induction l with
@@ -536,7 +546,7 @@ theorem apart_iff : (tiles L desk M free rooms lo hi).Pairwise Tile.Apart ↔
       · exact x₁ f h o k
       · exact x₂ f h o k
 
-variable (g : Good C desk c M free rooms lo hi)
+variable (g : Good C desk c M free rooms lo hi notes)
 include g
 
 theorem desk_in : 1 ≤ desk.toNat ∧ desk.toNat % 8 = 0 ∧ desk.toNat + deskSize < 2 ^ bits := let ⟨a, b, _, e⟩ := g.tiled.inside _ (.head _); ⟨a, b, e⟩
@@ -557,7 +567,7 @@ theorem cell_has {o : Obj} (ho : o ∈ M) {y : Address bits} (h : (o.tile L).Has
   (g.tiled.has y).2 ⟨_, by simp only [tiles, List.mem_cons, List.mem_append, List.mem_map]; exact .inr (.inr (.inr (.inr ⟨o, ho, rfl⟩))), h⟩
 
 /-- The same rows in another order. The order of the free ones matters, so that stays. -/
-theorem perm {M'} {rooms'} (p : M.Perm M') (q : rooms.Perm rooms') : Good C desk c M' free rooms' lo hi := by
+theorem perm {M'} {rooms'} (p : M.Perm M') (q : rooms.Perm rooms') : Good C desk c M' free rooms' lo hi notes := by
   have r : (tiles L desk M free rooms lo hi).Perm (tiles L desk M' free rooms' lo hi) :=
     .cons _ (.cons _ (.append_left _ (.append (q.map _) (p.map _))))
   exact { g with
@@ -565,14 +575,18 @@ theorem perm {M'} {rooms'} (p : M.Perm M') (q : rooms.Perm rooms') : Good C desk
       fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩
     shown := fun o h => g.shown o (p.mem_iff.2 h) }
 
+/-- It doesn't matter in which order you know things, and you may forget some. -/
+theorem fewer {notes' : List Word} (s : ∀ t ∈ notes', t ∈ notes) (few : notes'.length ≤ notes.length) : Good C desk c M free rooms lo hi notes' :=
+  { g with noted := fun t h => g.noted t (s t h), one := Nat.le_trans few g.one }
+
 /-- **You may do what you like with an empty cell in your hand.** Nothing else notices. -/
-theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f).Has y → d y = c y) (has : ∀ y, d.Has y ↔ c.Has y) : Good C desk d M free rooms lo hi := by
+theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f).Has y → d y = c y) (has : ∀ y, d.Has y ↔ c.Has y) : Good C desk d M free rooms lo hi notes := by
   obtain ⟨⟨a₁, a₂, a₃, a₄⟩, ⟨b₂, b₃, b₄⟩, -, -, -, rm, x₁, x₂⟩ := apart_iff.1 g.tiled.apart
   have := g.desk_in; have := g.room_in hf
   have ds : deskSize = 4096 := rfl
   have num (n : Nat) (h : n + 8 ≤ deskSize) : d.num (desk.toNat + n) = c.num (desk.toNat + n) := Piece.num_same (by omega) fun y hy => same y fun h' => by
     have := a₃ f hf; simp only [Tile.Has, Tile.Apart] at *; omega
-  refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (num 0 (by decide)).trans g.low, (num 8 (by decide)).trans g.high, fun s hs => ?_, g.sizes, fun o ho => ?_⟩
+  refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (num 0 (by decide)).trans g.low, (num 8 (by decide)).trans g.high, fun s hs => ?_, g.sizes, fun o ho => ?_, fun s hs => (num _ (by decide)).trans (g.noted s hs), g.one⟩
   · rw [num _ hs.spot.2.2.2.1]
     refine (g.shelf s hs).same fun a ha => ?_
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
@@ -584,7 +598,7 @@ theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f
 omit g
 
 /-- **A cell that nobody holds any more** is an empty one, in the hand of whoever let go of it last. -/
-theorem gone {o : Obj} (g : Good C desk c (o :: M) free rooms lo hi) : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi := by
+theorem gone {o : Obj} (g : Good C desk c (o :: M) free rooms lo hi notes) : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes := by
   have r : (tiles L desk (o :: M) free rooms lo hi).Perm (tiles L desk M free ((o.at_, o.room L) :: rooms) lo hi) :=
     .cons _ (.cons _ (.append_left _ (by simp only [List.map_cons]; exact List.perm_middle)))
   exact { g with
@@ -593,7 +607,7 @@ theorem gone {o : Obj} (g : Good C desk c (o :: M) free rooms lo hi) : Good C de
     shown := fun p h => g.shown p (.tail _ h) }
 
 /-- **An empty cell with the right things in it** is a new cell. -/
-theorem made {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi) (s : Shown C c o) : Good C desk c (o :: M) free rooms lo hi := by
+theorem made {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes) (s : Shown C c o) : Good C desk c (o :: M) free rooms lo hi notes := by
   have r : (tiles L desk M free ((o.at_, o.room L) :: rooms) lo hi).Perm (tiles L desk (o :: M) free rooms lo hi) :=
     .cons _ (.cons _ (.append_left _ (by simp only [List.map_cons]; exact List.perm_middle.symm)))
   exact { g with
@@ -602,7 +616,7 @@ theorem made {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo
     shown := fun p h => (List.mem_cons.1 h).elim (· ▸ s) (g.shown p) }
 
 /-- Something changes on the desk, and nowhere else. -/
-private theorem desk_only {t : Nat} (g : Good C desk c M free rooms lo hi) (ht : t + 8 ≤ deskSize) (same : ∀ y, ¬ Tile.Has (desk.toNat + t, 8) y → d y = c y) :
+private theorem desk_only {t : Nat} (g : Good C desk c M free rooms lo hi notes) (ht : t + 8 ≤ deskSize) (same : ∀ y, ¬ Tile.Has (desk.toNat + t, 8) y → d y = c y) :
     (∀ s, s + 8 ≤ deskSize → s + 8 ≤ t ∨ t + 8 ≤ s → d.num (desk.toNat + s) = c.num (desk.toNat + s)) ∧ (∀ f ∈ free, ∀ y, (place f).Has y → d y = c y) ∧
       (∀ f ∈ rooms, ∀ y, (place f).Has y → d y = c y) ∧ ∀ o ∈ M, ∀ y, (o.tile L).Has y → d y = c y := by
   obtain ⟨⟨a₁, a₂, a₃, a₄⟩, -⟩ := apart_iff.1 g.tiled.apart
@@ -610,7 +624,7 @@ private theorem desk_only {t : Nat} (g : Good C desk c M free rooms lo hi) (ht :
   have off {u : Tile} (h : Tile.Apart (desk.toNat, deskSize) u) (y : Address bits) (hy : u.Has y) : d y = c y := same y fun h' => by simp only [Tile.Has, Tile.Apart] at *; omega
   exact ⟨fun s hs h => Piece.num_same (by omega) fun y hy => same y fun h' => by simp only [Tile.Has] at *; omega, fun f hf => off (a₂ f hf), fun f hf => off (a₃ f hf), fun o ho => off (a₄ o ho)⟩
 
-private theorem chain_free {l : List Word} {w : Word} (g : Good C desk c M free rooms lo hi) {s : Nat} (sub : ∀ a ∈ l, (a, s) ∈ free) (same : ∀ f ∈ free, ∀ y, (place f).Has y → d y = c y) (h : Chain c w l) :
+private theorem chain_free {l : List Word} {w : Word} (g : Good C desk c M free rooms lo hi notes) {s : Nat} (sub : ∀ a ∈ l, (a, s) ∈ free) (same : ∀ f ∈ free, ∀ y, (place f).Has y → d y = c y) (h : Chain c w l) :
     Chain d w l := h.same fun a ha => by
   have := g.free_in (sub a ha); have := (g.sizes _ (sub a ha)).spot
   simp only at *
@@ -623,8 +637,8 @@ theorem mem_shelf {s : Nat} {a : Word} (h : a ∈ LeanLean.shelf free s) : (a, s
   exact e ▸ this.1
 
 /-- **Take the first free cell of this size.** -/
-theorem pop {n : Nat} {a : Word} (g : Good C desk c M free rooms lo hi) (size : IsSize n) (is : c.num (desk.toNat + slotOf n) = a) (ne : a ≠ 0) :
-    ∃ free', Good C desk (c.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) (c.num a.toNat)) M free' ((a, n) :: rooms) lo hi := by
+theorem pop {n : Nat} {a : Word} (g : Good C desk c M free rooms lo hi notes) (size : IsSize n) (is : c.num (desk.toNat + slotOf n) = a) (ne : a ≠ 0) :
+    ∃ free', Good C desk (c.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) (c.num a.toNat)) M free' ((a, n) :: rooms) lo hi notes := by
   have ds : deskSize = 4096 := rfl
   have din := g.desk_in
   have chain := g.shelf n size
@@ -652,7 +666,7 @@ theorem pop {n : Nat} {a : Word} (g : Good C desk c M free rooms lo hi) (size : 
     · exact List.mem_append_left _ h
     · exact List.mem_append_right _ (.tail _ h)
   refine ⟨l₁ ++ l₂, g.narrow, ⟨fun y => (has y).trans ((g.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩),
-    (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart, fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, ?_, ?_, ?_⟩
+    (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart, fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, ?_, ?_, ?_, fun s hs => (fine.1 _ (by decide) (.inr size.no_note)).trans (g.noted s hs), g.one⟩
   · intro s hs
     refine chain_free g (sub s) fine.2.1 ?_
     by_cases st : s = t
@@ -675,8 +689,8 @@ theorem pop {n : Nat} {a : Word} (g : Good C desk c M free rooms lo hi) (size : 
   · exact fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho)
 
 /-- **Take boxes that nobody has ever used.** -/
-theorem bump {n : Nat} (g : Good C desk c M free rooms lo hi) (n8 : n % 8 = 0) (fits : n ≤ hi - lo) :
-    Good C desk (c.putNum (BitVec.ofNat bits desk.toNat) (BitVec.ofNat 64 (lo + n))) M free ((BitVec.ofNat 64 lo, n) :: rooms) (lo + n) hi := by
+theorem bump {n : Nat} (g : Good C desk c M free rooms lo hi notes) (n8 : n % 8 = 0) (fits : n ≤ hi - lo) :
+    Good C desk (c.putNum (BitVec.ofNat bits desk.toNat) (BitVec.ofNat 64 (lo + n))) M free ((BitVec.ofNat 64 lo, n) :: rooms) (lo + n) hi notes := by
   have ds : deskSize = 4096 := rfl
   have din := g.desk_in; have nin := g.new_in; have ord := g.order
   have big := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
@@ -690,7 +704,7 @@ theorem bump {n : Nat} (g : Good C desk c M free rooms lo hi) (n8 : n % 8 = 0) (
     simp only [Tile.Has, lo_is]; omega
   obtain ⟨⟨a₁, a₂, a₃, a₄⟩, ⟨b₂, b₃, b₄⟩, f, r, m, rm, x₁, x₂⟩ := apart_iff.1 g.tiled.apart
   refine ⟨g.narrow, ⟨fun y => (has y).trans ((g.tiled.has y).trans ?_), apart_iff.2 ⟨⟨?_, a₂, ?_, a₄⟩, ⟨?_, ?_, ?_⟩, f, ?_, m, ?_, ?_, x₂⟩, ?_⟩, by omega, Piece.num_putNum _ room _, (fine.1 8 (by omega) (by omega)).trans g.high,
-    ?_, g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho)⟩
+    ?_, g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun s hs => (fine.1 _ (by decide) (.inr (by decide))).trans (g.noted s hs), g.one⟩
   · simp only [tiles, List.mem_cons, List.mem_append, List.map_cons, or_and_right, exists_or, exists_eq_left, one]
     constructor
     · rintro (h | (h | h) | h | h | h)
@@ -745,15 +759,15 @@ theorem bump {n : Nat} (g : Good C desk c M free rooms lo hi) (n8 : n % 8 = 0) (
     exact chain_free g (fun a => mem_shelf) fine.2.1 (g.shelf s hs)
 
 /-- **Put an empty cell back** in front of the free ones of its size. -/
-theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo hi) (size : IsSize n) :
-    Good C desk ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))).putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a) M ((a, n) :: free) rooms lo hi := by
+theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo hi notes) (size : IsSize n) :
+    Good C desk ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))).putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a) M ((a, n) :: free) rooms lo hi notes := by
   have ds : deskSize = 4096 := rfl
   have din := g.desk_in; have spot := size.spot
   have ain := g.room_in (.head _)
   simp only at ain
   have off := (apart_iff.1 g.tiled.apart).1.2.2.1 _ (.head _)
   -- First the empty cell.
-  have g₁ : Good C desk (c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))) M free ((a, n) :: rooms) lo hi :=
+  have g₁ : Good C desk (c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))) M free ((a, n) :: rooms) lo hi notes :=
     g.scribble (.head _) (fun y hy => Piece.putNum_other (by omega) fun h => hy (by simp only [Tile.Has, place] at *; omega))
       (Piece.has_putNum (by omega) fun y hy => g.room_has (.head _) (by simp only [Tile.Has, place] at *; omega))
   have says : (c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))).num a.toNat = c.num (desk.toNat + slotOf n) := Piece.num_putNum _ (by omega) _
@@ -772,7 +786,7 @@ theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo
   have fromA : (e.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a).num a.toNat = e.num a.toNat :=
     Piece.num_same (by omega) fun y hy => fine.2.2.1 _ (.head _) y (by simp only [Tile.Has, place] at *; omega)
   refine ⟨g.narrow, ⟨fun y => (has y).trans ((g₁.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩),
-    (r.pairwise_iff Tile.Apart.symm).1 g₁.tiled.apart, fun t h => g₁.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g₁.low, (fine.1 8 (by omega) (by omega)).trans g₁.high, ?_, ?_, ?_⟩
+    (r.pairwise_iff Tile.Apart.symm).1 g₁.tiled.apart, fun t h => g₁.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g₁.low, (fine.1 8 (by omega) (by omega)).trans g₁.high, ?_, ?_, ?_, fun s hs => (fine.1 _ (by decide) (.inr size.no_note)).trans (g₁.noted s hs), g.one⟩
   · intro s hs
     have old := chain_free g₁ (fun a => mem_shelf) fine.2.1 (g₁.shelf s hs)
     by_cases st : s = n
@@ -786,6 +800,21 @@ theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo
     · exact size
     · exact g.sizes f hf
   · exact fun o ho => (g₁.shown o ho).same (g₁.cell_in ho).2.2.2 (fine.2.2.2 o ho)
+
+/-- **Write something else into the note.** -/
+theorem renote (g : Good C desk c M free rooms lo hi notes) (s : Word) : Good C desk (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) s) M free rooms lo hi [s] := by
+  have ds : deskSize = 4096 := rfl
+  have nt : noteAt = 4088 := rfl
+  have din := g.desk_in
+  have room : desk.toNat + noteAt + 8 ≤ 2 ^ bits := by omega
+  have same (y : Address bits) (h : ¬ Tile.Has (desk.toNat + noteAt, 8) y) := Piece.putNum_other (c := c) (w := s) room h
+  have fine := desk_only (d := c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) s) g (by omega) same
+  have has := Piece.has_putNum (c := c) (w := s) room fun y hy => g.desk_has (by simp only [Tile.Has] at *; omega)
+  refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, fun t ht => ?_,
+    g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun t ht => ?_, Nat.le_refl _⟩
+  · rw [fine.1 _ ht.spot.2.2.2.1 (.inl ht.no_note)]
+    exact chain_free g (fun a => mem_shelf) fine.2.1 (g.shelf t ht)
+  · rw [List.mem_singleton.1 ht]; exact Piece.num_putNum _ room _
 
 /-- A new head changes nothing about what's in the block, if it's for the same constructor. -/
 theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat + o.room L < 2 ^ bits) (heads : C.headAt + 8 ≤ o.room L)
@@ -847,8 +876,8 @@ theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat +
   · exact (Piece.putNum_other room hy).trans old
 
 /-- **Change the count** of a cell. -/
-theorem recount {o : Obj} {k : Option Nat} (g : Good C desk c (o :: M) free rooms lo hi) (most : ∀ n, k = some n → n ≤ C.most) :
-    Good C desk (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) ({ o with count := k } :: M) free rooms lo hi := by
+theorem recount {o : Obj} {k : Option Nat} (g : Good C desk c (o :: M) free rooms lo hi notes) (most : ∀ n, k = some n → n ≤ C.most) :
+    Good C desk (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) ({ o with count := k } :: M) free rooms lo hi notes := by
   have oin := g.cell_in (.head _)
   have s := g.shown o (.head _)
   have inside := s.heads

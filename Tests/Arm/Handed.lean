@@ -18,6 +18,7 @@ compile_def keepIf for arm
 compile_def fromLeft for arm
 compile_def fromRight for arm
 compile_def keepIfArray for arm
+compile_def callEach for arm
 compile_def everywhere for arm
 compile_def keepTwo for arm
 compile_def orThisOne for arm

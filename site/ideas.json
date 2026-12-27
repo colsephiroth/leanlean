@@ -1284,8 +1284,8 @@
    "state": "built",
    "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
    "why": "Most Lean programs do this all the time. It's the first half of the last of the five pieces.",
-   "sorted": "What it costs to call an unknown function has a name in the claim, and whoever puts the program together says how much that is. The other way was to ask how much stack is left before every call.",
-   "gap": "The functions that get handed over have to be put together by hand so far. How much stack one needs can't depend on what it gets, and a function that comes out of a list can't be called yet.",
+   "sorted": "Before each call of an unknown function, the code looks at a note that says how much stack is left. That costs a few instructions, and a program that runs short gets the same error as for no memory. The other way was a number in the claim, and for functions made of functions there may be none that fits.",
+   "gap": "The functions that get handed over have to be put together by hand so far. One that needs more stack the bigger its argument is can't be handed over yet.",
    "more": [
     "Tests.Handed.maps.compiled",
     "Tests.Handed.maps.arm.compiled"

@@ -18,6 +18,7 @@ compile_def keepIf
 compile_def fromLeft
 compile_def fromRight
 compile_def keepIfArray
+compile_def callEach
 compile_def everywhere
 compile_def keepTwo
 compile_def orThisOne

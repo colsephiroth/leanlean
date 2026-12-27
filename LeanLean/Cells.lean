@@ -7,14 +7,14 @@ go right there. That's how a list gets changed in place. Otherwise the cell stay
 
 namespace LeanLean
 
-variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R R' : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj} {w a : Word} {m : Made} {n : Nat}
+variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R R' : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj} {w a : Word} {m : Made} {n : Nat}
 
 attribute [local instance] lowestFirst
 
 /-- It doesn't matter in which order you say who holds what. -/
 theorem Fine.perm (p : R.Perm R') (h : Fine C desk c R) : Fine C desk c R' := by
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
-  refine ⟨M, free, lo, hi, g.perm (.refl _) ?_, r.outside fun a _ => List.Perm.count_eq ?_ a, fun w m k => v w m (p.mem_iff.2 k)⟩
+  refine ⟨M, free, lo, hi, (g.perm (.refl _) ?_).fewer (fun _ => (p.flatMap_right _).mem_iff.2) (Nat.le_of_eq (p.flatMap_right _).length_eq.symm), r.outside fun a _ => List.Perm.count_eq ?_ a, fun w m k => v w m (p.mem_iff.2 k)⟩
   · exact p.flatMap_right _
   · exact p.flatMap_right _
 
@@ -35,7 +35,7 @@ def Made.isCell : Made → Bool
   | .cell .. => true
   | _ => false
 
-theorem Fine.is (h : Fine C desk c (.value w m :: R)) : ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi ∧ Right L M (w :: R.flatMap Holder.words) ∧ Is L M w m :=
+theorem Fine.is (h : Fine C desk c (.value w m :: R)) : ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (w :: R.flatMap Holder.words) ∧ Is L M w m :=
   let ⟨M, free, lo, hi, g, r, v⟩ := h; ⟨M, free, lo, hi, g, r, v w m (.head _)⟩
 
 /-- A word that's an address stands for a constructor with something in it, and the cell says which one. -/
@@ -68,6 +68,10 @@ theorem Fine.has_cell (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = t
 set_option linter.panic false in
 /-- What `apart` leaves behind: a holder for every link. -/
 def holders (words : List Word) (ms : List Made) : List Holder := List.zipWith .value words ms
+theorem holders_notes : ∀ (words : List Word) (ms : List Made), (holders words ms).flatMap Holder.notes = []
+  | [], _ => rfl
+  | _ :: _, [] => rfl
+  | _ :: ws, _ :: ms => holders_notes ws ms
 
 /-- **Nobody else holds it.** Then you have the empty cell, and everything that it links to. -/
 theorem Fine.last (h : Fine C desk c (.value w m :: R)) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (row : m.row = false) :
@@ -88,7 +92,7 @@ theorem Fine.last (h : Fine C desk c (.value w m :: R)) (real : L.real w) (n1 : 
     | nil => rfl
     | cons s l ih => simp only [holders, List.map_cons, List.zipWith_cons_cons, List.flatMap_cons, Holder.rooms] at *; rw [ih]; rfl
   refine ⟨ne, M, free, lo, hi, ?_, ?_, fun v n q => ?_⟩
-  · rw [rooms_cons ne, List.flatMap_append, none_, List.nil_append, ← k.1]; exact g.gone
+  · rw [rooms_cons ne, List.flatMap_append, none_, List.nil_append, ← k.1, List.flatMap_cons, List.flatMap_append, holders_notes]; exact g.gone
   · show Right L M (List.flatMap Holder.words (_ ++ R)); rw [List.flatMap_append, words, ← k.2.1]; exact gone
   · rcases List.mem_cons.1 q with q | q
     · cases q
@@ -535,7 +539,11 @@ theorem Fine.close {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c (.r
     have := (g.shown p hp).size.spot; have := shown.size.spot
     omega
   have v : Is L (o :: M) o.at_ m := is M fun w m e => vals w m (.tail _ (List.mem_append_left _ e))
-  refine ⟨o :: M, free, lo, hi, g.made shown, r.made one new even v, fun x n k => ?_⟩
+  refine ⟨o :: M, free, lo, hi, (g.made shown).fewer (fun s hs => ?_) ?_, r.made one new even v, fun x n k => ?_⟩
+  · show s ∈ (H ++ R).flatMap Holder.notes
+    rw [List.flatMap_append]; exact List.mem_append_right _ hs
+  · show (R.flatMap Holder.notes).length ≤ ((H ++ R).flatMap Holder.notes).length
+    rw [List.flatMap_append, List.length_append]; exact Nat.le_add_left ..
   rcases List.mem_cons.1 k with e | k
   · cases e; exact v
   · exact (vals x n (.tail _ (List.mem_append_right _ k))).grow (.tail o)

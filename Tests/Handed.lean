@@ -36,6 +36,9 @@ def fromLeft (f : List Nat → Nat → List Nat) (xs : List Nat) : List Nat := x
 def fromRight (f : Nat → List Nat → List Nat) (xs : List Nat) : List Nat := xs.foldr f []
 def keepIfArray (f : Nat → Bool) (xs : Array Nat) : Array Nat := xs.filter f
 
+/-- One that comes out of a list. -/
+def callEach (fs : List (Nat → Option Nat)) (x : Nat) : List (Option Nat) := fs.map (· x)
+
 /-! ## Trees -/
 
 def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match t with

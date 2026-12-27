@@ -1448,12 +1448,12 @@ def maps (f : UInt64 → UInt64) (xs : List UInt64) : List UInt64 := xs.map f
 compile_def twice
 compile_def maps
 
-theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
-    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 176 < 2 ^ 31) :
-    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 176)
+theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v spare : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 176 spare.toNat)
 ```
 
-- **Math:** for every function f: if w stands for f and v for xs in a pool P where everything is right, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(64 + stack(f), 176) boxes of stack. 0 only comes if fewer than room(f, xs) + room(f, f(xs)) boxes in a row were free.
+- **Math:** for every function f and every s < 2³¹: if w stands for f and v for xs in a pool P where everything is right, and the note on the desk says s, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(176, s) boxes of stack. 0 only comes if s < 1280, or if fewer than room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes in a row were free.
 - **English:** it's the same promise as for every other function that makes values, and it holds for any `f` that anybody could hand over. Nobody has to know which one. `twice` lets `f` be shared or lets go of it, like any other value.
 
 **What it means that a word stands for a function.** For a number or a list, that's a question about the bytes in a cell. For a function it can't be, because nobody can look at code and see which function it is. So here a word comes with a promise:
@@ -1461,37 +1461,39 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
 ```lean
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ lib.on.Has code a ∧
-    ∀ (desk : Word) (x : α) (v : Word) (others : List Holder) (P : Pool 64), Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) →
-      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r (lib.stack f) ∧ Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+    ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
-- **Math:** w stands for f if it leads to a cell whose first link is a number a, there's code at a, and for every x and every pool where v stands for x, that code always comes back from (w, v) with a word for f(x), in stack(f) boxes of stack and room(f, x) boxes of new memory, or with 0
+- **Math:** w stands for f if it leads to a cell whose first link is a number a, there's code at a, and for every x, every s with 1024 ≤ s < 2³¹ and every pool where v stands for x and the note says s, that code always comes back from (w, v) with a word for f(x), in s boxes of stack and room(f, x, s) boxes of new memory, or with 0
 - **English:** the word leads to an ordinary cell. The first thing in it is the address of some code, and behind that is whatever the function remembers, like the 3 in `(· + 3)`. The code gets that cell and the argument. What it promises is what `compile_def` proves for any function that makes values, so nothing new has to be trusted. Copying, sharing and cleaning up a function is what it is for every other cell.
 
-**What it costs to call one** isn't something that the caller can know, so the claim has names for it, `lib.stack f` and `lib.room f x`:
+**What it costs to call one** isn't something that the caller can know. For the stack, there's a note at the end of the pool's desk that says how much of it is left for functions that somebody handed over. Before such a call, the caller looks at it. If there's enough, it takes 256 boxes off for itself, and puts them back afterwards. If there isn't, it gives up with 0, as if there was no memory. So a function that calls itself too often through other functions ends in an error and not in a crash. For new memory, the claim has a name, `lib.room f x s`:
 
 ```lean
 class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts L)) where
-  text  : List Byte
-  base  : Word
-  stack : ∀ {α β : Type}, (α → β) → Nat
-  room  : ∀ {α β : Type}, (α → β) → α → Nat
-  small : ∀ {α β : Type} (f : α → β), stack f < 2 ^ 31
-  more  : ∀ {α β γ : Type} (f : α → β → γ) (x : α), stack (f x) ≤ stack f
+  text : List Byte
+  base : Word
+  room : ∀ {α β : Type}, (α → β) → α → Word → Nat
+
+inductive Holder where
+  | value (w : Word) (m : Made)
+  | room (a : Word) (n : Nat)
+  | note (s : Word)
 ```
 
-- **Math:** a row of bytes and where it is, a number stack(f) < 2³¹ for every function f, and a number room(f, x) for every f and x. If f(x) is a function too, stack(f(x)) ≤ stack(f).
-- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. The numbers only exist in proofs, and no program looks at them. Whoever puts a whole program together knows all of its functions, and can say what the numbers are. The other way would be code that asks how much stack is left before each call, and gives up if it's too little. That costs time in every call, and then `twice` could fail in one more way.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s. Whoever holds something of a pool holds a value m in a word w, an empty block of n boxes at a, or the knowledge that the note says s.
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 
 ```lean
 theorem twice_in_front (base : Word) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
-    (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: others)) :
-    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 304
+    (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: .note 1280 :: others)) :
+    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) (.note 1280 :: others) P 48 1280
 ```
 
-- **Math:** if w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 304 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
+- **Math:** if w stands for (base, x, none) and v for xs, the note says 1280, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 1280 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
 - **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
@@ -1515,8 +1517,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 **What doesn't work yet:**
 
 - Making a new function while the program runs, like `fun x => x + k`, and giving `f x` a second argument later. So the ones that get handed over in the tests are put together by hand.
-- A function that needs more stack the bigger its argument is, like one that goes through a tree. `lib.stack f` is one number for `f`, whatever it gets.
-- Calling a function that comes out of a list or another value. The claim has to say how much stack that takes, and it can only talk about the function's own arguments.
+- Handing over a function that needs more stack the bigger its argument is, like one that goes through a tree. It would have to look at the note each time that it calls itself, and so far only functions that call an unknown one do that.
 - A function argument in a function in `New`, in one that answers with a number, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
 

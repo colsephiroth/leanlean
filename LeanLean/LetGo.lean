@@ -7,7 +7,7 @@ be a whole tree, and this file has the loop that goes through all of it without 
 
 namespace LeanLean
 
-variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {o : Obj}
+variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj}
 
 attribute [local instance] lowestFirst
 
@@ -61,17 +61,17 @@ theorem Shown.link (s : Shown C c o) (form : o.form = .cell) (narrow : bits ≤ 
   exact Compile.number_is (by omega) fun x v hv => parts x v (h x v hv)
 
 /-- The boxes of a cell are there. -/
-theorem Good.can_cell (g : Good C desk c M free rooms lo hi) (m : o ∈ M) {i : Nat} (h : i + 8 ≤ o.room L) : Can c o.at_ i := by
+theorem Good.can_cell (g : Good C desk c M free rooms lo hi notes) (m : o ∈ M) {i : Nat} (h : i + 8 ≤ o.room L) : Can c o.at_ i := by
   have := g.cell_in m
   exact ⟨g.narrow, by omega, fun y hy => g.cell_has m (by simp only [Tile.Has, Obj.tile] at *; omega)⟩
-theorem Good.can_head (g : Good C desk c M free rooms lo hi) (m : o ∈ M) : Can c o.at_ C.headAt := g.can_cell m (g.shown o m).heads
+theorem Good.can_head (g : Good C desk c M free rooms lo hi notes) (m : o ∈ M) : Can c o.at_ C.headAt := g.can_cell m (g.shown o m).heads
 
 /-- **Is this word an address?** The bits of the mask say so. -/
 theorem Counts.real_test (C : Counts L) {w : Word} : w &&& BitVec.ofNat 64 C.mask = 0 ↔ L.real w := (C.real_iff w).symm
 
 /-- What somebody holds, taken apart: if it's an address, then there's a cell. -/
 theorem Fine.cell {w : Word} {m : Made} (h : Fine C desk c (.value w m :: R)) (real : L.real w) :
-    ∃ (o : Obj) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat), o.at_ = w ∧ Good C desk c (o :: M) free (R.flatMap Holder.rooms) lo hi ∧
+    ∃ (o : Obj) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat), o.at_ = w ∧ Good C desk c (o :: M) free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧
       Right L (o :: M) (w :: R.flatMap Holder.words) ∧ Is L (o :: M) w m ∧ ∀ v n, .value v n ∈ R → Is L (o :: M) v n := by
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
   have r : Right L M (w :: R.flatMap Holder.words) := r
@@ -112,7 +112,7 @@ If you hold a list, you can also look at its first element, and at that one's pa
 
 /-- **English:** what `Fine` says, for these books. Also every word in `S` stands for the value that's next to it. -/
 structure SeenAt (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) (S : List (Word × Made)) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat) : Prop where
-  good  : Good C desk c M free (R.flatMap Holder.rooms) lo hi
+  good  : Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes)
   right : Right L M (R.flatMap Holder.words)
   vals  : ∀ w m, .value w m ∈ R → Is L M w m
   seen  : ∀ p ∈ S, Is L M p.1 p.2 ∧ (L.real p.1 → p.1 ∈ M.map Obj.at_)
@@ -158,12 +158,12 @@ theorem cell (h : SeenAt C desk c R S M free lo hi) (s : (w, m) ∈ S) (real : L
 
 /-- Change the count, and with it who holds the cell. Nothing else changes. -/
 theorem recount {R' : List Holder} {k : Option Nat} (h : SeenAt C desk c R S (o :: M) free lo hi) (is : Is L (o :: M) o.at_ m) (sub : ∀ h ∈ R', h ∈ Holder.value o.at_ m :: R)
-    (rooms : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (most : ∀ n, k = some n → n ≤ C.most)
+    (rooms : R'.flatMap Holder.rooms = R.flatMap Holder.rooms ∧ R'.flatMap Holder.notes = R.flatMap Holder.notes) (most : ∀ n, k = some n → n ≤ C.most)
     (own : ∀ n, k = some n → 0 < n ∧ n = uses (o :: M) o.at_ + (R'.flatMap Holder.words).count o.at_) (rest : ∀ b, b ≠ o.at_ → (R'.flatMap Holder.words).count b = (R.flatMap Holder.words).count b) :
     Seen C desk (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) R' S ∧
       (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))).left desk = c.left desk := by
   have g' := h.good.recount most
-  refine ⟨⟨_, free, lo, hi, by rw [rooms]; exact g', h.right.recounted own rest, fun v n k => ?_, fun p k => ⟨(h.seen p k).1.grow LeanLean.recount, (h.seen p k).2⟩⟩, g'.left.trans h.good.left.symm⟩
+  refine ⟨⟨_, free, lo, hi, by rw [rooms.1, rooms.2]; exact g', h.right.recounted own rest, fun v n k => ?_, fun p k => ⟨(h.seen p k).1.grow LeanLean.recount, (h.seen p k).2⟩⟩, g'.left.trans h.good.left.symm⟩
   rcases List.mem_cons.1 (sub _ k) with e | k
   · cases e; exact is.grow LeanLean.recount
   · exact (h.vals v n k).grow LeanLean.recount
@@ -218,7 +218,7 @@ private theorem slot_order (C : Counts L) (ks : List Kind) (small : ∀ s, Kind.
         rw [more] at this; simp only [List.zipIdx_cons, List.filterMap_cons, slot?, List.getElem_cons_succ, this]; simp [Part.kind]; omega
 
 /-- **A cell in the books, seen as a value.** Its links are where the layout says, they're the links in the books, and they stand for what the value has there. -/
-theorem Good.slots (g : Good C desk c M free rooms lo hi) (r : Right L M (R.flatMap Holder.words)) (mem : o ∈ M) (is : Is L M o.at_ m) (row : m.row = false) :
+theorem Good.slots (g : Good C desk c M free rooms lo hi notes) (r : Right L M (R.flatMap Holder.words)) (mem : o ∈ M) (is : Is L M o.at_ m) (row : m.row = false) :
     o.form = .cell ∧ o.room L = m.room L ∧ (o.links = (m.slots L).map fun s => c.num (o.at_.toNat + s.1)) ∧ (∀ i (h : i < (m.slots L).length), (m.slots L)[i].1 = C.linkAt + 8 * i) ∧
       (∀ s ∈ m.slots L, s.1 + 8 ≤ o.room L ∧ (s.1 + 8 ≤ C.headAt ∨ C.headAt + 8 ≤ s.1) ∧ Is L M (c.num (o.at_.toNat + s.1)) s.2) := by
   have sh := g.shown o mem
@@ -319,7 +319,7 @@ theorem share_most (h : Seen C desk c R [(w, m)]) (real : L.real w) (full : C.co
   have s := h.good.shown o (.head _)
   have z := (s.says C.most_pos (Nat.le_refl _)).1 full
   have f := s.fit; rw [z] at f
-  have := h.recount (R' := .value o.at_ m :: R) (k := none) is (fun _ h => h) rfl nofun nofun fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
+  have := h.recount (R' := .value o.at_ m :: R) (k := none) is (fun _ h => h) ⟨rfl, rfl⟩ nofun nofun fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
   rw [show c.num (o.at_.toNat + C.headAt) - C.count.put C.most = C.head o.tag (o.marks C).1 (o.marks C).2 ((none : Option Nat).getD 0) by
     rw [s.head, z]; exact Counts.head_zero f]
   exact ⟨let ⟨M, free, lo, hi, h⟩ := this.1; ⟨M, free, lo, hi, h.good, h.right, h.vals⟩, this.2⟩
@@ -339,7 +339,7 @@ theorem share_more (h : Seen C desk c R [(w, m)]) (real : L.real w) (n0 : C.coun
     have : n ≠ C.most := fun h => n1 ((s.says C.most_pos (Nat.le_refl _)).2 (h ▸ e))
     have f := s.fit; rw [e] at f
     have f' : C.Fit o.tag (o.marks C).1 (o.marks C).2 (n + 1) := ⟨f.tag, f.links, f.size, by have := C.most_fits; omega⟩
-    have := h.recount (R' := .value o.at_ m :: R) (k := some (n + 1)) is (fun _ h => h) rfl (by rintro _ ⟨⟩; omega)
+    have := h.recount (R' := .value o.at_ m :: R) (k := some (n + 1)) is (fun _ h => h) ⟨rfl, rfl⟩ (by rintro _ ⟨⟩; omega)
       (by rintro _ ⟨⟩; refine ⟨by omega, ?_⟩; show _ = _ + (o.at_ :: R.flatMap Holder.words).count _; rw [List.count_cons_self]; omega)
       fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
     rw [show c.num (o.at_.toNat + C.headAt) + C.one = C.head o.tag (o.marks C).1 (o.marks C).2 ((some (n + 1)).getD 0) by
@@ -451,7 +451,7 @@ theorem ToDo.same {D : List Going} (e : ∀ g ∈ D, ∀ y, (place (g.room L)).H
 
 /-- **What's true each time around the loop.** `w` is what to let go of next, and `D` are the cells on their way out. Every link in them that wasn't let go of yet still has its holder. -/
 def Loose (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (w s : Word) (D : List Going) (R : List Holder) : Prop :=
-  (∃ free lo hi, Good C desk c M free (D.map (Going.room L) ++ R.flatMap Holder.rooms) lo hi) ∧ Right L M (w :: (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
+  (∃ free lo hi, Good C desk c M free (D.map (Going.room L) ++ R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes)) ∧ Right L M (w :: (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
     (∀ v n, .value v n ∈ R → Is L M v n) ∧ ToDo C c s D
 
 /-- **Math:** 2 · (all links in M) + 2 · (all links that are still to do) + (all blocks on their way out) + 1 if w is an address
@@ -472,13 +472,13 @@ noncomputable def freed (c : Piece bits) (desk a : Word) (n : Nat) : Piece bits 
 
 /-! Which boxes a step leaves alone. -/
 
-theorem Good.first_apart {f : Word × Nat} (g : Good C desk c M free (f :: rooms) lo hi) :
+theorem Good.first_apart {f : Word × Nat} (g : Good C desk c M free (f :: rooms) lo hi notes) :
     Tile.Apart (desk.toNat, deskSize) (place f) ∧ ∀ e ∈ rooms, Tile.Apart (place f) (place e) ∧ Tile.Apart (desk.toNat, deskSize) (place e) := by
   obtain ⟨⟨_, _, a, _⟩, _, _, r, _⟩ := Good.apart_iff.1 g.tiled.apart
   rw [List.map_cons, List.pairwise_cons] at r
   exact ⟨a _ (.head _), fun e h => ⟨r.1 _ (List.mem_map_of_mem h), a _ (.tail _ h)⟩⟩
 
-theorem freed_same {a : Word} {n : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi) (size : IsSize n) {e : Word × Nat} (he : e ∈ rooms) (y : Address bits) (hy : (place e).Has y) :
+theorem freed_same {a : Word} {n : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi notes) (size : IsSize n) {e : Word × Nat} (he : e ∈ rooms) (y : Address bits) (hy : (place e).Has y) :
     freed c desk a (slotOf n) y = c y := by
   have ⟨_, k⟩ := g.first_apart; have ⟨x, z⟩ := k e he
   have := g.desk_in; have := g.room_in (.head _); have spot := size.spot
@@ -486,16 +486,16 @@ theorem freed_same {a : Word} {n : Nat} (g : Good C desk c M free ((a, n) :: roo
   rw [freed, Piece.putNum_other (by omega) (by simp only [Tile.Has]; omega), Piece.putNum_other (by omega) (by simp only [Tile.Has]; omega)]
 
 /-- Give back the first empty block in hand. The others stay as they are. -/
-theorem Good.give {a : Word} {n : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi) (size : IsSize n) :
-    Good C desk (freed c desk a (slotOf n)) M ((a, n) :: free) rooms lo hi ∧ (freed c desk a (slotOf n)).left desk = c.left desk :=
+theorem Good.give {a : Word} {n : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi notes) (size : IsSize n) :
+    Good C desk (freed c desk a (slotOf n)) M ((a, n) :: free) rooms lo hi notes ∧ (freed c desk a (slotOf n)).left desk = c.left desk :=
   ⟨g.push size, (g.push size).left.trans g.left.symm⟩
 
-theorem Good.fits (g : Good C desk c M free rooms lo hi) {D : List Going} (sub : ∀ e ∈ D, e.room L ∈ rooms) : ∀ g ∈ D, g.o.at_.toNat + g.o.room L ≤ 2 ^ bits := fun e m => by
+theorem Good.fits (g : Good C desk c M free rooms lo hi notes) {D : List Going} (sub : ∀ e ∈ D, e.room L ∈ rooms) : ∀ g ∈ D, g.o.at_.toNat + g.o.room L ≤ 2 ^ bits := fun e m => by
   have := g.room_in (sub e m); simp only [Going.room] at this; omega
 
 /-- Change eight boxes of the first empty block in hand. -/
-theorem Good.write {a : Word} {n i : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi) (v : Word) (hi' : i + 8 ≤ n) :
-    Good C desk (c.putNum (BitVec.ofNat bits (a.toNat + i)) v) M free ((a, n) :: rooms) lo hi ∧
+theorem Good.write {a : Word} {n i : Nat} (g : Good C desk c M free ((a, n) :: rooms) lo hi notes) (v : Word) (hi' : i + 8 ≤ n) :
+    Good C desk (c.putNum (BitVec.ofNat bits (a.toNat + i)) v) M free ((a, n) :: rooms) lo hi notes ∧
       (∀ e ∈ rooms, ∀ y, (place e).Has y → c.putNum (BitVec.ofNat bits (a.toNat + i)) v y = c y) ∧
       ∀ j, j + 8 ≤ n → j + 8 ≤ i ∨ i + 8 ≤ j → (c.putNum (BitVec.ofNat bits (a.toNat + i)) v).num (a.toNat + j) = c.num (a.toNat + j) := by
   have rin := g.room_in (.head _); simp only at rin
@@ -529,7 +529,7 @@ theorem skip (h : Loose C desk c M w s D R) (real : L.real w) (n0 : C.count.get 
 /-- What it says about a block of ours that's on its last holder: it's off the books, and here's what was in it. -/
 theorem last (h : Loose C desk c M w s D R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) :
     ∃ (o : Obj) (M' : List Obj) (free : List (Word × Nat)) (lo hi : Nat), o.at_ = w ∧ M.Perm (o :: M') ∧ Shown C c o ∧ o.count = some 1 ∧
-      Good C desk c M' free ((w, o.room L) :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi ∧
+      Good C desk c M' free ((w, o.room L) :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi (R.flatMap Holder.notes) ∧
       Right L M' (o.links ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧ (∀ v n, .value v n ∈ R → Is L M' v n) ∧ ToDo C c s D := by
   obtain ⟨⟨free, lo, hi, g⟩, r, v, t⟩ := h
   obtain ⟨o, M', rfl, p⟩ := r.find (r.holds (.head _) real)
@@ -821,7 +821,7 @@ theorem row_many (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.
 /-- Nothing in hand, but there's a block on its way out: what it says. -/
 theorem first (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠ 0) :
     ∃ (g : Going) (D : List Going) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat) (below : Word), g.o.at_ = s ∧ g.Shown C c below ∧ ToDo C c below D ∧
-      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
+      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi (R.flatMap Holder.notes) ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
       (∀ v n, .value v n ∈ R → Is L M v n) ∧ 2 * (M.map fun o => o.links.length).sum + 2 * (g.words.length + (D.flatMap Going.words).length) + D.length + 1 ≤ k := by
   obtain ⟨M, D, ⟨⟨free, lo, hi, g⟩, r, v, t⟩, le⟩ := h
   rw [toLetGo, real_none C no] at le
@@ -835,7 +835,7 @@ theorem first (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠ 0) :
 /-- The same, once it's clear that it's a cell. -/
 theorem first_cell (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠ 0) (cell : C.size.get (c.num (s.toNat + C.headAt)) ≠ 0) :
     ∃ (g : Going) (D : List Going) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat) (below : Word), g.o.at_ = s ∧ g.InCell C c below ∧ ToDo C c below D ∧
-      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
+      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi (R.flatMap Holder.notes) ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
       (∀ v n, .value v n ∈ R → Is L M v n) ∧ 2 * (M.map fun o => o.links.length).sum + 2 * (g.words.length + (D.flatMap Going.words).length) + D.length + 1 ≤ k := by
   obtain ⟨g, D, M, free, lo, hi, b, e, sh, rest⟩ := h.first no ne
   cases sh with
@@ -843,7 +843,7 @@ theorem first_cell (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠
   | row sh => exact absurd (e ▸ sh.head) cell
 theorem first_row (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠ 0) (row : C.size.get (c.num (s.toNat + C.headAt)) = 0) :
     ∃ (g : Going) (D : List Going) (M : List Obj) (free : List (Word × Nat)) (lo hi : Nat) (below : Word), g.o.at_ = s ∧ g.InRow C c below ∧ ToDo C c below D ∧
-      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
+      Good C desk c M free (g.room L :: (D.map (Going.room L) ++ R.flatMap Holder.rooms)) lo hi (R.flatMap Holder.notes) ∧ Right L M (g.words ++ (D.flatMap Going.words ++ R.flatMap Holder.words)) ∧
       (∀ v n, .value v n ∈ R → Is L M v n) ∧ 2 * (M.map fun o => o.links.length).sum + 2 * (g.words.length + (D.flatMap Going.words).length) + D.length + 1 ≤ k := by
   obtain ⟨g, D, M, free, lo, hi, b, e, sh, rest⟩ := h.first no ne
   cases sh with
@@ -1131,15 +1131,15 @@ theorem slotFrom_is {k : Nat} : ∀ (j : Nat) (n s : UInt64), n.toNat = 2 ^ (12 
     rw [slotFrom, dite_eq_right big, slotFrom_is (k := k) j _ _ half (by omega) (by omega), more]; omega
 
 /-- **Math:** slotOf(n), for a word n -/
-@[noinline] def slotWord (n : UInt64) : UInt64 := if n < 3680 then n else slotFrom n 3680
+@[noinline] def slotWord (n : UInt64) : UInt64 := if n < 3672 then n else slotFrom n 3672
 
 theorem slotWord_is {n : UInt64} (h : IsSize n.toNat) : (slotWord n).toNat = slotOf n.toNat := by
   rcases h with ⟨a, b, c⟩ | ⟨k, a, b, e⟩
-  · rw [slotWord, ite_eq_left (show n < 3680 from c), slotOf_small c]
+  · rw [slotWord, ite_eq_left (show n < 3672 from c), slotOf_small c]
   · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le a
-    have big : ¬ n < 3680 := by have := (IsSize.big a).2; show ¬ n.toNat < 3680; omega
-    rw [slotWord, ite_eq_right big, e, slotOf_big a, slotFrom_is (k := 0) j n 3680 e b (by show 3680 + 8 * j < _; omega)]
-    show 3680 + _ = 3680 + _; omega
+    have big : ¬ n < 3672 := by have := (IsSize.big a).2; show ¬ n.toNat < 3672; omega
+    rw [slotWord, ite_eq_right big, e, slotOf_big a, slotFrom_is (k := 0) j n 3672 e b (by show 3672 + 8 * j < _; omega)]
+    show 3672 + _ = 3672 + _; omega
 
 theorem slotWord_at {n : Word} (h : IsSize n.toNat) : (slotWord ⟨n⟩).toBitVec.toNat = slotOf n.toNat := slotWord_is (n := ⟨n⟩) h
 
