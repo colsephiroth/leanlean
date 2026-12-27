@@ -929,6 +929,37 @@ def opened (e : Expr) : MetaM Expr := do
     return f.beta e.getAppArgs
   | _ => return e
 
+/-- A question about numbers, said plainly. The type of a number can have a name of its own, like `Var` for `Nat`. And whether one place in a string comes before another is a question about the numbers in there. -/
+partial def plainly (p : Expr) : MetaM Expr := do
+  match p.getAppFnArgs with
+  | (``And, #[a, b]) | (``Or, #[a, b]) => return mkApp2 p.getAppFn (← plainly a) (← plainly b)
+  | (``Not, #[a]) => return mkApp p.getAppFn (← plainly a)
+  | (c, args) =>
+    let order := [``LT.lt, ``LE.le, ``GT.gt, ``GE.ge].contains c && args.size == 4
+    unless order || ([``Eq, ``Ne].contains c && args.size == 3) || (c == ``BEq.beq && args.size == 4) do return p
+    let type := args[0]!
+    if type.isConstOf ``Nat || type.hasLooseBVars then return p
+    let t ← whnfR type
+    if t.isConstOf ``Nat then return mkAppN p.getAppFn (args.set! 0 t)
+    if !order || (← isNative t) || t.isConstOf ``Int then return p
+    if c == ``GT.gt then return ← plainly (mkApp4 (mkConst ``LT.lt p.getAppFn.constLevels!) type args[1]! args[3]! args[2]!)
+    if c == ``GE.ge then return ← plainly (mkApp4 (mkConst ``LE.le p.getAppFn.constLevels!) type args[1]! args[3]! args[2]!)
+    let some p' ← unfoldProjInst? p | return p
+    let p' ← sides p'.headBeta
+    -- What it unfolds to can have a name too.
+    if [``LT.lt, ``LE.le].contains p'.getAppFn.constName! then plainly p' else
+      let some p'' ← unfoldDefinition? p' | return p
+      plainly (← sides p''.headBeta)
+where
+  /-- A field of something that's written out is that field. -/
+  sides (p : Expr) : MetaM Expr := do
+    unless p.getAppFn.isConst do return p
+    let field? (a : Expr) : MetaM (Option Expr) := do
+      let some x ← unfoldDefinition? a | return none
+      let .proj _ i b := x.headBeta | return none
+      projectCore? b i
+    return mkAppN p.getAppFn (← p.getAppArgs.mapM fun a => do return (← field? a).getD a)
+
 /-- A question that compares two numbers. The theorem says how to ask a function instead, and whether that one gets them the other way around. -/
 def natAsk? (p : Expr) : Option ((Name × Bool) × Expr × Expr) := match p.getAppFnArgs with
   | (``LT.lt, #[.const ``Nat _, _, a, b]) => some ((``natLess_lt, false), a, b)
@@ -1201,6 +1232,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if let .const c _ := e.getAppFn then if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome then
       let e' ← headFirst e
       if e' != e then return ← ready (.again e' none)
+  if e.isAppOf ``BEq.beq then
+    let e' ← plainly e
+    if e' != e then return ← ready (.again e' none)
   if native then if let some spot ← natural s e linked then return spot
   -- A proof in there can still be about a value. That doesn't matter, because it isn't there when the program runs.
   if ← pure native <&&> (pure (isPure s e) <||> return isPure s (← withoutProofs e)) then
@@ -1899,6 +1933,8 @@ where
 /-- A question about numbers. -/
 partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MetaM Spot := do
   if p.getAppFn.isLambda then return ← asking s e p.headBeta inst put yes no
+  let plain ← plainly p
+  if plain != p then return { e, todo := .again (put plain inst) none }
   -- For two strings there's a loop that finds out, and what comes back is a `Bool`.
   let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``String then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
   if let some x := p'.find? fun x => x.isAppOfArity ``Eq 3 && (x.getArg! 0).isConstOf ``String && !x.hasLooseBVars then
