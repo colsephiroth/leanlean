@@ -317,6 +317,10 @@ theorem Fine.u32_in {x : UInt32} {i : InWord} (h : Fine C desk c (.value w (.num
   rw [UInt64.toNat_toUInt32, UInt64.toNat_ofBitVec, BitVec.toNat_ofNat]; have := x.toNat_lt; omega
 theorem Fine.bool_in {x : Bool} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) : x = (UInt64.ofBitVec (w >>> i.shift) != 0) := by
   rw [(h.number_in is).1]; cases x <;> decide
+/-- A letter, from its number. Only the number is there when the program runs. -/
+theorem letter_is {x : Char} {n : UInt32} (h : x.val = n) : x = ⟨n, h ▸ x.valid⟩ := Char.ext h
+theorem Fine.char_in {x : Char} {i : InWord} (h : Fine C desk c (.value w (.number 4 x.toNat) :: R)) (is : L.alone 4 = some i) : x.val = (UInt64.ofBitVec (w >>> i.shift)).toUInt32 :=
+  Fine.u32_in (x := x.val) h is
 theorem Fine.which_in {α : Type} [Choice α] {x : α} {i : InWord} (h : Fine C desk c (.value w (.number 1 (which x)) :: R)) (is : L.alone 1 = some i) : which x = (UInt64.ofBitVec (w >>> i.shift)).toUInt8.toNat := by
   rw [(h.number_in is).1, UInt64.toNat_toUInt8, UInt64.toNat_ofBitVec, BitVec.toNat_ofNat]; have := Choice.small x; omega
 
