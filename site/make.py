@@ -340,7 +340,7 @@ if demo:
     with open(pieces_file, "w", encoding="utf-8") as f: f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in life) + "\n]\n")
     sys.exit()
 with open(pieces_file, encoding="utf-8") as f: life = json.load(f)
-if [x["id"] for x in life] != [d["id"] for d in hand["life"]]: bad.append("the list of pieces of Game of Life has changed. Build the demo and run site/make.py --demo")
+if [(x["id"], " ".join(x["where"]), x.get("purpose")) for x in life] != [(d["id"], d["where"], d.get("purpose")) for d in hand["life"]]: bad.append("the list of pieces of Game of Life has changed. Build the demo and run site/make.py --demo")
 for x in life:
     for i in x["ideas"]:
         if i not in ideas: bad.append(f"Game of Life: no idea {i} any more. Build the demo and run site/make.py --demo")
