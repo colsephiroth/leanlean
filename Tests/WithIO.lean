@@ -6,7 +6,7 @@ import LeanLean.Named
 namespace Tests.Making
 
 /-- Either one number in a list, or an error. -/
-@[noinline] def notZero (x : UInt64) : IO (List UInt64) := if x == 0 then throw (.userError "zero") else return [x]
+@[noinline] def notZero (x : UInt64) : IO (List UInt64) := if x != 0 then return [x] else throw (.userError "zero")
 
 /-- If the first call stops with an error, there's no second one, and the error is the answer. -/
 def bothOf (x y : UInt64) : IO (List (List UInt64)) := do

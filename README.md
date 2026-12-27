@@ -1314,7 +1314,7 @@ compile_def Task.turn
 **Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can't read or change anything outside yet:
 
 ```lean
-def notZero (x : UInt64) : IO (List UInt64) := if x == 0 then throw (.userError "zero") else return [x]
+def notZero (x : UInt64) : IO (List UInt64) := if x != 0 then return [x] else throw (.userError "zero")
 
 def bothOf (x y : UInt64) : IO (List (List UInt64)) := do
   let a ← notZero x
