@@ -674,6 +674,8 @@ structure Spot where
   whole : Bool := true
   /-- This is about a part of the number `op`, and `op` is the rest of it: something like `n - 1`. -/
   op?   : Option (Expr × (Expr → Expr)) := none
+  /-- This is a structure that comes apart, and it does so everywhere at once. -/
+  everywhere : Bool := false
 
 /-- A number that takes some work is worked out once, also if it's there more than once. -/
 def Spot.once (s : Spot) : MetaM Spot := do
@@ -681,7 +683,7 @@ def Spot.once (s : Spot) : MetaM Spot := do
   let whole := s.fill s.e
   let fill (z : Expr) : Expr := whole.replace fun x => if x == op then some (f z) else none
   let ok ← withLocalDeclD `z (← inferType s.e) fun z => isTypeCorrect (fill z)
-  return if ok then { s with fill } else s
+  return if ok then { s with fill } else { s with everywhere := false }
 
 def Spot.inside (s : Spot) (f : Expr → Expr) : Spot := { s with fill := f ∘ s.fill, whole := false }
 
@@ -1198,6 +1200,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if (← whnfR (← inferType args[i]!)).isAppOf ``ForInStep then if ← settled s args[i]! then continue
     -- Neither is there anything to make for a structure with only one thing in it, when this function gets opened up anyway.
     if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if (← onlyField? k.induct).isSome then if ← settled s args[i]! then continue
+    -- A number that's in a register can stay there, because the function doesn't get it: it gets opened up right here.
+    if opens && native && m == .linked && isSmall args[i]! && !s.isValue args[i]! && (numeral? args[i]!).isNone then if (← whnfR (← inferType args[i]!)).isConstOf ``Nat then continue
     let spot ← find s args[i]! (m == .linked)
     -- What decides a question about this number has to change with it.
     let put (z : Expr) := mkAppN f (args.mapIdx fun j a => if j == i then z else if deciding[j]! then a.replace fun x => if x == args[i]! then some z else none else a)
@@ -1255,6 +1259,11 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
   | (``BEq.beq, #[.const ``Nat _, _, a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq) a b)
   | (``bne, #[.const ``Nat _, _, a, b]) => return ← asks (mkNot (eqOf natType a b)) (mkApp2 (mkConst ``nat_bne) a b)
   | (``Char.ofNat, #[n]) => if (numeral? n).isNone then return ← ready (.again (mkApp (mkConst ``letterOf) n) (some (mkApp (mkConst ``letterOf_is) n)))
+  | (``UInt32.ofBitVec, #[b]) => if let some (_, n, h) := b.app3? ``BitVec.ofNatLT then return ← ready (.again (mkApp2 (mkConst ``UInt32.ofNatLT) n h) none)
+  | (c@``UInt32.ofNatLT, #[n, h]) | (c@``UInt16.ofNatLT, #[n, h]) | (c@``UInt8.ofNatLT, #[n, h]) | (c@``UInt64.ofNatLT, #[n, h]) =>
+    -- The proof says that it fits, so all that's needed is the number itself.
+    let spot ← find s n false
+    unless spot.todo matches .done do return some (spot.inside fun z => mkApp2 (mkConst c) z h)
   | (``letterBelow, #[n]) =>
     let spot ← find s n false
     match spot.todo with
@@ -1538,7 +1547,7 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
     | some (now, is, _) =>
       -- If that's the only field, then the structure is nothing but that, and it comes apart everywhere. Otherwise nobody would know that the field is still needed.
       let only ← (← whnfR (← inferType b)).getAppFn.constName?.bindM fun c => onlyField? c
-      return { todo := .again now (some is) (some b), e := b, fill := put, whole := false, op? := only.map fun _ => (b, id) }
+      return { todo := .again now (some is) (some b), e := b, fill := put, whole := false, op? := only.map fun _ => (b, id), everywhere := only.isSome }
   | _ => return spot.inside put
 
 /-- Something that depends on which constructors these arguments are. -/
@@ -1644,7 +1653,7 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) }
   -- For two `Int`s, it's a function that looks at their words.
   let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``Int then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
-  let instead (x new same : Expr) (means? : Option (Expr × Expr × Expr)) : MetaM Spot := do
+  let instead (x new same : Expr) (means? : Option (Expr × Expr × Expr)) (p' := p') : MetaM Spot := do
     let f ← withLocalDeclD `p (.sort .zero) fun p => withLocalDeclD `i (mkApp (mkConst ``Decidable) p) fun i => do mkLambdaFVars #[p, i] (put p i)
     let around ← withLocalDeclD `q (.sort .zero) fun q => do mkLambdaFVars #[q] (p'.replace fun y => if y == x then some q else none)
     let q := around.beta #[new]
@@ -1663,12 +1672,12 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     let same := saying (eqOf (.sort .zero) x new) same
     return ← instead x new same (some (x, new, same))
   -- Two structures with only one thing in them are the same if that's the same.
-  let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && !(x.getArg! 0).isConst then some (mkNot (mkAppN (mkConst ``Eq x.getAppFn.constLevels!) x.getAppArgs)) else none
+  let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && ![``Nat, ``Int, ``String, ``Bool, ``Char, ``UInt8, ``UInt16, ``UInt32, ``UInt64].any (x.getArg! 0).isConstOf then some (mkNot (mkAppN (mkConst ``Eq x.getAppFn.constLevels!) x.getAppArgs)) else none
   let mut only? : Option (Expr × Expr × Expr) := none
   for x in questions p' do
     if only?.isNone then only? := (← inOneThing? x).map (x, ·)
   if let some (x, new, same) := only? then
-    return ← instead x new same (some (x, new, same))
+    return ← instead x new same (some (x, new, same)) p'
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then
@@ -3393,8 +3402,10 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   let m ← read
   let spot ← (← find s s.cur true).once
   if let .again e same? _ means? := spot.todo then
-    let s ← s.swap (← inferType spot.e) spot.fill spot.e e same?
-    return ← running { s with said := means?.toList ++ s.said }
+    let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
+    -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
+    let said := if spot.everywhere then s.said else now.said
+    return ← running { now with said := means?.toList ++ said }
   if let .first p h go := spot.todo then
     return ← noting p h fun fact => do
       let (e, same) ← go fact
@@ -3485,7 +3496,9 @@ partial def costing (s : Now) : MakeM Expr := do
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
   if let .again e same? _ means? := spot.todo then
-    return ← costing (put e { s with said := means?.toList ++ s.renamed (← inferType spot.e) spot.e e same? })
+    let type ← inferType spot.e
+    let said := if spot.everywhere then s.said else s.renamed type spot.e e same?
+    return ← costing (put e { s with said := means?.toList ++ said })
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
   if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v (spot.about s) then
