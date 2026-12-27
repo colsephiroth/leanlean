@@ -627,7 +627,7 @@
    "state": "built",
    "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
-   "gap": "Powers, and numbers from 2³² on that are written out in the code. A `Nat`, Lean's number of any size, has to fit in a register.",
+   "gap": "Powers. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
     "LeanLean/X86/Numbers.lean",
     "Tests/Numbers.lean | def divide",
@@ -1266,9 +1266,9 @@
    "id": "big-numbers",
    "name": "Numbers of any size",
    "state": "built",
-   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, comparing and counting down. A small number stays in a word, and a large one gets a block of its own.",
+   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
-   "gap": "Dividing, powers, bits, and large numbers as text come next. An answer that's a `Nat`, and functions that only look at values, still need it to fit in a register. `Int` isn't there yet.",
+   "gap": "An answer that's a `Nat`, and functions that only look at values, still need it to fit in a register. `Int` isn't there yet.",
    "more": [
     "Tests.Making.add.arm.compiled"
    ],
@@ -1277,14 +1277,22 @@
     "LeanLean/Big.lean",
     "LeanLean/BigSum.lean",
     "LeanLean/BigTimes.lean",
+    "LeanLean/BigDivide.lean",
+    "LeanLean/BigBits.lean",
+    "LeanLean/BigText.lean",
     "LeanLean/BigMade.lean",
     "LeanLean/BigSteps.lean",
+    "LeanLean/Pool/Digits.lean",
+    "LeanLean/Pool/DigitsArm.lean",
     "Tests/AnySize.lean",
     "Tests/X86/AnySize.lean",
     "Tests/X86/AnySizeMore.lean",
     "Tests/X86/AnySizeClaims.lean",
     "Tests/Arm/AnySize.lean",
-    "Tests/Arm/AnySizeMore.lean"
+    "Tests/Arm/AnySizeMore.lean",
+    "Tests/Dividing.lean",
+    "Tests/X86/Dividing.lean",
+    "Tests/Arm/Dividing.lean"
    ],
    "defs": [
     {
@@ -1328,6 +1336,20 @@
      "purpose": "`n * m` for a pool.",
      "math": "from words for n and m to a word for n · m, or 0 if there's no room",
      "english": "Every word of one number times every word of the other one, row by row."
+    },
+    {
+     "lean": "LeanLean.Halfway",
+     "name": "Halfway",
+     "purpose": "Why dividing is right. This stays true from the first bit to the last one.",
+     "math": "V + q · D = P · n + q, with q < P and V < D",
+     "english": "What the block says, plus the answer so far times what gets divided by, is still the number that it started with, moved over by the bits that are done."
+    },
+    {
+     "lean": "LeanLean.nat_repr",
+     "name": "nat_repr",
+     "purpose": "Cutting a number into pieces of 18 digits gives the same text as Lean's own way.",
+     "math": "text(n) = bigText(n) for every n",
+     "english": "What `toString n` gives is what the machine code writes, however long the number is."
     }
    ],
    "kids": [
