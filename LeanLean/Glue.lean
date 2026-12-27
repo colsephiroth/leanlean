@@ -410,6 +410,22 @@ theorem before_it {n : Nat} (h : ¬ n = 0) : n = (n - 1) + 1 := by omega
 theorem not_true {b : Bool} (h : ¬ b = true) : b = false := by simpa using h
 theorem not_false {b : Bool} (h : b = false) : ¬ b = true := by simp [h]
 theorem and_yes {a b : Bool} (h : a = true) (h' : b = true) : (a && b) = true := by rw [h, h']; rfl
+theorem back_to {α : Sort _} {p : α → Prop} {a b : α} (h : a = b) (there : p b) : p a := h ▸ there
+theorem ite_by {α : Sort _} (p : Prop) (d : Decidable p) (a b : α) : @ite α p d a b = @ite α (@decide p d = true) (instDecidableEqBool _ true) a b := by
+  by_cases h : p <;> simp [h]
+theorem dite_by {α : Sort _} (p : Prop) (d : Decidable p) (a : p → α) (b : ¬p → α) : @dite α p d a b =
+    @dite α (@decide p d = true) (instDecidableEqBool _ true) (fun h => a (of_decide_eq_true h)) (fun h => b (fun hp => h (decide_eq_true hp))) := by
+  by_cases h : p <;> simp [h]
+theorem decide_dite {q p : Prop} (d : Decidable p) (a : p → Decidable q) (b : ¬p → Decidable q) :
+    @decide q (@dite _ p d a b) = @dite Bool p d (fun h => @decide q (a h)) (fun h => @decide q (b h)) := by
+  by_cases h : p <;> simp [h]
+theorem decide_ite {q p : Prop} (d : Decidable p) (a b : Decidable q) : @decide q (@ite _ p d a b) = @ite Bool p d (@decide q a) (@decide q b) := by
+  by_cases h : p <;> simp [h]
+theorem decide_back {p q : Prop} (h : p = q) (a : Decidable p) (b : Decidable q) : @decide q b = @decide p a := by subst h; exact congrArg (@decide p) (Subsingleton.elim b a)
+theorem by_deciding {α : Sort _} {p : Prop} (d : Decidable p) (f : Decidable p → α) : f d = @dite α p d (fun h => f (.isTrue h)) (fun h => f (.isFalse h)) :=
+  match d with | .isTrue _ => rfl | .isFalse _ => rfl
+theorem reflects_yes {p : Prop} {b : Bool} (h : b.Reflects p) (yes : b = true) : p := by subst yes; exact h
+theorem reflects_no {p : Prop} {b : Bool} (h : b.Reflects p) (no : b = false) : ¬p := by subst no; exact h
 theorem and_go {a b : Bool} (h : a = true) : (a && b) = b := by rw [h]; rfl
 theorem or_go {a b : Bool} (h : a = false) : (a || b) = b := by rw [h]; rfl
 theorem and_no {a b : Bool} (h : a = false) : (a && b) = false := by rw [h]; rfl
