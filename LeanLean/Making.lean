@@ -4028,13 +4028,40 @@ where
     let .inductInfo info ← getConstInfo c | return false
     forallTelescopeReducing (← inferType (mkAppN (mkConst info.ctors.head! type.getAppFn.constLevels!) type.getAppArgs[:info.numParams])) fun xs _ => do isNumber (← inferType xs[i]!)
 
+/-- Has this function to do with blocks of memory? Then only one way is right for it. -/
+def aboutBlocks (f : Name) : MetaM Bool := do
+  if ← anySize f then return true
+  forallTelescopeReducing (← getConstInfo f).type fun xs type => do
+    if (← whnfR type).isAppOf ``Asks then return true
+    (← realArgs xs).anyM fun (x, _) => return !(← Once.atoms .copy (← inferType x)).isEmpty
+
+/-- Does this function get a value to keep? Cleaning that up takes a pool. -/
+def keepsValue (f : Name) : MetaM Bool := do
+  if ← aboutBlocks f then return false
+  let _ : Size := ⟨64⟩
+  let type := (← getConstInfo f).type
+  forallTelescopeReducing type fun xs _ => do (← realArgs xs).anyM fun (x, i) => do
+    let α ← inferType x
+    return !isMarkedBorrowed (argument type i) && (← isValueType α) && (← passing? α).isNone
+
+/-- Is there a `Nat` in what this function gets, or in its answer? That's a number of any size, so it may not fit in a register. -/
+partial def hasNat (f : Name) : MetaM Bool := do
+  if ← aboutBlocks f then return false
+  forallTelescopeReducing (← getConstInfo f).type fun xs type => do
+    ((← (← realArgs xs).mapM fun (x, _) => inferType x).push type).anyM isNat
+where
+  isNat (type : Expr) : MetaM Bool := do
+    let type ← whnfR type
+    if type.isConstOf ``Nat then return true
+    type.getAppArgs.anyM fun α => do if (← inferType α).isSort then isNat α else return false
+
 /-- `compile_def` for a function that makes a value: first the second function of `f` and of everything that it calls, then the code for each of them, and then the claim. -/
-partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``leanCounts) : TermElabM Unit :=
+partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``leanCounts) (other : Name := .anonymous) : TermElabM Unit :=
     withOptions (fun o => maxRecDepth.set o (max (maxRecDepth.get o) 4000)) <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   let _ : Size := ⟨64⟩
   let name ← realizeGlobalConstNoOverloadWithInfo f
   let info ← getConstInfo name
-  let after := name ++ backend.names
+  let after := name ++ other ++ backend.names
   if (← getEnv).contains (after ++ `code) then throwError "There's already code for '{name}'."
   unless info.levelParams.isEmpty do throwError "So far I can only compile a function for certain types, and '{name}' is for all types."
   let what ← forallTelescopeReducing info.type fun xs _ => do
@@ -4133,16 +4160,41 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
   addDocStringCore (after ++ `compiled) s!"The {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and not one cell gets lost."
-  Costs.withCost backend.toComputer f name
+  Costs.withCost backend.toComputer f name other
+
+/-- **Which way?** Code that only uses registers is small and quick, so that comes first. If a number may not fit in one, there's the way through a pool, where it can be of any size. -/
+def compileEither (backend : Backend) (f : Ident) (name : Name) : TermElabM Unit := do
+  if ← makesValue name then return ← compileMaking backend f
+  let before ← saveState
+  if ← keepsValue name then
+    -- Without a pool, there's nobody who could clean the value up.
+    try return ← compileMaking backend f catch _ => before.restore
+    return ← compile backend f
+  try compile backend f catch e =>
+    unless ← hasNat name do throw e
+    before.restore
+    try compileMaking backend f catch _ => before.restore; throw e
+
+/-- What `compile_def f at any size` does. -/
+def compileAny (backend : Backend) (f : Ident) : Lean.Elab.Command.CommandElabM Unit := do
+  let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
+  Lean.Elab.Command.liftTermElabM do
+    if ← makesValue name then throwError "In '{name}', numbers can be of any size already. It's enough to say: compile_def {name}{backend.after}"
+    compileMaking backend f (other := `any)
+
+/-- `compile_def f at any size` makes a second version of a function that only uses registers. In `f.any.code`, each `Nat` can be as large as you like, and the claim in `f.any.compiled` has no condition about that.
+It's more code, and it's slower, so nobody gets it without asking. Both versions are proved to give what `f` gives. A function that makes values can do this already. For Arm it's `compile_def f at any size for arm`, which makes `f.any.arm.code`. -/
+elab "compile_def " f:ident " at " &"any" &" size" : command => compileAny x86 f
+
+/-- `compile_def f at any size`, for a 64-bit Arm. -/
+elab "compile_def " f:ident " at " &"any" &" size" " for " &"arm" : command => compileAny arm f
 
 elab_rules : command
   | `(command| compile_def $f:ident) => do
     let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
-    unless ← Lean.Elab.Command.liftTermElabM (makesValue name) do throwUnsupportedSyntax
-    Lean.Elab.Command.liftTermElabM (compileMaking x86 f)
+    Lean.Elab.Command.liftTermElabM (compileEither x86 f name)
   | `(command| compile_def $f:ident for arm) => do
     let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
-    unless ← Lean.Elab.Command.liftTermElabM (makesValue name) do throwUnsupportedSyntax
-    Lean.Elab.Command.liftTermElabM (compileMaking arm f)
+    Lean.Elab.Command.liftTermElabM (compileEither arm f name)
 
 end LeanLean.Compile.Command
