@@ -66,7 +66,7 @@ jobs:
       # Lean only reads the links here. Nothing gets built, except for a pull request that changes Lean or the ideas.
       - &lean
         name: Get the Lean that lean-toolchain asks for
-        if: steps.checked.outputs.links == 'no'
+        if: steps.checked.outputs.links == 'no' || steps.checked.outputs.quick == 'no'
         run: |
           version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
           mkdir ~/lean
@@ -74,18 +74,24 @@ jobs:
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
       - &restore
         name: Get that build
-        if: steps.checked.outputs.links == 'no' && steps.main.outputs.cache-matched-key != ''
+        if: (steps.checked.outputs.links == 'no' || steps.checked.outputs.quick == 'no') && steps.main.outputs.cache-matched-key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
           key: ${{ steps.main.outputs.cache-matched-key }}
           fail-on-cache-miss: true
+      # The site takes the proofs from a version that's checked, and that one can be much older than this pull request. If the two don't fit, the site can't be made any more after the merge.
+      - name: Make the site as it'd be right after the merge
+        run: |
+          for c in "$RUNNER_TEMP"/checked/*/; do
+            [ -d "$c" ] || continue
+            CHECKED=$c python3 -I site/make.py "$RUNNER_TEMP/site-$(basename "$c")"
+          done
       - name: Build what the map is about
         if: steps.checked.outputs.quick == 'no'
         run: lake build LeanLean Tests
-      - name: Make the site
-        env:
-          CHECKED: ${{ steps.checked.outputs.quick == 'yes' && format('{0}/checked', runner.temp) || '' }}
+      - name: Make the site as it'd be once all of it is checked
+        if: steps.checked.outputs.quick == 'no'
         run: python3 -I site/make.py "$RUNNER_TEMP/site"
 
   # This job runs only for what's on main already, and it's the only one that can write to the repository.
@@ -123,3 +129,27 @@ jobs:
           git add -A
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "The site for $commit"
           git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" site
+
+  # When the site can't be made, the last good one stays online, so nobody would see it there. An issue says so instead, and goes away by itself.
+  tell:
+    name: say if the site stopped
+    needs: put
+    if: always() && (needs.put.result == 'failure' || needs.put.result == 'success')
+    permissions:
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.put.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The site stopped updating
+        run: |
+          open=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[] | select(.title == env.TITLE) | .number')
+          if [ "$RESULT" = failure ]; then
+            [ -n "$open" ] || gh issue create --title "$TITLE" --body "leanlean.fillinger.xyz still shows the last version that worked, but nothing newer. $RUN says why. This closes by itself once the site can be made again."
+          else
+            for n in $open; do gh issue close "$n" --comment "The site was made again: $RUN"; done
+          fi
