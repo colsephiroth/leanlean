@@ -26,8 +26,12 @@ hand = json.load(open(os.path.join(clone, "site", "ideas.json"), encoding="utf-8
 if "trusted" not in hand:
     # The checked version is older than this form of ideas.json. So the newest one stands in for it, without the parts whose files aren't checked yet.
     hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
-    later = {x["id"] for x in hand["ideas"] if not all(os.path.isfile(os.path.join(clone, f.partition(" | ")[0])) for f in x.get("on", []))}
-    hand["ideas"] = [dict(x, **({"kids": [k for k in x["kids"] if k not in later]} if "kids" in x else {})) for x in hand["ideas"] if x["id"] not in later]
+    there = lambda f: os.path.isfile(os.path.join(clone, f.partition(" | ")[0]))
+    later = {x["id"] for x in hand["ideas"] if not all(map(there, x.get("on", [])))}
+    hand["ideas"] = [x for x in hand["ideas"] if x["id"] not in later]
+    for x in hand["ideas"] + hand["trusted"]:
+        if "kids" in x: x["kids"] = [k for k in x["kids"] if k not in later]
+        if "tried" in x: x["tried"] = [f for f in x["tried"] if there(f)]
     for l in hand["lanes"]: l["parts"] = [i for i in l["parts"] if isinstance(i, dict) or i not in later]
     if later: print("Not checked yet, so it isn't on the map:", ", ".join(sorted(later)))
 bad = []
