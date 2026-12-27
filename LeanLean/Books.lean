@@ -92,12 +92,21 @@ end Piece
 **English:** how many boxes a cell with such parts gets. Every cell starts at a multiple of 8 and is that long, so that no word for an address is ever taken for a number. -/
 def Layout.room (L : Layout) (ks : List Kind) : Nat := max 16 (8 * ((L.size ks + 7) / 8))
 
-/-- What kind of block it is: a cell for a constructor, or one of the three rows. A row says how many boxes it has, because it can have more than it needs. An array's links are its parts, and bytes and letters are in here. -/
+/-- **Math:** w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …
+
+**English:** the number that these words say, the lowest one first. -/
+def wordsNat : List Word → Nat
+  | [] => 0
+  | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
+
+/-- What kind of block it is: a cell for a constructor, one of the three rows, or a big number. All but a cell say how many boxes they have, because they can have more than they need. An array's links are its parts. Bytes, letters
+and the words of a number are in here. -/
 inductive Form where
   | cell
   | array (room : Nat)
   | bytes (room : Nat) (items : List UInt8)
   | text (room : Nat) (items : List UInt8) (letters : Nat)
+  | big (room : Nat) (words : List Word)
 
 /-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
 structure Obj where
@@ -118,21 +127,23 @@ def links (o : Obj) : List Word := o.parts.filterMap Part.link?
 /-- How many boxes it has. -/
 def room (L : Layout) (o : Obj) : Nat := match o.form with
   | .cell => L.room o.kinds
-  | .array r | .bytes r _ | .text r _ _ => r
+  | .array r | .bytes r _ | .text r _ _ | .big r _ => r
 /-- What its head says about its links and its size. -/
 def marks {L : Layout} (C : Counts L) (o : Obj) : Nat × Nat := match o.form with
   | .cell => (o.links.length, L.room o.kinds)
   | .bytes .. => (C.bytesMark, 0)
-  | .array _ | .text .. => (0, 0)
+  | .array _ | .text .. | .big .. => (0, 0)
 def tile (L : Layout) (o : Obj) : Tile := (o.at_.toNat, o.room L)
 end Obj
 
 theorem Layout.size_le_room (L : Layout) (ks : List Kind) : L.size ks ≤ L.room ks := by simp only [room]; omega
 
-/-- **Which word stands for which value, by the books.** It's `Stands`, but with cells and not with bytes. -/
+/-- **Which word stands for which value, by the books.** It's `Stands`, but with cells and not with bytes. And here a `Nat` can have any size: if it doesn't fit in a word, there's a block that has it in as many words as it needs, and no
+more. -/
 inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
   | number {w : Word} {s n : Nat} (i : InWord) (is : L.alone s = some i) (small : i.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (i.of n)) : Is L M w (.number s n)
   | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Is L M w (.nat n)
+  | big {w : Word} {n : Nat} (o : Obj) (r : Nat) (ws : List Word) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .big r ws) (is : n = wordsNat ws) (none_ : 2 ^ 64 ≤ L.nat.of n) (top : ws.getLast? ≠ some 0) : Is L M w (.nat n)
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Is L M w (.cell i [])
   | boxed {w : Word} {s n : Nat} (o : Obj) (mem : o ∈ M) (is : L.alone s = none) (at_ : o.at_ = w) (tag : o.tag = 0) (form : o.form = .cell) (parts : o.parts = [.inside s n]) : Is L M w (.number s n)
   | cell {w : Word} {i : Nat} {ps : List (Part Made)} (o : Obj) (mem : o ∈ M) (some_ : ps ≠ []) (at_ : o.at_ = w) (tag : o.tag = i) (form : o.form = .cell) (words : Nat → Word) (parts : o.parts = linkedTo words ps)
@@ -203,6 +214,7 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   induction i with
   | number i is small word => exact .number i is small word
   | nat small word => exact .nat small word
+  | big o r ws mem at_ form is none_ top => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .big p r ws k (a.trans at_) (d.trans form) is none_ top
   | bare i small word => exact .bare i small word
   | boxed o mem is at_ tag form parts => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .boxed p k is (a.trans at_) (b.trans tag) (d.trans form) (c.trans parts)
   | cell o mem some_ at_ tag form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .cell p k some_ (a.trans at_) (b.trans tag) (d.trans form) words (c.trans parts) ih
@@ -234,6 +246,7 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
   induction i with
   | number i is small word => exact fun _ => .number i is small word
   | nat small word => exact fun _ => .nat small word
+  | big o r ws mem at_ form is none_ top => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .big p r ws k a (d.trans form) is none_ top
   | bare i small word => exact fun _ => .bare i small word
   | boxed o mem is at_ tag form parts => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .boxed p k is a (b.trans tag) (d.trans form) (c.trans parts)
   | bytes o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .bytes p r k a (d.trans form)
@@ -422,7 +435,8 @@ def Chain (c : Piece bits) : Word → List Word → Prop
 
 /-- What the books say about what's in a block, for each form. `n` is the number of its first box.
 
-**English:** a cell has its parts where the layout says. A row has its size and its room, and then what's in it. A string has its letters too, and at its end what the layout says. -/
+**English:** a cell has its parts where the layout says. A row has its size and its room, and then what's in it. A string has its letters too, and at its end what the layout says. A big number says how many words it has and how many there's
+room for, and where they are. -/
 def Obj.In (C : Counts L) (c : Piece bits) (o : Obj) : Prop :=
   let n := o.at_.toNat
   match o.form with
@@ -436,6 +450,9 @@ def Obj.In (C : Counts L) (c : Piece bits) (o : Obj) : Prop :=
   | .text r bs l => o.tag = C.textTag ∧ o.parts = [] ∧ L.rows.textAt + (bs ++ L.rows.ends).length ≤ r ∧
       c.num (n + L.rows.sizeAt) = BitVec.ofNat 64 (bs ++ L.rows.ends).length ∧ c.num (n + C.roomAt) = BitVec.ofNat 64 (r - L.rows.textAt) ∧
       c.num (n + L.rows.lettersAt) = BitVec.ofNat 64 l ∧ l < 2 ^ 64 ∧ ∀ i (h : i < (bs ++ L.rows.ends).length), c (BitVec.ofNat bits (n + (L.rows.textAt + i))) = some (bs ++ L.rows.ends)[i].toBitVec
+  | .big r ws => o.tag = C.bigTag ∧ o.parts = [] ∧ C.bigAt + 8 * ws.length ≤ r ∧ (r - C.bigAt) / 8 < 2 ^ C.bigRoom.width ∧ ws.length < 2 ^ C.bigSize.width ∧
+      c.num (n + L.rows.sizeAt) = C.bigInfo ((r - C.bigAt) / 8) ws.length ∧ c.num (n + C.roomAt) = o.at_ + BitVec.ofNat 64 C.bigAt ∧
+      ∀ i (h : i < ws.length), c.num (n + (C.bigAt + 8 * i)) = ws[i]
 
 /-- The boxes of a cell say what the books say. -/
 structure Shown (C : Counts L) (c : Piece bits) (o : Obj) : Prop where
@@ -479,6 +496,7 @@ theorem Chain.same {l : List Word} (h : ∀ a ∈ l, d.num a.toNat = c.num a.toN
 /-- **What's in a block depends on its own boxes only.** -/
 theorem Obj.In.same {o : Obj} (fits : (o.tile L).1 + (o.tile L).2 < 2 ^ bits) (h : o.In C c) (same : ∀ y, (o.tile L).Has y → d y = c y) : o.In C d := by
   obtain ⟨⟨l1, l2, l3, _⟩, ⟨b1, b2, b3⟩, t1, t2, t3, t4⟩ := C.row_first
+  have big := C.big_first
   have near (i : Nat) (hi : i + 8 ≤ o.room L) : d.num (o.at_.toNat + i) = c.num (o.at_.toNat + i) :=
     Piece.num_same (by simp only [Obj.tile] at fits; omega) fun y hy => same y (by simp only [Tile.Has, Obj.tile] at *; omega)
   have one (i : Nat) (hi : i < o.room L) : d (BitVec.ofNat bits (o.at_.toNat + i)) = c (BitVec.ofNat bits (o.at_.toNat + i)) :=
@@ -501,6 +519,9 @@ theorem Obj.In.same {o : Obj} (fits : (o.tile L).1 + (o.tile L).2 < 2 ^ bits) (h
   case text r bs k =>
     obtain ⟨a, b, e, s, t, z, z', l⟩ := h
     exact ⟨a, b, e, (near _ (by omega)).trans s, (near _ (by omega)).trans t, (near _ (by omega)).trans z, z', fun i hi => (one _ (by omega)).trans (l i hi)⟩
+  case big r ws =>
+    obtain ⟨a, b, e, m, m', s, t, l⟩ := h
+    exact ⟨a, b, e, m, m', (near _ (by omega)).trans s, (near _ (by omega)).trans t, fun i hi => (near _ (by omega)).trans (l i hi)⟩
 
 theorem Shown.same {o : Obj} (fits : (o.tile L).1 + (o.tile L).2 < 2 ^ bits) (h : Shown C c o) (same : ∀ y, (o.tile L).Has y → d y = c y) : Shown C d o where
   head := (Piece.num_same (by have := h.heads; simp only [Obj.tile] at *; omega) fun y hy => same y (by have := h.heads; simp only [Obj.tile, Tile.Has] at *; omega)).trans h.head
@@ -799,6 +820,7 @@ theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat +
   obtain ⟨⟨l1, l2, l3, _⟩, ⟨b1, b2, b3⟩, t1, t2, t3, t4⟩ := C.row_first
   obtain ⟨a1, a2, _⟩ := C.row_apart
   have a3 := C.row_letters.1
+  have big := C.big_first
   have near (i : Nat) (hi : i + 8 ≤ o.room L) (off : C.headAt + 8 ≤ i ∨ i + 8 ≤ C.headAt) :
       (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) w).num (o.at_.toNat + i) = c.num (o.at_.toNat + i) := Piece.num_putNum_other _ room (by omega) _ (by omega)
   have one (i : Nat) (hi : i < o.room L) (off : C.headAt + 8 ≤ i) : (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) w) (BitVec.ofNat bits (o.at_.toNat + i)) = c (BitVec.ofNat bits (o.at_.toNat + i)) :=
@@ -813,6 +835,9 @@ theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat +
   case text r bs k =>
     obtain ⟨a, b, e, s, t, z, z', l⟩ := h
     exact ⟨a, b, e, (near _ (by omega) (by omega)).trans s, (near _ (by omega) (by omega)).trans t, (near _ (by omega) (by omega)).trans z, z', fun i hi => (one _ (by omega) (by omega)).trans (l i hi)⟩
+  case big r ws =>
+    obtain ⟨a, b, e, m, m', s, t, l⟩ := h
+    exact ⟨a, b, e, m, m', (near _ (by omega) (by omega)).trans s, (near _ (by omega) (by omega)).trans t, fun i hi => (near _ (by omega) (by omega)).trans (l i hi)⟩
   case cell =>
   refine ⟨?_, h.2⟩
   have inside := C.head_inside o.kinds

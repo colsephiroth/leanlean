@@ -7,7 +7,7 @@ open LeanLean Compile LeanLean.X86
 
 theorem hello_compiled (name : String) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made name) :: others)) :
-    Makes linux hello.code leanCounts desk (desk, w, P) (hello name) others P (hello.room name) 352 := hello.compiled name desk w others P h
+    Makes linux hello.code leanCounts desk (desk, w, P) (hello name) others P (hello.room name) 368 := hello.compiled name desk w others P h
 
 /-- `s!"…"` is Lean's own, and this is what it means. -/
 theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!" := rfl
@@ -16,7 +16,7 @@ theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!" := rfl
 theorem hello_room (name : String) : hello.room name = 40 + (textNeed 32 1 (7 + name.utf8ByteSize) + (40 + textNeed 32 1 ((String.append "Hello, " name).utf8ByteSize + 1))) := rfl
 
 /-- Any number that fits in a register has at most 20 digits, so it's always the same. -/
-theorem numberText_room (n : Nat) : numberText.room n = 64 := by simp [numberText.room]
+theorem numberText_room (n : Nat) (small : n < 2 ^ 63) : numberText.room n = 64 := by simp [numberText.room, small]
 
 /-! ## What it says no to -/
 

@@ -25,7 +25,7 @@ CODE = [0x10000, 0xfffff000, 0x700000000000]
 DATA = [0x20000, 0xffffb000, 0x710000000000]
 PAGE = 4096
 # For whole functions: some pages of code, blocks of up to three pages, and a stack.
-FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 4 * PAGE, 0x730000000000
+FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 16 * PAGE, 0x730000000000
 # The order in which Linux keeps the registers, and the order in which the chip counts them.
 LINUX = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax pc cs flags rsp ss fs_base gs_base ds es fs gs").split()
 CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
@@ -167,6 +167,8 @@ def go(name, state):
 
 def call(name, stack, code, *args):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
+    if len(code) >= FUNCTION_SIZE:
+        sys.exit(f"{name} is longer than this script expects.")
     os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
