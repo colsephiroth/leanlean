@@ -1047,7 +1047,10 @@ def ofBool (b : Expr) : Expr :=
 
 def small (e : Expr) (n : Nat) : ReadM (Num × Expr) := do
   let most := (← read).backend.limits.number
-  unless n < most do oops e m!"So far I only know numbers below {most}."
+  if most ≤ n && 2 ^ 32 ≤ most && n < 2 ^ 64 then
+    let (high, low) := (n / 2 ^ 32, n % 2 ^ 32)
+    return (.two .or (.two .shl (.lit high) (.lit 32)) (.lit low), ← glue ``lit_two #[mkNatLit high, mkNatLit low, mkNatLit n, mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) (mkNatLit n)])
+  unless n < most do oops e m!"So far I only know numbers below 18446744073709551616."
   return (.lit n, ← glue ``lit_is #[mkNatLit n])
 
 /-- Something that the function got, as a number with 64 bits. `w` is the number. -/

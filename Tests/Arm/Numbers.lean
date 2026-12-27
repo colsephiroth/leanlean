@@ -52,6 +52,7 @@ compile_def fnv for arm
 
 compile_def tenth for arm
 compile_def eighths for arm
+compile_def bigNumber for arm
 compile_def nearEdges for arm
 compile_def nearEdgesDown for arm
 compile_def masks for arm

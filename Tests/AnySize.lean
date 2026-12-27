@@ -24,7 +24,7 @@ def factorials (n k m : Nat) : List Nat := match n with | 0 => [] | n + 1 => m :
 def fromWord (x : UInt64) : List Nat := [x.toNat, x.toNat + 1, x.toNat * x.toNat]
 /-- A large number that's written in the program. -/
 def plusLarge (n : Nat) : List Nat := [n + 123456789012345678901234567890, 18446744073709551616]
-/-- Something that so far only works in a register. If `n` is too big for that, it's the same error as for no memory. -/
+/-- **Math:** n mod 10 -/
 def lastDigit (n : Nat) : Option Nat := some (n % 10)
 
 end Tests.Making

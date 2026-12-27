@@ -77,6 +77,9 @@ theorem shl_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval
     (Num.two .shl a b).eval xs gs = BitVec.ofNat 64 (m <<< n) := by
   rw [shl_is ha hb h]; apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.mod_mul_mod]
+/-- A number that's too big for one instruction is made of two. -/
+theorem lit_two (high low n : Nat) (is : high <<< 32 ||| low = n) : (Num.two .or (.two .shl (.lit high) (.lit 32)) (.lit low)).eval xs gs = BitVec.ofNat 64 n :=
+  is ▸ or_nat (shl_nat (lit_is high) (lit_is 32) (by decide)) (lit_is low)
 theorem shr_nat {m n : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (h : n < 64) (hm : m < 2 ^ 64) :
     (Num.two .shr a b).eval xs gs = BitVec.ofNat 64 (m >>> n) := by
   rw [shr_is ha hb h]; apply BitVec.eq_of_toNat_eq

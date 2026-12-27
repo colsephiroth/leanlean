@@ -1,6 +1,6 @@
 import LeanLean.RowOps
 import LeanLean.TextMade
-import LeanLean.BigMade
+import LeanLean.BigBits
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -22,7 +22,9 @@ def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.s
   ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText,
   ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
-  ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat]
+  ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
+  ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
