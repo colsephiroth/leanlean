@@ -6,6 +6,7 @@ import Tests.X86.Rows
 import Tests.X86.Rules
 import Tests.X86.Making
 import Tests.X86.Named
+import Tests.X86.FromLean
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
@@ -193,6 +194,8 @@ def main : IO Unit := do
     IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   for (name, f, bytes) in codes_of Tests.Named do
     IO.println s!"code;Named.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  for (name, f, bytes) in codes_of Tests.FromLean do
+    IO.println s!"code;FromLean.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
   -- The heap, and the functions that ask it for memory.
   for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
       ("twoBlocks", ``twoBlocks, twoBlocks.code), ("orSmaller", ``orSmaller, orSmaller.code), ("twoCopies", ``twoCopies, twoCopies.code), ("many", ``many, many.code),

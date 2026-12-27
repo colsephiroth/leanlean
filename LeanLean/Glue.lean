@@ -94,6 +94,8 @@ theorem gone_right {u : Word} {n : Nat} (h : ¬ n < 64) : u >>> n = 0 := BitVec.
 theorem gone_left {u : Word} {n : Nat} (h : ¬ n < 64) : u <<< n = 0 := BitVec.shiftLeft_eq_zero (by omega)
 theorem nat_back {m k : Nat} (h : k ≤ m) (ha : a.eval xs gs = BitVec.ofNat 64 m) : a.eval xs gs = BitVec.ofNat 64 (m - k + k) := by
   rw [Nat.sub_add_cancel h, ha]
+theorem bare_word {n : Nat} (small : n < 2 ^ 64) (h : a.eval xs gs = BitVec.ofNat 64 n) : a.eval xs gs = BitVec.ofFin ⟨n, small⟩ := by
+  rw [h]; apply BitVec.eq_of_toNat_eq; exact Nat.mod_eq_of_lt small
 theorem nat_of_word {w : Word} (h : a.eval xs gs = w) : a.eval xs gs = BitVec.ofNat 64 w.toNat := by rw [h]; simp
 theorem nat_of_byte {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.eval xs gs = BitVec.ofNat 64 v.toNat := by
   rw [h]; apply BitVec.eq_of_toNat_eq; simp

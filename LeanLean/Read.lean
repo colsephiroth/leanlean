@@ -1018,7 +1018,7 @@ def arithmetic : List Name := [``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAn
 def notYet : List Name := [``HPow.hPow, ``Nat.pow]
 
 /-- Open up what's there, but not a field: there's nothing to see behind the name of a field. -/
-def open? (e : Expr) : MetaM (Option Expr) := do
+partial def open? (e : Expr) : MetaM (Option Expr) := do
   if notYet.any e.isAppOf || arithmetic.any e.isAppOf then return none
   if let some e ← inside? e then return some e
   if let .const f _ := e.getAppFn then
@@ -1026,7 +1026,10 @@ def open? (e : Expr) : MetaM (Option Expr) := do
       -- But if it's clear what's in there, that's it.
       let some v := e.getAppArgs[info.numParams]? | return none
       let v ← whnfCore v
-      unless ← isConstructorApp v do return none
+      unless ← isConstructorApp v do
+        let .const g _ := v.getAppFn | return none
+        unless ← isProjectionFn g do return none
+        return (← open? v).map fun v => mkAppN e.getAppFn (e.getAppArgs.set! info.numParams v)
       return (← projectCore? v info.i).map (mkAppN · e.getAppArgs[info.numParams + 1:])
   if let some e ← unfoldProjInst? e then return some e
   unfoldDefinition? e
@@ -1134,7 +1137,12 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
       return ← u8 (match b.getAppFnArgs with | (``UInt8.toBitVec, #[u]) => u | _ => mkApp (mkConst ``UInt8.ofBitVec) b)
   | (``UInt64.toBitVec, #[u]) => return ← u64 u
   -- The bare way to write a number, which Lean's own code has here and there.
-  | (``BitVec.ofFin, #[w, n]) => if let some n ← literal? (mkApp2 (mkConst ``Fin.val) (← mkAppM ``HPow.hPow #[mkNatLit 2, w]) n) then return ← small e n
+  | (``BitVec.ofFin, #[w, v]) => if (← literal? w) == some 64 then if let (``Fin.mk, #[_, n, h]) := (← whnfCore v).getAppFnArgs then
+    let (a, h') ← nat n
+    return (a, ← glue ``bare_word #[toExpr a, n, h, h'])
+  | (``BitVec.ofNatLT, #[w, n, h]) => if (← literal? w) == some 64 then
+    let (a, h') ← nat n
+    return (a, ← glue ``bare_word #[toExpr a, n, h, h'])
   | _ => pure ()
   if let some e ← inside? e then return ← word e
   -- There's nothing to see, so it's a field of the argument itself, like `b.ptr.addr`. That could be one of its numbers, like `b.address`.

@@ -27,6 +27,7 @@ import Tests.X86.LoopCheats
 import Tests.X86.Numbers
 import Tests.X86.NumberCheats
 import Tests.X86.Named
+import Tests.X86.FromLean
 import Tests.X86.Values
 import Tests.X86.ValueCheats
 import Tests.X86.Rows
@@ -57,6 +58,7 @@ import Tests.Arm.StackCheats
 import Tests.Arm.Numbers
 import Tests.Arm.NumberCheats
 import Tests.Arm.Named
+import Tests.Arm.FromLean
 import Tests.Arm.Values
 import Tests.Arm.Rows
 import Tests.Arm.Making
