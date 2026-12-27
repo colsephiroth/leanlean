@@ -52,9 +52,7 @@ error: This makes up an answer if there's nothing at that place:
 Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
 -/
 #guard_msgs in
-compile_-- It's refused, and that's what this is about.
-set_option linter.panic false in
-def madeUp
+compile_def madeUp
 
 def shout (s : String) : String := s ++ "!"
 /--
