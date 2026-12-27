@@ -400,7 +400,7 @@ def explore(f, claims_):
             todo += [k for k in calls if made.get((k, arm), {}).get("for") == made[first, arm]["for"] and k not in tops]
         cost = costs.get(f + (".arm" if arm else ""))
         shown = (ours[c].get("shown") or "").replace("LeanLean.", "").replace("Tests.", "")
-        chips[chip] = dict(bytes=made[first, arm]["bytes"], stack=cost and cost[1], claim="theorem " + shown, math=claim_in_math(shown), parts=parts)
+        chips[chip] = dict(bytes=made[first, arm]["bytes"], stack=cost and cost[1], claim="theorem " + shown, math=claim_in_math(shown), needs=rests_on(c), axioms=mask(ours[c]["axioms"]), parts=parts)
     if not chips: return
     # Most of the time the steps are the same for both kinds of chip, and then they're only there once.
     both = list(chips.values())
@@ -424,7 +424,7 @@ def explore(f, claims_):
     functions.append(dict(key=s, name=name + (" at any size" if any_ else ""), full=source, ideas=for_, **{c: chips[c]["bytes"] for c in chips}))
     # The README's math stands for all of its example, so mostly for the claim. Here the math next to a function has to be about the function itself.
     if "**Math:**" not in (w["doc"] or ""): w.update(math=None, english=first_words(w["doc"]))
-    return s, dict({k: v for k, v in w.items() if k != "doc" and v is not None}, name=functions[-1]["name"], ideas=for_, chips=chips, hand=by_hand[:6])
+    return s, dict({k: v for k, v in w.items() if k != "doc" and v is not None}, name=functions[-1]["name"], full=source.removeprefix("LeanLean.") if source.startswith("LeanLean.") else None, ideas=for_, chips=chips, hand=by_hand[:6])
 tops = compiled()
 said = {}
 for i in says:
