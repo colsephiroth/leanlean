@@ -33,6 +33,9 @@ def firstFrom (f : Option Nat → List Nat) : Nat := match f none with
   | [] => 0
   | x :: _ => x
 
+/-- And a yes or no. -/
+def leavesNone (f : List UInt64 → List UInt64) (xs : List UInt64) : Bool := (f xs).isEmpty
+
 /-! ## Lean's own loops -/
 
 def maps (f : UInt64 → UInt64) (xs : List UInt64) : List UInt64 := xs.map f

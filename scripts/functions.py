@@ -105,7 +105,7 @@ ON_NUMBERS |= {
     "moves": ([A] * 2, lambda x, y: (x * 2 % 2**64 ^ y >> 63) + (y << 63 & 2**63 ^ x >> 1) + (x << 17) + (y >> 40)),
     "between": ([EDGE], lambda x: 0 if x == 0 else 1 + sum(x >= e for e in (4095, 4096, 2**31 - 1, 2**31, 2**31 + 1))),
     "triple": ([A], lambda x: 3 * x), "area": ([A] * 2, lambda x, y: x * y), "divide": ([A] * 2, div), "average": ([HALF] * 2, lambda a, b: (a + b) // 2),
-    "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
+    "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "commonOf": ([A] * 2, math.gcd), "twice": ([HALF], lambda n: 2 * n), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
     "blend": ([A] * 3, lambda m, x, y: x & m | y & ~m), "rotate": ([A, FAR], rotate), "ones": ([A], lambda x: bin(x).count("1")),
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
@@ -1259,6 +1259,14 @@ MAKES = {
     "fromDigits": ([NATS, "nat"], "nat", lambda ds, n: from_digits(ds, n), lambda ds, n: sum(product_room(m := from_digits(ds[:i], n), 10) + sum_room(m * 10, d) for i, d in enumerate(ds)), None),
     "lengths": ([NATS] * 2, "nat", lambda xs, ys: len(xs) + len(ys), lambda xs, ys: 0, None),
     "factorialIn": (["nat"], NATS, lambda n: [math.factorial(n)], lambda n: sum(product_room(i + 1, math.factorial(i)) for i in range(n)) + CONS, None),
+    # These go through a pool, because a number may not fit in a register or because there's a value to clean up. The last two can do both.
+    "isBig": (["nat"] * 2, "answer", lambda n, m: int(n * m > 1000), product_room, None),
+    "factorialBy": (["nat"] * 2, "nat", lambda n, p: math.factorial(n) * p, lambda n, p: sum(adds([i], 1) + product_room(p * math.perm(n, n - i - 1), i + 1) for i in range(n)), None),
+    "manyWays": (["nat"], "answer", lambda n: int(math.factorial(n) > 10**20), lambda n: sum(adds([i], 1) + product_room(math.perm(n, n - i - 1), i + 1) for i in range(n)) + power_room(10, 20) + large_room(10**20), None),
+    "isThere": (["nat", NATS], "answer", lambda x, xs: int(x in xs), lambda x, xs: 0, None),
+    "howOften": ([WORDS, "bare word"], "word", lambda xs, x: xs.count(x), lambda xs, x: BOX * (len(xs) + 1), None),
+    "twice.any": (["nat"], "nat", lambda n: 2 * n, lambda n: adds([n], n), None),
+    "commonOf.any": (["nat"] * 2, "nat", math.gcd, lambda a, b: common(a, b)[1], None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1335,6 +1343,7 @@ HANDS = {
     "either": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "firstFrom": ([NAT], "nat", lambda f: (apply(f, None) or [0])[0], lambda f: applying(f, None)),
+    "leavesNone": ([LISTS, WORDS], "answer", lambda f, xs: int(not apply(f, xs)), applying),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 
@@ -1397,7 +1406,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials", "Making.factorialIn"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.shifted"):
                     xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
