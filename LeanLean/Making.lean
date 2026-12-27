@@ -1393,7 +1393,10 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
     ready .text
   | ``String.Pos.Raw.next, #[t, p] => ready (.again (mkApp (mkConst ``String.Pos.Raw.mk) (mkApp2 (mkConst ``afterAt) t (← opened (mkApp (mkConst ``String.Pos.Raw.byteIdx) p)))) (some (mkApp2 (mkConst ``next_after) t p)))
-  | ``String.Pos.Raw.get?, _ | ``String.front?, _ =>
+  | ``String.Pos.Raw.get?, #[t, p] =>
+    let is := mkApp2 (mkConst ``letterIn_is?) t p
+    ready (.again (← opened (← inferType is).appArg!) (some is))
+  | ``String.front?, _ =>
     let some (e', h) ← letterWay? e | return none
     ready (.again (← opened e') (some h))
   | ``String.Pos.Raw.next', #[t, p, h] => ready (.again (mkApp (mkConst ``String.Pos.Raw.mk) (mkApp2 (mkConst ``afterAt) t (← opened (mkApp (mkConst ``String.Pos.Raw.byteIdx) p)))) (some (mkApp3 (mkConst ``next_after') t p h)))
@@ -1682,6 +1685,10 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     if only?.isNone then only? := (← inOneThing? x).map (x, ·)
   if let some (x, new, same) := only? then
     return ← instead x new same (some (x, new, same)) p'
+  -- If a number is a letter, that's a few comparisons, and they can be about one that's too big for a register.
+  if !isPure s p then
+    let p' ← deltaExpand p (· == ``Nat.isValidChar)
+    if p' != p then return { e, todo := .again (put p' inst) none }
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then

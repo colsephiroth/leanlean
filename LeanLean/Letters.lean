@@ -238,6 +238,18 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
 
+/-- Behind the end there's no letter. This way nobody has to look at a place that's too far away for a register. -/
+theorem letterIn_is? (s : String) (p : String.Pos.Raw) :
+    String.Pos.Raw.get? s p = if p.byteIdx < s.utf8ByteSize then (if isLetterAt s p.byteIdx then some (letterAt s p.byteIdx) else none) else none := by
+  rw [letterAt_is?]
+  split
+  · rename_i is
+    rw [ite_eq_left]
+    rw [isLetterAt] at is; split at is
+    · rename_i h; exact h
+    · contradiction
+  · simp
+
 theorem front?_is (s : String) : s.front? = if isLetterAt s 0 then some (letterAt s 0) else none := by
   have h : String.Pos.Raw.get? s 0 = s.front? := by
     rw [String.front?_eq, String.Pos.Raw.get?]

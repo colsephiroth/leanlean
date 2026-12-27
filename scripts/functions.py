@@ -883,7 +883,7 @@ class Big(Cell):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer", "day") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day", "letter") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int":
         return bare(x % 2**32)
@@ -974,7 +974,7 @@ class Pool:
 
     def read(self, kind, w):
         """Which value this word is."""
-        if kind in ("nat", "byte", "answer", "day"):
+        if kind in ("nat", "byte", "answer", "day", "letter"):
             if w % 2 == 1:
                 return w // 2
             if kind != "nat" or self.word(w + 7, 1) != BIG:
@@ -1171,6 +1171,28 @@ def factorials(n, k, m):
     return out
 
 
+def places(text):
+    """Where each letter starts, counted in bytes, and which one it is."""
+    return list(zip(itertools.accumulate((len(c.encode()) for c in text), initial=0), map(ord, text)))
+
+
+def letters_from(text, p):
+    """What Lean finds if it goes on from here. In the middle of a letter it says that there's an A, and takes one byte."""
+    starts, out = dict(places(text)), []
+    while p < len(text.encode()):
+        c = starts.get(p, ord("A"))
+        out, p = out + [c], p + len(chr(c).encode())
+    return out
+
+
+def is_letter(n):
+    return n < 0xD800 or 0xDFFF < n < 0x110000
+
+
+written = lambda cs: "".join(map(chr, cs))
+# Lean only does this for the letters from a to z.
+loud = lambda s: "".join(c.upper() if "a" <= c <= "z" else c for c in s)
+LETTERS = ("list", "letter")
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 INTS = ("list", "int")
@@ -1242,6 +1264,17 @@ MAKES = {
     "Task.turn": ([TASK], TASK, lambda t: (t[0], 1 - t[1], t[2]), lambda t: 24, 0),
     "Task.late": ([TASK, "bare day"], ("option", "text"), lambda t, d: None if t[1] or t[0] != d else (t[2],), lambda t, d: 16, None),
     "Mark.day": ([("pair", "day", "answer")], ("list", "day"), lambda m: [m[0]], lambda m: CONS, 0),
+    # The letters of a string, each one as its number. Python counts letters, and Lean counts bytes.
+    "lettersFrom": (["text", "nat"], LETTERS, lambda s, p: letters_from(s, p), lambda s, p: CONS * len(letters_from(s, p)), None),
+    "putLetters": ([LETTERS, "text"], "text", lambda cs, s: s + written(cs), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *written(cs)), None),
+    "louder": ([LETTERS, "text"], "text", lambda cs, s: s + loud(written(cs)), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *loud(written(cs))), None),
+    "codes": ([LETTERS], NATS, lambda cs: cs, lambda cs: CONS * len(cs), 0),
+    "fromCodes": ([NATS], LETTERS, lambda ns: [n if is_letter(n) else ord("?") for n in ns], lambda ns: CONS * len(ns), 0),
+    "digitsIn": ([LETTERS], LETTERS, lambda cs: [c for c in cs if 48 <= c < 58], lambda cs: CONS * len(cs), 0),
+    "quoted": (["bare letter"], "text", lambda c: f"'{chr(c)}'", lambda c: NUMBER_TEXT + 2 * literal("'") + joins("'", chr(c), "'"), None),
+    "firsts": ([TEXTS], LETTERS, lambda ss: [ord(s[0]) for s in ss if s], lambda ss: CONS * len(ss), 0),
+    "letterThere": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), None), lambda s, n: 16, None),
+    "otherIds": ([NATS, "nat"], NATS, lambda xs, i: [x for x in xs if x != i], lambda xs, i: CONS * len(xs), 0),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
@@ -1383,6 +1416,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
+            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")},
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -1404,6 +1438,14 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
+                if name in ("Making.lettersFrom", "Making.letterThere"):
+                    # A string of up to 23 bytes, and in it where a letter starts, or any other place.
+                    xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
+                    xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
+                if name == "Making.fromCodes":
+                    xs[0] = [random.choice([x, some("letter"), 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000]) for x in xs[0]]
+                if name == "Making.otherIds" and xs[0] and random.random() < 0.7:
+                    xs[1] = random.choice(xs[0])
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
                 if name in ("Making.ask", "Making.askSmall"):
@@ -1439,6 +1481,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             sizes = [len(x) if isinstance(x, list) else deep(x) if k == "tree" else x for k, x in zip(gets, xs) if k == "tree" or k == "nat" or k[0] == "list"]
+            if name == "Making.lettersFrom":
+                sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
             before = bytes(blocks_memory)
             w = call(name, stacks[24 * m + n], code, BLOCKS, *map(pool.where, words))[0]
