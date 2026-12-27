@@ -1857,9 +1857,10 @@ partial def byWriting? (e : Expr) : MetaM (Option Expr) := do
 partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let put (i : Nat) (z : Expr) := mkAppN f (args.set! i z)
   for i in places do
-    let a := args[i]!
+    -- A structure with only one thing in it is that thing.
+    let (a, whole) ← onlyIn args[i]!
+    let put (i : Nat) (z : Expr) := mkAppN f (args.set! i (whole z))
     match ← mattersFor (← inferType a) with
     | .gone => continue
     | m =>
@@ -1904,10 +1905,24 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then there a else match a with
       | .lam n t b bi => if places.all (· < i) then .lam n (there t) b bi else a
       | _ => a
+  -- A structure that's there as a whole, said with its fields. That's the same by definition.
+  let apart (b : Expr) : MetaM (Option Spot) := do
+    let type ← whnfR (← inferType b)
+    let .const c us := type.getAppFn | return none
+    unless isStructure (← getEnv) c do return none
+    let e' := swap b (mkAppN (mkConst (getStructureCtor (← getEnv) c).name us) (type.getAppArgs ++ (Array.range (getStructureFields (← getEnv) c).size).map (.proj c · b)))
+    return if e' == e then none else some { todo := .again e' none, e }
+  -- What it depends on can be a field of one.
+  unless places.any fun i => mentions major args[i]! do
+    if let .proj _ _ b ← fieldOf major then if let some spot ← apart b then return spot
+  -- Or the type of another one speaks of it, because there's a proof in there, like in a `Fin xs.length`.
+  for i in places do
+    if args[i]!.isFVar && args[i]! != major then if mentions major (← inferType args[i]!) then
+      if let some c := (← whnfR (← inferType args[i]!)).getAppFn.constName? then if (← onlyField? c).isSome then
+        if let some spot ← apart args[i]! then return spot
   /- The same with a proof of it, for `h : v = z`. If there's a proof about `v` among the arguments, like that a number is in range, it has to be about `z` from there on. So it gets to know that they're the same. -/
   let turned (v z h : Expr) : MetaM (Expr × Option Expr) := do
-    let about ← args.anyM fun a => do return (← isProof a) && mentions v (← inferType a)
-    if !about then return (swap v z, some (← swapping v z h swap))
+    if !(← factsIn e).any (mentions v ·.1) then return (swap v z, some (← swapping v z h swap))
     let (α, β) := (← inferType v, ← inferType e)
     let F ← withLocalDeclD `z α fun x => do withLocalDeclD `is (← mkEq v x) fun is => do mkLambdaFVars #[x, is] (← forEvery v x is (swap v x))
     let h ← mkExpectedTypeHint h (← mkEq v z)
@@ -1967,6 +1982,18 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     return { e, todo := .ask (eqOf type major (mkNatLit 0)) (mkApp2 (mkConst ``instDecidableEqNat) major (mkNatLit 0)) yes no }
   throwError "I can't tell yet which one this is:{indentExpr major}\nin{indentExpr e}"
 where
+  onlyIn (a : Expr) : MetaM (Expr × (Expr → Expr)) := do
+    let some (.ctorInfo c) := a.getAppFn.constName?.bind (← getEnv).find? | return (a, id)
+    if a.getAppNumArgs != c.numParams + c.numFields then return (a, id)
+    let some j ← onlyField? c.induct | return (a, id)
+    let (x, inside) ← onlyIn (a.getArg! (c.numParams + j))
+    return (x, fun z => mkAppN a.getAppFn (a.getAppArgs.set! (c.numParams + j) (inside z)))
+  /-- `x.val` is a call of a function too, and here it's better to see that it's a field. -/
+  fieldOf (e : Expr) : MetaM Expr := do
+    let .const f _ := e.getAppFn | return e
+    let some info ← getProjectionFnInfo? f | return e
+    if info.fromClass || e.getAppNumArgs != info.numParams + 1 then return e
+    return .proj info.ctorName.getPrefix info.i e.appArg!
   /-- A value can stay one: its word says if it's 0. -/
   sideOfNat (s : Now) (a : Expr) : MetaM (Option Spot) := do if s.isValue a then return none else sideOf s a
   swapping (a b h : Expr) (put : Expr → Expr → Expr) : MetaM Expr := do
@@ -2290,7 +2317,13 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
     -- `omega` can't divide by something that isn't written right there.
     let some (thm, a, b) := (match now.getAppFnArgs with | (``HDiv.hDiv, #[_, _, _, _, a, b]) => some (``shared_out, a, b) | (``HMod.hMod, #[_, _, _, _, a, b]) => some (``left_over, a, b) | _ => none) | k
     let h := mkApp4 (mkConst thm) v a b is
-    noting (← inferType h) h fun _ => k
+    noting (← inferType h) h fun _ => do
+      -- If it is, then behind a name, and `omega` doesn't look there.
+      let .fvar x := b | k
+      let some b' ← x.getValue? | k
+      if (numeral? b').isNone then return ← k
+      let p := eqOf natType v (mkAppN now.getAppFn (now.getAppArgs.set! 5 b'))
+      noting p (← mkExpectedTypeHint is p) fun _ => k
   length do
     let some measure := (← read).measure? | k
     unless (measure.find? (·.isConstOf ``Deep.deep)).isSome do return ← k
