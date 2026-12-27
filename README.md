@@ -258,13 +258,13 @@ Kinds of hardware stay separate, because new ones will keep coming and we can't 
 
 **The target is `x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.** Compiled functions run on a real chip from the start, normal Lean can call them, and Lean's own C runtime can be replaced piece by piece.
 
-Our description has thirty-four instructions:
+Our description has thirty-five instructions:
 
 - **Numbers:** copy a register, copy only its lowest byte or its lowest four, copy one only if two numbers weren't equal, put a number below 2³² in one, add, subtract, compare, multiply and divide.
 - **Bits:** and, or, exclusive or, not, and move all bits to the left or to the right.
 - **With a number inside:** add, subtract, compare, and, or, and move bits to the left or to the right, where the second number stands in the instruction itself.
 - **Memory:** load a byte, store a byte, load eight bytes, store eight bytes, push a register onto the stack and pop one off it.
-- **Where to go on:** call, return, and three jumps. One always jumps, one jumps if two numbers weren't equal, and one if the first wasn't below the second.
+- **Where to go on:** call, return, and four jumps. One always jumps, one jumps if two numbers weren't equal, one if the first wasn't below the second, and one goes on at an address that's in a register.
 
 They take 1 to 9 bytes, so it matters that no bytes can be read two ways:
 
@@ -814,6 +814,7 @@ This is the same on x86-64 and on Arm.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
+- **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can't make a new one yet.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
@@ -1089,6 +1090,7 @@ inductive Made where
   | array (items : List Made)
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
+  | fn (stands : List Obj → Word → Prop)
   | other
 
 class MadeOf (α : Type) where
@@ -1096,7 +1098,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1143,6 +1145,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | text {w : Word} {bs : List UInt8} {l : Nat} (room : L.rows.textAt + (bs ++ L.rows.ends).length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 (bs ++ L.rows.ends).length)
       (letters : Says c (w.setWidth bits) L.rows.lettersAt 8 l) (small : l < 2 ^ bits)
       (there : ∀ j b, (bs ++ L.rows.ends)[j]? = some b → Says c (w.setWidth bits) (L.rows.textAt + j) 1 b.toNat) : Stands L c w (.text bs l)
+  | fn {w : Word} {stands : List Obj → Word → Prop} : Stands L c w (.fn stands)
   | other {w : Word} : Stands L c w .other
 
 structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) where
@@ -1151,7 +1154,7 @@ structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) wh
   is    : Stands L piece word (made v)
 ```
 
-- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. An At(v) is a piece c and a word w that stands for made(v) in it.
+- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. Every word stands for fn(P) and for other here. An At(v) is a piece c and a word w that stands for made(v) in it.
 - **English:** the cell is there, and so is everything that it links to. Two values can share a cell, and the piece can be bigger than the value. A function gets the word, and may look at the piece.
 
 A program uses one layout all the way through, and every claim says which one. The facts that the compiler uses about it are proved once for all layouts, and it asks a layout only where something gets loaded. So a layout costs nothing when a program runs. `Tests/Layouts.lean` has a tiny made-up one that's different wherever it can be: the constructor's number comes first, the parts follow with no gaps, and every number sits in the link. The same functions compile with it, on both kinds of chip, without a change anywhere else.
@@ -1496,6 +1499,89 @@ This is what works so far, for numbers of any size:
 - `Int`, and everything that looks at one.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
 
+### Functions that get a function
+
+A function can get another one, and only find out which one when the program runs:
+
+```lean
+def twice (f : List UInt64 → List UInt64) (xs : List UInt64) : List UInt64 := f (f xs)
+def maps (f : UInt64 → UInt64) (xs : List UInt64) : List UInt64 := xs.map f
+
+compile_def twice
+compile_def maps
+
+theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 192 < 2 ^ 31) :
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 192)
+```
+
+- **Math:** for every function f: if w stands for f and v for xs in a pool P where everything is right, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(64 + stack(f), 192) boxes of stack. 0 only comes if fewer than room(f, xs) + room(f, f(xs)) boxes in a row were free.
+- **English:** it's the same promise as for every other function that makes values, and it holds for any `f` that anybody could hand over. Nobody has to know which one. `twice` lets `f` be shared or lets go of it, like any other value.
+
+**What it means that a word stands for a function.** For a number or a list, that's a question about the bytes in a cell. For a function it can't be, because nobody can look at code and see which function it is. So here a word comes with a promise:
+
+```lean
+def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
+  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
+    ∀ (desk : Word) (x : α) (v : Word) (others : List Holder) (P : Pool 64), Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r (lib.stack f) ∧ Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+```
+
+- **Math:** w stands for f if it leads to a cell whose first link is a number a that fits in a link, there's code at a, and for every x and every pool where v stands for x, that code always comes back from (w, v) with a word for f(x), in stack(f) boxes of stack and room(f, x) boxes of new memory, or with 0
+- **English:** the word leads to an ordinary cell. The first thing in it is the address of some code, and behind that is whatever the function remembers, like the 3 in `(· + 3)`. The code gets that cell and the argument. What it promises is what `compile_def` proves for any function that makes values, so nothing new has to be trusted. Copying, sharing and cleaning up a function is what it is for every other cell.
+
+**What it costs to call one** isn't something that the caller can know, so the claim has names for it, `lib.stack f` and `lib.room f x`:
+
+```lean
+class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts L)) where
+  text  : List Byte
+  base  : Word
+  stack : ∀ {α β : Type}, (α → β) → Nat
+  room  : ∀ {α β : Type}, (α → β) → α → Nat
+  small : ∀ {α β : Type} (f : α → β), stack f < 2 ^ 31
+  more  : ∀ {α β γ : Type} (f : α → β → γ) (x : α), stack (f x) ≤ stack f
+```
+
+- **Math:** a row of bytes and where it is, a number stack(f) < 2³¹ for every function f, and a number room(f, x) for every f and x. If f(x) is a function too, stack(f(x)) ≤ stack(f).
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. The numbers only exist in proofs, and no program looks at them. Whoever puts a whole program together knows all of its functions, and can say what the numbers are. The other way would be code that asks how much stack is left before each call, and gives up if it's too little. That costs time in every call, and then `twice` could fail in one more way.
+
+Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
+
+```lean
+theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: others)) :
+    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 320
+```
+
+- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 320 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
+- **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
+
+**Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
+
+```lean
+structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
+  works : Compile.Works T code x y stack False
+  fits  : (Passed.words bits x).length ≤ T.argument.length
+  small : stack < 2 ^ 31
+  whole : Passed.whole bits x ∧ Passed.whole bits y
+
+theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = []) :
+    Returns T code x y stack
+```
+
+- **Math:** there's a way s → … → t from the call to the end where every step keeps to what was handed over or lent, with everything else as in `Returns`. If there's no text, Comes(code, x, y, n) ⇒ Returns(code, x, y, n).
+- **English:** the promise is the same one, said about the way and not about the first time that the chip is back. `MakesAnywhere` is `Makes` with this in the place of `Returns`.
+
+**How a function lies in memory.** It's a cell like the one for a pair, and not the special kind that Lean's own runtime has for functions. Lean's runtime could count and free ours, but neither side could call the other's anyway: our code gets the pool and can say that there's no room, and Lean's knows neither. So the simpler one it is, until both sides take their memory from the same place.
+
+**What doesn't work yet:**
+
+- Making a new function while the program runs, like `fun x => x + k`, and giving `f x` a second argument later. So the ones that get handed over in the tests are put together by hand.
+- A function that needs more stack the bigger its argument is, like one that goes through a tree. `lib.stack f` is one number for `f`, whatever it gets.
+- Calling a function that comes out of a list or another value. The claim has to say how much stack that takes, and it can only talk about the function's own arguments.
+- A function argument in a function in `New`, in one that answers with a number, or in one that calls C.
+- With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
+
 ### What a function costs
 
 `compile_def f` also writes down what the code needs, so nobody has to keep a comment up to date:
@@ -1714,7 +1800,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
    4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done. `Int` comes next.
-   5. Functions as values.
+   5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done. Making new ones while the program runs is next.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
 
@@ -1805,6 +1891,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/LetGo.lean` | cleaning up a value that nobody needs, with no extra memory |
 | 5 | `LeanLean/Cells.lean` | filling a new cell, and what's true for whoever has it |
 | 5 | `LeanLean/Steps.lean` | what a function that makes values promises, and the small steps that it's made of |
+| 5 | `LeanLean/Functions.lean` | what it means that a word stands for a function, and calling one that somebody hands over |
 | 5 | `LeanLean/RowRoom.lean` | how big an array's block gets, and working that out in registers |
 | 5 | `LeanLean/RowCopy.lean` | what an array looks like in memory, and copying one |
 | 5 | `LeanLean/RowOwn.lean` | getting an array to yourself: the same one if nobody else has it, and a copy if somebody does |
@@ -1833,13 +1920,14 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip, with thirty-four and twenty-eight instructions |
+| 3 | `X86.lean` | `Arm.lean` | the chip, with thirty-five and twenty-eight instructions |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 3 | `X86/Linux.lean` | | a program with only Linux under it: writing, waiting and quitting |
 | 3 | `X86/File.lean` | | what Linux makes of a program file, and a file of our own |
 | 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
 | 5 | `X86/Numbers.lean` | | which instructions work out a number, and the proof that they do |
 | 5 | `X86/Code.lean` | `Arm/Code.lean` | which instructions do each of the other small steps, and the proof that they do |
+| 5 | `X86/Functions.lean` | `Arm/Functions.lean` | the few instructions that call a function that somebody handed over |
 | 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
@@ -1880,6 +1968,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
 - `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
+- `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
+- `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.

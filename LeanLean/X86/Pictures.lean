@@ -124,6 +124,7 @@ theorem writes_all {whole : List Byte} (room : Room whole codeAt mine lent) {off
   generalize (asChip.run (c₂, m) lookAtAnswer).1 = c₃ at *
   have carry : c₃.flags.carry = some (decide ((ans - 1).toNat < k)) := by rw [fl₃, Flags.ofSub, kn]
   obtain ⟨p₄, l₄⟩ := one_of onLinux room (i := Instr.jae bad) (c := c₃) (m := m) jae (Nat.one_dvd _) r₃.loaded r₃.pc (by show c₃.flags.carry ≠ none; rw [carry]; nofun) (fun a h => h.elim) fun a h => h.elim
+  have p₄ := p₄.alone rfl
   have pre := (pre.trans (Trail.of_path p₃)).trans (Trail.of_path p₄)
   simp only [List.nil_append, List.append_nil] at pre
   have sets (c c' : Core) : onLinux.set c c' = c' := rfl
@@ -190,6 +191,7 @@ theorem writes_all {whole : List Byte} (room : Room whole codeAt mine lent) {off
       rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat] at this; omega
     obtain ⟨p₆, l₆⟩ := one_of onLinux room (i := Instr.jne (-41)) (c := c₅) (m := m) jne (Nat.one_dvd _) r₅.loaded
       r₅.pc (by show c₅.flags.zero ≠ none; rw [zero]; nofun) (fun a h => h.elim) fun a h => h.elim
+    have p₆ := p₆.alone rfl
     have pre := (pre.trans (Trail.of_path p₅)).trans (Trail.of_path p₆)
     simp only [ok, List.append_nil, sets, gets] at pre l₆
     have out : seen [.wrote (bytesAt m (c.r rsi) j)] = (bytesAt m (c.r rsi) j).map .byte := by simp [seen]
@@ -445,6 +447,7 @@ theorem waits (room : Room whole codeAt mine lent) {N S count nanos share drop f
   generalize (asChip.run (c₂, m) [.cmpNum rax 0]).1 = c₃ at *
   have zero : c₃.flags.zero = some (decide (re.awake = 0)) := by rw [fl₃, Flags.ofSub, ax₂]
   obtain ⟨p₄, l₄⟩ := one_of onLinux room (i := Instr.jne 44) (c := c₃) (m := m) at_.bad (Nat.one_dvd _) r₃.loaded r₃.pc (by show c₃.flags.zero ≠ none; rw [zero]; nofun) (fun a h => h.elim) fun a h => h.elim
+  have p₄ := p₄.alone rfl
   have pre := (pre.trans (Trail.of_path p₃)).trans (Trail.of_path p₄)
   have sets (c c' : Core) : onLinux.set c c' = c' := rfl
   have gets (c : Core) : onLinux.get c = c := rfl
@@ -589,6 +592,7 @@ theorem shows_text {text : String} {R : List Holder} {left : Nat} {c : Core} {m 
     rcases h with h | h | h | h | h | h | h | h <;> exact h.elim
   have goes := onward_goes (is := findText) (by intro i h; simp only [findText, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> trivial) (c, m)
   obtain ⟨p₁, l₁⟩ := go_on onLinux K.room (c := c) goes K.at_.find (Nat.one_dvd _) r.loaded r.pc (fun a h => .inl (mine a (eight a (looks a h)).1 (eight a (looks a h)).2)) fun a h => (stores a h).elim
+  have p₁ := p₁.alone rfl
   have pc₁ := Chip.run_pc goes
   have mem₁ : (asChip.run (c, m) findText).2 = m := rfl
   have size_ : wordAt m (c.r rax + 8) = BitVec.ofNat 64 (bs.length + 1) := by
@@ -615,6 +619,7 @@ theorem shows_text {text : String} {R : List Holder} {left : Nat} {c : Core} {m 
     refine congrArg some (decide_eq_decide.2 ⟨fun h => ?_, fun h => by rw [h]; rfl⟩)
     have := congrArg BitVec.toNat h; rw [BitVec.toNat_ofNat] at this; simp at this; omega
   obtain ⟨p₂, l₂⟩ := one_of onLinux K.room (i := Instr.jne 5) (c := c₁) (m := m) K.at_.some_ (Nat.one_dvd _) r₁.loaded r₁.pc (by show c₁.flags.zero ≠ none; rw [zero]; nofun) (fun a h => h.elim) fun a h => h.elim
+  have p₂ := p₂.alone rfl
   have sets (c c' : Core) : onLinux.set c c' = c' := rfl
   have gets (c : Core) : onLinux.get c = c := rfl
   simp only [sets, gets] at p₂ l₂
@@ -622,6 +627,7 @@ theorem shows_text {text : String} {R : List Holder} {left : Nat} {c : Core} {m 
   · have stay : (c₁.exec m (.jne 5)) = ({ c₁ with pc := c₁.pc + 6 }, m) := by simp only [Core.exec, zero, none_]; rfl
     simp only [stay] at p₂ l₂
     obtain ⟨p₃, l₃⟩ := one_of onLinux K.room (i := Instr.jmp 41) (c := { c₁ with pc := c₁.pc + 6 }) (m := m) K.at_.none_ (Nat.one_dvd _) l₂ (further_on r₁.pc 6) trivial (fun a h => h.elim) fun a h => h.elim
+    have p₃ := p₃.alone rfl
     have over : (Core.exec { c₁ with pc := c₁.pc + 6 } m (.jmp 41)) = ({ c₁ with pc := c₁.pc + 6 + 5 + 41 }, m) := rfl
     simp only [sets, gets, over] at p₃ l₃
     rw [marks, List.eq_nil_of_length_eq_zero none_]
@@ -732,6 +738,7 @@ theorem goes_around : ∀ (n : Nat) (x : σ) (c : Core) (m : Mem 64) (replies : 
     refine (once 0 x c m replies few r sp cx has).next ?_
     rintro _ ⟨c', r', m', rfl, r₁, -, -, -, z⟩
     obtain ⟨p₂, l₂⟩ := one_of onLinux K.room (i := Instr.jne (-197)) (c := c') (m := m') K.at_.again (Nat.one_dvd _) r₁.loaded r₁.pc (by show c'.flags.zero ≠ none; rw [z]; nofun) (fun a h => h.elim) fun a h => h.elim
+    have p₂ := p₂.alone rfl
     have stay : (c'.exec m' (.jne (-197))) = ({ c' with pc := c'.pc + 6 }, m') := by simp only [Core.exec, z]; rfl
     simp only [sets, gets, stay] at p₂ l₂
     exact .path p₂ (quits K.room K.at_.good ⟨further_on r₁.pc 6, l₂⟩ r')
@@ -742,6 +749,7 @@ theorem goes_around : ∀ (n : Nat) (x : σ) (c : Core) (m : Mem 64) (replies : 
     refine (once (n + 1) x c m replies few r sp cx has).next ?_
     rintro _ ⟨c', r', m', rfl, r₁, h₁, sp₁, cx₁, z⟩
     obtain ⟨p₂, l₂⟩ := one_of onLinux K.room (i := Instr.jne (-197)) (c := c') (m := m') K.at_.again (Nat.one_dvd _) r₁.loaded r₁.pc (by show c'.flags.zero ≠ none; rw [z]; nofun) (fun a h => h.elim) fun a h => h.elim
+    have p₂ := p₂.alone rfl
     have z : c'.flags.zero = some false := z.trans (by simp)
     have jump : (c'.exec m' (.jne (-197))) = ({ c' with pc := c'.pc + 6 + (-197) }, m') := by simp only [Core.exec, z]; rfl
     simp only [sets, gets, jump] at p₂ l₂
@@ -802,6 +810,7 @@ theorem opens (room : Room whole codeAt (owned N S) lent) (small : N + S ≤ 2 ^
     rcases h with h | h | h | h | h | h | h <;> exact h.elim
   have goes := onward_goes (is := openUp N S) (by intro i h; simp only [openUp, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> trivial) (c, m)
   obtain ⟨p₁, l₁⟩ := go_on onLinux room (c := c) goes sits (Nat.one_dvd _) r.loaded r.pc (fun a h => (looks a h).elim) fun a h => inRow a (stores a h)
+  have p₁ := p₁.alone rfl
   have pc₁ := Chip.run_pc goes
   have mem₁ : (asChip.run (c, m) (openUp N S)).2 = putWord (putWord m desk ((BitVec.ofNat 32 (memoryAt + 4096)).setWidth 64)) (desk + 8) ((BitVec.ofNat 32 (memoryAt + N)).setWidth 64) := rfl
   have sp₁ : (asChip.run (c, m) (openUp N S)).1.r rsp = (BitVec.ofNat 32 (memoryAt + (N + S))).setWidth 64 := rfl
