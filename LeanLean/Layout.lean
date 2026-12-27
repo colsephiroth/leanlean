@@ -32,11 +32,12 @@ inductive Part (α : Type) where
   | linked (x : α)
   deriving Inhabited
 
-/-- **Math:** the smallest set with number(s, n), nat(n), other, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
+/-- **Math:** the smallest set with number(s, n), nat(n), int(i), other, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
 
 **English:** what a value is made of.
 - `number`: a number of a fixed size, that many boxes. A `Bool` is one too, and so is a type that's only a choice between names.
 - `nat`: a number of any size.
+- `int`: a whole number, and it can be below 0.
 - `cell`: constructor number `tag`, with these parts. Proofs and types aren't there when a program runs, so they aren't parts.
 - `array`: an `Array`, with a link for each thing in it.
 - `bytes`: a `ByteArray`. The bytes sit right in it.
@@ -45,6 +46,7 @@ inductive Part (α : Type) where
 inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
+  | int (i : Int)
   | cell (tag : Nat) (parts : List (Part Made))
   | array (items : List Made)
   | bytes (items : List UInt8)
@@ -91,6 +93,7 @@ instance : MadeOf UInt32 where made x := .number 4 x.toNat
 instance : MadeOf UInt64 where made x := .number 8 x.toNat
 instance : MadeOf Bool where made x := .number 1 x.toNat
 instance : MadeOf Nat where made n := .nat n
+instance : MadeOf Int where made i := .int i
 
 /-- **Math:** made([]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs))
 
@@ -123,7 +126,6 @@ instance : MadeOf String where made s := .text s.toByteArray.data.toList s.lengt
 
 /-! Nobody can say yet what these look like. A value can still have some of them in it, as long as the function doesn't look there. -/
 
-instance : MadeOf Int where made _ := .other
 instance : MadeOf USize where made _ := .other
 instance : MadeOf Float where made _ := .other
 instance : MadeOf Float32 where made _ := .other
@@ -219,6 +221,7 @@ bare(i), such that the box tagAt and the rows {partAt(ks, i), …, partAt(ks, i)
 - `bare`: a constructor with no parts needs no cell, only a word.
 - `alone`: a number that somebody links to: does it go into the link itself, or does it get a cell of its own?
 - `nat`: the same for a `Nat`, as long as it's small enough.
+- `intBits`: an `Int` that fits in so many bits goes into a word too. Below 0, it's counted down from 2 to that power, as chips do it, and then it's put there like a `Nat`.
 - `real`: which words can be the address of a cell. No `bare` one can.
 - `rows`: where things are in an array, a `ByteArray` and a `String`.
 
@@ -230,6 +233,7 @@ structure Layout where
   bare   : Nat → Word
   alone  : (size : Nat) → Option InWord
   nat    : InWord
+  intBits : Nat
   real   : Word → Prop
   rows   : Rows
   tag_inside  : ∀ ks, tagAt < size ks
@@ -238,8 +242,19 @@ structure Layout where
   parts_apart : ∀ ks i j k l, i ≠ j → ks[i]? = some k → ks[j]? = some l → partAt ks i + k.size ≤ partAt ks j ∨ partAt ks j + l.size ≤ partAt ks i
   bare_once   : ∀ i j, i < 256 → j < 256 → bare i = bare j → i = j
   bare_unreal : ∀ i, i < 256 → ¬ real (bare i)
+  int_fits    : 0 < intBits ∧ nat.of (2 ^ intBits) ≤ 2 ^ 64
 
 namespace Layout
+
+/-- **Math:** −2ᵇ ≤ 2i < 2ᵇ, where b is `intBits`
+
+**English:** is this `Int` small enough for a word? -/
+def Holds (L : Layout) (i : Int) : Prop := -2 ^ L.intBits ≤ 2 * i ∧ 2 * i < 2 ^ L.intBits
+
+/-- **Math:** word(i mod 2ᵇ)
+
+**English:** the number in the word for a small `Int`. For Lean's own layout, 3 is 2 · 3 + 1, and −1 is 2 · (2³² − 1) + 1. -/
+def intOf (L : Layout) (i : Int) : Nat := L.nat.of (BitVec.ofInt L.intBits i).toNat
 
 /-- **Math:** bytes(a, c) has the tag of c at a + tagAt, and byte k of part i at a + partAt(i) + k. It has no other box.
 
@@ -272,6 +287,7 @@ def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < 
 **Math:** write w ↦ m for "w stands for m in the piece c". It's the smallest relation with
 - w ↦ number(s, n) if w = word(n), for a size s that goes into the link itself, or if bytes(w, cell(0, inside(s, n))) ⊆ c, for one that doesn't
 - w ↦ nat(n) if w = word(n) < 2⁶⁴
+- w ↦ int(i) if −2ᵇ ≤ 2i < 2ᵇ and w = word(i mod 2ᵇ), where b is how many bits a small `Int` has
 - bare(i) ↦ cell(i)
 - w ↦ cell(i, p₁ … pₖ) if there are words w₁ … wₖ with wⱼ ↦ m for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c
 - w ↦ array(m₁ … mₖ) if the boxes for the size say k, and there are words w₁ … wₖ with wⱼ ↦ mⱼ, where the boxes for link j say wⱼ
@@ -280,12 +296,13 @@ def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < 
 - w ↦ other for every w
 
 **English:** a value is in memory if its cell is there, and everything that the cell links to. Two values can share a cell. `w ↦ other` says nothing, so nobody who gets such a value can do
-anything with it. And there's no word yet for a `Nat` that's too big to go into one. -/
+anything with it. And there's no word yet for a `Nat` or an `Int` that's too big to go into one. -/
 inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | number {w : Word} {s n : Nat} (i : InWord) (is : L.alone s = some i) (small : i.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (i.of n)) : Stands L c w (.number s n)
   | boxed {w : Word} {s n : Nat} (is : L.alone s = none) (real : L.real w) (room : L.size [.inside s] ≤ 2 ^ bits)
       (there : (L.bytes (w.setWidth bits) ⟨0, [.inside s n]⟩).PartOf c) : Stands L c w (.number s n)
   | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Stands L c w (.nat n)
+  | int {w : Word} {i : Int} (small : L.Holds i) (word : w = BitVec.ofNat 64 (L.intOf i)) : Stands L c w (.int i)
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
