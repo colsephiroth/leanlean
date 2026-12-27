@@ -1213,10 +1213,11 @@
   {
    "id": "big-numbers",
    "name": "Numbers of any size",
-   "state": "scope",
+   "state": "progress",
    "does": "Lean's `Nat` can be as big as you like. Today it has to fit in a register.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
-   "sorted": "It's the fourth piece in the plan for ordinary Lean values.",
+   "covers": "A block for a `Nat` that doesn't fit in a word, adding, subtracting, multiplying, dividing and comparing such numbers, and cleaning up after them.",
+   "sorted": "The work has started. Nothing of it is on main yet.",
    "kids": [
     "make-values",
     "numbers"
@@ -1225,10 +1226,11 @@
   {
    "id": "closures",
    "name": "Functions as values",
-   "state": "scope",
+   "state": "progress",
    "does": "Functions that get another function handed to them while the program runs.",
    "why": "Most Lean programs do this all the time. It's the last of the five pieces.",
-   "sorted": "It's the fifth piece in the plan for ordinary Lean values.",
+   "covers": "A block for a function together with the values that it needs, handing it to another function, calling it there, and cleaning up after it.",
+   "sorted": "The work has started. Nothing of it is on main yet.",
    "kids": [
     "make-values",
     "calls"
