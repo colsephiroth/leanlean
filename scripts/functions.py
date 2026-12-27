@@ -1027,10 +1027,10 @@ class Pool:
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
         if kind[0] == "or error":
-            # What comes of an `IO`. The errors here are all a `userError`, and that has number 7.
+            # What comes of an `IO`. The errors here are all a `userError`, and that has number 18.
             if self.word(w + 7, 1) == 0:
                 return self.read(kind[1], link(0))
-            if self.word(link(0) + 7, 1) != 7:
+            if self.word(link(0) + 7, 1) != 18:
                 sys.exit("That's another kind of error.")
             return "error", self.read("text", self.word(link(0) + 8))
         return None if w == NIL else (self.read(kind[1], link(0)),)
