@@ -5,11 +5,12 @@
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
-# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped: it all runs, on the server or on GitHub.
+# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped: it all runs, on our server or on GitHub.
 #
-# Our own server is much faster than GitHub's computers. If it's free, the job `server` does everything there that needs an Intel or AMD chip, and `lake build` and `run on x86-64` just pass on
-# its answer. If it's busy, off or restarting, those two do the work on GitHub as before. That also happens when the server stops halfway. server.yml says who may go there.
+# Our own server is much faster than GitHub's computers. If it's free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it's busy, off or
+# restarting, `lake build` does the work on GitHub as before. That also happens when the server stops halfway. server.yml says who may go there.
 # To keep a check away from the server, run it again: only the first try goes there.
+# The server doesn't let one program control another, which it takes to compare our description with a real chip. So `run on x86-64` is always GitHub's, and so is `run on Arm`.
 #
 # Nobody else can change what's in the cache. GitHub keeps one for each branch, and a pull request can read main's but not write to it: whatever a pull request saves,
 # also if it changes this file, is only for later runs of that same pull request.
@@ -62,7 +63,7 @@ jobs:
           CAN_SKIP: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
         run: |
           if [ "$SERVER" = success ]; then echo "The server has done all of this, and it passed."; echo "skip=yes" >> "$GITHUB_OUTPUT"; exit; fi
-          if [ "$SERVER" = failure ] && [ "$ANSWERED" = yes ]; then echo "::error::This failed on the server. The job 'everything on our server' says where."; exit 1; fi
+          if [ "$SERVER" = failure ] && [ "$ANSWERED" = yes ]; then echo "::error::This failed on the server. The job 'lake build on our server' says where."; exit 1; fi
           if [ "$CAN_SKIP" != true ]; then exit; fi
           # With --no-renames, a file that moves counts at both places.
           git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I -c '
@@ -107,7 +108,7 @@ jobs:
           echo "server=$server" >> "$GITHUB_OUTPUT"
 
   server:
-    name: everything on our server
+    name: lake build on our server
     needs: where
     if: needs.where.outputs.server == 'yes'
     runs-on: thehoard-leanlean
@@ -121,10 +122,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Get what GitHub's computers have already, and LLVM, which reads the same bytes
+      - name: Get the program that unpacks Lean and the cache
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd python3 llvm
+          sudo apt-get install -y --no-install-recommends zstd
       - *checkout
       - &lean
         if: steps.look.outputs.skip != 'yes'
@@ -154,39 +155,13 @@ jobs:
         run: lake build native program
       - &save
         name: Keep what's built for pull requests
-        # One for each kind of chip.
-        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
+        # One for each kind of chip. The one for x86-64 comes from the job `lake build` or `server`.
+        if: github.event_name == 'push' && matrix.chip != 'x86-64' && steps.look.outputs.skip != 'yes'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
           key: *key
-      - &x86
-        name: Compile the functions
-        if: steps.look.outputs.skip != 'yes'
-        run: lake build CasesX86
-      - &chip
-        name: Compare our description with this chip, and run the compiled functions
-        if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
-      - &native
-        name: Call the compiled functions from a normal Lean program
-        if: steps.look.outputs.skip != 'yes'
-        run: lake exe native
-      - &linux
-        name: Compare our description of Linux with this one, and run the whole programs
-        if: steps.look.outputs.skip != 'yes'
-        run: |
-          lake build CasesLinux
-          lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
-      - &program
-        name: Write a program to the disk and run it
-        if: steps.look.outputs.skip != 'yes'
-        run: |
-          lake exe program
-          ./life > film.txt
-          # 840 pictures, and each one begins at the top of the screen.
-          test "$(grep -c $'\x1b\\[H' film.txt)" = 840
-      # If the server goes off halfway, this is missing, and GitHub's computers do the work after all.
+      # If the server goes off halfway, this is missing, and GitHub does the work after all.
       - name: Say that this is the answer, good or bad
         id: answered
         if: always()
@@ -210,11 +185,15 @@ jobs:
       - *programs
       - *save
 
-  x86:
-    name: run on x86-64
-    needs: [where, server]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+  run:
+    name: run on ${{ matrix.chip }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: x86-64, computer: ubuntu-24.04, cases: CasesX86, compare: compare_x86.py}
+          - {chip: Arm, computer: ubuntu-24.04-arm, cases: CasesArm, compare: compare_arm.py}
+    runs-on: ${{ matrix.computer }}
     timeout-minutes: 90
     defaults:
       run:
@@ -224,39 +203,33 @@ jobs:
       - *look
       - *lean
       - *restore
-      - &llvm
-        name: Get LLVM, which reads the same bytes
+      - name: Get LLVM, which reads the same bytes
         if: steps.look.outputs.skip != 'yes'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends llvm
-      - *x86
-      - *chip
-      - *native
-      - *linux
-      - *program
-
-  # The server has no Arm chip, so this one is always GitHub's.
-  arm:
-    name: run on Arm
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - *checkout
-      - *look
-      - *lean
-      - *restore
-      - *llvm
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake build CasesArm
+        run: lake build ${{ matrix.cases }}
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
+        run: lake env lean --run scripts/${{ matrix.cases }}.lean | scripts/${{ matrix.compare }}
+      - name: Call the compiled functions from a normal Lean program
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+        run: lake exe native
+      - name: Compare our description of Linux with this one, and run the whole programs
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+        run: |
+          lake build CasesLinux
+          lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+      - name: Write a program to the disk and run it
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+        run: |
+          lake exe program
+          ./life > film.txt
+          # 840 pictures, and each one begins at the top of the screen.
+          test "$(grep -c $'\x1b\\[H' film.txt)" = 840
       - name: Check every proof on Arm too, before anything goes into the cache
-        if: github.event_name == 'push'
+        if: matrix.chip == 'Arm' && github.event_name == 'push'
         run: lake build
       - *save
