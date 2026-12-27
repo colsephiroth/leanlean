@@ -288,8 +288,8 @@ body>section{display:none}
 .lane ol{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px 16px}
 .lane button,.lane .next{width:100%;height:100%;min-height:66px;text-align:start;padding:10px 15px;font:700 16px/1.25 var(--sans)}
 .lane small{display:block;font:500 14px var(--sans);margin-top:3px}
-.trust{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 48px;margin-top:28px}
-.trust b{display:block;font-size:19px;margin-bottom:2px}
+ul.trust{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 48px;margin-top:28px}
+ul.trust b{display:block;font-size:19px;margin-bottom:2px}
 .cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:22px;max-width:900px}
 .cmd p{grid-column:1/-1;font-weight:700}
 .cmd pre{background:var(--pale);border-radius:6px;padding:12px 16px}
@@ -324,6 +324,9 @@ body>section{display:none}
 .bub mark{background:light-dark(#ffe86b,#f3d95a);color:#22242b}
 .bub small{font-size:13.5px;opacity:.75}
 .bub .pict{display:block;border:2px dashed var(--line);border-radius:12px;padding:8px 12px;font-size:14.5px;color:var(--soft)}.pict summary{cursor:pointer;font-weight:700;min-height:26px}.pict div{margin-top:6px}
+/* a drawing stands by itself under what it says, as in the chat. site/drawing.js makes it, and nothing in it gets out of its box. */
+chat-drawing{display:block;justify-self:stretch;max-width:720px;margin:10px 0 12px;contain:content}.msg.at chat-drawing{outline:3px dashed var(--red);outline-offset:6px;border-radius:8px}
+.pic{display:block;width:fit-content;max-width:100%}.pic img{display:block;width:var(--w);max-width:100%;height:auto;border-radius:12px;background:var(--bg)}
 .file{display:flex;gap:8px;align-items:baseline;border:1.5px solid var(--line);border-radius:12px;padding:6px 11px;font-size:15px;background:var(--bg);color:var(--ink);width:fit-content;max-width:100%}
 .cole .bub .file a{color:var(--blue)}
 .gone{background:none!important;border:2px dashed var(--line);color:var(--soft)!important;font-style:italic}
@@ -573,7 +576,7 @@ const f1=n=>Math.round(n*10)/10,
  shade=(w,h,R,gap,to=1)=>{let d='';const W=w*to;for(let c=gap*.8;c<W+h-gap*.4;c+=gap*(.85+R()*.3))d+=stroke(Math.min(c,W)-1,Math.max(1,c-W),Math.max(1,c-h),Math.min(c,h)-1,R,1.2);return d},
  loop=(w,h,R)=>{const n=15,p=[];for(let i=0;i<=n+1;i++){const a=-2.3+i/n*6.6,g=1+i/n*.07+(R()-.5)*.035;p.push([w/2+Math.cos(a)*(w/2+7)*g,h/2+Math.sin(a)*(h/2-1)*g])}return`M${f1(p[0][0])} ${f1(p[0][1])}`+p.slice(1,-1).map((q,i)=>`Q${f1(q[0])} ${f1(q[1])} ${f1((q[0]+p[i+2][0])/2)} ${f1((q[1]+p[i+2][1])/2)}`).join('')};
 /* what each kind of thing looks like: the color of its line, how it's filled, and its width */
-const PEN={built:['green',{shade:9}],progress:['orange',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],tool:['green',{}],trust:['orange',{wide:3,dash:'12 7'}],trustlean:['orange',{wide:2,dash:'12 7'}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],
+const PEN={built:['green',{shade:9}],progress:['blue',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],tool:['green',{}],trust:['orange',{wide:3,dash:'12 7'}],trustlean:['orange',{wide:2,dash:'12 7'}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],
  btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
 const look=n=>n.t=='idea'?n.trusted?'trust':!n.x.state?'group':n.x.how?'tool':'built':n.trusted?'trustlean':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.x[3]=='theorem'?'libthm':'lib';
 function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2.3,edge=o.loop?loop:o.pill?pill:square,p=(d,s)=>`<path d="${d}" style="${s}"/>`,small=h<24;let s='';
@@ -851,7 +854,8 @@ function words(){
  ink($('lanes'))}
 $('tally').onclick=e=>{const b=e.target.closest('[data-jump]');if(!b)return;history.pushState(null,'','#map');page();setTimeout(()=>aside(+b.dataset.jump),60)}
 
-/* the chat log. log/chat.json is {"messages":[{"id","at","day":"2026-12-26","time":"2:06 AM","by","text","reply_to"?,"task"?,"reaction"?}]}, oldest first.
+/* the chat log. log/chat.json is {"messages":[{"id","at","day":"2026-12-26","time":"2:06 AM","by","text","reply_to"?,"task"?,"reaction"?,"drawing"?:{"says","code"},"pictures"?:[{"n","file","w","h","says"}]}]}, oldest first.
+   `drawing` is what Claude drew, and `pictures` are the files behind "[attached: …]" in the text: n says which one, counted from 0.
    log/tasks.json is {"tasks":[{"id","title","now"?,"now_at"?,"at","origin"?,"state":"working|done|closed","end"?,"said"?,"said_at"?,"links"?,"steps":[{"text","found"?,"from"?,"done"?}]}]}; times are UTC.
    Both come from storage, not from the repository: site/README.md says how. */
 let C=null,TS=[],V=[],lo=0,hi=0,end=true,mark='',opened='',allDone=false,byId=new Map(),byTask=new Map(),byName=new Map();
@@ -864,7 +868,7 @@ const ring=k=>`<svg class="ring ${k}" viewBox="0 0 20 20" aria-hidden="true">${k
  title=(t,at=Infinity)=>t.now&&(!t.now_at||ms(t.now_at)<=at)?t.now:t.title,taskRef=(id,t,c='ref')=>c=='ref'?`<a class="ref" href="#log" role="button" data-task="${id}">${t}</a>`:`<button type="button" class="${c}" data-task="${id}">${t}</button>`;
 const closed=/^https:\/\/claude\.ai\/(artifact|code|chat|share|project)\b/;
 /* the little Markdown that a chat uses; everything is escaped first */
-function md(t,q){t=String(t);const files=[];t=t.replace(/^\[attached: (.+?)(?: (https:\/\/\S+))?\]$/gm,(_,n,u)=>{files.push(`<span class="file"><svg width="13" height="15" viewBox="0 0 13 15" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none;align-self:center" aria-hidden="true"><path d="M1.500 1.500H8L11.500 5V13.500H1.500ZM7.500 1.500V5.500H11.500"/></svg><span>${u&&!closed.test(u)?`<a href="${esc(u)}">${esc(n)}</a>`:esc(n)+(u?' <small>(a private page)</small>':'')}</span></span>`);return''});
+function md(t,q,pics){t=String(t);const files=[];let at=0;t=t.replace(/\] (?=\[attached: )/g,']\n').replace(/^\[attached: (.+?)(?: (https:\/\/\S+))?\]$/gm,(_,n,u)=>{const p=pics?.find(p=>p.n==at&&/^[\w-]+\.webp$/.test(p.file));at++;if(p){files.push(photo(p));return''}files.push(`<span class="file"><svg width="13" height="15" viewBox="0 0 13 15" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none;align-self:center" aria-hidden="true"><path d="M1.500 1.500H8L11.500 5V13.500H1.500ZM7.500 1.500V5.500H11.500"/></svg><span>${u&&!closed.test(u)?`<a href="${esc(u)}">${esc(n)}</a>`:esc(n)+(u?' <small>(a private page)</small>':'')}</span></span>`);return''});
  if(t.startsWith('[picture]')){const l=t.slice(9).trim().split('\n'),n=(l[0]||'').replace(/^Title: /,'').replace(/_/g,' ');return`<details class="pict"><summary>A picture: ${esc(n)}</summary><div>${md(l.slice(1).join('\n')||n,q)}</div></details>`}
  const keep=[],hold=h=>'\u0001'+(keep.push(h)-1)+'\u0002';
  let s=String(t).replace(/\r/g,'').replace(/```[^\n]*\n([\s\S]*?)```/g,(_,c)=>'\n\n'+hold('<pre>'+esc(c.replace(/\n$/,''))+'</pre>')+'\n\n').replace(/`([^`\n]+)`/g,(_,c)=>hold('<code>'+esc(c)+'</code>'));
@@ -874,6 +878,11 @@ function md(t,q){t=String(t);const files=[];t=t.replace(/^\[attached: (.+?)(?: (
   const out=[];let list='',para=[];const flush=()=>{if(para.length)out.push('<p>'+para.map(inline).join('<br>')+'</p>');para=[]},close=()=>{if(list)out.push('</'+list+'>');list=''};
   for(const l of b.split('\n')){const m=l.match(/^\s*(?:([-*•])|\d+[.)])\s+(.*)/);if(m){flush();const k=m[1]?'ul':'ol';if(list!=k){close();out.push('<'+k+'>');list=k}out.push('<li>'+inline(m[2])+'</li>')}else{close();para.push(l.replace(/^#+\s*/,''))}}
   flush();close();return out.join('')}).join('').replace(/\u0001(\d+)\u0002/g,(_,i)=>keep[i]).replace(/\u0001(\d+)\u0002/g,(_,i)=>keep[i])+files.join('')}
+/* a picture that somebody sent: never higher than 420 pixels, and a click opens all of it */
+const photo=p=>{const w=+p.w||1,h=+p.h||1,u='log/pictures/'+p.file;return`<a class="pic" href="${u}" target="_blank" style="--w:${Math.round(Math.min(w,420*w/h))}px"><img src="${u}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${esc(p.says||'A picture')}"></a>`};
+/* drawings: each one gets read once, and kept */
+let pen=null;const drawn=new Map(),drawing=m=>{if(!pen||!m?.drawing)return null;if(!drawn.has(m.id))drawn.set(m.id,pen.read(m.drawing.code));return drawn.get(m.id)};
+customElements.define('chat-drawing',class extends HTMLElement{connectedCallback(){const d=drawing(byId.get(this.dataset.of));if(d&&!this.shadowRoot)pen.put(this,d)}});
 const short=t=>{t=t.replace(/[`*#]+/g,'').replace(/\s+/g,' ').trim();return t.length>110?t.slice(0,110)+'…':t};
 /* what's in the conversation: messages, and the moments when a task was added or finished */
 const GAP=36e5,RUN=3e5;
@@ -887,8 +896,8 @@ function draw(i){const x=V[i],p=V[i-1],n=V[i+1],q=searching()?$('lq').value.trim
  if(!p||dayOf(p.t)!=d)h=`<p class="sep"><b>${dayName(d)}</b> ${clock(x.t)}</p>`;else if(x.t-p.t>GAP&&!q)h=`<p class="sep">${clock(x.t)}</p>`;
  if(x.add)return h+`<div class="ev" data-i="${i}">${taskRef(x.add.id,`${ring('')}<span>New task: <b>${esc(x.add.title)}</b></span>`,'')}</div>`;
  if(x.fin)return h+`<div class="ev" data-i="${i}">${taskRef(x.fin.id,`${ring('done')}<span>Finished: <b>${esc(title(x.fin,x.t))}</b></span>`,'')}</div>`;
- const m=x.m,one=!!h||!p?.m||p.m.by!=m.by||x.t-p.t>RUN||!!m.task||!!q,last=!n?.m||n.m.by!=m.by||n.t-x.t>RUN||dayOf(n.t)!=d||!!q,o=m.reply_to&&byId.get(m.reply_to),k=lid(m),tid=m.task&&byName.get(plainName(m.task));
- return h+`<article class="msg${cole(m)?' cole':''}${one?' one':''}${last?' end':''}${k==mark?' at':''}" id="${k}" data-i="${i}" tabindex="-1">${tid?taskRef(tid,ring('')+esc(m.task),'on'):m.task?`<span class="on">${esc(m.task)}</span>`:''}${one?`<a class="who" href="#${k}"><b>${esc(m.by)}</b> <time datetime="${esc(m.at)}">${esc(m.time)}</time></a>`:`<span class="sr">${esc(m.by)}, ${esc(m.time)}</span>`}${o?`<a class="re" href="#${lid(o)}">${esc(o.by)}: ${esc(short(o.text))}</a>`:''}<div class="bub${m.text=='[left out]'?' gone':''}" title="${esc(m.time)}">${m.text=='[left out]'?'left out':md(m.text,q)}</div>${m.reaction?`<span class="react" title="Reaction">${esc(m.reaction)}</span>`:''}</article>`}
+ const m=x.m,one=!!h||!p?.m||p.m.by!=m.by||x.t-p.t>RUN||!!m.task||!!q,last=!n?.m||n.m.by!=m.by||n.t-x.t>RUN||dayOf(n.t)!=d||!!q,o=m.reply_to&&byId.get(m.reply_to),k=lid(m),tid=m.task&&byName.get(plainName(m.task)),art=!!drawing(m);
+ return h+`<article class="msg${cole(m)?' cole':''}${one?' one':''}${last?' end':''}${k==mark?' at':''}" id="${k}" data-i="${i}" tabindex="-1">${tid?taskRef(tid,ring('')+esc(m.task),'on'):m.task?`<span class="on">${esc(m.task)}</span>`:''}${one?`<a class="who" href="#${k}"><b>${esc(m.by)}</b> <time datetime="${esc(m.at)}">${esc(m.time)}</time></a>`:`<span class="sr">${esc(m.by)}, ${esc(m.time)}</span>`}${o?`<a class="re" href="#${lid(o)}">${esc(o.by)}: ${esc(short(o.drawing?.says||o.text))}</a>`:''}<div class="bub${m.text=='[left out]'?' gone':''}" title="${esc(m.time)}">${m.text=='[left out]'?'left out':art?md(m.drawing.says||'A drawing',q):md(m.text,q,m.pictures)}</div>${art?`<chat-drawing data-of="${esc(m.id)}"></chat-drawing>`:''}${m.reaction?`<span class="react" title="Reaction">${esc(m.reaction)}</span>`:''}</article>`}
 /* only a piece is on the page at a time, and it grows and shrinks at its ends while you scroll */
 const STEP=50,MOST=260,html=(a,b)=>{let h='';for(let i=a;i<b;i++)h+=draw(i);return h},first=()=>box.querySelector('[data-i]');
 function piece(a,b){lo=Math.max(0,a);hi=Math.min(V.length,b);box.innerHTML=html(lo,hi)}
@@ -916,13 +925,13 @@ const plainAgain=()=>{const f=searching()||$('lc').checked||$('lq').value;$('lq'
 const get=async f=>{const r=await fetch('log/'+f,{cache:'no-cache'});if(!r.ok)throw f+' '+r.status;return r.json()};
 function take(c,t){C=c.messages.filter(m=>m&&m.at&&m.text);if(!C.length)throw'empty';TS=(t?.tasks||[]).filter(x=>x&&x.id&&x.at);byId=new Map(C.map(m=>[m.id,m]));byTask=new Map(TS.map(x=>[x.id,x]));byName=new Map();for(const x of TS)for(const n of[x.now,x.title])if(n)byName.set(plainName(n),x.id);$('tasks').hidden=$('tasksb').hidden=!TS.length;V=items();days()}
 let stamp='';
-async function logOpen(k){if(!C){try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json').catch(()=>null)]);take(c,t);stamp=c.last+c.updated+t?.updated;setInterval(news,12e4)}
+async function logOpen(k){if(!C){try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json').catch(()=>null),import('./drawing.js').then(m=>pen=m).catch(console.error)]);take(c,t);stamp=c.last+c.updated+t?.updated;setInterval(news,12e4)}
   catch(e){console.error(e);box.innerHTML='<p style="text-align:center">The chat didn\'t load. <button type="button" class="go2" id="lagain">Try again</button></p>';$('lagain').onclick=()=>{box.innerHTML='';logOpen(k)};return}
   toEnd()}
  const i=/^log-./.test(k)?C.findIndex(m=>lid(m)==k):-1;if(i<0){if(k=='log'&&!end&&!box.childElementCount)toEnd();return}
  plainAgain();mark=k;const e=toItem(V.findIndex(x=>x.m==C[i]));e?.focus({preventScroll:true})}
 /* new messages turn up by themselves while the page is open */
-async function news(){if(tab!='log'||document.hidden)return;try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json')]),s=c.last+c.updated+t.updated;if(s==stamp)return;stamp=s;
+async function news(){if(tab!='log'||document.hidden)return;try{const[c,t]=await Promise.all([get('chat.json'),get('tasks.json')]),s=c.last+c.updated+t.updated;if(s==stamp)return;stamp=s;drawn.clear();
  const a=end,l=first(),keep=l&&V[l.dataset.i],y=l?.getBoundingClientRect().top;take(c,t);if(a)return toEnd();const i=V.findIndex(x=>keep?.m?x.m?.id==keep.m.id:x.t==keep?.t);if(i<0)return;const n=hi-lo;piece(i,i+n);roll.scrollTop+=first().getBoundingClientRect().top-y;then=0;where()}catch{}}
 /* the tasks, as they stood at the moment `then` */
 const ago=d=>{const m=Math.round(d/6e4);return m<1?'now':m<60?m+'m':m<2880?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
