@@ -2719,6 +2719,47 @@
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
    "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "proof": [
+    {
+     "of": "LeanLean.each_way",
+     "show": "A `for` over a list is the same as `eachIn`, our own function that calls itself. That's true in `IO`, where each turn can end with an error, and in everything else that a loop can run in.",
+     "start": "How Lean itself goes through a list with `for`. And what a turn gives: it says stop or go on. In `IO`, it can also fail, and then neither of the two happens.",
+     "steps": [
+      {
+       "say": "Show a bit more: it's the same from any place in the list on.",
+       "why": "Lean's own loop also keeps the whole list in mind, so that a turn may know that its thing is in there. So the proof talks about the rest of a list, and about the whole one next to it."
+      },
+      {
+       "say": "If nothing's left, both give what they have by now.",
+       "why": "There's no turn, so nothing can go wrong."
+      },
+      {
+       "say": "If something's left, both do the same turn first.",
+       "why": "It's the same function with the same thing. So whatever that turn does, it does it in both. If it fails, both end with that error.",
+       "by": [
+        "LeanLean.eachIn"
+       ]
+      },
+      {
+       "say": "If the turn says stop, both stop.",
+       "why": "Both give what the turn gave. That's how a `return` in the middle of a loop works too."
+      },
+      {
+       "say": "If it says go on, both go on with the rest.",
+       "why": "The rest is one thing shorter, and for that one we know it already."
+      }
+     ],
+     "end": "The proof never asks what a turn can do besides that. So it holds for `IO`, and for functions that take settings along or keep a state. For an array and for a range of numbers there's a loop like this one, and a proof that goes back to this one. The compiler then only has to know functions that call themselves.",
+     "see": [
+      "loops",
+      "look-rows"
+     ],
+     "names": {
+      "IO": "Lean's type for something that a program does, which can also end with an error.",
+      "return": "Lean's word for leaving a function right away with an answer."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
     "LeanLean/RowWays.lean | theorem each_way"
