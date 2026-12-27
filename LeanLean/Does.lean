@@ -3,6 +3,7 @@ import LeanLean.Read
 import LeanLean.RowMade
 import LeanLean.RowWays
 import LeanLean.BigText
+import LeanLean.Compile
 
 /-! # `f.does`: what a function does with references
 
@@ -452,7 +453,7 @@ partial def makeDoes (what : Expr) : DoesM Name := do
   let eq := name.appendAfter "_ran_eq"
   lambdaTelescope what fun xs e => do
     let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
-    withLocalDeclD `S (mkConst ``Store) fun S => withLocalDeclD `world (mkApp (mkConst ``ST.Internal.Void) d.σ) fun w => do
+    withLocalDeclD `S (mkConst ``LeanLean.Store) fun S => withLocalDeclD `world (mkApp (mkConst ``ST.Internal.Void) d.σ) fun w => do
       let all := xs ++ #[S, w]
       let does := mkAppN (mkConst name) xs
       let value := d.ran does S w
@@ -468,6 +469,7 @@ partial def makeDoes (what : Expr) : DoesM Name := do
       addDecl <| .thmDecl { name := eq, levelParams := [], type := ← mkForallFVars all type, value := ← mkLambdaFVars all (← mkExpectedTypeHint (← mkCongrArg F h) type) }
       -- What gets smaller, for the count of its turns.
       if again then
+        let _ : Size := ⟨64⟩
         let measure := (← measureOf name (← getConstInfo name)).beta xs
         modifyEnv (forLoops.addEntry · (ran, ← mkLambdaFVars all measure, eq))
   modifyEnv (ranFor.addEntry · (name, ran, eq))
@@ -486,6 +488,25 @@ where
     return (e'.headBeta, none)
 
 end
+
+/-- Does this function read, write or make a reference, or one that it calls? -/
+partial def usesRefs (f : Name) : CoreM Bool := do
+  let env ← getEnv
+  let rec visit (f : Name) : StateM NameSet Bool := do
+    if [``ST.Prim.Ref.get, ``ST.Prim.Ref.swap, ``ST.Prim.mkRef].contains f then return true
+    if (← get).contains f then return false
+    modify (·.insert f)
+    let some (.defnInfo info) := env.find? f | return false
+    info.value.getUsedConstants.anyM visit
+  return (visit f).run' {}
+
+/-- What comes of `f`, as a function of its arguments, what's in the references and the world. This writes `f.does` first. There's nothing if `f` has nothing to do with references. -/
+def ranOf? (f : Name) : TermElabM (Option Expr) := do
+  let some what ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => return (← splitDoes (mkAppN (mkConst f) xs)).1) | return none
+  unless ← usesRefs f do return none
+  let does ← (makeDoes what).run { root := f }
+  let some (ran, _) := (ranFor.getState (← getEnv)).find? does | throwError "I lost '{does}'."
+  forallTelescope (← getConstInfo ran).type fun xs _ => return some (← mkLambdaFVars xs (mkAppN (mkConst ran) xs))
 
 end Compile.Command
 end LeanLean
