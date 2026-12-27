@@ -1,0 +1,140 @@
+/* The explorer: a compiled function next to its machine code, and which part of it made which instructions.
+ *
+ * Nothing here gets compiled. `make.py` writes a file for each function, `code/NAME.json`, from what the build made: scripts/Links.lean says how each instruction got its step, and each step its place in the function.
+ * A step without a place has none that Lean could tell for sure, and then this says so.
+ *
+ * A `piece` is a place in the Lean function that at least one step belongs to. It has the same color everywhere. */
+const CHIPS = { x86: { name: 'x86-64', args: ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9'], gives: ['rax', 'rdx'] }, arm: { name: 'Arm', args: ['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7'], gives: ['x0', 'x1'] } };
+const TINTS = 8;
+let $, esc, txt, api, D = null, now = '', pinned = null, pane = 'x86', bytes = false, ready = false;
+const files = new Map(), main = () => $('exmain'), all = () => api.G().functions, one = k => all().find(f => f.key == k), last = n => n.replace(/^(Tests|LeanLean)\./, '').replace(/^(X86|Arm)\./, '');
+
+/** Put `tag(places)` around each stretch of the highlighted code, where `places` are those of `spans` that it's in, the smallest one last. */
+function mark(html, spans, tag) {
+  const cuts = [...new Set(spans.flat())].sort((a, b) => a - b); let at = 0, out = '';
+  for (const m of html.matchAll(/(<[^>]*>)|((?:&#\d+;|[^<&])+)/g)) {
+    if (m[1]) { out += m[1]; continue }
+    const letters = m[2].match(/&#\d+;|[^]/gu);
+    for (let i = 0; i < letters.length;) {
+      const next = cuts.find(c => c > at) ?? Infinity, n = Math.min(letters.length - i, next - at), text = letters.slice(i, i + n).join('');
+      const inside = spans.map((s, k) => [s, k]).filter(([s]) => s[0] <= at && at < s[1]).sort(([a], [b]) => b[1] - b[0] - (a[1] - a[0])).map(x => x[1]);
+      out += inside.length ? `<i class="pc t${inside.at(-1) % TINTS}" data-in="${inside.join(' ')}">${text}</i>` : text;
+      at += n; i += n;
+    }
+  }
+  return out;
+}
+
+/* the list of all functions, by the note on the map that they belong to */
+function groups(q) {
+  const l = new Map(), names = new Map(api.G().ideas.map(x => [x.id, x.name]));
+  for (const f of all()) { if (q && !f.name.toLowerCase().includes(q)) continue; const k = f.ideas[0] || ''; if (!l.has(k)) l.set(k, []); l.get(k).push(f) }
+  return [...[...names.keys()].filter(k => l.has(k)), ...(l.has('') ? [''] : [])].map(k => [names.get(k) || 'The rest', l.get(k)]);
+}
+function list() {
+  const q = $('exq').value.trim().toLowerCase(), here = one(now), g = groups(q);
+  $('exl').innerHTML = g.map(([name, l]) => `<details${q || l.includes(here) ? ' open' : ''}><summary>${esc(name)}&nbsp;<small>${l.length}</small></summary><ul>${l.map(f => `<li><a href="#code-${f.key}"${f == here ? ' aria-current="true"' : ''}>${esc(f.name).replace(/([._])/g, '$1<wbr>')}</a></li>`).join('')}</ul></details>`).join('') || '<p class="note">No function has that in its name.</p>';
+  const box = $('exl'), a = box.querySelector('[aria-current]'); if (a && !q) box.scrollTop = a.offsetTop - box.offsetTop - box.clientHeight / 3;
+}
+
+/* one function */
+function listing(chip, parts, colors) {
+  const c = D.chips[chip];
+  return c.parts.map((p, k) => {
+    const steps = parts[k].steps, to = [...new Set(p.lines.map(l => l[4]).filter(a => a > 0))].sort((a, b) => a - b), names = new Map(to.map((a, i) => [a, `L${i + 1}`]));
+    const rows = p.lines.map(([s, at, hex, words, goes]) => {
+      let h = esc(words).replace(/^(\S+)/, '<b>$1</b>');
+      if (goes != null) {
+        const f = goes === 0 ? p.name : typeof goes == 'string' && goes, key = f && f != c.parts[0].name && all().find(x => x.full == f)?.key;
+        h = `<b>${esc(words.split(' ')[0])}</b> ` + (key ? `<a href="#code-${key}">${esc(last(f))}</a>` : f ? esc(last(f)) : names.get(goes));
+      }
+      const st = steps[s], piece = st?.[3].length ? D.pieceOf(st[3].at(-1)) : -1;
+      return (names.has(at) ? `<div class="lb">${names.get(at)}:</div>` : '') + `<div class="ln${piece < 0 ? '' : ' t' + piece % TINTS}" data-step="${k}:${s}" data-of="${chip}"><span class="at">${at}</span><span class="hex">${hex.replace(/(..)(?=.)/g, '$1 ')}</span><span class="as">${h}</span></div>`;
+    }).join('');
+    return `<div class="fn">${esc(last(p.name))}:</div>${rows}`;
+  }).join('');
+}
+function stepList(chip, colors) {
+  const c = D.chips[chip], own = c.parts.some(p => p.steps) ? c : D.chips.x86;
+  return own.parts.map((p, k) => `<div class="fn">${esc(last(p.name))}</div>` + p.steps.map(([d, text, , spans], s) => {
+    const piece = spans.length ? D.pieceOf(spans.at(-1)) : -1;
+    return `<button type="button" class="ln${piece < 0 ? '' : ' t' + piece % TINTS}" data-step="${k}:${s}" data-of="${D.same ? 'x86 arm' : chip}" style="padding-left:${10 + d * 18}px"><span class="as">${colors.lean(text.replace(/\bcall (?:Tests|LeanLean)\.(?:X86\.|Arm\.)?/, 'call '))}</span></button>`;
+  }).join('')).join('');
+}
+const stack = s => !s || s == '?' ? '' : s == '0' ? ', no stack' : /^\d+$/.test(s) ? `, and ${s} of stack` : ', and stack that depends on the input';
+const stepsOf = chip => (D.chips[chip].parts.some(p => p.steps) ? D.chips[chip] : D.chips.x86).parts;
+
+function show(k, d) {
+  D = d; now = k; pinned = null;
+  const chips = Object.keys(d.chips), spans = new Map(); if (!d.chips[pane]) pane = chips[0];
+  d.same = chips.length < 2 || !d.chips.arm.parts.some(p => p.steps);
+  for (const c of chips) for (const p of d.chips[c].parts) for (const s of p.steps || []) for (const x of s[3]) if (!spans.has(x.join())) spans.set(x.join(), x);
+  d.pieces = [...spans.values()].sort((a, b) => a[0] - b[0] || b[1] - a[1]); const at = new Map(d.pieces.map((x, i) => [x.join(), i])); d.pieceOf = x => at.get(x.join());
+  const colors = d.pens = api.colors(d.code, d.math || d.chips[pane].math), notes = d.ideas.filter(i => api.has(i)), steps = chips.flatMap(c => stepsOf(c).flatMap(p => p.steps)), linked = steps.filter(s => s[3].length).length;
+  const second = d.chips[chips[0]].parts.some(p => /\.making/.test(p.name)), claim = d.chips[pane], both = chips.length == 2;
+  const lean = mark(colors.lean(d.code), d.pieces, null);
+  const regs = c => { const a = d.chips[c].parts[0].args || [], r = CHIPS[c]; return a.length ? `<p class="regs">${a.map((n, i) => `<span>${colors.lean(n)} in <code>${r.args[i]}</code></span>`).join(' ')}<span>the answer in <code>${r.gives[0]}</code></span></p>` : '' };
+  const says = c => `<div class="two" data-sk="proved"><div><h4>In Lean</h4><pre tabindex="0">${api.colors(c.claim, c.math).lean(c.claim)}</pre></div><div><h4>In math</h4>${c.math ? `<p class="m">${api.colors(c.claim, c.math).math(c.math)}</p>` : '<p class="note">This one has no short form in math yet. The Lean says it exactly.</p>'}</div></div>`;
+  main().innerHTML = `<header><h2 tabindex="-1" id="exname">${esc(d.name)}</h2>
+<p class="facts2">${chips.map(c => `<span><b>${CHIPS[c].name}</b> ${d.chips[c].bytes.toLocaleString('en-US')} bytes${stack(d.chips[c].stack)}</span>`).join('')}</p>
+<div class="chips">${notes.map(i => `<a class="onmap" href="#${i}">On the map: ${esc(api.name(i))}</a>`).join('')}<a class="onmap" href="${esc(api.link(d))}">${esc(d.file)}, line ${d.line}</a></div></header>
+<div class="exsrc${d.math ? '' : ' one'}" data-sk="btn"><div><h3>In Lean</h3><pre tabindex="0" id="exlean">${lean}</pre></div><div>${d.math ? `<h3>In math</h3><p class="m">${api.low(colors.math(d.math))}</p>` : ''}${d.english ? `<p class="en">${txt(d.english[0].toUpperCase() + d.english.slice(1))}</p>` : ''}</div></div>
+<div class="extell" id="extell" aria-live="polite"></div>
+<div class="extabs" role="group" aria-label="What to show">${chips.map(c => `<button type="button" data-pane="${c}">${CHIPS[c].name}</button>`).join('')}<button type="button" data-pane="steps">Steps</button><label><input type="checkbox" id="exb"${bytes ? ' checked' : ''}> Show the bytes</label></div>
+<div class="panes${both ? '' : ' few'}${bytes ? ' hexed' : ''}" id="panes"><section data-is="steps"><h3>The steps in between</h3><p class="regs">What the compiler makes of it before it picks instructions.${d.same || !both ? '' : ' These are the ones for x86-64. On Arm they differ a little.'}</p><div class="code">${stepList(chips[0], colors)}</div></section>${chips.map(c => `<section data-is="${c}"><h3>${CHIPS[c].name}</h3>${regs(c)}<div class="code">${listing(c, stepsOf(c), colors)}</div></section>`).join('')}</div>
+<p class="note exhow">${second ? 'This function makes new values. For that, the compiler writes a second function that also takes care of the memory, and the steps come from that one. So the colors stop at the steps.' : linked == steps.length ? 'What has the same color belongs together. Lean says so: for each step, the proof has the part of the function that it stands for.' : linked ? 'What has the same color belongs together. Lean says so: for each step, the proof has the part of the function that it stands for. A step without a color does something that your function doesn\'t say in one place, like finding out where a value is.' : 'Here Lean can\'t tie a step to one place in the function, so there are no colors.'} Which instructions belong to a step is always exact: put together, they are the proved bytes.</p>
+<h3 class="exh">What's proved about these bytes</h3>${says(claim)}<p>${/: Returns /.test(claim.claim.replace(/\s+/g, ' ')) ? 'Calling the code always comes back with what the function answers. It changes no memory but what came with the argument and its own part of the stack.' : 'Calling the code always comes back with what the function answers, or it says that there wasn\'t enough memory.'} <a href="#returns">What every claim promises</a> is on the map, and so is <a href="#${pane == 'arm' ? 'arm' : 'x86'}">what we have to trust</a> for that.</p>
+${d.hand.map(h => `<h3 class="exh">${esc(h.name)}${h.chip && both ? `, for ${CHIPS[h.chip].name}` : ''}</h3>${says({ claim: h.code, math: h.math })}<p>${txt(h.english[0].toUpperCase() + h.english.slice(1))}</p><p class="src"><a href="${esc(api.link(h))}">${esc(h.file)}, line ${h.line}</a></p>`).join('')}`;
+  for (const m of main().querySelectorAll('.two .m')) m.innerHTML = api.low(m.innerHTML);
+  api.ink(main()); tabs(); tell(null); list();
+}
+const tabs = () => { $('panes').dataset.now = pane; for (const b of main().querySelectorAll('[data-pane]')) b.setAttribute('aria-pressed', b.dataset.pane == pane) };
+
+/* What's picked is a piece of the function, or one step. Everything that belongs to it lights up. */
+function light(x) {
+  const on = new Set(), pieces = new Set(), chips = Object.keys(D.chips);
+  if (x?.piece != null) { pieces.add(x.piece); for (const c of chips) stepsOf(c).forEach((p, k) => p.steps.forEach((s, i) => { if (s[3].some(z => D.pieceOf(z) == x.piece)) on.add(c + k + ':' + i) })) }
+  else if (x) {
+    const [k, i] = x.step.split(':'), s = stepsOf(x.of)[k].steps[i]; s[3].forEach(z => pieces.add(D.pieceOf(z)));
+    for (const c of chips) if (D.same || c == x.of) on.add(c + x.step); else stepsOf(c).forEach((p, k) => p.steps.forEach((t, i) => { if (t[3].length && s[3].length && t[3].at(-1).join() == s[3].at(-1).join()) on.add(c + k + ':' + i) }));
+  }
+  for (const e of main().querySelectorAll('[data-step]')) e.classList.toggle('lt', e.dataset.of.split(' ').some(c => on.has(c + e.dataset.step)));
+  for (const e of $('exlean').querySelectorAll('.pc')) e.classList.toggle('lt', e.dataset.in.split(' ').some(p => pieces.has(+p)));
+  main().classList.toggle('lit', !!x); return on;
+}
+function tell(x) {
+  const e = $('extell'); if (!x) { e.innerHTML = `<p class="note">${matchMedia('(hover:hover)').matches ? 'Point at' : 'Tap'} ${D.pieces.length ? 'any part of the Lean, a step or an instruction' : 'a step or an instruction'}, to see what belongs to it.</p>`; return }
+  const chips = Object.keys(D.chips), steps = [...light(x)], count = c => new Set(steps.filter(s => s.startsWith(c)).map(s => s.slice(c.length))), n = c => { const l = count(c); return D.chips[c].parts.reduce((a, p, k) => a + p.lines.filter(z => l.has(k + ':' + z[0])).length, 0) };
+  const many = chips.map(c => `${n(c)} on ${CHIPS[c].name}`).join(', '), c = D.pens;
+  if (x.piece != null) { const [a, b] = D.pieces[x.piece], s = [...D.code].slice(a, b).join(''); e.innerHTML = `<p><code>${c.lean(s.length > 90 ? s.slice(0, 90) + '…' : s)}</code> became these instructions: ${many}.</p>`; return }
+  const [k, i] = x.step.split(':'), s = stepsOf(x.of)[k].steps[i], src = s[3].length && [...D.code].slice(...s[3].at(-1)).join('');
+  e.innerHTML = `<p>The step <code>${c.lean(s[1])}</code>${s[2] ? `. The proof says what that is in Lean: <code>${c.lean(s[2])}</code>` : ''}. ${src ? '' : 'No single place in the function says this. '}Instructions: ${many}.</p>`;
+}
+const pick = e => { const p = e.target.closest('.pc'), s = e.target.closest('[data-step]'); return p && $('exlean').contains(p) ? { piece: +p.dataset.in.split(' ').at(-1) } : s ? { step: s.dataset.step, of: s.dataset.of.split(' ')[0] } : null };
+const same = (a, b) => a && b && a.piece == b.piece && a.step == b.step && a.of == b.of;
+/* Bring what lit up into view, inside of its own box. */
+function reach(from) { for (const box of main().querySelectorAll('.panes .code')) { if (box.contains(from)) continue; const l = box.querySelector('.lt'); if (l) { const a = l.offsetTop - box.offsetTop; if (a < box.scrollTop || a > box.scrollTop + box.clientHeight - 40) box.scrollTop = a - box.clientHeight / 3 } } }
+
+async function file(k) { if (!files.has(k)) files.set(k, fetch(`code/${k}.json`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.json() }).catch(e => { files.delete(k); throw e })); return files.get(k) }
+export async function open(hash, tools) {
+  api = tools; $ = api.$; esc = api.esc; txt = api.txt;
+  const k = hash.replace(/^code-?/, ''), f = one(k) || one(now) || one('gcd') || all()[0];
+  if (location.hash == '#code') history.replaceState(null, '', '#code-' + f.key);      // so that Back finds it again
+  if (!ready) {
+    ready = true; $('exq').oninput = list;
+    $('expick').onclick = () => { const on = $('exlist').classList.toggle('open'); $('expick').setAttribute('aria-expanded', on); if (on) $('exq').focus() };
+    main().addEventListener('click', e => {
+      const b = e.target.closest('[data-pane]'); if (b) { pane = b.dataset.pane; tabs(); return }
+      if (e.target.closest('a')) return; const x = pick(e); if (!x) { if (pinned && e.target.closest('.panes,.exsrc')) { pinned = null; light(null); tell(null) } return }
+      pinned = same(x, pinned) ? null : x; light(pinned); tell(pinned); if (pinned) reach(e.target.closest('.code'));
+    });
+    main().addEventListener('change', e => { if (e.target.id == 'exb') { bytes = e.target.checked; $('panes').classList.toggle('hexed', bytes) } });
+    if (matchMedia('(hover:hover)').matches) { let was = null; main().addEventListener('pointermove', e => { if (e.pointerType == 'touch') return; const x = pick(e); if (same(x, was) || !x && !was) return; was = x; light(x || pinned); tell(x || pinned) }); main().addEventListener('pointerleave', () => { if (was) { was = null; light(pinned); tell(pinned) } }) }
+  }
+  $('exlist').classList.remove('open'); $('expick').setAttribute('aria-expanded', false);
+  if (f.key == now) return; $('expick').firstElementChild.textContent = f.name;
+  try { const d = await file(f.key), moved = !!now; show(f.key, d); if (moved) { scrollTo(0, 0); $('exname').focus({ preventScroll: true }) } }
+  catch (e) { console.error(e); main().innerHTML = `<p>This function didn't load. <button type="button" class="go2" id="exagain">Try again</button></p>`; $('exagain').onclick = () => open(hash, tools) }
+}
+/** The pens have come, or the data is new: draw it once more. */
+export const again = () => { if (D) show(now, D) };
