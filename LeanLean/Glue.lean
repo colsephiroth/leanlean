@@ -103,6 +103,33 @@ theorem nat_of_word {w : Word} (h : a.eval xs gs = w) : a.eval xs gs = BitVec.of
 theorem nat_of_byte {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.eval xs gs = BitVec.ofNat 64 v.toNat := by
   rw [h]; apply BitVec.eq_of_toNat_eq; simp
 
+/-- Another way to write the same number. -/
+theorem nat_as {n m : Nat} (is : n = m) (h : a.eval xs gs = BitVec.ofNat 64 m) : a.eval xs gs = BitVec.ofNat 64 n := is ▸ h
+
+/-! Numbers of two and four bytes. Whatever comes out of two of them fits in a register, so only the end gets cut off. -/
+
+theorem mul_u32 (x y : UInt32) : x.toNat * y.toNat < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.le_of_lt_succ y.toNat_lt)) (by decide)
+theorem mul_u16 (x y : UInt16) : x.toNat * y.toNat < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.le_of_lt_succ y.toNat_lt)) (by decide)
+theorem shl_u32 (x y : UInt32) : x.toNat <<< (y.toNat % 32) < 2 ^ 64 := by
+  rw [Nat.shiftLeft_eq]
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ (Nat.mod_lt _ (by decide))))) (by decide)
+theorem shl_u16 (x y : UInt16) : x.toNat <<< (y.toNat % 16) < 2 ^ 64 := by
+  rw [Nat.shiftLeft_eq]
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ (Nat.mod_lt _ (by decide))))) (by decide)
+theorem u64_of_u32 {x : UInt32} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by
+  rw [h]; apply BitVec.eq_of_toNat_eq; simp
+theorem u64_of_u16 {x : UInt16} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by
+  rw [h]; apply BitVec.eq_of_toNat_eq; simp
+theorem low_of_u32 {x : UInt32} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.low xs gs = x.toUInt8.toBitVec := by
+  rw [Num.low, h]; apply BitVec.eq_of_toNat_eq; simp
+theorem low_of_u16 {x : UInt16} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.low xs gs = x.toUInt8.toBitVec := by
+  rw [Num.low, h]; apply BitVec.eq_of_toNat_eq; simp
+
+theorem char_same {x y : Char} : x.toNat = y.toNat ↔ x = y := Char.toNat_inj
+theorem char_below {x y : Char} : x.toNat < y.toNat ↔ x < y := (Char.lt_def.trans UInt32.lt_iff_toNat_lt).symm
+
 /-! Bytes. What's in a register can be more than the byte, as long as only the lowest eight bits get used. `byte` cuts the rest off. -/
 
 theorem cut_is {v : UInt8} (h : a.low xs gs = v.toBitVec) : (Num.byte a).eval xs gs = v.toBitVec.setWidth 64 := by rw [Num.eval]; exact congrArg _ h

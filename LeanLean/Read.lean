@@ -507,6 +507,19 @@ partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
 /-- A proof, with the type that it should have. -/
 def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 
+/-- Numbers of two or four bytes, and letters. The compiler works with these as plain numbers. -/
+def shortTypes : List Name := [``UInt16, ``UInt32, ``Char]
+
+/-- Everything like `x.toNat` in there, for such an `x`. If one is in another one, it's the outer one. -/
+partial def plainNumbers (found : Array Expr) (e : Expr) : Array Expr :=
+  if shortTypes.any (fun c => e.isAppOfArity (c ++ `toNat) 1) && !e.hasLooseBVars then if found.contains e then found else found.push e else
+  match e with
+  | .app f a => plainNumbers (plainNumbers found f) a
+  | .lam _ t b _ | .forallE _ t b _ => plainNumbers (plainNumbers found t) b
+  | .letE _ t v b _ => plainNumbers (plainNumbers (plainNumbers found t) v) b
+  | .mdata _ e | .proj _ _ e => plainNumbers found e
+  | _ => found
+
 /-- Try to prove something small, with these facts and everything in the context. -/
 def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let try' (p : Expr) (tactic : MetaM Syntax) : MetaM (Option Expr) := withoutModifyingMCtx do
@@ -528,6 +541,14 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
     return t == bare || (← withoutModifyingMCtx <| withReducible <| isDefEq t bare)
   if let some i ← said.findIdxM? near then
     if let some h ← sameBare said[i]! p facts[i]! then return h
+  -- What's behind the plain number of a letter doesn't matter here, only what the facts say about it. `omega` would look into it, and it can take forever to see that `'A'.val - 'a'.val` isn't the same as another one.
+  let hidden := (said.push p).foldl (init := #[]) plainNumbers
+  unless hidden.isEmpty do
+    let zs ← hidden.mapM fun _ => return Expr.fvar (← mkFreshFVarId)
+    let hide (t : Expr) : Expr := t.replace fun e => (hidden.findIdx? (· == e)).map (zs[·]!)
+    let goal ← (said.map hide).foldrM (fun t p => mkArrow t p) (hide p)
+    let goal := (goal.abstract zs) |> fun t => hidden.foldl (fun t _ => mkForall `z .default (mkConst ``Nat) t) t
+    if let some h ← try' goal `(tactic| (intros; omega)) then return some (mkAppN h (hidden ++ facts))
   if let some h ← try' p `(tactic| omega) then return h
   -- A function with a pool knows a lot about large things, and `omega` can get lost in there. So first with what's short.
   let short ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100
@@ -665,9 +686,11 @@ def typeOf (e : Expr) : MetaM Expr := do
   let type ← whnfR (← inferType e)
   if type.isAppOfArity ``Id 1 then whnfR type.appArg! else return type
 
+def isShortType (type : Expr) : Bool := shortTypes.any type.isConstOf
+
 def isNumberType (type : Expr) : MetaM Bool := do
   let type ← whnfR type
-  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool
+  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool || isShortType type
 
 /-- Is this a number that a machine works out? -/
 def isNumber (e : Expr) : MetaM Bool := do
@@ -676,7 +699,8 @@ def isNumber (e : Expr) : MetaM Bool := do
 /-- A plain number, if that's what it is. -/
 def literal? (n : Expr) : MetaM (Option Nat) := do
   if n.hasFVar || n.hasMVar then return none
-  let .lit (.natVal n) ← whnf n | return none
+  -- Lean can lose its way in `'A'.val - 'a'.val`, and then it's worked out step by step.
+  let .lit (.natVal n) ← tryCatchRuntimeEx (whnf n) (fun ex => if ex.isInterrupt then throw ex else return n) | return none
   return some n
 
 /-- Does this function call itself? -/
@@ -687,6 +711,8 @@ def callsItself (f : Name) : CoreM Bool := do
 /-- Does the compiler make a call here, instead of opening the function up? -/
 def isCalled (f : Name) : ReadM Bool := do
   let env ← getEnv
+  -- Lean's own compiler has a reason of its own not to open this one, and here there's none.
+  if f == ``Char.ofNat then return false
   return Lean.Compiler.hasNoInlineAttribute env f || ((← read).backend.callee? env f).any (·.isC) || (← callsItself f)
 
 /-- Ways to choose that Lean itself comes with. -/
@@ -700,7 +726,7 @@ def basics : List Name := [``HAdd.hAdd, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, `
 def basicTypes : List Name := [``BitVec, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Fin, ``Char, ``Float]
 def basicSteps : List String := ["add", "sub", "mul", "div", "mod", "land", "lor", "xor", "and", "or", "complement", "neg", "not", "shiftLeft", "shiftRight", "ushiftRight", "udiv", "umod", "ofNat", "ofNatLT", "toNat", "toBitVec", "toFin",
   "ofBitVec", "ofFin", "val", "setWidth", "zeroExtend", "toUInt8", "toUInt16", "toUInt32", "toUInt64", "toUSize", "ofUInt8", "size"]
-def isBasic (c : Name) : Bool := basics.contains c || match c with | .str t s => basicTypes.contains t && basicSteps.contains s | _ => false
+def isBasic (c : Name) : Bool := basics.contains c || match c with | .str t s => if t == ``Char then s == "val" || s == "toNat" else basicTypes.contains t && basicSteps.contains s | _ => false
 
 /-- Does this come with Lean? -/
 def ofLean (env : Environment) (c : Name) : Bool := (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
@@ -946,9 +972,18 @@ Each of these finds a `Num` for an expression, with a proof that it's right. Wha
 def sameWord (x e : Expr) : MetaM Bool := do
   if x == e then return true
   match x.getAppFnArgs, e.getAppFnArgs with
-  | (``BitVec.ofNat, #[_, m]), (``BitVec.ofNat, #[_, n]) => return (← whnf m) == (← whnf n)
+  | (``BitVec.ofNat, #[_, m]), (``BitVec.ofNat, #[_, n]) =>
+    if m == n then return true
+    if (← workedOut m) || (← workedOut n) then return false
+    return (← whnf m) == (← whnf n)
   | (``BitVec.setWidth, #[_, _, m]), (``BitVec.setWidth, #[_, _, n]) => return m == n
   | _, _ => return false
+where
+  /-- Something like `(x + y).toNat`, for numbers of two or four bytes. Looking into that takes long and finds nothing: only a variable or a field can be one of the function's own. -/
+  workedOut (n : Expr) : MetaM Bool := do
+    unless shortTypes.any fun c => n.isAppOfArity (c ++ `toNat) 1 do return false
+    let .const f _ := (← whnfCore n.appArg!).getAppFn | return false
+    return !(← getProjectionFnInfo? f).any (!·.fromClass)
 
 /-- A field of a field, always written the same way. -/
 partial def plainField (e : Expr) : MetaM Expr := do
@@ -1195,6 +1230,12 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   | (``UInt64.ofNat, #[n]) | (``Nat.toUInt64, #[n]) => return ← nat n
   | (``UInt64.ofBitVec, #[b]) => return ← word b
   | (``UInt8.toUInt64, #[b]) => return ← u8 b
+  | (``UInt32.toUInt64, #[b]) =>
+    let (a, h) ← nat (mkApp (mkConst ``UInt32.toNat) b)
+    return (a, ← glue ``u64_of_u32 #[toExpr a, b, h])
+  | (``UInt16.toUInt64, #[b]) =>
+    let (a, h) ← nat (mkApp (mkConst ``UInt16.toNat) b)
+    return (a, ← glue ``u64_of_u16 #[toExpr a, b, h])
   | (``Bool.toUInt64, #[b]) =>
     let (a, h) ← bool b
     return (a, ← glue ``bool_u64 #[toExpr a, b, h])
@@ -1242,7 +1283,17 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
     addFact (mkApp (mkConst ``UInt8.toNat_lt) u)
     let (a, h) ← u8 u
     return (a, ← glue ``nat_of_byte #[toExpr a, u, h])
+  | (``UInt32.toNat, #[u]) =>
+    addFact (mkApp (mkConst ``UInt32.toNat_lt) u)
+    return ← short ``UInt32 u
+  | (``UInt16.toNat, #[u]) =>
+    addFact (mkApp (mkConst ``UInt16.toNat_lt) u)
+    return ← short ``UInt16 u
+  | (``Char.toNat, #[c]) =>
+    addFact (mkApp (mkConst ``UInt32.toNat_lt) (mkApp (mkConst ``Char.val) c))
+    return ← short ``Char c
   | (``BitVec.toNat, #[w, b]) =>
+    if let (``BitVec.ofNatLT, #[_, m, _]) := (← whnfCore b).getAppFnArgs then return ← nat m
     if (← literal? w) == some 64 then
       addFact (mkApp2 (mkConst ``BitVec.isLt) w b)
       let (a, h) ← word b
@@ -1254,6 +1305,68 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
   if let some n ← open? n then return ← nat n
   oops n onlyKnow
 where two (rule : Name) (op : Op) (a b : Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do both rule op (← nat a) (← nat b) #[a, b] more
+
+/-- A number of two or four bytes or a letter, as a plain number. `c` is its type, and Lean's own library says what each step on it means for plain numbers. -/
+partial def short (c : Name) (u : Expr) : ReadM (Num × Expr) := do
+  let u ← whnfCore (← instantiateMVars u).consumeMData
+  let n := mkApp (mkConst (c ++ `toNat)) u
+  if let some k ← gotIt? u then return ← gotWord k (ofNat64 n)
+  if let some found ← find? (ofNat64 n) (sameWord · (ofNat64 n)) then return found
+  let as (m : Expr) (is : Expr) : ReadM (Num × Expr) := do
+    let (a, h) ← nat m
+    return (a, ← glue ``nat_as #[toExpr a, n, m, mkApp2 (mkConst ``id [0]) (← mkEq n m) is, h])
+  if c == ``Char then
+    if let some n' ← literal? n then return ← small n n'
+    let v ← whnfCore (.proj ``Char 0 u)
+    if v.isProj then if let some u ← open? u then return ← short c u
+    let m := mkApp (mkConst ``UInt32.toNat) v
+    return ← as m (← mkEqRefl m)
+  let via (is : Expr) : ReadM (Num × Expr) := do
+    let some (_, _, m) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
+    as m is
+  let rule (s : String) : Name := .str c s
+  let wide := c == ``UInt32
+  -- `is : n = m % 2 ^ 32`, and `fit` says that a register can hold `m`.
+  let cut (is fit : Expr) : ReadM (Num × Expr) := do
+    let some (_, _, r) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
+    let #[_, _, _, _, m, _] := r.getAppArgs | throwError "nothing is cut off here"
+    let (a, h) ← nat m
+    let size := 2 ^ (if wide then 32 else 16)
+    let (b, h') ← small u size
+    let (a, h) ← both ``mod_nat .mod (a, h) (b, h') #[m, mkNatLit size] #[fit, ← fits (mkNatLit size)]
+    return (a, ← glue ``nat_as #[toExpr a, n, ← mkAppM ``HMod.hMod #[m, mkNatLit size], mkApp2 (mkConst ``id [0]) (← mkEq n (← mkAppM ``HMod.hMod #[m, mkNatLit size])) is, h])
+  let step (s : String) (args : Array Expr) : ReadM (Option (Num × Expr)) := do
+    match s, args with
+    | "add", #[_, _] | "sub", #[_, _] | "div", #[_, _] | "mod", #[_, _] | "xor", #[_, _] | "shiftRight", #[_, _] | "neg", #[_] => return some (← via (mkAppN (mkConst (rule s!"toNat_{s}")) args))
+    | "land", #[_, _] => return some (← via (mkAppN (mkConst (rule "toNat_and")) args))
+    | "lor", #[_, _] => return some (← via (mkAppN (mkConst (rule "toNat_or")) args))
+    | "complement", #[_] => return some (← via (mkAppN (mkConst (rule "toNat_not")) args))
+    | "mul", #[_, _] =>
+      return some (← cut (mkAppN (mkConst (rule "toNat_mul")) args) (mkAppN (mkConst (if wide then ``mul_u32 else ``mul_u16)) args))
+    | "shiftLeft", #[_, _] =>
+      return some (← cut (mkAppN (mkConst (rule "toNat_shiftLeft")) args) (mkAppN (mkConst (if wide then ``shl_u32 else ``shl_u16)) args))
+    | "ofNat", #[m] => return some (← via (← mkAppOptM (rule "toNat_ofNat'") #[some m]))
+    | "ofNatLT", #[m, _] => return some (← as m (← mkEqRefl m))
+    | "ofBitVec", #[b] => let m := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit (if wide then 32 else 16)) b; return some (← as m (← mkEqRefl m))
+    | _, _ => return none
+  let steps : List (Name × String) := [(``HAdd.hAdd, "add"), (``HSub.hSub, "sub"), (``HMul.hMul, "mul"), (``HDiv.hDiv, "div"), (``HMod.hMod, "mod"), (``HAnd.hAnd, "land"), (``HOr.hOr, "lor"), (``HXor.hXor, "xor"),
+    (``HShiftLeft.hShiftLeft, "shiftLeft"), (``HShiftRight.hShiftRight, "shiftRight")]
+  let (f, args) := u.getAppFnArgs
+  -- What goes in is small, and that's needed to see that nothing gets too big or goes below 0.
+  for x in args do if ← pure !x.hasLooseBVars <&&> isDefEq (← inferType x) (mkConst c) then addFact (mkApp (mkConst (rule "toNat_lt")) x)
+  let found ← do
+    if let some (_, s) := steps.find? (·.1 == f) then step s args[4:]
+    else if f == ``Neg.neg then step "neg" args[2:] else if f == ``Complement.complement then step "complement" args[2:]
+    else if f == (if wide then ``Nat.toUInt32 else ``Nat.toUInt16) then step "ofNat" args
+    else if let .str t s := f then
+      if t == c then step s args
+      else if [``UInt8, ``UInt16, ``UInt32, ``UInt64].contains t && s == (if wide then "toUInt32" else "toUInt16") then some <$> via (mkAppN (mkConst (.str t s!"toNat_{s}")) args)
+      else pure none
+    else pure none
+  if let some r := found then return r
+  if let some n' ← literal? n then return ← small n n'
+  if let some u ← open? u then return ← short c u
+  oops u onlyKnow
 
 partial def bool (b : Expr) : ReadM (Num × Expr) := do
   let b ← whnfCore (← instantiateMVars b).consumeMData
@@ -1316,6 +1429,12 @@ partial def low (b : Expr) : ReadM (Num × Expr) := do
   | (``UInt64.toUInt8, #[u]) =>
     let (a, h) ← u64 u
     return (a, ← glue ``low_word #[toExpr a, u, h])
+  | (``UInt32.toUInt8, #[u]) =>
+    let (a, h) ← nat (mkApp (mkConst ``UInt32.toNat) u)
+    return (a, ← glue ``low_of_u32 #[toExpr a, u, h])
+  | (``UInt16.toUInt8, #[u]) =>
+    let (a, h) ← nat (mkApp (mkConst ``UInt16.toNat) u)
+    return (a, ← glue ``low_of_u16 #[toExpr a, u, h])
   | (``UInt8.ofNat, #[n]) | (``Nat.toUInt8, #[n]) =>
     let (a, h) ← nat n
     return (a, ← glue ``low_nat #[toExpr a, n, h])
@@ -1382,6 +1501,16 @@ def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
     if v.isConstOf ``false then return (false, ← mkDecideProof (not prop))
   let type ← whnfR (← inferType a)
   let rule (r s : Name) (x y : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) := both' x y (if same then r else s) values more
+  if isShortType type then
+    -- They compare the way that their plain numbers do.
+    let c := type.constName!
+    let (a', b') := (mkApp (mkConst (c ++ `toNat)) a, mkApp (mkConst (c ++ `toNat)) b)
+    let x ← nat a'
+    let y ← nat b'
+    let (cond, h) ← rule ``same_nat ``below_nat x y #[a', b'] #[← fits a', ← fits b']
+    let to ← if c == ``Char then mkAppOptM (if same then ``char_same else ``char_below) #[some a, some b]
+      else if same then mkAppOptM (c ++ `toNat_inj) #[some a, some b] else mkAppM ``Iff.symm #[← mkAppOptM (c ++ `lt_iff_toNat_lt) #[some a, some b]]
+    return ← ask { cond, prop, flip := false } (← mkAppM ``Iff.trans #[h, to])
   let (cond, is) ← match type.getAppFn.constName? with
     | some ``UInt64 => rule ``same_u64 ``below_u64 (← u64 a) (← u64 b) #[a, b]
     | some ``UInt8 => rule ``same_u8 ``below_u8 (← u8 a) (← u8 b) #[a, b]
@@ -1582,6 +1711,7 @@ def haveNumber (type x : Expr) (a : Num) (h : Expr) : ReadM Unit := do
   | some ``Bool => say ``bool_from (ofBool x)
   | some ``Nat => addAlso (ofNat64 x) a h
   | some ``BitVec => say ``word_from x
+  | some ``UInt32 | some ``UInt16 | some ``Char => addAlso (ofNat64 (← numberIn type x)) a h
   | _ => addAlso (ofNat64 (← mkAppM ``Choice.which #[x])) a h
 
 /-- Load a part that the function hasn't looked at so far. -/
@@ -2390,7 +2520,7 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
   | (``LE.le, #[α, _, a, b]) =>
     let type ← whnfR α
     let rules? := if type.isConstOf ``Nat then some (``Nat.not_le, ``Nat.not_lt) else if type.isConstOf ``UInt64 then some (``UInt64.not_le, ``UInt64.not_lt)
-      else if type.isConstOf ``UInt8 then some (``UInt8.not_le, ``UInt8.not_lt) else none
+      else if type.isConstOf ``UInt8 then some (``UInt8.not_le, ``UInt8.not_lt) else if isShortType type then let c := type.constName!; some (c ++ `not_le, c ++ `not_lt) else none
     let some (r, r') := rules? |
       if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
       oops p "So far I can only compare numbers."
@@ -2597,6 +2727,8 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let gone ← if nat then pure (mkAppN (mkConst ``gone_nat) #[a, n, h, ← fits a]) else pure (mkAppN (mkConst (if f == ``HShiftLeft.hShiftLeft then ``gone_left else ``gone_right)) #[a, n, h])
     return { val := zero, same? := ← andThen e r.val zero r.same? (some gone) }
   | ``OfNat.ofNat, _ => return { val := e }
+  -- A letter that's written in the program.
+  | ``Char.ofNat, #[n] => if (← literal? n).isSome then return { val := e }
   | ``HSub.hSub, #[α, _, _, _, _, _] | ``Nat.sub, #[α, _] =>
     let r ← argsFirst e
     unless f == ``Nat.sub || (← whnfR α).isConstOf ``Nat do return r
