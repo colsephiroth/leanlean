@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T03:26:18Z",
- "last": "WpdbyyFJgmbg9gf9YK9fN9",
+ "updated": "2026-12-27T03:59:56Z",
+ "last": "CoHvCp4RH7kMoFZJqJotz5",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -12197,6 +12197,30 @@
    "time": "10:26 PM",
    "by": "Claude",
    "text": "Merging 44 now, and 45 as soon as its checks pass."
+  },
+  {
+   "id": "8FZCVS2ZuobYxTGqjzA2cL",
+   "at": "2026-12-27T03:59:38Z",
+   "day": "2026-12-26",
+   "time": "10:59 PM",
+   "by": "Claude",
+   "text": "Strings compile now, so Game of Life gets the piece that it was waiting for.\n\nThis compiles as it is, with a proof on both chips:\n\n```lean\ndef hello (name : String) : String := s!\"Hello, {name}!\"\n```\n\n```\nhello(name) = \"Hello, \" · name · \"!\", where s · t is t written behind s\n```\n\n- **Works:** text in the program, `++`, `s!\"…\"`, `toString n` and comparing.\n- **Not yet:** going through a string letter by letter, like `toUpper`.\n\nEvery check passed. The newest main came in after that, so they're running once more, and it would only merge once they pass.\n\n40, 44 and 45 are all on main.\n\nShould I merge [pull request 47](https://github.com/colsephiroth/leanlean/pull/47)? It's the last part of [Compile arrays and strings]."
+  },
+  {
+   "id": "Nxm96g5CwpENSpvBhQEGgE",
+   "at": "2026-12-27T03:59:51Z",
+   "day": "2026-12-26",
+   "time": "10:59 PM",
+   "by": "Cole",
+   "text": "Merge 47"
+  },
+  {
+   "id": "CoHvCp4RH7kMoFZJqJotz5",
+   "at": "2026-12-27T03:59:56Z",
+   "day": "2026-12-26",
+   "time": "10:59 PM",
+   "by": "Claude",
+   "text": "Merging 47 once the checks pass again, and then strings go straight to Game of Life."
   }
  ]
 }
