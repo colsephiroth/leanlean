@@ -1,4 +1,5 @@
 import LeanLean.RowOps
+import LeanLean.Refs
 import LeanLean.TextMade
 import LeanLean.LetterMade
 import LeanLean.LetterText
@@ -28,7 +29,8 @@ def natFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.sp
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
   ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
-  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord]
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord,
+  ``LeanLean.getRef, ``LeanLean.swapRef, ``LeanLean.newRef]
 
 /-- And those that read and make an `Int` of any size. They call the ones above. -/
 def intFunctions : List Name := [
@@ -102,13 +104,13 @@ def fillIn (c : Name) : MetaM Unit := do
   -- Some of them are for addresses of any size, and some only for 64 bits.
   let headFor (f : Name) : Array Expr := if (env.find? f).any (·.type.bindingDomain!.isConstOf ``Nat) then #[boxBits, L, counts] else #[L, counts]
   -- The heads of new rows are the same each time.
-  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead, ``Counts.sizeTop, ``Counts.belowBit].mapM fun h => do
+  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead, ``Counts.sizeTop, ``Counts.belowBit, ``Counts.refHead].mapM fun h => do
     let e := mkApp2 (mkConst h) L counts
     return (e, (← number? e).getD e)
   -- And so is what comes at the end of a string.
   let ends ← endsOf L
   let limit := mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) L)
-  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
+  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``refRoom) L, (← number? (mkApp (mkConst ``refRoom) L)).getD (mkApp (mkConst ``refRoom) L)), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
     (← [``Layout.intHalf, ``Layout.intMask, ``Layout.intTop].mapM fun f => do let e := mkApp (mkConst f) L; return (e, (← number? e).getD e))
   let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
