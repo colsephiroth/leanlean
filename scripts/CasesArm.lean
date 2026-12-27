@@ -18,7 +18,7 @@ import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
 import Tests.Arm.Single
-import Tests.Arm.Named
+import Tests.Arm.Days
 import Tests.Arm.Dividing
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops

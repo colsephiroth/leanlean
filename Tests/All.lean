@@ -42,7 +42,7 @@ import Tests.X86.AnySizeMore
 import Tests.X86.Whole
 import Tests.X86.WholeMore
 import Tests.X86.Single
-import Tests.X86.Named
+import Tests.X86.Days
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.Dividing
@@ -78,7 +78,7 @@ import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
 import Tests.Arm.Single
-import Tests.Arm.Named
+import Tests.Arm.Days
 import Tests.Arm.Dividing
 import Tests.Arm.Handed
 import Tests.Arm.Arrays

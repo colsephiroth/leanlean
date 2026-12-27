@@ -1081,9 +1081,9 @@
     "Tests.Making.Task.turn.arm.compiled"
    ],
    "on": [
-    "Tests/Named.lean",
-    "Tests/X86/Named.lean",
-    "Tests/Arm/Named.lean"
+    "Tests/Days.lean",
+    "Tests/X86/Days.lean",
+    "Tests/Arm/Days.lean"
    ],
    "defs": [
     {
@@ -1414,7 +1414,7 @@
    "state": "built",
    "does": "A function that makes values can use `Int`: `+`, `-`, `*`, `/`, `%`, comparisons, and `match` on which side of 0 it is. It can keep them in lists, arrays, trees and structures.",
    "why": "Lean's own code uses `Int` a lot. More than half of its functions need it somewhere, and the type that Lean keeps its expressions in has one too.",
-   "gap": "So far an `Int` has to fit in 32 bits. Otherwise the function says that memory ran out, and never gives a wrong number. Powers, text and functions that only look at an `Int` come later.",
+   "gap": "In Lean, an `Int` can be as large as you like. In LeanLean it has to fit in 32 bits so far. Otherwise the function says that memory ran out, and never gives a wrong number. Powers, text and functions that only look at an `Int` come later.",
    "more": [
     "LeanLean.int_add",
     "LeanLean.int_div",
