@@ -920,7 +920,7 @@
    "id": "big-numbers",
    "name": "Numbers of any size",
    "state": "built",
-   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own.",
+   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own. A function whose numbers may not fit in a register gets this code by itself. For any other one there's `compile_def f at any size`. It works for every number, but it's more code, and it can say that memory ran out.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
    "gap": "A function that only looks at a value still needs the numbers in it to fit in a register.",
    "on": [
@@ -988,13 +988,6 @@
      "purpose": "Cutting a number into pieces of 18 digits gives the same text as Lean's own way.",
      "math": "text(n) = bigText(n) for every n",
      "english": "What `toString n` gives is what the machine code writes, however long the number is."
-    },
-    {
-     "lean": "Tests.Making.twice_any",
-     "name": "twice_any",
-     "purpose": "The same small function a second time, now for a number of any size. You get it with `compile_def twice at any size`.",
-     "math": "for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if fewer than room(n) boxes in a row were free",
-     "english": "The first version is 7 bytes and asks for numbers that fit in a register. This one takes any number, and it can also say that memory ran out. Both give what the same Lean function gives, so they can't disagree."
     }
    ],
    "kids": [
