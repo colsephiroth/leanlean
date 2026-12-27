@@ -42,6 +42,7 @@ import Tests.X86.Whole
 import Tests.X86.WholeMore
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
+import Tests.X86.Dividing
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
@@ -71,6 +72,7 @@ import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
+import Tests.Arm.Dividing
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

@@ -901,9 +901,12 @@ where
     addAndCompile <| .defnDecl
       { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := toExpr bytes, hints := .abbrev, safety := .safe }
 
+  /-- A program is a list with all of its functions in it, one inside the other, and Lean's proof checker goes through all of that. With many functions that's deeper than Lean's usual limit. -/
+  deep {α : Type} : MetaM α → MetaM α := withOptions fun o => maxRecDepth.set o (max (maxRecDepth.get o) 10000)
+
   /-- Lean likes to check proofs in the background. Here we wait for it, because without the proof there should be no code either. -/
   check (name compiled : Name) (type value : Expr) : MetaM Unit := do
-    try withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type, value }
+    try deep <| withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type, value }
     catch e => withOptions (fun o => (o.set `pp.maxSteps 2000).set `pp.deepTerms false) do throwError "The proof for '{name}' doesn't check, so there's no code for it. That's a mistake in the compiler.\n{e.toMessageData}"
 
   /-- The code, and the proof that it's right. -/
@@ -915,8 +918,8 @@ where
       Put a part of it in a function of its own, and write @[noinline] in front of that."
     unless backend.fits p do throwError "'{name}' is too big, with everything that it calls."
     let stack ← stackOf backend loop? params c.count ways
-    addDecl <| .defnDecl { name := program, levelParams := [], type := mkConst ``Whole, value := toExpr p, hints := .abbrev, safety := .safe }
-    addCode code (backend.whole p)
+    deep <| addDecl <| .defnDecl { name := program, levelParams := [], type := mkConst ``Whole, value := toExpr p, hints := .abbrev, safety := .safe }
+    deep <| addCode code (backend.whole p)
     let P := mkConst program
     let whole := backend.of ``Pieces.bytesOf #[P]
     let fnsOf := mkApp (mkConst ``Whole.fns) P

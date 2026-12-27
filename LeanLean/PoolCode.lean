@@ -1,6 +1,7 @@
 import LeanLean.RowOps
 import LeanLean.TextMade
 import LeanLean.BigMade
+import LeanLean.BigBits
 import LeanLean.Whole
 import LeanLean.Compile
 
@@ -24,6 +25,8 @@ def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.s
   ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
+  ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord,
   ``LeanLean.negInt, ``LeanLean.partInt, ``LeanLean.lessInt, ``LeanLean.sameInt]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/

@@ -58,6 +58,7 @@ example (b : Buf) (small : b.size < 2 ^ 64) : Returns linux fnv.code (Lent.mk b)
 
 compile_def tenth
 compile_def eighths
+compile_def bigNumber
 compile_def nearEdges
 compile_def nearEdgesDown
 compile_def masks
