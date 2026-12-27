@@ -61,6 +61,15 @@ partial def countBytes (env : Environment) (e : Expr) (n : Nat := 0) : Option Na
     else if e.isAppOfArity ``HAppend.hAppend 6 then do countBytes env e.appArg! (← countBytes env e.appFn!.appArg! n)
     else none
 
+/-- How many bytes that is, and the proof. If there's a theorem already, `code.size`, that's the one. -/
+partial def sizeOf (code : Name) : MetaM (Nat × Expr) := do
+  -- The code of a function that makes values is that of another one, so what's known about that one holds here too.
+  if let some (.const c _) := ((← getEnv).find? code).bind (·.value?) then return ← sizeOf c
+  if let some info := (← getEnv).find? (code ++ `size) then
+    if let some (_, _, n) := info.type.eq? then if let some n := n.nat? <|> n.rawNatLit? then return (n, mkConst (code ++ `size))
+  let some n := countBytes (← getEnv) (mkConst code) | throwError "I can't count the bytes of '{code}'."
+  return (n, mkApp3 (mkConst ``hasLength_eq) (mkConst code) (mkNatLit n) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``true)))
+
 /-- The variables that these mention, in the order of `xs`, with those that their types mention. -/
 partial def variablesOf (xs : Array Expr) (es : Array Expr) : MetaM (Array Expr) := do
   let mut todo := es
@@ -78,7 +87,7 @@ partial def variablesOf (xs : Array Expr) (es : Array Expr) : MetaM (Array Expr)
 def addCost (c : Computer) (f : Name) : MetaM Unit := do
   let of (part : Name) := f ++ c.names ++ part
   let (code, compiled) := (mkConst (of `code), of `compiled)
-  let some bytes := countBytes (← getEnv) code | throwError "I can't count the bytes of '{of `code}'."
+  let (bytes, counted) ← sizeOf (of `code)
   forallTelescope (← getConstInfo compiled).type fun xs said => do
     let args := said.getAppArgs
     let last := args.size - 1
@@ -107,7 +116,6 @@ def addCost (c : Computer) (f : Name) : MetaM Unit := do
         let h ← mkEq (field ``Cost.room) (some_ n)
         pure (← mkForallFVars #[n] (← mkArrow h P), mkApp3 (mkConst ``Cost.of_room) (← mkLambdaFVars #[n] P) args[last - 1]! proof)
     let length := mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) code) (field ``Cost.bytes)
-    let counted := mkApp3 (mkConst ``hasLength_eq) code (mkNatLit bytes) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``true))
     withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := of `cost_holds, levelParams := []
                                                                   type := ← mkForallFVars xs (mkAnd length claim), value := ← mkLambdaFVars xs (mkApp4 (mkConst ``And.intro) length claim counted proof) }
 
