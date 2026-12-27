@@ -29,7 +29,7 @@ enum Hit {
     More(usize),
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Camera {
     x: f64,
     y: f64,
@@ -135,6 +135,8 @@ pub struct App {
     /// When the board last moved by itself. Only pictures and the start of a motion set it, and never the mouse: a motion goes on at its own pace while you do something else.
     moved: f64,
     zoomed: f64,
+    /// The camera from the last time that all of it was in view. While it's still the same, nobody has moved the board.
+    all: Option<Camera>,
     chosen: Option<usize>,
     over: Option<Hit>,
     /// Where the nodes slide from, and since when.
@@ -191,6 +193,7 @@ impl App {
             last: 0.,
             moved: 0.,
             zoomed: 0.,
+            all: None,
             chosen: None,
             over: None,
             slide: None,
@@ -303,15 +306,14 @@ impl App {
         }
     }
 
-    /// The note goes under the first node, where nothing else ever is, or above it on a narrow screen.
+    /// The note goes under all the nodes, or above them on a narrow screen. It's as wide as they are, because each line of it makes all of the map a bit smaller.
     fn write_note(&mut self) {
         self.note_lines.clear();
-        let Some(&top) = self.lay.tops.last() else { return };
-        if self.lay.tops[0] != 0 {
+        if self.lay.tops.first() != Some(&0) {
             return;
         }
         let high = LINE[NOTE as usize];
-        let room = width(self.outline(), self.screen.0 as f32) + if self.outline() { 50. } else { 6. };
+        let room = if self.outline() { width(true, self.screen.0 as f32) + 50. } else { self.lay.all.right() };
         let mut y = 0.;
         for part in &self.note {
             for line in self.letters.wrap(NOTE, part, room) {
@@ -320,7 +322,7 @@ impl App {
             }
             y += 9.;
         }
-        let down = if self.outline() { self.lay.all.y - y - 2. + high * 0.75 } else { self.lay.at[top].bottom() + 36. + high * 0.75 };
+        let down = if self.outline() { self.lay.all.y - y - 2. + high * 0.75 } else { self.lay.all.bottom() + 36. + high * 0.75 };
         for l in &mut self.note_lines {
             l.2 += down;
         }
@@ -365,7 +367,8 @@ impl App {
             self.shown = Shown::default();
             self.refresh(None);
         }
-        if first {
+        // Whoever still has all of it in view keeps that, also in a window with a new size.
+        if first || self.chosen.is_none() && self.all == Some(self.camera) {
             self.home();
         } else if changed && self.chosen.is_some() {
             self.show(self.chosen.unwrap_or(0), true);
@@ -423,21 +426,23 @@ impl App {
 
     // ---- the camera
 
-    /// The start: from the top left, and never smaller than it reads well. What doesn't fit goes on past the edge.
-    fn home(&mut self) {
+    /// The camera that has the whole map in view.
+    fn whole(&self) -> Camera {
         let (a, f) = (self.lay.all, self.free);
-        let z = if self.outline() { 1. } else { ((f.w - 40.) / a.w).clamp(0.8, 1.2) } as f64;
-        // In the middle if there's room, and from the edge if there isn't.
-        let spare = |room: f32, long: f32| ((room as f64 / z - long as f64) / 2.).clamp(18. / z, 90.);
-        let (x, y) = (a.x as f64 - spare(f.w, a.w) - f.x as f64 / z, a.y as f64 - spare(f.h, a.h).min(46.) - f.y as f64 / z);
-        self.camera = Camera { x, y, z };
+        let z = (((f.w - 36.) / a.w).min((f.h - 36.) / a.h) as f64).clamp(0.004, 1.);
+        self.with_middle(z, a.x + a.w / 2., a.y + a.h / 2., 0.5, 0.5)
+    }
+
+    /// The start: all of it, right away.
+    fn home(&mut self) {
+        self.camera = self.whole();
+        self.all = Some(self.camera);
         self.motion = Motion::Rest;
     }
 
     pub fn fit(&mut self) {
-        let (a, f) = (self.lay.all, self.free);
-        let z = (((f.w - 36.) / a.w).min((f.h - 36.) / a.h) as f64).clamp(0.004, 1.);
-        let to = self.with_middle(z, a.x + a.w / 2., a.y + a.h / 2., 0.5, 0.5);
+        let to = self.whole();
+        self.all = Some(to);
         self.fly(to);
     }
 
@@ -818,6 +823,8 @@ impl App {
                 self.motion = if x.hypot(y) < 0.02 { Motion::Rest } else { Motion::Glide { x, y } };
             }
         }
+        // Zooming into an empty spot, or folding what's in view, may not lose the board either.
+        self.hold();
         if let Some((_, since)) = &self.slide
             && now - since >= FOLD
         {
