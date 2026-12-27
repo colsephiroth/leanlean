@@ -158,10 +158,11 @@ structure Enters (T : Target bits) {α : Type} [Passed α bits] (code : List Byt
 theorem Enters.of_call {α : Type} [Passed α bits] {bytes : List Byte} {place back : Address bits} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
     Enters T bytes place back x s n := ⟨c.loaded, c.begins, c.argument, c.called, c.apart, c.room⟩
 
-/-- **English:** the same as `Returns`, said about the path. If `far` holds, that's only for callers whose own place isn't in the code. -/
+/-- **English:** the same as `Returns`, said about the path. If `far` holds, that's only for callers whose own place isn't in the code. If there's code already that functions may go on in, then
+the path may go through that too. -/
 structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
   runs : ∀ place back s, Enters T bytes place back x s n → (far → ¬ row place bytes.length back) →
-    ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+    ∃ t, Path T (fun a => row place bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
         (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
@@ -169,14 +170,21 @@ structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
 
 theorem Works.of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n) :
     Works T bytes x y n True where
-  runs _ _ _ e out := path_of_returns r ⟨e.loaded, e.begins, e.argument, e.called, e.apart, out trivial, e.room⟩
+  runs _ _ _ e out :=
+    let ⟨t, p, h⟩ := path_of_returns r ⟨e.loaded, e.begins, e.argument, e.called, e.apart, out trivial, e.room⟩
+    ⟨t, p.mono (fun _ => .inl) (fun _ => id) fun _ => .inr, h⟩
   yours := r.yours
   over := r.over
 
 /-- **English:** a caller is never inside the code that it calls, so that's all it takes. -/
 theorem Works.returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} {far : Prop} (w : Works T bytes x y n far)
-    (fits : (Passed.words bits x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole bits x ∧ Passed.whole bits y) : Returns T bytes x y n := by
-  have go {place back s} (call : Call T bytes place back x s n) := w.runs place back s (.of_call call) fun _ => call.outside
+    (alone : T.text = []) (fits : (Passed.words bits x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole bits x ∧ Passed.whole bits y) : Returns T bytes x y n := by
+  have none_ (a : Address bits) : ¬ T.Runs a := by rw [Target.Runs, alone]; exact Nat.not_lt_zero _
+  have go {place back s} (call : Call T bytes place back x s n) : ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 :=
+    let ⟨t, p, h⟩ := w.runs place back s (.of_call call) fun _ => call.outside
+    ⟨t, p.mono (fun a h => h.resolve_right (none_ a)) (fun _ => id) fun _ => .inr, h⟩
   refine ⟨fun place back s call => ?_, fun place back s call => ?_, w.yours, w.over, fits, fun place back s call => ?_, small, whole⟩ <;>
     obtain ⟨t, path, home, holds, rest, kept⟩ := go call
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩

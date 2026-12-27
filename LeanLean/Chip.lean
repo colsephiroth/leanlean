@@ -75,6 +75,17 @@ structure Calls (C : Chip) where
   link_theirs : ∀ q ∈ link, q ∈ C.theirs
   back_same : ∀ {c c' m m' a}, (∀ q ∈ link, C.r c' q = C.r c q) → C.sp c' = C.sp c → (∀ b, row (C.sp c) slip b → m' b = m b) → Back c m a → Back c' m' a
 
+/-- The code is in memory at `place`, which is a place where code can be, and the core didn't write it itself. -/
+structure Loaded (C : Chip) (whole : List Byte) (place : Word) (c : C.Core) (m : Mem 64) : Prop where
+  bytes : ∀ k (h : k < whole.length), m (place + BitVec.ofNat 64 k) = whole[k]
+  fresh : ∀ a, row place whole.length a → C.wrote c a = false
+  even  : C.even ∣ place.toNat
+
+/-- For a computer with no code that's there already, there's nothing to load. -/
+theorem Loaded.none {C : Chip} {c : C.Core} {m : Mem 64} : Loaded C [] 0 c m := ⟨nofun, fun _ h => absurd h (Nat.not_lt_zero _), Nat.dvd_zero _⟩
+
+theorem none_runs {place a : Word} : ¬ row place ([] : List Byte).length a := Nat.not_lt_zero _
+
 /-- **English:** this computer does what the chip's description says, wherever that says something. `get` is the part of its core that we describe, and
 `set` puts another one in its place. -/
 structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
@@ -100,10 +111,11 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
   pc : ∀ c, T.pc c = C.pc (get c)
   argument : ∀ i < R.args, ∀ c : T.chip.Core, T.argument[i]?.map (· c) = some (C.r (get c) (R.argument i))
   answer : ∀ i < 2, ∀ c : T.chip.Core, T.answer[i]?.map (· c) = some (C.r (get c) (R.result i))
-  slip : ∀ c a, T.slip c a ↔ row (C.sp (get c)) R.slip a
+  slip : ∀ c a, T.slip c a ↔ row (C.sp (get c)) R.slip a ∨ T.Runs a
   stack : ∀ c n a, T.stack c n a ↔ row (C.sp (get c) - BitVec.ofNat 64 n) n a
   called : ∀ {code place back s}, T.called code place back s ↔
-    ((∀ a, row place code.length a → C.wrote (get s.1) a = false) ∧ C.even ∣ place.toNat ∧ R.Back (get s.1) s.2 back) ∧ even (C.sp (get s.1)) ∧ ready s.1
+    (((∀ a, row place code.length a → C.wrote (get s.1) a = false) ∧ C.even ∣ place.toNat ∧ R.Back (get s.1) s.2 back) ∧ even (C.sp (get s.1)) ∧ ready s.1) ∧
+      Loaded C T.text T.base (get s.1) s.2
   kept : ∀ {c c'}, T.kept c c' ↔ (C.sp (get c') = C.sp (get c) + BitVec.ofNat 64 R.slip ∧ ∀ q ∈ keeps, C.r (get c') q = C.r (get c) q) ∧ ready c'
 
 /-! ## Which boxes are where on the stack -/
@@ -314,12 +326,6 @@ theorem Sits.row {whole part : List Byte} {off : Nat} (h : Sits whole part off) 
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact in_row _ _ _ (by have := h.long; omega)
 
-/-- The code is in memory at `place`, which is a place where code can be, and the core didn't write it itself. -/
-structure Loaded (C : Chip) (whole : List Byte) (place : Word) (c : C.Core) (m : Mem 64) : Prop where
-  bytes : ∀ k (h : k < whole.length), m (place + BitVec.ofNat 64 k) = whole[k]
-  fresh : ∀ a, row place whole.length a → C.wrote c a = false
-  even  : C.even ∣ place.toNat
-
 theorem Chip.even_add {C : Chip} {place : Word} {off : Nat} (h : C.even ∣ place.toNat) (h' : C.even ∣ off) : C.even ∣ (place + BitVec.ofNat 64 off).toNat := by
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod]
   exact (Nat.dvd_mod_iff C.even_divides).2 (Nat.dvd_add h h')
@@ -340,14 +346,30 @@ theorem Loaded.keep {whole : List Byte} {place : Word} (room : Room whole place 
   fresh a ha := Bool.eq_false_iff.2 fun h => (wrote a h).elim (fun h => by rw [l.fresh a ha] at h; cases h) fun h => room.apart a h ha
   even := l.even
 
+/-- After a whole path it's still there. -/
+theorem Loaded.along (K : Speaks C R T) {whole : List Byte} {place : Word} (room : Room whole place mine lent) {code' lent' : Word → Prop} {s t : T.chip.S} (l : Loaded C whole place (K.get s.1) s.2)
+    (p : Path T code' mine lent' s t) (mem : ∀ a, ¬ mine a → t.2 a = s.2 a) : Loaded C whole place (K.get t.1) t.2 := l.keep room mem fun _ => wrote_path K p
+
+/-- Where the core may be: in the function's own code, or in the code that's there already. -/
+abbrev Zone (T : Target 64) (place : Word) (n : Nat) (a : Word) : Prop := row place n a ∨ T.Runs a
+
+/-- With no code that's there already, it's the function's own code. -/
+theorem Path.alone (none_ : T.text = []) {mine lent : Word → Prop} {place : Word} {n : Nat} {s t : T.chip.S} (p : Path T (Zone T place n) mine lent s t) : Path T (row place n) mine lent s t :=
+  p.mono (fun a h => h.resolve_right (by rw [Target.Runs, none_]; exact none_runs)) (fun _ => id) fun _ => .inr
+
+/-- Nobody may write to either of the two. -/
+structure Rooms (T : Target 64) (whole : List Byte) (place : Word) (mine lent : Word → Prop) : Prop where
+  own  : Room whole place mine lent
+  text : Room T.text T.base mine lent
+
 /-- One instruction that's part of the code. -/
 theorem one_of (K : Speaks C R T) {whole : List Byte} {place : Word} (room : Room whole place mine lent) {c : T.chip.Core} {m : Mem 64} {i : C.Instr}
     {off : Nat} (sits : Sits whole (C.bytes i) off) (at_ : C.even ∣ off) (l : Loaded C whole place (K.get c) m) (pc : C.pc (K.get c) = place + BitVec.ofNat 64 off)
     (able : C.able (K.get c) i) (looks : ∀ a, C.loads (K.get c) i a → may mine lent a) (stores : ∀ a, C.stores (K.get c) i a → mine a) :
-    Path T (row place whole.length) mine lent (c, m) (K.set c (C.exec (K.get c) m i).1, (C.exec (K.get c) m i).2) ∧
+    Path T (Zone T place whole.length) mine lent (c, m) (K.set c (C.exec (K.get c) m i).1, (C.exec (K.get c) m i).2) ∧
       Loaded C whole place (C.exec (K.get c) m i).1 (C.exec (K.get c) m i).2 := by
   have near (a : Word) (h : row (C.pc (K.get c)) (C.bytes i).length a) : row place whole.length a := sits.row (pc ▸ h)
-  refine ⟨one K (l.here sits at_ pc able) near room.lends (near _ ?_) looks stores,
+  refine ⟨(one K (code := row place whole.length) (l.here sits at_ pc able) near room.lends (near _ ?_) looks stores).mono (fun _ => .inl) (fun _ => id) fun _ => .inr,
     l.keep room (fun a h => C.exec_other fun h' => h (stores a h')) fun a h => (C.exec_wrote h).imp id (stores a)⟩
   have := in_row (C.pc (K.get c)) (C.bytes i).length 0 (C.bytes_pos i)
   rwa [show C.pc (K.get c) + BitVec.ofNat 64 0 = _ from BitVec.add_zero _] at this
@@ -357,7 +379,7 @@ theorem go_on (K : Speaks C R T) {whole : List Byte} {place : Word} (room : Room
     {c : T.chip.Core} {m : Mem 64} (goes : C.Goes (K.get c, m) is) {off : Nat} (sits : Sits whole (C.assemble is) off) (at_ : C.even ∣ off) (l : Loaded C whole place (K.get c) m)
     (pc : C.pc (K.get c) = place + BitVec.ofNat 64 off) (looks : ∀ a, C.Looks (K.get c, m) is a → may mine lent a)
     (stores : ∀ a, C.Stores (K.get c, m) is a → mine a) :
-    Path T (row place whole.length) mine lent (c, m) (K.set c (C.run (K.get c, m) is).1, (C.run (K.get c, m) is).2) ∧
+    Path T (Zone T place whole.length) mine lent (c, m) (K.set c (C.run (K.get c, m) is).1, (C.run (K.get c, m) is).2) ∧
       Loaded C whole place (C.run (K.get c, m) is).1 (C.run (K.get c, m) is).2 := by
   induction is generalizing c m off with
   | nil => exact ⟨by rw [show (C.run (K.get c, m) []).1 = K.get c from rfl, K.set_get]; exact .here, l⟩

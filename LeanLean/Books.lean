@@ -92,30 +92,6 @@ end Piece
 **English:** how many boxes a cell with such parts gets. Every cell starts at a multiple of 8 and is that long, so that no word for an address is ever taken for a number. -/
 def Layout.room (L : Layout) (ks : List Kind) : Nat := max 16 (8 * ((L.size ks + 7) / 8))
 
-/-- **Math:** w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …
-
-**English:** the number that these words say, the lowest one first. -/
-def wordsNat : List Word → Nat
-  | [] => 0
-  | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
-
-/-- What kind of block it is: a cell for a constructor, one of the three rows, or a big number. All but a cell say how many boxes they have, because they can have more than they need. An array's links are its parts. Bytes, letters
-and the words of a number are in here. -/
-inductive Form where
-  | cell
-  | array (room : Nat)
-  | bytes (room : Nat) (items : List UInt8)
-  | text (room : Nat) (items : List UInt8) (letters : Nat)
-  | big (room : Nat) (words : List Word)
-
-/-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
-structure Obj where
-  at_   : Word
-  tag   : Nat
-  count : Option Nat
-  parts : List (Part Word)
-  form  : Form := .cell
-
 /-- The word, if this part is a link. -/
 def Part.link? : Part Word → Option Word
   | .linked w => some w
@@ -138,6 +114,19 @@ end Obj
 
 theorem Layout.size_le_room (L : Layout) (ks : List Kind) : L.size ks ≤ L.room ks := by simp only [room]; omega
 
+/-- The cells of `M` are in `M'` too, maybe with other counts. -/
+def Within (M M' : List Obj) : Prop := ∀ o ∈ M, ∃ p ∈ M', p.at_ = o.at_ ∧ p.tag = o.tag ∧ p.parts = o.parts ∧ p.form = o.form
+
+/-- Whatever a cell of `M` links to is in `M`. -/
+def Closed (L : Layout) (M : List Obj) : Prop := ∀ o ∈ M, ∀ a ∈ o.links, L.real a → a ∈ M.map Obj.at_
+
+/-- **Math:** if P(M, w) and the cells of M are in M', then P(M', w). If P(M, w), and M' has some of the cells of M, w among them if it's an address, and everything that those link to, then P(M', w).
+
+**English:** what `P` says about a word depends only on the cells that you can get to from there. More cells, or other counts, change nothing, and neither does it when a cell goes that nobody could get to. -/
+structure Stays (L : Layout) (P : List Obj → Word → Prop) : Prop where
+  grow : ∀ {M M' w}, Within M M' → P M w → P M' w
+  keep : ∀ {M M' w}, (M.map Obj.at_).Nodup → Within M' M → Closed L M' → (∀ o ∈ M, L.real o.at_) → P M w → (L.real w → w ∈ M'.map Obj.at_) → P M' w
+
 /-- **Which word stands for which value, by the books.** It's `Stands`, but with cells and not with bytes. And here a `Nat` can have any size: if it doesn't fit in a word, there's a block that has it in as many words as it needs, and no
 more. -/
 inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
@@ -152,6 +141,8 @@ inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
       (links : ∀ (j : Nat) (m : Made), (ms.map Part.linked)[j]? = some (.linked m) → Is L M (words j) m) : Is L M w (.array ms)
   | bytes {w : Word} {bs : List UInt8} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .bytes r bs) : Is L M w (.bytes bs)
   | text {w : Word} {bs : List UInt8} {l : Nat} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .text r bs l) : Is L M w (.text bs l)
+  /-- For a function, the value itself says which words stand for it. It can only go by what's in the cells that the word leads to, and there's always an ordinary value there too. -/
+  | fn {w : Word} {m : Made} {stands : List Obj → Word → Prop} (cell : Is L M w m) (stays : Stays L stands) (is : stands M w) : Is L M w (.fn stands)
 
 variable {M M' : List Obj} {R T : List Word} {a w : Word}
 
@@ -203,9 +194,6 @@ theorem same_obj {o p : Obj} (h : (M.map Obj.at_).Nodup) (x : o ∈ M) (y : p �
     · exact absurd (e ▸ List.mem_map_of_mem (f := Obj.at_) x') h.1
     · exact ih h.2 x' y'
 
-/-- The cells of `M` are in `M'` too, maybe with other counts. -/
-def Within (M M' : List Obj) : Prop := ∀ o ∈ M, ∃ p ∈ M', p.at_ = o.at_ ∧ p.tag = o.tag ∧ p.parts = o.parts ∧ p.form = o.form
-
 theorem Within.refl : Within M M := fun o h => ⟨o, h, rfl, rfl, rfl, rfl⟩
 theorem Within.perm (p : M.Perm M') : Within M M' := fun o h => ⟨o, p.mem_iff.1 h, rfl, rfl, rfl, rfl⟩
 theorem Within.tail (o : Obj) : Within M (o :: M) := fun p h => ⟨p, .tail _ h, rfl, rfl, rfl, rfl⟩
@@ -221,9 +209,7 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   | array o r mem at_ form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .array p r k (a.trans at_) (d.trans form) words (c.trans parts) ih
   | bytes o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bytes p r k (a.trans at_) (d.trans form)
   | text o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .text p r k (a.trans at_) (d.trans form)
-
-/-- Whatever a cell of `M` links to is in `M`. -/
-def Closed (L : Layout) (M : List Obj) : Prop := ∀ o ∈ M, ∀ a ∈ o.links, L.real a → a ∈ M.map Obj.at_
+  | fn _ stays is ih => exact .fn ih stays (stays.grow h is)
 
 theorem uses_pos {o : Obj} (h : o ∈ M) (m : a ∈ o.links) : 0 < uses M a := by
   induction M with
@@ -248,6 +234,7 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
   | nat small word => exact fun _ => .nat small word
   | big o r ws mem at_ form is none_ top => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .big p r ws k a (d.trans form) is none_ top
   | bare i small word => exact fun _ => .bare i small word
+  | fn _ stays is ih => exact fun l => .fn (ih l) stays (stays.keep once h c real is l)
   | boxed o mem is at_ tag form parts => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .boxed p k is a (b.trans tag) (d.trans form) (c.trans parts)
   | bytes o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .bytes p r k a (d.trans form)
   | text o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .text p r k a (d.trans form)

@@ -16,8 +16,8 @@ variable {bits : Nat}
 /-- A kind of computer to make code for: the chip, and the rules that programs on it follow when they call each other.
 
 **Math:** a hardware h, a map pc : Core → Word, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
-call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, and a relation between two
-cores
+call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, a relation between two
+cores, and a row of bytes with an address
 
 **English:**
 - `chip`: what the chip does.
@@ -27,7 +27,8 @@ cores
 - `called`: what else is true when code at `place` has just been called and has to go on at `back` in the end.
 - `slip`: the boxes that say where to go back to, if that's in memory. The caller lends those.
 - `stack`: the next `n` boxes of the stack, where nobody keeps anything yet. The caller hands those over.
-- `kept`: what a function has to leave as it was, from the first core to the last. -/
+- `kept`: what a function has to leave as it was, from the first core to the last.
+- `text`, `base`: code that's somewhere in memory already, and where. It's empty, unless functions get handed to each other while the program runs. `Functions.lean` is about those. -/
 structure Target (bits : Nat) where
   chip     : Hardware bits Empty
   pc       : chip.Core → Address bits
@@ -37,6 +38,13 @@ structure Target (bits : Nat) where
   slip     : chip.Core → Address bits → Prop
   stack    : chip.Core → Nat → Address bits → Prop
   kept     : chip.Core → chip.Core → Prop
+  text     : List Byte := []
+  base     : Address bits := 0
+
+/-- **Math:** Runs(a) means a ∈ {base, …, base + |text| − 1}
+
+**English:** this box has some of the code that's there already. -/
+def Target.Runs (T : Target bits) (a : Address bits) : Prop := row T.base T.text.length a
 
 /-- **Math:** (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and lent(v) ⊆ mem
 
