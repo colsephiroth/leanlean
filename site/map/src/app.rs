@@ -1,10 +1,10 @@
 //! The map as an app: what's selected, where the camera is, and what fingers, mouse and keys do.
 
-use crate::board::{detail, faint, label, readable, Inks, Label, Scene};
+use crate::board::{faint, label, Inks, Label, Level, Scene};
 use crate::graph::{Folds, Graph, Shown, DOWN, UP};
 use crate::layout::{layout, width, Box, Layout, MANY};
-use crate::pen::Seg;
-use crate::text::{Letter, Type, LINE, NOTE};
+use crate::text::{Type, LINE, NOTE};
+use crate::tiles::{List, Spot, Tiles};
 
 /// What the page gets told.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -51,41 +51,50 @@ struct Finger {
     y: f64,
 }
 
-/// What's in the lists for the graphics chip.
-struct Built {
+/// For which part of the board and which zoom the marks are, and the point that their numbers count from.
+struct Marked {
     region: Box,
-    origin: (f64, f64),
+    origin: (f32, f32),
     zoom: f64,
-    detail: u8,
-    letters: f32,
+    far: bool,
 }
 
+/// What one picture needs. The lists in `new` are for the graphics chip to keep, and it draws the tiles in `draw`, from the back to the front.
 #[derive(Default)]
-pub struct Lists {
-    pub faint: Vec<[f32; 4]>,
-    pub links: Vec<Seg>,
-    pub marks: Vec<Seg>,
-    pub boxes: Vec<Seg>,
-    pub letters: Vec<Letter>,
-}
-
-/// What one picture needs: which lists are new, and how to place them.
 pub struct Picture {
-    pub fresh: bool,
-    pub fresh_marks: bool,
+    /// If nothing's different, the last picture can stay.
+    pub paint: bool,
+    pub again: bool,
+    /// Each list has a number: 0 is the faint links, 1 the marks, and tile `i` has 2 + 3i for its lines, 3 + 3i for its boxes and 4 + 3i for its letters.
+    pub new: Vec<(usize, List)>,
+    pub draw: Vec<(usize, f32, f32)>,
+    pub marks: (f32, f32),
     pub scale: f32,
-    pub x: f32,
-    pub y: f32,
-    pub letters: f32,
+    /// Letters stand on whole pixels while the zoom rests.
+    pub still: bool,
     /// The color of the faint links.
     pub faint: [f32; 4],
-    pub again: bool,
 }
 
+const EVERYWHERE: Box = Box { x: -1e9, y: -1e9, w: 2e9, h: 2e9 };
 const FOLD: f64 = 240.;
 const MOST: f64 = 3.;
 /// With more nodes than this, nothing slides when something gets folded.
 const STILL: usize = 700;
+/// How long new tiles may take in one picture, in milliseconds, and how long those that nobody sees yet.
+const NOW: f64 = 3.;
+const AHEAD: f64 = 1.5;
+
+#[link(wasm_import_module = "map")]
+#[cfg(target_arch = "wasm32")]
+unsafe extern "C" {
+    /// Milliseconds.
+    safe fn clock() -> f64;
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn clock() -> f64 {
+    0.
+}
 
 pub struct App {
     g: Graph,
@@ -96,7 +105,7 @@ pub struct App {
     shown: Shown,
     lay: Layout,
     labels: Vec<Label>,
-    letters: Type,
+    pub letters: Type,
     pub inks: Inks,
     screen: (f64, f64),
     ratio: f64,
@@ -112,9 +121,19 @@ pub struct App {
     over: Option<Hit>,
     /// Where the nodes slide from, and since when.
     slide: Option<(Vec<Option<(f32, f32)>>, f64)>,
-    built: Option<Built>,
-    marked: bool,
-    pub lists: Lists,
+    marked: Option<Marked>,
+    /// Something else is selected or under the mouse now.
+    stale: bool,
+    tiles: Tiles,
+    /// Tile 0 isn't one of the grid's: while the nodes slide, it has all that shows, made anew for each picture. This is where it was.
+    loose: Option<(Box, (f32, f32))>,
+    /// The level that the last picture had.
+    level: Level,
+    /// What the labels were made for.
+    fits: (f32, bool),
+    /// How many labels are ready before anybody needs them.
+    ahead: usize,
+    last_draw: (Vec<(usize, f32, f32)>, [f32; 4]),
     fingers: Vec<Finger>,
     dragged: bool,
     trail: Vec<(f64, f64, f64)>,
@@ -152,9 +171,14 @@ impl App {
             chosen: None,
             over: None,
             slide: None,
-            built: None,
-            marked: false,
-            lists: Lists::default(),
+            marked: None,
+            stale: false,
+            tiles: Tiles::default(),
+            loose: None,
+            level: Level::far(),
+            fits: (0., false),
+            ahead: 0,
+            last_draw: Default::default(),
             fingers: vec![],
             dragged: false,
             trail: vec![],
@@ -173,11 +197,15 @@ impl App {
         let before: Vec<Option<(f32, f32)>> = (0..self.g.nodes.len()).map(|k| self.shown.has(k).then(|| (self.place(k).0.x, self.place(k).0.y))).collect();
         self.shown = self.folds.shown(&self.g);
         let outline = self.outline();
-        let w = width(outline, self.screen.0 as f32);
+        let fits = (width(outline, self.screen.0 as f32), self.touch);
+        if self.fits != fits {
+            self.labels.fill(Label::default());
+            (self.fits, self.ahead) = (fits, 0);
+        }
         for i in 0..self.shown.keys.len() {
             let k = self.shown.keys[i];
             let numbers = [DOWN, UP].map(|dir| self.number(dir, k));
-            self.labels[k] = label(&mut self.letters, &self.g, k, w, self.touch, numbers);
+            self.fit_label(k, numbers);
         }
         let labels = &self.labels;
         self.lay = layout(&self.g, &self.shown, outline, self.screen.0 as f32, &|k| labels[k].h);
@@ -196,8 +224,33 @@ impl App {
         let from: Vec<Option<(f32, f32)>> = before.into_iter().map(|o| o.map(|(x, y)| (x + by.0, y + by.1))).collect();
         let moves = !self.calm && self.shown.keys.len() <= STILL && from.iter().any(|o| o.is_some());
         self.slide = moves.then_some((from, self.last));
-        self.built = None;
+        self.tiles.clear();
+        (self.loose, self.marked) = (None, None);
         self.over = None;
+    }
+
+    fn fit_label(&mut self, k: usize, numbers: [String; 2]) {
+        if !self.labels[k].is_for(&numbers) {
+            self.labels[k] = label(&mut self.letters, &self.g, k, self.fits.0, self.fits.1, numbers);
+        }
+    }
+
+    /// While nothing else happens: measure more words and get their letters onto the sheet, so that unfolding doesn't have to. Says whether there's more to do.
+    pub fn prepare(&mut self) -> bool {
+        let start = clock();
+        while self.screen.0 >= 1. && self.ahead < self.g.nodes.len() {
+            let k = self.ahead;
+            let numbers = [DOWN, UP].map(|dir| if self.g.nodes[k].next[dir].is_empty() { String::new() } else { "+".to_string() });
+            if !self.shown.has(k) {
+                self.fit_label(k, numbers);
+            }
+            self.labels[k].ready(&mut self.letters);
+            self.ahead += 1;
+            if clock() - start > 4. {
+                return true;
+            }
+        }
+        false
     }
 
     /// A narrow screen gets an outline, but not for a crowd: that would be a mile long.
@@ -265,7 +318,8 @@ impl App {
     pub fn resize(&mut self, w: f64, h: f64, ratio: f64, free: Box, touch: bool, calm: bool) {
         let first = self.screen.0 < 1.;
         let changed = (w, touch) != (self.screen.0, self.touch);
-        self.built = if self.ratio != ratio || h != self.screen.1 { None } else { self.built.take() };
+        // A canvas with a new size is empty.
+        (self.marked, self.last_draw) = (None, Default::default());
         (self.screen, self.ratio, self.free, self.touch, self.calm) = ((w, h), ratio, free, touch, calm);
         if first || changed {
             self.shown = Shown::default();
@@ -281,6 +335,8 @@ impl App {
     /// The fonts or the colors are new.
     pub fn again(&mut self) {
         self.letters = Type::default();
+        self.fits = (0., false);
+        self.last_draw = Default::default();
         self.refresh(None);
         self.slide = None;
     }
@@ -322,7 +378,7 @@ impl App {
 
     fn choose(&mut self, k: usize) {
         self.chosen = Some(k);
-        self.marked = false;
+        self.stale = true;
     }
 
     // ---- the camera
@@ -480,7 +536,7 @@ impl App {
                 return false;
             }
             self.over = hit;
-            self.marked = false;
+            self.stale = true;
             self.news.push(match hit {
                 None => News::Nothing,
                 Some(Hit::Node(k)) => News::Over(k, 0),
@@ -497,7 +553,7 @@ impl App {
             }
             self.dragged = true;
             self.over = None;
-            self.marked = false;
+            self.stale = true;
         }
         if self.fingers.len() == 2 {
             // Two fingers: what was between them stays between them.
@@ -561,7 +617,7 @@ impl App {
 
     pub fn leave(&mut self) {
         if self.over.take().is_some() {
-            self.marked = false;
+            self.stale = true;
             self.news.push(News::Nothing);
         }
     }
@@ -671,7 +727,7 @@ impl App {
                 }
             }
             Motion::Zoom { to, at, over } => {
-                let part = 1. - (-gone / 70.).exp();
+                let part = 1. - (-gone / 45.).exp();
                 let mut z = self.camera.z * (to / self.camera.z).powf(part);
                 if (z / to - 1.).abs() < 0.002 {
                     z = to;
@@ -691,98 +747,165 @@ impl App {
             && now - since >= FOLD
         {
             self.slide = None;
-            self.built = None;
+            self.marked = None;
         }
+    }
+
+    /// Draw a part of the board into lists, and give them the numbers of tile `i`. Without a spot, it's all that reaches into `region`, where it is right now.
+    fn make(&mut self, new: &mut Vec<(usize, List)>, i: usize, spot: Option<Spot>, region: Box, level: Level) -> (f32, f32) {
+        let tile = spot.and_then(|s| s.region());
+        let origin = tile.map_or((0., 0.), |r| (r.x, r.y));
+        let origin = if spot.is_none() { (region.x.round(), region.y.round()) } else { origin };
+        let mut letters = std::mem::take(&mut self.letters);
+        let place = |k| self.place(k);
+        let scene = self.scene(&place, tile.unwrap_or(region), tile.is_some(), origin, level);
+        let (mut lines, mut boxes, mut words) = (vec![], vec![], vec![]);
+        scene.links(&mut lines);
+        scene.note(&mut words, &mut letters, &self.note_lines);
+        scene.boxes(&mut boxes, &mut words, &mut letters);
+        self.letters = letters;
+        let first = 2 + 3 * i;
+        new.extend([(first, List::Lines(lines)), (first + 1, List::Lines(boxes)), (first + 2, List::Letters(words))]);
+        origin
+    }
+
+    fn scene<'a>(&'a self, at: &'a dyn Fn(usize) -> (Box, f32), region: Box, tile: bool, origin: (f32, f32), level: Level) -> Scene<'a> {
+        Scene { g: &self.g, shown: &self.shown, lay: &self.lay, labels: &self.labels, at, inks: self.inks, region, tile, origin, level }
+    }
+
+    fn make_tile(&mut self, new: &mut Vec<(usize, List)>, spot: Spot) {
+        let i = self.tiles.add(spot) + 1;
+        self.make(new, i, Some(spot), EVERYWHERE, spot.level);
     }
 
     pub fn picture(&mut self, now: f64) -> Picture {
         self.step(now);
+        self.tiles.tick();
+        let start = clock();
         let (z, ratio) = (self.camera.z, self.ratio);
         let pixels = z * ratio;
-
-        // A new sheet of letters, once the zoom has come to rest or the letters look wrong.
-        let settled = matches!(self.motion, Motion::Rest | Motion::Glide { .. }) && now - self.zoomed > 120.;
-        let want = (pixels as f32).min(self.letters.most());
-        let have = self.letters.scale;
-        let reads = readable(23., pixels as f32);
-        if reads && (have == 0. || settled && have != want || !(0.5..1.9).contains(&(want / have))) {
-            self.letters.draw_sheet(want);
-        }
-
         let view = Box { x: self.camera.x as f32, y: self.camera.y as f32, w: (self.screen.0 / z) as f32, h: (self.screen.1 / z) as f32 };
+        let level = Level::at(z as f32, pixels as f32);
         let sliding = self.slide.is_some();
-        let good = self.built.as_ref().is_some_and(|b| {
-            let r = b.region;
-            let whole = r.x <= view.x && r.y <= view.y && r.right() >= view.right() && r.bottom() >= view.bottom();
-            whole && !sliding && b.detail == detail(z as f32) && (0.6..1.7).contains(&(z / b.zoom)) && b.letters == self.letters.scale
-        });
+        let mut new = vec![];
+
+        // Which tiles make up this picture? Nothing means tile 0.
+        let mut more = false;
+        let tiles: Option<Vec<(usize, Spot)>> = if sliding {
+            let region = view.grow(view.w * 0.02, view.h * 0.02);
+            let origin = self.make(&mut new, 0, None, region, level);
+            self.loose = Some((region, origin));
+            self.level = level;
+            None
+        } else {
+            let want = Spot::all(level, &view, &self.lay.all);
+            for &s in &want {
+                if clock() - start > NOW {
+                    break;
+                }
+                if !self.tiles.has(s) {
+                    self.make_tile(&mut new, s);
+                }
+            }
+            let mut draw = Some(want.clone());
+            if self.tiles.find(&want).is_none() {
+                // Not all of them are there yet. The last level can stand in, or tile 0, or, while the zoom changes, spots of color.
+                more = true;
+                let last = Spot::all(self.level, &view, &self.lay.all);
+                let far = Spot::all(Level::far(), &view, &self.lay.all);
+                if self.tiles.find(&last).is_some() {
+                    draw = Some(last);
+                } else if self.loose.as_ref().is_some_and(|l| l.0.covers(&view)) {
+                    draw = None;
+                } else if matches!(self.motion, Motion::Fly { .. } | Motion::Zoom { .. }) {
+                    if !self.tiles.has(far[0]) {
+                        self.make_tile(&mut new, far[0]);
+                    }
+                    draw = Some(far);
+                } else {
+                    for &s in &want {
+                        if !self.tiles.has(s) {
+                            self.make_tile(&mut new, s);
+                        }
+                    }
+                    self.level = level;
+                }
+            } else {
+                self.level = level;
+                // With time to spare, make what's just outside, and what you'd see if you zoomed.
+                let (out, closer) = level.next(ratio as f32);
+                let around = view.grow(view.w * 0.5, view.h * 0.5);
+                let ahead = Spot::all(level, &around, &self.lay.all).into_iter().chain(Spot::all(out, &view.grow(view.w, view.h), &self.lay.all));
+                let ahead = ahead.chain(closer.into_iter().flat_map(|l| Spot::all(l, &view.grow(view.w * -0.25, view.h * -0.25), &self.lay.all)));
+                let ahead: Vec<Spot> = ahead.chain(Spot::all(Level::far(), &view, &self.lay.all)).collect();
+                for s in ahead {
+                    if !self.tiles.has(s) {
+                        if clock() - start > AHEAD {
+                            more = true;
+                            break;
+                        }
+                        self.make_tile(&mut new, s);
+                    }
+                }
+            }
+            draw.and_then(|d| self.tiles.find(&d).map(|found| found.into_iter().zip(d).collect()))
+        };
+
+        // The board moves by whole pixels, so that it looks the same everywhere.
+        let camera = ((self.camera.x * pixels).round(), (self.camera.y * pixels).round());
+        let put = |o: (f32, f32)| ((o.0 as f64 * pixels - camera.0) as f32, (o.1 as f64 * pixels - camera.1) as f32);
+        let draw: Vec<(usize, f32, f32)> = match tiles {
+            Some(tiles) => tiles.into_iter().map(|(i, s)| (i + 1, put(s.region().map_or((0., 0.), |r| (r.x, r.y))))).map(|(i, (x, y))| (i, x, y)).collect(),
+            None => self.loose.iter().map(|l| (0, put(l.1).0, put(l.1).1)).collect(),
+        };
+
+        let far = level.detail == 0;
+        let good = self.marked.as_ref().is_some_and(|m| m.region.covers(&view) && !sliding && m.far == far && (0.6..1.7).contains(&(z / m.zoom)));
         if !good {
             let by = if sliding { 0.02 } else { 0.5 };
-            self.built = Some(Built {
-                region: view.grow(view.w * by, view.h * by),
-                origin: ((self.camera.x).round(), (self.camera.y).round()),
-                zoom: z,
-                detail: detail(z as f32),
-                letters: self.letters.scale,
-            });
+            self.marked = Some(Marked { region: view.grow(view.w * by, view.h * by), origin: (view.x.round(), view.y.round()), zoom: z, far });
         }
-        let marks = !good || !self.marked;
-        if marks {
-            self.build(!good);
+        let stale = std::mem::take(&mut self.stale);
+        if !good || stale {
+            self.mark(&mut new, level, !good);
         }
-        let (ox, oy) = self.built.as_ref().map_or((0., 0.), |b| b.origin);
-        Picture {
-            fresh: !good,
-            fresh_marks: marks,
-            scale: pixels as f32,
-            x: ((ox - self.camera.x) * pixels).round() as f32,
-            y: ((oy - self.camera.y) * pixels).round() as f32,
-            letters: if self.letters.scale > 0. { pixels as f32 / self.letters.scale } else { 0. },
-            faint: std::array::from_fn(|i| if i < 3 { self.inks.line[i] as f32 / 255. } else { faint(z as f32, ratio as f32) }),
-            again: !matches!(self.motion, Motion::Rest) || sliding || reads && self.letters.scale != want,
-        }
+        let marks = self.marked.as_ref().map_or((0., 0.), |m| put(m.origin));
+
+        let moves = !matches!(self.motion, Motion::Rest | Motion::Glide { .. });
+        let still = !moves && now - self.zoomed > 120.;
+        let faint = std::array::from_fn(|i| if i < 3 { self.inks.line[i] as f32 / 255. } else { faint(z as f32, ratio as f32) });
+        // Would this picture be the same as the last one?
+        let last = (draw, [pixels as f32, marks.0, marks.1, still as u32 as f32]);
+        let paint = !good || stale || sliding || last != self.last_draw;
+        let draw = last.0.clone();
+        self.last_draw = last;
+        Picture { paint, again: more || sliding || !still || !matches!(self.motion, Motion::Rest), new, draw, marks, scale: pixels as f32, still, faint }
     }
 
-    fn build(&mut self, all: bool) {
-        let Some(b) = &self.built else { return };
-        let mut lists = std::mem::take(&mut self.lists);
-        let mut letters = std::mem::take(&mut self.letters);
-        let scene = Scene {
-            g: &self.g,
-            shown: &self.shown,
-            lay: &self.lay,
-            labels: &self.labels,
-            at: &|k| self.place(k),
-            inks: self.inks,
-            region: b.region,
-            origin: (b.origin.0 as f32, b.origin.1 as f32),
-            zoom: b.zoom as f32,
-            pixels: (b.zoom * self.ratio) as f32,
-        };
+    /// The faint links, and the links of the node that's selected and the one that's under the mouse.
+    fn mark(&self, new: &mut Vec<(usize, List)>, level: Level, all: bool) {
+        let Some(m) = &self.marked else { return };
+        let place = |k| self.place(k);
+        let scene = self.scene(&place, m.region, false, m.origin, level);
         if all {
-            lists.links.clear();
-            lists.faint.clear();
-            lists.boxes.clear();
-            lists.letters.clear();
-            scene.links(&mut lists.links, &mut lists.faint);
-            scene.note(&mut lists.letters, &mut letters, &self.note_lines);
-            scene.boxes(&mut lists.boxes, &mut lists.letters, &mut letters);
+            let mut faint = vec![];
+            scene.faint(&mut faint);
+            new.push((0, List::Faint(faint)));
         }
-        lists.marks.clear();
+        let mut marks = vec![];
         let over = match self.over {
             Some(Hit::Node(k) | Hit::Number(_, k)) => Some(k),
             _ => None,
         };
-        let wide = |w: f32| w.max(w / 2. / scene.zoom);
+        let zoom = m.zoom as f32;
+        let wide = |w: f32| w.max(w / 2. / zoom);
         if let Some(k) = over.filter(|&k| Some(k) != self.chosen) {
-            scene.marks(&mut lists.marks, k, self.inks.soft, wide(2.6));
+            scene.marks(&mut marks, k, self.inks.soft, wide(2.6));
         }
         if let Some(k) = self.chosen.filter(|&k| self.shown.has(k)) {
-            scene.marks(&mut lists.marks, k, self.inks.red, wide(3.));
-            scene.ring(&mut lists.marks, k);
+            scene.marks(&mut marks, k, self.inks.red, wide(3.));
+            scene.ring(&mut marks, k, zoom);
         }
-        self.marked = true;
-        self.lists = lists;
-        self.letters = letters;
+        new.push((1, List::Lines(marks)));
     }
 }

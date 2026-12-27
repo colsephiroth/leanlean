@@ -9,8 +9,9 @@ mod graph;
 mod layout;
 mod pen;
 mod text;
+mod tiles;
 
-use app::{App, News};
+use app::{App, News, Picture};
 use board::{Inks, INKS};
 use graph::{Graph, Link, Node};
 use layout::Box;
@@ -20,7 +21,7 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     /// What the page writes into, and what it reads a picture from.
     static BYTES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static PICTURE: RefCell<[f32; 19]> = const { RefCell::new([0.; 19]) };
+    static PICTURE: RefCell<(Vec<f32>, Picture)> = RefCell::default();
 }
 
 fn with<T: Default>(f: impl FnOnce(&mut App) -> T) -> T {
@@ -174,25 +175,41 @@ pub extern "C" fn news() -> u32 {
     kind | more << 4 | (k as u32) << 8
 }
 
-/// Make one picture, and say where its lists are: an address and a count for faint links, links, marks, boxes and letters. Then comes how to place them, and the color of the faint links.
-/// The first number has a bit for each thing that's new: 1 for all lists, 2 for the marks, and 4 if the next picture will differ.
+/// Get more letters ready while nothing else happens. Says whether there's more to do.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare() -> bool {
+    with(|a| a.prepare())
+}
+
+/// Make one picture, and say where it's written down:
+/// - what's to do (1 is to draw it, 2 that the next picture will differ), how many lists are new, and how many tiles to draw
+/// - the sheet of letters: where it is, its height, and the first and the last row that's new
+/// - the scale, whether letters stand on whole pixels, the color of the faint links, and where these and the marks go
+/// - then for each new list its number, where it is and how many things it has
+/// - then for each tile its number, and where it goes
+///
+/// The lists stay where they are until the next picture.
 #[unsafe(no_mangle)]
 pub extern "C" fn picture(now: f64) -> *const f32 {
-    let p = with(|a| {
-        let p = a.picture(now);
-        let l = &a.lists;
-        let place = |at: usize, n: usize| [f32::from_bits(at as u32), f32::from_bits(n as u32)];
-        let [e0, e1] = place(l.faint.as_ptr() as usize, l.faint.len());
-        let [a0, a1] = place(l.links.as_ptr() as usize, l.links.len());
-        let [b0, b1] = place(l.marks.as_ptr() as usize, l.marks.len());
-        let [c0, c1] = place(l.boxes.as_ptr() as usize, l.boxes.len());
-        let [d0, d1] = place(l.letters.as_ptr() as usize, l.letters.len());
-        let new = p.fresh as u32 | (p.fresh_marks as u32) << 1 | (p.again as u32) << 2;
-        let [r, g, b, a] = p.faint;
-        [f32::from_bits(new), e0, e1, a0, a1, b0, b1, c0, c1, d0, d1, p.scale, p.x, p.y, p.letters, r, g, b, a]
-    });
-    PICTURE.with_borrow_mut(|to| {
-        *to = p;
+    let bits = |n: usize| f32::from_bits(n as u32);
+    PICTURE.with_borrow_mut(|(to, last)| {
+        to.clear();
+        with(|a| {
+            let p = a.picture(now);
+            let (first, end) = a.letters.fresh.take().unwrap_or_default();
+            let sheet = &a.letters.sheet;
+            to.extend([p.paint as usize | (p.again as usize) << 1, p.new.len(), p.draw.len(), sheet.as_ptr() as usize, sheet.len() / text::WIDTH, first, end].map(bits));
+            let [r, g, b, see] = p.faint;
+            to.extend([p.scale, p.still as u32 as f32, r, g, b, see, p.marks.0, p.marks.1]);
+            for (i, list) in &p.new {
+                let (at, n) = list.place();
+                to.extend([*i, at, n].map(bits));
+            }
+            for &(i, x, y) in &p.draw {
+                to.extend([bits(i), x, y]);
+            }
+            *last = p;
+        });
         to.as_ptr()
     })
 }
@@ -243,7 +260,8 @@ mod tests {
                     _ => {}
                 }
                 let p = a.picture(now);
-                assert!(p.scale.is_finite() && p.x.is_finite() && p.y.is_finite() && p.scale > 0.);
+                assert!(p.scale.is_finite() && p.scale > 0. && p.draw.iter().all(|d| d.1.is_finite() && d.2.is_finite()));
+                assert!(!p.draw.is_empty());
             }
         }
     }

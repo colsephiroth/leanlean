@@ -23,10 +23,19 @@ The map runs as WebAssembly, on a canvas that fills the window. `map/` becomes o
 - **`graph.rs`:** what's folded, and so what shows.
 - **`layout.rs`:** where each box goes.
 - **`pen.rs`, `text.rs` and `board.rs`:** the strokes, the letters and how they make up a picture.
+- **`tiles.rs`:** the board in pieces, so that moving it costs next to nothing.
 - **`app.rs`:** the camera, and what a click, a pinch or a key does.
 - **`lib.rs`:** the way in and out.
 
-`map.js` sends it the graph and what your fingers do, and gets back lists of lines and letters. It hands them to the graphics chip (WebGL 2) as they are. The browser draws each letter once, at the size that's needed. All else on the page is normal HTML: search, the sheet with the details, and the same map as a list, for screen readers and for browsers that can't draw it.
+`map.js` sends it the graph and what your fingers do, and gets back lists of lines and letters. It hands them to the graphics chip (WebGL 2) as they are, and the chip keeps them. All else on the page is normal HTML: search, the sheet with the details, and the same map as a list, for screen readers and for browsers that can't draw it.
+
+Three things keep it smooth, also with everything unfolded:
+
+- **Tiles:** the board is cut into squares, and the list for each one gets made once, a few in each picture and ahead of where you're going. When you drag, the chip draws the same lists in another place.
+- **Letters:** the browser draws each letter once. `text.rs` works out how far each point is from the letter's edge, and from that the chip draws it sharp at any size. So nothing gets drawn again when you zoom.
+- **Faint links:** with everything unfolded there are tens of thousands. They get drawn into a picture that's a little larger than the screen, and that picture moves along.
+
+Press T on the map to see how long its pictures take, on your browser and your graphics chip.
 
 `cargo test` in `map/` tries it without a browser.
 
