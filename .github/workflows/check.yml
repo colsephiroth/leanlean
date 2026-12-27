@@ -104,7 +104,9 @@ jobs:
         if: matrix.chip == 'x86-64'
         run: |
           lake exe program
-          test "$(./gcd)" = 21
+          ./life > film.txt
+          # 840 pictures, and each one begins at the top of the screen.
+          test "$(grep -c $'\x1b\\[H' film.txt)" = 840
       - name: Check every proof on Arm too, before anything goes into the cache
         if: matrix.chip == 'Arm' && github.event_name == 'push'
         run: lake build

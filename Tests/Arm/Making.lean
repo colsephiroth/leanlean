@@ -13,7 +13,6 @@ compile_def add for arm
 compile_def join for arm
 compile_def backwards for arm
 compile_def above for arm
-compile_def copies for arm
 compile_def pair for arm
 compile_def head for arm
 compile_def swap for arm

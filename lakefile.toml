@@ -57,7 +57,7 @@ text = true
 name = "native"
 root = "Tests.X86.Native"
 
-# Writes a whole program of our own to the disk, `gcd`: `lake exe program`. It runs on Linux on an Intel or AMD chip.
+# Writes a whole program of our own to the disk, Game of Life: `lake exe program`. It runs on Linux on an Intel or AMD chip.
 [[lean_exe]]
 name = "program"
 srcDir = "scripts"
