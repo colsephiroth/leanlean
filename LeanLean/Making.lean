@@ -2,6 +2,8 @@ import LeanLean.PoolCode
 import LeanLean.RowMade
 import LeanLean.RowWays
 import LeanLean.BigText
+import LeanLean.BigSteps
+import LeanLean.Whole
 
 /-! # Layer 5: functions that make values
 
@@ -226,14 +228,57 @@ def unseen (v : Expr) (is : Expr → MakeM (Expr × Expr)) (k : Expr → MakeM E
 def knowing (p h : Expr) (k : MakeM Expr) : MakeM Expr := do
   withLocalDeclD (← mkFreshUserName `h) p fun x => do return (← instantiateMVars (← k)).replaceFVar x h
 
+/-- Two numbers that get multiplied in `p`, and neither of them is clear. -/
+partial def multiplied (p : Expr) : List (Expr × Expr) := go p []
+where
+  clear (e : Expr) : Bool := (e.nat? <|> e.rawNatLit?).isSome || e.isAppOf ``HPow.hPow || e.hasLooseBVars
+  go (e : Expr) (out : List (Expr × Expr)) : List (Expr × Expr) := match e with
+    | .app .. =>
+      let out := e.getAppArgs.foldl (fun out x => go x out) out
+      match e.getAppFnArgs with
+      | (``HMul.hMul, #[.const ``Nat _, _, _, _, a, b]) => if clear a || clear b || out.contains (a, b) then out else (a, b) :: out
+      | _ => out
+    | .mdata _ e | .proj _ _ e => go e out
+    | _ => out
+
+/-- What gets divided by a number that isn't clear, in `p`, and what to know about that. -/
+partial def divided (p : Expr) : List (Expr × Expr × Name) := (go p).run [] |>.2
+where
+  go (e : Expr) : StateM (List (Expr × Expr × Name)) Unit := do
+    match e with
+    | .app .. =>
+      match e.getAppFnArgs with
+      | (``HDiv.hDiv, #[.const ``Nat _, _, _, _, a, b]) => note a b ``Nat.div_le_self
+      | (``HMod.hMod, #[.const ``Nat _, _, _, _, a, b]) => note a b ``mod_most
+      | _ => pure ()
+      e.getAppArgs.forM go
+    | .mdata _ e | .proj _ _ e => go e
+    | _ => pure ()
+  note (a b : Expr) (thm : Name) : StateM (List (Expr × Expr × Name)) Unit := do
+    unless a.hasLooseBVars || b.hasLooseBVars || (b.nat? <|> b.rawNatLit?).isSome || (← get).any (fun (a', b', t) => a' == a && b' == b && t == thm) do modify ((a, b, thm) :: ·)
+
 /-- Prove something about numbers from what's been noted. -/
-def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
-  let go : MetaM (Option Expr) := do
+partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
+  let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
     let g ← mkFreshExprMVar p
-    let (rest, _) ← Elab.runTactic (← g.mvarId!.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
+    let mut goal := g.mvarId!
+    for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
+    let (rest, _) ← Elab.runTactic (← goal.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
     if rest.isEmpty then return some (← instantiateMVars g) else return none
   -- With large numbers around, Lean can also get lost.
-  tryCatchRuntimeEx go fun e => if e.isInterrupt then throw e else return none
+  let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
+  -- `omega` doesn't know much about dividing by a number that isn't clear.
+  let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
+  if let some h ← try_ facts then return some h
+  -- And nothing about multiplying two of those. Two numbers that are up to 2³¹ still fit in a word together, and that's what comes up in an `Int`.
+  let mut more := []
+  for (a, b) in multiplied p do
+    let most := mkNatLit (2 ^ 31)
+    if let some ha ← byNumbers? (← mkAppM ``LE.le #[a, most]) without then if let some hb ← byNumbers? (← mkAppM ``LE.le #[b, most]) without then
+      let h ← mkAppM ``mul_most #[ha, hb]
+      more := (← inferType h, h) :: more
+  if more.isEmpty then return none
+  try_ (facts ++ more)
 /-- Does it get smaller? That can be about a `UInt64` too, like in `m / 10`, and then it's what its `toNat` says. -/
 def smaller? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   if let some h ← byNumbers? p without then return some h
@@ -392,6 +437,12 @@ def inWord (i : Expr) : MetaM (Nat × Nat) := do
   return (num shift, num plus)
 /-- How many bits a `Nat` in a word can have. For Lean's own layout it's 63. -/
 def Way.natBits (way : Way) : MetaM Nat := return 64 - (← inWord (mkApp (mkConst ``Layout.nat) way.layout)).1
+/-- How many bits an `Int` in a word can have. For Lean's own layout it's 32. -/
+def Way.intBits (way : Way) : MetaM Nat := do
+  let some b ← number? (mkApp (mkConst ``Layout.intBits) way.layout) | throwError "I can't work out how an Int goes in a word."
+  return b.nat?.getD (b.rawNatLit?.getD 0)
+/-- What goes into `Int.ofNat` and `Int.negSucc` has to be below this, or there's no word for the `Int`. For Lean's own layout it's 2³¹. -/
+def Way.intMost (way : Way) : MetaM Nat := return 2 ^ (← way.intBits) / 2
 /-- `n < 2 ^ 63`, or whatever else goes in a word. -/
 def goesInWord (n : Expr) : MakeM Expr := do below n (← (← read).way.natBits)
 
@@ -449,6 +500,7 @@ where
     let L := m.way.layout
     let type ← whnfR type
     if type.isConstOf ``Nat then return mkAppN (mkConst ``Fine.nat_free) #[L, m.way.C, m.desk, restE, w, s.bytes, v, s.fine, ← wordFits m.way v]
+    if type.isConstOf ``Int then return mkAppN (mkConst ``Fine.int_free) #[L, m.way.C, m.desk, s.bytes, restE, w, v, s.fine]
     if let some (_, size) := sizeOfNumber.find? (type.isConstOf ·.1) then
       return mkAppN (mkConst ``Fine.number_free) #[L, m.way.C, m.desk, restE, w, s.bytes, mkNatLit size, ← numberIn type v, s.fine, ← mkEqRefl (mkConst ``true)]
     -- A constructor without parts.
@@ -611,6 +663,7 @@ def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e)
 
 /-- Lean's compiler knows faster ways to do some things, with a proof that they're the same. -/
 def faster? (f : Name) : MetaM (Option Name) := do
+  if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus), (``Int.ediv, ``int_div), (``Int.emod, ``int_mod)].find? (·.1 == f) then return some thm
   let env ← getEnv
   let some entry := (Lean.Compiler.CSimp.ext.getState env).map.find? f | return none
   -- Some of them go by way of an array, and we don't have those yet.
@@ -671,6 +724,15 @@ def natAsk? (p : Expr) : Option ((Name × Bool) × Expr × Expr) := match p.getA
   | (``LE.le, #[.const ``Nat _, _, a, b]) => some ((``natLess_le, false), a, b)
   | (``GE.ge, #[.const ``Nat _, _, a, b]) => some ((``natLess_le, true), a, b)
   | (``Eq, #[.const ``Nat _, a, b]) | (``Ne, #[.const ``Nat _, a, b]) => some ((``natSame_eq, false), a, b)
+  | _ => none
+
+/-- A question that compares two `Int`s, and the proof that it's the same to ask a function. -/
+def intAsk? (p : Expr) : Option Expr := match p.getAppFnArgs with
+  | (``LT.lt, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_lt) a b)
+  | (``GT.gt, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_lt) b a)
+  | (``LE.le, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_le) a b)
+  | (``GE.ge, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_le) b a)
+  | (``Eq, #[.const ``Int _, a, b]) | (``Ne, #[.const ``Int _, a, b]) => some (mkApp2 (mkConst ``intSame_eq) a b)
   | _ => none
 
 /-- `e` with `z` in the place of `a`. -/
@@ -871,7 +933,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let iff := mkApp2 (mkConst ``textSame_iff) s t
         let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
         return ← if yes then mkAppM ``Iff.mp #[iff, h] else mkAppM ``mt #[← mkAppM ``Iff.mpr #[iff], h]
-      if let some x := q'.find? fun x => x.isAppOfArity ``natLess 2 || x.isAppOfArity ``natSame 2 then
+      if let some x := q'.find? fun x => [``natLess, ``natSame, ``intLess, ``intSame].any (x.isAppOfArity · 2) then
         -- The machine asked a function, and this is what the answer means.
         let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
         return ← sayMeant q' yes h p x
@@ -896,6 +958,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   if let some spot ← doing s e c args then return spot
   if let some (.ctorInfo info) := env.find? c then
     if c == ``Nat.succ then return ← ready (.again (← mkAppM ``HAdd.hAdd #[args[0]!, mkNatLit 1]) none)
+    if info.induct == ``Int && args.size == 1 then
+      -- The number inside has to be there, and then the word for the `Int` comes from that.
+      let spot ← find s args[0]! false
+      let put (z : Expr) := mkApp f z
+      match spot.todo with
+      | .done => if isSmall args[0]! then return ← ready .box else return { todo := .bind, e := args[0]!, fill := put, whole := false }
+      | _ => return spot.inside put
     if ownWay.contains info.induct then throwError "So far I can't make this in one go:{indentExpr e}"
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
@@ -955,11 +1024,11 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
   ready (.again (← opened e') none)
 where
-  /-- `p` or `¬ p`, from an answer about `natLess` or `natSame`. -/
+  /-- `p` or `¬ p`, from an answer about `natLess`, `natSame` or one of the two for `Int`. -/
   sayMeant (q : Expr) (yes : Bool) (h p x : Expr) : MetaM Expr := do
     let xs := x.getAppArgs
-    let less := x.isAppOf ``natLess
-    let means := if less then mkApp2 (mkConst ``natLess_lt) xs[0]! xs[1]! else mkApp2 (mkConst ``natSame_eq) xs[0]! xs[1]!
+    let thm := match x.getAppFn.constName? with | some ``natLess => ``natLess_lt | some ``intLess => ``intLess_lt | some ``intSame => ``intSame_eq | _ => ``natSame_eq
+    let means := mkApp2 (mkConst thm) xs[0]! xs[1]!
     let some (_, m, y) := (← inferType means).eq? | throwError "no equation"
     let around ← withLocalDeclD `z (.sort .zero) fun z => do mkLambdaFVars #[z] (q.replace fun e => if e == y then some z else none)
     let old := around.beta #[m]
@@ -1100,7 +1169,7 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     let (p, q) := (← less i xs, ← less j xs)
     noted (mkAnd p q) (andOf p q hi hj) (mkAppN (mkConst ``swapAt) #[α, xs, i, j]) ``swapAt_eq #[hi, hj]
   | ``BEq.beq, #[.const ``String _, _, a, b] => ready (.again (mkApp2 (mkConst ``textSame) a b) none)
-  | ``String.length, _ | ``String.utf8ByteSize, _ | ``textSame, _ | ``natLess, _ | ``natSame, _ =>
+  | ``String.length, _ | ``String.utf8ByteSize, _ | ``textSame, _ | ``natLess, _ | ``natSame, _ | ``intNeg, _ | ``intPart, _ | ``intLess, _ | ``intSame, _ =>
     for i in [0:args.size] do
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
@@ -1283,6 +1352,11 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   let major := stuck.getAppArgs[i]!
   -- Put `z` in the place of `v`, in the arguments that count here.
   let swap (v z : Expr) : Expr := mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then a.replace fun x => if x == v then some z else none else a
+  -- An `Int` in a word is one of its two constructors, and the word says which.
+  if (← whnfR (← inferType major)).isConstOf ``Int && major.isFVar then
+    let same := mkApp (mkConst ``int_which) major
+    let some (_, _, which) := (← inferType same).eq? | throwError "no equation"
+    return { e, todo := .again (swap major which) (some (← swapping major which same swap)) }
   if s.closed.any fun (_, p) => p.role == .linked && p.v == major then unless ← isNative (← inferType major) do return { todo := .look major, e }
   if let some k := s.knownFor major then
     unless ← isNative k.type do
@@ -1325,6 +1399,26 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     let inst' ← synthInstance (mkApp (mkConst ``Decidable) q)
     let type ← inferType e
     return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) }
+  -- For two `Int`s, it's a function that looks at their words.
+  let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``Int then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
+  let instead (x new same : Expr) (means? : Option (Expr × Expr × Expr)) : MetaM Spot := do
+    let f ← withLocalDeclD `p (.sort .zero) fun p => withLocalDeclD `i (mkApp (mkConst ``Decidable) p) fun i => do mkLambdaFVars #[p, i] (put p i)
+    let around ← withLocalDeclD `q (.sort .zero) fun q => do mkLambdaFVars #[q] (p'.replace fun y => if y == x then some q else none)
+    let q := around.beta #[new]
+    let is := saying (eqOf (.sort .zero) p q) (← mkCongrArg around same)
+    let inst' ← synthInstance (mkApp (mkConst ``Decidable) q)
+    let type ← inferType e
+    return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) none means? }
+  -- `x == y` is a `Bool`, and it asks the same.
+  if let some x := p'.find? fun x => match x.eq? with
+      | some (_, a, .const ``Bool.true _) => a.isAppOfArity ``Decidable.decide 2 && !x.hasLooseBVars && ((a.getArg! 0).find? fun y => (intAsk? y).isSome).isSome
+      | _ => false then
+    let q := x.appFn!.appArg!
+    return ← instead x (q.getArg! 0) (mkApp2 (mkConst ``decide_eq_true_eq) (q.getArg! 0) q.appArg!) none
+  if let some x := p'.find? fun x => (intAsk? x).isSome && !x.hasLooseBVars then if let some same := intAsk? x then
+    let some (_, _, new) := (← inferType same).eq? | throwError "no equation"
+    let same := saying (eqOf (.sort .zero) x new) same
+    return ← instead x new same (some (x, new, same))
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then
@@ -1514,7 +1608,7 @@ def Now.fits (s : Now) (p : Expr) (yes : Bool) (h : Expr) (k : Now → MakeM Exp
 /-- Is it never an address, whatever it is? A `Nat` isn't one of those, because a big one has a block of its own. -/
 def neverAddress (type : Expr) : MetaM Bool := do
   let t ← whnfR type
-  return sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8
+  return t.isConstOf ``Int || sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8
 
 def Has.isFor (v : Expr) : Has → Bool
   | .value v' .. => v' == v
@@ -2078,14 +2172,19 @@ def peeking (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     let seen ← mkAppM ``Fine.see #[fine, front, slot, mem, can]
     let type ← inferType p.v
     let type' ← whnfR type
-    let some (_, size) := sizeOfNumber.find? (type'.isConstOf ·.1) | throwError "that's no number"
-    let pm := mkApp2 (mkConst ``Made.number) (mkNatLit size) (← numberIn type' p.v)
+    let size? := (sizeOfNumber.find? (type'.isConstOf ·.1)).map (·.2)
+    let pm ← match size? with
+      | some size => pure (mkApp2 (mkConst ``Made.number) (mkNatLit size) (← numberIn type' p.v))
+      | none => madeOfValue type' p.v
     let seenT (x : Expr) : MakeM Expr := do
       return mkAppN (mkConst ``LeanLean.Seen) #[mkNatLit 64, m.way.layout, m.way.C, m.desk, s.bytes, ← sayAll s.has (ghostOut holdersType m.R),
         ← mkListLit (mkApp2 (mkConst ``Prod [0, 0]) wordType madeType) [mkApp4 (mkConst ``Prod.mk [0, 0]) wordType madeType x pm]]
     let seen := saying (← seenT x) seen
-    let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
-    let took ← mkAppM ``Seen.take_number #[seen, ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← whnf alone))]
+    let took ← match size? with
+      | some size =>
+        let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
+        mkAppM ``Seen.take_number #[seen, ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← whnf alone))]
+      | none => mkAppM ``Seen.take_int #[seen]
     naming `link wordType x fun x => do
       let has := .value p.v x p.v true :: s.has
       noting (m.way.fine m.desk s.P (← sayAll has (ghostOut holdersType m.R))) took fun fine => do
@@ -2138,6 +2237,42 @@ def withCell (s : Now) (spot : Spot) (a P took : Expr) (rest : List Has) (now : 
         let has := .value v a v false :: rest
         noting (← s.fineFor has) (← mkAppM ``Took.fine #[took]) fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
 
+/-- Make a word for `Int.ofNat n` or `Int.negSucc n`, where `n` is in a register. If it's too big for that, give up. -/
+def boxingInt (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let n := spot.e.appArg!
+  let below0 := spot.e.isAppOf ``Int.negSucc
+  let bits ← m.way.intBits
+  let p ← ltOf n (mkNatLit (← m.way.intMost))
+  let go (h : Expr) : MakeM Expr := noting p h fun h => s.fits p true h fun s => do
+    let i := mkApp (mkConst ``Layout.nat) m.way.layout
+    let (shift, plus) ← inWord i
+    let all := 2 ^ bits - 1
+    -- Below 0 it's counted down from the top.
+    let said ← if below0 then mkAppM ``HSub.hSub #[mkNatLit all, n] else pure n
+    let of := mkApp2 (mkConst ``InWord.of) i said
+    let word := mkApp (mkConst ``BitVec.ofNat) (mkNatLit 64)
+    let (w, is) ← match numeral? n with
+      | some n =>
+        let w := wordIs ((if below0 then all - n else n) * 2 ^ shift + plus)
+        pure (w, saying (eqOf wordType w (mkApp word of)) (mkApp2 (mkConst ``rfl [1]) wordType w))
+      | none =>
+        let x ← addOf (← mkAppM ``HMul.hMul #[said, mkNatLit (2 ^ shift)]) (mkNatLit plus)
+        let two ← addOf (← mkAppM ``HMul.hMul #[mkNatLit (2 ^ shift), said]) (mkNatLit plus)
+        let h ← byNumbers (eqOf natType x two)
+        pure (mkApp word x, saying (eqOf wordType (mkApp word x) (mkApp word of)) (mkAppN (mkConst ``congrArg [1, 1]) #[natType, wordType, x, of, word, saying (eqOf natType x of) h]))
+    let two ← mkAppM ``HPow.hPow #[mkNatLit 2, mkApp (mkConst ``Layout.intBits) m.way.layout]
+    let small ← byNumbers (← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) (mkNatLit (2 ^ bits)))
+    let small ← mkExpectedTypeHint small (← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) two)
+    let fine ← if below0 then
+        let top ← mkExpectedTypeHint (← mkEqRefl (mkNatLit (2 ^ bits))) (eqOf natType (← addOf (mkNatLit all) (mkNatLit 1)) two)
+        mkAppM ``Fine.addNegInt #[s.fine, small, top, is]
+      else mkAppM ``Fine.addInt #[s.fine, small, is]
+    naming `w wordType w fun w => withFree s spot w fine k
+  if let some h ← byNumbers? p then return ← go h
+  deciding p (← synthInstance (mkApp (mkConst ``Decidable) p)) go fun h => do s.fits p false h fun s => do
+    noting (← ltOf (← s.left) (mkNatLit tooMuch)) (← mkAppM ``Piece.left_lt #[s.bytes, m.desk]) fun _ => giveUp s
+
 /-- Put a number where somebody can link to it. -/
 def boxing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
@@ -2145,6 +2280,7 @@ def boxing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let type ← whnfR (← inferType e)
   -- Something longer gets a register of its own first.
   if !isSmall e then if type.isConstOf ``Nat || type.isConstOf ``UInt64 then return ← binding s spot k
+  if type.isConstOf ``Int then return ← boxingInt s spot k
   let rest ← sayAll s.has (ghostOut holdersType m.R)
   let wordOf (i n : Expr) : MetaM Expr := do
     let (shift, plus) ← inWord i
@@ -2719,6 +2855,21 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← calling (← poolFn (if c == ``natLess then ``lessNat else ``sameNat)) #[ghost wordType m.desk, ← wordFor a, ← wordFor b, ghost natType a, ghost natType b, ← s.rest 0, s.P] pre fun r _ h => do
       naming `is (mkConst ``Bool) r fun x => do
         noting (← mkEq spot.e x) (← mkAppM (if c == ``natLess then ``natLess_got else ``natSame_got) #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
+  if let some (f, got) := [(``intNeg, ``negInt, ``intNeg_got), (``intLess, ``lessInt, ``intLess_got), (``intSame, ``sameInt, ``intSame_got)].lookup c then
+    let ghosts := args.map (ghost (mkConst ``Int))
+    let pre ← if h : args.size = 2 then mkAppM ``Fine.int_words #[s.fine, ← s.holding args[0], ← s.holding args[1]] else mkAppM ``Fine.int_word #[s.fine, ← s.holding args[0]!]
+    return ← calling (← poolFn f) ((← args.mapM fun v => (wordFor v : MetaM Expr)) ++ ghosts) pre fun r _ h => do
+      naming `is (mkConst ``Bool) r fun x => do
+        noting (← mkEq spot.e x) (← mkAppM got #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
+  if c == ``intPart then
+    let pre ← mkAppM ``Fine.int_word #[s.fine, ← s.holding args[0]!]
+    let bits ← m.way.intBits
+    return ← calling (← poolFn ``partInt) #[← wordFor args[0]!, ghost (mkConst ``Int) args[0]!] pre fun r _ h => do
+      naming `n wordType r fun n => do
+        let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) n
+        noting (eqOf natType spot.e n) (← mkEqSymm (← mkAppM ``And.left #[h])) fun is => do
+          let most ← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit bits])
+          noting most (← mkExpectedTypeHint (← mkAppM ``And.right #[h]) most) fun _ => do k (← s.swap natType spot.fill spot.e n (some is))
   if c == ``lowOf then
     let n := args[0]!
     let pre ← mkAppM ``And.intro #[s.fine, ← s.holding n]
@@ -2839,7 +2990,7 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
 /-- What the next step works with. -/
 def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .. => p | .look v | .unbox v | .size v | .short v => v | .done => s.cur | _ => spot.e
 /-- May this step just look at a number that's in a cell? -/
-def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box
+def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box || spot.todo matches .text
 
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
@@ -2907,7 +3058,8 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
           let (e, same?) ← f h
           running { (← s.swap type spot.fill spot.e e same?) with said := s.said }
         let some (q, is) ← onWords s p | deciding p inst (go true yes) (go false no)
-        decidingWord q (fun h => go true yes (mkApp4 (mkConst ``Iff.mpr) p q is h)) (fun h => do go false no (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) p q is, h]))
+        -- The words are what's asked about. What that says about the numbers is worth a note too.
+        decidingWord q (fun h => noting p (mkApp4 (mkConst ``Iff.mpr) p q is h) (go true yes)) (fun h => do noting (mkNot p) (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) p q is, h]) (go false no))
 
 where
   sameSize? (s : Now) (e : Expr) : MakeM (Option Expr) := do
@@ -2952,7 +3104,7 @@ partial def costing (s : Now) : MakeM Expr := do
     -- Whoever reads this doesn't have to know how the machine asks.
     let asks := p
     let (p, inst, is?) ← (do
-      let special (e : Expr) : Bool := (e.find? fun x => x.isAppOf ``natLess || x.isAppOf ``natSame).isSome
+      let special (e : Expr) : Bool := (e.find? fun x => [``natLess, ``natSame, ``intLess, ``intSame].any (x.isAppOf ·)).isSome
       unless special p || s.said.any (fun (old, new, _) => special old && !special new && (p.find? (· == new)).isSome) do return (p, inst, none)
       let (p', is) ← s.before p
       return (p', ← synthInstance (mkApp (mkConst ``Decidable) p'), some is) : MetaM (Expr × Expr × Option Expr))
@@ -2987,7 +3139,8 @@ partial def costing (s : Now) : MakeM Expr := do
   | .short v => do assuming (← below (← mkAppM ``Array.size #[v]) 61) (costing { s with sized := v :: s.sized })
   | .text =>
     unless (← whnfR (← inferType spot.e)).isConstOf ``Nat do return ← number spot.e true spot.fill
-    assuming (← below spot.e 63) (number spot.e true spot.fill)
+    let bits ← if spot.e.isAppOf ``intPart then return ← assuming (← ltOf spot.e (mkNatLit (← m.way.intMost))) (number spot.e true spot.fill) else pure 63
+    assuming (← below spot.e bits) (number spot.e true spot.fill)
   | .row =>
     let more ← named spot.e (← neverAddress (← inferType spot.e)) fun _ s => costing s
     match ← rowNeedFor m.way spot.e with
@@ -3006,6 +3159,12 @@ partial def costing (s : Now) : MakeM Expr := do
   | .box =>
     let type ← whnfR (← inferType spot.e)
     if !isSmall spot.e then if type.isConstOf ``Nat || type.isConstOf ``UInt64 then return ← number spot.e false spot.fill
+    if type.isConstOf ``Int then
+      let p ← ltOf spot.e.appArg! (mkNatLit (← m.way.intMost))
+      let go : MakeM Expr := named spot.e true fun _ s => costing s
+      if (← byNumbers? p).isSome then return ← go
+      let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← go))
+      return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
     if type.isConstOf ``Nat || (← neverAddress type) then return ← named spot.e true fun _ s => costing s
     plus (mkNatLit (← m.way.room [.inside 8])) (← named spot.e false fun _ s => costing s)
   | .alloc =>
@@ -3147,7 +3306,7 @@ partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
     return ← sayable b (t :: seen)
   let .const c us := t.getAppFn | return ← no "a value of this type"
   if c == ``Array then return ← sayable t.appArg! (t :: seen)
-  if c == ``String then return
+  if c == ``String || c == ``Int then return
   if ownWay.contains c then return ← no "a value of this type"
   let .inductInfo info ← getConstInfo c | return ← no "a value of this type"
   if info.numIndices > 0 then return ← no "a type that depends on a number"
