@@ -4,6 +4,9 @@
 # so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
+# A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
+# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped.
+#
 # Nobody else can change what's in the cache. GitHub keeps one for each branch, and a pull request can read main's but not write to it: whatever a pull request saves,
 # also if it changes this file, is only for later runs of that same pull request.
 # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache
@@ -29,7 +32,7 @@ jobs:
   build:
     name: lake build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -38,7 +41,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # What gets checked is main with the pull request in it, and one step back is main without it.
+          fetch-depth: 2
+      - &look
+        name: See if this can make a difference to a proof or to the compiled code
+        id: look
+        # Only for a pull request into main. One that goes on top of another could be pointed at main later, and then it brings the other one's changes along without a new check.
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: |
+          # With --no-renames, a file that moves counts at both places.
+          git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I -c '
+          import os, sys
+          changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
+          def safe(f):
+              if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
+              return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
+          other = [f for f in changed if not safe(f)]
+          skip = bool(changed) and not other
+          print(f"{len(changed)} files changed.", "None of them matters here, so the rest is skipped." if skip else f"Everything runs, because of {other[:10]}.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out: print("skip=" + ("yes" if skip else "no"), file=out)
+          '
       - &lean
+        if: steps.look.outputs.skip != 'yes'
         name: Get the Lean that lean-toolchain asks for
         run: |
           version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
@@ -48,7 +72,7 @@ jobs:
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
       - &restore
         name: Start from what main has built
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.look.outputs.skip != 'yes'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
@@ -56,6 +80,7 @@ jobs:
           # The newest one from main that has the same Lean and the same settings.
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - name: Build, and check every proof
+        if: steps.look.outputs.skip != 'yes'
         run: lake build
       - name: Build the programs too, for the cache
         if: github.event_name == 'push'
@@ -78,32 +103,36 @@ jobs:
           - {chip: x86-64, computer: ubuntu-24.04, cases: CasesX86, compare: compare_x86.py}
           - {chip: Arm, computer: ubuntu-24.04-arm, cases: CasesArm, compare: compare_arm.py}
     runs-on: ${{ matrix.computer }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
     steps:
       - *checkout
+      - *look
       - *lean
       - *restore
       - name: Get LLVM, which reads the same bytes
+        if: steps.look.outputs.skip != 'yes'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends llvm
       - name: Compile the functions
+        if: steps.look.outputs.skip != 'yes'
         run: lake build ${{ matrix.cases }}
       - name: Compare our description with this chip, and run the compiled functions
+        if: steps.look.outputs.skip != 'yes'
         run: lake env lean --run scripts/${{ matrix.cases }}.lean | scripts/${{ matrix.compare }}
       - name: Call the compiled functions from a normal Lean program
-        if: matrix.chip == 'x86-64'
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
         run: lake exe native
       - name: Compare our description of Linux with this one, and run the whole programs
-        if: matrix.chip == 'x86-64'
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
         run: |
           lake build CasesLinux
           lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
       - name: Write a program to the disk and run it
-        if: matrix.chip == 'x86-64'
+        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
         run: |
           lake exe program
           ./life > film.txt

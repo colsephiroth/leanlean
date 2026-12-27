@@ -68,6 +68,11 @@ theorem nobody_changes_what_is_shared {x y : UInt8} {w : Word} (h : Fine leanCou
   simp only [InWord.of, BitVec.toNat_ofNat] at *
   exact UInt8.toNat_inj.1 (by omega)
 
+/-- In Lean's own layout, −1 looks one way only: 32 ones, and the 1 that says it's no address. -/
+example {M : List Obj} {w : Word} (h : Is leanLayout M w (made (-1 : Int))) : w = 0x1FFFFFFFF := by cases h with | int _ word => exact word
+/-- And one that needs more than 32 bits has no word at all. So no code can give one back and call it right. -/
+example {M : List Obj} {w : Word} : ¬ Is leanLayout M w (made (2 ^ 31 : Int)) := by intro h; cases h with | int small _ => exact absurd small.2 (by decide)
+
 /-- Bytes, strings and numbers have no links. -/
 theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ ∃ r ws, o.form = .big r ws) : o.links = [] := by
   have i := h.in_
@@ -80,6 +85,7 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
   induction i with
   | number i is small word => rintro rfl; exact C.alone_unreal _ _ _ is small (word ▸ real)
   | nat small word => rintro rfl; exact C.nat_unreal _ small (word ▸ real)
+  | int small word => rintro rfl; exact C.int_unreal small (word ▸ real)
   | big p _ _ hp at_ form =>
     rintro rfl
     obtain rfl := same_obj once hp ho at_

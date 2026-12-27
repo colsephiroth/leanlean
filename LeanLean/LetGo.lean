@@ -228,6 +228,7 @@ theorem Good.slots (g : Good C desk c M free rooms lo hi) (r : Right L M (R.flat
   cases is with
   | number i is _ word => exact absurd (hw ▸ r.real o mem) (word ▸ C.alone_unreal _ i _ is ‹_›)
   | nat | big => cases row
+  | int small word => exact absurd (hw ▸ r.real o mem) (word ▸ C.int_unreal small)
   | bare i small word => exact absurd (hw ▸ r.real o mem) (word ▸ L.bare_unreal i small)
   | array => cases row
   | bytes => cases row
