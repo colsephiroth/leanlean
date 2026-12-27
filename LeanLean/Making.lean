@@ -769,6 +769,9 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   | ``Array.size, #[α, xs] =>
     let spot ← find s xs true
     if spot.todo matches .done then ready (.size xs) else return some (spot.inside fun z => mkApp2 f α z)
+  | ``GetElem?.getElem!, _ | ``Array.get!Internal, _ | ``Array.back!, _ =>
+    throwError "This makes up an answer if there's nothing at that place:{indentExpr e}\n\
+      Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v."
   | ``Array.getInternal, #[α, xs, i, h] =>
     let less ← less i xs
     let some_ := mkApp (mkConst ``Nonempty [1]) α

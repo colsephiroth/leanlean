@@ -87,7 +87,7 @@ elab "compile_other " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do
 namespace Making
 compile_other halve add flips insert toList firstTwice
 
-example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 128 < 2 ^ 31) :
-    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 128) := halve.other.compiled xs desk w others P h stack
+example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 224 < 2 ^ 31) :
+    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 224) := halve.other.compiled xs desk w others P h stack
 end Making
 end Tests

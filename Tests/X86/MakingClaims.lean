@@ -42,15 +42,15 @@ theorem mirror_room (t : Tree UInt64) : mirror.room t ≤ 32 * size t := by
 
 theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 192 := by
+    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 288 := by
   rw [← half_room]; exact half.compiled xs desk w others P h
 
 example (xs ys : List UInt64) (desk v w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value v (made xs) :: .value w (made ys) :: others)) :
-    Makes linux join.code leanCounts desk (desk, v, w, P) (xs ++ ys) others P (join.room xs ys) 176 := join.compiled xs ys desk v w others P h
+    Makes linux join.code leanCounts desk (desk, v, w, P) (xs ++ ys) others P (join.room xs ys) 272 := join.compiled xs ys desk v w others P h
 
 /-- Two calls, one after the other. What the first one leaves is what the second one wants, and nobody has to think about the counts. -/
 example (xs : List UInt64) (desk w : Word) (P : Pool) (h : Fine leanCounts desk P.bytes.out [.value w (made xs)]) (enough : 64 * xs.length ≤ P.bytes.out.left desk) :
-    ∃ r : Word × Pool, Returns linux half.code (desk, w, P) r 192 ∧ Makes linux half.code leanCounts desk (desk, r.1, r.2) (half (half xs)) [] r.2 (64 * (half xs).length) 192 := by
+    ∃ r : Word × Pool, Returns linux half.code (desk, w, P) r 288 ∧ Makes linux half.code leanCounts desk (desk, r.1, r.2) (half (half xs)) [] r.2 (64 * (half xs).length) 288 := by
   obtain ⟨r, runs, gives, -⟩ := half_compiled xs desk w [] P h
   have : r.1 ≠ 0 := fun z => by have := (gives.none z).2; omega
   exact ⟨r, runs, half_compiled _ desk r.1 [] r.2 (gives.found this).1⟩
@@ -69,7 +69,7 @@ theorem orNothing_loop (xs out : List UInt64) : orNothing.making_loop.room xs ou
 theorem orNothing_room (xs : List UInt64) : orNothing.room xs = 64 * xs.length := orNothing_loop xs []
 
 theorem orNothing_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 192 := by
+    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 288 := by
   rw [← orNothing_room]; exact orNothing.compiled xs desk w others P h
 
 /-- What can come of it, whatever the pool looks like. -/

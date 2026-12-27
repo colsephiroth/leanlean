@@ -100,10 +100,10 @@ theorem Fine.open_array (h : Fine C desk c (.value w (.array ms) :: R)) (n1 : C.
 
 /-! ## A new block for a row -/
 
-/-- **Math:** larger(a, b) = max(a, b) -/
-@[noinline] def larger (a b : UInt64) : UInt64 := if a ≤ b then b else a
-theorem larger_is (a b : UInt64) : (larger a b).toNat = max a.toNat b.toNat := by
-  unfold larger; split <;> rename_i h
+/-- **Math:** biggerOf(a, b) = max(a, b) -/
+@[noinline] def biggerOf (a b : UInt64) : UInt64 := if a ≤ b then b else a
+theorem biggerOf_is (a b : UInt64) : (biggerOf a b).toNat = max a.toNat b.toNat := by
+  unfold biggerOf; split <;> rename_i h
   · have : a.toNat ≤ b.toNat := h; omega
   · have : ¬ a.toNat ≤ b.toNat := h; omega
 
@@ -192,11 +192,11 @@ def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Era
     refine ⟨k', ws, _, o, ?_, Nat.le_add_right ..⟩
     have := o.in_.fits; omega⟩
   else
-    let need := larger ⟨size⟩ ⟨k⟩ * 8 + ⟨BitVec.ofNat 64 L.rows.linksAt⟩
+    let need := biggerOf ⟨size⟩ ⟨k⟩ * 8 + ⟨BitVec.ofNat 64 L.rows.linksAt⟩
     have hn : need.toNat = L.rows.linksAt + 8 * max k.toNat ms.out.length := by
       obtain ⟨-, -, -, -, -, n, ws, a, len, room, -⟩ := h.1.can_array
       have := a.fits; have := a.below
-      have l := larger_is ⟨size⟩ ⟨k⟩
+      have l := biggerOf_is ⟨size⟩ ⟨k⟩
       simp only [need, UInt64.toNat_add, UInt64.toNat_mul, l]
       show (max size.toNat k.toNat * 8 % 2 ^ 64 + L.rows.linksAt % 2 ^ 64) % 2 ^ 64 = _
       rw [hs]; have := h.2; omega
