@@ -1948,6 +1948,10 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. One that prints a number. This is done.
    2. One that shows a picture, waits, and goes on to the next one. This is done.
    3. Any `main : IO Unit`. Strings and new lists are there now, so this can start.
+   4. Whole programs for Arm Linux, once larger `Int`s are in. Today only a program for x86-64 Linux can start, print and wait by itself.
+   5. Programs for a Mac with one of Apple's own chips, so that Game of Life runs there too. The code is Arm code again, but macOS differs from Linux in two ways:
+      - **A signature:** on those chips, macOS only starts a file that's signed. The signature doesn't need anybody's name in it, so whoever makes the file can add it.
+      - **Apple's loader and library:** on those chips, macOS refuses a program that doesn't start through Apple's loader. The loader brings in Apple's library, and only a program that asks the system through that library is promised to keep working. So both join the list of what you have to trust, next to macOS itself.
 
 11. Keep track of [what code costs](#what-a-function-costs), in steps:
    1. The bytes, the stack and the new memory. This is done.
