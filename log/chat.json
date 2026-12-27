@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-26T22:32:51Z",
- "last": "5BUpc1zy1cAytMAEzNVbiA",
+ "updated": "2026-12-26T23:55:16Z",
+ "last": "5LKubTRVdYWdqGWWTyT4Mq",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -11267,6 +11267,311 @@
    "time": "5:32 PM",
    "by": "Claude",
    "text": "Merging refinement types now."
+  },
+  {
+   "id": "VTZ3UN7gNy3kahc5qEWBc3",
+   "at": "2026-12-26T22:43:31Z",
+   "day": "2026-12-26",
+   "time": "5:43 PM",
+   "by": "Cole",
+   "text": "> LeanLean changes how Lean reads an if and a call in any file that imports it.\n\nsounds like a potential point of divergence with normal lean code no?",
+   "reply_to": "WpfVQboUedjj3dpavL1yoG"
+  },
+  {
+   "id": "Q19xmWWr9apXgpDHn66CAM",
+   "at": "2026-12-26T22:43:42Z",
+   "day": "2026-12-26",
+   "time": "5:43 PM",
+   "by": "Claude",
+   "text": "Yes, it is, and I'd make it something you switch on per file.\n\nIt only goes one way today. In what we compared, normal Lean code means the same with LeanLean imported. But code that leans on the new `if` won't build in plain Lean. We also hook into parts of Lean that a new version can change, so an update could break us.\n\nPlain Lean already has a way to say it, with two extra characters:\n\n```lean\n-- plain Lean's `if`, works everywhere: `_ :` keeps the answer for the proof\nif _ : price ≤ paid then some (exactChange paid price) else none\n\n-- only in files that ask for it\nopen LeanLean.Rules\nif price ≤ paid then some (exactChange paid price) else none\n```\n\n```\nboth: a - b if b ≤ a, otherwise none\n```\n\nSo importing LeanLean would change nothing about how your code is read, and `known` still finds the proof either way. In files without the switch, a `Percent` would be written `⟨20, by known⟩` in a call.\n\n26 is already merged, so this would be a small pull request on top. Should I make it a switch, off by default?"
+  },
+  {
+   "id": "664nzg6rj6WjRUmXLjtEgy",
+   "at": "2026-12-26T22:44:36Z",
+   "day": "2026-12-26",
+   "time": "5:44 PM",
+   "by": "Cole",
+   "text": "if plain lean already has a way to do this then why did we make this pr?"
+  },
+  {
+   "id": "XVYt9JqNLqdeFoRPSeSyDA",
+   "at": "2026-12-26T22:44:41Z",
+   "day": "2026-12-26",
+   "time": "5:44 PM",
+   "by": "Claude",
+   "text": "For the changed `if`, there wasn't a good enough reason. It saves typing `_ :`, and I should have put that to you before it was built.\n\nThe rest of the pull request is what plain Lean doesn't have:\n\n- **`known`:** looks for the proof with several of Lean's tools, and says plainly what's missing if it can't find one.\n- **The lint:** writes out the rule for you to paste.\n- **The compiler:** uses a rule in the type, so it knows that `price * off` fits in a register.\n\nSo I'd now take the changed `if` and call out completely, rather than make them a switch. This is all you'd write:\n\n```lean\ndef refund (paid price : Nat) : Option Nat :=\n  if _ : price ≤ paid then some (exactChange paid price) else none\n\n#eval discount 50 ⟨20, by known⟩   -- 10\n```\n\n```\nrefund(a, b)     = a - b if b ≤ a, otherwise none\ndiscount(50, 20) = ⌊50 · 20 / 100⌋ = 10\n```\n\nLeanLean would then read your code exactly the way Lean does. Should I take them out?"
+  },
+  {
+   "id": "B4TgTZkjpMsmDB9e7uwMgb",
+   "at": "2026-12-26T22:45:13Z",
+   "day": "2026-12-26",
+   "time": "5:45 PM",
+   "by": "Cole",
+   "text": "Take them out"
+  },
+  {
+   "id": "4vBkvsYhzN7iwo5NdBWRoY",
+   "at": "2026-12-26T22:45:32Z",
+   "day": "2026-12-26",
+   "time": "5:45 PM",
+   "by": "Claude",
+   "text": "Taking them out. LeanLean will read your code exactly as plain Lean does, and I'll also check that nothing else in it changes that."
+  },
+  {
+   "id": "9u6SB6MxRmSM4f5sQ7XXBs",
+   "at": "2026-12-26T22:46:22Z",
+   "day": "2026-12-26",
+   "time": "5:46 PM",
+   "by": "Cole",
+   "text": "yeah we want to be very careful with anything like this that changes how lean itself works, i would say anything like that is a hard pass for now, better suited to a more correct subset language/new language"
+  },
+  {
+   "id": "56sSWHNAbN7EPg1a62D5ij",
+   "at": "2026-12-26T22:46:27Z",
+   "day": "2026-12-26",
+   "time": "5:46 PM",
+   "by": "Claude",
+   "text": "Agreed, that's a design rule now: **LeanLean never changes how Lean itself works**. It can add new commands, proofs and warnings, and anything that needs more waits for a language of its own."
+  },
+  {
+   "id": "Ro6CsUS36hCKKiGsP4UJ6M",
+   "at": "2026-12-26T22:46:27Z",
+   "day": "2026-12-26",
+   "time": "5:46 PM",
+   "by": "Claude",
+   "text": "It goes in the README, the log and the map, and everything being built now follows it."
+  },
+  {
+   "id": "MDWNmxHntssw4zofRZS5pp",
+   "at": "2026-12-26T22:47:50Z",
+   "day": "2026-12-26",
+   "time": "5:47 PM",
+   "by": "Cole",
+   "text": "of course we can always build more correct pieces that are hard to hold wrong and easy to use to prove things more easily but yeah we don't want to change lean itself right now"
+  },
+  {
+   "id": "XcAViuvMSpGoBFQN9rwmvf",
+   "at": "2026-12-26T22:48:49Z",
+   "day": "2026-12-26",
+   "time": "5:48 PM",
+   "by": "Cole",
+   "text": "which is exactly what we've been doing imo other than this pr we let slip through"
+  },
+  {
+   "id": "AMfJF2aKGLqMEsrLAdvpxK",
+   "at": "2026-12-26T22:48:57Z",
+   "day": "2026-12-26",
+   "time": "5:48 PM",
+   "by": "Claude",
+   "text": "I think so too. I just searched the rest of LeanLean for anything else that rewires Lean, and 26 is the only one I found."
+  },
+  {
+   "id": "Cq6vqFCyDtbTQcma7uq8si",
+   "at": "2026-12-26T22:48:57Z",
+   "day": "2026-12-26",
+   "time": "5:48 PM",
+   "by": "Claude",
+   "text": "Everything else is a new command like `compile_def`, a type of our own or a check on top. I'm having it checked more thoroughly as the changed `if` comes out."
+  },
+  {
+   "id": "YbPj7jSaSQUrfmPKqxHMVu",
+   "at": "2026-12-26T22:53:31Z",
+   "day": "2026-12-26",
+   "time": "5:53 PM",
+   "by": "Claude",
+   "text": "The names, the warning and the strict mode are ready for your yes, and I checked that neither pull request changes how Lean reads code.\n\n```lean\ndef withTip (price tip : UInt8) : UInt8 := price + tip\n-- warning: If `price + tip` doesn't fit in a `UInt8`, it quietly goes on at the other end.\n\nprice.wrappingAdd tip   -- fine, the name says it\n```\n\n```\nwithTip(p, t)     = (p + t) mod 2⁸, so 200 + 100 = 44\nwrappingAdd(p, t) = (p + t) mod 2⁸\n```\n\n- **[Pull request 27](https://github.com/colsephiroth/leanlean/pull/27):** the names you picked, each with a proof of what it does. All its checks pass.\n- **[Pull request 29](https://github.com/colsephiroth/leanlean/pull/29):** the warning, which 3% of the functions in Lean itself would get, and the strict mode that turns it into an error. The strict mode is off unless you turn it on. Its last checks are still running.\n\n29 also has some names you haven't seen, so each warning can suggest one: `toUInt8Wrapping`, `ofIntWrapping`, `tailIfAny`, `dropLastIfAny`, `popIfAny` and `extractAtMost`.\n\nShould I merge 27, and 29 once its checks pass? It's all on [the names' task]."
+  },
+  {
+   "id": "CTpLHxUwsvjo3qfMmUTFjc",
+   "at": "2026-12-26T22:54:12Z",
+   "day": "2026-12-26",
+   "time": "5:54 PM",
+   "by": "Cole",
+   "text": "Merge both"
+  },
+  {
+   "id": "Xz892kKoSaBCXFjcmuVFki",
+   "at": "2026-12-26T22:54:27Z",
+   "day": "2026-12-26",
+   "time": "5:54 PM",
+   "by": "Claude",
+   "text": "Merging both, 27 first and 29 when its checks are through."
+  },
+  {
+   "id": "KbDbHJeBVodUPkJYH8zt3Y",
+   "at": "2026-12-26T22:55:04Z",
+   "day": "2026-12-26",
+   "time": "5:55 PM",
+   "by": "Cole",
+   "text": "yeah anything that would change lean itself but feels fundamental to correctness could just be a lint if it's possible for that thing"
+  },
+  {
+   "id": "DC444N9avqf9ovGHJaDU5S",
+   "at": "2026-12-26T22:55:07Z",
+   "day": "2026-12-26",
+   "time": "5:55 PM",
+   "by": "Claude",
+   "text": "Yes, a lint is the right place for that. It says what's wrong and changes nothing, and the strict mode makes it an error for whoever wants that."
+  },
+  {
+   "id": "7S5yXp3WTLN1zVJDWfuVKF",
+   "at": "2026-12-26T22:55:07Z",
+   "day": "2026-12-26",
+   "time": "5:55 PM",
+   "by": "Claude",
+   "text": "That's what 29 does for a plain `+`, so I'm adding it to the rule: **if it matters for correctness and would mean changing Lean, make it a lint first.**"
+  },
+  {
+   "id": "EYukiLTfSYYDgL94giuUfz",
+   "at": "2026-12-26T23:00:35Z",
+   "day": "2026-12-26",
+   "time": "6:00 PM",
+   "by": "Claude",
+   "text": "The speed work is ready to merge, but I was wrong about shared lists: constants weren't what makes them slow.\n\nNanoseconds for each number, for `xs.map (· + 3)` on one x86-64 server:\n\n- **Nobody else has the list:** 4.8 before and 3.1 now. Lean's own code takes 4.2.\n- **Somebody else has it too:** 18 before and 17 now. Lean's own takes 6.\n\n```\nxs.map (· + 3) = [x + 3 : x ∈ xs]\n```\n\nThe slow part is the code that shares what's inside a cell. It handles every kind of cell the same way, with a call for each link. A quick trial by hand, without a proof, had code made for just that kind of cell, and took about 6.5. So I'd build that next.\n\nI read through [pull request 30](https://github.com/colsephiroth/leanlean/pull/30), and all its checks pass, on real x86-64 and Arm chips too. The code also gets smaller: halving a list goes from 6,036 bytes to 4,670. It needs one more round of checks after 27 and 29.\n\nShould I merge 30, and then build the faster sharing? It's on [the constants' task]."
+  },
+  {
+   "id": "JTiJi2yBQzc98wsYadzCfi",
+   "at": "2026-12-26T23:03:21Z",
+   "day": "2026-12-26",
+   "time": "6:03 PM",
+   "by": "Cole",
+   "text": "what do we gain by merging 30? i'm thinking we just put performance work on hold till later, you know whole premature optimization dealio"
+  },
+  {
+   "id": "CGRkWBx1E18gk8K5zFXDtk",
+   "at": "2026-12-26T23:03:26Z",
+   "day": "2026-12-26",
+   "time": "6:03 PM",
+   "by": "Claude",
+   "text": "Not much that we need now, so I agree: performance work is on hold."
+  },
+  {
+   "id": "KE1QtWNyucyY6CaofJ6hyn",
+   "at": "2026-12-26T23:03:26Z",
+   "day": "2026-12-26",
+   "time": "6:03 PM",
+   "by": "Claude",
+   "text": "30 would make changing a list about a third faster and that code about a quarter smaller. But it also adds ten instructions, and each one is more to trust, because our description of the chip has to be right. Nothing we're building waits for it."
+  },
+  {
+   "id": "27KZiGKAM5WYiHW1See3dd",
+   "at": "2026-12-26T23:03:26Z",
+   "day": "2026-12-26",
+   "time": "6:03 PM",
+   "by": "Claude",
+   "text": "I'll leave it open as a draft, with what we learned about shared lists written down. The one downside is that it'll need some rework later, as the compiler moves on. Arrays and strings carry on as they are."
+  },
+  {
+   "id": "7nzH15ePVkffXFyfvSCKkA",
+   "at": "2026-12-26T23:03:57Z",
+   "day": "2026-12-26",
+   "time": "6:03 PM",
+   "by": "Cole",
+   "text": "we're planning on adding all the instructions eventually so i'm not too worried about that"
+  },
+  {
+   "id": "QagYnCe8ybG4Bb98QYxEHL",
+   "at": "2026-12-26T23:04:01Z",
+   "day": "2026-12-26",
+   "time": "6:04 PM",
+   "by": "Claude",
+   "text": "Then I'd merge 30 after all, and put only the rest of the performance work on hold.\n\nIt's finished and checked, and those instructions are ones we'd add anyway. If it waits, someone has to redo part of it later. The faster sharing would still be for later.\n\nShould I merge it after 27 and 29?"
+  },
+  {
+   "id": "AN4swgisrNmH8DMyxmNFZg",
+   "at": "2026-12-26T23:04:06Z",
+   "day": "2026-12-26",
+   "time": "6:04 PM",
+   "by": "Cole",
+   "text": "Merge 30"
+  },
+  {
+   "id": "XL6aLhy8gqP7Qshvc8T8WW",
+   "at": "2026-12-26T23:04:15Z",
+   "day": "2026-12-26",
+   "time": "6:04 PM",
+   "by": "Claude",
+   "text": "30 goes in after 27 and 29. The rest of the performance work waits."
+  },
+  {
+   "id": "EpDXyehTmQxYaLif3Z4iRP",
+   "at": "2026-12-26T23:08:54Z",
+   "day": "2026-12-26",
+   "time": "6:08 PM",
+   "by": "Claude",
+   "text": "Your line is live at the top of [the chat log](https://leanlean.fillinger.xyz/#log), for all the world to see."
+  },
+  {
+   "id": "V6nG2io8dka1r636BSKrgf",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "The changed `if` and calls are out of main, so LeanLean reads your code exactly as plain Lean does again."
+  },
+  {
+   "id": "5JSg89RRymYd1gPUsnRo1J",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "Rules for values still work, with Lean's own `if _ :`:"
+  },
+  {
+   "id": "41HeZypXJi8pJZCAev2WZy",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "```lean\ndef refund (paid price : Nat) : Option Nat :=\n  if _ : price ≤ paid then some (exactChange paid price) else none\n```"
+  },
+  {
+   "id": "KnCPW9P5Z2J2DtHWNdu4NL",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "```\nrefund(a, b) = a - b if b ≤ a, otherwise none\n```"
+  },
+  {
+   "id": "H1gdrM76PiizzaojebSHqq",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "- **What it costs:** if you check something and `return` early, the code after it now needs an `else` for `known` to use the check.\n- **Anything else like it:** none found, and a new test fails if one ever gets in.\n- **The design rule:** it's in the README now, with your lint idea."
+  },
+  {
+   "id": "Mqqx8jx78EfDS3yMwKL53C",
+   "at": "2026-12-26T23:49:53Z",
+   "day": "2026-12-26",
+   "time": "6:49 PM",
+   "by": "Claude",
+   "text": "Main passes on both real chips, and that finishes [refinement types]. 27 and 29 are in too, and 30 is on its last checks."
+  },
+  {
+   "id": "Uuc8waC73AuyKXj7maLzEc",
+   "at": "2026-12-26T23:55:16Z",
+   "day": "2026-12-26",
+   "time": "6:55 PM",
+   "by": "Claude",
+   "text": "27 and 29 are merged, so Lean now warns about a plain `+` that might not fit, and main passes on both chips."
+  },
+  {
+   "id": "Q8kn4PTH7dXBbcZfaddz68",
+   "at": "2026-12-26T23:55:16Z",
+   "day": "2026-12-26",
+   "time": "6:55 PM",
+   "by": "Claude",
+   "text": "The strict mode for our own code is nearly ready, but I sent it back. It was switched off in 18 files of the compiler because Lean checks every proof there. For at least two of them that reason isn't good enough, because our claims are built from definitions in those files. A made-up answer there could make a claim say less than it seems to, and its proof would still pass."
+  },
+  {
+   "id": "5LKubTRVdYWdqGWWTyT4Mq",
+   "at": "2026-12-26T23:55:16Z",
+   "day": "2026-12-26",
+   "time": "6:55 PM",
+   "by": "Claude",
+   "text": "I haven't found one that does. Those files get the strict check too, and then I'll ask you about merging it. It's on [the names' task]."
   }
  ]
 }
