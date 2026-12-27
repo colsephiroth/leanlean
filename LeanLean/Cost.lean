@@ -129,17 +129,18 @@ def written (e : Expr) : MetaM String := do
   let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr e
   return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
 
-/-- What one way through a function comes to: so many boxes, so many blocks for an array, and so many for a string. How big such a block has to be depends on what's in it. -/
+/-- What one way through a function comes to: so many boxes, so many blocks for an array, so many for a string, and so many for a number that's too big for a word. How big such a block has to be depends on what's in it. -/
 structure Sum where
   boxes  : Nat := 0
   blocks : Nat := 0
   texts  : Nat := 0
+  numbers : Nat := 0
   deriving BEq, Inhabited
-def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks, max a.texts b.texts⟩
-def Sum.add (a b : Sum) : Sum := ⟨a.boxes + b.boxes, a.blocks + b.blocks, a.texts + b.texts⟩
+def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks, max a.texts b.texts, max a.numbers b.numbers⟩
+def Sum.add (a b : Sum) : Sum := ⟨a.boxes + b.boxes, a.blocks + b.blocks, a.texts + b.texts, a.numbers + b.numbers⟩
 def Sum.words (s : Sum) : String :=
   let blocks (n : Nat) (one many : String) : List String := if n == 0 then [] else [if n == 1 then s!"a block for {one}" else s!"{n} blocks for {many}"]
-  match (if s.boxes == 0 then [] else [toString s.boxes]) ++ blocks s.blocks "an array" "arrays" ++ blocks s.texts "a string" "strings" with
+  match (if s.boxes == 0 then [] else [toString s.boxes]) ++ blocks s.blocks "an array" "arrays" ++ blocks s.texts "a string" "strings" ++ blocks s.numbers "a number, if it's too big for a word" "numbers that are too big for a word" with
   | [] => "0"
   | [a] => a
   | [a, b] => s!"{a} and {b}"
@@ -197,6 +198,10 @@ where
     | .const ``textNeed _, _ => return [({ texts := 1 }, false)]
     -- Is there enough of the stack left for a function that somebody handed over?
     | .const ``dite _, #[_, .app (.app (.app (.app (.const ``LE.le _) _) _) (.app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal 1280))) _)) _, _, a, _] => through self a
+    | .const ``numberNeed _, #[limit, _, _, n, _] =>
+      -- A small one needs nothing.
+      if let (some limit, some n) := (limit.nat? <|> limit.rawNatLit?, n.nat? <|> n.rawNatLit?) then if n < limit then return [({}, false)]
+      return [({ numbers := 1 }, false)]
     | .const ``dite _, #[_, _, _, a, b] | .const ``ite _, #[_, _, _, a, b] => return few ((← through self a) ++ (← through self b))
     | f@(.fvar _), _ => if self == some f then return [({}, true)] else unknown
     | .const c _, args =>
@@ -225,7 +230,7 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
   unless room matches .str _ "room" do return (← written e, "")
   let (t, { loops, other, handed, never }) ← (turnOf room).run {}
   if t.again.isNone && loops.isEmpty && other.isEmpty && !handed && !never then
-    if t.ends.blocks == 0 && t.ends.texts == 0 then return (toString t.ends.boxes, "")
+    if t.ends.blocks == 0 && t.ends.texts == 0 && t.ends.numbers == 0 then return (toString t.ends.boxes, "")
     return (← written e, t.ends.words)
   -- `half.making_loop.room` is about a `loop`.
   let env ← getEnv

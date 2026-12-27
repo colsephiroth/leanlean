@@ -71,7 +71,7 @@ private theorem letters_room (n : Nat) (x : UInt64) (h : n ≤ 32) :
     have (h : n < 31) := need 7 (by decide) (by omega)
     have := need 8 (by decide) (by omega)
     rw [letters.room.does, dite_eq_right (Nat.succ_ne_zero n)]
-    simp only [Nat.add_sub_cancel, letterOf_room, show n < 2 ^ 63 by omega, ↓reduceDIte]
+    simp only [Nat.add_sub_cancel, letterOf_room, numberNeed, show n + 1 < 2 ^ 63 by omega, ↓reduceIte, Nat.zero_add]
     omega
 
 private theorem lineOf_size (top bottom : UInt64) : (lineOf top bottom).utf8ByteSize ≤ 196 := by
@@ -145,7 +145,7 @@ theorem show_room (b : Board) (rows : b.rows.length = 44) : Board.show.room b �
 private theorem blank_room (n : Nat) (b : Board) (h : n ≤ 1000) : gun.making_blank.room n b = 24 * n := by
   induction n with
   | zero => rw [gun.making_blank.room.does]; rfl
-  | succ n ih => rw [gun.making_blank.room.does, dite_eq_right (Nat.succ_ne_zero n)]; simp only [Nat.add_sub_cancel, show n < 2 ^ 63 by omega, ↓reduceDIte, ih (by omega)]; omega
+  | succ n ih => rw [gun.making_blank.room.does, dite_eq_right (Nat.succ_ne_zero n)]; simp only [Nat.add_sub_cancel, numberNeed, show n + 1 < 2 ^ 63 by omega, ↓reduceIte, ih (by omega)]; omega
 
 theorem gun_room : gun.room = 1056 := by rw [gun.room, blank_room _ _ (by decide), blank_room _ _ (by decide)]
 

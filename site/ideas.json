@@ -280,7 +280,7 @@
    "id": "life",
    "name": "Game of Life, proved all the way",
    "state": "built",
-   "does": "A program of 44,042 bytes that plays Game of Life on the screen: a gun that sends out gliders, 840 pictures in all. Every cell in every picture is the way the rules say, and that's proved.",
+   "does": "A program of 60,840 bytes that plays Game of Life on the screen: a gun that sends out gliders, 840 pictures in all. Every cell in every picture is the way the rules say, and that's proved.",
    "why": "It's the first program here that's fun to look at. It needs nearly everything that the compiler can do: numbers, types of your own, strings, memory, and calls.",
    "defs": [
     {
@@ -1178,7 +1178,7 @@
      "name": "sort_compiled",
      "purpose": "The machine code gives back the same as the Lean function, or 0 if there's no room, and nobody else's array changes.",
      "math": "in a pool where w stands for xs, the code comes back with a word that stands for sort(xs), or with 0 if fewer than room(xs) boxes in a row were free",
-     "english": "It's the same promise as for lists. The code needs 368 boxes of stack, however long the array is."
+     "english": "It's the same promise as for lists. The code needs 528 boxes of stack, however long the array is."
     },
     {
      "lean": "LeanLean.OpenArray",
@@ -1237,7 +1237,7 @@
      "name": "hello_compiled",
      "purpose": "The machine code gives back the string that Lean says it is, or 0 if there's no room, and nobody else's string changes.",
      "math": "in a pool where w stands for name, the code comes back with a word that stands for hello(name), or with 0 if fewer than room(name) boxes in a row were free",
-     "english": "It's the same promise as for lists and arrays. The code needs 352 boxes of stack, however long the name is."
+     "english": "It's the same promise as for lists and arrays. The code needs 368 boxes of stack, however long the name is."
     },
     {
      "lean": "LeanLean.Writing",
@@ -1268,11 +1268,71 @@
   {
    "id": "big-numbers",
    "name": "Numbers of any size",
-   "state": "progress",
-   "does": "Lean's `Nat` can be as big as you like. Today it has to fit in a register.",
+   "state": "built",
+   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, comparing and counting down. A small number stays in a word, and a large one gets a block of its own.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
-   "covers": "A block for a `Nat` that doesn't fit in a word, adding, subtracting, multiplying, dividing and comparing such numbers, and cleaning up after them.",
-   "sorted": "The work has started. Nothing of it is on main yet.",
+   "gap": "Dividing, powers, bits, and large numbers as text come next. An answer that's a `Nat`, and functions that only look at values, still need it to fit in a register. `Int` isn't there yet.",
+   "more": [
+    "Tests.Making.add.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/BigMath.lean",
+    "LeanLean/Big.lean",
+    "LeanLean/BigSum.lean",
+    "LeanLean/BigTimes.lean",
+    "LeanLean/BigMade.lean",
+    "LeanLean/BigSteps.lean",
+    "Tests/AnySize.lean",
+    "Tests/X86/AnySize.lean",
+    "Tests/X86/AnySizeMore.lean",
+    "Tests/X86/AnySizeClaims.lean",
+    "Tests/Arm/AnySize.lean",
+    "Tests/Arm/AnySizeMore.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.wordsNat",
+     "name": "wordsNat",
+     "purpose": "What a large number looks like in memory: its digits, where each digit is a whole word. That's how Lean's own runtime keeps them too.",
+     "math": "nat(w₀, w₁, …) = w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …",
+     "english": "The number that these words say, the lowest one first."
+    },
+    {
+     "lean": "Tests.Making.add",
+     "name": "add",
+     "purpose": "Add a number to each one in a list, written the way anybody would write it in Lean.",
+     "math": "add([x₁, …, xₙ], k) = [x₁ + k, …, xₙ + k]",
+     "english": "None of these numbers has a limit."
+    },
+    {
+     "lean": "Tests.Making.add_compiled",
+     "name": "add_compiled",
+     "purpose": "The machine code gives back the right list for numbers of any size, or 0 if there's no room.",
+     "math": "in a pool where v stands for xs and w for k, the code comes back with a word that stands for add(xs, k), or with 0 if fewer than room(xs, k) boxes in a row were free",
+     "english": "There's no condition on how large a number is. The code needs 544 boxes of stack."
+    },
+    {
+     "lean": "Tests.Making.add_small",
+     "name": "add_small",
+     "purpose": "Small numbers need no more memory than before.",
+     "math": "if x + k < 2⁶³ for all x ∈ xs, then room(add, xs, k) = 48 · |xs|",
+     "english": "As long as every sum is below 2⁶³, only the new list takes memory."
+    },
+    {
+     "lean": "LeanLean.addNat",
+     "name": "addNat",
+     "purpose": "`n + m` for a pool. If both are small and so is the answer, it's a few instructions.",
+     "math": "from words for n and m to a word for n + m, or 0 if there's no room",
+     "english": "Otherwise it goes word by word into a new block, the way you learn it at school, and cleans up what nobody needs any more."
+    },
+    {
+     "lean": "LeanLean.mulNat",
+     "name": "mulNat",
+     "purpose": "`n * m` for a pool.",
+     "math": "from words for n and m to a word for n · m, or 0 if there's no room",
+     "english": "Every word of one number times every word of the other one, row by row."
+    }
+   ],
    "kids": [
     "make-values",
     "numbers"
