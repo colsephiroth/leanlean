@@ -19,10 +19,11 @@ on:
 permissions:
   contents: read
 
-# Only the newest version matters. Each run looks for the newest checked proofs by itself, also when that check went wrong, so none is lost when it stops an older one.
+# Only the newest version matters. On main, a run that waits for a free computer keeps its place, because it takes main as it is once it starts, and looks for the newest checked proofs by itself.
+# When a new merge takes the place of a check that hasn't begun, GitHub calls that one cancelled, and this gets started for it too. There's nothing new then, so it stays out of the way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.conclusion == 'cancelled' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   try:
@@ -37,6 +38,8 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The newest version, not the one that started this.
+          ref: ${{ github.ref }}
           persist-credentials: false
           fetch-depth: 0
       # Only the name of the newest build from main's check, which never reads one itself. check.yml says more.
@@ -88,7 +91,7 @@ jobs:
   # This job runs only for what's on main already, and it's the only one that can write to the repository.
   put:
     name: put it on the branch site
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
