@@ -814,6 +814,9 @@ def forgetsProof? (side : Expr) : MetaM (Option Expr) := do
       return .visit e'.headBeta
     return if body.containsFVar h.fvarId! then none else some body
 
+/-- `F` is the same for `a` and `b`, also when `F` is something that also has to know that `b` is `a`. -/
+theorem same_through.{u, v} {α : Sort u} {β : Sort v} (a : α) (F : (z : α) → a = z → β) (b : α) (h : a = b) : F a rfl = F b h := by cases h; rfl
+
 /-- What this said before, when the numbers in registers were still parts of values, and the proof that it's the same. -/
 def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
   let type ← inferType e
@@ -824,9 +827,15 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     unless (cur.find? (· == new)).isSome do continue
     let α ← inferType old
     let f ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (cur.replace fun x => if x == new then some z else none)
-    -- What decides a question can depend on how it's asked.
-    if α.isProp then unless ← isTypeCorrect f do continue
-    unless ← isTypeCorrect f do throwError "I can't say this the way it was before:{indentExpr cur}"
+    -- What decides a question can depend on how it's asked, and a proof in a structure on its other fields.
+    unless ← isTypeCorrect f do
+      if α.isProp then continue
+      let F ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq new z) fun is => do mkLambdaFVars #[z, is] (← forEvery new z is (f.beta #[z]))
+      unless ← isTypeCorrect F do continue
+      let cur' := F.beta #[old, ← mkEqSymm is]
+      h := mkApp6 (mkConst ``Eq.trans [u]) type cur' cur e (← mkEqSymm (mkAppN (mkConst ``same_through [← getLevel α, u]) #[α, type, new, F, old, ← mkEqSymm is])) h
+      cur := cur'
+      continue
     let cur' := f.beta #[old]
     h := mkApp6 (mkConst ``Eq.trans [u]) type cur' cur e (mkApp6 (mkConst ``congrArg [← getLevel α, u]) α type old new f is) h
     cur := cur'
@@ -837,9 +846,10 @@ def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
   let env ← getEnv
   let mut cur := p
   let mut h ← mkEqRefl p
-  for (old, new, is) in s.said do
-    unless old.isFVar && mentions old cur && (new.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) do continue
-    let f ← withLocalDeclD `z (← inferType old) fun z => do mkLambdaFVars #[z] (cur.replaceFVar old z)
+  -- What was in a structure may have come apart later, and that's in front.
+  for (old, new, is) in s.said.reverse ++ s.known.reverse.filterMap fun k => k.now?.map fun (now, is, _) => (k.v, now, is) do
+    unless (cur.find? (· == old)).isSome && (new.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) do continue
+    let f ← withLocalDeclD `z (← inferType old) fun z => do mkLambdaFVars #[z] (cur.replace fun x => if x == old then some z else none)
     unless ← isTypeCorrect f do continue
     let fields ← Meta.transform (f.beta #[new]) fun e => do
       let some c := e.getAppFn.constName? | return .continue
@@ -849,6 +859,39 @@ def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
     h ← mkEqTrans h (← mkExpectedTypeHint (← mkCongrArg f is) (← mkEq cur fields))
     cur := fields
   return (cur, h)
+
+/-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. -/
+def inOneThing? (p : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``Eq, #[α, a, b]) := p.getAppFnArgs | return none
+  let some (c, i) ← onlyIn? α | return none
+  let some field := (getStructureFields (← getEnv) c)[i]? | return none
+  let get ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (← mkProjection z field)
+  let new ← mkEq (get.beta #[a]) (get.beta #[b])
+  let there ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← mkExpectedTypeHint (← mkCongrArg get h) new)
+  let same ← mkAppM ``propext #[← mkAppM ``Iff.intro #[there, mkApp2 (← onceBy α get) a b]]
+  return some (new, saying (eqOf (.sort .zero) p new) same)
+
+/-- The same, all the way down to numbers that `omega` can read. -/
+partial def inNumbers (p : Expr) : MetaM (Expr × Expr) := do
+  if let some (new, is) ← inOneThing? p then
+    let (new', is') ← inNumbers new
+    return (new', ← mkEqTrans is is')
+  let (``Eq, #[.const ``Nat _, a, b]) := p.getAppFnArgs | return (p, ← mkEqRefl p)
+  let new := eqOf natType (← plain a) (← plain b)
+  return (new, saying (eqOf (.sort .zero) p new) (← mkEqRefl p))
+where
+  plain (e : Expr) : MetaM Expr := do
+    let e ← whnfCore e
+    if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
+    if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
+    if let .proj c i b := e then
+      let b ← plain b
+      match ← projectCore? b i with
+      | some v => return ← plain v
+      | none => return .proj c i b
+    match ← unfoldDefinition? e with
+    | some e' => plain e'
+    | none => return e
 
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
@@ -1005,10 +1048,24 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
         return ← sayMeant q' yes h p x
       unless ← isDefEq q' p do
-        let p := if yes then p else mkNot p
         -- By now a structure may have come apart, and then the question is about its field.
-        let (p', is) ← s.apart p
-        return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p p' is ((← byNumbers p').replaceFVar h' h)
+        let (p', apart) ← s.apart p
+        if ← isDefEq q' p' then
+          let is ← mkEqTrans (saying (eqOf (.sort .zero) p q') apart) is
+          let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
+          let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
+          return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
+        -- That says it with fewer proofs in it, and then more of it can come apart.
+        let mut (p', apart) := (p', apart)
+        for _ in [0:3] do
+          let (n, is) ← inNumbers p'
+          let (n', is') ← s.apart n
+          apart ← mkEqTrans apart (← mkEqTrans is is')
+          if n' == p' then break
+          p' := n'
+        let is ← if yes then pure apart else mkCongrArg (mkConst ``Not) apart
+        let (p, now) := if yes then (p, p') else (mkNot p, mkNot p')
+        return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p now is ((← byNumbers now).replaceFVar h' h)
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
@@ -1543,6 +1600,13 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     let some (_, _, new) := (← inferType same).eq? | throwError "no equation"
     let same := saying (eqOf (.sort .zero) x new) same
     return ← instead x new same (some (x, new, same))
+  -- Two structures with only one thing in them are the same if that's the same.
+  let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && !(x.getArg! 0).isConst then some (mkNot (mkAppN (mkConst ``Eq x.getAppFn.constLevels!) x.getAppArgs)) else none
+  let mut only? : Option (Expr × Expr × Expr) := none
+  for x in questions p' do
+    if only?.isNone then only? := (← inOneThing? x).map (x, ·)
+  if let some (x, new, same) := only? then
+    return ← instead x new same (some (x, new, same))
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then
@@ -1568,6 +1632,12 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
   if let some spot ← values s e p inst p put then return spot
   return { e, todo := .ask p inst yes no }
 where
+  /-- Every `a = b` in a question that's made of smaller ones. -/
+  questions (p : Expr) : List Expr := match p.getAppFnArgs with
+    | (``And, #[a, b]) | (``Or, #[a, b]) => questions a ++ questions b
+    | (``Not, #[a]) => questions a
+    | (``Eq, #[_, _, _]) => if p.hasLooseBVars then [] else [p]
+    | _ => []
   /-- Is `v` only there as one side of a question about numbers? -/
   natSides (p v : Expr) : Bool := match natAsk? p with
     | some (_, a, b) => (a == v || !mentions v a) && (b == v || !mentions v b)
@@ -1653,9 +1723,6 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
     -- A power or a shift is a product or a division from here on, for the count too.
     if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || type.isConstOf ``Char || isShortType type then (e, e', h) :: s.said else s.said
   | none => s.said
-
-/-- The same for something that also has to know that `b` is `a`. -/
-theorem same_through.{u, v} {α : Sort u} {β : Sort v} (a : α) (F : (z : α) → a = z → β) (b : α) (h : a = b) : F a rfl = F b h := by cases h; rfl
 
 /-- Put `e'` in the place of the part that's next. -/
 def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) : MakeM Now := do
@@ -3103,7 +3170,11 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   if c == ``letterAt || c == ``afterAt then
     let (t, i) := (args[0]!, args[1]!)
     let (iw, hi) ← rawNat i
-    let some small ← byNumbers? (← below i (if c == ``letterAt then 64 else 63)) | throwError "I can't see that this fits in a register:{indentExpr i}"
+    let small? := match i.app1? ``UInt64.toNat with
+      | some x => if c == ``letterAt then some (mkApp (mkConst ``UInt64.toNat_lt) x) else none
+      | none => none
+    let fits ← below i (if c == ``letterAt then 64 else 63)
+    let some small ← (if small?.isSome then pure small? else byNumbers? fits : MetaM (Option Expr)) | throwError "I can't see that this fits in a register:{indentExpr i}"
     let pre ← if c == ``letterAt then mkAppM ``letter_pre #[s.fine, ← s.holding t] else mkAppM ``after_pre #[s.fine, ← s.holding t, hi, small]
     return ← calling (← poolFn (if c == ``letterAt then ``letterText else ``afterText)) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
       if c == ``afterAt then return ← naming `n wordType r fun x => do

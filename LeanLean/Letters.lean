@@ -1,4 +1,5 @@
 import LeanLean.Permission
+import Init.Data.String.Lemmas.Search
 
 /-! # The letters of a string
 
@@ -30,6 +31,15 @@ theorem letterCode_at {s : String} {i : Nat} {first : UInt8} (h : i < s.toByteAr
     else if first < 248 then sixMore s (i + 3) (sixMore s (i + 2) (sixMore s (i + 1) (first &&& 7).toUInt32))
     else 65 := by subst is; rw [letterCode, dite_eq_left h]
 
+/-- What the first byte says, as a question about 256 numbers. Lean can just try them all. -/
+private def kindOk (a : UInt8) : Bool := match ByteArray.utf8DecodeChar?.parseFirstByte a with
+    | .done => a < 128
+    | .oneMore => ¬ a < 128 ∧ ¬ a < 192 ∧ a < 224
+    | .twoMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ a < 240
+    | .threeMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ a < 248
+    | .invalid => ¬ a < 128 ∧ (a < 192 ∨ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ ¬ a < 248)
+set_option maxRecDepth 100000 in
+private theorem kinds : ∀ n : Fin 256, kindOk (UInt8.ofBitVec ⟨n⟩) = true := by decide
 open ByteArray.utf8DecodeChar? in
 private theorem kind_of (a : UInt8) : match parseFirstByte a with
     | .done => a < 128
@@ -37,15 +47,17 @@ private theorem kind_of (a : UInt8) : match parseFirstByte a with
     | .twoMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ a < 240
     | .threeMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ a < 248
     | .invalid => ¬ a < 128 ∧ (a < 192 ∨ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ ¬ a < 248) := by
-  simp only [parseFirstByte, beq_iff_eq]
-  repeat' split
-  all_goals first | contradiction | (simp_all; bv_decide) | bv_decide
-
+  have h : kindOk a = true := kinds a.toFin
+  unfold kindOk at h
+  split at h <;> exact of_decide_eq_true h
+private theorem shift_or (x y k : UInt32) : (x ||| y) <<< k = x <<< k ||| y <<< k := UInt32.shiftLeft_or
+private theorem shift_12 (x : UInt32) : x <<< 6 <<< 6 = x <<< 12 := UInt32.toBitVec_inj.1 (by simp [← BitVec.shiftLeft_add])
+private theorem shift_6_12 (x : UInt32) : x <<< 6 <<< 12 = x <<< 18 := UInt32.toBitVec_inj.1 (by simp [← BitVec.shiftLeft_add])
 private theorem three_is (a b c : UInt8) : ((a &&& 15).toUInt32 <<< 6 ||| (b &&& 63).toUInt32) <<< 6 ||| (c &&& 63).toUInt32 = ByteArray.utf8DecodeChar?.assemble₃Unchecked a b c := by
-  unfold ByteArray.utf8DecodeChar?.assemble₃Unchecked; bv_decide
+  rw [shift_or, shift_12]; rfl
 private theorem four_is (a b c d : UInt8) :
     (((a &&& 7).toUInt32 <<< 6 ||| (b &&& 63).toUInt32) <<< 6 ||| (c &&& 63).toUInt32) <<< 6 ||| (d &&& 63).toUInt32 = ByteArray.utf8DecodeChar?.assemble₄Unchecked a b c d := by
-  unfold ByteArray.utf8DecodeChar?.assemble₄Unchecked; bv_decide
+  rw [shift_or, shift_12, shift_or, shift_6_12]; rfl
 
 theorem sixMore_there {s : String} {i : Nat} (h : i < s.toByteArray.size) (so : UInt32) : sixMore s i so = so <<< 6 ||| (s.toByteArray[i] &&& 63).toUInt32 := by
   rw [sixMore, dite_eq_left h]
@@ -189,6 +201,16 @@ theorem letterAt_is! (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get! s p
 theorem letterAt_decodes (s : String) (i : Nat) (h : (s.toByteArray.utf8DecodeChar? i).isSome) : s.decodeChar i h = letterAt s i :=
   Char.ext (code_of_letter (Option.some_get h).symm).symm
 
+theorem front_is (s : String) : s.front = letterAt s 0 := by
+  have h : letterAt s 0 = String.Pos.Raw.get s 0 := (letterAt_is s 0).symm
+  rw [h, String.front_eq, String.front?_eq, String.Pos.Raw.get]
+  cases s.toList with
+  | nil => rfl
+  | cons c cs => simp [String.Pos.Raw.utf8GetAux]
+
+set_option maxRecDepth 100000 in
+private theorem firsts : ∀ n : Fin 256, (UInt8.ofBitVec ⟨n⟩).IsUTF8FirstByte → (UInt8.ofBitVec ⟨n⟩) < 128 ∨ ¬ (UInt8.ofBitVec ⟨n⟩) < 192 ∧ (UInt8.ofBitVec ⟨n⟩) < 248 := by decide
+
 /-- Is there a letter with its first byte at place `i`? -/
 def isLetterAt (s : @& String) (i : Nat) : Bool := if h : i < s.toByteArray.size then s.toByteArray[i] < 128 || !(s.toByteArray[i] < 192) && s.toByteArray[i] < 248 else false
 theorem isLetterAt_is (s : String) (i : Nat) : isLetterAt s i = (s.toByteArray.utf8DecodeChar? i).isSome := by
@@ -199,10 +221,8 @@ theorem isLetterAt_is (s : String) (i : Nat) : isLetterAt s i = (s.toByteArray.u
     cases h : s.toByteArray.utf8DecodeChar? i with
     | some c =>
       have first := ByteArray.isUTF8FirstByte_of_isSome_utf8DecodeChar? (h ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)
-      simp only [UInt8.IsUTF8FirstByte] at first
-      generalize s.toByteArray[i] = a at first
       simp only [Option.isSome_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
-      bv_decide
+      exact firsts _ first
     | none =>
       simp only [kind_of_none h there] at kind
       simp only [Option.isSome_none, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not, Bool.not_eq_false', decide_eq_true_eq]
