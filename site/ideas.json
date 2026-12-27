@@ -2767,7 +2767,9 @@
     {
      "lean": "LeanLean.Doing",
      "name": "Doing",
-     "purpose": "What a function does with references, as a list of steps: read this one, write that one, make a new one. `compile_def` writes it down for each function, and proves that with Lean's own references it's the same function."
+     "purpose": "What a function does with references, as a list of steps: read this one, write that one, make a new one. `compile_def` writes it down for each function, and proves that with Lean's own references it's the same function.",
+     "math": "a step is done(y), read(r, k), write(r, x, k) or new(x, k), where k is what comes next, for each thing that the step can give",
+     "english": "`k` gets what was in the reference, or the new reference, and says how it goes on."
     },
     {
      "lean": "LeanLean.MakesOn",

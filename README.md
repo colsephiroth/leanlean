@@ -1127,6 +1127,7 @@ inductive Made where
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
   | fn (stands : List Obj → Word → Prop)
+  | ref (number : Nat)
   | other
 
 class MadeOf (α : Type) where
@@ -1134,7 +1135,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `ref` is for [a reference](#functions-that-work-with-references), and only says which one it is. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1284,13 +1285,14 @@ inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
   | note (s : Word)
+  | store (S : List Made)
 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 ```
 
-- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number.
-- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. A cell can also say that it stays for good. Then nobody counts, as in Lean.
+- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference.
+- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. Only a reference that leads to itself can stay for good. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references. A cell can also say that it stays for good. Then nobody counts, as in Lean.
 
 And this is what a compiled function promises about it:
 
@@ -1856,7 +1858,7 @@ def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts
 
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
     (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
-    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 3702, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 3896, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
 ```
 
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
