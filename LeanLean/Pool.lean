@@ -99,18 +99,23 @@ end Pool
 
 /-! ## Who holds what -/
 
-/-- Somebody who has something of a pool: a value, or an empty cell of `n` boxes. If the address of the cell is 0, then it's nothing at all. -/
+/-- Somebody who has something of a pool: a value, or an empty cell of `n` boxes. If the address of the cell is 0, then it's nothing at all.
+Or somebody who knows what the note at the end of the desk says. There's only one note, so only one of them can be there. -/
 inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
+  | note (s : Word)
 
 namespace Holder
 def words : Holder → List Word
   | value w _ => [w]
-  | room .. => []
+  | room .. | note _ => []
 def rooms : Holder → List (Word × Nat)
-  | value .. => []
+  | value .. | note _ => []
   | room a n => if a = 0 then [] else [(a, n)]
+def notes : Holder → List Word
+  | note s => [s]
+  | _ => []
 end Holder
 
 /-- **Math:** there are a set M of cells, some free cells and an unused row such that the memory c says just that, every count is right, and for every (w, m) in R, w stands for m.
@@ -118,16 +123,16 @@ end Holder
 **English:** the pool is fine, and `R` are all who hold something of it. Each of them has the value that it says there. Every count says how many hold the cell, and every box of the pool is either on the desk,
 unused, in a free cell, in an empty cell that somebody in `R` has, or in a cell that somebody in `R` can get to. So no box is lost, and nothing is given back twice. -/
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
-  ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
+  ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 
 /-- **Math:** max(b - a, 0), where a is the number at desk and b the one at desk + 8
 
 **English:** how many boxes are left that nobody has ever used. -/
 noncomputable def Piece.left (c : Piece bits) (desk : Word) : Nat := (c.num (desk.toNat + 8)).toNat.saturatingSub (c.num desk.toNat).toNat
 
-variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat}
+variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word}
 
-theorem Good.left (g : Good C desk c M free rooms lo hi) : c.left desk = hi - lo := by
+theorem Good.left (g : Good C desk c M free rooms lo hi notes) : c.left desk = hi - lo := by
   have := g.new_in; have := g.order; have := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
   rw [Piece.left, Nat.saturatingSub_eq, g.low, g.high, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
 
@@ -141,8 +146,8 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
   have small := Nat.pow_le_pow_right (n := 2) (by decide) narrow
   have e : ∀ k, k ≤ n → desk + BitVec.ofNat 64 k = BitVec.ofNat 64 (desk.toNat + k) := fun k hk => by
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add]
-  have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) := by
-    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun⟩
+  have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) [] := by
+    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, Nat.zero_le _⟩
     · rw [has]; simp only [tiles, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has]; omega
     · simp only [tiles, List.map_nil, List.append_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, Tile.Apart, List.Pairwise.nil, and_true]
       exact ⟨fun _ h => h ▸ .inl (Nat.le_refl _), nofun⟩
@@ -154,11 +159,11 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
   exact ⟨⟨[], [], _, _, g, ⟨.nil, nofun, nofun, by simp [uses], nofun⟩, nofun⟩, by rw [g.left]; omega⟩
 
 /-- The boxes on the desk are there. -/
-theorem Good.can_desk (g : Good C desk c M free rooms lo hi) {o : Nat} (h : o + 8 ≤ deskSize) : Can c desk o :=
+theorem Good.can_desk (g : Good C desk c M free rooms lo hi notes) {o : Nat} (h : o + 8 ≤ deskSize) : Can c desk o :=
   ⟨g.narrow, by have := g.desk_in; omega, fun y hy => g.desk_has (by simp only [Tile.Has] at *; omega)⟩
 theorem Fine.can_desk (h : Fine C desk c R) {o : Nat} (ho : o + 8 ≤ deskSize) : Can c desk o := let ⟨_, _, _, _, g, _⟩ := h; g.can_desk ho
 
-theorem Good.shelf_first (g : Good C desk c M free rooms lo hi) {n : Nat} (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) :
+theorem Good.shelf_first (g : Good C desk c M free rooms lo hi notes) {n : Nat} (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) :
     (c.num (desk.toNat + slotOf n), n) ∈ free := by
   have := g.shelf n size
   cases h : LeanLean.shelf free n with
@@ -178,7 +183,7 @@ theorem rooms_none {n : Nat} : (Holder.room 0 n :: R).flatMap Holder.rooms = R.f
 
 /-- An empty cell that isn't there is as good as none. -/
 theorem Fine.nothing {n : Nat} : Fine C desk c (.room 0 n :: R) ↔ Fine C desk c R := by
-  simp only [Fine, rooms_none, show (Holder.room 0 n :: R).flatMap Holder.words = R.flatMap Holder.words from rfl]
+  simp only [Fine, rooms_none, show (Holder.room 0 n :: R).flatMap Holder.words = R.flatMap Holder.words from rfl, show (Holder.room 0 n :: R).flatMap Holder.notes = R.flatMap Holder.notes from rfl]
   simp
 
 theorem Fine.pop {n : Nat} (h : Fine C desk c R) (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) :
@@ -217,6 +222,52 @@ theorem Fine.can_room {n o : Nat} {a : Word} (h : Fine C desk c (.room a n :: R)
 /-- Put something in one place, and everything else can still be found. -/
 theorem Can.put {w w' v : Word} {o o' : Nat} (h : Can c w o) (h' : Can c w' o') : Can (c.putNum (BitVec.ofNat bits (w'.toNat + o')) v) w o :=
   ⟨h.narrow, h.room, fun y hy => (Piece.has_putNum h'.room h'.has y).2 (h.has y hy)⟩
+
+/-! ## The note at the end of the desk -/
+
+theorem Fine.noted {s : Word} {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) : c.num (desk.toNat + noteAt) = s := by
+  obtain ⟨M, free, lo, hi, g, -⟩ := h
+  exact g.noted s (List.mem_flatMap.2 ⟨.note s, List.mem_append_right _ (.head _), .head _⟩)
+
+/-- **Write something else down.** Whoever knows what the note says knows it afterwards too, and nothing else changes. -/
+theorem Fine.renote {s : Word} (t : Word) {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) :
+    Fine C desk (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) t) (A ++ .note t :: B) ∧ (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) t).left desk = c.left desk := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  have g' := g.renote t
+  have none_ : (A ++ .note t :: B).flatMap Holder.notes = [t] := by
+    have one := g.one
+    rw [List.flatMap_append, List.flatMap_cons] at one ⊢
+    simp only [List.length_append] at one
+    have a : A.flatMap Holder.notes = [] := List.eq_nil_of_length_eq_zero (by simp only [Holder.notes, List.length_singleton] at one; omega)
+    have b : B.flatMap Holder.notes = [] := List.eq_nil_of_length_eq_zero (by simp only [Holder.notes, List.length_singleton] at one; omega)
+    rw [a, b]; rfl
+  refine ⟨⟨M, free, lo, hi, ?_, ?_, fun w m k => v w m ?_⟩, g'.left.trans g.left.symm⟩
+  · rw [none_, show (A ++ .note t :: B).flatMap Holder.rooms = (A ++ .note s :: B).flatMap Holder.rooms by simp only [List.flatMap_append, List.flatMap_cons, Holder.rooms]]; exact g'
+  · rw [show (A ++ .note t :: B).flatMap Holder.words = (A ++ .note s :: B).flatMap Holder.words by simp only [List.flatMap_append, List.flatMap_cons, Holder.words]]; exact r
+  · rcases List.mem_append.1 k with k | k
+    · exact List.mem_append_left _ k
+    · rcases List.mem_cons.1 k with k | k
+      · cases k
+      · exact List.mem_append_right _ (.tail _ k)
+
+/-- What's true after somebody wrote f(s) where it said s. -/
+structure Renoted (C : Counts L) (desk : Word) (f : Word → Word) (P P' : Pool bits) : Prop where
+  fine : ∀ {A : List Holder} {s : Word} {B : List Holder}, Fine C desk P.bytes.out (A ++ .note s :: B) → Fine C desk P'.bytes.out (A ++ .note (f s) :: B)
+  left : P'.bytes.out.left desk = P.bytes.out.left desk
+
+/-- **Take 256 off** the number in the note. -/
+def spendNote (C : Counts L) (desk : Word) (P : Pool bits) (h : ∃ A s B, Fine C desk P.bytes.out (A ++ .note s :: B)) : {P' : Pool bits // Renoted C desk (· - 256) P P'} :=
+  have can : Can P.bytes.out desk noteAt := by obtain ⟨_, _, _, h⟩ := h; exact h.can_desk (by decide)
+  ⟨P.set desk noteAt (P.get desk noteAt can - 256) can, fun h => by
+    rw [Pool.set_out, Pool.get_eq, h.noted]; exact (h.renote _).1, by
+    obtain ⟨_, _, _, h⟩ := h; rw [Pool.set_out]; exact (h.renote _).2⟩
+
+/-- **Put them back.** -/
+def restoreNote (C : Counts L) (desk : Word) (P : Pool bits) (h : ∃ A s B, Fine C desk P.bytes.out (A ++ .note s :: B)) : {P' : Pool bits // Renoted C desk (· + 256) P P'} :=
+  have can : Can P.bytes.out desk noteAt := by obtain ⟨_, _, _, h⟩ := h; exact h.can_desk (by decide)
+  ⟨P.set desk noteAt (P.get desk noteAt can + 256) can, fun h => by
+    rw [Pool.set_out, Pool.get_eq, h.noted]; exact (h.renote _).1, by
+    obtain ⟨_, _, _, h⟩ := h; rw [Pool.set_out]; exact (h.renote _).2⟩
 
 /-! ## Taking a cell, and giving it back -/
 

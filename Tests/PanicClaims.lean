@@ -94,6 +94,8 @@ run_cmd Command.liftTermElabM do
 
 /-! ## Our claims -/
 
+-- This goes through everything that any claim is built from, so it gets the time that it takes.
+set_option maxHeartbeats 0 in
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   let root := ((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD "."

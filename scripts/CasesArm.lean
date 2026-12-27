@@ -29,6 +29,8 @@ import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Arm.Handed
+import Tests.Arm.Fresh
+import Tests.Arm.FreshMore
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -189,3 +191,7 @@ def main : IO Unit := do
   -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
   for (name, f, bytes) in codes_of Tests.Handed do
     IO.println s!"hand;Handed.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that make new ones: their own code, and the code of those. The first line is the code that calls a function by its word.
+  IO.println s!"new;Fresh.call;0;{numbers (Arm.handed.map (·.toNat))};"
+  for ((name, f, bytes), block) in (codes_of Tests.Fresh).zip (blocks_of Tests.Fresh) do
+    IO.println s!"new;Fresh.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))};{numbers (block.map (·.toNat))}"

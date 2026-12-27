@@ -26,6 +26,8 @@ import Tests.X86.ArrayLoops
 import Tests.X86.Texts
 import Tests.X86.Catching
 import Tests.X86.Handed
+import Tests.X86.Fresh
+import Tests.X86.FreshMore
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -228,3 +230,7 @@ def main : IO Unit := do
   -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
   for (name, f, bytes) in codes_of Tests.Handed do
     IO.println s!"hand;Handed.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  -- Functions that make new ones: their own code, and the code of those. The first line is the code that calls a function by its word.
+  IO.println s!"new;Fresh.call;0;{numbers (X86.handed.map (·.toNat))};"
+  for ((name, f, bytes), block) in (codes_of Tests.Fresh).zip (blocks_of Tests.Fresh) do
+    IO.println s!"new;Fresh.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))};{numbers (block.map (·.toNat))}"

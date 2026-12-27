@@ -1,6 +1,6 @@
-import Tests.X86.Life
+import Demo.Program
 
-/-! Writes Game of Life from `Tests/X86/Life.lean` to the disk: `lake exe program`, and then `./life`. -/
+/-! Writes Game of Life from `Demo/Program.lean` to the disk: `lake exe program`, and then `./life`. -/
 
 def main : IO Unit := do
   LeanLean.X86.writeProgram "life" Life.main.file

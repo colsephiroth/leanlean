@@ -95,6 +95,9 @@ run_cmd do
   let mut code : Array Item := #[]
   for file in (← getEnv).header.moduleNames do
     if [`LeanLean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath root file "lean"))
+  -- The demo isn't built here. It has a check of its own, `DemoChecks.lean`.
+  for file in ← (root / "Demo").readDir do
+    if file.path.extension == some "lean" then code := code ++ items (← IO.FS.readFile file.path)
   let mut seen := 0
   for part in ((← IO.FS.readFile (root / "README.md")).splitOn "\n```lean\n").drop 1 do
     let block :: rest := part.splitOn "\n```\n" | unreachable!

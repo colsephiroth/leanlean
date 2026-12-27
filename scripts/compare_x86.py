@@ -18,7 +18,7 @@ import struct
 import subprocess
 import sys
 
-from functions import BLOCKS, SIZE, check, check_handed, check_heap, check_making, check_rows, check_values
+from functions import BLOCKS, SIZE, check, check_fresh, check_handed, check_heap, check_making, check_rows, check_values
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -75,13 +75,15 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes, hand_codes = [], {}, {}, {}, {}, {}, {}
+cases, codes, heap_codes, value_codes, row_codes, make_codes, hand_codes, new_codes = [], {}, {}, {}, {}, {}, {}, {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
     elif kind in ("code", "heap", "value", "row", "make", "hand"):
         {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind == "new":
+        new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not codes:
     sys.exit("The cases from Lean are missing.")
 
@@ -201,6 +203,15 @@ def beside(name, code, others):
     return code, places
 
 
+def before_new(name, code, block, calling):
+    """The code of a function with the new functions' code behind it, the same with `calling` in its place, and where all of it ends."""
+    between = b"\xcc" * random.randrange(20)
+    n = len(code) + len(between)
+    if n + len(block) >= FUNCTION_SIZE:
+        sys.exit(f"There's no room for {name} and the functions that it makes.")
+    return code + between + block, calling.ljust(n, b"\xcc") + block, FUNCTION + n + len(block)
+
+
 def same_memory(name):
     if any(os.pread(box, len(data), place) != data for place, data in memory.items()):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
@@ -212,6 +223,7 @@ check_values(value_codes, call, memory[BLOCKS], same_memory, "on this chip")
 check_rows(row_codes, call, memory[BLOCKS], same_memory, "on this chip")
 check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_handed(hand_codes, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_fresh(new_codes, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 

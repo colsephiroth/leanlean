@@ -4,6 +4,7 @@ import Tests.New
 import Tests.Values
 import Tests.Making
 import Tests.Handed
+import Tests.Fresh
 import Tests.Rules
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
@@ -40,7 +41,7 @@ def forOthers : MetaM (List (Name × Compiled)) := do
 
 open Lean Elab Term Meta in
 /-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
-arguments, so it's a function of those that are a `Nat`, of how long or how deep the values are that it looks at, and of how much the functions need that it gets. -/
+arguments, so it's a function of those that are a `Nat`, of how long or how deep the values are that it looks at, and of how much it may use for the functions that it gets. -/
 elab "all_claims" : term => do
   let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
   let known ← (← forOthers).mapM fun (f, c) => do
@@ -50,7 +51,7 @@ elab "all_claims" : term => do
         let mut stack := last.appArg!
         let mut at_ := 0
         for x in xs do
-          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``Lib.stack 7) && e.appArg! == x
+          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
           if (← inferType x).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
             stack := stack.replace fun e => if size e then some n else none
@@ -68,10 +69,11 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
+    else if f = ``Handed.oneEach then (List.range 24).map (List.replicate 9)
     else if (`Tests.Handed).isPrefixOf f then
-      -- Any of the functions that the scripts hand over.
-      let most := [``Handed.inFront, ``Handed.behind, ``Handed.capped, ``Handed.fallback].map fun g => ((claims.lookup (g ++ names)).map (· [])).getD 0
-      [List.replicate 9 (most.foldl max 0)]
+      -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
+      [List.replicate 9 0, List.replicate 9 1536]
+    else if (`Tests.Fresh).isPrefixOf f then (List.range 24).map (List.replicate 9)
     else [[]]
   return numbers (small.map stack)
 
@@ -87,5 +89,14 @@ elab "codes_of " part:ident : term => do
     ← known.mapM fun f => do
       let short := (f.components.drop 2).filter (· != `arm)
       mkAppM ``Prod.mk #[toExpr (".".intercalate (short.map toString)), ← mkAppM ``Prod.mk #[toExpr (part.getId ++ short.foldl (· ++ ·) .anonymous), mkConst (f ++ `code)]]
+
+open Lean Elab Term Meta in
+/-- For the same functions, the code of all the new functions that they make while they run. It has to lie somewhere in memory. -/
+elab "blocks_of " part:ident : term => do
+  let known := (← forOthers).map (·.1) |>.filter fun f => part.getId.isPrefixOf f && !f.isInternal && !f.components.contains `block
+  let bytes := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+  mkListLit bytes <| ← known.mapM fun f => do
+    let block := f ++ `making ++ `block
+    if (← getEnv).contains block then return .const block [] else mkListLit (mkConst ``Byte) []
 
 end Tests

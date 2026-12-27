@@ -28,6 +28,11 @@ def times (f : List UInt64 → List UInt64) (n : Nat) (xs : List UInt64) : List 
   | 0 => xs
   | n + 1 => times f n (f xs)
 
+/-- What it gives for each number below `n`. -/
+def table (f : Nat → Option Nat) (n : Nat) : List (Option Nat) := match n with
+  | 0 => []
+  | n + 1 => f n :: table f n
+
 /-- The answer can be a number of any size too. -/
 def firstFrom (f : Option Nat → List Nat) : Nat := match f none with
   | [] => 0
@@ -44,6 +49,9 @@ def fromLeft (f : List Nat → Nat → List Nat) (xs : List Nat) : List Nat := x
 def fromRight (f : Nat → List Nat → List Nat) (xs : List Nat) : List Nat := xs.foldr f []
 def keepIfArray (f : Nat → Bool) (xs : Array Nat) : Array Nat := xs.filter f
 
+/-- One that comes out of a list. -/
+def callEach (fs : List (Nat → Option Nat)) (x : Nat) : List (Option Nat) := fs.map (· x)
+
 /-! ## Trees -/
 
 def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match t with
@@ -55,12 +63,13 @@ def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match 
 A function is a value like any other, so it can lie in a list, and nobody has to call it. -/
 
 def keepTwo (f : Nat → Nat) : List (Nat → Nat) := [f, f]
+def oneEach (xs : List Nat) (f : Nat → Nat) : List (Nat → Nat) := match xs with | [] => [] | _ :: xs => f :: oneEach xs f
 def orThisOne (o : Option (Nat → Nat)) (f : Nat → Nat) : Option (Nat → Nat) := match o with | none => some f | some g => some g
 
 /-! ## Something to hand over
 
-So far the compiler can't make a new function while the program runs. But a claim says exactly what it has to be: a cell with the address of some code in front, and then whatever that code wants to remember.
-So here are four such pieces of code. What they get first is that whole cell. The `Option` at the end is `none`, and is a place where a function could be. It's there so that the claim is the one for code that others can call. -/
+The compiler can make new functions itself, and `Fresh.lean` has those. But a claim says exactly what one has to be: a cell with the address of some code in front, and then whatever that code wants to remember.
+So here are four such pieces of code, put together by hand. What they get first is that whole cell. The `Option` at the end is `none`, and is a place where a function could be. It's there so that the claim is the one for code that others can call. -/
 
 /-- What's in the cell of `(x :: ·)`: the address of the code, and `x`. -/
 abbrev Remembers := Nat × UInt64 × Option (Nat → Nat)

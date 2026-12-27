@@ -614,7 +614,8 @@ def prove? (p : Expr) : ReadM (Option Expr) := do
   let place := mkApp (mkAppN p (s.asked.map (·.2.2))) (mkRawNatLit s.facts.size)
   if let some proof? := s.tried[place]? then
     let lctx ← getLCtx
-    unless proof?.any (·.hasAnyFVar (!lctx.contains ·)) do return proof?
+    -- The same part can be in a proof very often. `find?` looks at each one only once, and `hasAnyFVar` doesn't.
+    unless proof?.any fun h => (h.find? fun x => x.isFVar && !lctx.contains x.fvarId!).isSome do return proof?
   let facts ← s.facts.mapM known
   let proof? ← withErasedFVars later do
     let facts := facts ++ (← rulesIn #[p]).map (fun (rule, proof) => hinted rule proof)
@@ -2402,32 +2403,6 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
         pure h
     proof := mkApp proof h
     type := b.instantiate1 h
-  -- A function that comes out of another one needs no more stack than that one.
-  if let (``Comes, #[_, T, α, β, i, j, code, x, y, n]) := type.getAppFnArgs then if let (``Lib.stack, all) := n.getAppFnArgs then
-    let mut g := bareGhosts all.back!
-    let some lib := all[3]? | throwError "no text"
-    let mut le := mkApp (mkConst ``Nat.le_refl) n
-    let mut most := n
-    repeat
-      let .app f a := g | break
-      let (law, f) ← if g.isAppOfArity ``applied 4 then pure (``Lib.applied_more, g.getArg! 2)
-        else if g.getAppFn.isFVar || (g.isAppOf ``Erased.out && g.getAppNumArgs > 2) then pure (``Lib.more, f) else break
-      let next ← mkAppOptM ``Lib.stack #[none, none, none, some lib, none, none, some f]
-      let step ← mkAppOptM law #[none, none, none, some lib, none, none, none, some f, some a]
-      let some step ← sameBare (← inferType step) (← mkAppM ``LE.le #[most, next]) step | throwError "I can't say this in a simpler way:{indentExpr most}"
-      le ← mkAppM ``Nat.le_trans #[le, step]
-      most := next
-      g := f
-    if bareGhosts most != n then
-      let bare := bareGhosts most
-      let some same ← sameBare (← mkAppM ``LE.le #[bare, bare]) (← mkAppM ``LE.le #[most, bare]) (mkApp (mkConst ``Nat.le_refl) bare) | throwError "I can't say this in a simpler way:{indentExpr most}"
-      le ← mkAppM ``Nat.le_trans #[le, same]
-      most := bare
-      let (_, speaks) ← r.backend.proof none (some lib)
-      let small ← mkAppOptM ``Lib.small #[none, none, none, some lib, none, none, some (bareGhosts g)]
-      let head := (← inferType speaks).getAppArgs[:2].toArray
-      proof := mkAppN (mkConst ``Comes.more) (head ++ #[T, speaks, α, β, i, j, code, x, y, n, most, proof, le, small])
-      type := mkAppN type.getAppFn #[mkNatLit 64, T, α, β, i, j, code, x, y, most]
   let new := type.isAppOf ``Runs
   let stack := type.getArg! (if new then 12 else 9)
   if let (true, some t) := (move, r.trust?) then
@@ -3149,7 +3124,7 @@ where
     let b := (← read).backend
     let keeps := f ++ b.names ++ `keeps
     unless (← getEnv).contains keeps do return none
-    let promise := if promise.isAppOf b.moves then promise.appArg! else if promise.isAppOf ``Comes.more then promise.getArg! 13 else promise
+    let promise := if promise.isAppOf b.moves then promise.appArg! else promise
     return some (mkAppN (mkConst keeps) promise.getAppArgs)
 
 /-- The other function is called with `came`, and answers `y`. -/

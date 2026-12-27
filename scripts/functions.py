@@ -793,7 +793,9 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
 # first box that nobody has used yet, the number after the last one, and for each size the first free cell. A free cell says in its first eight boxes where the next one is.
 DESK = 4096
 CONS, BOX = 24, 16
-TOP = 3680
+TOP = 3672
+# The last place on the desk is a note: how much of the stack the functions may use that somebody handed over.
+NOTE = 4088
 
 
 def fits(n):
@@ -1010,6 +1012,9 @@ class Pool:
             return (w // 2 + 2**31) % 2**32 - 2**31
         if kind == "word":
             return self.word(w + 8)
+        if kind == "new":
+            # Nobody can see which function it is, so here it stays a word. Somebody calls it later.
+            return w
         if kind == "function":
             name = next(n for n, a in ADDRESSES.items() if bare(a) == self.word(w + 8))
             return name, self.read(HANDED[name][0], self.word(self.word(w + 16) + 8))
@@ -1400,9 +1405,12 @@ HANDS = {
     "andThen": ([MAYBE, NAT, "nat"], NATS, lambda f, g, x: apply(g, apply(f, x)), lambda f, g, x: applying(f, x) + applying(g, apply(f, x))),
     "either": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
+    "callEach": ([("list", MAYBE), "nat"], ("list", ("option", "nat")), lambda fs, x: [apply(f, x) for f in fs], lambda fs, x: sum(applying(f, x) + CONS for f in fs)),
     "firstFrom": ([NAT], "nat", lambda f: (apply(f, None) or [0])[0], lambda f: applying(f, None)),
     "leavesNone": ([LISTS, WORDS], "answer", lambda f, xs: int(not apply(f, xs)), applying),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
+    "table": ([MAYBE, "nat"], ("list", ("option", "nat")), lambda f, n: [apply(f, i) for i in range(n)][::-1], lambda f, n: sum(applying(f, i) + CONS for i in range(n))),
+    "oneEach": ([NATS, MAYBE], ("list", "function"), lambda xs, f: [f for _ in xs], lambda xs, f: CONS * len(xs)),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 
 
@@ -1577,16 +1585,33 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
         name = random.choice(names)
         return name, some[HANDED[name][0]]()
 
+    def is_one(k):
+        return k in (LISTS, MAYBE, NAT)
+
+    def argument(k):
+        if is_one(k):
+            return one_of(k)
+        if k == ("option", "function"):
+            return random.choice([None, (one_of(LISTS),)])
+        return [one_of(k[1]) for _ in range(few())] if k[0] == "list" and is_one(k[1]) else some[k]()
+
     for name_, (gets, gives, what, room) in HANDS.items():
         name = "Handed." + name_
-        kinds = ["function" if k in (LISTS, MAYBE, NAT) else k for k in gets]
+        kinds = ["function" if is_one(k) else ("list", "function") if k[0] == "list" and is_one(k[1]) else k for k in gets]
         for _ in range(400):
-            (stack,), code = codes[name]
+            stacks, code = codes[name]
+            least, most_ = (0, 0) if name_ == "oneEach" else stacks
+            # If it calls one of those, it also gets how much of the stack they may use.
+            asks = least != most_
+            # One that calls itself in the middle takes 256 off each time.
+            enough = 3584 if name_ == "table" else 1536
+            spare = random.choice([0, 1264]) if asks and random.random() < 0.05 else enough
+            stack = max(least, spare) if asks else least
             code, addresses = beside(name, code, others)
             ADDRESSES.clear()
             ADDRESSES.update(addresses)
             while True:
-                xs = [one_of(k) if k in (LISTS, MAYBE, NAT) else random.choice([None, (one_of(LISTS),)]) if k == ("option", "function") else some[k]() for k in gets]
+                xs = [argument(k) for k in gets]
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k == "bare byte" else build(k, x, known) for k, x in zip(kinds, xs)]
                 # Somebody else may have the same function too.
@@ -1598,6 +1623,9 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                     break
                 except MemoryError:
                     pass
+            if name_ == "oneEach":
+                stack = stacks[len(xs[0])]
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, stack, code, BLOCKS, *map(pool.where, words))[0]
             blocks_memory[:] = now()
@@ -1606,6 +1634,8 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
             pool.right(name, [c for _, _, c in held] + [w] * (w != 0))
             if any(pool.read(k, c) != x for k, x, c in held):
                 sys.exit(f"{name} changed a value that isn't its own.")
+            if pool.word(BLOCKS + NOTE) != spare:
+                sys.exit(f"{name} didn't put the note back the way it was.")
             mine = [False] * SIZE
             for a, size in [(BLOCKS, DESK), *pool.tiles]:
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
@@ -1613,7 +1643,7 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} changed something outside of the pool.")
             if w == 0:
                 ran_out += 1
-                if unused >= most:
+                if unused >= most and spare == enough:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != what(*xs):
                 sys.exit(f"{name} gave a wrong answer.")
@@ -1623,3 +1653,114 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
     sizes = ", ".join(f"{n} {len(codes['Handed.' + n][1])}" for n in HANDS)
     print(f"{len(HANDS)} functions that get another function ({sizes} bytes): right {done} times {on}, with {len(HANDED)} functions to hand over. "
           f"Memory ran out in {ran_out} of them, and every count was right afterwards.")
+
+
+def chained(ks):
+    return [lambda x, more=sum(ks[i:]): x + more for i in range(len(ks) + 1)]
+
+
+# Functions that make new ones: what each one gets, what the answer is, what comes out of it, and what the new ones get and give back. With two arguments, the first one makes another new function.
+FRESH = {
+    "adders": ([NATS], ("list", "new"), lambda ks: [lambda x, k=k: x + k for k in ks], ["nat"], "nat"),
+    "scaled": (["bare word", WORDS], ("option", "new"), lambda k, ys: (lambda x: (x * k + ys[0]) % 2**64,) if ys else None, ["word"], "word"),
+    "before": ([WORDS], ("option", "new"), lambda xs: (lambda ys: xs + ys,), [WORDS], WORDS),
+    "oneOf": (["bare byte", "nat"], ("option", "new"), lambda b, k: (lambda x: x + k if b else x * k,), ["nat"], "nat"),
+    "plain": ([NATS], ("list", "new"), lambda xs: [lambda x: x, lambda x: x + 1] if xs else [], ["nat"], "nat"),
+    "plus": (["nat"], ("option", "new"), lambda k: (lambda x: lambda y: x + y + k,), ["nat", "nat"], "nat"),
+    "chained": ([NATS], ("list", "new"), chained, ["nat"], "nat"),
+    "again": (["nat", "nat"], ("option", "new"), lambda k, n: (lambda x: x + k * n,), ["nat"], "nat"),
+    "deeper": (["bare word"], ("list", "new"), lambda k: [lambda xs: [2 * x % 2**64 for x in xs], lambda xs: [k] + [2 * x % 2**64 for x in xs]], [WORDS], WORDS),
+    "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
+    "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
+    "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None)}
+# With this much memory it's sure to work.
+PLENTY = 4000
+
+
+def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
+    """The same for functions that make new ones, and then a few calls of those. `beside` says where the new functions' code ends, and what to call for the function itself and for a new one."""
+    done, calls, ran_out = 0, 0, 0
+    if not set(codes) >= {"Fresh." + n for n in FRESH}:
+        sys.exit("The functions that make new ones aren't the ones that this script knows.")
+    few = lambda: random.choice([0, 1, 2, random.randrange(9)])
+    nat = lambda: random.choice([random.randrange(9), random.getrandbits(62), a_nat()])
+    some = {"word": anything, "bare word": anything, "nat": nat, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
+    for name_, (gets, gives, what, asks, answer) in FRESH.items():
+        name = "Fresh." + name_
+        stacks, code, block = codes[name]
+        for _ in range(400):
+            first, again, home = beside(name, code, block, codes["Fresh.call"][1])
+            while True:
+                xs, ys = [some[k]() for k in gets], [some[k]() for k in asks]
+                if name_ == "again":
+                    xs[1] %= 9
+                known = {"often": random.choice([0, 0, 0.3, 1])}
+                words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
+                # These are for the new functions, so until then they're ours.
+                later = [build(k, y, known) for k, y in zip(asks, ys)]
+                theirs = [(k, x, w) for k, x, w in zip(gets, xs, words) if isinstance(w, Cell) and random.random() < 0.3]
+                unused = random.choice([0, 24, 48, 96, 200, PLENTY, PLENTY, PLENTY, PLENTY, PLENTY + 8 * random.randrange(99)])
+                try:
+                    pool = Pool(blocks_memory, [w for w, k in zip(words, gets) if k[:4] != "bare"] + later + [w for _, _, w in theirs], unused)
+                    break
+                except MemoryError:
+                    pass
+            # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
+            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach") else 1536
+            spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
+            theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
+            later = [pool.where(c) for c in later]
+            n = xs[1] if name_ == "again" else max([len(x) for x in xs if isinstance(x, list)], default=0)
+
+            def do(what_, stack, bytes_, *args):
+                """One call, and a look at everything afterwards. `mine` is what's still held."""
+                had, before = pool.left(), bytes(blocks_memory)
+                w = call(what_, stack, bytes_, *args)[0]
+                blocks_memory[:] = now()
+                same_memory(what_)
+                if any(pool.read(k, c) != x for k, x, c in theirs):
+                    sys.exit(f"{name} changed a value that isn't its own.")
+                if pool.word(BLOCKS + NOTE) != spare:
+                    sys.exit(f"{name} didn't put the note back the way it was.")
+                mine = [False] * SIZE
+                for a, size in [(BLOCKS, DESK), *pool.tiles]:
+                    mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
+                if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
+                    sys.exit(f"{name} changed something outside of the pool.")
+                if w == 0 and had >= (PLENTY if what_ == name else PLENTY // 2) and spare >= enough:
+                    sys.exit(f"{name} said that memory ran out, and there was enough.")
+                return w
+
+            held = [c for _, _, c in theirs]
+            w = do(name, max(stacks[n], spare), first, BLOCKS, *map(pool.where, words), home)
+            pool.right(name, held + later + [w] * (w != 0))
+            done += 1
+            ran_out += w == 0
+            if w == 0 or not asks:
+                if w != 0 and pool.read(gives, w) != what(*xs):
+                    sys.exit(f"{name} gave a wrong answer.")
+                continue
+            made, wanted = pool.read(gives, w), what(*xs)
+            if (made is None) != (wanted is None) or made is not None and len(made) != len(wanted):
+                sys.exit(f"{name} gave a wrong answer.")
+            if not made:
+                continue
+            # Call one of the new ones. Whatever it came in keeps it, so it needs to count us too.
+            f, g = random.choice(list(zip(made, wanted)))
+            pool.put(f, (pool.word(f, 4) + 1).to_bytes(4, "little"))
+            for i, y in enumerate(ys):
+                g = g(y)
+                f = do("Fresh.call", spare, again, BLOCKS, f, later.pop(0))
+                pool.right(name, held + later + [w] + [f] * (f != 0))
+                calls += 1
+                ran_out += f == 0
+                if f == 0:
+                    break
+            if f != 0 and pool.read(answer, f) != g:
+                sys.exit(f"A function that {name} made gave a wrong answer.")
+    if not 300 < ran_out < done:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
+    sizes = ", ".join(f"{n} {len(codes['Fresh.' + n][1]) + len(codes['Fresh.' + n][2])}" for n in FRESH)
+    print(f"{len(FRESH)} functions that make new functions, with the code of those ({sizes} bytes): right {done} times {on}, and {calls} calls of the new ones too. Memory ran out in {ran_out} of all "
+          "these, and every count was right afterwards.")

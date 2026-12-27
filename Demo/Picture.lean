@@ -1,7 +1,7 @@
 import LeanLean
-import Tests.Life
+import Demo.Life
 
-/-! A picture of a board as machine code. `Life.lean` makes a program out of it. -/
+/-! A picture of a board as machine code. `Program.lean` makes a program out of it. -/
 
 namespace Life
 
