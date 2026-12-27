@@ -45,6 +45,7 @@ import Tests.X86.Single
 import Tests.X86.Days
 import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
+import Tests.X86.FreshIO
 import Tests.X86.Unknown
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
@@ -97,6 +98,7 @@ import Tests.Arm.OtherCounts
 import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
+import Tests.Arm.FreshIO
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

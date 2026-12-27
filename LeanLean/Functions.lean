@@ -108,6 +108,11 @@ def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [Ma
 **Math:** made(f) = fn(Stands(f)) -/
 instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → β) where made f := .fn (lib.Stands f)
 
+/-- A function in `IO` gets the world when somebody calls it. There's nothing in it, and a call hands over one word for each thing, so it gets the word for a constructor without parts. Lean's own runtime does it this way too.
+
+**Math:** made(world) = cell(0) -/
+instance {σ : Type} : MadeOf (ST.Internal.Void σ) where made _ := .cell 0 []
+
 /-- What `f.compiled` says about a function that gets another function, or makes one. It's `Makes`, for code that can also be called from inside the text.
 
 **Math:** ∃ r. Comes(code, x, r) ∧ Gives(desk, v, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂) -/

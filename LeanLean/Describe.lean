@@ -266,6 +266,8 @@ mutual
 /-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe, except where something is known about the rest of the program: then that says what the value is made of. -/
 partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Expr) := do
   let some lib ← lib? | madeOfKnown? type working
+  -- Only a function that somebody hands over gets the world as a word.
+  if ← isWorld type then return ← synthInstance? (← mkAppM ``MadeOf #[type])
   if (← isGoneType type) || !(← isDefEq (← inferType type) (.sort 1)) then return none
   let s ← saveState
   let known ← try madeOfKnown? type working catch e => if e.isRuntime then throw e else do s.restore; pure none
@@ -281,6 +283,18 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
     addInstance (← define (.mkSimple s!"_other_{hash type}") (← inferType value) value) .global (eval_prio high)
   return some (← other lib)
 
+/-- Another name for a type is made of the same. This writes it down, so that something with this type in it finds it too. -/
+partial def sameAs (type same : Expr) (working : List Name) : MetaM (Option Expr) := do
+  let type ← instantiateMVars type
+  if type.hasFVar || type.hasMVar || type.getUsedConstants.any working.contains then return ← madeOf? same working
+  anyLib do
+    let some lib ← lib? | return
+    let some inst ← madeOf? same working | return
+    let args := (← inferType lib).getAppArgs.push lib
+    let value ← mkLambdaFVars args (mkApp2 (mkConst ``id [1]) (← mkAppM ``MadeOf #[type]) inst)
+    addInstance (← define (.mkSimple s!"_same_{hash type}") (← inferType value) value) .global (eval_prio high)
+  synthInstance? (← mkAppM ``MadeOf #[type])
+
 partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Expr) := do
   let goal ← mkAppM ``MadeOf #[type]
   let find : MetaM (Option Expr) := do
@@ -289,6 +303,7 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
   if let some i ← find then return some i
   -- Another name for a type that's there already, like `def Offset := Int`.
   let same ← whnf type
+  if same.isForall && !type.isForall && (← lib?).isSome then return ← sameAs type same working
   if let .forallE _ a b _ := same then
     unless (← lib?).isSome && !b.hasLooseBVars do return none
     for t in [a, b] do if (← madeOf? t working).isNone then return none
@@ -466,6 +481,7 @@ def deepWith (parts : Array Expr) : MetaM Expr := do
 
 /-- How deep the values of a type are. If there's no `Deep` for it yet, this makes one. -/
 def deepOf? (type : Expr) : MetaM (Option Expr) := do
+  unless ← isDefEq (← inferType type) (.sort 1) do return none
   let goal ← mkAppM ``Deep #[type]
   if let some i ← synthInstance? goal then return some i
   let some c := (← whnf type).getAppFn.constName? | return none

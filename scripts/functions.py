@@ -885,7 +885,7 @@ class Big(Cell):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer", "day") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day", "world") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int":
         return bare(x % 2**32)
@@ -1638,7 +1638,12 @@ FRESH = {
     "deeper": (["bare word"], ("list", "new"), lambda k: [lambda xs: [2 * x % 2**64 for x in xs], lambda xs: [k] + [2 * x % 2**64 for x in xs]], [WORDS], WORDS),
     "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
     "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
-    "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None)}
+    "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None),
+    # Functions in `IO`. Whoever calls one of those hands over one word more, for the world.
+    "actions": (["nat"], ("list", "new"), lambda n: [lambda _: n, lambda _: n + 1, lambda _: ("error", "no")], ["world"], ("or error", "nat")),
+    "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
+    "halfAll": ([NATS], ("or error", NATS), lambda ks: [k // 2 for k in ks] if all(ks) else ("error", "no"), [], None),
+    "halfFirst": ([NATS], ("or error", "nat"), lambda ks: next((k // 2 for k in ks if k), ("error", "no")), [], None)}
 # With this much memory it's sure to work.
 PLENTY = 4000
 
@@ -1650,7 +1655,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make new ones aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(9)])
     nat = lambda: random.choice([random.randrange(9), random.getrandbits(62), a_nat()])
-    some = {"word": anything, "bare word": anything, "nat": nat, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
+    some = {"word": anything, "bare word": anything, "nat": nat, "world": lambda: 0, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
     for name_, (gets, gives, what, asks, answer) in FRESH.items():
         name = "Fresh." + name_
         stacks, code, block = codes[name]
@@ -1660,6 +1665,8 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 xs, ys = [some[k]() for k in gets], [some[k]() for k in asks]
                 if name_ == "again":
                     xs[1] %= 9
+                if name_ in ("halfAll", "halfFirst"):
+                    xs[0] = [random.choice([x or 1] * 6 + [0]) for x in xs[0]] if name_ == "halfAll" else [random.choice([x, 0]) for x in xs[0]]
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
                 # These are for the new functions, so until then they're ours.
@@ -1672,7 +1679,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach") else 1536
+            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
             spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]

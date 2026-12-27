@@ -693,6 +693,8 @@ inductive Todo where
   | unbox (v : Expr)
   /-- Work out a number, and give it a name. -/
   | bind
+  /-- The world, for a function that somebody handed over. -/
+  | world
   /-- What `make` wanted is there. -/
   | made
   /-- Look which constructor `v` is. -/
@@ -1053,6 +1055,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if g.isLambda || (g.getAppFn.isConst && !g.isAppOf ``applied) then return ← ready (.again (mkAppN g #[← opened (mkApp2 (mkConst ``Held.get) args[0]! x)] |>.headBeta.beta args[4:]) none)
     let spot ← find s g true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 2 z)
+    if ← isWorld args[0]! then
+      unless (s.knownFor x).isSome do return { (← ready .world) with e := x, fill := fun z => mkAppN f (args.set! 3 z), whole := false }
+    else
     let spot ← find s x true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 3 z)
     if args.size > 4 then throwError "I don't know how to work this out:{indentExpr e}"
@@ -2277,7 +2282,9 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
   let w := kn.word
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let links := wanted.filter (·.role == .linked)
-  if mentions v s.cur || kn.free then
+  -- With all the settings of a big program in it, most of the parts are for nobody here. Then one call cleans up the whole cell afterwards, and that's shorter than going through all of its parts.
+  let many := links.size + 4 ≤ (parts.filter (·.role == .linked)).size
+  if mentions v s.cur || kn.free || many then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
   let some real := kn.real? | throwError "I don't know that this is an address:{indentExpr v}"
@@ -3198,6 +3205,17 @@ def Now.liftIn (s : Now) (v : Expr) : MetaM (Expr × Name × Expr) := do
   let some (_, l) := s.lifted.find? (·.1 == e.getArg! 2) | throwError "I lost a new function."
   return l
 
+/-- The word for the world, for whoever wants one. -/
+def worldNow (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let zero := mkNatLit 0
+  let some w ← number? (mkApp2 (mkConst ``Layout.bare) m.way.layout zero) | throwError "I can't work out the word for the world."
+  let small ← mkDecideProof (← ltOf zero (mkNatLit 256))
+  let fine := mkAppN (mkConst ``Fine.addBare) #[m.way.layout, m.way.C, m.desk, ← sayAll s.has m.tail, s.bytes, s.fine, zero, small]
+  withNew s spot.e w true fun s v => do
+    let has := .value v w v true :: s.has
+    noting (← s.fineFor has) fine fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
+
 /-- The cell of a new function is there, so now that's the function. -/
 def closedNow (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   gathering s [v] (fun _ => false) fun s => do
@@ -3564,6 +3582,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .unbox v => unboxing s spot v running
       | .bind => binding s spot running
       | .box => boxing s spot running
+      | .world => worldNow s spot running
       | .close => closing s spot running
       | .closed v => closedNow s spot v running
       | .alloc =>
@@ -3709,6 +3728,7 @@ partial def costing (s : Now) : MakeM Expr := do
       let s ← have_ (put e) a true
       costing { s with lifted := (a, spot.e, f, default) :: s.lifted }
   | .closed v => named (← s.liftIn v).1 false fun _ s => costing s
+  | .world => named spot.e true fun _ s => costing s
   | .call =>
     let (what, args) ← splitCall s spot.e
     let mine := what == m.what
