@@ -123,9 +123,9 @@ def onLinux : Speaks asChip calls linux where
   pc _ := rfl
   argument | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ => rfl
   answer | 0, _, _ | 1, _, _ => rfl
-  slip _ _ := Iff.rfl
+  slip _ _ := (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
-  called := ⟨fun h => ⟨⟨h.1, Nat.one_dvd _, h.2⟩, trivial, trivial⟩, fun h => ⟨h.1.1, h.1.2.2⟩⟩
+  called := ⟨fun h => ⟨⟨⟨h.1, Nat.one_dvd _, h.2⟩, trivial, trivial⟩, .none⟩, fun ⟨h, _⟩ => ⟨h.1.1, h.1.2.2⟩⟩
   kept := ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
 
 theorem RealChip.step_known (real : RealChip) {c : Core} {r : real.Rest} {m : Mem 64} {i : Instr} (h : here c m = some i) :
@@ -163,9 +163,9 @@ def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
   pc _ := rfl
   argument | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ => rfl
   answer | 0, _, _ | 1, _, _ => rfl
-  slip _ _ := Iff.rfl
+  slip _ _ := (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
-  called := ⟨fun h => ⟨⟨h.1.1, Nat.one_dvd _, h.1.2⟩, h.2⟩, fun h => ⟨⟨h.1.1, h.1.2.2⟩, h.2⟩⟩
+  called := ⟨fun h => ⟨⟨⟨h.1.1, Nat.one_dvd _, h.1.2⟩, h.2⟩, .none⟩, fun ⟨h, _⟩ => ⟨⟨h.1.1, h.1.2.2⟩, h.2⟩⟩
   kept := Iff.rfl
 
 theorem set_other (c : Core) {d q : Reg} (v : Word) (h : q ≠ d) : (c.set d v).r q = c.r q := ite_eq_right h
@@ -173,7 +173,7 @@ theorem set_same (c : Core) (d : Reg) (v : Word) : (c.set d v).r d = v := ite_eq
 
 /-- An instruction that goes on to the next one, whatever the state. -/
 def Onward : Instr → Prop
-  | .ret | .call _ | .jmp _ | .jne _ | .jae _ | .div _ | .movne _ _ => False
+  | .ret | .call _ | .jmp _ | .jne _ | .jae _ | .div _ | .movne _ _ | .jmpReg _ => False
   | _ => True
 
 theorem onward_goes {is : List Instr} (h : ∀ i ∈ is, Onward i) (s : Core × Mem 64) : asChip.Goes s is := by

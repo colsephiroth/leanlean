@@ -3,6 +3,7 @@ import Tests.Functions
 import Tests.New
 import Tests.Values
 import Tests.Making
+import Tests.Handed
 import Tests.Rules
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
@@ -39,7 +40,7 @@ def forOthers : MetaM (List (Name × Compiled)) := do
 
 open Lean Elab Term Meta in
 /-- For every function that has code, how much of the stack its claim says that it needs. For C, that's what the condition says. For some functions it depends on the
-arguments, so it's a function of those that are a `Nat`, and of how long or how deep the values are that it looks at. -/
+arguments, so it's a function of those that are a `Nat`, of how long or how deep the values are that it looks at, and of how much the functions need that it gets. -/
 elab "all_claims" : term => do
   let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
   let known ← (← forOthers).mapM fun (f, c) => do
@@ -49,7 +50,7 @@ elab "all_claims" : term => do
         let mut stack := last.appArg!
         let mut at_ := 0
         for x in xs do
-          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3) && e.appArg! == x
+          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``Lib.stack 7) && e.appArg! == x
           if (← inferType x).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
             stack := stack.replace fun e => if size e then some n else none
@@ -67,6 +68,10 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
+    else if (`Tests.Handed).isPrefixOf f then
+      -- Any of the functions that the scripts hand over.
+      let most := [``Handed.inFront, ``Handed.behind, ``Handed.capped, ``Handed.fallback].map fun g => ((claims.lookup (g ++ names)).map (· [])).getD 0
+      [List.replicate 9 (most.foldl max 0)]
     else [[]]
   return numbers (small.map stack)
 

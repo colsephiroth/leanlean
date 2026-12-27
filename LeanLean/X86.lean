@@ -2,7 +2,7 @@ import LeanLean.Hardware
 
 /-! # Layer 3: a 64-bit Intel or AMD core (x86-64)
 
-Only the thirty-four instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
+Only the thirty-five instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
 else counts as an instruction without a meaning.
 
 It takes every address you hand over for plain memory that's really there.
@@ -96,6 +96,8 @@ inductive Instr where
   | shrNum (d : Reg) (n : BitVec 6)
   /-- `mov d, s`, with the lowest four bytes of `s`: keep those, and put zeros in front. -/
   | low32 (d s : Reg)
+  /-- `jmp s`: go on at the address in a register. -/
+  | jmpReg (s : Reg)
   deriving DecidableEq, Repr
 
 /-! ## Which bytes stand for which instruction -/
@@ -153,6 +155,7 @@ def bytes : Instr → List Byte
   | shlNum d n => [front true 0 d, 0xc1, regs 3 4 d, 0#2 ++ n]
   | shrNum d n => [front true 0 d, 0xc1, regs 3 5 d, 0#2 ++ n]
   | low32 d s => [front false s d, 0x89, regs 3 s d]
+  | jmpReg s => [front false 0 s, 0xff, regs 3 4 s]
 
 /-- **Math:** f(k) = bytes(i)ₖ for every k < |bytes(i)|
 
@@ -192,6 +195,7 @@ def guess (f : Nat → Byte) : Instr :=
     (if (f 2).extractLsb' 3 3 = 0#3 then addNum else if (f 2).extractLsb' 3 3 = 5#3 then subNum else if (f 2).extractLsb' 3 3 = 4#3 then andNum
       else if (f 2).extractLsb' 3 3 = 1#3 then orNum else cmpNum) (reg₂ (f 0) (f 2)) (join f 3)
   else if f 1 = 0xc1#8 then (if (f 2).extractLsb' 3 3 = 4#3 then shlNum else shrNum) (reg₂ (f 0) (f 2)) ((f 3).extractLsb' 0 6)
+  else if f 1 = 0xff#8 then jmpReg (reg₂ (f 0) (f 2))
   else if (f 1).extractLsb' 3 5 = 0b01010#5 then push (reg₂ (f 0) (f 1))
   else if (f 1).extractLsb' 3 5 = 0b01011#5 then pop (reg₂ (f 0) (f 1))
   else num (reg₂ (f 0) (f 1)) (join f 2)
@@ -212,9 +216,10 @@ private theorem wide_front : ∀ (w : Bool) (r b : Reg), (front w r b).extractLs
 private theorem short_six : ∀ n : BitVec 6, (0#2 ++ n).extractLsb' 0 6 = n := by decide +kernel
 private theorem what_regs : ∀ (how : BitVec 2) (r b : Reg), (regs how r b).extractLsb' 3 3 = r.extractLsb' 0 3 := by decide +kernel
 private theorem reg₂_one : ∀ (how : BitVec 2) (r b : Reg), reg₂ (front true 0#4 b) (regs how r b) = b := by decide +kernel
+private theorem reg₂_short : ∀ (how : BitVec 2) (r b : Reg), reg₂ (front false 0#4 b) (regs how r b) = b := by decide +kernel
 private theorem num_ne : ∀ (h : BitVec 5) (d : BitVec 3), h = 0b10111#5 ∨ h = 0b01010#5 ∨ h = 0b01011#5 →
   h ++ d ≠ 0x89#8 ∧ h ++ d ≠ 0x8b#8 ∧ h ++ d ≠ 0x01#8 ∧ h ++ d ≠ 0x0f#8 ∧ h ++ d ≠ 0x88#8 ∧ h ++ d ≠ 0x29#8 ∧ h ++ d ≠ 0x39#8 ∧
-  h ++ d ≠ 0x21#8 ∧ h ++ d ≠ 0x09#8 ∧ h ++ d ≠ 0x31#8 ∧ h ++ d ≠ 0xf7#8 ∧ h ++ d ≠ 0xd3#8 ∧ h ++ d ≠ 0x81#8 ∧ h ++ d ≠ 0xc1#8 := by decide +kernel
+  h ++ d ≠ 0x21#8 ∧ h ++ d ≠ 0x09#8 ∧ h ++ d ≠ 0x31#8 ∧ h ++ d ≠ 0xf7#8 ∧ h ++ d ≠ 0xd3#8 ∧ h ++ d ≠ 0x81#8 ∧ h ++ d ≠ 0xc1#8 ∧ h ++ d ≠ 0xff#8 := by decide +kernel
 private theorem num_high : ∀ (h : BitVec 5) (d : BitVec 3), (h ++ d).extractLsb' 3 5 = h := by decide +kernel
 
 private theorem join_four (v : BitVec 32) :
@@ -237,23 +242,23 @@ private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide)
     have h4 := g 4 (by decide); have h5 := g 5 (by decide)
     simp only [bytes, four, List.cons_append, List.nil_append, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4 h5
-    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7⟩ := num_ne 0b10111#5 (d.extractLsb' 0 3) (.inl rfl)
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b10111#5 (d.extractLsb' 0 3) (.inl rfl)
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, num_high, reg₂_num, join, h2, h3, h4, h5, join_four]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num, join, h2, h3, h4, h5, join_four]
     rfl
   | push d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
-    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7⟩ := num_ne 0b01010#5 (d.extractLsb' 0 3) (.inr (.inl rfl))
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b01010#5 (d.extractLsb' 0 3) (.inr (.inl rfl))
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, num_high, reg₂_num]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num]
     rfl
   | pop d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
-    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7⟩ := num_ne 0b01011#5 (d.extractLsb' 0 3) (.inr (.inr rfl))
+    obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b01011#5 (d.extractLsb' 0 3) (.inr (.inr rfl))
     simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
-      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, num_high, reg₂_num]
+      ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num]
     rfl
   | call v | jmp v =>
     have g (k : Nat) (hk : k < 5) := h k (by simpa [bytes, four] using hk)
@@ -282,6 +287,10 @@ private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
     simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one]
+  | jmpReg s =>
+    have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
+    simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
+    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₂_short]
   | mul d s | movne d s =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes]); have h3 := h 3 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3
@@ -422,7 +431,7 @@ def Core.pushed (c : Core) : Core :=
 
 -- `Able` leaves out a `div` that has no answer, and `ofShift` doesn't look at the bit if nothing moves.
 set_option linter.panic false in
-/-- **Math:** each of these also does pc := pc + the length of the instruction, except ret and call. Call that new pc `next`.
+/-- **Math:** each of these also does pc := pc + the length of the instruction, except ret, call and jmpReg. Call that new pc `next`.
 - mov: d := s
 - num: d := v
 - add: d := d + s mod 2⁶⁴, and the flags of that
@@ -450,6 +459,7 @@ set_option linter.panic false in
 - addNum, subNum, andNum, orNum, cmpNum: like add, sub, and, or and cmp, with v in the place of s, as a signed number
 - shlNum, shrNum: like shl and shr, with n in the instruction
 - low32: d := s mod 2³²
+- jmpReg: pc := s
 
 **English:** what each instruction does. A load clears the rest of the register. -/
 def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
@@ -501,6 +511,7 @@ def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
     let v := c.r d >>> n.toNat
     ({ c'.set d v with flags := .ofShift c.flags n.toNat v ((c.r d).getLsbD (n.toNat - 1)) (v.msb != (c.r d).msb) }, m)
   | .low32 d s => (c'.set d (((c.r s).setWidth 32).setWidth 64), m)
+  | .jmpReg s => ({ c with pc := c.r s }, m)
 
 /-- **Math:** loads(load) = {b + i}, loads(loadWord) = {b + i, …, b + i + 7}, loads(ret) = loads(pop) = {rsp, …, rsp + 7}, and ∅ for the others
 

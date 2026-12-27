@@ -109,6 +109,42 @@ Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0
 Tests.Flag.raise.arm | 12 | 0 | 0
+Tests.Handed.andThen | 1637 | max (64 + LeanLean.Lib.stack f) (max (64 + LeanLean.Lib.stack g) 208) | Tests.Handed.andThen.room lib f g x: what the functions need that it gets
+Tests.Handed.andThen.arm | 1760 | max (64 + LeanLean.Lib.stack f) (max (80 + LeanLean.Lib.stack g) 224) | Tests.Handed.andThen.arm.room lib f g x: what the functions need that it gets
+Tests.Handed.behind | 7333 | 288 | Tests.Handed.behind.room c xs: 24 for each turn of `reverseAux`
+Tests.Handed.behind.arm | 7920 | 336 | Tests.Handed.behind.arm.room c xs: 24 for each turn of `reverseAux`
+Tests.Handed.both | 2111 | max (80 + LeanLean.Lib.stack f) 208 | Tests.Handed.both.room lib f x xs: what the functions need that it gets
+Tests.Handed.both.arm | 2532 | max (80 + LeanLean.Lib.stack f) 224 | Tests.Handed.both.arm.room lib f x xs: what the functions need that it gets
+Tests.Handed.capped | 4314 | 288 | 16
+Tests.Handed.capped.arm | 4800 | 320 | 16
+Tests.Handed.chosen | 1645 | max (64 + LeanLean.Lib.stack f) (max (64 + LeanLean.Lib.stack g) 208) | Tests.Handed.chosen.room lib b f g x: what the functions need that it gets
+Tests.Handed.chosen.arm | 1836 | max (80 + LeanLean.Lib.stack f) (max (80 + LeanLean.Lib.stack g) 224) | Tests.Handed.chosen.arm.room lib b f g x: what the functions need that it gets
+Tests.Handed.either | 1645 | max (64 + LeanLean.Lib.stack f) (max (64 + LeanLean.Lib.stack g) 208) | Tests.Handed.either.room lib b f g x: what the functions need that it gets
+Tests.Handed.either.arm | 1836 | max (80 + LeanLean.Lib.stack f) (max (80 + LeanLean.Lib.stack g) 224) | Tests.Handed.either.arm.room lib b f g x: what the functions need that it gets
+Tests.Handed.everywhere | 5189 | 80 * LeanLean.deep t + max (80 + LeanLean.Lib.stack f) 256 | Tests.Handed.everywhere.room lib f t: 32 for each turn of `everywhere`, what the functions need that it gets
+Tests.Handed.everywhere.arm | 6476 | 80 * LeanLean.deep t + max (80 + LeanLean.Lib.stack f) 272 | Tests.Handed.everywhere.arm.room lib f t: 32 for each turn of `everywhere`, what the functions need that it gets
+Tests.Handed.fallback | 6514 | 288 | 24
+Tests.Handed.fallback.arm | 7448 | 336 | 24
+Tests.Handed.fromLeft | 3892 | 56 + max (80 + LeanLean.Lib.stack f) 288 | Tests.Handed.fromLeft.room lib f xs: what the functions need that it gets
+Tests.Handed.fromLeft.arm | 4348 | 64 + max (96 + LeanLean.Lib.stack f) 336 | Tests.Handed.fromLeft.arm.room lib f xs: what the functions need that it gets
+Tests.Handed.fromRight | 3956 | 56 + (88 * xs.length + max (80 + LeanLean.Lib.stack f) 288) | Tests.Handed.fromRight.room lib f xs: what the functions need that it gets
+Tests.Handed.fromRight.arm | 4484 | 64 + (96 * xs.length + max (80 + LeanLean.Lib.stack f) 320) | Tests.Handed.fromRight.arm.room lib f xs: what the functions need that it gets
+Tests.Handed.inFront | 4211 | 256 | 24
+Tests.Handed.inFront.arm | 4680 | 272 | 24
+Tests.Handed.keepIf | 8552 | 56 + max (80 + LeanLean.Lib.stack f) 288 | Tests.Handed.keepIf.room lib f xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, what the functions need that it gets
+Tests.Handed.keepIf.arm | 9780 | 64 + max (80 + LeanLean.Lib.stack f) 320 | Tests.Handed.keepIf.arm.room lib f xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, what the functions need that it gets
+Tests.Handed.keepIfArray | 10974 | max (80 + max (80 + LeanLean.Lib.stack f) 304) 192 | Tests.Handed.keepIfArray.room lib f xs: 32 once, a block for an array for each turn of `goOver`, what the functions need that it gets
+Tests.Handed.keepIfArray.arm | 12572 | max (80 + max (80 + LeanLean.Lib.stack f) 368) 208 | Tests.Handed.keepIfArray.arm.room lib f xs: 32 once, a block for an array for each turn of `goOver`, what the functions need that it gets
+Tests.Handed.keepTwo | 1965 | 192 | 48
+Tests.Handed.keepTwo.arm | 2064 | 208 | 48
+Tests.Handed.maps | 8174 | 56 + max (80 + LeanLean.Lib.stack f) 288 | Tests.Handed.maps.room lib f xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, what the functions need that it gets
+Tests.Handed.maps.arm | 9144 | 64 + max (80 + LeanLean.Lib.stack f) 320 | Tests.Handed.maps.arm.room lib f xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`, what the functions need that it gets
+Tests.Handed.orThisOne | 1740 | 192 | 16
+Tests.Handed.orThisOne.arm | 1804 | 208 | 16
+Tests.Handed.times | 9302 | max (64 + LeanLean.Lib.stack f) 496 | Tests.Handed.times.room lib f n xs: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets
+Tests.Handed.times.arm | 10952 | max (80 + LeanLean.Lib.stack f) 752 | Tests.Handed.times.arm.room lib f n xs: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets
+Tests.Handed.twice | 1727 | max (64 + LeanLean.Lib.stack f) 192 | Tests.Handed.twice.room lib f xs: what the functions need that it gets
+Tests.Handed.twice.arm | 1860 | max (64 + LeanLean.Lib.stack f) 208 | Tests.Handed.twice.arm.room lib f xs: what the functions need that it gets
 Tests.Making.Pile.put | 15968 | 496 | Tests.Making.Pile.put.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Pile.put.arm | 18368 | 768 | Tests.Making.Pile.put.arm.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.above | 7724 | 320 | Tests.Making.above.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
