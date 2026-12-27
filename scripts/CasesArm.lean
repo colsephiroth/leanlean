@@ -16,6 +16,7 @@ import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
 import Tests.Arm.WholeMore
+import Tests.Arm.Single
 import Tests.Arm.Dividing
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops

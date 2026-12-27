@@ -1189,6 +1189,14 @@ MAKES = {
     "difference": (["nat"] * 2, "int", lambda a, b: whole(a, b, a - b), lambda a, b: 0, None),
     "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (whole(-p[1]), p[0]), lambda p: CONS, 0),
     "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [whole(x + k) for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)), None),
+    # One number in a structure is just that number, and a proof that comes along isn't there.
+    "further": ([NATS], NATS, lambda xs: [x + 1 for x in xs], lambda xs: CONS * len(xs) + adds(xs, 1), None),
+    "atStart": (["text"], ("pair", "text", "nat"), lambda s: (s, 0), lambda s: CONS, None),
+    "atEnd": (["text"], ("pair", "text", "nat"), lambda s: (s, len(s.encode())), lambda s: CONS, None),
+    "firstList": ([("array", ("pair", NATS, "nat"))], NATS, lambda ps: ps[0][0] if ps else [], lambda ps: 0, 0),
+    "Shelf.put": ([("pair", ("array", ARRAY), "nat"), "nat"], ("pair", ("array", ARRAY), "nat"), lambda s, x: (s[0] + [[x]], x),
+                  lambda s, x: room_for(len(s[0]) + 1) + room_for(0) + pushes(1) + CONS, None),
+    "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), 0),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
@@ -1319,6 +1327,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
                 if name == "Making.intAsk":
                     xs = [random.randrange(7), xs[1], random.choice([xs[2], xs[1], max(xs[1] - 1, -2**31)])]
+                if name == "Making.turnFront":
+                    xs = [[some("nat") for _ in range(3)]]
                 if name == "Making.sameOr" and random.random() < 0.5:
                     xs[1] = xs[0]
                 if name == "Making.without" and xs[0] and random.random() < 0.7:
