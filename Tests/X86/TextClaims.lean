@@ -24,8 +24,8 @@ theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64
 
 def upper (s : String) : String := s.toUpper
 /--
-error: So far I can't call a function when the type of what it gets depends on another value:
-  String.mapAux Char.toUpper s v✝
+error: So far I can't look at the bytes of a string one by one, only at its letters:
+  str.1
 -/
 #guard_msgs in
 compile_def upper
