@@ -2,6 +2,7 @@ import Tests.All
 import Tests.Claims
 import Tests.X86.Native
 import Tests.X86.Program
+import Tests.X86.Life
 
 /-! `costs.txt` says what every compiled function costs: the bytes of its code, how much of the stack it needs and how much new memory. This file stops the build if one of those numbers isn't what the claim
 says any more, and it shows which ones got worse. So nothing gets bigger without somebody noticing.
@@ -42,8 +43,12 @@ def now : CommandElabM (Array Row) := liftTermElabM do
     let some cost ← LeanLean.Compile.Costs.costOf? x64 name | throwError "There's no '{name}.cost'."
     let room := match cost.room with | none => "?" | some n => if cost.turns == "" then n else s!"{n}: {cost.turns}"
     rows := rows.push { function := name.toString, bytes := cost.bytes, stack := cost.stack, room }
-    if let .str p "answer" := name then if env.contains (p ++ `file) then
-      rows := rows.push { function := (p ++ `file).toString, bytes := toString (← bytesOf (p ++ `file)).length, stack := "-", room := "-" }
+  -- A whole program is a file with a promise about it.
+  let programs := env.constants.fold (init := #[]) fun l name _ => match name with
+    | .str p "file" => if env.contains (p ++ `prints) || env.contains (p ++ `plays) then l.push name else l
+    | _ => l
+  for name in programs do
+    rows := rows.push { function := name.toString, bytes := toString (← bytesOf name).length, stack := "-", room := "-" }
   return rows.qsort fun a b => a.function < b.function
 
 def head : String := "What every compiled function costs. The build checks these numbers, and Costs.lean says how to change them. `gcd.arm` is `gcd` for Arm, and the others are for x86-64.

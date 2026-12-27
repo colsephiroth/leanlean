@@ -28,6 +28,7 @@
    "name": "Towards whole programs",
    "parts": [
     "tiny-program",
+    "life",
     "any-program",
     "runtime",
     "lean-itself"
@@ -53,10 +54,11 @@
   {
    "id": "layer-6",
    "name": "Programs",
-   "does": "The goal: real programs whose machine code is proved, that reach only what they were handed. The first piece is there, a whole program that prints a number.",
+   "does": "The goal: real programs whose machine code is proved, that reach only what they were handed. The first pieces are there, and one of them is a whole program that plays Game of Life.",
    "why": "Whole programs, and what they may reach.",
    "kids": [
     "tiny-program",
+    "life",
     "any-program",
     "limits",
     "runtime",
@@ -237,9 +239,9 @@
    "id": "tiny-program",
    "name": "A whole program, proved all the way",
    "state": "built",
-   "does": "Write a normal Lean program that prints a number, and `compile_program` makes a file that Linux can run. The proof covers everything from the first instruction to the last.",
+   "does": "Write a normal Lean program that prints a number, or one that shows a picture, waits and goes on to the next one. `compile_program` makes a file that Linux can run. The proof covers everything from the first instruction to the last.",
    "why": "Usually Lean and its C code start a program and do the printing. In this one there's nothing from Lean's runtime or from C, so only Linux and the chip are left to trust.",
-   "gap": "It can print one number and quit. Text, several lines, reading and files don't work yet.",
+   "gap": "Those are the two kinds that work. A program that does something else in between, reading, and files don't work yet.",
    "defs": [
     {
      "lean": "LeanLean.X86.Prints",
@@ -247,22 +249,70 @@
      "purpose": "It's the promise for a whole program. A program has nobody to go back to, so it needs another one than a function."
     },
     {
-     "lean": "Tests.X86.Program.main_prints",
-     "name": "main_prints",
-     "purpose": "The first program that's proved from start to finish. It prints 21."
+     "lean": "LeanLean.X86.Plays",
+     "name": "Plays",
+     "purpose": "The same for a program that does several things, one after the other: print a text, wait, print the next one."
     },
     {
      "lean": "LeanLean.X86.Prints.so_far",
      "name": "Prints.so_far",
      "purpose": "Linux can stop a program at any moment. What came out until then is still right."
+    },
+    {
+     "lean": "Tests.X86.Program.countdown_plays",
+     "name": "countdown_plays",
+     "purpose": "A small program that counts down, proved from start to finish. It prints 3, 2, 1 and Go!, and waits after each."
     }
    ],
    "on": [
     "LeanLean/X86/Program.lean | structure Prints",
+    "LeanLean/X86/Program.lean | structure Plays",
     "LeanLean/X86/Start.lean",
+    "LeanLean/X86/Pictures.lean",
     "LeanLean/X86/MakeProgram.lean | compile_program",
     "LeanLean/Decimal.lean",
-    "Tests/X86/Program.lean | compile_program main"
+    "Tests/X86/Program.lean | compile_program countdown with 1 MB"
+   ]
+  },
+  {
+   "id": "life",
+   "name": "Game of Life, proved all the way",
+   "state": "built",
+   "does": "A program of 44,042 bytes that plays Game of Life on the screen: a gun that sends out gliders, 840 pictures in all. Every cell in every picture is the way the rules say, and that's proved.",
+   "why": "It's the first program here that's fun to look at. It needs nearly everything that the compiler can do: numbers, types of your own, strings, memory, and calls.",
+   "defs": [
+    {
+     "lean": "Life.life",
+     "name": "life",
+     "purpose": "The rules, the way anybody would tell them. The proof is about these and not about the quick code."
+    },
+    {
+     "lean": "Life.next_right",
+     "name": "next_right",
+     "purpose": "The program works out 64 cells at once. This says that it comes to the same as the rules."
+    },
+    {
+     "lean": "Life.show_right",
+     "name": "show_right",
+     "purpose": "The letters on the screen show the right cells, for every board."
+    },
+    {
+     "lean": "Life.main_plays",
+     "name": "main_plays",
+     "purpose": "Start the file, and that's what you see. It's proved from the first instruction to the last."
+    }
+   ],
+   "on": [
+    "Tests/Life.lean",
+    "Tests/X86/Life.lean",
+    "Tests/X86/LifeStep.lean",
+    "Tests/X86/LifePicture.lean",
+    "Tests/X86/LifeMemory.lean"
+   ],
+   "kids": [
+    "tiny-program",
+    "strings",
+    "make-values"
    ]
   },
   {
@@ -963,10 +1013,12 @@
     "Tests/X86/Making.lean",
     "Tests/X86/MakingMore.lean",
     "Tests/X86/MakingSmall.lean",
+    "Tests/X86/MakingCalls.lean",
     "Tests/X86/MakingClaims.lean",
     "Tests/Arm/Making.lean",
     "Tests/Arm/MakingMore.lean",
     "Tests/Arm/MakingSmall.lean",
+    "Tests/Arm/MakingCalls.lean",
     "Tests/X86/PoolCheats.lean"
    ],
    "defs": [
