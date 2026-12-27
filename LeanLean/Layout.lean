@@ -40,13 +40,13 @@ def wordsNat : List Word → Nat
   | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
 
 /-- What kind of block it is: a cell for a constructor, one of the three rows, or a big number. All but a cell say how many boxes they have, because they can have more than they need. An array's links are its parts. Bytes, letters
-and the words of a number are in here. -/
+and the words of a number are in here, and so is whether the number is below 0. -/
 inductive Form where
   | cell
   | array (room : Nat)
   | bytes (room : Nat) (items : List UInt8)
   | text (room : Nat) (items : List UInt8) (letters : Nat)
-  | big (room : Nat) (words : List Word)
+  | big (room : Nat) (words : List Word) (below : Bool)
 
 /-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
 structure Obj where

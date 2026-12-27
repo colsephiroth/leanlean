@@ -1,0 +1,16 @@
+"""Can a pull request make a difference to a proof or to the compiled code? check.yml and arm.yml skip everything else if not.
+
+    git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I .github/matters.py
+
+With --no-renames, a file that moves counts at both places. Below is a short list of what's safe to skip for, and anything that isn't on it gets everything.
+"""
+import os, sys
+changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
+def safe(f):
+    if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
+    if f in (b"site/film.txt.gz", b"site/life.json"): return False   # these come from the demo, and are compared with it
+    return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
+other = [f for f in changed if not safe(f)]
+skip = bool(changed) and not other
+print(f"{len(changed)} files changed.", "None of them matters here, so the rest is skipped." if skip else f"Everything runs, because of {other[:10]}.")
+with open(os.environ["GITHUB_OUTPUT"], "a") as out: print("skip=" + ("yes" if skip else "no"), file=out)

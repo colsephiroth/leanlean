@@ -144,6 +144,8 @@ structure Now where
   sized : List Expr := []
   /-- How many bits a `Nat` in a word can have. -/
   bits  : Nat := 63
+  /-- And an `Int`. -/
+  intBits : Nat := 32
   deriving Inhabited
 
 /-- What's the same all the way through one function. -/
@@ -404,7 +406,7 @@ partial def closedNumber? (e : Expr) : MetaM (Option Nat) := do
   | _ => return none
 
 /-- `e`, with every such number written out. -/
-def writtenOut (e : Expr) : MetaM Expr := Meta.transform e fun x => do
+def withNumbers (e : Expr) : MetaM Expr := Meta.transform e fun x => do
   unless x.isAppOfArity ``HAdd.hAdd 6 || x.isAppOfArity ``HSub.hSub 6 || x.isAppOfArity ``HMul.hMul 6 do return .continue
   let some n ← closedNumber? x | return .continue
   return .done (← mkNumeral (x.getArg! 0) n)
@@ -547,7 +549,7 @@ def Way.natBits (way : Way) : MetaM Nat := return 64 - (← inWord (mkApp (mkCon
 def Way.intBits (way : Way) : MetaM Nat := do
   let some b ← number? (mkApp (mkConst ``Layout.intBits) way.layout) | throwError "I can't work out how an Int goes in a word."
   return b.nat?.getD (b.rawNatLit?.getD 0)
-/-- What goes into `Int.ofNat` and `Int.negSucc` has to be below this, or there's no word for the `Int`. For Lean's own layout it's 2³¹. -/
+/-- What goes into `Int.ofNat` and `Int.negSucc` has to be below this, or the `Int` needs a block. For Lean's own layout it's 2³¹. -/
 def Way.intMost (way : Way) : MetaM Nat := return 2 ^ (← way.intBits) / 2
 /-- `n < 2 ^ 63`, or whatever else goes in a word. -/
 def goesInWord (n : Expr) : MakeM Expr := do below n (← (← read).way.natBits)
@@ -624,7 +626,6 @@ where
       let inner ← inferType x
       if ← onlyNumber inner then return ← notAddress s x w inner mv restE
     if type.isConstOf ``Nat then return mkAppN (mkConst ``Fine.nat_free) #[L, m.way.C, m.desk, restE, w, s.bytes, v, s.fine, ← wordFits m.way v]
-    if type.isConstOf ``Int then return mkAppN (mkConst ``Fine.int_free) #[L, m.way.C, m.desk, s.bytes, restE, w, v, s.fine]
     if let some (_, size) := if ← isNameType type then some (`_, 1) else sizeOfNumber.find? (type.isConstOf ·.1) then
       return mkAppN (mkConst ``Fine.number_free) #[L, m.way.C, m.desk, restE, w, s.bytes, mkNatLit size, ← numberIn type v, s.fine, ← mkEqRefl (mkConst ``true)]
     -- A constructor without parts.
@@ -874,6 +875,14 @@ def intAsk? (p : Expr) : Option Expr := match p.getAppFnArgs with
   | (``LE.le, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_le) a b)
   | (``GE.ge, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_le) b a)
   | (``Eq, #[.const ``Int _, a, b]) | (``Ne, #[.const ``Int _, a, b]) => some (mkApp2 (mkConst ``intSame_eq) a b)
+  | _ => none
+
+/-- One step that makes an `Int` from a number, or takes its size: the pool's function for it, and what goes in. -/
+def intStep? (e : Expr) : Option (Name × Expr) := match e.getAppFnArgs with
+  | (``Int.ofNat, #[n]) => some (``plainInt, n)
+  | (``intBelow, #[n]) => some (``belowInt, n)
+  | (``intSigned, #[x]) => some (``signedInt, x)
+  | (``Int.natAbs, #[i]) => some (``sizeInt, i)
   | _ => none
 
 /-- `e` with `z` in the place of `a`. -/
@@ -1253,12 +1262,15 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   if let some (.ctorInfo info) := env.find? c then
     if c == ``Nat.succ then return ← ready (.again (← mkAppM ``HAdd.hAdd #[args[0]!, mkNatLit 1]) none)
     if info.induct == ``Int && args.size == 1 then
-      -- The number inside has to be there, and then the word for the `Int` comes from that.
-      let spot ← find s args[0]! false
-      let put (z : Expr) := mkApp f z
-      match spot.todo with
-      | .done => if isSmall args[0]! then return ← ready .box else return { todo := .bind, e := args[0]!, fill := put, whole := false }
-      | _ => return spot.inside put
+      let n := args[0]!
+      -- A small number from the program has its word right there.
+      if let some k := numeral? n then if k < 2 ^ (s.intBits - 1) then return ← ready .box
+      -- `omega` only knows a number that's written the usual way.
+      if let .lit (.natVal k) := n then return ← ready (.again (mkApp f (mkNatLit k)) none)
+      if c == ``Int.negSucc then return ← ready (.again (mkApp (mkConst ``intBelow) (← addOf n (mkNatLit 1))) (some (mkApp (mkConst ``int_succ) n)))
+      -- Otherwise the number inside has to be a value, and the `Int` comes from that.
+      let spot ← find s n true
+      return ← if spot.todo matches .done then ready .row else pure (spot.inside (mkApp f))
     if ownWay.contains info.induct then throwError "So far I can't make this in one go:{indentExpr e}"
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
@@ -1365,7 +1377,7 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       return if v.isAppOfArity ``String.Pos.Raw.mk 1 then .done v.appArg! else .done x
     return ← ready (.again plain (some h))
   if isPure s e then
-    let plain ← writtenOut e
+    let plain ← withNumbers e
     if plain != e then return ← ready (.again plain none)
   match e.getAppFnArgs with
   | (``BEq.beq, #[.const ``Nat _, _, a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq) a b)
@@ -1434,6 +1446,9 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some { spot.inside (put i) with op? := some (e, put i ∘ spot.fill) }
     return some { todo := .row, e, op? := some (e, id) }
+  if let (``Int.natAbs, #[i]) := e.getAppFnArgs then
+    let spot ← find s i true
+    return ← if spot.todo matches .done then ready .row else return some (spot.inside (mkApp f))
   if let some thm := (match e.getAppFnArgs with
       | (``HPow.hPow, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_pow | (``HShiftLeft.hShiftLeft, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shl
       | (``HShiftRight.hShiftRight, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shr | _ => none) then
@@ -1495,7 +1510,7 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     let (p, q) := (← less i xs, ← less j xs)
     noted (mkAnd p q) (andOf p q hi hj) (mkAppN (mkConst ``swapAt) #[α, xs, i, j]) ``swapAt_eq #[hi, hj]
   | ``BEq.beq, #[.const ``String _, _, a, b] => ready (.again (mkApp2 (mkConst ``textSame) a b) none)
-  | ``String.length, _ | ``String.utf8ByteSize, _ | ``textSame, _ | ``natLess, _ | ``natSame, _ | ``intNeg, _ | ``intPart, _ | ``intLess, _ | ``intSame, _ =>
+  | ``String.length, _ | ``String.utf8ByteSize, _ | ``textSame, _ | ``natLess, _ | ``natSame, _ | ``intNeg, _ | ``intSmall, _ | ``intLow, _ | ``intLess, _ | ``intSame, _ =>
     for i in [0:args.size] do
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
@@ -1516,6 +1531,14 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     match spot.todo with
     | .done => if isSmall i then ready .text else return some { todo := .bind, e := i, fill := put, whole := false }
     | _ => return some (spot.inside put)
+  | ``intBelow, #[n] =>
+    let spot ← find s n true
+    if spot.todo matches .done then ready .row else return some (spot.inside (mkApp f))
+  | ``intSigned, #[x] =>
+    let spot ← find s x false
+    match spot.todo with
+    | .done => if isSmall x then ready .row else return some { todo := .bind, e := x, fill := mkApp f, whole := false }
+    | _ => return some (spot.inside (mkApp f))
   | ``Nat.repr, #[.app n@(.const ``UInt64.toNat _) x] =>
     -- Any number in a register will do, also one that's too big for a `Nat` that somebody links to.
     let spot ← find s x false
@@ -1696,6 +1719,19 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
         if let some spot ← sideOfNat s a then return spot.inside (put i)
         continue
       if ← pure !(waits && (← isNative (← inferType a))) <&&> settled s a then continue
+      -- `Int.ofNat n` is enough to go on too. If what comes next needs that number more than once, it's worked out first.
+      if a.isAppOfArity ``Int.ofNat 1 || a.isAppOfArity ``Int.negSucc 1 then
+        if isSmall a.appArg! then continue
+        let twice ← withLocalDeclD `n natType fun n => do
+          let e' := put i (mkApp a.appFn! n)
+          let e' ← match ← withConfig (fun c => { c with zetaDelta := false }) (reduceMatcher? e') with | .reduced e' => pure e' | _ => headFirst e'
+          let uses ← IO.mkRef 0
+          discard <| Meta.transform e' (pre := fun x => do
+            if x == n then uses.modify (· + 1)
+            return if ← (do try isProof x catch _ => return false) then .done x else .continue)
+          return if (← uses.get) > 1 then some (Expr.letE `n natType a.appArg! (e'.abstract #[n]) false) else none
+        if let some e' := twice then return { todo := .again e' none, e }
+        continue
       let spot ← find s a (m == .linked && !(← isNative (← inferType a)))
       unless spot.todo matches .done do return spot.inside (put i)
   -- Now Lean can say where it gets stuck.
@@ -1716,7 +1752,7 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     mkAppN f <| args.zipIdx.map fun (a, i) => if places.contains i then there a else match a with
       | .lam n t b bi => if places.all (· < i) then .lam n (there t) b bi else a
       | _ => a
-  -- An `Int` in a word is one of its two constructors, and the word says which.
+  -- An `Int` is one of its two constructors, and there's a function that says which.
   if (← whnfR (← inferType major)).isConstOf ``Int && major.isFVar then
     let same := mkApp (mkConst ``int_which) major
     let some (_, _, which) := (← inferType same).eq? | throwError "no equation"
@@ -1790,7 +1826,7 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     let inst' ← synthInstance (mkApp (mkConst ``Decidable) q)
     let type ← inferType e
     return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) }
-  -- For two `Int`s, it's a function that looks at their words.
+  -- For two `Int`s, it's a function that finds out.
   let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``Int then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
   let instead (x new same : Expr) (means? : Option (Expr × Expr × Expr)) (p' := p') : MetaM Spot := do
     let f ← withLocalDeclD `p (.sort .zero) fun p => withLocalDeclD `i (mkApp (mkConst ``Decidable) p) fun i => do mkLambdaFVars #[p, i] (put p i)
@@ -2047,11 +2083,11 @@ def Now.fits (s : Now) (p : Expr) (yes : Bool) (h : Expr) (k : Now → MakeM Exp
     unless ← isDefEq (← s.before p).1 (s.needs.getArg! 1) do return ← k s
   s.answered p yes h k
 
-/-- Is it never an address, whatever it is? A `Nat` isn't one of those, because a big one has a block of its own. -/
+/-- Is it never an address, whatever it is? A `Nat` and an `Int` aren't among those, because a big one has a block of its own. -/
 partial def neverAddress (type : Expr) : MetaM Bool := do
   let t ← whnfR type
   if let some c := t.getAppFn.constName? then if let some i ← onlyField? c then return ← withLocalDeclD `x t fun x => do neverAddress (← inferType (.proj c i x))
-  return t.isConstOf ``Int || (sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8) || (← isNameType t)
+  return (sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8) || (← isNameType t)
 
 def Has.isFor (v : Expr) : Has → Bool
   | .value v' .. => v' == v
@@ -2660,19 +2696,15 @@ def peeking (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     let seen ← mkAppM ``Fine.see #[fine, front, slot, mem, can]
     let type ← inferType p.v
     let type' ← whnfR type
-    let size? := if ← isNameType type' then some 1 else (sizeOfNumber.find? (type'.isConstOf ·.1)).map (·.2)
-    let pm ← match size? with
-      | some size => pure (mkApp2 (mkConst ``Made.number) (mkNatLit size) (← numberIn type' p.v))
-      | none => madeOfValue type' p.v
+    let some size := if ← isNameType type' then some 1 else (sizeOfNumber.find? (type'.isConstOf ·.1)).map (·.2) |
+      throwError "I can't just look at this:{indentExpr p.v}"
+    let pm := mkApp2 (mkConst ``Made.number) (mkNatLit size) (← numberIn type' p.v)
     let seenT (x : Expr) : MakeM Expr := do
       return mkAppN (mkConst ``LeanLean.Seen) #[mkNatLit 64, m.way.layout, m.way.C, m.desk, s.bytes, ← sayAll s.has (m.tail),
         ← mkListLit (mkApp2 (mkConst ``Prod [0, 0]) wordType madeType) [mkApp4 (mkConst ``Prod.mk [0, 0]) wordType madeType x pm]]
     let seen := saying (← seenT x) seen
-    let took ← match size? with
-      | some size =>
-        let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
-        mkAppM ``Seen.take_number #[seen, ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← whnf alone))]
-      | none => mkAppM ``Seen.take_int #[seen]
+    let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
+    let took ← mkAppM ``Seen.take_number #[seen, ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← whnf alone))]
     naming `link wordType x fun x => do
       let has := .value p.v x p.v true :: s.has
       noting (m.way.fine m.desk s.P (← sayAll has (m.tail))) took fun fine => do
@@ -2731,41 +2763,24 @@ def withCell (s : Now) (spot : Spot) (a P took : Expr) (rest : List Has) (now : 
         let has := .value v a v false :: rest
         noting (← s.fineFor has) (← mkAppM ``Took.fine #[took]) fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
 
-/-- Make a word for `Int.ofNat n` or `Int.negSucc n`, where `n` is in a register. If it's too big for that, give up. -/
+/-- The word for `Int.ofNat n` or `Int.negSucc n`, where `n` is a small number from the program. -/
 def boxingInt (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let n := spot.e.appArg!
+  let some i := numeral? n | throwError "I can't work out the word for this:{indentExpr spot.e}"
   let below0 := spot.e.isAppOf ``Int.negSucc
-  let bits ← m.way.intBits
-  let p ← ltOf n (mkNatLit (← m.way.intMost))
-  let go (h : Expr) : MakeM Expr := noting p h fun h => s.fits p true h fun s => do
-    let i := mkApp (mkConst ``Layout.nat) m.way.layout
-    let (shift, plus) ← inWord i
-    let all := 2 ^ bits - 1
-    -- Below 0 it's counted down from the top.
-    let said ← if below0 then mkAppM ``HSub.hSub #[mkNatLit all, n] else pure n
-    let of := mkApp2 (mkConst ``InWord.of) i said
-    let word := mkApp (mkConst ``BitVec.ofNat) (mkNatLit 64)
-    let (w, is) ← match numeral? n with
-      | some n =>
-        let w := wordIs ((if below0 then all - n else n) * 2 ^ shift + plus)
-        pure (w, saying (eqOf wordType w (mkApp word of)) (mkApp2 (mkConst ``rfl [1]) wordType w))
-      | none =>
-        let x ← addOf (← mkAppM ``HMul.hMul #[said, mkNatLit (2 ^ shift)]) (mkNatLit plus)
-        let two ← addOf (← mkAppM ``HMul.hMul #[mkNatLit (2 ^ shift), said]) (mkNatLit plus)
-        let h ← byNumbers (eqOf natType x two)
-        pure (mkApp word x, saying (eqOf wordType (mkApp word x) (mkApp word of)) (mkAppN (mkConst ``congrArg [1, 1]) #[natType, wordType, x, of, word, saying (eqOf natType x of) h]))
-    let two ← mkAppM ``HPow.hPow #[mkNatLit 2, mkApp (mkConst ``Layout.intBits) m.way.layout]
-    let small ← byNumbers (← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) (mkNatLit (2 ^ bits)))
-    let small ← mkExpectedTypeHint small (← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) two)
-    let fine ← if below0 then
-        let top ← mkExpectedTypeHint (← mkEqRefl (mkNatLit (2 ^ bits))) (eqOf natType (← addOf (mkNatLit all) (mkNatLit 1)) two)
-        mkAppM ``Fine.addNegInt #[s.fine, small, top, is]
-      else mkAppM ``Fine.addInt #[s.fine, small, is]
-    naming `w wordType w fun w => withFree s spot w fine k
-  if let some h ← byNumbers? p then return ← go h
-  deciding p (← synthInstance (mkApp (mkConst ``Decidable) p)) go fun h => do s.fits p false h fun s => do
-    noting (← ltOf (← s.left) (mkNatLit tooMuch)) (← mkAppM ``Piece.left_lt #[s.bytes, m.desk]) fun _ => giveUp s
+  let (shift, plus) ← inWord (mkApp (mkConst ``Layout.nat) m.way.layout)
+  -- Below 0 it's counted down from the top.
+  let all := 2 ^ (← m.way.intBits) - 1
+  let w := wordIs ((if below0 then all - i else i) * 2 ^ shift + plus)
+  let small ← mkDecideProof (← ltOf n (mkApp (mkConst ``Layout.intMost) m.way.layout))
+  let fine ← if below0 then mkAppOptM ``Fine.addBelow #[none, none, none, none, none, w, none, mkNatLit all, s.fine, small, mkApp2 (mkConst ``rfl [1]) natType (mkNatLit (all + 1)), rflWord w]
+    else mkAppOptM ``Fine.addPlain #[none, none, none, none, none, w, none, s.fine, small, rflWord w]
+  naming `w wordType w fun w => withNew s spot.e w false fun s v => do
+    let has := .value v w v false :: s.has
+    noting (← s.fineFor has) fine fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
+where
+  rflWord (w : Expr) : Expr := mkApp2 (mkConst ``rfl [1]) wordType w
 
 /-- Put a number where somebody can link to it. -/
 def boxing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -3521,7 +3536,7 @@ def textFor (way : Way) (e : Expr) : MetaM Name := do
 def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
   let args := e.getAppArgs
   if e.isStringLit then return some (mkNatLit (← literal way e).1)
-  if let some (f, a, b) := (natOp? e).orElse fun _ => if isSmall e then some (``wordNat, e, e) else none then
+  if let some (f, a, b) := (natOp? e).orElse fun _ => if let some (f, x) := intStep? e then some (f, x, x) else if isSmall e then some (``wordNat, e, e) else none then
     let num (x : Expr) : MetaM Expr := do
       let some n ← number? x | throwError "I can't work out how big numbers lie in memory."
       return n
@@ -3533,7 +3548,10 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
       | ``mulNat => pure (e, ← addOf (words a) (words b))
       | ``andNat | ``orNat | ``xorNat => pure (← mkAppM ``Max.max #[a, b], ← mkAppM ``Max.max #[words a, words b])
       | ``divNat | ``modNat => pure (a, ← addOf (← addOf (words a) (words b)) (mkNatLit 1))
+      | ``belowInt | ``sizeInt => pure (e, words (if f == ``sizeInt then e else a))
       | _ => pure (e, mkNatLit 1)
+    if [``plainInt, ``belowInt, ``signedInt].contains f then
+      return some (mkApp5 (mkConst ``intNeed) (mkNatLit (← way.intMost)) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
     return some (mkApp5 (mkConst ``numberNeed) (← num (mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) way.layout))) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
   if e.isAppOf ``Nat.repr || e.isAppOf ``String.singleton then return some (mkNatLit (← numberRoom way))
   if e.isAppOf ``String.append then
@@ -3548,7 +3566,7 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
   | ``Array.push => return need (← addOf (← size args[1]!) (mkNatLit 1))
   | _ => return need (← size args[1]!)
 
-/-- A step with numbers of any size: work out `a + b`, `a - b` or `a * b`, or make a value from a number in a register. -/
+/-- A step with numbers of any size: work out `a + b`, `a - b` or `a * b`, make a value from a number in a register, or go from a `Nat` to an `Int` and back. -/
 def numberStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
@@ -3558,17 +3576,21 @@ def numberStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := 
   let wordFor (v : Expr) : MetaM Expr := do
     let some kn := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
     return kn.word
-  let vs := match natOp? e with | some (_, a, b) => [a, b] | none => []
+  let step? := intStep? e
+  let vs := match natOp? e, step? with | some (_, a, b), _ => [a, b] | none, some (f, x) => if f == ``signedInt then [] else [x] | _, _ => []
   gathering s vs later fun s => do
     let l ← s.left
     s.spending need before is fun s n => do
       let (f, own) ← match natOp? e with
         | some (f, a, b) => pure (f, #[m.desk, ghost natType a, ← wordFor a, ghost natType b, ← wordFor b])
         | none =>
-          let w ← match e.getAppFnArgs with
-            | (``UInt64.toNat, #[x]) => pure (mkApp (mkConst ``UInt64.toBitVec) x)
-            | _ => pure (← rawNat e).1
-          pure (``wordNat, #[m.desk, w])
+          if let some (f, x) := step? then
+            if f == ``signedInt then pure (f, #[m.desk, mkApp (mkConst ``UInt64.toBitVec) x]) else pure (f, #[m.desk, ghost (← inferType x) x, ← wordFor x])
+          else
+            let w ← match e.getAppFnArgs with
+              | (``UInt64.toNat, #[x]) => pure (mkApp (mkConst ``UInt64.toBitVec) x)
+              | _ => pure (← rawNat e).1
+            pure (``wordNat, #[m.desk, w])
       let pre ← mkAppM ``And.intro #[s.fine, Now.le_refl (← addOf l need)]
       calling (← poolFn f) (own ++ #[← s.rest vs.length, ghost natType l, ghost natType need, s.P]) pre fun r _ h => s.receives spot l n (s.has.drop vs.length) r h k
 
@@ -3612,21 +3634,18 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← calling (← poolFn (if c == ``natLess then ``lessNat else ``sameNat)) #[ghost wordType m.desk, ← wordFor a, ← wordFor b, ghost natType a, ghost natType b, ← s.rest 0, s.P] pre fun r _ h => do
       naming `is (mkConst ``Bool) r fun x => do
         noting (← mkEq spot.e x) (← mkAppM (if c == ``natLess then ``natLess_got else ``natSame_got) #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
-  if let some (f, got) := [(``intNeg, ``negInt, ``intNeg_got), (``intLess, ``lessInt, ``intLess_got), (``intSame, ``sameInt, ``intSame_got)].lookup c then
+  if let some (f, got) := [(``intNeg, ``negInt, ``intNeg_got), (``intSmall, ``smallInt, ``intSmall_got), (``intLess, ``lessInt, ``intLess_got), (``intSame, ``sameInt, ``intSame_got), (``intLow, ``lowInt, ``intLow_got)].lookup c then
     let ghosts := args.map (ghost (mkConst ``Int))
-    let pre ← if h : args.size = 2 then mkAppM ``Fine.int_words #[s.fine, ← s.holding args[0], ← s.holding args[1]] else mkAppM ``Fine.int_word #[s.fine, ← s.holding args[0]!]
-    return ← calling (← poolFn f) ((← args.mapM fun v => (wordFor v : MetaM Expr)) ++ ghosts) pre fun r _ h => do
+    let there ← if h : args.size = 2 then mkAppM ``And.intro #[← s.holding args[0], ← s.holding args[1]] else s.holding args[0]!
+    let pre ← mkAppM ``And.intro #[s.fine, there]
+    let own := #[ghost wordType m.desk] ++ (← args.mapM fun v => (wordFor v : MetaM Expr)) ++ ghosts ++ #[← s.rest 0, s.P]
+    return ← calling (← poolFn f) own pre fun r _ h => do
+      if c == ``intLow then return ← naming `low wordType r fun x => do
+        let u64 := mkConst ``UInt64
+        let x := mkApp (mkConst ``UInt64.ofBitVec) x
+        noting (eqOf u64 spot.e x) (← mkAppM got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x (some is))
       naming `is (mkConst ``Bool) r fun x => do
         noting (← mkEq spot.e x) (← mkAppM got #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
-  if c == ``intPart then
-    let pre ← mkAppM ``Fine.int_word #[s.fine, ← s.holding args[0]!]
-    let bits ← m.way.intBits
-    return ← calling (← poolFn ``partInt) #[← wordFor args[0]!, ghost (mkConst ``Int) args[0]!] pre fun r _ h => do
-      naming `n wordType r fun n => do
-        let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) n
-        noting (eqOf natType spot.e n) (← mkEqSymm (← mkAppM ``And.left #[h])) fun is => do
-          let most ← ltOf (← mkAppM ``HMul.hMul #[mkNatLit 2, n]) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit bits])
-          noting most (← mkExpectedTypeHint (← mkAppM ``And.right #[h]) most) fun _ => do k (← s.swap natType spot.fill spot.e n (some is))
   if c == ``lowOf then
     let n := args[0]!
     let pre ← mkAppM ``And.intro #[s.fine, ← s.holding n]
@@ -3717,7 +3736,7 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
   if e.isStringLit || e.isAppOf ``Nat.repr || e.isAppOf ``String.singleton then return ← writing s spot k
-  if (natOp? e).isSome || isSmall e then return ← numberStep s spot k
+  if (natOp? e).isSome || (intStep? e).isSome || isSmall e then return ← numberStep s spot k
   let args := e.getAppArgs
   let c := e.getAppFn.constName!
   let type ← inferType e
@@ -3943,8 +3962,7 @@ partial def costing (s : Now) : MakeM Expr := do
     if let (``afterAt, #[t, i]) := spot.e.getAppFnArgs then
       let near := mkApp2 (mkConst ``after_near) t i
       return ← knowing (← inferType near) near (number spot.e false spot.fill)
-    let bits ← if spot.e.isAppOf ``intPart then return ← assuming (← ltOf spot.e (mkNatLit (← m.way.intMost))) (number spot.e true spot.fill) else pure 63
-    assuming (← below spot.e bits) (number spot.e true spot.fill)
+    assuming (← below spot.e 63) (number spot.e true spot.fill)
   | .row =>
     let more ← named spot.e (← neverAddress (← inferType spot.e)) fun _ s => costing s
     match ← rowNeedFor m.way spot.e with
@@ -3963,12 +3981,7 @@ partial def costing (s : Now) : MakeM Expr := do
   | .box =>
     let type ← whnfR (← inferType spot.e)
     if !isSmall spot.e then if type.isConstOf ``Nat || type.isConstOf ``UInt64 then return ← number spot.e false spot.fill
-    if type.isConstOf ``Int then
-      let p ← ltOf spot.e.appArg! (mkNatLit (← m.way.intMost))
-      let go : MakeM Expr := named spot.e true fun _ s => costing s
-      if (← byNumbers? p).isSome then return ← go
-      let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← go))
-      return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
+    if type.isConstOf ``Int then return ← named spot.e false fun _ s => costing s
     if type.isConstOf ``Nat || (← neverAddress type) then return ← named spot.e true fun _ s => costing s
     plus (mkNatLit (← m.way.room [.inside 8])) (← named spot.e false fun _ s => costing s)
   | .alloc =>
@@ -4466,7 +4479,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                     let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
                     let needs := need.beta (names ++ spare)
                     unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
-                    let s : Now := { P, fine, has, known, cur := what.beta names, same, needs, atom, bits := ← way.natBits }
+                    let s : Now := { P, fine, has, known, cur := what.beta names, same, needs, atom, bits := ← way.natBits, intBits := ← way.intBits }
                     let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
                     withReader ({ · with args := names, values := values.map sub }) do
                       let (needs', is) ← opened need (names ++ spare)
@@ -4617,7 +4630,7 @@ where
           known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
           has := has ++ [.value x (wordIs 0) x free]
         let cur := (← inside? e).elim e (·.1)
-        let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits }
+        let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits, intBits := ← way.intBits }
         let body ← (costing s).run maker
         addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
       return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name

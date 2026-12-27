@@ -25,7 +25,7 @@ CODE = [0x10000, 0xfffff000, 0x700000000000]
 DATA = [0x20000, 0xffffb000, 0x710000000000]
 PAGE = 4096
 # For whole functions: some pages of code, blocks of up to three pages, and a stack.
-FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 16 * PAGE, 0x730000000000
+FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 32 * PAGE, 0x730000000000
 # The order in which Linux keeps the registers, and the order in which the chip counts them.
 LINUX = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax pc cs flags rsp ss fs_base gs_base ds es fs gs").split()
 CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()

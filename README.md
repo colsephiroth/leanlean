@@ -1611,38 +1611,64 @@ structure Place where
 def Place.turn (p : Place) : Place := ⟨-p.y, p.x⟩
 
 theorem turn_compiled (p : Place) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made p) :: others)) :
-    Makes linux Place.turn.code leanCounts desk (desk, w, P) p.turn others P (Place.turn.room p) 240
+    Makes linux Place.turn.code leanCounts desk (desk, w, P) p.turn others P (Place.turn.room p) 336
 
 theorem turn_small (p : Place) (small : -2 ^ 31 < p.y ∧ p.y < 2 ^ 31) : Place.turn.room p = 24
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 240 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
-- **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and the numbers in it need none.
+- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 336 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
+- **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and small numbers in it need none.
 
-**What an `Int` looks like.** In Lean, an `Int` can be as large as you like. This limit is LeanLean's, and it's only for now: so far there's only a word for one from −2³¹ to 2³¹ − 1. Larger ones [come next](#the-order-of-work).
+**What an `Int` looks like.** An `Int` can be as large as you like, above 0 and below. From −2³¹ to 2³¹ − 1 it goes into a word:
 
 ```lean
 def Layout.intOf (L : Layout) (i : Int) : Nat := L.nat.of (BitVec.ofInt L.intBits i).toNat
 ```
 
 - **Math:** int(i) = 2 · (i mod 2³²) + 1, for −2³¹ ≤ i < 2³¹
-- **English:** it's 32 bits, and below 0 it's counted down from 2³². So −1 looks like 2³² − 1. The 1 at the end says that it's no address. That's how Lean's own runtime does it on a computer with 64 bits.
+- **English:** it's 32 bits, and below 0 it's counted down from 2³². So −1 looks like 2³² − 1. The 1 at the end says that it's no address.
 
-If one gets larger than that on the way, the function gives the same error as for no memory, and `f.room` says so: then it's 2⁶⁴ − 1, and nobody has that much. It's never a wrong number.
+Outside of that there's a block, and it's [the one for a large `Nat`](#numbers-of-any-size), with one more thing in it. The digits say how far the number is from 0, and the word that says how many digits there are also says the sign:
 
-**How it works out something.** An `Int` is `Int.ofNat n` or `Int.negSucc n`, and the second one is −n − 1. A question about the word says which one it is, and gives n. From there on it's a function on natural numbers. So `intAdd` in `Whole.lean` is ordinary Lean with four cases, and `int_add` proves that it's Lean's own `+`. `Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those.
+```lean
+def sized (C : Counts L) (k : Nat) (below : Bool) : Nat := if below then (2 ^ C.bigSize.width - k) % 2 ^ C.bigSize.width else k
+```
+
+- **Math:** let |i| have k digits, and let bigSize be 31 bits wide, as in Lean. For i > 0 they say k, and the bit above them is 0. For i < 0 they say 2³¹ − k, and the bit above them is 1. As one number of 32 bits that's k or 2³² − k.
+- **English:** so the digits of −2⁷⁰ and 2⁷⁰ are the same, and what tells them apart is the word in front of them. A number that would fit in a word is never in a block, so each `Int` looks one way only.
+
+That's how Lean's own runtime does it on a computer with 64 bits, box by box: GMP keeps the sign in the size, and `leanCounts` says the same. From 2⁶³ on, `n : Nat` and `(n : Int)` are even the same block. Between 2³¹ and 2⁶³ they aren't: there a `Nat` still fits in a word, and an `Int` doesn't.
+
+**How it works out something.** `intAdd` in `Whole.lean` is ordinary Lean, and `int_add` proves that it's Lean's own `+` for every pair of numbers:
+
+```lean
+def intAdd (i j : Int) : Int :=
+  if intSmall i = true ∧ intSmall j = true then intSigned ((intLow i).wrappingAdd (intLow j))
+  else if intNeg i = true then if intNeg j = true then intBelow (intPlus i j) else intGap j i
+  else if intNeg j = true then intGap i j else .ofNat (intPlus i j)
+
+theorem int_add : Int.add = intAdd
+```
+
+- **Math:** if both are between −2³¹ and 2³¹ − 1, then i + j is worked out mod 2⁶⁴, and nothing gets lost. Otherwise i + j is −(|i| + |j|), |j| − |i|, |i| − |j| or |i| + |j|, by the two signs.
+- **English:** two small numbers go through registers. Anything else goes through the functions for large natural numbers, which were there already. New in the pool are only the steps from one to the other: asking for the sign, comparing, taking the size, and putting a sign on a number. If the number needs 64 bits or more and nobody else has the block, the sign changes right there, without copying a digit.
+
+`Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those. Nobody has to trust any of it: if one of these functions were wrong, its proof wouldn't go through. `i / j` and `i % j` follow Lean, so what's left is never below 0, and `i / 0` is 0.
+
+**What a claim says.** The same as for a large `Nat`: for all inputs, the right answer or "out of memory", and the second one only if fewer than `f.room` boxes in a row were free. As long as every number stays between −2³¹ and 2³¹ − 1, the numbers themselves need no room at all.
 
 This is what works so far, in functions that make values:
 
-- **Working out:** `i + j`, `i - j`, `i * j`, `-i`, `i / j`, `i % j`, `i.natAbs`, `min`, `max`, and `(n : Int)` for a `Nat`
+- **Working out:** `i + j`, `i - j`, `i * j`, `-i`, `i / j`, `i % j`, `i.natAbs`, `i.toNat`, `min`, `max`, and `(n : Int)` for a `Nat`
 - **Asking:** `<`, `≤`, `=`, `≠` and `==`, and `match i with | .ofNat n => … | .negSucc n => …`
+- **Large numbers in the program**, like `-18446744073709551616`
 - **Keeping them:** in lists, arrays, trees and structures of your own
 
 **What doesn't work yet:**
 
-- One that needs more than 32 bits. Lean's own programs can work with those, and ours can't yet. Lean has a block for them, like the one for a large `Nat`, so what's there for large `Nat`s can be used again.
-- Functions that answer with a number and only look at values. They don't know what an `Int` looks like.
+- Functions that answer with a number and only look at values, so ones that get an `Int` with `@&`. They don't know what an `Int` looks like. Without the mark it works, and then the function cleans the value up.
 - Powers, bits and `toString`.
+- Short code. A function that adds two `Int`s has about 40,000 bytes, because everything that it calls comes along each time. With two small numbers only a small part of that runs.
 
 ### Functions that get a function
 
@@ -1985,7 +2011,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
-7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a number from 2⁶³ on looks comes from the source of Lean's runtime, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
+7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
 8. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
@@ -2002,7 +2028,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [an `Int` that fits in a word](#numbers-below-0). Larger `Int`s come next.
+   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done, and so is [`Int`](#numbers-below-0), except for powers, bits and text.
    5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done, and [making new ones](#functions-that-make-a-function) while the program runs is too.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
@@ -2136,7 +2162,8 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/BigDivide.lean` | dividing, bit by bit, and what's left over |
 | 5 | `LeanLean/BigBits.lean` | `&&&`, `\|\|\|` and `^^^`, word by word |
 | 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
-| 5 | `LeanLean/Whole.lean` | `Int`: asking its word something, taking it apart, making a new one, and working with it |
+| 5 | `LeanLean/Whole.lean` | `Int`: what its word says if it's small, and working with ones of any size, by way of natural numbers |
+| 5 | `LeanLean/BigInt.lean` | the pool's functions for an `Int`: its sign, comparing, its size, and going from a `Nat` to an `Int` and back |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -2160,6 +2187,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
 | 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean. `Pool/Digits.lean` and `Pool/DigitsArm.lean` are for numbers of any size as text |
+| 5 | `Pool/Ints.lean` | `Pool/IntsArm.lean` | the pool's functions for an `Int` as machine code |
 | 5 | `Pool/Whole.lean` | `Pool/WholeArm.lean` | adding, multiplying and dividing `Int`s as machine code |
 | 6 | `X86/Program.lean` | | what a whole program promises |
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |

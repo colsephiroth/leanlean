@@ -4,7 +4,7 @@ import LeanLean.LetterMade
 import LeanLean.LetterText
 import LeanLean.BigMade
 import LeanLean.BigBits
-import LeanLean.Whole
+import LeanLean.BigInt
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -20,7 +20,7 @@ set_option linter.panic false
 open Lean Meta Elab Term
 
 /-- The functions that every pool needs, in the order in which they use each other. -/
-def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.spendNote, ``LeanLean.restoreNote, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
+def natFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.spendNote, ``LeanLean.restoreNote, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
   ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.putLetter, ``LeanLean.oneText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText, ``LeanLean.sixText, ``LeanLean.letterStarts, ``LeanLean.letterText, ``LeanLean.afterText,
@@ -28,8 +28,14 @@ def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.s
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
   ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
-  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord,
-  ``LeanLean.negInt, ``LeanLean.partInt, ``LeanLean.lessInt, ``LeanLean.sameInt]
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord]
+
+/-- And those that read and make an `Int` of any size. They call the ones above. -/
+def intFunctions : List Name := [
+  ``LeanLean.negInt, ``LeanLean.lowInt, ``LeanLean.countDigits, ``LeanLean.smallInt, ``LeanLean.orderDigits, ``LeanLean.orderBlocks, ``LeanLean.lessInt, ``LeanLean.sameInt, ``LeanLean.copyDigits, ``LeanLean.closeDigits, ``LeanLean.signBlock,
+  ``LeanLean.oneWord, ``LeanLean.plainInt, ``LeanLean.belowInt, ``LeanLean.signedInt, ``LeanLean.sizeBlock, ``LeanLean.sizeInt]
+
+def poolFunctions : List Name := natFunctions ++ intFunctions
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
@@ -84,6 +90,9 @@ partial def shorter (counts : Expr) (numbers : List (Expr × Expr)) (size : Name
   let .const c _ := counts | none
   some (mkAppN (mkConst (c ++ .mkSimple f.getString!)) (x.getAppArgs[n:].toArray.map (shorter counts numbers size)))
 
+/-- Some numbers of the layout stand inside these small ones, so they're written out first. -/
+def writtenOut (e : Expr) : MetaM Expr := deltaExpand e fun f => f == ``infoOf || f == ``backInt || f == ``rankOf || f == ``smallWord
+
 /-- Fill in the layout and its counts. Whatever uses another one of these functions uses that one with the same layout. -/
 def fillIn (c : Name) : MetaM Unit := do
   let counts := Lean.mkConst c
@@ -93,14 +102,14 @@ def fillIn (c : Name) : MetaM Unit := do
   -- Some of them are for addresses of any size, and some only for 64 bits.
   let headFor (f : Name) : Array Expr := if (env.find? f).any (·.type.bindingDomain!.isConstOf ``Nat) then #[boxBits, L, counts] else #[L, counts]
   -- The heads of new rows are the same each time.
-  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead].mapM fun h => do
+  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead, ``Counts.sizeTop, ``Counts.belowBit].mapM fun h => do
     let e := mkApp2 (mkConst h) L counts
     return (e, (← number? e).getD e)
   -- And so is what comes at the end of a string.
   let ends ← endsOf L
   let limit := mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) L)
   let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
-    (← [``Layout.intHalf, ``Layout.intMask].mapM fun f => do let e := mkApp (mkConst f) L; return (e, (← number? e).getD e))
+    (← [``Layout.intHalf, ``Layout.intMask, ``Layout.intTop].mapM fun f => do let e := mkApp (mkConst f) L; return (e, (← number? e).getD e))
   let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
     let name := poolName c f
@@ -110,7 +119,7 @@ def fillIn (c : Name) : MetaM Unit := do
     let type ← inferType whole
     let info ← getConstInfo f
     let loops ← callsItself f
-    let value := if loops then whole else short (info.value!.beta head)
+    let value ← if loops then pure whole else short <$> writtenOut (info.value!.beta head)
     addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
     let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
     setEnv env
@@ -264,9 +273,11 @@ def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Cont
   fillIn c
   for f in poolHelpers do
     unless (← getEnv).contains (f ++ b.names ++ `code) do compile b (mkIdent f)
-  for f in poolFunctions do
-    let name := poolName c f
-    compile b (mkIdent name)
+  for f in natFunctions do compile b (mkIdent (poolName c f))
+
+/-- And for those that have to do with an `Int`. -/
+def compileInts (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
+  for f in intFunctions do compile b (mkIdent (poolName c f))
 
 /-- `fill_in_pool leanCounts` writes the pool's functions for this layout, but no machine code yet. -/
 elab "fill_in_pool " c:ident : command => Lean.Elab.Command.liftTermElabM do fillIn (← realizeGlobalConstNoOverloadWithInfo c)
@@ -276,5 +287,11 @@ elab "compile_pool " c:ident : command => Lean.Elab.Command.liftTermElabM do com
 
 @[inherit_doc compilePool]
 elab "compile_pool " c:ident " for " &"arm" : command => Lean.Elab.Command.liftTermElabM do compilePool arm (← realizeGlobalConstNoOverloadWithInfo c)
+
+/-- `compile_int_pool leanCounts` makes the machine code that every function needs that reads or makes an `Int` with this layout. `compile_pool` comes first. -/
+elab "compile_int_pool " c:ident : command => Lean.Elab.Command.liftTermElabM do compileInts x86 (← realizeGlobalConstNoOverloadWithInfo c)
+
+@[inherit_doc compileInts]
+elab "compile_int_pool " c:ident " for " &"arm" : command => Lean.Elab.Command.liftTermElabM do compileInts arm (← realizeGlobalConstNoOverloadWithInfo c)
 
 end LeanLean.Compile.Command
