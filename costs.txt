@@ -145,13 +145,9 @@ Tests.Handed.fallback | 6514 | 288 | 24
 Tests.Handed.fallback.arm | 7448 | 336 | 24
 Tests.Handed.firstFrom | 3492 | max (48 + LeanLean.Lib.stack f) 272 | Tests.Handed.firstFrom.room lib f: what the functions need that it gets
 Tests.Handed.firstFrom.arm | 3684 | max (48 + LeanLean.Lib.stack f) 320 | Tests.Handed.firstFrom.arm.room lib f: what the functions need that it gets
-Tests.Handed.fromLeft | 3892 | 56 + max (80 + LeanLean.Lib.stack f) 288 | Tests.Handed.fromLeft.room lib f xs: what the functions need that it gets
 Tests.Handed.fromLeft | 5849 | max 192 (BitVec.toNat spare) | Tests.Handed.fromLeft.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
-Tests.Handed.fromLeft.arm | 4348 | 64 + max (96 + LeanLean.Lib.stack f) 336 | Tests.Handed.fromLeft.arm.room lib f xs: what the functions need that it gets
 Tests.Handed.fromLeft.arm | 6604 | max 208 (BitVec.toNat spare) | Tests.Handed.fromLeft.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
-Tests.Handed.fromRight | 3956 | 56 + (88 * xs.length + max (80 + LeanLean.Lib.stack f) 288) | Tests.Handed.fromRight.room lib f xs: what the functions need that it gets
 Tests.Handed.fromRight | 6055 | max 192 (BitVec.toNat spare) | Tests.Handed.fromRight.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
-Tests.Handed.fromRight.arm | 4484 | 64 + (96 * xs.length + max (80 + LeanLean.Lib.stack f) 320) | Tests.Handed.fromRight.arm.room lib f xs: what the functions need that it gets
 Tests.Handed.fromRight.arm | 6988 | max 208 (BitVec.toNat spare) | Tests.Handed.fromRight.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.inFront | 4211 | 256 | 24
 Tests.Handed.inFront.arm | 4680 | 272 | 24
