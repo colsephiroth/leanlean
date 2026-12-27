@@ -527,7 +527,7 @@ const top64=1n<<64n,run=()=>{const v=$('x').value.trim();let a='type a whole num
  [a,b,c].forEach((t,i)=>$('run').rows[i].cells[2].textContent=t)};
 $('x').oninput=run;
 
-/* the film at the top. film.txt.gz is what the program wrote, byte by byte, and .github/workflows/check.yml compares it with a new run each time. A letter shows two cells, one above the other.
+/* the film at the top. film.txt.gz is what the program wrote, byte by byte. A letter shows two cells, one above the other.
    So nothing here knows the rules of the game: this only reads the letters. */
 {const c=$('film'),x=c.getContext('2d'),W=64,H=44,R=rng('film'),shake=Array.from({length:W*H*4},()=>(R()-.5)*1.6),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
  let F=[],k=0,on=!still,seen=false,last=0,due=0,done=false;
