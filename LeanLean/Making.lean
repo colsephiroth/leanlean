@@ -3226,7 +3226,8 @@ where
       let mut x := x
       for i in [0:all.size] do
         if i + 1 == all.size then out := out.push x else
-          out := out.push (← mkAppM ``PSigma.fst #[x]); x ← mkAppM ``PSigma.snd #[x]
+          -- Written like this, it doesn't say the types of the parts. Those have the arguments in them, which have types in them, and so on, so with a dozen arguments that never ends.
+          out := out.push (.proj ``PSigma 0 x); x := .proj ``PSigma 1 x
       return out
     let sizeOf ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (mkAppN size (counts (← unpacked x)))
     let motive ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (result.replaceFVars all (← unpacked x))

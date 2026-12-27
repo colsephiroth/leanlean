@@ -99,8 +99,8 @@ compile_other halve add flips insert toList firstTwice
 -- Here two bytes come at the end of a string, so nothing may count on Lean's one 0.
 compile_other hello answer sameOr
 
-example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 224 < 2 ^ 31) :
-    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 224) := halve.other.compiled xs desk w others P h stack
+example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 240 < 2 ^ 31) :
+    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 240) := halve.other.compiled xs desk w others P h stack
 
 example (name : String) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made name) :: others)) :
     ∃ stack, Makes X86.linux hello.other.code otherCounts desk (desk, w, P) (hello name) others P (hello.other.room name) stack := ⟨_, hello.other.compiled name desk w others P h⟩
