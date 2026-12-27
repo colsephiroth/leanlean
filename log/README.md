@@ -17,4 +17,3 @@ The [README](../README.md) says what LeanLean is now. The log says how it got th
 - The addresses behind links to tasks, which only open in Cole's app. Their titles are there in square brackets. Links to `claude.ai/artifact` pages are private and may not open.
 
 Times are US Eastern in the files, and UTC in `at` in `chat.json`.
-A trial.
