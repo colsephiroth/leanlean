@@ -247,6 +247,11 @@ body>section{display:none}
 /* colors: site/colors.js says which is which */
 .hk{color:var(--blue);font-weight:600}.ht{color:var(--type)}.hn{color:light-dark(#0f6b33,#83dd96)}.hc{color:var(--soft)}.hd{font-weight:600}.h1{color:var(--v1)}.h2{color:var(--v2)}.h3{color:var(--v3)}.h4{color:var(--v4)}
 .d .chips{display:flex;flex-wrap:wrap;gap:7px}
+/* a proof, step by step */
+.d h4.told{font:400 28px/1.1 var(--pen);margin:30px 0 8px}.proof{max-width:104ch}.proof+.proof{margin-top:34px}.d h5{font:400 23px/1.2 var(--pen);margin:0 0 4px}.proof>p{margin:6px 0 10px}
+.proof ol{list-style:none;padding:0;counter-reset:n;border-left:2.5px solid var(--line);margin:14px 0 16px 15px}.proof li{counter-increment:n;position:relative;padding:3px 0 18px 30px}.proof li:last-child{padding-bottom:4px}
+.proof li::before{content:counter(n);position:absolute;left:-17px;top:0;width:32px;height:32px;display:grid;place-items:center;font:400 21px/1 var(--pen);background:var(--paper);border:2.5px solid var(--ink);border-radius:50%}
+.proof .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:6px 18px;align-items:center;margin:8px 0}.d .proof .pair pre{padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.d .proof .pair .m{font-size:18px;padding:0}.proof .chips{margin-top:9px}
 .d .chips button,.d .chips a,.d .x button{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:4px 13px;font-size:15px;text-align:start;overflow-wrap:anywhere}
 .d .chips button:hover,.wait button:hover,.cmd button:hover{background:var(--hi)}
 .d .chips a{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);border-color:var(--blue)}.d .chips a:hover{background:var(--hi)}.d .chips .lean{font:13px var(--mono)}
@@ -779,10 +784,15 @@ const chip=(k,how)=>{const n=N.get(k);return`<button type="button" class="${n.t=
  src=x=>`<p class="src"><a href="${esc(link(x))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
  made=x=>{const f=esc(x.name.replace(/(\.arm)?\.[^.]+$/,'')),arm=/\.arm\./.test(x.name)?' for Arm':'';return{compiled:`The claim that the machine code of <code>${f}</code>${arm} does what the function says, with its proof. The command <code>compile_def</code> made it.`,code:`The machine code of <code>${f}</code>${arm}, byte by byte. The command <code>compile_def</code> made it.`,_program:`<code>${f}</code> in the small language between Lean and machine code${arm}. The command <code>compile_def</code> made it.`,native:`The version of <code>${f}</code> that a normal Lean program runs: the proved bytes. The command <code>use_compiled</code> made it.`,keeps:`<code>${f}</code> gives back all the memory that it gets. The command <code>compile_def</code> proved it.`,cost:`What the machine code of <code>${f}</code>${arm} costs: its bytes, the stack and the new memory that it needs. The command <code>compile_def</code> made it.`,cost_holds:`The proof that <code>${f}</code>${arm} costs no more than that. The command <code>compile_def</code> made it.`}[x.made]};
 /* the Lean, the math and the English of one definition. A name in both the Lean and the math has the same color in both. */
-let colors=(code,math)=>({lean:esc,math:txt});
+let colors=(code,math,like)=>({lean:esc,math:txt});
 const body=x=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>Definition</h4>${x.code?`<pre tabindex="0">${c.lean(x.code)}</pre>`:'<p>A command made it, so it doesn\'t stand in a file.</p>'}${src(x)}</div>
  <div><h4>In math</h4>${x.math?`<p class="m">${c.math(x.math)}</p>`:'<p class="note">Nobody has written the math for this one. The definition says it exactly.</p>'}
  <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1))}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}</div></div>`};
+/* a proof, told step by step. What it goes by has its own note, and what isn't proved has the orange border. */
+const steps=x=>!x.proof?'':`<h4 class="told">The proof, step by step</h4>`+x.proof.map((p,i)=>{const d=G.lean[p.of[0]],m=(x.defs||[]).map(j=>G.lean[j])[0]||d,k=p.steps.filter(s=>s.code),
+ c=colors([d.code,...k.map(s=>s.code)].join('\n'),[d.math,...k.map(s=>s.math)].join('\n'),[...colors(m.code,m.math).names].filter(([n])=>k.some(s=>s.code.split(/[^\p{L}\p{N}_']+/u).includes(n)))),
+ by=(l,see)=>l?.length||see?.length?chips([...(see||[]),...(l||[]).map(j=>G.lean[j].key)]):'';
+ return`<section class="proof">${x.proof.length>1?`<h5>${i+1}. ${txt(p.name)}</h5>`:''}<p><b>What we want to show.</b> ${txt(p.show)}</p>${chips([d.key])}<p><b>What we start from.</b> ${txt(p.start)}</p><ol>${p.steps.map(s=>`<li><p><b>${txt(s.say)}</b> ${txt(s.why)}</p>${s.code?`<div class="pair"><pre tabindex="0">${c.lean(s.code)}</pre><p class="m">${low(c.math(s.math))}</p></div>`:''}${by(s.by,s.see)}</li>`).join('')}</ol><p><b>Where that ends.</b> ${txt(p.end)}</p>${p.see?chips(p.see):''}</section>`}).join('');
 /* the compiled functions that belong to a part, for the explorer */
 const made4=k=>{const l=G.functions.filter(f=>f.ideas.includes(k));return l.length?`<h4>See the machine code</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
 /* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
@@ -802,12 +812,13 @@ function details(k){const n=N.get(k),x=n.x;let h='';
    +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
    +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
   else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
-  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k)
+  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k)+steps(x)
   +(defs||(s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':''))
   +(x.rests?.length?'<h4>Uses, says Lean</h4>'+chips(x.rests):'')+(x.kids?.length?`<h4>${s?'Needs, written by hand':'Inside it'}</h4>`+chips(x.kids.map(z=>[z,'hand'])):'')
   +(by.length?'<h4>Other ideas use it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')+files}
  else if(n.t=='lean'){const ax=AX.filter(a=>(x.axioms||0)&a[0]),says=(x.says||[]).map(i=>G.lean[i].key),uses=(x.uses||[]).map(i=>G.lean[i].key),lb=(x.lib||[]).length+(x.plain||0);
   h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)+(z=>z?`<h4>See the machine code</h4><div class="chips"><a class="lean" href="#code-${z.key}">${esc(z.name)}</a></div>`:'')(G.functions.find(f=>f.full.replace('LeanLean.','')==x.name))
+  +(l=>l.length?`<h4>Told step by step, on this note</h4>${chips(l.map(y=>y.id))}`:'')(G.ideas.filter(y=>y.proof?.some(p=>G.lean[p.of[0]]==x)))
   +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)
   +(x.with?`<h4>Defined together with</h4><p><code>${x.with.map(esc).join('</code>, <code>')}</code></p>`:'')
   +(says.length?`<h4>What it says mentions</h4>`+chips(says):'')+(uses.length?`<h4>${x.kind=='theorem'?'The proof':'The rest of it'} uses</h4>`+chips(uses):'')

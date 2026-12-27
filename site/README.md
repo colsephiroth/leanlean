@@ -129,6 +129,14 @@ Change `ideas.json`. A part goes in once it's on main, so there are only two kin
 
 `lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
 
+A part with a proof behind it can tell that proof step by step, for people who don't read Lean. That's `proof`, a list with one or more of these:
+
+- **`of`:** the theorem, and **`name`:** a title, if there's more than one.
+- **`show`, `start` and `end`:** what we want to show, what we start from, and where that ends.
+- **`steps`:** each one has `say`, what's true now, and `why`. `by` names the theorems and definitions that the step goes by, and `see` the parts of the map. If one of those is trusted and not proved, it's the step that needs it, and it gets the orange border. `code` and `math` show the same thing twice, in Lean and in math.
+
+Read the Lean proof first, and tell how that one goes. `make.py` knows from Lean what a proof uses, so it stops if a step goes by something that this proof doesn't use any more. It can't tell if the words are right.
+
 Every file in `LeanLean/` has to belong to one of them, so a new file there needs a place in `ideas.json`. That's what makes the job fail most often. Definitions under `defs` need their math and plain English, from the comment in the code, the README or right there.
 
 Solid links on the map come from Lean. Dashed ones are the `kids` in `ideas.json`.

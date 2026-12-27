@@ -139,6 +139,28 @@ def here_or_bad(i, d):
     if d not in says: bad.append(f"{i}: Lean doesn't know '{d}' any more")
     elif not inside(d): bad.append(f"{i}: '{d}' is in {ours[d]['module']}. Only what's in LeanLean/ goes on the map")
     else: return True
+called = {}
+for i in says: called.setdefault(ours[i]["name"], i)      # by the name that people write, because a private theorem has a longer one inside of Lean
+def walked(i, p):
+    """A proof, told step by step. Lean can't read the words, but it knows what the proof really uses. So a step can't lean on a theorem that's gone, or that this proof doesn't need any more."""
+    about = f"{i}: the steps for the proof of {p.get('of')}"
+    for k in ("of", "show", "start", "steps", "end"):
+        if not p.get(k): bad.append(f"{about} have no '{k}'"); return
+    if p["of"] not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    here_or_bad(i, called[p["of"]])
+    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} need a 'name', because {i} has more than one proof")
+    needed, todo = set(), [called[p["of"]]]
+    while todo:
+        j = todo.pop()
+        if j not in needed: needed.add(j); todo += [k for k in says[j] + uses[j] if k in says]
+    for n, s in enumerate(p["steps"], 1):
+        if not s.get("say") or not s.get("why"): bad.append(f"{about}: step {n} needs 'say' and 'why'")
+        if bool(s.get("code")) != bool(s.get("math")): bad.append(f"{about}: step {n} needs its math next to its Lean")
+        for d in s.get("by", []):
+            if called.get(d) not in needed: bad.append(f"{about}: step {n} goes by {d}, and the proof doesn't use that any more. Read the proof again")
+    for k in p.get("see", []) + [k for s in p["steps"] for k in s.get("see", [])]:
+        if k not in ideas: bad.append(f"{about}: no idea {k}")
+theorem = lambda i: ours[i]["kind"] == "theorem"
 for x in ideas.values():
     i, state = x["id"], x.get("state")
     if not re.fullmatch(r"[a-z0-9-]+", i): bad.append(f"{i}: an id has only a-z, 0-9 and -")
@@ -164,6 +186,7 @@ for x in ideas.values():
     for d in x.get("defs", []):
         if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
     for d in x.get("more", []) + x.get("marks", []) + x.get("unless", []): here_or_bad(i, d)
+    for p in x.get("proof", []): walked(i, p)
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -173,7 +196,6 @@ for f in git("ls-files", "LeanLean/*.lean").split("\n"):
 
 # ---- what rests on what's trusted. Lean says it, wherever Lean can: a theorem is about our description of a chip if you need that description to know what the theorem says.
 # So this follows what a theorem says and what the definitions in it are made of, but not its proof.
-theorem = lambda i: ours[i]["kind"] == "theorem"
 def meaning(start, seen):
     todo = list(start)
     while todo:
@@ -235,6 +257,9 @@ for x in ideas.values():
         if d["lean"] in says: add(d["lean"])
     for d in x.get("more", []):
         if d in says: add(d)
+    for p in x.get("proof", []):
+        for d in [p["of"]] + [d for s in p["steps"] for d in s.get("by", [])]:
+            if d in called: add(called[d])
 bit = {"propext": 1, "Classical.choice": 2, "Quot.sound": 4}
 def mask(a):
     for y in a:
@@ -464,8 +489,12 @@ def rests(i):
             if not others: todo.append(j)
     return sorted(found, key=lambda o: -found[o])
 def seen(x):
-    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests")}
-    if x.get("more"): y["more"] = [number[same[d][0]] for d in x["more"] if d in says]
+    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests", "proof")}
+    place_of = lambda l: [number[same[called[d]][0]] for d in l if d in called]
+    if x.get("proof"): y["proof"] = [dict(p, of=place_of([p["of"]]), steps=[dict(s, by=place_of(s["by"])) if "by" in s else s for s in p["steps"]]) for p in x["proof"]]
+    # The theorem that a walkthrough is about belongs to the idea, also if it isn't among its definitions.
+    more = [number[same[d][0]] for d in x.get("more", []) if d in says] + [n for p in y.get("proof", []) for n in p["of"]]
+    if more: y["more"] = list(dict.fromkeys(more))
     if x.get("defs"):
         y["defs"] = [number[same[d["lean"]][0]] for d in x["defs"] if d["lean"] in says]
         y["rests"] = rests(x["id"])

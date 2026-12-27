@@ -1,6 +1,7 @@
 /* Colors for the code and the math in a note. Nothing gets added or left out: take the tags away, and it's the same text.
  *
  * `colors(code, math)` finds the names that stand in both. Each one gets a color of its own, so the reader can see which part of the math is which part of the Lean.
+ * `like` is what an earlier call gave as `names`. Those names keep their colors, so the steps of a proof look like the note that they stand on.
  * Then `.lean(text)` and `.math(text)` give back HTML with these classes:
  *   hk a word of the language, ht a type, hn a number or a text in quotes, hc a comment, hd the name that gets defined, h1 to h4 a name in both */
 const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), span = (k, s) => k ? `<span class="h${k}">${esc(s)}</span>` : esc(s);
@@ -38,7 +39,7 @@ const SHORT = /^(?!(is|or|as|at|of|to|in|on|by|no|we|it|an|if|be|do|so|up)$).{1,
 /* `a` is a word too: "a word", but not "a is" or "a ∈". */
 const article = (word, after) => /^[aA]$/.test(word) && /^ [a-z“`]/i.test(after) && !/^ (is|and|or|in|has|for|to|with|if|at|gives|isn't|then|the|on|by|from|as|when|of|holds|[a-z](?![a-z]))\b/i.test(after);
 
-export function colors(code, math) {
+export function colors(code, math, like) {
   const all = read(code || ''), names = math ? brought(all) : new Set(), first = all.findIndex(t => /^(def|theorem|lemma|abbrev|structure|inductive|class|instance|opaque)$/.test(t.text));
   const own = all.slice(first + 1).find(t => t.text.trim()), made = own?.kind == 'id' && first >= 0 ? own : null, last = made?.text.split('.').pop();
   /* which name a word of the math is, and how much of it */
@@ -53,7 +54,9 @@ export function colors(code, math) {
     if (m[0][0] == '`' && m[0].length > 1) { for (const t of read(m[0].slice(1, -1))) if (names.has(t.text.split('.')[0])) count.set(t.text.split('.')[0], (count.get(t.text.split('.')[0]) || 0) + 1); }
     else if (m.groups.w) { const n = which(m, math.slice(m.index + m[0].length)); if (n && n != made) count.set(n, (count.get(n) || 0) + 1); }
   }
-  const most = new Set([...count].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0])), color = new Map([...count.keys()].filter(n => most.has(n)).map((n, i) => [n, i + 1]));
+  const color = new Map(like), free = [1, 2, 3, 4].filter(i => ![...color.values()].includes(i));
+  const most = new Set([...count].filter(x => !color.has(x[0])).sort((a, b) => b[1] - a[1]).slice(0, free.length).map(x => x[0]));
+  [...count.keys()].filter(n => most.has(n)).forEach((n, i) => color.set(n, free[i]));
 
   const lean = (text, same = all) => (text == code ? same : read(text)).map((t, i, l) => {
     if (t.kind != 'id') return span(t.kind == 'c' || t.kind == 'n' ? t.kind : '', t.text);
