@@ -155,6 +155,7 @@ partial def ghostIn? (e : Expr) : Option Expr :=
   match e with
   | .app f a => (ghostIn? f).orElse fun _ => ghostIn? a
   | .lam _ t b _ | .forallE _ t b _ => (ghostIn? t).orElse fun _ => ghostIn? b
+  | .letE _ t v b _ => ((ghostIn? t).orElse fun _ => ghostIn? v).orElse fun _ => ghostIn? b
   | .mdata _ b | .proj _ _ b => ghostIn? b
   | _ => none
 
@@ -577,25 +578,42 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     cur := cur'
   return (cur, h)
 
-/-- Loops over arrays that are written another way here, with the proof that it's the same. -/
+/-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
-  (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way)]
+  (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
+  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in)]
 
 /-- The other way to do `e`, and the proof that it's the same. -/
 def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let some c := e.getAppFn.constName? | return none
-  let some (_, thm) := rowWays.find? (·.1 == c) | return none
-  let h ← mkConstWithFreshMVarLevels thm
-  let (xs, _, t) ← forallMetaTelescope (← inferType h)
-  let some (_, a, b) := t.eq? | return none
-  unless ← isDefEq a e do return none
-  return some ((← instantiateMVars b).headBeta, ← instantiateMVars (mkAppN h xs))
+  for (c', thm) in rowWays do
+    unless c' == c do continue
+    let h ← mkConstWithFreshMVarLevels thm
+    let (xs, _, t) ← forallMetaTelescope (← inferType h)
+    let some (_, a, b) := t.eq? | continue
+    if ← isDefEq a e then return some ((← instantiateMVars b).headBeta, ← instantiateMVars (mkAppN h xs))
+  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
+  return none
 
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
   | (``List.nil, _) => some done
   | (``List.cons, #[_, x, l]) => pushes? α l (mkApp3 (mkConst ``Array.push [0]) α done x)
   | _ => none
+
+/-- Does this put `x`, just as it is, into an array or another value? It's the body of a `let`, so `x` has no name in there. -/
+partial def stored (b : Expr) (x : Nat := 0) : MetaM Bool := do
+  match b with
+  | .app .. =>
+    let env ← getEnv
+    let into := b.getAppFn.constName?.any fun c => [``Array.push, ``Array.set, ``putAt].contains c || (env.find? c matches some (.ctorInfo _))
+    if into && b.getAppArgs.contains (.bvar x) then return true
+    if ← stored b.getAppFn x then return true
+    b.getAppArgs.anyM (stored · x)
+  | .lam _ _ b _ => stored b (x + 1)
+  | .letE _ _ v b _ => return (← stored v x) || (← stored b (x + 1))
+  | .mdata _ b | .proj _ _ b => stored b x
+  | _ => return false
 
 mutual
 
@@ -613,7 +631,11 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if let some (.ctorInfo c) := v.getAppFn.constName?.bind (← getEnv).find? then
         -- And whether a loop goes on is something to do, and not something to keep.
         if (← onlyField? c.induct).isSome || c.induct == ``ForInStep then if ← settled s v then return ← ready (.again (b.instantiate1 v) none)
-      let spot ← find s v (m == .linked)
+      -- A number that's in an array has a box around it. If the same number goes into something else, then so does the box.
+      let boxed ← if m == .linked then pure false else stored b
+      if boxed && v.isFVar && (s.knownFor v).isSome then return ← ready (.again (b.instantiate1 v) none)
+      let item ← if !boxed then pure false else if v.isAppOf ``itemIn then pure true else if v.isAppOf ``GetElem.getElem then pure ((← whnfR (v.getArg! 0)).isAppOf ``Array) else pure false
+      let spot ← find s v (m == .linked || item)
       match spot.todo with
       | .done => if m == .linked || isSmall v then ready (.again (b.instantiate1 v) none) else return { todo := .bind, e := v, fill := fun z => .letE n t z b nd, whole := false }
       | _ => return spot.inside fun z => .letE n t z b nd
@@ -727,6 +749,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if a == f then
         return ← ready (.again (mkAppN b args) (some (← over args same)))
   let types ← fnArgs f args
+  let deciding ← args.mapM fun a => return (← whnfR (← inferType a)).isAppOf ``Decidable
   let mut order := List.range args.size
   -- With an array around, there's a lot to remember. The next number to count with, like `i + 1`, is always there to work out, so that comes after everything else.
   if ← args.anyM fun a => return (← whnfR (← inferType a)).isAppOf ``Array then
@@ -741,7 +764,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- Whether a loop goes on is something to do, and not something to keep.
     if (← whnfR (← inferType args[i]!)).isAppOf ``ForInStep then if ← settled s args[i]! then continue
     let spot ← find s args[i]! (m == .linked)
-    let put (z : Expr) := mkAppN f (args.set! i z)
+    -- What decides a question about this number has to change with it.
+    let put (z : Expr) := mkAppN f (args.mapIdx fun j a => if j == i then z else if deciding[j]! then a.replace fun x => if x == args[i]! then some z else none else a)
     match spot.todo with
     | .done => if m == .native && !isSmall args[i]! then return { todo := .bind, e := args[i]!, fill := put, whole := false }
     | _ => return spot.inside put
@@ -2443,7 +2467,7 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   let _ : Size := ⟨64⟩
   let info ← getConstInfo g
   let m := (← measureOf g info).instantiateLevelParams info.levelParams us
-  return some (← mkLambdaFVars xs (m.beta e.getAppArgs))
+  return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs)))
 
 /-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
 partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
@@ -2470,6 +2494,7 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
   if doing.contains what then 
     let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
     throwError "These functions call each other, and so far I can only do that for one that calls itself: {MessageData.andList names}"
+  if doing.length > 40 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
   let short := match what.getLambdaBody.getAppFn with | .const c _ => c.components.getLast!.toString | _ => "part"
   lambdaTelescope what fun xs e => do
     for x in xs do
@@ -2481,7 +2506,8 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
   let mut name := base
   let mut i := 1
-  while (← getEnv).contains name do
+  -- Its room comes first, and on the way there may already be another one that wants the same name.
+  while [name, name ++ `room, name ++ `room ++ `size].any (← getEnv).contains do
     i := i + 1
     name := base.appendIndexAfter i
   let measure? ← measureFor? what

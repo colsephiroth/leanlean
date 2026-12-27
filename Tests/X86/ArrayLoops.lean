@@ -15,7 +15,10 @@ compile_def countTo
 compile_def toArray
 compile_def fromArray
 compile_def withSum
-compile_def upTo7
+compile_def before
+compile_def whereIs
+compile_def doubles
+compile_def after
 compile_def sort
 
 end Tests.Making

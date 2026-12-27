@@ -1,3 +1,5 @@
+import LeanLean.Loop
+
 /-! # Layer 5: loops over arrays
 
 Lean writes `xs.map f` and `for x in xs do …` with a proof in every step that the place is in range, and with a function that can do anything on the way. That's hard to turn into machine code directly. Here's the same
@@ -7,31 +9,33 @@ namespace LeanLean
 
 variable {α β : Type}
 
-/-! ## One after the other -/
+/-! ## One after the other
+
+Each step takes the next thing out once and gives it a name, however often `f` looks at it. -/
 
 /-- **Math:** goOver(f, xs, i, a) = f(… f(f(a, xsᵢ), xsᵢ₊₁) …, xsₖ₋₁)
 
 **English:** start with `a`, and take in everything from place `i` on. -/
-def goOver (f : β → α → β) (xs : Array α) (i : Nat) (a : β) : β := if h : i < xs.size then goOver f xs (i + 1) (f a xs[i]) else a
+def goOver (f : β → α → β) (xs : Array α) (i : Nat) (a : β) : β := if h : i < xs.size then have x := xs[i]; goOver f xs (i + 1) (f a x) else a
 termination_by xs.size - i
 
 /-- **Math:** goBack(f, xs, i, a) = f(xs₀, f(xs₁, … f(xsᵢ₋₁, a) …))
 
 **English:** the same from the end: start with `a`, and take in the first `i` things, the last one of them first. -/
-def goBack (f : α → β → β) (xs : Array α) (i : Nat) (a : β) : β := if h : 0 < i ∧ i - 1 < xs.size then goBack f xs (i - 1) (f xs[i - 1] a) else a
+def goBack (f : α → β → β) (xs : Array α) (i : Nat) (a : β) : β := if h : 0 < i ∧ i - 1 < xs.size then have x := xs[i - 1]; goBack f xs (i - 1) (f x a) else a
 termination_by i
 
 /-- `for x in xs do …`, from place `i` on. The step says whether to go on. -/
 def loopOver (f : α → β → ForInStep β) (xs : Array α) (i : Nat) (a : β) : β :=
-  if h : i < xs.size then match f xs[i] a with | .yield a => loopOver f xs (i + 1) a | .done a => a else a
+  if h : i < xs.size then have x := xs[i]; match f x a with | .yield a => loopOver f xs (i + 1) a | .done a => a else a
 termination_by xs.size - i
 
 /-- Is there one from place `i` on that `p` says yes to? -/
-def anyOver (p : α → Bool) (xs : Array α) (i : Nat) : Bool := if h : i < xs.size then if p xs[i] then true else anyOver p xs (i + 1) else false
+def anyOver (p : α → Bool) (xs : Array α) (i : Nat) : Bool := if h : i < xs.size then have x := xs[i]; if p x then true else anyOver p xs (i + 1) else false
 termination_by xs.size - i
 
 /-- `f` of everything from place `i` on, behind `ys`. -/
-def mapOver (f : α → β) (xs : Array α) (i : Nat) (ys : Array β) : Array β := if h : i < xs.size then mapOver f xs (i + 1) (ys.push (f xs[i])) else ys
+def mapOver (f : α → β) (xs : Array α) (i : Nat) (ys : Array β) : Array β := if h : i < xs.size then have x := xs[i]; mapOver f xs (i + 1) (ys.push (f x)) else ys
 termination_by xs.size - i
 
 /-- Everything in a list, behind `ys`. -/
@@ -46,7 +50,7 @@ def pushRange (n i : Nat) (ys : Array Nat) : Array Nat := if i < n then pushRang
 termination_by n - i
 
 /-- Everything from place `i` on changes places with what's as far from the end. -/
-def turnAround (xs : Array α) (i : Nat) : Array α := if h : i < xs.size - 1 - i then turnAround (xs.swap i (xs.size - 1 - i)) (i + 1) else xs
+def turnAround (xs : Array α) (i : Nat) : Array α := if h : 2 * i + 1 < xs.size then turnAround (xs.swap i (xs.size - 1 - i)) (i + 1) else xs
 termination_by xs.size - i
 
 /-- Places `i` up to `j` of `xs`, behind `ys`. -/
@@ -59,12 +63,12 @@ theorem drop_at {xs : Array α} {i : Nat} (h : i < xs.size) : xs.toList.drop i =
 
 theorem goOver_is (f : β → α → β) (xs : Array α) (i : Nat) (a : β) : goOver f xs i a = (xs.toList.drop i).foldl f a := by
   fun_induction goOver f xs i a with
-  | case1 i a h ih => rw [ih, drop_at h]; rfl
+  | case1 i a h x ih => rw [ih, drop_at h]; rfl
   | case2 i a h => rw [List.drop_eq_nil_of_le (by simpa using h)]; rfl
 
 theorem goBack_is (f : α → β → β) (xs : Array α) (i : Nat) (a : β) (h : i ≤ xs.size) : goBack f xs i a = (xs.toList.take i).foldr f a := by
   fun_induction goBack f xs i a with
-  | case1 i a k ih =>
+  | case1 i a k x ih =>
     rw [ih (by omega)]
     obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
     have : j < xs.toList.length := by simp; omega
@@ -75,19 +79,23 @@ theorem goBack_is (f : α → β → β) (xs : Array α) (i : Nat) (a : β) (h :
 
 theorem loopOver_is (f : α → β → ForInStep β) (xs : Array α) (i : Nat) (a : β) : loopOver f xs i a = Id.run (forIn (m := Id) (xs.toList.drop i) a fun x a => pure (f x a)) := by
   fun_induction loopOver f xs i a with
-  | case1 i a h b e ih => rw [ih, drop_at h, List.forIn_cons]; simp [e]
-  | case2 i a h b e => rw [drop_at h, List.forIn_cons]; simp [e]
+  | case1 i a h x b e ih => have e : f xs[i] a = .yield b := e
+                            rw [ih, drop_at h, List.forIn_cons]; simp [e]
+  | case2 i a h x b e => have e : f xs[i] a = .done b := e
+                         rw [drop_at h, List.forIn_cons]; simp [e]
   | case3 i a h => rw [List.drop_eq_nil_of_le (by simpa using h)]; rfl
 
 theorem anyOver_is (p : α → Bool) (xs : Array α) (i : Nat) : anyOver p xs i = (xs.toList.drop i).any p := by
   fun_induction anyOver p xs i with
-  | case1 i h e => rw [drop_at h]; simp [e]
-  | case2 i h e ih => rw [ih, drop_at h]; simp [e]
+  | case1 i h x e => have e : p xs[i] = true := e
+                     rw [drop_at h]; simp [e]
+  | case2 i h x e ih => have e : ¬ p xs[i] = true := e
+                        rw [ih, drop_at h]; simp [e]
   | case3 i h => rw [List.drop_eq_nil_of_le (by simpa using h)]; rfl
 
 theorem mapOver_is (f : α → β) (xs : Array α) (i : Nat) (ys : Array β) : mapOver f xs i ys = ys ++ ((xs.toList.drop i).map f).toArray := by
   fun_induction mapOver f xs i ys with
-  | case1 i ys h ih => rw [ih, drop_at h]; apply Array.toList_inj.1; simp
+  | case1 i ys h x ih => rw [ih, drop_at h]; apply Array.toList_inj.1; simp [x]
   | case2 i ys h => rw [List.drop_eq_nil_of_le (by simpa using h)]; simp
 
 theorem pushAll_is (l : List α) (ys : Array α) : pushAll l ys = ys ++ l.toArray := by
@@ -122,7 +130,7 @@ theorem turnAround_is (xs : Array α) (i : Nat) (j : Fin xs.size) (e : j.val = x
   | case1 xs i j h _ ys _ ih =>
     obtain ⟨j, hj⟩ := j
     simp only at e h; subst e
-    rw [ih (by simp only [ys, Array.size_swap]; omega)]; conv => rhs; rw [turnAround, dite_eq_left h]
+    rw [ih (by simp only [ys, Array.size_swap]; omega)]; conv => rhs; rw [turnAround, dite_eq_left (by omega)]
   | case2 xs i j h => rw [turnAround, dite_eq_right (by omega)]
 
 /-! ## The other way to do it, for each of Lean's own -/
@@ -154,5 +162,33 @@ theorem reverse_way (xs : Array α) : xs.reverse = turnAround xs 0 := by
   rw [Array.reverse]; split
   · rw [turnAround, dite_eq_right (by omega)]
   · rw [turnAround_is _ _ _ (by simp)]
+
+/-! ## Loops that count
+
+`for i in [a:b] do …` has its plain way in `Loop.lean`, `turns`. If the loop also uses that `i` is in there, it's `turnsIn`, which hands a proof from one turn to the next. Here the question comes again in each turn, and
+its answer is the proof. Where it starts and stops are little functions: the proof speaks of those, so they have to stay as they're written, and can't turn into numbers in registers. -/
+
+/-- `for h : i in [start:stop] do …`, from `i` on. -/
+def countOver (start stop : Unit → Nat) (f : (i : Nat) → start () ≤ i ∧ i < stop () → β → ForInStep β) (i : Nat) (a : β) : β :=
+  if h : start () ≤ i ∧ i < stop () then match f i h a with | .yield a => countOver start stop f (i + 1) a | .done a => a else a
+termination_by stop () - i
+
+open Compile in
+theorem countOver_is (start stop : Nat) (f : (i : Nat) → start ≤ i ∧ i < stop → β → ForInStep β) (i : Nat) (from_ : start ≤ i) (a : β) : turnsIn start stop f i from_ a = countOver (fun _ => start) (fun _ => stop) f i a := by
+  fun_induction turnsIn start stop f i from_ a with
+  | case1 i from_ a h b e => rw [countOver, dite_eq_left ⟨from_, h⟩, e]
+  | case2 i from_ a h b e ih => rw [ih]; conv => rhs; rw [countOver, dite_eq_left ⟨from_, h⟩, e]
+  | case3 i from_ a h => rw [countOver, dite_eq_right (by omega)]
+
+section
+open Compile Std.Legacy
+variable (start stop : Nat) (a : β)
+theorem count_way (pos : 0 < 1) (f : Nat → β → Id (ForInStep β)) : Range.forIn' (m := Id) ⟨start, stop, 1, pos⟩ a (fun i _ => f i) = turns stop (fun i a => Id.run (f i a)) start a := for_is_turns start stop a f
+theorem count_way_in (pos : 0 < 1) (f : (i : Nat) → i ∈ (⟨start, stop, 1, pos⟩ : Range) → β → Id (ForInStep β)) :
+    Range.forIn' (m := Id) ⟨start, stop, 1, pos⟩ a f = countOver (fun _ => start) (fun _ => stop) (fun i h a => Id.run (f i ⟨h.1, h.2, Nat.mod_one _⟩ a)) start a := (for_in_is_turns start stop a f).trans (countOver_is ..)
+theorem dots_way (f : Nat → β → Id (ForInStep β)) : forIn' (m := Id) (start...stop) a (fun i _ => f i) = turns stop (fun i a => Id.run (f i a)) start a := for_is_turns' start stop a f
+theorem dots_way_in (f : (i : Nat) → i ∈ (start...stop) → β → Id (ForInStep β)) :
+    forIn' (m := Id) (start...stop) a f = countOver (fun _ => start) (fun _ => stop) (fun i h a => Id.run (f i ⟨h.1, h.2⟩ a)) start a := (for_in_is_turns' start stop a f).trans (countOver_is ..)
+end
 
 end LeanLean

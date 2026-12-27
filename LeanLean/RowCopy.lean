@@ -100,6 +100,8 @@ theorem linked_links (words : Nat → Word) (ms : List Made) : (linkedTo words (
   | nil => rfl
   | cons m ms ih => rw [List.map_cons, linkedTo_cons, List.filterMap_cons, List.mapIdx_cons]; simp only [Part.link?]; rw [ih]
 
+-- `fits` says that `r` is big enough.
+set_option linter.panic false in
 /-- **Math:** at w it says that there are k things, that there's room for ⌊(r − linksAt) / 8⌋, and that link i is wsᵢ
 
 **English:** what an array looks like in memory. `r` is how many boxes it has, and `ws` are its links. -/
@@ -197,6 +199,8 @@ theorem holders_take {ws : List Word} {ms : List Made} {i : Nat} (h : i < ws.len
   simp only [Option.toList_some, List.zipWith_cons_cons, List.zipWith_nil_left]
   exact List.perm_append_singleton _ _
 
+-- `upto` says that there are at least `i` links, and `len` that there are as many values.
+set_option linter.panic false in
 /-- **What's true each time around the loop.** The first `i` things in the array have one holder more by now. -/
 structure SharingRow (C : Counts L) (desk : Word) (c₀ c : Piece) (w : Word) (n : Nat) (ws : List Word) (ms : List Made) (i : Nat) (R : List Holder) : Prop where
   fine : Fine C desk c (holders (ws.take i) (ms.take i) ++ R)

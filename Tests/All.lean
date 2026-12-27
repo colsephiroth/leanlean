@@ -36,6 +36,7 @@ import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
+import Tests.X86.ArrayClaims
 import Tests.X86.Catching
 import Tests.X86.PoolCheats
 import Tests.Arm.Compiled

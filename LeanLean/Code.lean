@@ -26,6 +26,7 @@ variable {T : Target 64}
 - `Own q`: a function may use this register for itself.
 - `num`, `move`, `low`, `not`: put a number there, or a copy of a register, its lowest byte, or all its bits the other way around.
 - `fixed op v d a`: put what comes out of `a` and the number `v` in `d`, with `v` inside of the instructions. Not every number fits there, so there may be no such way.
+- `limits.inside op v`: is there such a way?
 - `two op sure n d t a b`: put what comes out of `a` and `b` in `work n d`. The registers from `work n t` on are free. `sure` says that `b` isn't 0.
 - `load`, `store`, `loadWord`, `storeWord`: one byte or eight, at the address in a register plus a number. -/
 structure Numbers extends Chip where
@@ -55,6 +56,7 @@ structure Numbers extends Chip where
   low_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (low d a) s d (((r s.1 a).setWidth 8).setWidth 64)
   not_right  : ∀ {d a}, Own d → ∀ s, toChip.Makes (not d a) s d (~~~ r s.1 a)
   fixed_right : ∀ {op v f}, fixed op v = some f → v < limits.number → ∀ {d a}, Own d → Own a → ∀ s, toChip.Makes (f d a) s d (op.eval (r s.1 a) (BitVec.ofNat 64 v))
+  inside_right : ∀ {op v}, limits.inside op v = true → (fixed op v).isSome = true
   two_right  : ∀ {op sure n d t a b}, n ≤ limits.args → d < t → t ≤ d + 2 → t + limits.extra op sure ≤ limits.room n → Own a → rank n a ≤ d + 1 → Own b → rank n b ≤ t →
     b ≠ work n d → ∀ s, (sure = true → r s.1 b ≠ 0) → toChip.Calm s (two op sure n d t a b) ∧
       r (toChip.run s (two op sure n d t a b)).1 (work n d) = op.eval (r s.1 a) (r s.1 b) ∧ ∀ q, rank n q ≤ d → r (toChip.run s (two op sure n d t a b)).1 q = r s.1 q
@@ -105,13 +107,27 @@ def HasGot (n : Nat) (gs : List (Got 64)) (g : Nat) (c : N.Core) : Prop := ∀ k
 
 variable {N}
 
-theorem brief_right {op : Op} {b : Num} {f : N.Reg → N.Reg → List N.Instr} (h : N.brief op b = some f) {n g room : Nat} (ok : b.ok N.limits n g room = true) {d a : N.Reg}
+theorem brief_right {op : Op} {b : Num} {f : N.Reg → N.Reg → List N.Instr} (h : N.brief op b = some f) (small : ∀ v, b = .lit v → v < N.limits.number) {d a : N.Reg}
     (own : N.Own d) (own' : N.Own a) (xs : List Word) (gs : List (Got 64)) (s : N.Core × Mem 64) : N.Makes (f d a) s d (op.eval (N.r s.1 a) (b.eval xs gs)) := by
   cases b with
-  | lit v =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-    exact N.fixed_right h ok.1 own own' s
+  | lit v => exact N.fixed_right h (small v rfl) own own' s
   | _ => cases h
+
+/-- A number that's written in the code is small enough either way, whether it goes inside of the instructions or in a register. And if there's no way to put it inside, it has one. -/
+theorem second_ok {op : Op} {b : Num} {n g room k : Nat} (ok : b.goesInside N.limits op = true ∨ b.ok N.limits n g room = true ∧ k ≤ room + 1) :
+    (∀ v, b = .lit v → v < N.limits.number) ∧ (N.brief op b = none → b.ok N.limits n g room = true ∧ k ≤ room + 1) := by
+  rcases ok with ok | ok
+  · cases b with
+    | lit v =>
+      simp only [Num.goesInside, Bool.and_eq_true, decide_eq_true_eq] at ok
+      refine ⟨fun _ e => by cases e; exact ok.1, fun none => ?_⟩
+      have := N.inside_right ok.2
+      rw [brief] at none; rw [none] at this; cases this
+    | _ => cases ok
+  · refine ⟨fun v e => ?_, fun _ => ok⟩
+    subst e
+    have := ok.1
+    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1
 
 /-- What stays the same below `d` keeps the argument and everything it got. -/
 theorem Has.keep {xs : List Word} (few : xs.length ≤ N.limits.args) {c c' : N.Core} {d : Nat} (has : N.Has xs c) (same : ∀ q, N.rank xs.length q ≤ d → N.r c' q = N.r c q) : N.Has xs c' :=
@@ -177,15 +193,17 @@ theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : Li
     obtain ⟨q, v, k⟩ := N.num_right (N.work_own _ few d hd) ok.1 s
     exact ⟨q, v, by rw [reg, N.rank_work _ few d hd]; exact Nat.le_refl _; all_goals nofun, fun q hq => k q (rank_ne few hd hq)⟩
   | two op a b iha ihb =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-    obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
+    simp only [Num.ok, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨r1, oka⟩, okb⟩ := ok
+    obtain ⟨small, okb⟩ := N.second_ok (k := 1 + b.takes + N.limits.extra op b.sure) (okb.imp_right fun h => ⟨h.1, by omega⟩)
     have hd := hi (by omega)
     have hd' : d < N.limits.room xs.length := by omega
     rw [code]; split
     · next f h =>
       obtain ⟨q, v, k⟩ := one s hd' (iha d room s lo hi oka has got) (is := f (N.work xs.length d) (N.reg xs.length a d)) (w := (Num.two op a b).eval xs gs)
-        fun u va => by rw [Num.eval, ← va]; exact brief_right h okb (N.work_own _ few d hd') (reg_rank few le lo hi a oka).1 xs gs u
+        fun u va => by rw [Num.eval, ← va]; exact brief_right h small (N.work_own _ few d hd') (reg_rank few le lo hi a oka).1 xs gs u
       exact ⟨q, v, by rw [reg, N.rank_work _ few d hd']; exact Nat.le_refl _; all_goals nofun, k⟩
+    obtain ⟨okb, enough⟩ := okb (by assumption)
     obtain ⟨qa, va, ra, ka⟩ := iha d room s lo hi oka has got
     obtain ⟨qb, vb, rb, kb⟩ := ihb (d + 1) (room - 1) (N.run s (N.code xs.length a d)) (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
     have rkb := rk b (d := d + 1) (by omega) (by omega) okb
@@ -975,8 +993,12 @@ theorem at_eval {L : Limits} {xs : List Word} {n room : Nat} {l : List Nat} {gs 
     have h : l.idxOf k < l.length := by simpa [Num.at_, Num.ok] using ok
     simp only [Num.at_, Num.eval]; rw [v _ h, List.getElem_idxOf h]
   | two op a b iha ihb =>
-    simp only [Num.at_, Num.ok, Bool.and_eq_true] at ok
-    simp only [Num.at_, Num.eval]; rw [iha ok.1.1.2, ihb ok.1.2]
+    simp only [Num.at_, Num.ok, Bool.and_eq_true, Bool.or_eq_true] at ok
+    have same : (b.at_ l).eval xs gs' = b.eval xs gs := by
+      rcases ok.2 with inside | ok
+      · cases b <;> first | rfl | exact absurd inside Bool.false_ne_true
+      · exact ihb ok.1
+    simp only [Num.at_, Num.eval]; rw [iha ok.1.2, same]
   | byte a ih | not a ih =>
     simp only [Num.at_, Num.ok, Bool.and_eq_true] at ok
     simp only [Num.at_, Num.eval]; rw [ih ok.2]

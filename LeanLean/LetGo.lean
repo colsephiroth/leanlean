@@ -403,6 +403,8 @@ structure Going.InCell (C : Counts L) (c : Piece bits) (g : Going) (below : Word
   size  : g.o.room L % 8 = 0 ∧ 16 ≤ g.o.room L ∧ g.o.room L < cellTop
   there : g.o.at_ ≠ 0
 
+-- `fits` says that the room is big enough.
+set_option linter.panic false in
 /-- **English:** what an array on its way out has in it. Its room is still there, so whoever gives it back knows how big it is. -/
 structure Going.InRow (C : Counts L) (c : Piece bits) (g : Going) (below : Word) : Prop where
   form  : ∃ r, g.o.form = .array r

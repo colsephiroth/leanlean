@@ -12,6 +12,7 @@ def three (x y : UInt64) : Array UInt64 := #[x, y, x]
 def setAt (xs : Array Nat) (i x : Nat) : Array Nat := if _ : i < xs.size then xs.set i x else xs
 def exchange (xs : Array UInt64) (i j : Nat) : Array UInt64 := if _ : i < xs.size ∧ j < xs.size then xs.swap i j else xs
 def lookUp (xs : Array Nat) (i : Nat) : Option Nat := xs[i]?
+def lastOne (xs : Array Nat) : Option Nat := xs.back?
 
 /-! ## Loops -/
 
@@ -23,12 +24,32 @@ def countTo (n : Nat) : Array Nat := Array.range n
 def toArray (xs : List UInt64) : Array UInt64 := xs.toArray
 def fromArray (xs : Array Nat) : List Nat := xs.toList
 def withSum (xs : Array Nat) : Array Nat := xs.push (xs.foldl (· + ·) 0)
-/-- A `for`, with a way out in the middle: everything up to the first 7. -/
-def upTo7 (xs : Array Nat) : Array Nat := Id.run do
+/-- A `for`, with a way out in the middle: everything that comes before the first `x`. -/
+def before (xs : Array Nat) (x : Nat) : Array Nat := Id.run do
   let mut ys := #[]
-  for x in xs do
-    if x = 7 then break
-    ys := ys.push x
+  for y in xs do
+    if y = x then break
+    ys := ys.push y
+  return ys
+
+/-- The number of the first `x`. Here `return` is in the middle of the loop. -/
+def whereIs (xs : Array Nat) (x : Nat) : Option Nat := Id.run do
+  let mut i := 0
+  for y in xs do
+    if y = x then return some i
+    i := i + 1
+  return none
+
+/-- A loop that counts. -/
+def doubles (n : Nat) : Array Nat := Id.run do
+  let mut ys := #[]
+  for i in [0:n] do ys := ys.push (i + i)
+  return ys
+
+/-- Everything from place `i` on. Here `h` says that `j` is in range, so `xs[j]` needs no question. -/
+def after (xs : Array Nat) (i : Nat) : Array Nat := Id.run do
+  let mut ys := #[]
+  for h : j in [i:xs.size] do ys := ys.push xs[j]
   return ys
 
 /-- One more on each of them, right where they are. -/

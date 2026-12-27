@@ -979,6 +979,7 @@ MAKES = {
     "setAt": ([ARRAY, "nat", "nat"], ARRAY, lambda xs, i, x: xs[:i] + [x] + xs[i + 1:] if i < len(xs) else xs, lambda xs, i, x: room_for(len(xs)), 0),
     "exchange": ([WORDS_ARRAY, "nat", "nat"], WORDS_ARRAY, lambda xs, i, j: exchange(xs, i, j), lambda xs, i, j: room_for(len(xs)), 0),
     "lookUp": ([ARRAY, "nat"], ("option", "nat"), lambda xs, i: (xs[i],) if i < len(xs) else None, lambda xs, i: 16, None),
+    "lastOne": ([ARRAY], ("option", "nat"), lambda xs: (xs[-1],) if xs else None, lambda xs: 16, None),
     "halves": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: [x // 2 for x in xs], lambda xs: room_for(0) + pushes(len(xs)) + BOX * len(xs), None),
     "behind": ([ARRAY] * 2, ARRAY, lambda xs, ys: xs + ys, lambda xs, ys: pushes(len(ys), len(xs)), None),
     "turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
@@ -987,7 +988,10 @@ MAKES = {
     "toArray": ([WORDS], WORDS_ARRAY, lambda xs: xs, lambda xs: room_for(0) + pushes(len(xs)), None),
     "fromArray": ([ARRAY], NATS, lambda xs: xs, lambda xs: CONS * len(xs), None),
     "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1), None),
-    "upTo7": ([ARRAY], ARRAY, lambda xs: xs[:xs.index(7)] if 7 in xs else xs, lambda xs: room_for(0) + pushes(len(xs)), None),
+    "before": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs[:xs.index(x)] if x in xs else xs, lambda xs, x: room_for(0) + pushes(len(xs)), None),
+    "whereIs": ([ARRAY, "nat"], ("option", "nat"), lambda xs, x: (xs.index(x),) if x in xs else None, lambda xs, x: CONS * (len(xs) + 1) + 40, None),
+    "doubles": (["nat"], ARRAY, lambda n: [2 * i for i in range(n)], lambda n: room_for(0) + pushes(n), None),
+    "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
     "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0), 0),
     "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
     "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
@@ -1043,11 +1047,13 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles"):
                     xs[0] = few()
-                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.inRow"):
+                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
+                if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
+                    xs[1] = random.choice(xs[0])
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":

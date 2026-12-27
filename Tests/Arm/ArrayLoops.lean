@@ -15,7 +15,10 @@ compile_def countTo for arm
 compile_def toArray for arm
 compile_def fromArray for arm
 compile_def withSum for arm
-compile_def upTo7 for arm
+compile_def before for arm
+compile_def whereIs for arm
+compile_def doubles for arm
+compile_def after for arm
 compile_def sort for arm
 
 end Tests.Making

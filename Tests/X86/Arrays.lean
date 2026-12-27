@@ -13,6 +13,7 @@ compile_def three
 compile_def setAt
 compile_def exchange
 compile_def lookUp
+compile_def lastOne
 compile_def inRow
 compile_def Pile.put
 compile_def bump

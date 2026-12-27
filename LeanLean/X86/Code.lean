@@ -44,6 +44,7 @@ abbrev numbers : Numbers where
   move_right := copy_right
   low_right own _ := makes_one (quiet_one own) rfl
   not_right own s := copy_then own s (quiet_one own) (f := fun c => ~~~ c.r _) (fun _ => rfl) fun _ h _ => by rw [h]
+  inside_right := with_some
   fixed_right h small _ _ own _ s := by rw [← Op.easier_right (Nat.lt_trans small (by decide))]; exact with_right h own s
   two_right few lt near enough oa ra ob rb ne := two_right few rfl lt near enough oa ra ob rb ne
   load_right {d b i} own _ near := ⟨set_plain own (fun _ => trivial) (fun _ _ => ⟨_, rfl⟩) fun _ _ => rfl, fun _ _ => id,
