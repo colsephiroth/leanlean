@@ -39,6 +39,15 @@ A function in `New` gets one more argument that you don't see in Lean: the heap.
 calls the heap's functions from `Heap/Code.lean`, or from `Heap/Arm.lean`. What nobody uses any more goes back as soon as possible. An answer takes two registers, and if the second one is 0, it's the error.
 The claim is `Runs`. -/
 
+namespace LeanLean.Compile
+
+/-- So many bytes out of one large number, the lowest byte first. -/
+def unpack : (count n : Nat) → List Byte
+  | 0, _ => []
+  | count + 1, n => BitVec.ofNat 8 n :: unpack count (n >>> 8)
+
+end LeanLean.Compile
+
 namespace LeanLean.Compile.Command
 open Lean Meta Elab Elab.Command
 
@@ -83,6 +92,22 @@ def arm : Backend where
   movesNew   := ``Arm.runs_on_real
   handed      := ``Arm.handed
   handedRight := ``Arm.handed_right
+
+/-- Write down bytes, as a definition of their own. The proofs see the plain list.
+
+A program that runs gets them out of one large number instead: `code.packed`. Lean turns every definition that can run into C, and a list with a thousand bytes, written out, is a megabyte of that. The switch
+from one to the other is a theorem (`@[csimp]`), so nobody has to believe it. -/
+def addBytes (code : Name) (bytes : List Byte) : MetaM Unit := do
+  let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+  addDecl <| .defnDecl { name := code, levelParams := [], type := list, value := toExpr bytes, hints := .abbrev, safety := .safe }
+  let packed := code ++ `packed
+  let number := bytes.foldr (fun b n => n <<< 8 ||| b.toNat) 0
+  addAndCompile <| .defnDecl
+    { name := packed, levelParams := [], type := list, value := mkApp2 (mkConst ``unpack) (mkRawNatLit bytes.length) (mkRawNatLit number), hints := .abbrev, safety := .safe }
+  let same := code ++ `eq_packed
+  addDecl <| .thmDecl
+    { name := same, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) list (mkConst code) (mkConst packed), value := mkApp2 (mkConst ``Eq.refl [1]) list (mkConst code) }
+  Lean.Compiler.CSimp.add same .global
 
 /-! ## One way through the function -/
 
@@ -927,14 +952,13 @@ where
       let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
       while rest.size > 0 do
         let piece := code ++ (`_part).appendIndexAfter pieces.size
-        addAndCompile <| .defnDecl { name := piece, levelParams := [], type := list, value := toExpr (rest[:1024]).toArray.toList, hints := .abbrev, safety := .safe }
+        addBytes piece (rest[:1024]).toArray.toList
         pieces := pieces.push (mkConst piece)
         rest := rest[1024:].toArray
       let append (a b : Expr) := mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
       let value := pieces.pop.foldr append pieces.back!
       return ← addAndCompile <| .defnDecl { name := code, levelParams := [], type := list, value, hints := .abbrev, safety := .safe }
-    addAndCompile <| .defnDecl
-      { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := toExpr bytes, hints := .abbrev, safety := .safe }
+    addBytes code bytes
 
   /-- A program is a list with all of its functions in it, one inside the other, and Lean's proof checker goes through all of that. With many functions that's deeper than Lean's usual limit. -/
   deep {α : Type} : MetaM α → MetaM α := withOptions fun o => maxRecDepth.set o (max (maxRecDepth.get o) 10000)
