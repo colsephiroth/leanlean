@@ -1,9 +1,9 @@
 /* Colors for the code and the math in a note. Nothing gets added or left out: take the tags away, and it's the same text.
  *
  * `colors(code, math)` finds the names that stand in both. Each one gets a color of its own, so the reader can see which part of the math is which part of the Lean.
- * `like` is what an earlier call gave as `names`. Those names keep their colors, so the steps of a proof look like the note that they stand on.
+ * `like` is what an earlier call gave as `names`. Those names keep their colors, so the steps of a proof look like the note that they stand on. All steps share one set of colors, so there are two more.
  * Then `.lean(text)` and `.math(text)` give back HTML with these classes:
- *   hk a word of the language, ht a type, hn a number or a text in quotes, hc a comment, hd the name that gets defined, h1 to h4 a name in both */
+ *   hk a word of the language, ht a type, hn a number or a text in quotes, hc a comment, hd the name that gets defined, h1 to h6 a name in both */
 const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), span = (k, s) => k ? `<span class="h${k}">${esc(s)}</span>` : esc(s);
 
 const WORDS = new Set(('def theorem lemma example abbrev instance class structure inductive mutual opaque axiom extends deriving where namespace section end open variable universe import export attribute macro syntax elab notation '
@@ -54,7 +54,7 @@ export function colors(code, math, like) {
     if (m[0][0] == '`' && m[0].length > 1) { for (const t of read(m[0].slice(1, -1))) if (names.has(t.text.split('.')[0])) count.set(t.text.split('.')[0], (count.get(t.text.split('.')[0]) || 0) + 1); }
     else if (m.groups.w) { const n = which(m, math.slice(m.index + m[0].length)); if (n && n != made) count.set(n, (count.get(n) || 0) + 1); }
   }
-  const color = new Map(like), free = [1, 2, 3, 4].filter(i => ![...color.values()].includes(i));
+  const color = new Map(like), free = [1, 2, 3, 4, ...like ? [5, 6] : []].filter(i => ![...color.values()].includes(i));
   const most = new Set([...count].filter(x => !color.has(x[0])).sort((a, b) => b[1] - a[1]).slice(0, free.length).map(x => x[0]));
   [...count.keys()].filter(n => most.has(n)).forEach((n, i) => color.set(n, free[i]));
 

@@ -26,7 +26,7 @@
 --bg:light-dark(#fbfcfc,#22292b);--paper:light-dark(#ffffff,#2c3538);--ink:light-dark(#1d1f27,#f1f3ec);--soft:light-dark(#565b66,#b4bdb9);--line:light-dark(#8d94a0,#7d8885);--pale:light-dark(#eef1f3,#1a2022);
 --blue:light-dark(#1b51d6,#8db8ff);--green:light-dark(#15803d,#83dd96);--red:light-dark(#d3202f,#ff8f8a);--orange:light-dark(#cf5a00,#ffb163);--solid:light-dark(#1b51d6,#2f5fd0);
 --sand:light-dark(#fdeedd,#382d22);--sticky:light-dark(#ffe86b,#f3d95a);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
---type:light-dark(#0b6b78,#6fd3dc);--v1:light-dark(#b04a00,#ffb163);--v2:light-dark(#b0148a,#ff9ce0);--v3:light-dark(#6d35d9,#c5adff);--v4:light-dark(#6b6200,#e3d75a);
+--type:light-dark(#0b6b78,#6fd3dc);--v1:light-dark(#b04a00,#ffb163);--v2:light-dark(#b0148a,#ff9ce0);--v3:light-dark(#6d35d9,#c5adff);--v4:light-dark(#6b6200,#e3d75a);--v5:light-dark(#c21f3a,#ff9a9a);--v6:light-dark(#465a86,#b3c3ea);
 --sans:"Shantell Sans","Comic Sans MS","Comic Neue",system-ui,sans-serif;--pen:"Caveat Brush","Shantell Sans","Comic Sans MS",cursive;--mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;--math:"STIX Two Text","Cambria Math","STIX Two Math",Georgia,serif;
 --wob:255px 18px 225px 15px/15px 225px 18px 255px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -245,7 +245,7 @@ body>section{display:none}
 .d p.m{font-size:19px;padding:4px 14px 2px}
 .d .en{white-space:pre-line}
 /* colors: site/colors.js says which is which */
-.hk{color:var(--blue);font-weight:600}.ht{color:var(--type)}.hn{color:light-dark(#0f6b33,#83dd96)}.hc{color:var(--soft)}.hd{font-weight:600}.h1{color:var(--v1)}.h2{color:var(--v2)}.h3{color:var(--v3)}.h4{color:var(--v4)}
+.hk{color:var(--blue);font-weight:600}.ht{color:var(--type)}.hn{color:light-dark(#0f6b33,#83dd96)}.hc{color:var(--soft)}.hd{font-weight:600}.h1{color:var(--v1)}.h2{color:var(--v2)}.h3{color:var(--v3)}.h4{color:var(--v4)}.h5{color:var(--v5)}.h6{color:var(--v6)}
 .d .chips{display:flex;flex-wrap:wrap;gap:7px}
 /* a proof, step by step */
 .d h4.told{font:400 28px/1.1 var(--pen);margin:30px 0 8px}.proof{max-width:104ch}.proof+.proof{margin-top:34px}.d h5{font:400 23px/1.2 var(--pen);margin:0 0 4px}.proof>p{margin:6px 0 10px}
@@ -790,7 +790,7 @@ const body=x=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>D
  <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1))}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}</div></div>`};
 /* a proof, told step by step. What it goes by has its own note, and what isn't proved has the orange border. */
 const steps=x=>!x.proof?'':`<h4 class="told">The proof, step by step</h4>`+x.proof.map((p,i)=>{const d=G.lean[p.of[0]],m=(x.defs||[]).map(j=>G.lean[j])[0]||d,k=p.steps.filter(s=>s.code),
- c=colors([d.code,...k.map(s=>s.code)].join('\n'),[d.math,...k.map(s=>s.math)].join('\n'),[...colors(m.code,m.math).names].filter(([n])=>k.some(s=>s.code.split(/[^\p{L}\p{N}_']+/u).includes(n)))),
+ c=colors([m.code,d.code,...k.map(s=>s.code)].join('\n'),k.map(s=>s.math).join('\n'),[...colors(m.code,m.math).names].filter(([n])=>k.some(s=>s.code.split(/[^\p{L}\p{N}_']+/u).includes(n)))),
  by=(l,see)=>l?.length||see?.length?chips([...(see||[]),...(l||[]).map(j=>G.lean[j].key)]):'';
  return`<section class="proof">${x.proof.length>1?`<h5>${i+1}. ${txt(p.name)}</h5>`:''}<p><b>What we want to show.</b> ${txt(p.show)}</p>${chips([d.key])}<p><b>What we start from.</b> ${txt(p.start)}</p><ol>${p.steps.map(s=>`<li><p><b>${txt(s.say)}</b> ${txt(s.why)}</p>${s.code?`<div class="pair"><pre tabindex="0">${c.lean(s.code)}</pre><p class="m">${low(c.math(s.math))}</p></div>`:''}${by(s.by,s.see)}</li>`).join('')}</ol><p><b>Where that ends.</b> ${txt(p.end)}</p>${p.see?chips(p.see):''}</section>`}).join('');
 /* the compiled functions that belong to a part, for the explorer */
