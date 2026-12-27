@@ -17,30 +17,27 @@ pub struct Inks {
     pub green: Color,
     pub red: Color,
     pub orange: Color,
-    pub sticky: Color,
-    /// What's written on a sticky note.
-    pub note: Color,
 }
-pub const INKS: usize = 10;
+pub const INKS: usize = 8;
 
 impl Inks {
     pub fn new(c: [Color; INKS]) -> Inks {
-        let [bg, ink, soft, line, blue, green, red, orange, sticky, note] = c;
-        Inks { bg, ink, soft, line, blue, green, red, orange, sticky, note }
+        let [bg, ink, soft, line, blue, green, red, orange] = c;
+        Inks { bg, ink, soft, line, blue, green, red, orange }
     }
 }
 
 // What each kind of node looks like, by its number in map.js.
 const GROUP: u8 = 0;
 const BUILT: u8 = 1;
-const PROGRESS: u8 = 2;
-const SCOPE: u8 = 3;
-const IDEA: u8 = 4;
-const OUT: u8 = 5;
-const THEOREM: u8 = 7;
-const LIBRARY: u8 = 8;
-const LIBRARY_THEOREM: u8 = 9;
-const AXIOM: u8 = 10;
+/// Built, but not proved. Nothing rests on it.
+const TOOL: u8 = 2;
+/// An idea on the trusted side, and what's in it.
+const TRUSTED: u8 = 3;
+const TRUSTED_LEAN: u8 = 4;
+const THEOREM: u8 = 6;
+const LIBRARY: u8 = 7;
+const LIBRARY_THEOREM: u8 = 8;
 
 /// What's written on a node, and where.
 #[derive(Default, Clone)]
@@ -156,6 +153,8 @@ pub struct Scene<'a> {
     pub g: &'a Graph,
     pub shown: &'a Shown,
     pub lay: &'a Layout,
+    /// Where the border is right now.
+    pub shore: Option<f32>,
     pub labels: &'a [Label],
     /// Where each node is right now, and how much of it has appeared.
     pub at: &'a dyn Fn(usize) -> (Box, f32),
@@ -182,6 +181,8 @@ struct Stem {
     far: f32,
     see: u8,
 }
+/// How far a line over the border goes past the boxes in an outline, before it turns.
+const PAST: f32 = 13.;
 /// The node, where the stem is, whether it goes down, and whether it's dashed.
 type Stems = BTreeMap<(usize, u32, bool, bool), Stem>;
 
@@ -209,6 +210,61 @@ impl Scene<'_> {
             !crowd || self.lay.lead[l.to] == Some(l.from)
         });
         self.lines(out, which, color, 2.);
+        // An outline has no room for all the lines over the border. There, only the ones of the node that you pick show.
+        if !self.lay.outline {
+            let color = mix(c.orange, c.bg, 0.42);
+            for &(k, t) in &self.shown.trust {
+                self.over(out, k, t, color, 1.6);
+            }
+        }
+    }
+
+    /// The border between what's proved and what's trusted, as far as the region goes: two strokes of a wide marker.
+    pub fn shore(&self, out: &mut Vec<Seg>, zoom: f32) {
+        let (Some(at), r) = (self.shore, self.region) else { return };
+        let wide = 5f32.max(3.6 / zoom);
+        let (low, high) = if self.lay.outline { (r.x, r.right()) } else { (r.y, r.bottom()) };
+        let every = 30f32.max(24. / zoom);
+        for (side, part) in [(-0.85, 1.), (0.85, 1.)] {
+            let mut p = self.pen(out, 0., 0., mix(self.inks.orange, self.inks.bg, part), wide);
+            // It sways, the same way each time. So a new piece of it fits onto the old one.
+            let sway = |v: f32| at + side * wide + ((v / every * 0.9 + side).sin() + (v / every * 0.37).sin()) * wide * 0.22;
+            let steps = (low / every).floor() as i32..=(high / every).ceil() as i32;
+            let line: Vec<P> = steps.map(|i| i as f32 * every).map(|v| if self.lay.outline { (v, sway(v)) } else { (sway(v), v) }).collect();
+            p.path(&line);
+        }
+    }
+
+    /// A line over the border: from a node to something trusted that it rests on.
+    fn over(&self, out: &mut Vec<Seg>, k: usize, t: usize, color: Color, width: f32) {
+        let ((p, seen), (q, seen_too)) = ((self.at)(k), (self.at)(t));
+        let (r, detail) = (self.region, self.level.detail);
+        let outline = self.lay.outline;
+        let (x, y) = (p.right() + 3., p.y + 23f32.min(p.h / 2.) + 6.);
+        let (to_x, to_y) = (if outline { q.right() + 3. } else { q.x - 4. }, q.y + q.h / 2.);
+        let far = if outline { x.max(to_x).max(self.lay.all.right()) + PAST } else { to_x };
+        if x.min(to_x) - 16. > r.right() || far + 16. < r.x || y.min(to_y) - 16. > r.bottom() || y.max(to_y) + 16. < r.y {
+            return;
+        }
+        let mut pen = self.line_pen(out, color, (255. * seen.min(seen_too)) as u8, width);
+        let mut dice = Dice::new(k * 31 + t);
+        let mut to: Vec<P> = vec![];
+        if outline {
+            let bend = 12f32.min((to_y - y).abs() / 2.);
+            let by = if to_y > y { bend } else { -bend };
+            to.extend([(x, y), (far - bend, y), (far - bend * 0.3, y + by * 0.3), (far, y + by)]);
+            to.extend([(far, to_y - by), (far - bend * 0.3, to_y - by * 0.3), (far - bend, to_y), (to_x, to_y)]);
+        } else if detail == 0 {
+            to.extend([(x, y), (to_x, to_y)]);
+        } else {
+            let part = ((to_x - x) * 0.45).min(260.);
+            pen.curve((x, y), (x + part, y + dice.off(8.)), (to_x - part, to_y + dice.off(8.)), (to_x, to_y), &mut to);
+        }
+        pen.path(&to);
+        if detail > 0 {
+            let s = if outline { -1. } else { 1. };
+            pen.path(&[(to_x - 9. * s, to_y - 6.), (to_x, to_y), (to_x - 9. * s, to_y + 6.)]);
+        }
     }
 
     /// The faint links: only where each one starts and ends. From close up, only if one of its ends is there to see.
@@ -230,6 +286,19 @@ impl Scene<'_> {
     pub fn marks(&self, out: &mut Vec<Seg>, k: usize, color: Color, width: f32) {
         let which = self.shown.links.iter().copied().filter(|&e| self.g.links[e].from == k || self.g.links[e].to == k);
         self.lines(out, which, color, width);
+        let x = &self.g.nodes[k];
+        if x.trusted {
+            for &(from, _) in self.shown.trust.iter().filter(|l| l.1 == k) {
+                self.over(out, from, k, color, width);
+            }
+            return;
+        }
+        // Everything that it rests on, also what it has only through something that it's unfolded into.
+        for (i, &t) in self.g.trusted.iter().enumerate() {
+            if x.needs >> i & 1 == 1 && self.shown.has(t) {
+                self.over(out, k, t, color, width);
+            }
+        }
     }
 
     fn lines(&self, out: &mut Vec<Seg>, which: impl Iterator<Item = usize>, color: Color, width: f32) {
@@ -426,12 +495,10 @@ impl Scene<'_> {
         let (line, words, width, shade) = match look {
             GROUP => (c.ink, c.ink, 2.3, 0.),
             BUILT => (c.green, c.ink, 2.3, 1.),
-            PROGRESS => (c.orange, c.ink, 2.3, 0.5),
-            SCOPE => (c.blue, c.ink, 2.3, 0.),
-            IDEA => (c.sticky, c.note, 0., 0.),
-            OUT => (c.line, c.soft, 2.3, 0.),
+            TOOL => (c.green, c.ink, 2.3, 0.),
+            TRUSTED => (c.orange, c.ink, 3., 0.),
+            TRUSTED_LEAN => (c.orange, c.ink, 2., 0.),
             LIBRARY | LIBRARY_THEOREM => (c.line, c.soft, 1.6, 0.),
-            AXIOM => (c.ink, c.bg, 1.7, 0.),
             _ => (c.ink, c.ink, 1.7, 0.),
         };
         let round = matches!(look, THEOREM | LIBRARY_THEOREM);
@@ -440,8 +507,9 @@ impl Scene<'_> {
 
         if detail == 0 {
             let part = match look {
-                GROUP | IDEA | AXIOM => 1.,
-                BUILT | PROGRESS | SCOPE => 0.7,
+                GROUP | TRUSTED => 1.,
+                BUILT | TRUSTED_LEAN => 0.7,
+                TOOL => 0.4,
                 THEOREM => 0.5,
                 LIBRARY | LIBRARY_THEOREM => 0.3,
                 _ => 0.36,
@@ -452,15 +520,8 @@ impl Scene<'_> {
         }
 
         let mut dice = Dice::new(k);
-        if look == IDEA {
-            // A sticky note: a shadow where its lower edge comes off the board, and no outline.
-            p.color = tone(mix(c.note, c.bg, 0.16), 1.);
-            p.width = 5.;
-            p.path(&[(5., h + 0.5), (w * 0.35, h), (w * 0.7, h + 1.), (w - 4., h + 2.5)]);
-            p.color = tone(c.sticky, 1.);
-            p.fill(0., 0., w, h);
-        } else {
-            p.color = if look == AXIOM { tone(c.ink, 1.) } else { c.bg };
+        {
+            p.color = c.bg;
             if round { p.fill_round(w, h) } else { p.fill(0.5, 0.5, w - 1., h - 1.) }
             if shade > 0. {
                 p.color = tone(line, 0.27);
@@ -487,7 +548,7 @@ impl Scene<'_> {
             } else {
                 for _ in 0..if look == GROUP { 2 } else { 1 } {
                     for side in p.square(w, h, &mut dice) {
-                        if look == OUT { p.dashes(&side, 7., 8.) } else { p.path(&side) }
+                        if matches!(look, TRUSTED | TRUSTED_LEAN) { p.dashes(&side, 12., 7.) } else { p.path(&side) }
                     }
                 }
             }
@@ -495,11 +556,7 @@ impl Scene<'_> {
 
         let l = &self.labels[k];
         p.width = 1.4;
-        p.color = match look {
-            IDEA => tone(mix(c.note, c.sticky, 0.5), 1.),
-            AXIOM => tone(mix(c.bg, c.ink, 0.6), 1.),
-            _ => tone(line, 0.6),
-        };
+        p.color = tone(line, 0.6);
         for (cut, x) in [(l.cut[UP], l.cut[UP]), (l.cut[DOWN], w - l.cut[DOWN])] {
             if cut > 0. {
                 let s = p.stroke((x, 7.), (x, h - 7.), &mut dice, 1.2);
@@ -507,11 +564,7 @@ impl Scene<'_> {
             }
         }
 
-        let paper = match look {
-            IDEA => c.sticky,
-            AXIOM => c.ink,
-            _ => c.bg,
-        };
+        let paper = c.bg;
         let words = mix(words, paper, seen);
         for (font, text, x, y) in &l.lines {
             let size = SIZE[*font as usize];

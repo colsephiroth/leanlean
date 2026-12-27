@@ -7,6 +7,10 @@ const COLUMN: f32 = 258.;
 const GAP: f32 = 13.;
 /// How high the boxes "12 more under …" are.
 const MORE: f32 = 46.;
+/// The border between what's proved and what's trusted takes this much more room than two columns have between them.
+const SHORE: f32 = 96.;
+/// And on a narrow screen, where it lies across.
+const SHORE_ACROSS: f32 = 84.;
 /// More nodes than this, and the columns close up, so that the board stays about as wide as it's high.
 pub const MANY: usize = 420;
 
@@ -59,6 +63,8 @@ pub struct Layout {
     pub more: Vec<Box>,
     pub all: Box,
     pub tops: Vec<usize>,
+    /// The border: how far to the right it is, or how far down in an outline. What's trusted is behind it, and everything else is in front of it.
+    pub shore: Option<f32>,
 }
 
 pub fn width(outline: bool, screen: f32) -> f32 {
@@ -71,7 +77,9 @@ pub fn layout(g: &Graph, s: &Shown, outline: bool, screen: f32, height: &dyn Fn(
 
     // The rank is the longest way down from the top.
     let (mut waits, mut out) = (vec![0; n], vec![vec![]; n]);
-    for &e in &s.links {
+    // A link over the border says nothing about the rank: all that's trusted is further to the right than all the rest.
+    let across = |e: usize| g.nodes[g.links[e].from].trusted != g.nodes[g.links[e].to].trusted;
+    for &e in s.links.iter().filter(|&&e| !across(e)) {
         waits[g.links[e].to] += 1;
         out[g.links[e].from].push(g.links[e].to);
     }
@@ -92,10 +100,21 @@ pub fn layout(g: &Graph, s: &Shown, outline: bool, screen: f32, height: &dyn Fn(
             }
         }
     }
+    let trusted = |k: usize| g.nodes[k].trusted;
+    let any = s.keys.iter().any(|&k| trusted(k)) && s.keys.iter().any(|&k| !trusted(k));
+    let after = if any { s.keys.iter().filter(|&&k| !trusted(k)).map(|&k| l.rank[k] + 1).max().unwrap_or(0) } else { 0 };
+    // A box "12 more under …" takes a column, too.
+    let after = s.more.iter().filter(|m| any && !trusted(m.1)).map(|m| l.rank[m.1] + 2).fold(after, u32::max);
+    if !outline {
+        for &k in s.keys.iter().filter(|&&k| trusted(k)) {
+            l.rank[k] += after;
+        }
+    }
+    l.tops.sort_by_key(|&k| trusted(k));
     let mut tree: Vec<Vec<usize>> = vec![vec![]; n];
     for &k in &s.keys {
         for &(j, _) in &g.nodes[k].next[DOWN] {
-            if s.has(j) && l.lead[j] == Some(k) {
+            if s.has(j) && l.lead[j] == Some(k) && trusted(j) == trusted(k) {
                 tree[k].push(j);
             }
         }
@@ -136,11 +155,23 @@ pub fn layout(g: &Graph, s: &Shown, outline: bool, screen: f32, height: &dyn Fn(
             }
         }
         let tops = l.tops.clone();
+        let first = tops.iter().position(|&k| trusted(k));
         let mut p = Put { l: &mut l, tree: &tree, extra: &extra, height, w, step };
         let mut y = 0.;
         for (i, &k) in tops.iter().enumerate() {
-            y = p.put(k, if i > 0 { y + 12. } else { y });
+            if any && first == Some(i) {
+                // On a wide screen, the trusted side has columns of its own, and starts at the top.
+                y = if outline { y + SHORE_ACROSS } else { 0. };
+                p.l.shore = outline.then_some(y - SHORE_ACROSS / 2. - GAP / 2.);
+            }
+            y = p.put(k, if i > 0 && first != Some(i) { y + 12. } else { y });
         }
+    }
+    if any && !outline {
+        for b in s.keys.iter().filter(|&&k| trusted(k)).map(|&k| k as isize).chain((0..s.more.len()).filter(|&i| trusted(s.more[i].1)).map(|i| -1 - i as isize)) {
+            if b >= 0 { l.at[b as usize].x += SHORE } else { l.more[(-1 - b) as usize].x += SHORE }
+        }
+        l.shore = Some(after as f32 * COLUMN - (COLUMN - WIDE) / 2. + SHORE / 2.);
     }
     let mut boxes = s.keys.iter().map(|&k| l.at[k]).chain(l.more.iter().copied());
     if let Some(first) = boxes.next() {
@@ -220,7 +251,13 @@ mod tests {
                     assert!(boxes[..i].iter().all(|b| !a.meets(b)));
                 }
                 // And every link goes to the right, or in.
-                assert!(s.links.iter().all(|&e| l.rank[g.links[e].from] < l.rank[g.links[e].to]));
+                assert!(s.links.iter().all(|&e| (outline && g.nodes[g.links[e].to].trusted) || l.rank[g.links[e].from] < l.rank[g.links[e].to]));
+                // What's trusted is behind the border, and nothing else is.
+                let shore = l.shore.unwrap();
+                for &k in &s.keys {
+                    let (from, to) = if outline { (l.at[k].y, l.at[k].bottom()) } else { (l.at[k].x, l.at[k].right()) };
+                    assert!(if g.nodes[k].trusted { from > shore + 20. } else { to < shore - 20. });
+                }
             }
         }
     }
