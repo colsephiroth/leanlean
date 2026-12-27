@@ -238,6 +238,11 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
 
+/-! With `some` around both sides, a question is about what's in there. -/
+
+theorem some_same {α : Type} {x y : α} (h : x = y) : some x = some y := congrArg some h
+theorem some_other {α : Type} {x y : α} (h : ¬ x = y) : ¬ some x = some y := fun k => h (Option.some.inj k)
+
 /-- Behind the end there's no letter. This way nobody has to look at a place that's too far away for a register. -/
 theorem letterIn_is? (s : String) (p : String.Pos.Raw) :
     String.Pos.Raw.get? s p = if p.byteIdx < s.utf8ByteSize then (if isLetterAt s p.byteIdx then some (letterAt s p.byteIdx) else none) else none := by

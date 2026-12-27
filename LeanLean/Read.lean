@@ -1548,7 +1548,7 @@ def letterWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   | _ => return none
 
 /-- Compare two numbers of the same type. `p` is `a = b` or `a < b`. -/
-def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
+partial def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
   let prop ← instantiateMVars (← known p)
   unless prop.hasFVar || prop.hasMVar do
     let yes ← mkDecide prop
@@ -1556,6 +1556,17 @@ def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
     if v.isConstOf ``true then return (true, ← mkDecideProof prop)
     if v.isConstOf ``false then return (false, ← mkDecideProof (not prop))
   let type ← whnfR (← inferType a)
+  -- With `some` around both, it's about what's in there. And `none` is never the same as `some x`.
+  if let (true, some α) := (same, type.app1? ``Option) then
+    let shown (x : Expr) : ReadM Expr := do if (x.app2? ``Option.some).isSome || (x.app1? ``Option.none).isSome then return x else whnfCore x
+    match (← shown a).app2? ``Option.some, (← shown b).app2? ``Option.some with
+    | some (_, x), some (_, y) =>
+      let (yes, h) ← compare same (← mkEq x y) x y
+      -- The proof may say it without the reader's placeholders.
+      let is ← instantiateMVars (← inferType h)
+      let some (_, x, y) := (if yes then is else is.appArg!).eq? | throwError "no equation"
+      return (yes, ← mkExpectedTypeHint (mkApp4 (mkConst (if yes then ``some_same else ``some_other)) α x y h) (if yes then prop else not prop))
+    | _, _ => pure ()
   let rule (r s : Name) (x y : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) := both' x y (if same then r else s) values more
   if isShortType type then
     -- They compare the way that their plain numbers do.

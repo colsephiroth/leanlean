@@ -20,6 +20,7 @@ import Tests.Arm.WholeMore
 import Tests.Arm.Single
 import Tests.Arm.Days
 import Tests.Arm.Letters
+import Tests.Arm.LettersLook
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay

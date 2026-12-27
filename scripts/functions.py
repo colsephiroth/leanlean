@@ -129,6 +129,17 @@ ON_NUMBERS |= {"FromLean." + name: f for name, f in {
     "exclusive": ([CLOSE] * 2, lambda x, y: (x == 0) != (y == 0)), "order": ([CLOSE] * 4, lambda x, y, a, b: which(x, y) if x != y else which(a, b)),
     "isBefore": ([CLOSE] * 2, lambda i, j: i < j), "isSame": ([CLOSE] * 2, lambda i, j: i == j), "inAndOut": ([A], lambda n: n),
     "powerOfTwo": ([FAR], lambda n: 2**n if n < 64 else 0), "salted": ([A], lambda x: x ^ 1723), "topBit": ([A], lambda x: x >> 63)}.items()}
+# Letters, as their numbers, and numbers of four bytes and of two.
+LETTER = lambda: ord(random.choice(["a", "z", "A", "Z", "0", "9", " ", "\n", "@", "[", "`", "{", chr(random.randrange(128)), chr(random.choice([127, 128, 2047, 2048, 65535, 65536])), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))]))
+FOUR = lambda: random.choice([0, 1, 31, 32, 2**31, 2**32 - 1, random.randrange(40), random.getrandbits(32)])
+TWO = lambda: random.choice([0, 1, 255, 256, 2**15, 2**16 - 1, random.getrandbits(16)])
+ON_NUMBERS |= {"FromLean." + name: f for name, f in {
+    "capital": ([LETTER], lambda c: c - 32 if 97 <= c <= 122 else c), "plainLetter": ([LETTER], lambda c: c < 128 and chr(c).isalnum()),
+    "between": ([LETTER], lambda c: chr(c) in " \t\r\n"), "bytesOf": ([LETTER], lambda c: len(chr(c).encode())),
+    "further": ([LETTER, FOUR], lambda c, k: (c - 97 + k) % 26 + 97 if 97 <= c <= 122 else c),
+    "mix": ([FOUR] * 2, lambda x, y: (((x + 3 * y) % 2**32 ^ (x << 5) % 2**32) - y // (x | 1)) % 2**32),
+    # Lean moves by the lowest five bits of `k`.
+    "turn": ([FOUR] * 2, lambda x, k: (x << k % 32) % 2**32 | x >> (32 - k) % 32), "small": ([TWO] * 2, lambda x, y: (x * y - (x & y)) % 2**16)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {
@@ -745,6 +756,15 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             b, a = s.encode(), v.text(s)
             z = random.choice(b + b"a")
             return {"letters": ([a], [len(s)]), "length": ([a], [len(b)]), "isEmpty": ([a], [not s]), "firstByte": ([a], [at(b, 0, 0)]), "often": ([a, z], [b.count(z)])}[name]
+        if name in ("letterAt", "nextPlace", "startsWithA", "readNumber"):
+            s = random.choice(["", "a", "é", *"0149", "12a"]) + random.choice([text(9), "0815", "42\0"])
+            b, a = s.encode(), v.text(s)
+            starts = dict(places(s))
+            i = random.choice([place(b), random.choice([*starts, 0])])
+            c = chr(starts.get(i, ord("A"))) if i < len(b) else ""
+            digits_, v_ = "".join(itertools.takewhile(lambda c: c in "0123456789", map(chr, letters_from(s, i)))), y % 2**32
+            return {"letterAt": ([a, i], [ord(c or "?")]), "nextPlace": ([a, i], [i + len(c.encode()) if c else len(b)]), "startsWithA": ([a], [s[:1] == "a"]),
+                    "readNumber": ([a, i, v_], [int(str(v_) + digits_) % 2**32])}[name]
         if name in ("same", "differ"):
             s = text(20)
             t = random.choice([s, text(20), s[:-1] + "x", s + "\0"])
@@ -764,7 +784,7 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             if not number(call(full, stacks[0], code, *args), want):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 39:
+    if len(codes) != 43:
         sys.exit("The functions on arrays and strings aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at arrays, bytes and strings ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
