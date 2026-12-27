@@ -238,6 +238,14 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
 
+theorem front?_is (s : String) : s.front? = if isLetterAt s 0 then some (letterAt s 0) else none := by
+  have h : String.Pos.Raw.get? s 0 = s.front? := by
+    rw [String.front?_eq, String.Pos.Raw.get?]
+    cases s.toList with
+    | nil => rfl
+    | cons c cs => simp [String.Pos.Raw.utf8GetAux?]
+  rw [← h, letterAt_is? s 0]; rfl
+
 /-- The letter with this number, for a number that's small. If there's none, it's the one with number 0, because that's what Lean says. -/
 def letterBelow (n : Nat) : Char := if h : n < 55296 ∨ 57343 < n ∧ n < 1114112 then ⟨UInt32.ofNat n, by
   have : (UInt32.ofNat n).toNat = n := UInt32.toNat_ofNat_of_lt' (show n < 4294967296 by omega)

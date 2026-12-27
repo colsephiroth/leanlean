@@ -1543,6 +1543,7 @@ def letterWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   | (``String.Pos.Raw.get!, #[s, p]) => by_ ``letterAt_is! #[s, p]
   | (``String.Pos.Raw.get?, #[s, p]) => by_ ``letterAt_is? #[s, p]
   | (``String.front, #[s]) => by_ ``front_is #[s]
+  | (``String.front?, #[s]) => by_ ``front?_is #[s]
   | (``String.decodeChar, #[s, i, h]) => by_ ``letterAt_decodes #[s, i, h]
   | _ => return none
 
@@ -2786,7 +2787,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   | ``Char.ofNat, #[n] =>
     if (← literal? n).isSome then return { val := e }
     return ← next e { val := mkApp (mkConst ``letterOf) n, same? := some (mkApp (mkConst ``letterOf_is) n) } last
-  | ``String.Pos.Raw.get, _ | ``String.Pos.Raw.get', _ | ``String.Pos.Raw.get!, _ | ``String.Pos.Raw.get?, _ | ``String.decodeChar, _ | ``String.front, _ => if let some (e', h) ← letterWay? e then
+  | ``String.Pos.Raw.get, _ | ``String.Pos.Raw.get', _ | ``String.Pos.Raw.get!, _ | ``String.Pos.Raw.get?, _ | ``String.decodeChar, _ | ``String.front, _ | ``String.front?, _ => if let some (e', h) ← letterWay? e then
     unless ((← read).backend.callee? (← getEnv) ``letterAt).isSome do oops e "The code for this comes with LeanLean.Rows, so import that, or all of LeanLean."
     return ← next e { val := e', same? := some h } last
   | ``Char.val, #[_] => return ← argsFirst e

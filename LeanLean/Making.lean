@@ -814,10 +814,10 @@ partial def settled (s : Now) (a : Expr) : MetaM Bool := do
     if (← mattersFor (← inferType x)) == .gone then return true
     settled s x
 
-/-- Is this a step with an array that needs a proof? -/
+/-- Is this a step with an array or a string that needs a proof? -/
 def isRowStep (f : Name) (args : Array Expr) : MetaM Bool := do
   if f == ``GetElem.getElem then return (← whnfR args[0]!).isAppOf ``Array
-  return [``Array.getInternal, ``Array.set, ``Array.swap].contains f
+  return [``Array.getInternal, ``Array.set, ``Array.swap, ``String.Pos.Raw.get', ``String.Pos.Raw.next', ``String.decodeChar].contains f
 
 /-- One side of `if h : p then … else …`, without the `h`. Often only a function that asks for a rule needs that proof, and it's gone once that function is opened up. There's nothing if something
 else needs it. -/
@@ -897,12 +897,27 @@ partial def inNumbers (p : Expr) : MetaM (Expr × Expr) := do
   if let some (new, is) ← inOneThing? p then
     let (new', is') ← inNumbers new
     return (new', ← mkEqTrans is is')
+  -- A question can also come as a `Bool`.
+  if let (``Eq, #[.const ``Bool _, b, .const ``Bool.true _]) := p.getAppFnArgs then
+    let same? := match b.getAppFnArgs with
+      | (``String.Pos.Raw.atEnd, #[s, q]) => some (mkApp2 (mkConst ``at_end) s q)
+      | (``Decidable.decide, #[q, inst]) => some (mkApp2 (mkConst ``decide_eq_true_eq) q inst)
+      | _ => none
+    if let some same := same? then
+      let some (_, _, new) := (← inferType same).eq? | throwError "no equation"
+      let (new', is) ← inNumbers new
+      return (new', ← mkEqTrans same is)
+  if let (rel, #[.const ``Nat _, inst, a, b]) := p.getAppFnArgs then if rel == ``LE.le || rel == ``LT.lt then
+    let new := mkApp4 p.getAppFn (mkConst ``Nat) inst (← plain a) (← plain b)
+    return (new, saying (eqOf (.sort .zero) p new) (← mkEqRefl p))
   let (``Eq, #[.const ``Nat _, a, b]) := p.getAppFnArgs | return (p, ← mkEqRefl p)
   let new := eqOf natType (← plain a) (← plain b)
   return (new, saying (eqOf (.sort .zero) p new) (← mkEqRefl p))
 where
   plain (e : Expr) : MetaM Expr := do
-    let e ← whnfCore e
+    -- What has a name keeps it, because that's what's known about. Only a structure that was made here is opened.
+    let e ← headFirst e
+    if let .fvar x := e then if let some v ← x.getValue? then if (v.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then return v
     if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
     if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
     if let .proj c i b := e then
@@ -910,9 +925,29 @@ where
       match ← projectCore? b i with
       | some v => return ← plain v
       | none => return .proj c i b
+    -- What's a call when the program runs stays one here too.
+    if e.getAppFn.constName?.any (Lean.Compiler.hasNoInlineAttribute (← getEnv)) then return e
     match ← unfoldDefinition? e with
     | some e' => plain e'
     | none => return e
+
+/-- A question about numbers, once every structure in it has come apart, and the proof that it's the same. -/
+def Now.inNumbers (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
+  let mut (cur, h) ← s.apart p
+  -- That says it with fewer proofs in it, and then more of it can come apart.
+  for _ in [0:3] do
+    let (n, is) ← Command.inNumbers cur
+    let (n', is') ← s.apart n
+    h ← mkEqTrans h (← mkEqTrans is is')
+    if n' == cur then break
+    cur := n'
+  return (cur, h)
+/-- Does it get smaller, once everything is said in numbers? -/
+def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
+  if let some h ← Command.smaller? p without then return some h
+  let (p', is) ← s.inNumbers p
+  if p' == p then return none
+  return (← byNumbers? p' without).map fun h => mkApp4 (mkConst ``Eq.mpr [0]) p p' is h
 
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
@@ -1076,17 +1111,15 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
           let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
           let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
           return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
-        -- That says it with fewer proofs in it, and then more of it can come apart.
-        let mut (p', apart) := (p', apart)
-        for _ in [0:3] do
-          let (n, is) ← inNumbers p'
-          let (n', is') ← s.apart n
-          apart ← mkEqTrans apart (← mkEqTrans is is')
-          if n' == p' then break
-          p' := n'
+        let (p', is') ← s.inNumbers p'
+        let apart ← mkEqTrans apart is'
         let is ← if yes then pure apart else mkCongrArg (mkConst ``Not) apart
         let (p, now) := if yes then (p, p') else (mkNot p, mkNot p')
-        return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p now is ((← byNumbers now).replaceFVar h' h)
+        -- What was asked may also be a `Bool`.
+        let (qn, isq) ← inNumbers q
+        let isq ← if yes then pure isq else mkCongrArg (mkConst ``Not) isq
+        let (q, qn) := if yes then (q, qn) else (mkNot q, mkNot qn)
+        return ← withLocalDeclD `h qn fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p now is ((← byNumbers now).replaceFVar h' (mkApp4 (mkConst ``Eq.mp [0]) q qn isq h))
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
@@ -1347,7 +1380,11 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
     ready .text
   | ``String.Pos.Raw.next, #[t, p] => ready (.again (mkApp (mkConst ``String.Pos.Raw.mk) (mkApp2 (mkConst ``afterAt) t (← opened (mkApp (mkConst ``String.Pos.Raw.byteIdx) p)))) (some (mkApp2 (mkConst ``next_after) t p)))
-  | ``letterAt, #[t, i] | ``afterAt, #[t, i] =>
+  | ``String.Pos.Raw.get?, _ | ``String.front?, _ =>
+    let some (e', h) ← letterWay? e | return none
+    ready (.again (← opened e') (some h))
+  | ``String.Pos.Raw.next', #[t, p, h] => ready (.again (mkApp (mkConst ``String.Pos.Raw.mk) (mkApp2 (mkConst ``afterAt) t (← opened (mkApp (mkConst ``String.Pos.Raw.byteIdx) p)))) (some (mkApp3 (mkConst ``next_after') t p h)))
+  | ``letterAt, #[t, i] | ``isLetterAt, #[t, i] | ``afterAt, #[t, i] =>
     let spot ← find s t true
     unless spot.todo matches .done do return some (spot.inside fun z => mkApp2 f z i)
     let put (z : Expr) := mkApp2 f t z
@@ -1644,10 +1681,12 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
         let put (z : Expr) : Expr := put (mkAppN f (args.set! i z)) (inst.replace fun x => if x == a then some z else none)
         return { e := a, todo := .again a' none, fill := put, whole := false }
     if !p.hasFVar then
-      let (yes?, h) ← match (← whnf inst).getAppFnArgs with
-        | (``Decidable.isTrue, #[_, h]) => pure (some true, h)
-        | (``Decidable.isFalse, #[_, h]) => pure (some false, h)
-        | _ => pure (none, inst)
+      let answer := mkApp2 (mkConst ``Decidable.decide) p inst
+      let is (thm : Name) (b : Expr) : Expr := mkApp3 (mkConst thm) p inst (rflOf (mkConst ``Bool) b)
+      let (yes?, h) := match ← whnf answer with
+        | .const ``Bool.true _ => (some true, is ``of_decide_eq_true (mkConst ``true))
+        | .const ``Bool.false _ => (some false, is ``of_decide_eq_false (mkConst ``false))
+        | _ => (none, inst)
       if let some is := yes? then
         let (e', same?) ← if is then yes h else no h
         return { e, todo := .again e' same? }
@@ -2952,9 +2991,13 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
     let found ← match ← byNumbers? p with
       | some h => pure (some h)
       | none => do
-        -- A number in a register has a new name by now, and what's known is about the old one.
-        let (p', is) ← s.before p
-        pure ((← smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
+        let (now, is) ← s.inNumbers p
+        match ← byNumbers? now with
+        | some h => pure (some (mkApp4 (mkConst ``Eq.mpr [0]) p now is h))
+        | none =>
+          -- A number in a register has a new name by now, and what's known is about the old one.
+          let (p', is) ← s.before p
+          pure ((← s.smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
     let some h := found | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
     noting p h fun h => do
       let some size := m.size? | return ← k none
@@ -3198,21 +3241,25 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         let u64 := mkConst ``UInt64
         let x' := mkApp (mkConst ``UInt64.ofBitVec) x
         noting (eqOf u64 spot.e x') (← mkAppM ``low_got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x' (some is))
-  if c == ``letterAt || c == ``afterAt then
+  if c == ``letterAt || c == ``isLetterAt || c == ``afterAt then
     let (t, i) := (args[0]!, args[1]!)
     let (iw, hi) ← rawNat i
+    -- To find the place behind the letter, there has to be room for a few more.
+    let after := c == ``afterAt
     let small? := match i.app1? ``UInt64.toNat with
-      | some x => if c == ``letterAt then some (mkApp (mkConst ``UInt64.toNat_lt) x) else none
+      | some x => if after then none else some (mkApp (mkConst ``UInt64.toNat_lt) x)
       | none => none
-    let fits ← below i (if c == ``letterAt then 64 else 63)
+    let fits ← below i (if after then 63 else 64)
     let some small ← (if small?.isSome then pure small? else byNumbers? fits : MetaM (Option Expr)) | throwError "I can't see that this fits in a register:{indentExpr i}"
-    let pre ← if c == ``letterAt then mkAppM ``letter_pre #[s.fine, ← s.holding t] else mkAppM ``after_pre #[s.fine, ← s.holding t, hi, small]
-    return ← calling (← poolFn (if c == ``letterAt then ``letterText else ``afterText)) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
-      if c == ``afterAt then return ← naming `n wordType r fun x => do
+    let pre ← if after then mkAppM ``after_pre #[s.fine, ← s.holding t, hi, small] else mkAppM ``letter_pre #[s.fine, ← s.holding t]
+    return ← calling (← poolFn (if after then ``afterText else if c == ``letterAt then ``letterText else ``letterStarts)) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
+      if after then return ← naming `n wordType r fun x => do
         let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) x
         let near := mkApp2 (mkConst ``after_near) t i
         noting (← inferType near) near fun _ => do noting (eqOf natType spot.e n) (← mkAppM ``after_got #[h, hi, small]) fun is => do
           fitting (← s.swap natType spot.fill spot.e n (some is)) n k
+      if c == ``isLetterAt then return ← naming `is (mkConst ``Bool) r fun x => do
+        noting (← mkEq spot.e x) (← mkAppM ``starts_got #[h, hi, small]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
       naming `n (mkConst ``UInt32) r fun x => do
         let is ← mkAppM ``letter_got #[h, hi, small]
         -- That there is such a letter gets a name, so that nothing about the string is left in the new one.
@@ -3536,7 +3583,7 @@ partial def costing (s : Now) : MakeM Expr := do
     let first ← if what == m.what then do
         let some measure := m.measure? | throwError "I can't see why this ends:{indentExpr spot.e}"
         let p ← ltOf (measure.beta args) (measure.beta m.args)
-        let some h ← smaller? p m.assumed | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
+        let some h ← s.smaller? p m.assumed | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
         pure (mkApp (mkAppN m.self args) h)
       else do
         let some need := (← m.lowFor what).need? | throwError "I don't know how much room this needs:{indentExpr what}"
