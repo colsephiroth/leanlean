@@ -3,10 +3,11 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, colors.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
-- ideas.json, next to this file: the ideas, their states and their words, written by hand,
+What goes in: the page (index.html, map.js, colors.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. life.json has the pieces of Game of Life in it, for a page of their own. Both come from
+- ideas.json, next to this file: the ideas, their states and their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
+Only what's in LeanLean/ goes on the map. Tests, examples and programs don't.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
 """
 import collections, hashlib, json, os, re, shutil, subprocess, sys
@@ -108,6 +109,12 @@ ideas = {x["id"]: x for x in hand["ideas"]}
 if len(ideas) != len(hand["ideas"]): bad.append("two ideas have the same id")
 NEED = dict(built=["on"], progress=["covers", "sorted"], scope=["sorted"], idea=["sorted"], out=["sorted", "until", "tag"])
 told = {}
+inside = lambda i: ours[i]["module"].startswith("LeanLean.")
+def here_or_bad(i, d):
+    """Is this a definition of the library? Nothing else goes on the map."""
+    if d not in says: bad.append(f"{i}: Lean doesn't know '{d}' any more")
+    elif not inside(d): bad.append(f"{i}: '{d}' is in {ours[d]['module']}. Only what's in LeanLean/ goes on the map")
+    else: return True
 for x in hand["ideas"]:
     i, state = x["id"], x.get("state")
     if not re.fullmatch(r"[a-z0-9-]+", i): bad.append(f"{i}: an id has only a-z, 0-9 and -")
@@ -118,15 +125,17 @@ for x in hand["ideas"]:
     for k in NEED.get(state, []):
         if not x.get(k): bad.append(f"{i} is '{state}', so it needs '{k}'")
     if state != "built" and (x.get("on") or x.get("defs")): bad.append(f"{i} isn't built, but has files or definitions")
-    for f in x.get("on", []) + x.get("off", []):
+    for f in x.get("on", []):
+        if f.startswith("Tests/"): bad.append(f"{i}: {f} belongs in 'tried', because 'on' shows on the map")
+    for f in x.get("on", []) + x.get("tried", []) + x.get("off", []):
         path, _, word = f.partition(" | ")
         if not os.path.isfile(os.path.join(clone, path)): bad.append(f"{i}: {path} isn't on main")
         elif word and word not in read(path): bad.append(f"{i}: '{word}' isn't in {path}")
     for d in x.get("defs", []):
-        if d["lean"] not in says: bad.append(f"{i}: Lean doesn't know '{d['lean']}' any more")
-        else: told[same[d["lean"]][0]] = d
-    for d in x.get("more", []):
-        if d not in says: bad.append(f"{i}: Lean doesn't know '{d}' any more")
+        if here_or_bad(i, d["lean"]):
+            if same[d["lean"]][0] in told: bad.append(f"{i}: another idea has '{d['lean']}' already")
+            told[same[d["lean"]][0]] = d
+    for d in x.get("more", []): here_or_bad(i, d)
 for l in hand["lanes"]:
     for i in l["parts"]:
         if i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -152,22 +161,27 @@ def mask(a):
     for y in a:
         if y not in bit: bad.append(f"a new axiom: {y}"); bit[y] = 8
     return sum({bit[y] for y in a})
-nodes = []
-for i in order:
+def about(i, d):
+    """What the page says about one definition. `d` is what somebody wrote about it by hand, or nothing."""
     ring = same[i]
     ws = [words(k) for k in ring]
     kinds = dict(theorem="theorem", structure="structure", inductive="inductive")
     x, w = ours[i], ws[0]
     code = "\n\n".join(c["code"] for c in ws if c["code"]) or None
     kind = "class" if (code or "").startswith("class ") else "instance" if re.match(r"(?:\w+ )*instance\b", code or "") else "abbrev" if re.match(r"(?:\w+ )*abbrev ", code or "") else kinds.get(x["kind"], "def")
-    n = dict(name=told.get(i, {}).get("name") or x["name"].removeprefix("LeanLean.").removeprefix("Tests."), kind=kind, file=w["file"], line=w["line"], code=code, math=w["math"], english=w["english"])
+    n = dict(name=d and d.get("name") or x["name"].removeprefix("LeanLean.").removeprefix("Tests."), kind=kind, file=w["file"], line=w["line"], code=code, math=w["math"], english=w["english"])
     if x["made"]: n["made"] = x["name"].rsplit(".", 1)[1]
     if len(ring) > 1: n["with"] = [ours[k]["name"].removeprefix("LeanLean.") for k in ring[1:]]
-    if i in told:
-        d = told[i]; n["purpose"] = d["purpose"]
+    if d:
+        if d.get("code"): n["code"] = d["code"]
+        n["purpose"] = d["purpose"]
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
         if not n["math"] or not n["english"]: bad.append(f"{d['name']} has no math or no English in the code or the README any more")
     n["axioms"] = mask(x["axioms"])
+    return n
+nodes = []
+for i in order:
+    n, ring = about(i, told.get(i)), same[i]
     pick = lambda group: list(dict.fromkeys(number[same[j][0]] for k in ring for j in group[k] if j in says and same[j][0] != i))
     n["says"] = pick(says); n["uses"] = [j for j in pick(uses) if j not in n["says"]]
     used = list(dict.fromkeys(j for k in ring for j in says[k] + uses[k] if j in lib))
@@ -202,6 +216,32 @@ for x in hand["ideas"]:
         y["rests"] = rests(x["id"])
     show.append(y)
 
+# ---- Game of Life: a program made with the library, so it has a page of its own. Its pieces, and which of them needs which, going by Lean.
+pieces = {}
+for d in hand["life"]:
+    if d["lean"] not in says: bad.append(f"Game of Life: Lean doesn't know '{d['lean']}' any more")
+    else: pieces[same[d["lean"]][0]] = d
+def needs(i):
+    """The other pieces that this one needs, and the ideas on the map that it stands on. Everything that isn't a piece itself gets looked through."""
+    seen, todo, got, found = {i}, [i], [], collections.Counter()
+    while todo:
+        for j in dict.fromkeys(same[k][0] for v in same[todo.pop()] for k in says[v] + uses[v] if k in says):
+            if j in seen: continue
+            seen.add(j)
+            if j in pieces: got.append(j)
+            elif inside(j): found.update(home.get(number.get(j), ()))
+            else: todo.append(j)
+    return got, [o for o, _ in found.most_common()]
+# How big the program is comes from costs.txt, which the build checks.
+size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
+size = f"{int(size[1]):,}" if size else ""
+life = []
+for i, d in pieces.items():
+    d = {k: v.replace("{size}", size) for k, v in d.items()}
+    n, (got, stands) = about(i, d), needs(i)
+    if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
+    life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands))
+
 count = collections.Counter(x["state"] for x in hand["ideas"] if x.get("state"))
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
@@ -212,10 +252,9 @@ data = dict(
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
+with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.dump(dict(repo=data["repo"], checked=data["checked"], pieces=life), f, ensure_ascii=False, separators=(",", ":"))
 for f in ("map.js", "colors.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
-# The page says how big Game of Life is. That number comes from costs.txt, which the build checks.
-size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
-page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", f"{int(size[1]):,}" if size else "", read("site/index.html"))
+page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, read("site/index.html"))
 if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
 with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
