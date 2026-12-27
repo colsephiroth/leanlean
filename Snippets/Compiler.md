@@ -208,6 +208,18 @@ theorem nineTimes_compiled (x : UInt64) : Returns linux nineTimes.code x (nineTi
 - **Math:** for every x and every start s that calls the code with x and 32 free boxes of stack, the run ends with rax = 9x mod 2⁶⁴, rsp′ = rsp + 8, and mem′ = mem outside {rsp − 32, …, rsp − 1}
 - **English:** one proof covers all 54 bytes, and those hold `tripled` too. The proof about `nineTimes` uses only the promise of `tripled`, not how it works.
 
+**Each function is there once.** The code of a function has its own part first, and then the part of every function that it needs, whoever calls it. So `nineTimes` calls `tripled` twice, and there's one `tripled`. If two functions call a third one, both calls go to the same place:
+
+```lean
+theorem nineTimes_anywhere (whole : List Byte) (at_ : Nat) (there : nineTimes.linked whole at_) (x : UInt64) :
+    Returns linux (whole.drop at_) x (nineTimes x) 32
+```
+
+- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and the part of `tripled` somewhere behind it, with the distance to it in both calls. Then the bytes from at_ on always come back from x with 9x mod 2⁶⁴
+- **English:** the proof about a function is for any place that it can stand in, so it's done once. To put code together, the compiler fills in how far each call goes, and Lean checks that everybody is where the calls say. `nineTimes.linked` says that, and `nineTimes.anywhere` is this theorem.
+
+Functions that a program hands around as values are the exception: the code of each of them stands by itself, with everything that it needs.
+
 A function can also lend its block for a call, get it back, and then write to it. The compiler works out how much stack a function needs, everything that it calls included, and that number is proved.
 
 ## Choices
@@ -759,7 +771,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Calling something whose stack depends on its input, again and again from a function that calls itself. Putting a whole list into a tree is like that. The same limit holds for functions on numbers.
-- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 8,369 bytes.
+- Small code. A function brings along the code of everything that it needs, each part once. That's 3,489 bytes for `half`, and most of it cleans up.
 - Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has used yet, so with many free cells a function can need much less than it says.
 
 ## Making and changing arrays
@@ -1096,7 +1108,7 @@ This is what works so far, in functions that make values:
 
 - Functions that answer with a number and only look at values, so ones that get an `Int` with `@&`. They don't know what an `Int` looks like. Without the mark it works, and then the function cleans the value up.
 - Powers, bits and `toString`.
-- Short code. A function that adds two `Int`s has about 40,000 bytes, because everything that it calls comes along each time. With two small numbers only a small part of that runs.
+- Short code. `intAdd` has 8,773 bytes, with everything that it needs. With two small numbers only a small part of that runs.
 
 ## Functions that get a function
 
@@ -1219,7 +1231,7 @@ def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts
 
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
     (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
-    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 3702, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2133, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
 ```
 
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
