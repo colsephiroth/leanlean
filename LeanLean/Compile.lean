@@ -2,8 +2,10 @@ import LeanLean.Cost
 import LeanLean.ReadNew
 import LeanLean.X86.Code
 import LeanLean.X86.Real
+import LeanLean.X86.Functions
 import LeanLean.Arm.Code
 import LeanLean.Arm.Real
+import LeanLean.Arm.Functions
 
 /-! # Layer 5: the compiler, as far as it goes
 
@@ -61,6 +63,8 @@ def x86 : Backend where
   speaksReal := ``X86.onReal
   moves      := ``X86.on_real
   movesNew   := ``X86.runs_on_real
+  handed      := ``X86.handed
+  handedRight := ``X86.handed_right
 
 def arm : Backend where
   toComputer := arm64
@@ -77,6 +81,8 @@ def arm : Backend where
   speaksReal := ``Arm.onReal
   moves      := ``Arm.on_real
   movesNew   := ``Arm.runs_on_real
+  handed      := ``Arm.handed
+  handedRight := ``Arm.handed_right
 
 /-! ## One way through the function -/
 
@@ -482,11 +488,13 @@ def stackOf (b : Backend) (loop? : Option Loop) (params : Array Expr) (count : N
       if isSelf loop? n.theirs then s := { s with each := max s.each (b.frame count n.at_ n.args 0) }
       else if let some t ← literal? n.theirs then s := { s with base := max s.base (b.frame count n.at_ n.args t) }
       else
-        if loop?.isSome then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
         if (collectFVars {} n.theirs).fvarIds.any fun x => !params.contains (.fvar x) then
           throwError "How much of the stack this needs depends on something that the function only finds out on the way:{indentExpr n.theirs}"
         let c := b.frame count n.at_ n.args 0
-        unless s.other.contains (c, n.theirs) do s := { s with other := s.other.push (c, n.theirs) }
+        -- For the same function twice, the bigger one counts.
+        s := match s.other.findIdx? (·.2 == n.theirs) with
+          | some i => { s with other := s.other.modify i fun (c', t) => (max c c', t) }
+          | none => { s with other := s.other.push (c, n.theirs) }
   return s
 
 namespace Stack
@@ -496,14 +504,29 @@ def isFixed (s : Stack) : Bool := s.each == 0 && s.other.isEmpty
 
 def plus (c : Nat) (theirs : Expr) : MetaM Expr := mkAppM ``HAdd.hAdd #[mkNatLit c, theirs]
 
-/-- The number that the claim says. `measure` is for the function's arguments. -/
-def say (s : Stack) (measure : Expr) : MetaM Expr := do
-  if s.each > 0 then
-    let calls ← mkAppM ``HMul.hMul #[mkNatLit s.each, measure]
-    return ← if s.base == 0 then pure calls else mkAppM ``HAdd.hAdd #[calls, mkNatLit s.base]
+/-- What it needs besides the calls of itself. -/
+def rest (s : Stack) : MetaM Expr := do
   let parts ← s.other.mapM fun (c, t) => plus c t
   let parts := if parts.isEmpty || s.other.all (·.1 < s.base) then parts.push (mkNatLit s.base) else parts
   parts.pop.foldrM (init := parts.back!) fun a b => mkAppM ``Max.max #[a, b]
+
+/-- The number that the claim says. `measure` is for the function's arguments. -/
+def say (s : Stack) (measure : Expr) : MetaM Expr := do
+  if s.each == 0 then return ← s.rest
+  let calls ← mkAppM ``HMul.hMul #[mkNatLit s.each, measure]
+  if s.base == 0 && s.other.isEmpty then return calls
+  mkAppM ``HAdd.hAdd #[calls, ← s.rest]
+
+/-- What it needs besides that has to be the same each time that it calls itself. This turns a proof about that, `p`, into one about the next time. -/
+def sameNext (s : Stack) (params args : Array Expr) (p : Expr → MetaM Expr) (h : Expr) : MetaM Expr := do
+  let now ← s.rest
+  let next := now.replaceFVars params args
+  if now == next then return h
+  let no : MetaM Expr := throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
+  unless bareGhosts now == bareGhosts next do return ← no
+  let some is ← sameBare (← mkEq now now) (← mkEq next now) (← mkEqRefl now) | no
+  let f ← withLocalDeclD `n (mkConst ``Nat) fun n => do mkLambdaFVars #[n] (← p n)
+  return mkAppN (mkConst ``Eq.mpr [.zero]) #[← p next, ← p now, ← mkCongrArg f is, h]
 
 /-- `part ≤ all`, if `all` is `max a (max b …)` and `part` is one of those. -/
 partial def isPart (part all : Expr) : MetaM (Option Expr) := do
@@ -519,28 +542,41 @@ def leLit (a b : Expr) : Expr := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) a b rf
 def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Array Expr) (count : Nat) (n : Need) (less? : Option Expr) (all : Expr) : MetaM Expr := do
   let frame (t : Expr) := b.of ``Pieces.frame #[mkNatLit count, mkNatLit n.at_, toExpr n.args, t]
   let common := #[mkNatLit count, mkNatLit n.at_, toExpr n.args]
+  let rest ← s.rest
   if let (some l, some less) := (loop?.filter fun _ => isSelf loop? n.theirs, less?) then
-    return b.of ``Pieces.frame_deeper (common ++ #[mkNatLit s.each, mkNatLit s.base, l.measure.beta params, l.measure.beta n.theirs.getAppArgs, less,
-      leLit (frame (mkNatLit 0)) (mkNatLit s.each)])
+    let args := n.theirs.getAppArgs
+    let (m, m') := (l.measure.beta params, l.measure.beta args)
+    let h := b.of ``Pieces.frame_deeper (common ++ #[mkNatLit s.each, rest, m, m', less, leLit (frame (mkNatLit 0)) (mkNatLit s.each)])
+    return ← s.sameNext params args (fun rest => do mkAppM ``LE.le #[frame (← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit s.each, m'], rest]), all]) h
+  -- It's a part of the rest, and the calls of itself come on top.
+  let onTop (theirs h : Expr) : MetaM Expr := do
+    if s.each == 0 then return h
+    let some l := loop? | throwError "no loop"
+    return b.of ``Pieces.frame_less (common ++ #[mkNatLit s.each, rest, l.measure.beta params, theirs, h])
   if let some t ← literal? n.theirs then
     let t := mkNatLit t
     let small := leLit (frame t) (mkNatLit s.base)
-    if s.each > 0 then
-      let some l := loop? | throwError "no loop"
-      return b.of ``Pieces.frame_less (common ++ #[mkNatLit s.each, mkNatLit s.base, l.measure.beta params, t, small])
-    if let some h ← isPart (mkNatLit s.base) all then return mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit s.base, all, small, h]
+    if let some h ← isPart (mkNatLit s.base) rest then return ← onTop t <| mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit s.base, rest, small, h]
     for (c, theirs) in s.other do
       if s.base ≤ c then
         let sum ← plus c theirs
-        let some h ← isPart sum all | continue
+        let some h ← isPart sum rest | continue
         let h ← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_add_right #[mkNatLit c, theirs], h]
-        return mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit c, all, leLit (frame t) (mkNatLit c), h]
+        return ← onTop t <| mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit c, rest, leLit (frame t) (mkNatLit c), h]
     throwError "no part"
-  let c := b.frame count n.at_ n.args 0
+  let some (c, _) := s.other.find? (·.2 == n.theirs) | throwError "no part"
   let sum ← plus c n.theirs
-  let some h ← isPart sum all | throwError "no part"
-  return mkAppN (mkConst ``Nat.le_trans) #[frame n.theirs, sum, all,
+  let some h ← isPart sum rest | throwError "no part"
+  onTop n.theirs <| mkAppN (mkConst ``Nat.le_trans) #[frame n.theirs, sum, rest,
     b.of ``Pieces.frame_more (common ++ #[mkNatLit c, n.theirs, leLit (frame (mkNatLit 0)) (mkNatLit c)]), h]
+
+/-- The next time it needs no more than this time: `S' ≤ S`. -/
+def noDeeper (s : Stack) (loop? : Option Loop) (params args : Array Expr) (less : Expr) : MetaM Expr := do
+  let some l := loop? | throwError "no loop"
+  let (rest, m, m') := (← s.rest, l.measure.beta params, l.measure.beta args)
+  if s.each == 0 then return ← s.sameNext params args (fun next => mkAppM ``LE.le #[next, rest]) (mkApp (mkConst ``Nat.le_refl) rest)
+  let sum (m rest : Expr) : MetaM Expr := do mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit s.each, m], rest]
+  s.sameNext params args (fun next => do mkAppM ``LE.le #[← sum m' next, ← sum m rest]) (mkAppN (mkConst ``not_deeper) #[mkNatLit s.each, rest, m, m', less])
 
 end Stack
 
@@ -656,12 +692,6 @@ where
       if let some v ← (do if e'.isApp && (← isProjectionFn (e'.getAppFn.constName?.getD .anonymous)) then unfoldDefinition? e' else pure none : MetaM (Option Expr)) then
         if let .proj _ i s := v then if let some v ← projectCore? (← whnfCore s) i then return .visit v
       return .done e')
-
-/-- Which computer it's for, as Lean says it, and the proof that the compiler is right there. -/
-def Backend.proof (b : Backend) (trust? : Option Trust) : Expr × Expr :=
-  match trust? with
-  | none => (mkConst b.target, mkConst b.speaks)
-  | some t => (mkApp (mkConst b.onto) t.real, mkApp (mkConst b.speaksReal) t.real)
 
 /-- A name for the condition that a number is below 2⁶⁴. -/
 def nameFor (p : Expr) (i : Nat) : MetaM Name := do
@@ -791,7 +821,9 @@ where
           let c := keepType x
           unless hyps.contains c do fits := fits.push c
     let named ← fits.zipIdx.mapM fun (c, i) => return (← nameFor c i, c)
-    let (target, speaks) := backend.proof trust?
+    let lib? ← params.findM? fun x => return (← inferType x).isAppOf ``Lib
+    if lib?.isSome && (trust?.isSome || new?.isSome) then throwError "So far a function that gets another function can't call C, and it can't ask for memory itself."
+    let (target, speaks) ← backend.proof trust? lib?
     let program := name ++ backend.names ++ `_program
     let code := name ++ backend.names ++ `code
     let compiled := name ++ backend.names ++ `compiled
@@ -916,7 +948,7 @@ where
     check name ready (mkApp2 (mkConst ``And) ok fits) (mkApp4 (mkConst ``And.intro) ok fits rflTrue rflTrue)
     let measureAt (args : Array Expr) := (loop?.map (·.measure.beta args)).getD (mkNatLit 0)
     let stackAt (args : Array Expr) : MetaM Expr := do
-      if stack.other.isEmpty then stack.say (measureAt args) else return (← stack.say (mkNatLit 0)).replaceFVars params args
+      return (← stack.say (measureAt params)).replaceFVars params args
     let S ← stackAt params
     let stackFun ← mkLambdaFVars params S
     let smallLit (n : Expr) := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp (mkConst ``Nat.succ) n) (mkRawNatLit (2 ^ 31)) rflTrue
@@ -1018,8 +1050,7 @@ where
           let (next, parts) ← nextFor me (← it me)
           let of (i : Nat) := mkAppN (sized parts[i]!) next
           let (first, second) := (of 0, of 1)
-          let less := if stack.isFixed then mkApp (mkConst ``Nat.le_refl) S
-            else mkAppN (mkConst ``not_deeper) #[mkNatLit stack.each, mkNatLit stack.base, measureAt params, measureAt me.args, me.less]
+          let less ← stack.noDeeper loop? params me.args me.less
           let w := mkAppN (mkConst ``Pieces.Way.again) #[c.target, mkConst backend.pieces, c.type, c.inst, c.speaks, P, c.answer, (cameAt me.args).1, c.answerInst, (cameAt me.args).2, c.came, came, y', l.gs, S, S', l.acts, g,
             toExpr args, way, gives, l.held, l.account, mkNatLit line, piece, isThere piece, memory, loans, less, first]
           let w ← if new?.isSome then pure w else do
@@ -1057,6 +1088,8 @@ where
       let proof := ShareCommon.shareCommon' proof
       return proof
     let its := keep fitsAre
+    -- Nobody hands this function any code to go on in.
+    let alone := rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])
     let result (w : Expr) := fun (room : Expr) (answerFits : Array Expr) =>
       let (a, b) := (mkAppN (sized ``Does.works) ((does c.came y S).push w), mkAppN (sized ``Does.whole) ((does c.came y S).push w))
       let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit backend.limits.args) rflTrue
@@ -1065,9 +1098,10 @@ where
       let both := mkApp4 (mkConst ``And.intro) (wholeIn c.type c.inst c.came) (wholeType y) wx wy
       let named := isCode
       let a := mkAppN (sized ``Works.named) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, mkConst code, c.came, y, S, mkConst ``False, named, a]
-      mkAppN (sized ``Works.returns) #[c.target, c.type, c.answer, c.inst, c.answerInst, mkConst code, c.came, y, S, mkConst ``False, a, few, room, both]
+      if c.target.isAppOf ``Lib.on then mkAppN (sized ``Comes.mk) #[c.target, c.type, c.answer, c.inst, c.answerInst, mkConst code, c.came, y, S, a, few, room, both] else
+      mkAppN (sized ``Works.returns) #[c.target, c.type, c.answer, c.inst, c.answerInst, mkConst code, c.came, y, S, mkConst ``False, a, alone, few, room, both]
     let claim ← match new? with
-      | none => mkAppM ``Returns #[c.target, mkConst code, c.came, y, S]
+      | none => if c.target.isAppOf ``Lib.on then mkAppM ``Comes #[c.target, mkConst code, c.came, y, S] else mkAppM ``Returns #[c.target, mkConst code, c.came, y, S]
       | some _ => do pure <| mkAppN (sized ``Runs) ((← endsAt params).set! 7 (mkConst code))
     let conditions := (trust?.map fun t => #[t.real] ++ t.that.map (·.2)).getD #[]
     let withRoom (k : Array Expr → Expr → MetaM Unit) : MetaM Unit := do
@@ -1090,7 +1124,7 @@ where
                   let it (me : Self) : MetaM Expr := do
                     let m' := measureAt me.args
                     let h := mkAppN (mkConst ``Nat.lt_of_lt_of_eq) #[m', measureAt params, k, me.less, is]
-                    let less := mkAppN (mkConst ``not_deeper) #[mkNatLit stack.each, mkNatLit stack.base, measureAt params, m', me.less]
+                    let less ← stack.noDeeper loop? params me.args me.less
                     let S' ← stackAt me.args
                     let rooms' := if stack.isFixed then #[] else #[mkAppN (mkConst ``Nat.lt_of_le_of_lt) #[S', S, mkRawNatLit (2 ^ 31), less, room]]
                     return mkAppN ih (#[m', h] ++ me.args ++ #[mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) m'] ++ (keep me.fits).map (·.get!) ++ rooms')
@@ -1106,7 +1140,7 @@ where
         if new?.isSome then
           let named := isCode
           let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit backend.limits.args) rflTrue
-          let proof := mkAppN (sized ``Asks.Ends.runs) ((← endsAt params) ++ #[mkConst code, all, named, few, room, allWhole fitsAre[:always]])
+          let proof := mkAppN (sized ``Asks.Ends.runs) ((← endsAt params) ++ #[mkConst code, all, named, alone, few, room, allWhole fitsAre[:always]])
           check name compiled (← mkForallFVars before claim) (← instantiateMVars (← mkLambdaFVars before proof))
           return
         let hyps := before ++ answerFits

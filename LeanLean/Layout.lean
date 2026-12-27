@@ -32,7 +32,22 @@ inductive Part (α : Type) where
   | linked (x : α)
   deriving Inhabited
 
-/-- **Math:** the smallest set with number(s, n), nat(n), other, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
+/-- What kind of block it is: a cell for a constructor, or one of the three rows. A row says how many boxes it has, because it can have more than it needs. An array's links are its parts, and bytes and letters are in here. -/
+inductive Form where
+  | cell
+  | array (room : Nat)
+  | bytes (room : Nat) (items : List UInt8)
+  | text (room : Nat) (items : List UInt8) (letters : Nat)
+
+/-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
+structure Obj where
+  at_   : Word
+  tag   : Nat
+  count : Option Nat
+  parts : List (Part Word)
+  form  : Form := .cell
+
+/-- **Math:** the smallest set with number(s, n), nat(n), other, fn(P) for a relation P, cell(i, p₁ … pₖ), where each pⱼ is inside(s, n) or linked(m), array(m₁ … mₖ), and bytes(b₁ … bₖ) and text(b₁ … bₖ, l) for bytes bⱼ
 
 **English:** what a value is made of.
 - `number`: a number of a fixed size, that many boxes. A `Bool` is one too, and so is a type that's only a choice between names.
@@ -41,7 +56,8 @@ inductive Part (α : Type) where
 - `array`: an `Array`, with a link for each thing in it.
 - `bytes`: a `ByteArray`. The bytes sit right in it.
 - `text`: a `String`. That's bytes too, and it also says how many letters they make, because a letter can take up to four bytes.
-- `other`: something that we can't describe yet, like a function. -/
+- `fn`: a function. It says itself which words stand for it, by the cells that the word leads to. `Functions.lean` has more on that.
+- `other`: something that we can't describe yet. -/
 inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
@@ -49,6 +65,7 @@ inductive Made where
   | array (items : List Made)
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
+  | fn (stands : List Obj → Word → Prop)
   | other
 
 /-- The types that we can describe. You never write this yourself: `compile_def` works it out for a type of your own.
@@ -277,10 +294,10 @@ def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < 
 - w ↦ array(m₁ … mₖ) if the boxes for the size say k, and there are words w₁ … wₖ with wⱼ ↦ mⱼ, where the boxes for link j say wⱼ
 - w ↦ bytes(b₁ … bₖ) if the boxes for the size say k, and the boxes after that have b₁ … bₖ in them
 - w ↦ text(b₁ … bₖ, l) if it's the same with b₁ … bₖ and what comes at the end, and the boxes for the letters say l
-- w ↦ other for every w
+- w ↦ other and w ↦ fn(P) for every w
 
 **English:** a value is in memory if its cell is there, and everything that the cell links to. Two values can share a cell. `w ↦ other` says nothing, so nobody who gets such a value can do
-anything with it. And there's no word yet for a `Nat` that's too big to go into one. -/
+anything with it. The same goes for a function here: whoever only looks at memory can't call one. And there's no word yet for a `Nat` that's too big to go into one. -/
 inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | number {w : Word} {s n : Nat} (i : InWord) (is : L.alone s = some i) (small : i.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (i.of n)) : Stands L c w (.number s n)
   | boxed {w : Word} {s n : Nat} (is : L.alone s = none) (real : L.real w) (room : L.size [.inside s] ≤ 2 ^ bits)
@@ -298,6 +315,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | text {w : Word} {bs : List UInt8} {l : Nat} (room : L.rows.textAt + (bs ++ L.rows.ends).length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 (bs ++ L.rows.ends).length)
       (letters : Says c (w.setWidth bits) L.rows.lettersAt 8 l) (small : l < 2 ^ bits)
       (there : ∀ j b, (bs ++ L.rows.ends)[j]? = some b → Says c (w.setWidth bits) (L.rows.textAt + j) 1 b.toNat) : Stands L c w (.text bs l)
+  | fn {w : Word} {stands : List Obj → Word → Prop} : Stands L c w (.fn stands)
   | other {w : Word} : Stands L c w .other
 
 /-- A place where the value `v` is, for the claims about functions that look at one.

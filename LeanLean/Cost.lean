@@ -1,4 +1,5 @@
 import LeanLean.C
+import LeanLean.Functions
 import LeanLean.RowRoom
 
 /-! # Layer 5: what a compiled function costs
@@ -82,8 +83,8 @@ def addCost (c : Computer) (f : Name) : MetaM Unit := do
     let args := said.getAppArgs
     let last := args.size - 1
     let stack := args[last]!
-    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew
-    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
+    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere
+    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Comes || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
     let nat := mkConst ``Nat
     let some_ (n : Expr) := mkApp2 (mkConst ``Option.some [0]) nat n
     let room ← if isMaking then pure (some_ args[last - 1]!) else do

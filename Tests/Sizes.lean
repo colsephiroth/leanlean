@@ -83,7 +83,7 @@ theorem mark_memory (b : Buf bits) (h : 0 < b.size) (a : Address bits) (v : Byte
 
 **English:** the promise itself, and everything that's needed to prove it, works for any size of address. -/
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h) := by
-  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
+  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, apart, -⟩ -
     have begins : c.pc = place := begins
     have called : c.back = back := called

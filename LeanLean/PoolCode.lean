@@ -169,6 +169,8 @@ structure Way where
   layout : Expr
   /-- Open the old cell before making a new one of the same size? That way a list that nobody else has never needs more memory. But then more has to be remembered at once. -/
   early  : Bool := true
+  /-- The computer that it's for. Only functions that get handed around need to know. -/
+  target : Expr := default
 
 def Way.C (w : Way) : Expr := mkConst w.counts
 def Way.fine (w : Way) (desk P : Expr) (holders : Expr) : Expr := mkAppN (mkConst ``LeanLean.Fine) #[mkNatLit 64, w.layout, w.C, desk, poolBytes P, holders]

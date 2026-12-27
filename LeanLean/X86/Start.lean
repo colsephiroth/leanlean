@@ -232,7 +232,7 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
     · exact .inr (room.lends a (codeRow a h))
     · rw [no] at h; cases h
     · exact .inl (free a ((stackIs a).2 (by have := (slipIs a).1 h; omega))).1
-  refine ⟨t, p.trans path, ?_, holds, ?_, ?_, fun q hq => ?_⟩
+  refine ⟨t, (p.alone rfl).trans path, ?_, holds, ?_, ?_, fun q hq => ?_⟩
   · rw [show t.1.pc = c.pc + 5 from home, pc, BitVec.ofNat_add, ← BitVec.add_assoc]; rfl
   · refine l'.keep room (fun a h => ?_) fun a h => wrote_path onLinux path h
     have : ∀ {s t}, Path linux (row codeAt whole.length) mine lent s t → t.2 a = s.2 a := by
@@ -272,7 +272,7 @@ theorem go_through {whole : List Byte} (room : Room whole codeAt mine lent) {is 
   obtain ⟨p, l⟩ := go_on onLinux room (c := c) goes sits (Nat.one_dvd _) r.loaded r.pc (fun a h => ((no _).1 a h).elim) fun a h => ((no _).2 a h).elim
   have pc := Chip.run_pc goes
   refine ⟨?_, ?_, ?_⟩
-  · have p : Path linux _ mine lent (c, m) ((asChip.run (c, m) is).1, (asChip.run (c, m) is).2) := p
+  · have p : Path linux _ mine lent (c, m) ((asChip.run (c, m) is).1, (asChip.run (c, m) is).2) := p.alone rfl
     rwa [mem] at p
   · rw [show (asChip.run (c, m) is).1.pc = _ from pc, show asChip.pc (c, m).1 = _ from r.pc, BitVec.add_assoc, ← BitVec.ofNat_add]
   · have l : Loaded asChip whole codeAt (asChip.run (c, m) is).1 (asChip.run (c, m) is).2 := l
@@ -368,7 +368,7 @@ theorem prints_rest {whole : List Byte} (room : Room whole codeAt mine lent) {of
   generalize (asChip.run (c₂, m) lookAtAnswer).1 = c₃ at *
   have carry : c₃.flags.carry = some (decide ((ans - 1).toNat < k)) := by rw [fl₃, Flags.ofSub, kn]
   obtain ⟨p₄, l₄⟩ := one_of onLinux room (i := Instr.jae 26) (c := c₃) (m := m) jae (Nat.one_dvd _) r₃.loaded r₃.pc (by show c₃.flags.carry ≠ none; rw [carry]; nofun) (fun a h => h.elim) fun a h => h.elim
-  have pre := (pre.trans (Trail.of_path p₃)).trans (Trail.of_path p₄)
+  have pre := (pre.trans (Trail.of_path p₃)).trans (Trail.of_path (p₄.alone rfl))
   simp only [List.nil_append, List.append_nil] at pre
   have sets (c c' : Core) : onLinux.set c c' = c' := rfl
   have gets (c : Core) : onLinux.get c = c := rfl
@@ -433,7 +433,7 @@ theorem prints_rest {whole : List Byte} (room : Room whole codeAt mine lent) {of
       have := congrArg BitVec.toNat h
       rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat] at this; omega
     obtain ⟨p₆, l₆⟩ := one_of onLinux room (i := Instr.jne (-41)) (c := c₅) (m := m) jne (Nat.one_dvd _) r₅.loaded r₅.pc (by show c₅.flags.zero ≠ none; rw [zero]; nofun) (fun a h => h.elim) fun a h => h.elim
-    have pre := (pre.trans (Trail.of_path p₅)).trans (Trail.of_path p₆)
+    have pre := (pre.trans (Trail.of_path p₅)).trans (Trail.of_path (p₆.alone rfl))
     simp only [List.append_nil, sets, gets, ok] at pre l₆
     have out : output [.wrote (bytesAt m (c.r rsi) j)] = bytesAt m (c.r rsi) j := by simp [output]
     by_cases all : k = j
