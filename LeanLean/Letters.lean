@@ -22,6 +22,14 @@ def letterCode (s : @& String) (i : Nat) : UInt32 :=
     else 65
   else 65
 
+theorem letterCode_at {s : String} {i : Nat} {first : UInt8} (h : i < s.toByteArray.size) (is : first = s.toByteArray[i]) : letterCode s i =
+    if first < 128 then first.toUInt32
+    else if first < 192 then 65
+    else if first < 224 then sixMore s (i + 1) (first &&& 31).toUInt32
+    else if first < 240 then sixMore s (i + 2) (sixMore s (i + 1) (first &&& 15).toUInt32)
+    else if first < 248 then sixMore s (i + 3) (sixMore s (i + 2) (sixMore s (i + 1) (first &&& 7).toUInt32))
+    else 65 := by subst is; rw [letterCode, dite_eq_left h]
+
 open ByteArray.utf8DecodeChar? in
 private theorem kind_of (a : UInt8) : match parseFirstByte a with
     | .done => a < 128

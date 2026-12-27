@@ -511,15 +511,20 @@ def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 /-- Numbers of two or four bytes, and letters. The compiler works with these as plain numbers. -/
 def shortTypes : List Name := [``UInt16, ``UInt32, ``Char]
 
-/-- Everything like `x.toNat` in there, for such an `x`. If one is in another one, it's the outer one. -/
-partial def plainNumbers (found : Array Expr) (e : Expr) : Array Expr :=
-  if shortTypes.any (fun c => e.isAppOfArity (c ++ `toNat) 1) && !e.hasLooseBVars then if found.contains e then found else found.push e else
-  match e with
-  | .app f a => plainNumbers (plainNumbers found f) a
-  | .lam _ t b _ | .forallE _ t b _ => plainNumbers (plainNumbers found t) b
-  | .letE _ t v b _ => plainNumbers (plainNumbers (plainNumbers found t) v) b
-  | .mdata _ e | .proj _ _ e => plainNumbers found e
-  | _ => found
+/-- Everything like `x.toNat` in there, for such an `x`. If one is in another one, it's the outer one. The same thing can be in there many times over, so it remembers where it has been. -/
+def plainNumbers (found : Array Expr) (e : Expr) : Array Expr := ((go e).run (found, {})).run.2.1
+where
+  go (e : Expr) : StateT (Array Expr × ExprSet) Id Unit := do
+    if (← get).2.contains e then return
+    modify fun (found, been) => (found, been.insert e)
+    if shortTypes.any (fun c => e.isAppOfArity (c ++ `toNat) 1) && !e.hasLooseBVars then
+      modify fun (found, been) => (if found.contains e then found else found.push e, been)
+    else match e with
+      | .app f a => go f; go a
+      | .lam _ t b _ | .forallE _ t b _ => go t; go b
+      | .letE _ t v b _ => go t; go v; go b
+      | .mdata _ e | .proj _ _ e => go e
+      | _ => pure ()
 
 /-- Try to prove something small, with these facts and everything in the context. -/
 def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
@@ -973,23 +978,6 @@ Each of these finds a `Num` for an expression, with a proof that it's right. Wha
 - `u8`: `n.eval xs gs = e.toBitVec.setWidth 64`, so there are zeros in front
 - `low`: `n.low xs gs = e.toBitVec`, so only the lowest byte has to be right -/
 
-/-- Are these the same number in a register? -/
-def sameWord (x e : Expr) : MetaM Bool := do
-  if x == e then return true
-  match x.getAppFnArgs, e.getAppFnArgs with
-  | (``BitVec.ofNat, #[_, m]), (``BitVec.ofNat, #[_, n]) =>
-    if m == n then return true
-    if (← workedOut m) || (← workedOut n) then return false
-    return (← whnf m) == (← whnf n)
-  | (``BitVec.setWidth, #[_, _, m]), (``BitVec.setWidth, #[_, _, n]) => return m == n
-  | _, _ => return false
-where
-  /-- Something like `(x + y).toNat`, for numbers of two or four bytes. Looking into that takes long and finds nothing: only a variable or a field can be one of the function's own. -/
-  workedOut (n : Expr) : MetaM Bool := do
-    unless shortTypes.any fun c => n.isAppOfArity (c ++ `toNat) 1 do return false
-    let .const f _ := (← whnfCore n.appArg!).getAppFn | return false
-    return !(← getProjectionFnInfo? f).any (!·.fromClass)
-
 /-- A field of a field, always written the same way. -/
 partial def plainField (e : Expr) : MetaM Expr := do
   let e ← whnfCore e
@@ -1002,6 +990,24 @@ partial def plainField (e : Expr) : MetaM Expr := do
     let some f := e.getAppFn.constName? | return e
     let some (c, params, i) ← Once.fieldOf? f | return e
     if e.getAppNumArgs = params + 1 then of c i e.appArg! else return e
+
+/-- Are these the same number in a register? -/
+def sameWord (x e : Expr) : MetaM Bool := do
+  if x == e then return true
+  match x.getAppFnArgs, e.getAppFnArgs with
+  | (``BitVec.ofNat, #[_, m]), (``BitVec.ofNat, #[_, n]) =>
+    if m == n then return true
+    if (← workedOut m) || (← workedOut n) then return false
+    if shortTypes.any (fun c => n.isAppOfArity (c ++ `toNat) 1) && m.appFn! == n.appFn! then if (← plainField m.appArg!) == (← plainField n.appArg!) then return true
+    return (← whnf m) == (← whnf n)
+  | (``BitVec.setWidth, #[_, _, m]), (``BitVec.setWidth, #[_, _, n]) => return m == n
+  | _, _ => return false
+where
+  /-- Something like `(x + y).toNat`, for numbers of two or four bytes. Looking into that takes long and finds nothing: only a variable or a field can be one of the function's own. -/
+  workedOut (n : Expr) : MetaM Bool := do
+    unless shortTypes.any fun c => n.isAppOfArity (c ++ `toNat) 1 do return false
+    let .const f _ := (← whnfCore n.appArg!).getAppFn | return false
+    return !(← getProjectionFnInfo? f).any (!·.fromClass)
 
 /-- The same, but without looking at what it's a field of. -/
 partial def bareField (e : Expr) : MetaM Expr := do

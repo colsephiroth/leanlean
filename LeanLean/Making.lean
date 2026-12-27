@@ -1221,6 +1221,16 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
     ready .text
+  -- Is there a byte at all? Then it's in a block, and the place fits in a register.
+  | ``letterAt, #[t, i] => ready (.again (← opened (← mkEqRhs (mkApp2 (mkConst ``letterAt_in) t i))) (some (mkApp2 (mkConst ``letterAt_in) t i)))
+  | ``letterIn, #[t, i, h] =>
+    let spot ← find s t true
+    unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f #[z, i, h])
+    let put (z : Expr) := mkAppN f #[t, z, h]
+    let spot ← find s i false
+    match spot.todo with
+    | .done => if isSmall i then ready .text else return some { todo := .bind, e := i, fill := put, whole := false }
+    | _ => return some (spot.inside put)
   | ``Nat.repr, #[.app n@(.const ``UInt64.toNat _) x] =>
     -- Any number in a register will do, also one that's too big for a `Nat` that somebody links to.
     let spot ← find s x false
@@ -3040,6 +3050,17 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         let u64 := mkConst ``UInt64
         let x' := mkApp (mkConst ``UInt64.ofBitVec) x
         noting (eqOf u64 spot.e x') (← mkAppM ``low_got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x' (some is))
+  if c == ``letterIn then
+    let (t, i) := (args[0]!, args[1]!)
+    let (iw, hi) ← rawNat i
+    let less ← byNumbers (← ltOf i (mkApp (mkConst ``String.utf8ByteSize) t))
+    let pre ← mkAppM ``letter_pre #[s.fine, ← s.holding t, hi, less]
+    return ← calling (← poolFn ``letterText) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
+      naming `n (mkConst ``UInt32) r fun x => do
+        let small ← byNumbers (← ltOf (mkApp (mkConst ``String.utf8ByteSize) t) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 63]))
+        let is ← mkAppM ``letter_is #[← mkAppM ``letter_got #[h, hi, less, small]]
+        let c' ← mkEqRhs is
+        noting (← mkEq spot.e c') is fun is => do k (← s.swap (mkConst ``Char) spot.fill spot.e c' (some is))
   if c == ``textSame then
     let (a, b) := (args[0]!, args[1]!)
     let bytes (v : Expr) : Expr := ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v)
