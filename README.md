@@ -1957,7 +1957,17 @@ Memory, devices, files, the network and processor time all work the same way: th
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
+The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future.
+
+Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. When that comes isn't settled. A Raspberry Pi needs whole programs on Arm first, and compiling Lean there needs a compiler that can do all of Lean. Today a whole program of ours relies on Linux for five things, and each of them needs something else in its place:
+
+- **Getting started:** Linux reads the file, puts the bytes where they belong, and jumps to the first instruction. Without it, that's up to whatever the computer runs first. On a Raspberry Pi 4 that's the maker's own firmware. `loads` and `Starts` would get a version for that.
+- **Memory:** Linux hands over a block of zeros, and has set it up as ordinary memory. Without it, the program has to be told which addresses have memory behind them, clear it, and [set it up](#our-arm) by itself.
+- **Printing:** Linux takes the bytes. Without it, they go to a device, like a serial port. That's number 6 of the open list, and it takes the place of `process`.
+- **Waiting and quitting:** Linux wakes a program up and ends it. Without it, waiting means looking at the chip's own clock, and quitting means switching the computer off or standing still.
+- **Being left alone:** Linux takes the core away now and then, and gives it back with everything as it was. It also stops a program that does something it can't. Without it, nobody interrupts the program as long as it leaves interrupts off, but nobody catches it either.
+
+Then Linux comes off the list of what you have to trust. The firmware and our description of the devices go on it.
 
 ## Still open
 
@@ -1990,6 +2000,7 @@ Nothing here is decided or started.
 5. **A program that compiles itself.** Once everything it takes to compile Lean is written in Lean, and LeanLean can compile all of that, a program file could hold its own source and the compiler. It gets compiled on the computer where it runs, for exactly that chip. That's also a smaller way to have one file for every chip: the compiler is in there once for each kind of chip, and the program only once, as source. This is for the far future too.
    - **What it needs:** LeanLean has to compile Lean and itself first, because the compiler in the file has to be machine code already. What the source uses from Lean's library has to come along. The new code has to get started: the program can write it to a new file and ask Linux to run that, or run it right where it is, and that needs number 4 of the open list. Compiling takes time, so it should keep the result for the next start.
    - **What could be proved:** the compiler makes a proof along with the code, so the program can check that proof and refuse to run anything without one. The checker is in the file as machine code too, with a proof that it does what the checker in Lean does. Going from "the checker said yes" to "so it's true" is the one step that Lean can't prove about itself. There we trust Lean's rules, as we do today. And there's a good test: given its own source, the compiler has to make the very same bytes again.
+6. **A processor with a proved design.** Nothing proves today that a chip does what our description of it says. We only compare the two on real chips. If the chip's design is proved too, what's left to trust is how that design becomes a real chip. This has been done once for a whole compiler: [CakeML's proved compiler ran on Silver](https://trustworthy.systems/publications/full_text/Loow_KTMNAF_19.pdf), a small proved processor, on a board with a programmable chip. There it took around four hours to compile a program that prints one line. People at Google [work on such a proof](https://talks.cam.ac.uk/talk/index/240673/) for a CHERIoT processor, a small kind of RISC-V that checks every pointer. Neither proof is in Lean, so joining one to ours would be real work.
 
 ## Where everything is
 
