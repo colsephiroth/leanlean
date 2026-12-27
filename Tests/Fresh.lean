@@ -52,6 +52,16 @@ def callEach (x : Nat) (fs : List (Nat → Nat)) : List Nat := match fs with
 /-- `x + k` for each `k`, the long way around: with a new function for each of them. -/
 def addEach (x : Nat) (ks : List Nat) : List Nat := callEach x (adders ks)
 
+/-! The same with 64-bit numbers. Here nobody needs more than 16 boxes for an answer, so there's a claim with nothing left open. -/
+
+def shifts (ks : List UInt64) : List (UInt64 → UInt64) := match ks with
+  | [] => []
+  | k :: ks => (fun x => x.wrappingAdd k) :: shifts ks
+def callAll (x : UInt64) (fs : List (UInt64 → UInt64)) : List UInt64 := match fs with
+  | [] => []
+  | f :: fs => f x :: callAll x fs
+def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts ks)
+
 /-- Here it's clear from the start which function it is, so `compile_def` puts it right in, and no new one gets made. -/
 def addToAll (k : Nat) (xs : List Nat) : List Nat := xs.map fun x => x + k
 

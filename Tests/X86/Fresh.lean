@@ -17,6 +17,7 @@ compile_def chained
 compile_def after
 compile_def callEach
 compile_def addEach
+compile_def shiftEach
 compile_def addToAll
 
 end Tests.Fresh

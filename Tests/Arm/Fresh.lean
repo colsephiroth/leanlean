@@ -17,6 +17,7 @@ compile_def chained for arm
 compile_def after for arm
 compile_def callEach for arm
 compile_def addEach for arm
+compile_def shiftEach for arm
 compile_def addToAll for arm
 
 end Tests.Fresh
