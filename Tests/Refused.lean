@@ -194,8 +194,8 @@ So far I only know the function's own arguments, numbers, bytes that it loads, w
 #guard_msgs in
 compile_def cube
 
-/-- The chip can only move bits by less than 64 places. A `Nat` that goes far to the left gets too big for a register, but only if it isn't 0. So this one has to be small enough by itself. -/
-def farLeft (a n : Nat) : UInt64 := .ofNatWrapping (a <<< n)
+/-- The chip can only move bits by less than 64 places. A `Nat` that goes far to the left gets too big for a register, but only if it isn't 0. So this one has to be small enough by itself. Without the block, it would go through a pool, where a number can be of any size. -/
+def farLeft (_ : @& Buf) (a n : Nat) : UInt64 := .ofNatWrapping (a <<< n)
 /--
 error: I can't turn this into x86-64 code yet:
   a <<< n
@@ -224,9 +224,9 @@ compile_def length
 
 /-! ### Numbers that don't fit
 
-A `Nat` can be as big as you like, and a register can't. So the compiler has to see that every number fits that it puts in one and compares, or hands over. -/
+A `Nat` can be as big as you like, and a register can't. So the compiler has to see that every number fits that it puts in one and compares, or hands over. If it can't, the function goes through a pool, where a number can be of any size. `WhichWay.lean` has some of those. A function that has to do with blocks can't do that. -/
 
-def addUp (n sum : Nat) : Nat := if n = 0 then sum else addUp (n - 1) (sum + n)
+def addUp (b : @& Buf) (n sum : Nat) : Nat := if n = 0 then sum else addUp b (n - 1) (sum + n)
 /--
 error: When 'Tests.addUp' calls itself, I can't see that this still holds:
   sum < 2 ^ 64

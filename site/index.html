@@ -268,6 +268,7 @@ body>section{display:none}
 .list section:first-child{padding-top:112px}.list section+section{scroll-margin-top:104px}.list .r{scroll-margin-top:122px}
 #aslist,.plain #menu{display:none}.plain .find{right:max(1.4vw,12px)}
 .rail .flip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;margin-block:9px;padding:0 16px;font-weight:700;font-size:15px;line-height:1.1;color:var(--ink);background:var(--paper);border:2.5px solid var(--ink);border-radius:var(--wob)}
+.rail .flip[hidden]{display:none}
 .flip svg{width:26px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sheet{inset:auto 0 0;z-index:20;width:auto;height:min(62vh,560px);box-shadow:0 -10px 34px #0005}.sheet::before{top:-14px}
 .d{padding-bottom:40px}
@@ -484,7 +485,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <div class="facts">
 <div><h3>It isn't a new language</h3><p>It's a normal library. Every LeanLean function is a real Lean function, and Lean itself hasn't had to change.</p></div>
 <div><h3>No proof, no program</h3><p>If the compiler misses something, there's no proof and so no code. You get an error, never a wrong program.</p></div>
-<div><h3>Early, but real</h3><p>It compiles functions for x86-64 and 64-bit Arm. They can work with lists, arrays, strings, types of your own, and whole numbers from 0 up, however big. On x86-64 Linux, normal Lean programs can call the ones that work with simple numbers and memory, and whole programs like the one above run with nothing under them but Linux.</p></div>
+<div><h3>Early, but real</h3><p>It compiles functions for x86-64 and 64-bit Arm. They can work with lists, arrays, strings, types of your own, and whole numbers: from 0 up, however big, and below 0 as long as they fit in 32 bits. On x86-64 Linux, normal Lean programs can call the ones that work with simple numbers and memory, and whole programs like the one above run with nothing under them but Linux.</p></div>
 </div></div></div>
 
 <div class="band" id="stands"><div class="in">

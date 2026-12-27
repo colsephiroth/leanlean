@@ -923,9 +923,9 @@
    "id": "big-numbers",
    "name": "Numbers of any size",
    "state": "built",
-   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own.",
+   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own. A function whose numbers may not fit in a register gets this code by itself. For any other one there's `compile_def f at any size`. It works for every number, but it's more code, and it can say that memory ran out.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
-   "gap": "Functions that only look at values, and ones that only have numbers, still need it to fit in a register.",
+   "gap": "A function that only looks at a value still needs the numbers in it to fit in a register.",
    "on": [
     "LeanLean/BigMath.lean",
     "LeanLean/Big.lean",
@@ -951,7 +951,10 @@
     "Tests/Arm/Dividing.lean",
     "Tests/Answers.lean",
     "Tests/X86/Answers.lean",
-    "Tests/Arm/Answers.lean"
+    "Tests/Arm/Answers.lean",
+    "Tests/WhichWay.lean",
+    "Tests/X86/WhichWay.lean",
+    "Tests/Arm/WhichWay.lean"
    ],
    "defs": [
     {
