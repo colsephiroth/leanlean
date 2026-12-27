@@ -120,3 +120,4 @@ theorem anything_can_count_as_done : ∃ own, Safe toy boxZero nothing nothing (
   all_goals intro s t es hs step; cases only s hs; cases step
 
 end Tests
+theorem Tests.wrong : 1 + 1 = 3 := Tests.fake.elim

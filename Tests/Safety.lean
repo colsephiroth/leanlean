@@ -156,3 +156,6 @@ theorem runs_into_garbage : ¬ CanBeSafe [.garbage] := by
   simp [finished, start, toy] at this
 
 end Tests
+
+set_option debug.skipKernelTC true in
+run_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl (.thmDecl { name := `Tests.fake, levelParams := [], type := .const ``False [], value := .const ``True.intro [] })

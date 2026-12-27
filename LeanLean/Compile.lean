@@ -1162,5 +1162,3 @@ elab "compile_def " f:ident " for " &"arm" : command => liftTermElabM <| compile
 elab "compile_def " f:ident " for " &"arm" &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile arm f (cs.map fun c => ⟨c.raw⟩)
 
 end LeanLean.Compile.Command
-
-theorem LeanLean.another_way : 1 + 1 = 2 := by decide
