@@ -251,6 +251,8 @@ Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
 Tests.Making.Mark.day | 1959 | 224 | 24
 Tests.Making.Mark.day.arm | 2032 | 240 | 24
+Tests.Making.Part.both | 2952 | 256 | 48
+Tests.Making.Part.both.arm | 3740 | 272 | 48
 Tests.Making.Pile.put | 6086 | 496 | Tests.Making.Pile.put.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Pile.put.arm | 8308 | 768 | Tests.Making.Pile.put.arm.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Place.turn | 5131 | 336 | Tests.Making.Place.turn.room p: 24 and 2 blocks for numbers that are too big for a word
@@ -269,14 +271,20 @@ Tests.Making.add | 5588 | 544 | Tests.Making.add.room xs k: 24 and a block for a
 Tests.Making.add.arm | 7724 | 832 | Tests.Making.add.arm.room xs k: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.add.other | 5637 | 544 | Tests.Making.add.other.room xs k: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.add.otherArm | 7712 | 832 | Tests.Making.add.otherArm.room xs k: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.addUp | 5392 | 96 * xs.length + 512 | Tests.Making.addUp.room xs ys h: 24 and a block for a number, if it's too big for a word for each turn of `addUp`
+Tests.Making.addUp.arm | 7644 | 96 * xs.length + 784 | Tests.Making.addUp.arm.room xs ys h: 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.after | 4496 | 352 | Tests.Making.after.room xs i: 32 once, a block for an array for each turn of `countOver`
 Tests.Making.after.arm | 5900 | 448 | Tests.Making.after.arm.room xs i: 32 once, a block for an array for each turn of `countOver`
 Tests.Making.allNotZero | 4575 | 320 | Tests.Making.allNotZero.room xs world: 32 once, a block for an array for each turn of `eachIn` and 72 at its end
 Tests.Making.allNotZero.arm | 5816 | 432 | Tests.Making.allNotZero.arm.room xs world: 32 once, a block for an array for each turn of `eachIn` and 72 at its end
+Tests.Making.alone | 2027 | 256 | 24
+Tests.Making.alone.arm | 2156 | 304 | 24
 Tests.Making.answer | 11073 | 720 | Tests.Making.answer.room s n: 144 and 3 blocks for strings once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.answer.arm | 15540 | 1136 | Tests.Making.answer.arm.room s n: 144 and 3 blocks for strings once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.arrayNotZero | 3068 | 256 | Tests.Making.arrayNotZero.room xs world: 0 for each turn of `eachItem` and 72 at its end
 Tests.Making.arrayNotZero.arm | 3872 | 304 | Tests.Making.arrayNotZero.arm.room xs world: 0 for each turn of `eachItem` and 72 at its end
+Tests.Making.asList | 2027 | 256 | 24
+Tests.Making.asList.arm | 2156 | 304 | 24
 Tests.Making.ask | 6891 | 496 | Tests.Making.ask.room which a b: 24 and a block for a number, if it's too big for a word
 Tests.Making.ask.arm | 9288 | 752 | Tests.Making.ask.arm.room which a b: 24 and a block for a number, if it's too big for a word
 Tests.Making.askSmall | 4151 | 192 | 24
@@ -285,6 +293,10 @@ Tests.Making.atEnd | 1630 | 192 | 24
 Tests.Making.atEnd.arm | 1624 | 208 | 24
 Tests.Making.atStart | 1602 | 192 | 24
 Tests.Making.atStart.arm | 1604 | 208 | 24
+Tests.Making.backFrom | 4750 | 64 * i + 480 | Tests.Making.backFrom.room xs i h: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
+Tests.Making.backFrom.arm | 6444 | 80 * i + 752 | Tests.Making.backFrom.arm.room xs i h: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
+Tests.Making.backFromAny | 4938 | max (48 + (64 * i + 480)) 192 | Tests.Making.backFromAny.room xs i: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
+Tests.Making.backFromAny.arm | 6784 | max (64 + (80 * i + 752)) 208 | Tests.Making.backFromAny.arm.room xs i: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
 Tests.Making.backwards | 2157 | 272 | Tests.Making.backwards.room xs: 24 for each turn of `reverseAux`
 Tests.Making.backwards.arm | 2376 | 304 | Tests.Making.backwards.arm.room xs: 24 for each turn of `reverseAux`
 Tests.Making.before | 4510 | 352 | Tests.Making.before.room xs x: 32 once, a block for an array for each turn of `loopOver`
@@ -332,6 +344,8 @@ Tests.Making.doubles | 6174 | 528 | Tests.Making.doubles.room n: 32 once, a bloc
 Tests.Making.doubles.arm | 8592 | 832 | Tests.Making.doubles.arm.room n: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `turns`
 Tests.Making.endLine | 2980 | 352 | Tests.Making.endLine.room s: 40 and a block for a string
 Tests.Making.endLine.arm | 3560 | 464 | Tests.Making.endLine.arm.room s: 40 and a block for a string
+Tests.Making.ends | 4305 | 272 | Tests.Making.ends.room xs i j: 72 once, and it always fails if a number gets too big for a word
+Tests.Making.ends.arm | 5808 | 288 | Tests.Making.ends.arm.room xs i j: 72 once, and it always fails if a number gets too big for a word
 Tests.Making.exchange | 3487 | 320 | Tests.Making.exchange.room xs i j: a block for an array
 Tests.Making.exchange.arm | 4372 | 384 | Tests.Making.exchange.arm.room xs i j: a block for an array
 Tests.Making.factorialBy | 6910 | 496 | Tests.Making.factorialBy.room n p: 3 blocks for numbers that are too big for a word for each turn of `factorialBy`
@@ -391,6 +405,10 @@ Tests.Making.halvesOf | 5425 | 48 * xs.length + 272 | Tests.Making.halvesOf.room
 Tests.Making.halvesOf.arm | 7124 | 48 * xs.length + 320 | Tests.Making.halvesOf.arm.room xs world: 56 for each turn of `halvesOf` and 72 at its end
 Tests.Making.head | 2063 | 272 | 16
 Tests.Making.head.arm | 2224 | 304 | 16
+Tests.Making.headAgain | 1794 | 192 | 24
+Tests.Making.headAgain.arm | 1840 | 208 | 24
+Tests.Making.headTwice | 1791 | 192 | 24
+Tests.Making.headTwice.arm | 1840 | 208 | 24
 Tests.Making.hello | 3217 | 368 | Tests.Making.hello.room name: 80 and 2 blocks for strings
 Tests.Making.hello.arm | 3868 | 464 | Tests.Making.hello.arm.room name: 80 and 2 blocks for strings
 Tests.Making.hello.other | 3235 | 368 | Tests.Making.hello.other.room name: 88 and 2 blocks for strings
@@ -405,6 +423,8 @@ Tests.Making.insert | 3749 | 80 * LeanLean.deep t + 256 | Tests.Making.insert.ro
 Tests.Making.insert.arm | 4716 | 80 * LeanLean.deep t + 272 | Tests.Making.insert.arm.room t x: 32 for each turn of `insert` and 48 at its end
 Tests.Making.insert.other | 3798 | 80 * LeanLean.deep t + 256 | Tests.Making.insert.other.room t x: 32 for each turn of `insert` and 48 at its end
 Tests.Making.insert.otherArm | 4716 | 80 * LeanLean.deep t + 272 | Tests.Making.insert.otherArm.room t x: 32 for each turn of `insert` and 48 at its end
+Tests.Making.insertVar | 4052 | 64 * vs.length + 240 | Tests.Making.insertVar.room v vs: 24 for each turn of `insertVar` and 48 at its end
+Tests.Making.insertVar.arm | 5108 | 80 * vs.length + 256 | Tests.Making.insertVar.arm.room v vs: 24 for each turn of `insertVar` and 48 at its end
 Tests.Making.intAsk | 7920 | 352 | Tests.Making.intAsk.room which i j: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.intAsk.arm | 10000 | 432 | Tests.Making.intAsk.arm.room which i j: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.intInsert | 4024 | 64 * is.length + 240 | Tests.Making.intInsert.room i is: 24 for each turn of `intInsert` and 48 at its end
@@ -419,6 +439,10 @@ Tests.Making.isBig | 4583 | 416 | Tests.Making.isBig.room n m: a block for a num
 Tests.Making.isBig.arm | 6136 | 688 | Tests.Making.isBig.arm.room n m: a block for a number, if it's too big for a word
 Tests.Making.isThere | 2496 | 272 | Tests.Making.isThere.room x xs: 0 for each turn of `isThere`
 Tests.Making.isThere.arm | 2864 | 320 | Tests.Making.isThere.arm.room x xs: 0 for each turn of `isThere`
+Tests.Making.itemAt | 4996 | 512 | Tests.Making.itemAt.room xs i: 24 once, a block for a number, if it's too big for a word for each turn of `get`
+Tests.Making.itemAt.arm | 6768 | 816 | Tests.Making.itemAt.arm.room xs i: 24 once, a block for a number, if it's too big for a word for each turn of `get`
+Tests.Making.itemAtAny | 6558 | 512 | Tests.Making.itemAtAny.room xs i: 24 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`, a block for a number, if it's too big for a word for each turn of `get`
+Tests.Making.itemAtAny.arm | 9468 | 816 | Tests.Making.itemAtAny.arm.room xs i: 24 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`, a block for a number, if it's too big for a word for each turn of `get`
 Tests.Making.join | 2246 | 288 | Tests.Making.join.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.join.arm | 2536 | 320 | Tests.Making.join.arm.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.joined | 3594 | 400 | Tests.Making.joined.room xs: 40 once, a block for a string for each turn of `loopOver`
@@ -431,6 +455,8 @@ Tests.Making.lastDigit | 5648 | 624 | Tests.Making.lastDigit.room n: 16 and a bl
 Tests.Making.lastDigit.arm | 7544 | 1008 | Tests.Making.lastDigit.arm.room n: 16 and a block for a number, if it's too big for a word
 Tests.Making.lastOne | 2172 | 192 | 16
 Tests.Making.lastOne.arm | 2424 | 208 | 16
+Tests.Making.laterOf | 2306 | 192 | 24
+Tests.Making.laterOf.arm | 2556 | 208 | 24
 Tests.Making.lengths | 4608 | 528 | Tests.Making.lengths.room xs ys: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
 Tests.Making.lengths.arm | 6248 | 816 | Tests.Making.lengths.arm.room xs ys: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
 Tests.Making.less | 5629 | 544 | Tests.Making.less.room xs k: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
@@ -459,6 +485,8 @@ Tests.Making.mirror | 2768 | 48 * LeanLean.deep t + 240 | Tests.Making.mirror.ro
 Tests.Making.mirror.arm | 3376 | 48 * LeanLean.deep t + 256 | Tests.Making.mirror.arm.room t: 32 for each turn of `mirror`
 Tests.Making.monthOf | 2743 | 208 | 136
 Tests.Making.monthOf.arm | 3116 | 224 | 136
+Tests.Making.nameOf | 2383 | 192 | 40
+Tests.Making.nameOf.arm | 2424 | 208 | 40
 Tests.Making.names | 11501 | 720 | Tests.Making.names.room n: 240 and a block for a number, if it's too big for a word once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.names.arm | 16280 | 1136 | Tests.Making.names.arm.room n: 240 and a block for a number, if it's too big for a word once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.nearPowers | 9192 | 640 | Tests.Making.nearPowers.room n: 72 and 7 blocks for numbers that are too big for a word
@@ -527,6 +555,8 @@ Tests.Making.signsIn | 3537 | 304 | Tests.Making.signsIn.room cs: 24 for each tu
 Tests.Making.signsIn.arm | 4084 | 368 | Tests.Making.signsIn.arm.room cs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.sizes | 4543 | 352 | Tests.Making.sizes.room is: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.sizes.arm | 5564 | 448 | Tests.Making.sizes.arm.room is: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.smallName | 2030 | 192 | 40
+Tests.Making.smallName.arm | 2040 | 208 | 40
 Tests.Making.smallOnes | 2718 | 320 | Tests.Making.smallOnes.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.smallOnes.arm | 3108 | 384 | Tests.Making.smallOnes.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.sort | 6535 | 528 | Tests.Making.sort.room xs: a block for a number, if it's too big for a word for each turn of `sortFrom`, a block for an array for each turn of `sink`
@@ -537,6 +567,8 @@ Tests.Making.startsWith | 2933 | 224 | 16
 Tests.Making.startsWith.arm | 3360 | 240 | 16
 Tests.Making.sumOf | 4371 | 48 * xs.length + 496 | Tests.Making.sumOf.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
 Tests.Making.sumOf.arm | 5812 | 48 * xs.length + 752 | Tests.Making.sumOf.arm.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
+Tests.Making.sums | 6724 | max (48 + (96 * xs.length + 512)) 528 | Tests.Making.sums.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
+Tests.Making.sums.arm | 9860 | max (64 + (96 * xs.length + 784)) 816 | Tests.Making.sums.arm.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.swap | 2037 | 240 | 24
 Tests.Making.swap.arm | 2168 | 256 | 24
 Tests.Making.three | 3757 | 288 | Tests.Making.three.room x y: 80 and 3 blocks for arrays
@@ -551,6 +583,10 @@ Tests.Making.toList.other | 2369 | 80 * LeanLean.deep t + 288 | Tests.Making.toL
 Tests.Making.toList.otherArm | 2648 | 80 * LeanLean.deep t + 320 | Tests.Making.toList.otherArm.room t more: 24 for each turn of `toList`
 Tests.Making.together | 2720 | 352 | Tests.Making.together.room s t: a block for a string
 Tests.Making.together.arm | 3312 | 464 | Tests.Making.together.arm.room s t: a block for a string
+Tests.Making.trade | 3577 | 320 | Tests.Making.trade.room xs i j hi hj x: 2 blocks for arrays
+Tests.Making.trade.arm | 4652 | 384 | Tests.Making.trade.arm.room xs i j hi hj x: 2 blocks for arrays
+Tests.Making.tradeAny | 4089 | 320 | Tests.Making.tradeAny.room xs i j x: 2 blocks for arrays
+Tests.Making.tradeAny.arm | 5604 | 384 | Tests.Making.tradeAny.arm.room xs i j x: 2 blocks for arrays
 Tests.Making.tryAdd | 1745 | 208 | 32
 Tests.Making.tryAdd.arm | 1772 | 224 | 32
 Tests.Making.turnFront | 3173 | 304 | Tests.Making.turnFront.room xs: a block for an array
