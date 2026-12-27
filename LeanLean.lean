@@ -26,6 +26,7 @@ import LeanLean.Pool
 import LeanLean.LetGo
 import LeanLean.Cells
 import LeanLean.Steps
+import LeanLean.Cost
 import LeanLean.Compile
 import LeanLean.Heap.Code
 import LeanLean.Heap.Arm

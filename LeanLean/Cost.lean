@@ -1,0 +1,261 @@
+import LeanLean.C
+import LeanLean.Steps
+
+/-! # Layer 5: what a compiled function costs
+
+How many bytes of code there are, how much of the stack it uses, and how much new memory it can need. Nobody writes these down by hand: `compile_def f` makes two more things next to the claim.
+
+- `f.cost`: the numbers, as an ordinary Lean definition. They can depend on the arguments, so it takes the same ones as `f`.
+- `f.cost_holds`: the proof that these numbers are right. It's the claim again, with the numbers from `f.cost` in it.
+
+So the numbers can't go out of date, and a proof can use them. Something that picks the cheaper one of two functions could look them up here.
+
+They stay separate and never become one score, because what matters depends on what the code is for: small, quick, or careful with memory. How many instructions run, and how often they read and write
+memory, would be more fields in `Cost`, once a claim says it. Everything in there is proved. An estimate, like one for the speed, belongs somewhere else, under a name that says that it's an estimate.
+
+People see the numbers when they hover over `f.code`, `f.compiled`, or the `f` in the command itself, and `#cost f` says them too. -/
+
+namespace LeanLean
+
+/-- What a compiled function costs.
+
+**Math:** cost(f, x) = (bytes, stack, room), with room ∈ ℕ ∪ {none}
+
+**English:** all of it is with everything that the function calls.
+
+- `bytes`: how many bytes of code there are.
+- `stack`: how much of the stack it needs at most, in boxes.
+- `room`: how much new memory it needs at most, in boxes. `none` means that the claim doesn't say. -/
+structure Cost where
+  bytes : Nat
+  stack : Nat
+  room  : Option Nat
+
+/-- Does this list have `n` things in it? It counts down one by one, so that Lean's proof checker can do it for very long code too. -/
+def hasLength : List Byte → Nat → Bool
+  | [], 0 => true
+  | _ :: l, n + 1 => hasLength l n
+  | _, _ => false
+theorem hasLength_eq : ∀ {l : List Byte} {n : Nat}, hasLength l n = true → l.length = n
+  | [], 0, _ => rfl
+  | _ :: _, _ + 1, h => congrArg Nat.succ (hasLength_eq h)
+
+/-- What's true for the number in the claim is true for the number in `Cost`. -/
+theorem Cost.of_room {P : Nat → Prop} {r : Nat} (h : P r) : ∀ n, some r = some n → P n := fun _ e => Option.some.inj e ▸ h
+
+namespace Compile.Costs
+open Lean Meta Elab Elab.Command Compile.Command
+
+-- No claim is built from anything in here. The proofs that come out are checked by Lean like any other.
+set_option linter.panic false
+
+/-- How many bytes there are in some code. Long code is in pieces, and the code of a function that makes values is that of another one. -/
+partial def countBytes (env : Environment) (e : Expr) (n : Nat := 0) : Option Nat :=
+  match e with
+  | .mdata _ e => countBytes env e n
+  | .const c _ => do countBytes env (← (← env.find? c).value?) n
+  | _ =>
+    if e.isAppOfArity ``List.nil 1 then some n
+    else if e.isAppOfArity ``List.cons 3 then countBytes env e.appArg! (n + 1)
+    else if e.isAppOfArity ``HAppend.hAppend 6 then do countBytes env e.appArg! (← countBytes env e.appFn!.appArg! n)
+    else none
+
+/-- The variables that these mention, in the order of `xs`, with those that their types mention. -/
+partial def variablesOf (xs : Array Expr) (es : Array Expr) : MetaM (Array Expr) := do
+  let mut todo := es
+  let mut used : FVarIdSet := {}
+  while !todo.isEmpty do
+    let e ← instantiateMVars todo.back!
+    todo := todo.pop
+    for x in (collectFVars {} e).fvarIds do
+      unless used.contains x do
+        used := used.insert x
+        todo := todo.push (← inferType (.fvar x))
+  return xs.filter (used.contains ·.fvarId!)
+
+/-- Make `f.cost` and `f.cost_holds` from `f.code` and `f.compiled`, and say it where people look. -/
+def addCost (c : Computer) (f : Name) : MetaM Unit := do
+  let of (part : Name) := f ++ c.names ++ part
+  let (code, compiled) := (mkConst (of `code), of `compiled)
+  let some bytes := countBytes (← getEnv) code | throwError "I can't count the bytes of '{of `code}'."
+  forallTelescope (← getConstInfo compiled).type fun xs said => do
+    let args := said.getAppArgs
+    let last := args.size - 1
+    let stack := args[last]!
+    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew
+    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
+    let nat := mkConst ``Nat
+    let some_ (n : Expr) := mkApp2 (mkConst ``Option.some [0]) nat n
+    let room ← if isMaking then pure (some_ args[last - 1]!) else do
+      -- `Returns` says that the answer has only memory that came with the argument. That's no new memory, unless the argument is where new memory comes from.
+      let isSource (e : Expr) := e.isConstOf ``Pool || e.isConstOf ``Heap || e.isConstOf ``Heap.Raw
+      let unsaid := said.isAppOf ``Runs || ((← instantiateMVars (← inferType args[7]!)).find? isSource).isSome
+      pure <| if unsaid then mkApp (mkConst ``Option.none [0]) nat else some_ (mkNatLit 0)
+    -- The same arguments as `f`.
+    let its := ((args.find? (·.getAppFn.isConstOf f)).map (·.getAppArgs)).getD #[]
+    let ys ← variablesOf xs (its.push stack |>.push room)
+    addDecl <| .defnDecl { name := of `cost, levelParams := [], type := ← mkForallFVars ys (mkConst ``Cost), value := ← mkLambdaFVars ys (mkApp3 (mkConst ``Cost.mk) (mkNatLit bytes) stack room)
+                           hints := .abbrev, safety := .safe }
+    setReducibleAttribute (of `cost)
+    let cost := mkAppN (mkConst (of `cost)) ys
+    let field (n : Name) := mkApp (mkConst n) cost
+    let proof := mkAppN (mkConst compiled) xs
+    let (claim, proof) ← if !isMaking then pure (mkAppN said.getAppFn (args.set! last (field ``Cost.stack)), proof) else
+      withLocalDeclD `n nat fun n => do
+        let P := mkAppN said.getAppFn ((args.set! last (field ``Cost.stack)).set! (last - 1) n)
+        let h ← mkEq (field ``Cost.room) (some_ n)
+        pure (← mkForallFVars #[n] (← mkArrow h P), mkApp3 (mkConst ``Cost.of_room) (← mkLambdaFVars #[n] P) args[last - 1]! proof)
+    let length := mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) code) (field ``Cost.bytes)
+    let counted := mkApp3 (mkConst ``hasLength_eq) code (mkNatLit bytes) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``true))
+    withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := of `cost_holds, levelParams := []
+                                                                  type := ← mkForallFVars xs (mkAnd length claim), value := ← mkLambdaFVars xs (mkApp4 (mkConst ``And.intro) length claim counted proof) }
+
+/-! ## Saying it -/
+
+/-- What `f.cost` says, for people: numbers, or formulas if it depends on the arguments. -/
+structure Said where
+  bytes : String
+  stack : String
+  /-- `none` if the claim doesn't say. -/
+  room  : Option String
+  /-- If the room is a function that calls itself, how much it is each time. -/
+  turns : String := ""
+
+/-- A number the way people write it. -/
+def written (e : Expr) : MetaM String := do
+  let e ← instantiateMVars e
+  if let some n := e.nat? <|> e.rawNatLit? then return toString n
+  let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr e
+  return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
+
+/-- What one time through a function adds up to, at most: `ends` if it's done then, and `again` if it calls itself. The compiler writes `f.room` for a function that makes values, and this looks into it.
+Those that call themselves are in `loops`, and the others are counted right where they're used. -/
+structure Turn where
+  ends  : Nat := 0
+  again : Option Nat := none
+
+/-- What one way through it comes to, and whether it goes around once more. -/
+abbrev Sum := Nat × Bool
+
+/-- What's found on the way: the functions that call themselves, and what I can't count. -/
+structure Found where
+  loops : Array (Name × Turn) := #[]
+  other : Array String := #[]
+
+partial def turnOf (room : Name) : StateRefT Found MetaM Turn := do
+  let some value := (← getConstInfo room).value? | return {}
+  let ways ← lambdaTelescope value fun _ body => do
+    if body.getAppFn.isConstOf ``bySize then
+      -- `bySize size (fun x again => …) x`
+      lambdaTelescope (body.getArg! 3) fun ys body => do through (some ys[1]!) body
+    else through none body
+  let most (l : List Sum) : Option Nat := (l.map (·.1)).max?
+  return { ends := (most (ways.filter (!·.2))).getD 0, again := most (ways.filter (·.2)) }
+where
+  /-- The most for each of the two kinds of way is enough. -/
+  few (l : List Sum) : List Sum := [false, true].filterMap fun b => ((l.filter (·.2 == b)).map (·.1)).max?.map (·, b)
+  through (self : Option Expr) (e : Expr) : StateRefT Found MetaM (List Sum) := do
+    let e := e.consumeMData
+    let unknown : StateRefT Found MetaM (List Sum) := do
+      let said ← written e
+      modify fun s => if s.other.contains said then s else { s with other := s.other.push said }
+      return [(0, false)]
+    if let some n := e.nat? <|> e.rawNatLit? then return if n < tooMuch then [(n, false)] else []
+    match e.getAppFn, e.getAppArgs with
+    | .lam .., #[] => lambdaTelescope e fun _ b => through self b
+    | .const ``HAdd.hAdd _, #[_, _, _, _, a, b] => do
+      let (as, bs) := (← through self a, ← through self b)
+      return few (as.flatMap fun (n, x) => bs.map fun (m, y) => (n + m, x || y))
+    | .const ``dite _, #[_, _, _, a, b] | .const ``ite _, #[_, _, _, a, b] => return few ((← through self a) ++ (← through self b))
+    | f@(.fvar _), _ => if self == some f then return [(0, true)] else unknown
+    | .const c _, args =>
+      if let .str t "casesOn" := c then if let some (.inductInfo i) := (← getEnv).find? t then
+        let first := i.numParams + 1 + i.numIndices + 1
+        return few (← args[first:first + i.ctors.length].toArray.toList.flatMapM (through self))
+      unless c matches .str _ "room" do return ← unknown
+      if (← get).loops.any (·.1 == c) then return [(0, false)]
+      -- It gets its place now, so that they stay in the order in which they run.
+      modify fun s => { s with loops := s.loops.push (c, {}) }
+      let t ← turnOf c
+      if t.again.isNone then
+        modify fun s => { s with loops := s.loops.filter (·.1 != c) }
+        return [(t.ends, false)]
+      modify fun s => { s with loops := s.loops.map fun l => if l.1 == c then (c, t) else l }
+      return [(0, false)]
+    | _, _ => unknown
+
+/-- Say how much room `f` needs, `f.room xs` for example. -/
+def sayRoom (e : Expr) : MetaM (String × String) := do
+  let .const room _ := e.getAppFn | return (← written e, "")
+  unless room matches .str _ "room" do return (← written e, "")
+  let (t, { loops, other }) ← (turnOf room).run {}
+  if t.again.isNone && loops.isEmpty && other.isEmpty then return (toString t.ends, "")
+  -- `half.making_loop.room` is about a `loop`.
+  let env ← getEnv
+  let rec short (n : Name) : String := match n with
+    -- `halve.arm.room` is about `halve`, and there's nothing called `halve.arm`.
+    | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
+    | n => n.toString
+  let one (n : Name) (t : Turn) : String := s!"{t.again.getD 0} for each turn of `{short n.getPrefix}`" ++ if t.ends == 0 then "" else s!" and {t.ends} at its end"
+  let all := (if t.again.isSome then #[one room t] else if t.ends == 0 then #[] else #[s!"{t.ends} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`")
+  return (← written e, ", ".intercalate all.toList)
+
+/-- What `f.cost` says, for people. A function without code has none. -/
+def costOf? (c : Computer) (f : Name) : MetaM (Option Said) := do
+  let some value := (← getEnv).find? (f ++ c.names ++ `cost) >>= (·.value?) | return none
+  lambdaTelescope value fun _ cost => do
+    let (``Cost.mk, #[bytes, stack, room]) := cost.getAppFnArgs | return none
+    let said : Said := { bytes := ← written bytes, stack := ← written stack, room := none }
+    unless room.isAppOf ``Option.some do return some said
+    let (room, turns) ← sayRoom room.appArg!
+    return some { said with room := some room, turns }
+
+def boxesOf (what n : String) : String :=
+  if n == "0" then s!"no {what}" else if n == "1" then s!"1 box of {what}" else if n.isNat then s!"{n} boxes of {what}" else s!"at most `{n}` boxes of {what}"
+
+/-- In plain words. -/
+def Said.words (s : Said) : String :=
+  s!"{s.bytes} bytes of code, {boxesOf "stack" s.stack}, " ++ match s.room with
+    | some n => boxesOf "new memory" n ++ if s.turns == "" then "" else s!" ({s.turns})"
+    | none => "and the claim doesn't say how much new memory"
+
+/-- Say it when somebody hovers over this piece of the command, below what they'd see there anyway. -/
+def sayOnHover (at_ : Syntax) (f : Name) (words : String) : MetaM Unit := do
+  if at_.getPos?.isNone then return
+  let doc := (← findDocString? (← getEnv) f).elim words (·.trimAsciiEnd.copy ++ "\n\n" ++ words)
+  let doc := s!"```lean\n{(← PrettyPrinter.ppSignature f).fmt.pretty}\n```\n***\n{doc}"
+  let info := .ofDelabTermInfo { elaborator := .anonymous, stx := at_, lctx := {}, expectedType? := none, expr := mkConst f, mkDocString? := some fun _ => return doc, explicit := false }
+  -- If there are two for the same place, the editor shows the first one.
+  if (← getInfoState).enabled then modifyInfoState fun s => { s with trees := [InfoTree.node info {}].toPArray' ++ s.trees }
+
+/-- Make the costs of a function that has just been compiled, and say them where people look. -/
+def withCost (c : Computer) (at_ : Syntax) (f : Name) : MetaM Unit := do
+  addCost c f
+  let some said ← costOf? c f | throwError "I can't read what '{f}' costs."
+  let of (part : Name) := f ++ c.names ++ part
+  let words := said.words
+  let names := s!"`{f}`"
+  for part in [`code, `compiled] do
+    let doc := (← findDocString? (← getEnv) (of part)).getD ""
+    addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. That's proved, in `{(of `cost_holds).toString}`."
+  addDocStringCore (of `cost) s!"What the {c.name} machine code of {names} costs: {words}.\n\n`{(of `cost_holds).toString}` proves it."
+  addDocStringCore (of `cost_holds) s!"The {c.name} machine code of {names} needs no more than `{(of `cost).toString}` says."
+  sayOnHover at_ f s!"For {c.name}, proved: {words}."
+
+def showCost (c : Computer) (f : Syntax) : CommandElabM Unit := do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
+  if let some { isC := true, .. } := c.callee? (← getEnv) name then
+    logInfoAt f m!"'{name}' is C itself. Nobody has proved what it costs."
+    return
+  let some said ← liftTermElabM <| costOf? c name | throwErrorAt f "There's no {c.name} machine code of '{name}'."
+  logInfoAt f m!"'{name}' costs {said.words}. That's proved."
+
+/-- `#cost f` says what `f`'s machine code costs: how many bytes it has, how much of the stack it needs at most, and how much new memory. `#cost f for arm` does the same for Arm. It reads `f.cost`, and
+`f.cost_holds` proves that. -/
+elab (name := costCmd) "#cost " f:ident : command => showCost x64 f
+
+@[inherit_doc costCmd]
+elab "#cost " f:ident " for " &"arm" : command => showCost arm64 f
+
+end Compile.Costs
+end LeanLean

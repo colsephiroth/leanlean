@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["LeanLean", "Tests", "scripts", "Readme", "Checks"]
+defaultTargets = ["LeanLean", "Tests", "scripts", "Readme", "Costs", "Checks"]
 
 [leanOptions]
 autoImplicit = false
@@ -24,7 +24,7 @@ roots = ["CasesX86", "CasesArm", "CasesLinux", "WriteProgram", "Links"]
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "LeanLean", "Tests", "scripts", "Readme"]
+needs = ["sources", "LeanLean", "Tests", "scripts", "Readme", "Costs"]
 
 [[input_dir]]
 name = "sources"
@@ -40,6 +40,16 @@ needs = ["design"]
 [[input_file]]
 name = "design"
 path = "README.md"
+text = true
+
+# Does every compiled function still cost what costs.txt says? This looks again whenever one of the two changes.
+[[lean_lib]]
+name = "Costs"
+needs = ["numbers"]
+
+[[input_file]]
+name = "numbers"
+path = "costs.txt"
 text = true
 
 # A program that runs the compiled bytes on this computer: `lake exe native`. It needs Linux on an Intel or AMD chip.

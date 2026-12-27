@@ -46,7 +46,9 @@ elab "compile_program " f:ident : command => liftTermElabM do
     forallTelescope (← inferType compiled) fun fits said => do
       let stack := said.appArg!
       addAndCompile <| .defnDecl { name := file, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkApp2 (mkConst ``numberFile) code stack, hints := .abbrev, safety := .safe }
-      addDocStringCore file s!"The program file of `{name}`, for x86-64 with Linux."
+      let size := s!"{(← bytesOf file).length} bytes"
+      addDocStringCore file s!"The program file of `{name}`, for x86-64 with Linux. It has {size}, and the code that works out the number is some of them."
+      Compile.Costs.sayOnHover f name s!"For {x86.name}: a program file of {size}."
       let short ← mkDecideProof (← mkAppM ``LT.lt #[← mkAppM ``List.length #[code], mkNatLit (2 ^ 26)])
       let proof := mkAppN (mkConst (if α.isConstOf ``Nat then ``prints_nat else ``prints_uint64)) #[code, mkApp (mkConst answer) (mkConst ``Unit.unit), stack, mkAppN compiled fits, short]
       let text ← mkAppM ``HAppend.hAppend #[← mkAppM ``toString #[x], mkStrLit "\n"]

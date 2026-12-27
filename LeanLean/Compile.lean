@@ -1,3 +1,4 @@
+import LeanLean.Cost
 import LeanLean.ReadNew
 import LeanLean.X86.Code
 import LeanLean.X86.Real
@@ -1123,13 +1124,15 @@ def conditionAt (real : Expr) (f : Name) (stack : Nat) : MetaM Expr :=
   conditionFor x86 real f stack
 
 /-- What `compile_def` does. -/
-def compile (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit :=
+def compile (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
   let _ : Size := ⟨backend.bits⟩
   compileAt backend f trusting
+  Costs.withCost backend.toComputer f (← realizeGlobalConstNoOverload f)
 
-/-- `compile_def f` turns the Lean function `f` into machine code for a 64-bit PC or server with Linux. It makes two things:
+/-- `compile_def f` turns the Lean function `f` into machine code for a 64-bit PC or server with Linux. It makes these things:
 
 - `f.code`: the bytes.
+- `f.cost`: how many bytes that is, how much of the stack it needs and how much new memory, all proved in `f.cost_holds`. `#cost f` says it in words.
 - `f.compiled`: the proof that this code, called with any `x`, comes back with `f x`, changes no memory apart from what came with
   `x`, and is Safe. If the argument is marked `@&`, it's only lent, so then it changes no memory at all. If `f` calls other functions, the claim also
   says how much of the stack it needs. If `f` has several arguments, `x` is all of them together, like `(a, b)`.
