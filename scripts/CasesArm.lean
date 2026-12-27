@@ -5,6 +5,7 @@ import Tests.Arm.Choices
 import Tests.Arm.New
 import Tests.Arm.Numbers
 import Tests.Arm.Values
+import Tests.Arm.Rows
 import Tests.Arm.Rules
 import Tests.Arm.Making
 import Tests.Arm.Named
@@ -160,6 +161,9 @@ def main : IO Unit := do
   -- Functions that look at lists and at types of their own.
   for (name, f, bytes) in codes_of Tests.Values do
     IO.println s!"value;Values.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that look at arrays, bytes and strings.
+  for (name, f, bytes) in codes_of Tests.Rows do
+    IO.println s!"row;Rows.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"

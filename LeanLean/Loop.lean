@@ -69,4 +69,79 @@ theorem for_is_turns' {β : Type} (start stop : Nat) (init : β) (turn : Nat →
     (forIn' (m := Id) (start...stop) init fun i _ => turn i) = turns stop turn start init :=
   (for_in_is_turns' start stop init fun i _ => turn i).trans (turnsIn_plain start stop turn ..)
 
+/-! ## Going through an array
+
+`for x in xs do …`, and what else Lean has for that, is a loop that knows where `i` is, and `x` is `xs[i]`. Lean's own loop starts with how many are left, so there's a bit to prove. -/
+
+private theorem array_turns {α β : Type} (xs : Array α) (f : (a : α) → a ∈ xs → β → Id (ForInStep β)) (n : Nat) (now : β) (h : n ≤ xs.size) :
+    Array.forIn'.loop (m := Id) xs f n h now = turnsIn 0 xs.size (fun i h => f (xs.getInternal i h.2) (Array.getElem_mem h.2)) (xs.size - n) (Nat.zero_le _) now := by
+  induction n generalizing now with
+  | zero => rw [turnsIn, dite_eq_right (by omega)]; rfl
+  | succ n ih =>
+    rw [turnsIn, dite_eq_left (by omega)]
+    simp only [Array.forIn'.loop]
+    have e : xs.size - 1 - n = xs.size - (n + 1) := by omega
+    simp only [e]
+    show (match (f _ _ now : ForInStep β) with | .done b => b | .yield b => Array.forIn'.loop (m := Id) xs f n _ b) = _
+    split <;> rename_i b hb <;> rw [show f (xs.getInternal (xs.size - (n + 1)) _) _ now = _ from hb]
+    rw [ih]; congr 1; omega
+
+/-- **Math:** going through xs is the same as: for i in [0, size(xs)), do it with xs[i]
+
+**English:** `for x in xs do …` is `for h : i in [0:xs.size] do …`, with `xs[i]` in the place of `x`. -/
+theorem for_in_array {α β : Type} (xs : Array α) (init : β) (f : (a : α) → a ∈ xs → β → Id (ForInStep β)) :
+    (forIn' (m := Id) xs init f) = forIn' (m := Id) [0:xs.size] init fun i (h : i ∈ [0:xs.size]) now => f (xs.getInternal i h.2.1) (Array.getElem_mem h.2.1) now := by
+  rw [for_in_is_turns]
+  exact (array_turns xs f xs.size init (Nat.le_refl _)).trans (by simp only [Nat.sub_self])
+
+private theorem bytes_turns {β : Type} (b : ByteArray) (f : UInt8 → β → Id (ForInStep β)) (n : Nat) (now : β) (h : n ≤ b.size) :
+    ByteArray.forIn.loop (m := Id) b f n h now = turnsIn 0 b.size (fun i h => f (b.get i h.2)) (b.size - n) (Nat.zero_le _) now := by
+  induction n generalizing now with
+  | zero => rw [turnsIn, dite_eq_right (by omega)]; rfl
+  | succ n ih =>
+    rw [turnsIn, dite_eq_left (by omega)]
+    simp only [ByteArray.forIn.loop]
+    have e : b.size - 1 - n = b.size - (n + 1) := by omega
+    simp only [e]
+    show (match (f _ now : ForInStep β) with | .done b => b | .yield now => ByteArray.forIn.loop (m := Id) b f n _ now) = _
+    split <;> rename_i x hb <;> rw [show f (b.get (b.size - (n + 1)) _) now = _ from hb]
+    rw [ih]; congr 1; omega
+
+theorem for_in_bytes {β : Type} (b : ByteArray) (init : β) (f : UInt8 → β → Id (ForInStep β)) :
+    (forIn (m := Id) b init f) = forIn' (m := Id) [0:b.size] init fun i (h : i ∈ [0:b.size]) now => f (b.get i h.2.1) now := by
+  rw [for_in_is_turns]
+  exact (bytes_turns b f b.size init (Nat.le_refl _)).trans (by simp only [Nat.sub_self])
+
+theorem foldl_is_for {α β : Type} (f : β → α → β) (init : β) (xs : Array α) :
+    xs.foldl f init = forIn' (m := Id) [0:xs.size] init fun i (h : i ∈ [0:xs.size]) now => (ForInStep.yield (f now (xs.getInternal i h.2.1)) : Id _) := by
+  rw [← for_in_array xs init fun a _ now => (ForInStep.yield (f now a) : Id _)]
+  have := Array.idRun_forIn_yield_eq_foldl (xs := xs) (f := fun a b => pure (f b a)) (init := init)
+  exact this.symm
+
+private theorem any_list {α : Type} (p : α → Bool) : ∀ l : List α, forIn (m := Id) l false (fun a _ => if p a then .done true else .yield false) = l.any p
+  | [] => rfl
+  | a :: l => by
+    rw [List.forIn_cons, List.any_cons]
+    cases h : p a
+    · simp; exact any_list p l
+    · simp; rfl
+theorem any_is_for {α : Type} (p : α → Bool) (xs : Array α) :
+    xs.any p = forIn' (m := Id) [0:xs.size] false fun i (h : i ∈ [0:xs.size]) _ => ((if p (xs.getInternal i h.2.1) then .done true else .yield false : ForInStep Bool) : Id _) := by
+  rw [← for_in_array xs false fun a _ _ => ((if p a then .done true else .yield false : ForInStep Bool) : Id _)]
+  show _ = forIn (m := Id) xs false fun a _ => _
+  rw [← Array.any_toList, ← Array.forIn_toList]
+  exact (any_list p _).symm
+private theorem all_list {α : Type} (p : α → Bool) : ∀ l : List α, forIn (m := Id) l true (fun a _ => if p a then .yield true else .done false) = l.all p
+  | [] => rfl
+  | a :: l => by
+    rw [List.forIn_cons, List.all_cons]
+    cases h : p a
+    · simp; rfl
+    · simp; exact all_list p l
+theorem all_is_for {α : Type} (p : α → Bool) (xs : Array α) :
+    xs.all p = forIn' (m := Id) [0:xs.size] true fun i (h : i ∈ [0:xs.size]) _ => ((if p (xs.getInternal i h.2.1) then .yield true else .done false : ForInStep Bool) : Id _) := by
+  rw [← for_in_array xs true fun a _ _ => ((if p a then .yield true else .done false : ForInStep Bool) : Id _)]
+  show _ = forIn (m := Id) xs true fun a _ => _
+  rw [← Array.all_toList, ← Array.forIn_toList]
+  exact (all_list p _).symm
 end LeanLean.Compile

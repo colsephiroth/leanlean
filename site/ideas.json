@@ -6,6 +6,7 @@
     "look-values",
     "make-values",
     "make",
+    "look-rows",
     "arrays",
     "big-numbers",
     "closures",
@@ -115,6 +116,7 @@
     "layout",
     "make-values",
     "make",
+    "look-rows",
     "arrays",
     "big-numbers",
     "closures",
@@ -781,7 +783,7 @@
    "state": "built",
    "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
-   "gap": "Strings, arrays, signed numbers, floats, and a `Nat` that's too big for a register.",
+   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
    "on": [
     "LeanLean/Look.lean",
     "LeanLean/Describe.lean",
@@ -947,21 +949,66 @@
    ]
   },
   {
+   "id": "look-rows",
+   "name": "Look at arrays and strings",
+   "state": "built",
+   "does": "A function can read an array, a `ByteArray` or a string: one thing out of it, how many there are, all of it in a loop, or if two strings are the same. A normal Lean program can hand over its own, and nothing gets copied.",
+   "why": "Nearly every real program needs them. It's the first half of the third of the five pieces.",
+   "gap": "The letters of a string, text that's written in the code, and leaving a loop early.",
+   "on": [
+    "LeanLean/Same.lean",
+    "LeanLean/Rows.lean",
+    "Tests/Rows.lean",
+    "Tests/X86/Rows.lean",
+    "Tests/Arm/Rows.lean",
+    "Tests/X86/RowCheats.lean",
+    "Tests/X86/NativeRows.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Rows.sum",
+     "name": "sum",
+     "purpose": "Goes through a whole array that belongs to somebody else."
+    },
+    {
+     "lean": "Tests.Rows.sum_compiled",
+     "name": "sum_compiled",
+     "purpose": "It doesn't matter where the array is, or how long it is.",
+     "math": "for every array xs and every place where xs is, the code comes back with x₁ + … + xₙ (mod 2⁶⁴)",
+     "english": "The same kind of promise as for a list. The code needs 48 boxes of stack, however long the array is."
+    },
+    {
+     "lean": "LeanLean.Compile.for_in_array",
+     "name": "for_in_array",
+     "purpose": "`for x in xs` is a loop that counts, with `xs[i]` in the place of `x`."
+    },
+    {
+     "lean": "LeanLean.equalText_iff",
+     "name": "equalText_iff",
+     "purpose": "Going through two strings, one byte after the other, finds out if they are the same."
+    }
+   ],
+   "kids": [
+    "look-values"
+   ]
+  },
+  {
    "id": "arrays",
-   "name": "Arrays and strings",
+   "name": "Make and change arrays and strings",
    "state": "progress",
-   "does": "Compile functions that build and change arrays and text.",
-   "why": "Nearly every real program needs both. It's the third of the five pieces.",
-   "sorted": "It's the third piece in the plan for ordinary Lean values. Work on it started on December 26.",
+   "does": "Compile functions that build arrays and text, and change them in place when nobody else has them.",
+   "why": "It's the second half of the third of the five pieces, and after it any Lean program can print text.",
+   "covers": "Memory for blocks of any size, `push`, `set` and `++` that change an array or a text in place when nobody else has it, cleaning up after them, and text that's written in the code.",
+   "sorted": "The work has started. Nothing of it is on main yet.",
    "sketch": {
     "from": "From the plan for ordinary Lean values",
     "lean": "xs.push x\ns ++ \"!\"",
     "math": "push((x₁, …, xₙ), x) = (x₁, …, xₙ, x), and s with “!” at the end"
    },
    "kids": [
-    "make-values"
-   ],
-   "covers": "Arrays first, then strings on top of them."
+    "make-values",
+    "look-rows"
+   ]
   },
   {
    "id": "big-numbers",

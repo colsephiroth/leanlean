@@ -20,6 +20,7 @@ def other : Layout where
   alone s := if s = 8 then none else some { shift := 3, plus := 5 }
   nat    := { shift := 3, plus := 5 }
   real w := w.toNat % 8 = 0
+  rows   := { sizeAt := 16, linksAt := 32, bytesAt := 25, lettersAt := 8, textAt := 24, ends := [1, 2] }
   tag_inside ks := by have := leanLayout.tag_inside ks; omega
   part_inside := leanLayout.part_inside
   tag_apart ks i k _ := .inl (by simp only [leanLayout, LeanLayout.partAt]; omega)

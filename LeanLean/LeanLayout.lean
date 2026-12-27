@@ -9,6 +9,9 @@ A cell starts with eight boxes for Lean's own use. The last of those says which 
 them at any time, so `bytes` says nothing about them. After that come the links, in the order in which they were written down. Then come the numbers, the big ones first, and those of the same
 size in the order in which they were written down.
 
+An array starts with the same eight boxes. Then come its size, how many there's room for, and the links. A `ByteArray` has bytes there instead. A string has one number more in front of its bytes,
+the number of its letters, and there's a 0 at its end, for functions written in C. `bytes` and `Stands` say nothing about how much room there is, because a function that only looks doesn't need it.
+
 A word that ends in a 1 is a number and not an address: 2n + 1 stands for n.
 
 Nobody can prove that this is what Lean does. The build compares it with what Lean's compiler says about its own types, and `lake exe native` looks at values that Lean's
@@ -77,7 +80,7 @@ open LeanLayout in
 `Nat` and for numbers of 1, 2 or 4 boxes. A number of 8 boxes gets a cell of its own.
 
 **English:** `[]` is the word 1. `x :: xs` has 24 boxes: eight for Lean, then where `x` is, and then where `xs` is. If `x` is a `UInt64`, that's a cell too, with the number in its last eight boxes. If
-it's a small `Nat`, it's in the link itself. -/
+it's a small `Nat`, it's in the link itself. An array says how many there are 8 boxes after its start, and its links begin after 24. -/
 def leanLayout : Layout where
   size   := size
   tagAt  := 7
@@ -86,6 +89,7 @@ def leanLayout : Layout where
   alone s := if s = 8 then none else some { shift := 1, plus := 1 }
   nat    := { shift := 1, plus := 1 }
   real w := w.toNat % 2 = 0
+  rows   := { sizeAt := 8, linksAt := 24, bytesAt := 24, lettersAt := 24, textAt := 32, ends := [0] }
   tag_inside ks := by simp only [size]; omega
   part_inside ks i k h := by
     have := boxes_more (ks := ks) (p := before ks i) (q := fun _ => true) (fun _ _ => rfl) h (before_self ks i) rfl

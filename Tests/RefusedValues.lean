@@ -1,4 +1,5 @@
 import Tests.X86.Values
+import LeanLean.Rows
 
 /-! Functions on lists and values that the compiler says no to, and what it tells you then. -/
 
@@ -37,29 +38,63 @@ compile_def oneMore
 
 /-! ## What's in it -/
 
-def textLength (s : @& String) : Nat := s.length
-/--
-error: I can't turn this into x86-64 code yet:
-  s
-I don't know yet what something of this type looks like in memory:
-  String
--/
-#guard_msgs in
-compile_def textLength
-
-/-- It can go through a list of strings, but it can't look at one. -/
-def allText (xs : @& List String) (n : Nat) : Nat :=
+/-- It can go through a list of these, but it can't look at one. -/
+def zeroFirst (xs : @& List Int) : Bool :=
   match xs with
-  | [] => n
-  | s :: xs => allText xs (n + s.length)
+  | [] => false
+  | x :: _ => x.natAbs == 0
 /--
 error: I can't turn this into x86-64 code yet:
   xs.head
 I don't know yet what something of this type looks like in memory:
-  String
+  Int
 -/
 #guard_msgs in
-compile_def allText
+compile_def zeroFirst
+
+set_option linter.panic false in
+/-- Lean has an answer for this when there's nothing at `i`: 0. Nobody asked for that one. -/
+def orZero (xs : @& Array UInt64) (i : Nat) : UInt64 := xs[i]!
+/--
+error: This makes up an answer if there's nothing at that place:
+  xs[i]!
+Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
+-/
+#guard_msgs in
+compile_def orZero
+
+/-- A text in the code is a value too, and so far nobody makes it. -/
+def isYes (s : @& String) : Bool := s = "yes"
+/--
+error: I can't turn this into x86-64 code yet:
+  "yes"
+This makes a new value, and that takes new memory. So far a function that answers with a number can only look at values.
+-/
+#guard_msgs in
+compile_def isYes
+
+def withOneMore (xs : @& Array UInt64) (x : UInt64) : UInt64 := (xs.push x).foldl (·.wrappingAdd ·) 0
+/--
+error: I can't turn this into x86-64 code yet:
+  xs
+This does something with an array that I don't know yet. So far I know xs[i], xs[i]?, xs.getD, xs.size, `for x in xs`, foldl, any, all and contains.
+-/
+#guard_msgs in
+compile_def withOneMore
+
+/-- `return` inside a loop makes an `Option`, and that's a new value. -/
+def place (xs : @& Array UInt64) (x : UInt64) : UInt64 := Id.run do
+  let mut i := 0
+  for y in xs do
+    if x = y then return i
+    i := i.wrappingAdd 1
+  return i
+/--
+error: 'now' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look:
+  (now : @& Option UInt64 × UInt64)
+-/
+#guard_msgs in
+compile_def place
 
 def apply (fs : @& List (UInt64 → UInt64)) (x : UInt64) : UInt64 :=
   match fs with
@@ -133,7 +168,7 @@ def eachOne (xs : @& List UInt64) : UInt64 := Id.run do
 /--
 error: I can't turn this into x86-64 code yet:
   xs
-So far I only know loops like `for i in [a:b]` and `for i in a...b`. For anything else, write a function that calls itself.
+So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
 -/
 #guard_msgs in
 compile_def eachOne

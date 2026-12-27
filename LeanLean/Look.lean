@@ -84,6 +84,126 @@ theorem Stands.box_byte {n o : Nat} (s : Stands L c w (.number 1 n)) (is : L.alo
     have h := L.byte_there (w.setWidth bits) ⟨0, [.inside 1 n]⟩ room (i := 0) rfl rfl
     exact one_box (there _ _ (by rw [← ho]; exact h))
 
+/-! ## Arrays, bytes and strings -/
+
+/-- Where something is that comes `n` boxes after box `o` of the row at `w`. The number that changes stands first, because then a machine can add the other one while it loads. -/
+abbrev itemAt (w : Word) (n o : Nat) : Address bits := (BitVec.ofNat bits n + w.setWidth bits) + BitVec.ofNat bits o
+
+private theorem item_box (w : Word) (n o k : Nat) : (itemAt w n o : Address bits) + BitVec.ofNat bits k = w.setWidth bits + BitVec.ofNat bits (o + n + k) := by
+  simp only [itemAt, BitVec.ofNat_add]; ac_rfl
+
+private theorem says_word {a : Address bits} {o n : Nat} (h : Says c a o 8 n) {b : Address bits} (hb : ∀ k, b + BitVec.ofNat bits k = a + BitVec.ofNat bits (o + k)) :
+    ((⟨b⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 n⟩).PartOf c := by
+  intro x v hv
+  rw [Account.holds_word] at hv
+  split at hv <;> rename_i hx
+  · have e : x = b + BitVec.ofNat bits (x - b).toNat := by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
+    rw [← Option.some.inj hv]
+    generalize (x - b).toNat = k at *
+    rw [e, hb, h k hx]
+    apply congrArg some; apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_ofNat, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+    match k, hx with
+    | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => simp only [Nat.reduceMul, Nat.reducePow]; omega
+  · cases hv
+
+private theorem says_byte {a : Address bits} {o : Nat} {b : UInt8} (h : Says c a o 1 b.toNat) {q : Address bits} (hq : q = a + BitVec.ofNat bits o) : ((⟨q⟩ : Ptr UInt8 bits).holds b).PartOf c := by
+  have := h 0 (by decide)
+  rw [Nat.add_zero, ← hq] at this
+  exact one_box (by rw [this]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp)))
+
+private theorem item_first (w : Word) (n o : Nat) : (itemAt w n o : Address bits) = w.setWidth bits + BitVec.ofNat bits (o + n) := by simpa using item_box (bits := bits) w n o 0
+
+/-- How many things there are in an array: the number that's there, and it fits. -/
+theorem Stands.array_size {ms : List Made} (s : Stands L c w (.array ms)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o : Nat} (ho : L.rows.sizeAt = o) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 ms.length⟩).PartOf c ∧ L.rows.linksAt + 8 * ms.length ≤ 2 ^ 64 := by
+  cases s with
+  | array room size =>
+    have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.1; have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.2
+    exact ⟨says_word size fun k => by rw [partAt, ho, BitVec.add_assoc, BitVec.ofNat_add], by omega⟩
+theorem Stands.bytes_size {bs : List UInt8} (s : Stands L c w (.bytes bs)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o : Nat} (ho : L.rows.sizeAt = o) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 bs.length⟩).PartOf c ∧ L.rows.bytesAt + bs.length ≤ 2 ^ 64 := by
+  cases s with
+  | bytes room size =>
+    have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.1; have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.2
+    exact ⟨says_word size fun k => by rw [partAt, ho, BitVec.add_assoc, BitVec.ofNat_add], by omega⟩
+/-- What a string says there counts what's at its end too. -/
+theorem Stands.text_size {bs : List UInt8} {l : Nat} (s : Stands L c w (.text bs l)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o e : Nat} (ho : L.rows.sizeAt = o) (he : L.rows.ends.length = e) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 (bs.length + e)⟩).PartOf c ∧ L.rows.textAt + (bs.length + e) ≤ 2 ^ 64 := by
+  cases s with
+  | text room size =>
+    have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.1; have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.2
+    rw [List.length_append, he] at room size
+    exact ⟨says_word size fun k => by rw [partAt, ho, BitVec.add_assoc, BitVec.ofNat_add], by omega⟩
+theorem Stands.text_letters {bs : List UInt8} {l : Nat} (s : Stands L c w (.text bs l)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o : Nat} (ho : L.rows.lettersAt = o) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 l⟩).PartOf c ∧ l < 2 ^ 64 := by
+  cases s with
+  | text _ _ letters small =>
+    have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.1; have := Nat.pow_le_pow_right (n := 2) (by decide) narrow.2
+    exact ⟨says_word letters fun k => by rw [partAt, ho, BitVec.add_assoc, BitVec.ofNat_add], by omega⟩
+
+/-- Link `i` of an array: the word that's there stands for what's at place `i`. -/
+theorem Stands.item {ms : List Made} (s : Stands L c w (.array ms)) (narrow : 3 ≤ bits) (i : Nat) {m : Made} {o : Nat} (hm : ms[i]? = some m) (ho : L.rows.linksAt = o) :
+    ((⟨itemAt w (i * 8) o⟩ : Ptr UInt64 bits).holds ⟨c.number (itemAt w (i * 8) o)⟩).PartOf c ∧ Stands L c (c.number (itemAt w (i * 8) o)) m := by
+  cases s with
+  | array _ _ words links there =>
+    have p : 8 ≤ 2 ^ bits := Nat.pow_le_pow_right (n := 2) (by decide) narrow
+    have h := says_word (there i (List.getElem?_eq_some_iff.1 hm).1) (b := itemAt w (i * 8) o) fun k => by rw [item_box, ho, Nat.mul_comm i 8]
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
+    have e := number_is p h
+    rw [e]; exact ⟨h, links i m hm⟩
+theorem Stands.byte {bs : List UInt8} (s : Stands L c w (.bytes bs)) (i : Nat) {b : UInt8} {o : Nat} (hb : bs[i]? = some b) (ho : L.rows.bytesAt = o) :
+    ((⟨itemAt w i o⟩ : Ptr UInt8 bits).holds b).PartOf c := by
+  cases s with | bytes _ _ there => exact says_byte (there i b hb) (by rw [item_first, ho])
+theorem Stands.text_byte {bs : List UInt8} {l : Nat} (s : Stands L c w (.text bs l)) (i : Nat) {b : UInt8} {o : Nat} (hb : bs[i]? = some b) (ho : L.rows.textAt = o) :
+    ((⟨itemAt w i o⟩ : Ptr UInt8 bits).holds b).PartOf c := by
+  cases s with
+  | text _ _ _ _ there =>
+    exact says_byte (there i b (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hb).1]; exact hb)) (by rw [item_first, ho])
+
+private theorem array_at {α : Type} [MadeOf α] {xs : Array α} {i : Nat} (h : i < xs.size) : (xs.toList.map made)[i]? = some (made (xs.getInternal i h)) := by
+  rw [List.getElem?_map, List.getElem?_eq_some_iff.2 ⟨h, rfl⟩]; rfl
+
+/-! The same, said the way that a function says it. The address can be written in any way that comes to the same. -/
+
+section
+variable {α : Type} [MadeOf α] {xs : Array α} {b : ByteArray} {t : String}
+
+/-- An array inside a type of its own has another instance, and that one says the same. -/
+theorem Stands.as_row {m m' : Made} (s : Stands L c w m) (h : m = m') : Stands L c w m' := h ▸ s
+
+theorem Stands.size_of_array (s : Stands L c w (.array (xs.toList.map made))) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o p : Nat} (ho : L.rows.sizeAt = o) (hp : L.rows.linksAt = p) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 xs.size⟩).PartOf c ∧ p + 8 * xs.size ≤ 2 ^ 64 := by
+  have := Stands.array_size s narrow ho
+  rwa [List.length_map, hp] at this
+theorem Stands.size_of_bytes (s : Stands L c w (made b)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o p : Nat} (ho : L.rows.sizeAt = o) (hp : L.rows.bytesAt = p) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 b.size⟩).PartOf c ∧ p + b.size ≤ 2 ^ 64 := by
+  have := Stands.bytes_size s narrow ho
+  rwa [hp] at this
+theorem Stands.size_of_text (s : Stands L c w (made t)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o p e : Nat} (ho : L.rows.sizeAt = o) (hp : L.rows.textAt = p) (he : L.rows.ends.length = e) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 (t.toByteArray.size + e)⟩).PartOf c ∧ p + (t.toByteArray.size + e) ≤ 2 ^ 64 := by
+  have := Stands.text_size s narrow ho he
+  rwa [hp] at this
+theorem Stands.letters_of_text (s : Stands L c w (made t)) (narrow : 3 ≤ bits ∧ bits ≤ 64) {o : Nat} (ho : L.rows.lettersAt = o) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 t.length⟩).PartOf c ∧ t.length < 2 ^ 64 := Stands.text_letters s narrow ho
+
+theorem Stands.item_of_array (s : Stands L c w (.array (xs.toList.map made))) (narrow : 3 ≤ bits) (i : Nat) (h : i < xs.size) {o : Nat} (ho : L.rows.linksAt = o) {a : Address bits} (ha : a = itemAt w (i <<< 3) o) :
+    ((⟨a⟩ : Ptr UInt64 bits).holds ⟨c.number a⟩).PartOf c ∧ Stands L c (c.number a) (made (xs.getInternal i h)) := by
+  rw [ha, Nat.shiftLeft_eq]
+  exact Stands.item s narrow i (array_at h) ho
+theorem Stands.byte_of_bytes (s : Stands L c w (made b)) (i : Nat) (h : i < b.size) {o : Nat} (ho : L.rows.bytesAt = o) {a : Address bits} (ha : a = itemAt w i o) :
+    ((⟨a⟩ : Ptr UInt8 bits).holds (b.get i h)).PartOf c := by
+  rw [ha]
+  exact Stands.byte s i (List.getElem?_eq_some_iff.2 ⟨h, rfl⟩) ho
+theorem Stands.byte_of_text (s : Stands L c w (made t)) (i : Nat) (h : i < t.toByteArray.size) {o : Nat} (ho : L.rows.textAt = o) {a : Address bits} (ha : a = itemAt w i o) :
+    ((⟨a⟩ : Ptr UInt8 bits).holds (t.toByteArray.get i h)).PartOf c := by
+  rw [ha]
+  exact Stands.text_byte s i (List.getElem?_eq_some_iff.2 ⟨h, rfl⟩) ho
+end
+
+/-- If the place is a plain number, the whole way there is one too. -/
+theorem straight_there (w : Word) (n o : Nat) : (partAt w (o + n) : Address bits) = itemAt w n o := (item_first w n o).symm
+
 /-! ## Numbers in a word -/
 
 private theorem moved_down (i : InWord) {n : Nat} (small : i.of n < 2 ^ 64) : BitVec.ofNat 64 (i.of n) >>> i.shift = BitVec.ofNat 64 n := by
@@ -125,6 +245,10 @@ theorem bool_from {x : Bool} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.ev
 
 /-- As a number, `true` is 1. -/
 theorem bool_u64 {x : Bool} (h : a.eval xs gs = if x then 1 else 0) : a.eval xs gs = x.toUInt64.toBitVec := by rw [h]; cases x <;> rfl
+
+/-- What a string says there counts what's at its end too, so that goes off. -/
+theorem without_ends {n e : Nat} (h : a.eval xs gs = BitVec.ofNat 64 (n + e)) : (Num.two .sub a (.lit e)).eval xs gs = BitVec.ofNat 64 n := by
+  rw [sub_is h (lit_is e), BitVec.ofNat_add, BitVec.add_sub_cancel]
 
 theorem word_from {x : Word} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x := by rw [h]; simp
 
