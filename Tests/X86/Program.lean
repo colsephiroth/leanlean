@@ -66,7 +66,9 @@ def countdown : IO Unit := do
     left := rest left
 compile_program countdown with 1 MB
 
-/-- **Math:** Plays(countdown.file, print "3\n", wait 0.1 s, print "2\n", wait 0.1 s, print "1\n", wait 0.1 s, print "Go!\n", wait 0.1 s) -/
+/-- **Math:** Plays(countdown.file, print "3\n", wait 0.1 s, print "2\n", wait 0.1 s, print "1\n", wait 0.1 s, print "Go!\n", wait 0.1 s)
+
+**English:** start the file, and it prints 3, 2, 1 and Go!, each on its own line, with at least a tenth of a second after each. Then it quits. -/
 theorem countdown_plays : Plays countdown.file [.print "3\n", .wait 100000000, .print "2\n", .wait 100000000, .print "1\n", .wait 100000000, .print "Go!\n", .wait 100000000] := by
   have top_room (x : UInt64) (xs : List UInt64) (h : (toString x).utf8ByteSize ≤ 30) : top.room (x :: xs) ≤ 168 := by
     have : textNeed 32 1 ((toString x).utf8ByteSize + "\n".utf8ByteSize) ≤ 2 ^ 6 := rowRoom_le 6 (by decide) (by rw [show "\n".utf8ByteSize = 1 by decide]; omega)
