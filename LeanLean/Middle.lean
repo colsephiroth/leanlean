@@ -9,6 +9,9 @@ has its own way to turn it into bytes, with a proof. Nothing in this file is abo
 
 namespace LeanLean.Compile
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 variable {bits : Nat}
 
 /-! Everything here is about the numbers of the argument, called `xs`, and what the function got on the way, called `gs`: bytes that it loaded, and

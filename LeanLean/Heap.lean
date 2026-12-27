@@ -815,6 +815,7 @@ def Raw.takeAt (r : Raw bits) (n : Nat) (cell : Address bits) (f : r.Found n cel
           simp only [Erased.out_mk]
           rwa [is'', ← all, is', is, e, e', e'', ← e₀] })
   else
+    have : n ≤ size := by obtain ⟨_, x, _, _, _, h, e, e', _⟩ := f.chunk; have s : size = x.size := (by rw [is', is, e, e']); rcases h with h | h <;> omega
     let left := size - n
     let own := r.own.storeWord (cur + 8) (BitVec.ofNat bits left) (by obtain ⟨_, x, _, g, _, _, e, _⟩ := f.chunk; rw [is, e]; exact g.has₂)
     let (mine, rest) := own.cut (.mk ((r.bytes.out.putWord (cur + 8) (BitVec.ofNat bits left)).only (cur + BitVec.ofNat bits left) n)) (by rw [Erased.out_mk, Erased.out_mk]; exact Piece.only_part _ _ _)

@@ -27,7 +27,7 @@ structure OpenArray (C : Counts L) (desk : Word) (c : Piece) (a : Word) (n : Nat
 theorem Counts.row_fit (C : Counts L) {t l : Nat} (ht : t < 2 ^ C.tag.width) (hl : l < 2 ^ C.links.width) : C.Fit t l 0 1 :=
   ⟨ht, hl, Nat.pow_pos (by decide), Nat.lt_of_le_of_lt C.most_pos C.most_fits⟩
 
-theorem holders_mem {w : Word} {m : Made} (len : ws.length = ms.length) {i : Nat} (h : i < ws.length) : .value ws[i] (ms[i]'(len ▸ h)) ∈ holders ws ms := by
+theorem holders_mem (len : ws.length = ms.length) {i : Nat} (h : i < ws.length) : .value ws[i] (ms[i]'(len ▸ h)) ∈ holders ws ms := by
   refine List.mem_iff_getElem?.2 ⟨i, ?_⟩
   rw [holders, List.getElem?_zipWith, List.getElem?_eq_getElem h, List.getElem?_eq_getElem (len ▸ h)]
 
@@ -56,7 +56,7 @@ theorem OpenArray.close (h : OpenArray C desk c a n ws ms R) : Fine C desk c (.v
       · rw [List.getElem?_eq_getElem k] at hj; cases hj
         have k' : j < ws.length := h.len ▸ k
         simp only [List.getElem?_eq_getElem k', Option.getD_some]
-        exact (vals _ _ (holders_mem (w := a) (m := .other) h.len k')).grow (.tail _)
+        exact (vals _ _ (holders_mem h.len k')).grow (.tail _)
       · rw [List.getElem?_eq_none (Nat.le_of_not_lt k)] at hj; cases hj
 
 /-- **Nobody else has it.** Then it can be taken apart. -/
@@ -174,6 +174,8 @@ theorem copied {c₀ c₁ : Piece} (new : Fine C desk c₀ (.room a r :: .value 
     rw [← e]; exact in₀.items i hi
   · exact w₃.2.trans (w₂.2.trans (w₁.2.trans (sh.left.trans cp.left)))
 
+-- `hn` in there proves that nothing gets lost when it works out how much memory it needs.
+set_option linter.panic false in
 /-- **An array to yourself**, with room for at least `k` things. If nobody else has it and there's enough room, it's the same one. Otherwise it's a copy, and you still have the old one too. -/
 def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Erased (List Holder)) (P : Pool) (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ L.rows.linksAt + 8 * k.toNat < 2 ^ 64) :
     {r : Word × Word × Pool // Owned C desk w ms.out k.toNat P R.out r} :=

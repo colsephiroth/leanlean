@@ -39,6 +39,9 @@ The claim is `Runs`. -/
 namespace LeanLean.Compile.Command
 open Lean Meta Elab Elab.Command
 
+-- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
+set_option linter.panic false
+
 section
 variable [Size]
 

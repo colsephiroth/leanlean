@@ -63,9 +63,10 @@ theorem below_half {r : UInt64} : r >>> 63 = 0 ↔ r.toNat < 2 ^ 63 := by
 /-- **Math:** roomFrom(n, 32) = rowRoom(n) if n ≤ 2⁶³
 
 **English:** double it until it's enough. For more than 2⁶³ there's no such number in a register, and then the answer is too small. -/
-def roomFrom (n r : UInt64) : UInt64 := if h : r < n ∧ r >>> 63 = 0 ∧ 0 < r then roomFrom n (r + r) else r
+def roomFrom (n r : UInt64) : UInt64 := if _ : r < n ∧ r >>> 63 = 0 ∧ 0 < r then roomFrom n (r + r) else r
 termination_by 2 ^ 64 - r.toNat
 decreasing_by
+  rename_i h
   have a := below_half.1 h.2.1; have b : 0 < r.toNat := h.2.2
   rw [UInt64.toNat_add]; omega
 

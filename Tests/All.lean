@@ -29,6 +29,8 @@ import Tests.X86.NumberCheats
 import Tests.X86.Named
 import Tests.X86.Values
 import Tests.X86.ValueCheats
+import Tests.X86.Rows
+import Tests.X86.RowCheats
 import Tests.X86.MakingClaims
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
@@ -48,6 +50,7 @@ import Tests.Arm.Numbers
 import Tests.Arm.NumberCheats
 import Tests.Arm.Named
 import Tests.Arm.Values
+import Tests.Arm.Rows
 import Tests.Arm.Making
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall

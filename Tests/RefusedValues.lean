@@ -73,7 +73,7 @@ This makes a new value, and that takes new memory. So far a function that answer
 #guard_msgs in
 compile_def isYes
 
-def withOneMore (xs : @& Array UInt64) (x : UInt64) : UInt64 := (xs.push x).foldl (· + ·) 0
+def withOneMore (xs : @& Array UInt64) (x : UInt64) : UInt64 := (xs.push x).foldl (·.wrappingAdd ·) 0
 /--
 error: I can't turn this into x86-64 code yet:
   xs
@@ -87,7 +87,7 @@ def place (xs : @& Array UInt64) (x : UInt64) : UInt64 := Id.run do
   let mut i := 0
   for y in xs do
     if x = y then return i
-    i := i + 1
+    i := i.wrappingAdd 1
   return i
 /--
 error: 'now' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look:

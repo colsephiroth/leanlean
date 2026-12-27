@@ -1,3 +1,6 @@
+import LeanLean.Named
+import LeanLean.PanicMath
+
 /-!
 # Layer 2, first half: memory
 

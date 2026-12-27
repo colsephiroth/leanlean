@@ -231,6 +231,8 @@ end SharingRow
 def itemMade (ms : List Made) (i : Nat) : Made := ms[i]?.getD .other
 theorem itemMade_eq {ms : List Made} {i : Nat} (h : i < ms.length) : itemMade ms i = ms[i] := by rw [itemMade, List.getElem?_eq_getElem h]; rfl
 
+-- `len` in `SharingRow` says that there are as many words as values, and `more` that `i` is one of them.
+set_option linter.panic false in
 /-- **One holder more** for each thing in the array `w`, from number `i` on. There are `k` of them. -/
 def shareRow (C : Counts L) (desk w i k : Word) (n : Erased Nat) (ws : Erased (List Word)) (ms : Erased (List Made)) (c₀ : Erased Piece) (R : Erased (List Holder)) (P : Pool)
     (h : SharingRow C desk c₀.out P.bytes.out w n.out ws.out ms.out i.toNat R.out ∧ k.toNat = ws.out.length) :

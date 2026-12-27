@@ -377,6 +377,8 @@ def cellTop : Nat := 3680
 **English:** the sizes that a block can have. A small one can have any multiple of 8. There are only a few big ones, so that the desk has a place for each. -/
 def IsSize (n : Nat) : Prop := (n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) ∨ ∃ k, 12 ≤ k ∧ k < 64 ∧ n = 2 ^ k
 
+-- Only sizes that a block can have go in here, and by `IsSize` a big one is 2ᵏ with 12 ≤ k. `IsSize.spot` proves that the answer is on the desk then.
+set_option linter.panic false in
 /-- **Math:** slotOf(n) = n if n < 3680, and otherwise 3680 + 8 · (⌊log₂ n⌋ − 12)
 
 **English:** where on the desk it says which block of this size is the first free one. -/
@@ -446,6 +448,8 @@ structure Shown (C : Counts L) (c : Piece bits) (o : Obj) : Prop where
 
 abbrev place (f : Word × Nat) : Tile := (f.1.toNat, f.2)
 
+-- In `Good`, `order` says that `lo` isn't above `hi`.
+set_option linter.panic false in
 /-- All the rows of a pool: the desk, what nobody has ever used, the free cells, the empty cells that somebody has in hand, and the cells with something in them. -/
 def tiles (L : Layout) (desk : Word) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) : List Tile :=
   (desk.toNat, deskSize) :: (lo, hi - lo) :: (free.map place ++ (rooms.map place ++ M.map (Obj.tile L)))

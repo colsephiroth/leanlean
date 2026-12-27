@@ -19,7 +19,7 @@ theorem holders_set {x : Word} {i : Nat} (h : i < ws.length) (len : ws.length = 
   rw [holders, List.getElem?_zipWith, List.getElem?_set, List.getElem?_set, List.getElem?_set, l]
   by_cases e : i = j
   · subst e; simp [h, len ▸ h]
-  · simp only [e, if_false]; rw [holders, List.getElem?_zipWith]
+  · simp only [e, ite_false]; rw [holders, List.getElem?_zipWith]
 
 theorem set_perm {α : Type} {l : List α} {i : Nat} (h : i < l.length) (x : α) : (x :: l).Perm (l[i] :: l.set i x) := by
   induction l generalizing i with

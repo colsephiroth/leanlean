@@ -381,6 +381,8 @@ structure Going where
 
 namespace Going
 def room (L : Layout) (g : Going) : Word × Nat := (g.o.at_, g.o.room L)
+-- In `Going.Shown`, `more` says that `next` is one of the links, or just past the last one still to go.
+set_option linter.panic false in
 /-- What's still to let go of. -/
 def words (g : Going) : List Word := match g.o.form with
   | .cell => g.o.links.drop g.next
@@ -1103,10 +1105,10 @@ A small block's place is its size. For a big one, it depends on which power of 2
 /-- **Math:** slotFrom(2ᵏ, s) = s + 8 · (k − 12) for 12 ≤ k < 64
 
 **English:** halve it until it's 4096, and count. -/
-def slotFrom (n s : UInt64) : UInt64 := if h : n < 8192 then s else slotFrom (n >>> 1) (s + 8)
+def slotFrom (n s : UInt64) : UInt64 := if _ : n < 8192 then s else slotFrom (n >>> 1) (s.wrappingAdd 8)
 termination_by n.toNat
 decreasing_by
-  have : ¬ n.toNat < 8192 := h
+  have : ¬ n.toNat < 8192 := ‹¬ n < 8192›
   rw [UInt64.toNat_shiftRight]; show n.toNat >>> 1 < _
   rw [Nat.shiftRight_eq_div_pow]; omega
 
@@ -1120,7 +1122,7 @@ theorem slotFrom_is {k : Nat} : ∀ (j : Nat) (n s : UInt64), n.toNat = 2 ^ (12 
     have half : (n >>> 1).toNat = 2 ^ (12 + j) := by
       rw [UInt64.toNat_shiftRight]; show n.toNat >>> 1 = _
       rw [Nat.shiftRight_eq_div_pow]; omega
-    have more : (s + 8).toNat = s.toNat + 8 := by rw [UInt64.toNat_add]; show (s.toNat + 8) % 2 ^ 64 = _; omega
+    have more : (s.wrappingAdd 8).toNat = s.toNat + 8 := by rw [UInt64.wrappingAdd_eq, UInt64.toNat_add]; show (s.toNat + 8) % 2 ^ 64 = _; omega
     rw [slotFrom, dite_eq_right big, slotFrom_is (k := k) j _ _ half (by omega) (by omega), more]; omega
 
 /-- **Math:** slotOf(n), for a word n -/
