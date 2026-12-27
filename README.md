@@ -1588,7 +1588,7 @@ theorem int_add : Int.add = intAdd
 ```
 
 - **Math:** if both are between −2³¹ and 2³¹ − 1, then i + j is worked out mod 2⁶⁴, and nothing gets lost. Otherwise i + j is −(|i| + |j|), |j| − |i|, |i| − |j| or |i| + |j|, by the two signs.
-- **English:** two small numbers go through registers. Anything else goes through the functions for large natural numbers, which were there already. New in the pool are only the steps from one to the other: asking for the sign, comparing, taking the size, and putting a sign on a number. If nobody else has the block, the sign changes right there, without copying a digit.
+- **English:** two small numbers go through registers. Anything else goes through the functions for large natural numbers, which were there already. New in the pool are only the steps from one to the other: asking for the sign, comparing, taking the size, and putting a sign on a number. If the number needs 64 bits or more and nobody else has the block, the sign changes right there, without copying a digit.
 
 `Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those. Nobody has to trust any of it: if one of these functions were wrong, its proof wouldn't go through. `i / j` and `i % j` follow Lean, so what's left is never below 0, and `i / 0` is 0.
 

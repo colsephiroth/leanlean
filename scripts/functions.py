@@ -1275,7 +1275,8 @@ MAKES = {
     "difference": (["nat"] * 2, "int", lambda a, b: a - b, lambda a, b: from_size(a) + from_size(b) + minus_room(a, b), None),
     "farAway": (["int"], INTS, lambda i: [i + LARGE, i * -(2**64), 2**31 - 1, -(2**31)],
                 lambda i: 4 * CONS + large_room(LARGE) + from_size(LARGE) + plus_room(i, LARGE) + large_room(2**64) + from_size(2**64) + turned_room(2**64) + times_room(i, -(2**64)) + int_room(2**31), None),
-    "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (-p[1], p[0]), lambda p: CONS + turned_room(p[1]), lambda p: int_room(-p[1]) if p[1] == -(2**31) else 0),
+    # The pair still has `y` while `-y` is made, so that's a new block, even if nobody else has the pair.
+    "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (-p[1], p[0]), lambda p: CONS + turned_room(p[1]), lambda p: int_room(-p[1], words_of(abs(p[1])))),
     "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [x + k for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)) + sum(plus_room(x, k) for x in xs), None),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
