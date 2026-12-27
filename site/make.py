@@ -215,7 +215,8 @@ with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.wri
 for f in ("map.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # The page says how big Game of Life is. That number comes from costs.txt, which the build checks.
 size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
-page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", f"{int(size[1]):,}" if size else "", read("site/index.html"))
+with open(os.path.join(here, "index.html"), encoding="utf-8") as f: page = f.read()
+page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", f"{int(size[1]):,}" if size else "", page)
 if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
 with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
