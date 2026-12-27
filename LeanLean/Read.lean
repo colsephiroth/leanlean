@@ -1064,14 +1064,17 @@ def isChoiceType (type : Expr) : MetaM Bool := do
   let some c := (← whnf type).getAppFn.constName? | return false
   isChoice c
 
+mutual
+
 /-- The machine's number for a value that's only a choice between names, with the proof. -/
-def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
+partial def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
   let n := ofNat64 (← mkAppM ``Choice.which #[v])
   if let some found ← find? n (sameWord · n) then return found
+  if let (``Choice.named, #[_, _, b, _, is]) := v.getAppFnArgs then
+    let (a, h) ← nat (mkApp (mkConst ``UInt8.toNat) b)
+    return (a, ← glue ``which_named #[toExpr a, v.getArg! 0, v.getArg! 1, b, v.getArg! 3, is, h])
   if let some i ← literal? n.appArg! then return ← small v i
   oops v onlyKnow
-
-mutual
 
 partial def word (e : Expr) : ReadM (Num × Expr) := do
   -- A `Bool` as a number.
@@ -1175,6 +1178,7 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
   | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``Nat.shiftLeft, #[a, b]) => return ← two ``shl_nat .shl a b #[← near n b]
   | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``Nat.shiftRight, #[a, b]) => return ← two ``shr_nat .shr a b #[← near n b, ← fits a]
   | (.str c "ctorIdx", _) => if ← isChoice c then return ← choiceNumber n.appArg!
+  | (``Choice.which, #[_, _, v]) => return ← choiceNumber v
   | (``UInt64.toNat, #[u]) =>
     addFact (mkApp (mkConst ``UInt64.toNat_lt) u)
     let (a, h) ← u64 u
@@ -2490,7 +2494,9 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   -- Arithmetic: only the parts can have something to do in them.
   | ``HAdd.hAdd, _ | ``UInt64.toBitVec, _ | ``UInt8.toBitVec, _ | ``UInt8.toUInt64, _ | ``UInt64.toNat, _ | ``UInt8.toNat, _ | ``UInt64.toUInt8, _
   | ``BitVec.toNat, _ | ``Nat.succ, _ | ``BitVec.ofNat, _ | ``UInt64.ofNat, _ | ``UInt8.ofNat, _ | ``Nat.toUInt64, _ | ``Nat.toUInt8, _ | ``Nat.add, _ | ``UInt64.add, _
-  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ => return ← argsFirst e
+  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Choice.which, _ => return ← argsFirst e
+  -- The number of a name says which one it is.
+  | ``Choice.named, _ => return ← argsFirst e (· == 2)
   | ``HShiftLeft.hShiftLeft, #[α, _, _, _, _, _] | ``HShiftRight.hShiftRight, #[α, _, _, _, _, _] | ``Nat.shiftRight, #[α, _] =>
     let r ← argsFirst e
     let nat := f == ``Nat.shiftRight || (← whnfR α).isConstOf ``Nat

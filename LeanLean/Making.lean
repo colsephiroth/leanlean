@@ -158,7 +158,16 @@ def nativeTypes : List Name := [``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool, `
 /-- Is this a type of numbers that a register can hold? -/
 def isNative (type : Expr) : MetaM Bool := do
   let t ← whnfR type
-  return nativeTypes.any (t.isConstOf ·)
+  return nativeTypes.any (t.isConstOf ·) || (← isChoiceType t)
+
+/-- The number of a name that's written in the program. -/
+def nameNumber? (e : Expr) : MetaM (Option Nat) := do
+  let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | return none
+  return if ← isChoice c.induct then some c.cidx else none
+
+def mkEqRhs (is : Expr) : MetaM Expr := do
+  let some (_, _, b) := (← inferType is).eq? | throwError "no equation"
+  return b
 
 /-- What a value is made of. -/
 def madeOfValue (type v : Expr) : MetaM Expr := do
@@ -517,7 +526,7 @@ where
       if ← onlyNumber inner then return ← notAddress s x w inner mv restE
     if type.isConstOf ``Nat then return mkAppN (mkConst ``Fine.nat_free) #[L, m.way.C, m.desk, restE, w, s.bytes, v, s.fine, ← wordFits m.way v]
     if type.isConstOf ``Int then return mkAppN (mkConst ``Fine.int_free) #[L, m.way.C, m.desk, s.bytes, restE, w, v, s.fine]
-    if let some (_, size) := sizeOfNumber.find? (type.isConstOf ·.1) then
+    if let some (_, size) := if ← isChoiceType type then some (`_, 1) else sizeOfNumber.find? (type.isConstOf ·.1) then
       return mkAppN (mkConst ``Fine.number_free) #[L, m.way.C, m.desk, restE, w, s.bytes, mkNatLit size, ← numberIn type v, s.fine, ← mkEqRefl (mkConst ``true)]
     -- A constructor without parts.
     let bareIs ← if v.isFVar then do
@@ -1385,6 +1394,27 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     let yes (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major t, some (← swapping major t h swap))
     let no (h : Expr) : MetaM (Expr × Option Expr) := do return (swap major f, some (← swapping major f (mkApp2 (mkConst ``not_true) major h) swap))
     return { e, todo := .ask (eqOf type major t) (mkApp2 (mkConst ``instDecidableEqBool) major t) yes no }
+  if ← isChoiceType type then
+    -- One question after the other: is it the first name? The second one?
+    let .const c us := type.getAppFn | throwError "I can't look into this type:{indentExpr type}"
+    let params := type.getAppArgs
+    let .inductInfo info ← getConstInfo c | throwError "I can't look into this type:{indentExpr type}"
+    let names ← info.ctors.toArray.mapM fun n => do
+      let name := mkAppN (mkConst n us) params
+      if (← whnfR (← inferType name)).isForall then throwError "So far I can't look at a constructor with a proof in it, like '{n}'."
+      return name
+    let u ← getLevel (← inferType e)
+    let asked (x : Expr) : MetaM Expr := do
+      let mut out := swap major names.back!
+      for (n, i) in names.zipIdx.pop.reverse do
+        let p := eqOf natType (mkApp (mkAppN (mkConst (c ++ `ctorIdx) us) params) x) (mkNatLit i)
+        out := mkAppN (mkConst ``ite [u]) #[← inferType e, p, ← synthInstance (mkApp (mkConst ``Decidable) p), swap major n, out]
+      return out
+    let all ← withLocalDeclD `x type fun x => do
+      let motive ← mkLambdaFVars #[x] (eqOf (← inferType e) (swap major x) (← asked x) u)
+      let minors ← names.mapM fun n => do mkExpectedTypeHint (← mkEqRefl (swap major n)) (motive.beta #[n])
+      mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName c) (.zero :: us)) (params ++ #[motive, x] ++ minors))
+    return { e, todo := .again (← asked major) (some (mkApp all major)) }
   if type.isConstOf ``Nat then
     unless isPure s major do if let some spot ← sideOfNat s major then return spot.inside (swap major)
     let zero := mkConst ``Nat.zero
@@ -1643,7 +1673,7 @@ def Now.fits (s : Now) (p : Expr) (yes : Bool) (h : Expr) (k : Now → MakeM Exp
 partial def neverAddress (type : Expr) : MetaM Bool := do
   let t ← whnfR type
   if let some c := t.getAppFn.constName? then if let some i ← onlyField? c then return ← withLocalDeclD `x t fun x => do neverAddress (← inferType (.proj c i x))
-  return t.isConstOf ``Int || sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8
+  return t.isConstOf ``Int || (sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8) || (← isChoiceType t)
 
 def Has.isFor (v : Expr) : Has → Bool
   | .value v' .. => v' == v
@@ -2044,6 +2074,10 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     let can ← mkAppM ``Fine.bool_can #[fine, at_]
     let b ← mkAppM ``Pool.getByte #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (← mkAppM ``UInt8.ofNat #[← mkAppM ``Bool.toNat #[p.v]]), can]
     get (← mkAppM ``bne #[b, ← mkNumeral (mkConst ``UInt8) 0]) (← mkAppM ``Pool.getBool_is #[can])
+  else if ← isChoiceType type then
+    let can ← mkAppM ``Fine.which_can #[fine, at_]
+    let is ← mkAppM ``Choice.named_is #[← mkAppM ``Pool.getWhich_is #[can]]
+    get (← mkEqRhs is) is
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 
 /-- After it's known which constructor `v` is, get whatever is needed from it. If `v` itself isn't needed any more, take it apart. -/
@@ -2225,7 +2259,7 @@ def peeking (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     let seen ← mkAppM ``Fine.see #[fine, front, slot, mem, can]
     let type ← inferType p.v
     let type' ← whnfR type
-    let size? := (sizeOfNumber.find? (type'.isConstOf ·.1)).map (·.2)
+    let size? := if ← isChoiceType type' then some 1 else (sizeOfNumber.find? (type'.isConstOf ·.1)).map (·.2)
     let pm ← match size? with
       | some size => pure (mkApp2 (mkConst ``Made.number) (mkNatLit size) (← numberIn type' p.v))
       | none => madeOfValue type' p.v
@@ -2360,20 +2394,23 @@ def boxing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
       let fine := mkAppN (mkConst ``Fine.addNat) #[m.way.layout, m.way.C, m.desk, rest, s.bytes, e, s.fine, small]
       let fine ← mkAppM ``Fine.sameWord #[fine, ofIs]
       naming `w wordType w fun w => withFree s spot w fine k
-  let some (_, size) := sizeOfNumber.find? (type.isConstOf ·.1) | throwError "I can't put a number of this type in a word yet:{indentExpr type}"
+  -- A name is a number too.
+  let name ← isChoiceType type
+  let some (_, size) := if name then some (`_, 1) else sizeOfNumber.find? (type.isConstOf ·.1) | throwError "I can't put a number of this type in a word yet:{indentExpr type}"
   if ← neverAddress type then
     let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
     let i ← whnf alone
     unless i.isAppOfArity ``Option.some 2 do throwError "This layout has no word for a number like this:{indentExpr type}"
     let i := i.appArg!
     -- `true.toNat` is a question too, so here it's just 1.
-    let n ← if e.isConstOf ``true then pure (mkNatLit 1) else if e.isConstOf ``false then pure (mkNatLit 0) else numberIn type e
+    let n ← if e.isConstOf ``true then pure (mkNatLit 1) else if e.isConstOf ``false then pure (mkNatLit 0) else if let some i ← nameNumber? e then pure (mkNatLit i) else numberIn type e
     let w ← wordOf i n
     let is ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← mkAppM ``Option.some #[i]))
     let (shift, plus) ← inWord i
-    let (less, most) := match type.constName! with | ``UInt8 => (``UInt8.toNat_lt, 256) | ``UInt16 => (``UInt16.toNat_lt, 65536) | ``UInt32 => (``UInt32.toNat_lt, 4294967296) | _ => (``bit_small, 2)
+    let (less, most) := match type.getAppFn.constName! with | ``UInt8 => (``UInt8.toNat_lt, 256) | ``UInt16 => (``UInt16.toNat_lt, 65536) | ``UInt32 => (``UInt32.toNat_lt, 4294967296) | ``Bool => (``bit_small, 2) | _ => (``Choice.small, 256)
+    let less ← if name then mkAppM ``Choice.small #[e] else pure (mkApp (mkConst less) e)
     let enough ← mkDecideProof (← ltOf (mkNatLit (2 ^ shift * most + plus)) (mkNatLit (2 ^ 64)))
-    let below := mkAppN (mkConst ``word_small) #[n, mkNatLit most, mkNatLit (2 ^ shift), mkNatLit plus, mkApp (mkConst less) e, enough]
+    let below := mkAppN (mkConst ``word_small) #[n, mkNatLit most, mkNatLit (2 ^ shift), mkNatLit plus, less, enough]
     let small := saying (← ltOf (mkApp2 (mkConst ``InWord.of) i n) two64) below
     let fine := mkAppN (mkConst ``Fine.addNumber) #[m.way.layout, m.way.C, m.desk, rest, s.bytes, mkNatLit size, n, i, s.fine, is, small]
     let fine ← mkAppM ``Fine.sameWord #[fine, ← sameNumber i n w]
@@ -2492,12 +2529,17 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
       (fun h => do s.fits fits false (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) fits (mkNot q) iff, mkApp2 (mkConst ``not_not_intro) q h]) fun s => do
         noting (← ltOf (← s.left) (mkNatLit tooMuch)) (← mkAppM ``Piece.left_lt #[s.bytes, m.desk]) fun _ => giveUp s)
       (fun h => do noting fits (mkApp4 (mkConst ``Iff.mpr) fits (mkNot q) iff h) fun h => s.fits fits true h out)
-  let some (_, size) := sizeOfNumber.find? (type.isConstOf ·.1) | throwError "I can't get a number of this type out of a word yet:{indentExpr type}"
+  let name ← isChoiceType type
+  let some (_, size) := if name then some (`_, 1) else sizeOfNumber.find? (type.isConstOf ·.1) | throwError "I can't get a number of this type out of a word yet:{indentExpr type}"
   let alone := mkApp2 (mkConst ``Layout.alone) m.way.layout (mkNatLit size)
   let out ← whnf alone
   let is ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone out)
   if out.isAppOfArity ``Option.some 2 then
     let shifted ← mkAppM ``UInt64.ofBitVec #[← mkAppM ``HShiftRight.hShiftRight #[w, mkNatLit (← inWord out.appArg!).1]]
+    if name then
+      let h ← mkAppM ``Fine.which_in #[s.fine, is]
+      let is ← mkAppM ``Choice.named_is #[h]
+      return ← get (← mkEqRhs is) is k
     match type.constName! with
     | ``UInt8 => get (← mkAppM ``UInt64.toUInt8 #[shifted]) (← mkAppM ``Fine.u8_in #[s.fine, is]) k
     | ``UInt16 => get (← mkAppM ``UInt64.toUInt16 #[shifted]) (← mkAppM ``Fine.u16_in #[s.fine, is]) k
@@ -2543,7 +2585,7 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
   let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
-  if ← isChoice c.induct then throwError "So far I can't put one of several names in a value:{indentExpr e}"
+  if ← isChoice c.induct then return ← boxing s spot k
   let fields := e.getAppArgs[c.numParams:].toArray
   let roles ← rolesOf c.name
   let there := (roles.zip fields).filter (·.1 != .gone)
@@ -2593,12 +2635,38 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         | .inside 8 => args := args.push x
         | .inside _ =>
           let t ← whnfR (← inferType x)
-          unless t.isConstOf ``UInt8 do throwError "So far I can't make a cell with something of this type in it:{indentExpr t}"
-          args := args.push x
+          if t.isConstOf ``UInt8 then args := args.push x
+          else
+            unless t.isConstOf ``Bool || (← isChoiceType t) do throwError "So far I can't make a cell with something of this type in it:{indentExpr t}"
+            args := args.push (mkApp (mkConst ``UInt8.ofNat) (← numberIn t x))
         | .gone => pure ()
       let l ← s.left
       let pre ← mkAppM ``And.intro #[s.fine, ← mkAppM ``And.intro #[nz, mkApp2 (mkConst ``rfl [1]) natType l]]
-      calling f (args ++ #[ghost natType l, ← s.rest (links.length + 1), s.P]) pre fun P _ h => withCell s spot a P h (s.has.drop (links.length + 1)) none k
+      calling f (args ++ #[ghost natType l, ← s.rest (links.length + 1), s.P]) pre fun P _ h => do
+        let h ← match ← asBytes c.cidx there.toList with | some is => mkAppM ``took_as #[h, saying (← mkEq (← madeOfValue type e) (← mkEqRhs is)) is] | none => pure h
+        withCell s spot a P h (s.has.drop (links.length + 1)) none k
+where
+  /-- A `Bool` or a name goes into its box as a byte. The cell with those bytes is the same one. -/
+  asBytes (tag : Nat) (there : List (Role × Expr)) : MetaM (Option Expr) := do
+    let mut parts := #[]
+    let mut odd := #[]
+    for ((r, x), j) in there.toArray.zipIdx do
+      match r with
+      | .inside n =>
+        let t ← whnfR (← inferType x)
+        let i ← numberIn t x
+        parts := parts.push (insidePart n i)
+        if n == 1 && !t.isConstOf ``UInt8 then odd := odd.push (j, i, ← if t.isConstOf ``Bool then pure (mkApp (mkConst ``bool_byte) x) else mkAppM ``Choice.in_byte #[x])
+      | _ => parts := parts.push (linkedPart (← madeOfValue (← inferType x) x))
+    let mut out := none
+    for (j, i, h) in odd do
+      let f ← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (cellOf tag (parts.set! j (insidePart 1 z)).toList)
+      let byte := mkApp (mkConst ``UInt8.toNat) (mkApp (mkConst ``UInt8.ofNat) i)
+      let h ← mkCongrArg f (← mkExpectedTypeHint h (← mkEq i byte))
+      parts := parts.set! j (insidePart 1 byte)
+      let h := saying (eqOf madeType (f.beta #[i]) (f.beta #[byte])) h
+      out := some (← match out with | none => pure h | some o => mkEqTrans o h)
+    return out
 
 /-- The arguments of a call that are there when the program runs, and the function of just those. -/
 def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
