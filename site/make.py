@@ -103,6 +103,15 @@ def in_readme(first):
             if ma and en: return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
     return None, None
 def tidy(s): return s and re.sub(r"\s*\n\s*(?!- )", " ", re.sub(r"\n\s*- ", "\0", s)).replace("\0", "\n- ").strip()
+def marked(s, code, math):
+    """The comments in the Lean files don't always put a name in backticks when it's only one letter, and then it looks like a word. So `b` and `a - b` get theirs here. A large letter only does if the code or the math has such a name. An `a` by itself is a word, unless a comma or the end of the sentence comes next."""
+    if not s or not code: return s
+    has = set(re.findall(r"(?<![\w.'])[a-zA-Z](?![\w'])", re.sub(r"/-.*?-/|--[^\n]*", "", code, flags=re.S) + " " + re.sub(r"[ᵇˢⁿ₀-₉]", "", math or ""))) - {"A", "I", "C"} | set("bcdefghijklmnopqrstuvwxyz")
+    one = r"⌊?(?:[A-Za-z]\([a-z]\)|[A-Za-z]|\d+[ᵇˢⁿ⁰¹²³⁴-⁹]*)⌋?"
+    def mark(m):
+        names = set(re.findall("[A-Za-z]", m[0]))
+        return f"`{m[0]}`" if names and (names <= has if len(m[0]) > 1 else names <= has - (set() if re.match(r"[.,;:)]", m.string[m.end():]) else {"a"})) else m[0]
+    return "".join(t if n % 2 else re.sub(rf"(?<![\w`'’.“/-]){one}(?: [-−+·/] {one})*(?![\w`'’”/-]|\.\w)", mark, t) for n, t in enumerate(re.split(r"(`[^`]*`|“[^”]*”)", s)))
 def first_words(doc):
     rest = re.sub(r"\*\*Math:\*\* .*?(?=\n\s*\n|\Z)", "", doc or "", flags=re.S).strip()
     return tidy(re.sub(r"\*\*(.*?)\*\*", r"\1", rest.split("\n\n")[0])) or None
@@ -125,7 +134,7 @@ def words(i):
         a, b = in_readme(re.sub(r"\s+", " ", code.split("\n")[0]))
         if a and b: ma, en = a, b
     if not en: en = first_words(doc)      # no plain English under that name, but maybe a comment
-    return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=tidy(en), doc=doc)
+    return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=marked(tidy(en), code, tidy(ma)), doc=doc)
 
 # ---- put it together
 # The map shows only what's there, on two sides: what's built, and what it depends on that nobody has proved.
@@ -141,6 +150,7 @@ def here_or_bad(i, d):
     else: return True
 called = {}
 for i in says: called.setdefault(ours[i]["name"], i)      # by the name that people write, because a private theorem has a longer one inside of Lean
+last_names = {x["name"].rsplit(".", 1)[-1] for x in ours.values()}
 def walked(i, p):
     """A proof, told step by step. Lean can't read the words, but it knows what the proof really uses. So a step can't lean on a theorem that's gone, or that this proof doesn't need any more."""
     about = f"{i}: the steps for the proof of {p.get('of')}"
@@ -158,6 +168,13 @@ def walked(i, p):
         if bool(s.get("code")) != bool(s.get("math")): bad.append(f"{about}: step {n} needs its math next to its Lean")
         for d in s.get("by", []):
             if called.get(d) not in needed: bad.append(f"{about}: step {n} goes by {d}, and the proof doesn't use that any more. Read the proof again")
+    text = " ".join([p["show"], p["start"], p["end"]] + [s.get("say", "") + " " + s.get("why", "") for s in p["steps"]])
+    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") for s in p["steps"]])
+    said_ = set(re.findall(r"`([^`]+)`", text))
+    for n in said_:
+        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand["names"] and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} say `{n}`, and nothing says what that is. Say it under 'names'")
+    for n in p.get("names", {}):
+        if n not in said_: bad.append(f"{about}: nothing in there says `{n}`, but it's under 'names'")
     for k in p.get("see", []) + [k for s in p["steps"] for k in s.get("see", [])]:
         if k not in ideas: bad.append(f"{about}: no idea {k}")
 theorem = lambda i: ours[i]["kind"] == "theorem"
@@ -571,7 +588,7 @@ data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand["names"], lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)

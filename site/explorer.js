@@ -74,7 +74,7 @@ function show(k, d) {
   const colors = d.pens = api.colors(d.code, d.math || d.chips[pane].math), notes = d.ideas.filter(i => api.has(i)), steps = chips.flatMap(c => stepsOf(c).flatMap(p => p.steps)), linked = steps.filter(s => s[3].length).length;
   const second = d.chips[chips[0]].parts.some(p => /\.making/.test(p.name)), claim = d.chips[pane], both = chips.length == 2;
   const lean = mark(colors.lean(d.code), d.pieces, null);
-  const regs = c => { const a = d.chips[c].parts[0].args || [], r = CHIPS[c]; return a.length ? `<p class="regs">${a.map((n, i) => `<span>${colors.lean(n)} in <code>${r.args[i]}</code></span>`).join(' ')}<span>the answer in <code>${r.gives[0]}</code></span></p>` : '' };
+  const regs = c => { const a = d.chips[c].parts[0].args || [], r = CHIPS[c]; return a.length ? `<p class="regs">${a.map((n, i) => `<span>${txt('`' + n + '`', colors)} in <code>${r.args[i]}</code></span>`).join(' ')}<span>the answer in <code>${r.gives[0]}</code></span></p>` : '' };
   const says = c => `<div class="two" data-sk="proved"><div><h4>In Lean</h4><pre tabindex="0">${api.colors(c.claim, c.math).lean(c.claim)}</pre></div><div><h4>In math</h4>${c.math ? `<p class="m">${api.colors(c.claim, c.math).math(c.math)}</p>` : '<p class="note">This one has no short form in math yet. The Lean says it exactly.</p>'}</div></div>`;
   main().innerHTML = `<header><h2 tabindex="-1" id="exname">${esc(d.name)}</h2>
 <p class="facts2">${chips.map(c => `<span><b>${CHIPS[c].name}</b> ${d.chips[c].bytes.toLocaleString('en-US')} bytes${stack(d.chips[c].stack)}</span>`).join('')}</p>
@@ -131,7 +131,7 @@ function go(is) {
 
 async function file(k) { if (!files.has(k)) files.set(k, fetch(`code/${k}.json`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.json() }).catch(e => { files.delete(k); throw e })); return files.get(k) }
 export async function open(hash, tools) {
-  api = tools; $ = api.$; esc = api.esc; txt = api.txt;
+  api = tools; $ = api.$; esc = api.esc; txt = (s, c = D?.pens) => api.txt(s, c, D);
   const k = hash.replace(/^code-?/, ''), f = one(k) || one(now) || one('gcd') || all()[0];
   if (location.hash == '#code') history.replaceState(null, '', '#code-' + f.key);      // so that Back finds it again
   if (!ready) {

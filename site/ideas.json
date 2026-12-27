@@ -66,6 +66,28 @@
    ]
   }
  ],
+ "names": {
+  "compile_def": "The command that turns a Lean function into machine code, and proves that the code does the same.",
+  "compile_program": "The command that makes a whole program for Linux, with its proof.",
+  "use_compiled": "The command that lets a normal Lean program run the proved machine code.",
+  "Nat": "Lean's type for whole numbers from 0 on, as large as you like.",
+  "Int": "Lean's type for whole numbers on both sides of 0, as large as you like.",
+  "UInt8": "A number from 0 to 255, so one byte.",
+  "UInt64": "A number from 0 to 2⁶⁴ - 1. It just fits in a register.",
+  "BitVec": "Lean's type for a fixed number of bits.",
+  "Fin": "Lean's type for the whole numbers below a limit.",
+  "Float": "Lean's type for numbers with a decimal point.",
+  "Bool": "Lean's type for yes or no.",
+  "Option": "Lean's type for a value that may be missing.",
+  "ByteArray": "Lean's type for bytes in a row.",
+  "none": "What Lean says where there's no value.",
+  "for": "A loop in Lean. It does something once for each thing in a list, or for each number in a range.",
+  "match": "Lean's word for looking at how a value was made, and doing something else for each way.",
+  "main": "The function that a program starts with.",
+  "omega": "A tool that comes with Lean. It proves facts about sums and about which number is smaller, all by itself, and Lean's checker checks what it finds.",
+  "grind": "A tool that comes with Lean. It looks for a proof by itself, and Lean's checker checks what it finds.",
+  "termination_by": "Lean's words for “this gets smaller each time”. That's how Lean knows that a function comes to an end."
+ },
  "ideas": [
   {
    "id": "leanlean",
@@ -261,7 +283,7 @@
    "id": "returns",
    "name": "What every claim promises",
    "state": "built",
-   "does": "Says what it means that machine code computes a function. Call the code with x and enough stack, and it always comes back with the right answer. It changes no memory except its own stack and what came with x.",
+   "does": "Says what it means that machine code computes a function. Call the code with `x` and enough stack, and it always comes back with the right answer. It changes no memory except its own stack and what came with `x`.",
    "why": "Without this, “the code is right” has no exact meaning. In Lean it's called `Returns`, and every compiled function gets a proof of it.",
    "on": [
     "LeanLean/Call.lean | structure Returns"
@@ -476,7 +498,7 @@
      "name": "Way.done",
      "purpose": "It's the theorem that says the compiler is right. `compile_def` uses it for every way through a function.",
      "math": "if one way through the function ends with the numbers of y, and every step on it had the right to the memory it used, then Works(bytes, x, y, n)",
-     "english": "The machine code that the compiler makes gives back what the function says, uses at most n boxes of stack and touches no other memory. That goes for every function that it can read, not just for one of them."
+     "english": "The machine code that the compiler makes gives back what the function says, uses at most `n` boxes of stack and touches no other memory. That goes for every function that it can read, not just for one of them."
     }
    ]
   },
@@ -513,7 +535,7 @@
    "state": "built",
    "does": "`compile_def f` also makes `f.cost`: how many bytes the code has, how much of the stack it needs and how much new memory. You see it when you hover over the function there, and `#cost f` says it.",
    "why": "A comment can go out of date, and these numbers can't: `f.cost_holds` proves them. If a change makes a function bigger, or it needs more, the build stops and says so.",
-   "gap": "Functions that ask the heap with `Buf.new` don't say how much memory they need. Loops that make values say it as a function, and not as a formula like 64 · n.",
+   "gap": "Functions that ask the heap with `Buf.new` don't say how much memory they need. Loops that make values say it as a function, and not as a formula like `64 * n`.",
    "kids": [
     "compile-def",
     "make-values"
@@ -538,7 +560,7 @@
    "name": "Numbers and bits",
    "state": "built",
    "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
-   "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
+   "why": "An x86-64 chip stops a program that divides by zero. In Lean, `x / 0` is 0, so our code checks first.",
    "gap": "Powers of anything but 2. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
     "LeanLean/X86/Numbers.lean"
@@ -554,7 +576,7 @@
      "name": "divideAny",
      "purpose": "Lean and the chip disagree about dividing by zero. This is what the compiler writes so that they agree.",
      "math": "rdx := ⌊rax / b⌋, or for what's left over rax := rax mod b, with ⌊x / 0⌋ = 0 and x mod 0 = x",
-     "english": "Divide by b, also if b could be 0. The chip can't divide by 0, so then it divides by 1 instead. After that, Lean's answer is in the other register, and the last instruction picks the right one."
+     "english": "Divide by `b`, also if `b` could be 0. The chip can't divide by 0, so then it divides by 1 instead. After that, Lean's answer is in the other register, and the last instruction picks the right one."
     },
     {
      "lean": "LeanLean.X86.any_right",
@@ -647,7 +669,12 @@
        "why": "What the second part may write to is part of what the first one may write to, so the whole run is safe. And no stack got used up on the way. So it doesn't matter how many turns there are."
       }
      ],
-     "end": "The code gives `y` for `x` too. This alone doesn't say that a loop ever ends. That's the next one."
+     "end": "The code gives `y` for `x` too. This alone doesn't say that a loop ever ends. That's the next one.",
+     "names": {
+      "x": "What this turn starts with.",
+      "x'": "What the next turn starts with.",
+      "y": "The right answer."
+     }
     },
     {
      "of": "LeanLean.Compile.climb",
@@ -670,13 +697,18 @@
        "math": "(for every k: if P(j) for all j < k, then P(k)) ⇒ P(k) for every k"
       }
      ],
-     "end": "Each function with a loop has the promise for everything that can come in. If it calls itself before the end and not as the last thing, each call needs some stack. Then the same sum also says how much: so many boxes for each step that the size can go down."
+     "end": "Each function with a loop has the promise for everything that can come in. If it calls itself before the end and not as the last thing, each call needs some stack. Then the same sum also says how much: so many boxes for each step that the size can go down.",
+     "names": {
+      "x": "What came in.",
+      "x'": "What the next turn starts with.",
+      "k": "The size of what came in. It gets smaller with each turn."
+     }
     },
     {
      "of": "LeanLean.Compile.for_in_is_turns",
      "name": "A `for` loop is a function that calls itself",
      "show": "Going through the numbers from `a` up to `b` with `for` gives the same as `turnsIn`, a function that does one turn and then calls itself for the rest.",
-     "start": "How Lean says what a `for` loop is: it makes the list of numbers a, a + 1, …, and goes through that.",
+     "start": "How Lean says what a `for` loop is: it makes the list of numbers `a`, `a + 1`, …, and goes through that.",
      "steps": [
       {
        "say": "Swap the loop for one over a list.",
@@ -701,7 +733,12 @@
        "why": "It's true for none left, and if it's true for some number left, it's true for one more."
       }
      ],
-     "end": "The compiler only has to know functions that call themselves. A `for` becomes one of those, and nothing about it has to be trusted."
+     "end": "The compiler only has to know functions that call themselves. A `for` becomes one of those, and nothing about it has to be trusted.",
+     "names": {
+      "a": "The first number.",
+      "b": "Where it ends. This number isn't part of it any more.",
+      "i": "The number that this turn is about."
+     }
     }
    ],
    "on": [
@@ -906,7 +943,10 @@
      "end": "Asking works. All this is about the Lean function. That the machine code of the heap does the same is the claim that `compile_def` proved for it, like for any other function. Lean's `omega` does the small sums with addresses by itself.",
      "see": [
       "compile-def"
-     ]
+     ],
+     "names": {
+      "n": "How many boxes you ask for."
+     }
     },
     {
      "of": "LeanLean.Heap.new_free",
@@ -933,7 +973,11 @@
        "why": "Those stay where they are, so they're in what's left of the heap. If the block had one of them too, it'd be in both."
       }
      ],
-     "end": "A box is free if the heap has it and it isn't one of those eight. Both are true for each box of the block, so all of them were free."
+     "end": "A box is free if the heap has it and it isn't one of those eight. Both are true for each box of the block, so all of them were free.",
+     "names": {
+      "n": "How many boxes you ask for.",
+      "b": "The block that you get."
+     }
     }
    ],
    "more": [
@@ -957,7 +1001,7 @@
      "name": "Heap.new_works",
      "purpose": "Rules out a heap that says “out of memory” when there is room.",
      "math": "if a, …, a + max(n, 16) + 15 are all free for some a, then new(h, n) = ok b for some block b",
-     "english": "If there are n + 16 free bytes in a row somewhere, asking for n gives you a block, for n of 16 or more. So nobody can say that memory ran out when it didn't."
+     "english": "If there are `n + 16` free bytes in a row somewhere, asking for `n` gives you a block, for `n` of 16 or more. So nobody can say that memory ran out when it didn't."
     },
     {
      "lean": "LeanLean.Heap.new_free",
@@ -1289,7 +1333,7 @@
      "name": "bytes_number",
      "purpose": "The text that Lean writes for a number is one byte for each digit. So the code can write the digits one by one.",
      "math": "text(n) = d₁ … dₖ, the decimal digits of n, with one byte for each",
-     "english": "What `toString n` gives is just the digits of n."
+     "english": "What `toString n` gives is just the digits of `n`."
     },
     {
      "lean": "LeanLean.letterAt_is",
@@ -1500,7 +1544,7 @@
      "name": "closure",
      "purpose": "What a new function is: code that gets its own cell, and what comes in.",
      "math": "closure(f, c) = (x ↦ f(c, x))",
-     "english": "The cell c holds everything that it remembers."
+     "english": "The cell `c` holds everything that it remembers."
     },
     {
      "lean": "LeanLean.Lib.Kept",
@@ -1644,7 +1688,10 @@
      "end": "It's about every machine and every program at once, because nothing in it says which chip it is. Every step is written out by hand, and it needs none of Lean's axioms. That a certain program is safe is another proof, and `compile_def` makes that one.",
      "see": [
       "compile-def"
-     ]
+     ],
+     "names": {
+      "a": "Any box of memory, by its number."
+     }
     },
     {
      "of": "LeanLean.Safe.never_tells",
@@ -2498,7 +2545,7 @@
    "where": "world same",
    "purpose": "The numbers in `gun` are hard to read, so this says what they draw.",
    "math": "rows(gun) = 2 empty rows, then the 9 rows of the drawing, then 33 empty rows",
-   "english": "The gun looks like this: an O is a cell that's alive, and a dot is one that isn't."
+   "english": "The gun looks like this: an `O` is a cell that's alive, and a dot is one that isn't."
   },
   {
    "id": "board",
