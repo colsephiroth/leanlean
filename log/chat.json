@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-26T23:55:16Z",
- "last": "5LKubTRVdYWdqGWWTyT4Mq",
+ "updated": "2026-12-27T01:04:53Z",
+ "last": "BNUqjvCkAuUBZMbRnyJgsE",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -11572,6 +11572,86 @@
    "time": "6:55 PM",
    "by": "Claude",
    "text": "I haven't found one that does. Those files get the strict check too, and then I'll ask you about merging it. It's on [the names' task]."
+  },
+  {
+   "id": "TWgs3Nsj7QFHeGaqno1yPm",
+   "at": "2026-12-27T00:13:36Z",
+   "day": "2026-12-26",
+   "time": "7:13 PM",
+   "by": "Claude",
+   "text": "Pull request 30 is merged, and main passes on both real chips. That finishes [the constants]."
+  },
+  {
+   "id": "9f536QCiFjWuufnDDCG5BQ",
+   "at": "2026-12-27T00:13:36Z",
+   "day": "2026-12-26",
+   "time": "7:13 PM",
+   "by": "Claude",
+   "text": "Checking every proof on GitHub now takes 16.5 minutes, and it stops at 20. So the pull request for the strict mode will also raise that limit to 40, and you'll see it when I ask you about merging. Arrays already compile in tests, and that work carries on."
+  },
+  {
+   "id": "Y77Vve8cLe7AQQhM6qWTLJ",
+   "at": "2026-12-27T00:27:32Z",
+   "day": "2026-12-26",
+   "time": "7:27 PM",
+   "by": "Claude",
+   "text": "Compiled functions can now read arrays and strings, and it's ready for your yes.\n\n```lean\ndef get (xs : @& Array UInt64) (i other : UInt64) : UInt64 :=\n  if h : i.toNat < xs.size then xs[i.toNat] else other\n\ndef known (xs : @& Array String) (s : @& String) : Bool := xs.contains s\n```\n\n```\nget(xs, i, o) = xᵢ if i < |xs|, otherwise o\nknown(xs, s)  = 1 exactly if s ∈ {x₁, …, xₙ}\n```\n\n- **It works with normal Lean:** a Lean program hands over its own arrays and strings, and nothing gets copied.\n- **No made-up answers:** `xs[i]!` is refused, with a hint to use `xs[i]`, `xs[i]?` or `xs.getD`.\n- **Not yet:** single letters of a string, and text written in the code, like `s == \"yes\"`. Making and changing arrays works in tests and comes next.\n\nI read through how arrays and strings are described in [pull request 32](https://github.com/colsephiroth/leanlean/pull/32), since that's what the claims rest on, and it looks right to me. All its checks pass on both real chips.\n\nShould I merge it? It's on [arrays and strings]."
+  },
+  {
+   "id": "XQbqZzKp6H8e36dEoPdhM8",
+   "at": "2026-12-27T00:28:07Z",
+   "day": "2026-12-26",
+   "time": "7:28 PM",
+   "by": "Claude",
+   "text": "The strict mode for our own code is ready too, and the gap I found in it is closed.\n\nLean went through all 627 definitions that our claims are built from, and none has a made-up answer. In 13 of them Lean can't see that by itself, so each says why it's fine:\n\n```lean\n-- Dividing by 0 gives 0 on an Arm chip, just as in Lean.\nset_option linter.panic false in\ndef exec (c : Core) (m : Mem 64) : Instr → Core × Mem 64\n```\n\n```\nudiv(x, y) = ⌊x / y⌋ if y ≠ 0, otherwise 0\n```\n\nI read through [pull request 34](https://github.com/colsephiroth/leanlean/pull/34), and a new test now fails if a claim is ever built on a made-up answer with no reason given. It also gives the full check on GitHub 40 minutes instead of 20.\n\nTwo merges wait for you, and I'd do them in this order:\n\n1. **34:** our own code in the strict mode, which finishes [the names' task].\n2. **32:** reading arrays and strings, which then has to pass that strict check too.\n\nShould I merge both?"
+  },
+  {
+   "id": "M23qtCXmP8kHZiVowCtKQz",
+   "at": "2026-12-27T00:29:58Z",
+   "day": "2026-12-26",
+   "time": "7:29 PM",
+   "by": "Cole",
+   "text": "Merge both"
+  },
+  {
+   "id": "KJi8GCyZ6tcH256pZJ1g8p",
+   "at": "2026-12-27T00:30:19Z",
+   "day": "2026-12-26",
+   "time": "7:30 PM",
+   "by": "Claude",
+   "text": "Merging 34 first, then 32 once it passes the strict check."
+  },
+  {
+   "id": "F785LkP8aGzQyV5mjfnX3v",
+   "at": "2026-12-27T00:44:29Z",
+   "day": "2026-12-26",
+   "time": "7:44 PM",
+   "by": "Claude",
+   "text": "34 is in, so your rule now holds for our own code: a made-up answer needs a name that says so, or a line that says why it's fine."
+  },
+  {
+   "id": "55UDFsGnU7cG7V2Qhha7Nu",
+   "at": "2026-12-27T00:44:29Z",
+   "day": "2026-12-26",
+   "time": "7:44 PM",
+   "by": "Claude",
+   "text": "Only the compiler files that no claim is built from are left out. Main passes on both real chips, and that finishes [the names' task]. Next in is 32, reading arrays and strings, once it passes the strict check."
+  },
+  {
+   "id": "8SnVnNS6hu5uUb2hYHNadW",
+   "at": "2026-12-27T01:04:53Z",
+   "day": "2026-12-26",
+   "time": "8:04 PM",
+   "by": "Claude",
+   "text": "Reading arrays and strings is on main, and the strict check found no made-up answers in it."
+  },
+  {
+   "id": "BNUqjvCkAuUBZMbRnyJgsE",
+   "at": "2026-12-27T01:04:53Z",
+   "day": "2026-12-26",
+   "time": "8:04 PM",
+   "by": "Claude",
+   "text": "Making and changing arrays is next on [the task]. It already gives the right answers on a real x86-64 chip, and it changes an array in place when nobody else has it. Nothing needs you until that's ready."
   }
  ]
 }

@@ -55,11 +55,11 @@ If Lean already has a way to do something, LeanLean uses it.
 
 #### Every Lean program is a LeanLean program
 
-Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed, and why normal values keep Lean’s automatic memory.
+Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. Only `compile_def` says no to `xs[i]!` on an array, because it makes up an answer without saying so, and names what to use instead.
 
 - **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](chat/2026-12-25.md#HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](chat/2026-12-26.md#1vfi1d73RaonfiY7sJVoD5)) and stayed as it was.
 - **README:** rule 1
-- **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](chat/2026-12-25.md#22kG3KGV1rqjqLAEABkWiX)
+- **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](chat/2026-12-25.md#22kG3KGV1rqjqLAEABkWiX) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz)
 
 #### LeanLean never changes how Lean itself works
 
@@ -332,9 +332,9 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **State:** the first two are built, and arrays and strings are being built
+- **State:** the first two are built. Reading arrays and strings is built too, and making and changing them is being built
 - **README:** the order of work
-- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw)
+- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz)
 
 #### A word `make` for values that may not fit in memory
 
@@ -399,13 +399,12 @@ It checks every file, runs Lean’s separate checker over every proof, allows on
 
 #### No made-up answers unless the name says so
 
-If you want math that wraps around, stops at the biggest number or says `none`, the name says that: `wrappingAdd`, `saturatingAdd`, `checkedAdd`. The same goes for things like `zipShortest` and `setIfInBounds`. A plain `+` that Lean can’t show to fit gets a warning. In a strict mode, which is off unless you turn it on, it’s an error. The first example in the README is `x.wrappingAdd x` now.
+If you want math that wraps around, stops at the biggest number or says `none`, the name says that: `wrappingAdd`, `saturatingAdd`, `checkedAdd`. The same goes for things like `zipShortest` and `setIfInBounds`. A plain `+` that Lean can’t show to fit gets a warning. In a strict mode, which is off unless you turn it on, it’s an error. Our own code is in it, and a test fails if a claim is built on a made-up answer with no reason next to it. Only the compiler files that no claim is built from are left out. The first example in the README is `x.wrappingAdd x` now.
 
 - **Why:** An answer that nobody asked for looks just like a real one. What `+` does can’t change, because that would break every Lean program.
 - **Before:** Leaving wrapping and cut-off lists out of the lint, since people often want those ([Dec 26, 2:48 AM](chat/2026-12-26.md#Goj2mwMmRAknSDVL5YsSur)). A stricter mode had been “something for later” ([Dec 26, 1:54 AM](chat/2026-12-26.md#ComaHpT5BzeXqCE6zK2tTc)).
-- **State:** the names, the warning and the strict mode are built. Our own code is being moved to the strict mode.
 - **README:** rule 10, and layer 4, No made-up answers
-- **From:** “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” [Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq) · “yes” [Dec 26, 3:53 AM](chat/2026-12-26.md#QuqtXNcWKTVBMV8Wg4tLAU) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Merge both” [Dec 26, 5:54 PM](chat/2026-12-26.md#CTpLHxUwsvjo3qfMmUTFjc)
+- **From:** “i kinda feel like default values are evil. when we want that behavior (like wrapping) we should be explicit about it” [Dec 26, 3:51 AM](chat/2026-12-26.md#1MCdgqimzKSGqPXiMQBqJq) · “yes” [Dec 26, 3:53 AM](chat/2026-12-26.md#QuqtXNcWKTVBMV8Wg4tLAU) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Merge both” [Dec 26, 5:54 PM](chat/2026-12-26.md#CTpLHxUwsvjo3qfMmUTFjc) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz)
 
 #### Refinement types that are easy to use
 
@@ -593,7 +592,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `228e21d`, December 26. I changed neither.
+Compared with the README on `main` at `592cc63`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
