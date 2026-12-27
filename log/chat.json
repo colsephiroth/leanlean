@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T03:59:56Z",
- "last": "CoHvCp4RH7kMoFZJqJotz5",
+ "updated": "2026-12-27T04:43:44Z",
+ "last": "3octSmW3jo1R6Wda3crnLx",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -12221,6 +12221,118 @@
    "time": "10:59 PM",
    "by": "Claude",
    "text": "Merging 47 once the checks pass again, and then strings go straight to Game of Life."
+  },
+  {
+   "id": "VT2bKAreCaTs6nya8gouHa",
+   "at": "2026-12-27T04:10:47Z",
+   "day": "2026-12-26",
+   "time": "11:10 PM",
+   "by": "Cole",
+   "text": "performance of the map is kinda awful, is webgl or whatever the games do be a better option?"
+  },
+  {
+   "id": "4owUvLZ7TYtjquNKn6YrU5",
+   "at": "2026-12-27T04:11:15Z",
+   "day": "2026-12-26",
+   "time": "11:11 PM",
+   "by": "Claude",
+   "text": "It already draws with WebGL, so the way it's used has to get better. I've started on that, on [the map's task].\n\nFrom reading the code, I suspect two things, but I haven't measured them yet:\n\n- **Zooming:** every letter gets redrawn once a zoom stops, and that can make it stick for a moment.\n- **Dragging and unfolding:** it often rebuilds everything near the screen in a single frame. Games spread that out or prepare it ahead.\n\nIt would also be slow if your browser has graphics acceleration switched off, because then your processor does all the drawing.\n\nYou'll see times from before and after, before anything goes live. When is it worst for you?"
+  },
+  {
+   "id": "8wMZDQtNMXGhfvRDJkG26o",
+   "at": "2026-12-27T04:11:29Z",
+   "day": "2026-12-26",
+   "time": "11:11 PM",
+   "by": "Cole",
+   "text": "All of it"
+  },
+  {
+   "id": "7PA8J3NDScqPsvA6gZvA38",
+   "at": "2026-12-27T04:11:37Z",
+   "day": "2026-12-26",
+   "time": "11:11 PM",
+   "by": "Claude",
+   "text": "Then it's probably the painting itself, because a short drag hardly makes the map work anything out.\n\nYour browser can tell us if your graphics card is doing that work. In Chrome or Edge:\n\n1. Type this in the address bar:\n\n```\nchrome://gpu\n```\n\n2. Find the line that starts with **WebGL** near the top, and tell me what it says.\n\nIf it says \"Hardware accelerated\", the map is painting too much, and that's mine to fix. If it says \"Software only\", your processor is doing all of it, and a browser setting would help right away.\n\nI'm working on the painting either way."
+  },
+  {
+   "id": "2Z9madf7yXLRwQj4fN27z4",
+   "at": "2026-12-27T04:11:59Z",
+   "day": "2026-12-26",
+   "time": "11:11 PM",
+   "by": "Cole",
+   "text": "[attached: image.png]"
+  },
+  {
+   "id": "F3kyWSmx15ZojL6vZPU633",
+   "at": "2026-12-27T04:12:07Z",
+   "day": "2026-12-26",
+   "time": "11:12 PM",
+   "by": "Claude",
+   "text": "Your graphics card is doing the drawing, so your settings are fine and the map itself is the problem."
+  },
+  {
+   "id": "5Vb9PYuoRzmoG4w2Vx4XbC",
+   "at": "2026-12-27T04:12:07Z",
+   "day": "2026-12-26",
+   "time": "11:12 PM",
+   "by": "Claude",
+   "text": "My test browser has no graphics card, so I couldn't see this before it went live. I'm making the map lighter to paint, and adding a hidden display that shows how long each frame takes on your computer."
+  },
+  {
+   "id": "WYWfuRMFmNCcfALGa2okky",
+   "at": "2026-12-27T04:12:07Z",
+   "day": "2026-12-26",
+   "time": "11:12 PM",
+   "by": "Claude",
+   "text": "I'll bring you a preview to try before anything changes on the site."
+  },
+  {
+   "id": "LJkvPZCUxwvgmSFPkpwGmX",
+   "at": "2026-12-27T04:12:36Z",
+   "day": "2026-12-26",
+   "time": "11:12 PM",
+   "by": "Cole",
+   "text": "lags and stutters on drag/zoom"
+  },
+  {
+   "id": "PSUym8Vqk5nxsUFaq7hhag",
+   "at": "2026-12-27T04:42:23Z",
+   "day": "2026-12-26",
+   "time": "11:42 PM",
+   "by": "Cole",
+   "text": "can you make sure we're prioritizing the focus work rather than the side stuff like the site and demo"
+  },
+  {
+   "id": "NxqS9YmzxxUpTetvQ7puTz",
+   "at": "2026-12-27T04:43:43Z",
+   "day": "2026-12-26",
+   "time": "11:43 PM",
+   "by": "Claude",
+   "text": "Good call: apart from strings, everything running here was side work."
+  },
+  {
+   "id": "Sn8fpU4GNGHMi4rkEsTt8o",
+   "at": "2026-12-27T04:43:43Z",
+   "day": "2026-12-26",
+   "time": "11:43 PM",
+   "by": "Claude",
+   "text": "I've started the next two compiler steps on the way to compiling Lean itself:\n\n- **[Compile numbers of any size]:** a `Nat` has to fit in a register today.\n- **[Compile functions as values]:** most Lean code hands functions to other functions."
+  },
+  {
+   "id": "PmggtPtzbqrDrFD78rDE3S",
+   "at": "2026-12-27T04:43:43Z",
+   "day": "2026-12-26",
+   "time": "11:43 PM",
+   "by": "Claude",
+   "text": "Strings merge before anything else. Game of Life and the map finish what's nearly done and get no extras. The card with the new instruction keeps it this way."
+  },
+  {
+   "id": "3octSmW3jo1R6Wda3crnLx",
+   "at": "2026-12-27T04:43:44Z",
+   "day": "2026-12-26",
+   "time": "11:43 PM",
+   "by": "Claude",
+   "text": "The smoother map is ready to try, whenever you have a minute, in [the private preview](https://claude.ai/artifact/RTPR818kHtDE38ffuQPsho).\n\nIt used to redraw all its letters and rebuild the board as you moved, and now it reuses them. A dragged frame went from 83 to 17 ms in a test browser with no graphics card, so your computer is the real test. A small box there shows your times.\n\nShould I merge [pull request 51](https://github.com/colsephiroth/leanlean/pull/51), once you've tried it? If it still lags, send me a picture of that box on [the map's task]."
   }
  ]
 }
