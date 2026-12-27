@@ -32,6 +32,8 @@ import Tests.X86.ValueCheats
 import Tests.X86.MakingClaims
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
+import Tests.X86.Arrays
+import Tests.X86.ArrayLoops
 import Tests.X86.Catching
 import Tests.X86.PoolCheats
 import Tests.Arm.Compiled
@@ -49,6 +51,8 @@ import Tests.Arm.Values
 import Tests.Arm.Making
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
+import Tests.Arm.Arrays
+import Tests.Arm.ArrayLoops
 import Tests.Arm.Catching
 import Tests.Once
 import Tests.Toy
