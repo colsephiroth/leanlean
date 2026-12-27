@@ -1090,6 +1090,7 @@ inductive Made where
   | array (items : List Made)
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
+  | fn (stands : List Obj → Word → Prop)
   | other
 
 class MadeOf (α : Type) where
@@ -1097,7 +1098,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1144,6 +1145,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | text {w : Word} {bs : List UInt8} {l : Nat} (room : L.rows.textAt + (bs ++ L.rows.ends).length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 (bs ++ L.rows.ends).length)
       (letters : Says c (w.setWidth bits) L.rows.lettersAt 8 l) (small : l < 2 ^ bits)
       (there : ∀ j b, (bs ++ L.rows.ends)[j]? = some b → Says c (w.setWidth bits) (L.rows.textAt + j) 1 b.toNat) : Stands L c w (.text bs l)
+  | fn {w : Word} {stands : List Obj → Word → Prop} : Stands L c w (.fn stands)
   | other {w : Word} : Stands L c w .other
 
 structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) where
@@ -1152,7 +1154,7 @@ structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) wh
   is    : Stands L piece word (made v)
 ```
 
-- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. An At(v) is a piece c and a word w that stands for made(v) in it.
+- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. Every word stands for fn(P) and for other here. An At(v) is a piece c and a word w that stands for made(v) in it.
 - **English:** the cell is there, and so is everything that it links to. Two values can share a cell, and the piece can be bigger than the value. A function gets the word, and may look at the piece.
 
 A program uses one layout all the way through, and every claim says which one. The facts that the compiler uses about it are proved once for all layouts, and it asks a layout only where something gets loaded. So a layout costs nothing when a program runs. `Tests/Layouts.lean` has a tiny made-up one that's different wherever it can be: the constructor's number comes first, the parts follow with no gaps, and every number sits in the link. The same functions compile with it, on both kinds of chip, without a change anywhere else.

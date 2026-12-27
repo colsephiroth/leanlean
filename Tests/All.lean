@@ -35,6 +35,7 @@ import Tests.X86.MakingClaims
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
+import Tests.X86.HandedClaims
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
@@ -60,6 +61,7 @@ import Tests.Arm.Making
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
+import Tests.Arm.Handed
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

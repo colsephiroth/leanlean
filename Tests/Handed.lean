@@ -24,9 +24,9 @@ def chosen (b : Bool) (f g : Nat → Option Nat) (x : Nat) : Option Nat := (if b
 def both (f : Nat → List Nat → List Nat) (x : Nat) (xs : List Nat) : List Nat := f x (f x xs)
 
 /-- As often as somebody says. -/
-def times (f : List UInt64 → List UInt64) : Nat → List UInt64 → List UInt64
-  | 0, xs => xs
-  | n + 1, xs => times f n (f xs)
+def times (f : List UInt64 → List UInt64) (n : Nat) (xs : List UInt64) : List UInt64 := match n with
+  | 0 => xs
+  | n + 1 => times f n (f xs)
 
 /-! ## Lean's own loops -/
 
@@ -38,7 +38,7 @@ def keepIfArray (f : Nat → Bool) (xs : Array Nat) : Array Nat := xs.filter f
 
 /-! ## Trees -/
 
-def everywhere (f : UInt64 → UInt64) : Tree UInt64 → Tree UInt64
+def everywhere (f : UInt64 → UInt64) (t : Tree UInt64) : Tree UInt64 := match t with
   | .leaf => .leaf
   | .node l x r => .node (everywhere f l) (f x) (everywhere f r)
 
