@@ -168,6 +168,13 @@ pub struct Scene<'a> {
     pub level: Level,
 }
 
+/// One box in the lists of a tile: where it is, and where its lines and its letters end. They start where those of the one before it end.
+pub struct Part {
+    pub b: Box,
+    pub lines: usize,
+    pub letters: usize,
+}
+
 /// A stem that a node's links share, and how far it goes.
 struct Stem {
     x: f32,
@@ -375,11 +382,15 @@ impl Scene<'_> {
         }
     }
 
-    pub fn boxes(&self, out: &mut Vec<Seg>, letters: &mut Vec<Letter>, t: &mut Type) {
+    pub fn boxes(&self, out: &mut Vec<Seg>, letters: &mut Vec<Letter>, t: &mut Type) -> Vec<Part> {
+        let mut parts = vec![];
+        // The outline goes a little past the box.
+        let mut part = |b: &Box, out: &Vec<Seg>, letters: &Vec<Letter>| parts.push(Part { b: b.grow(8., 8.), lines: out.len() / 4, letters: letters.len() / 4 });
         for &k in &self.shown.keys {
             let (b, seen) = (self.at)(k);
             if self.mine(&b) {
                 self.node(out, letters, t, k, b, seen);
+                part(&b, out, letters);
             }
         }
         let c = self.inks;
@@ -397,7 +408,9 @@ impl Scene<'_> {
             if self.level.reads(SMALL) {
                 self.write(letters, t, SMALL, &text, b.x + 14., b.y + 28., c.ink);
             }
+            part(b, out, letters);
         }
+        parts
     }
 
     fn write(&self, letters: &mut Vec<Letter>, t: &mut Type, font: u8, text: &str, x: f32, y: f32, color: Color) {

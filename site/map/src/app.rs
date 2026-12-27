@@ -1,6 +1,6 @@
 //! The map as an app: what's selected, where the camera is, and what fingers, mouse and keys do.
 
-use crate::board::{faint, label, Inks, Label, Level, Scene};
+use crate::board::{faint, label, Inks, Label, Level, Part, Scene};
 use crate::graph::{Folds, Graph, Shown, DOWN, UP};
 use crate::layout::{layout, width, Box, Layout, MANY};
 use crate::text::{Type, LINE, NOTE};
@@ -40,8 +40,8 @@ struct Camera {
 enum Motion {
     Rest,
     Fly { from: Camera, to: Camera, since: f64, long: f64 },
-    /// Zoom towards a point that stays where it is on the screen.
-    Zoom { to: f64, at: (f64, f64), over: (f64, f64) },
+    /// Zoom towards a point that stays where it is on the screen, like a spring does it: it starts softly, and one more turn of the wheel only pulls further. `speed` is how fast the logarithm of the zoom changes.
+    Zoom { to: f64, speed: f64, at: (f64, f64), over: (f64, f64) },
     Glide { x: f64, y: f64 },
 }
 
@@ -59,6 +59,16 @@ struct Marked {
     far: bool,
 }
 
+/// A tile, where it goes, and which parts of its lists are inside the window: where each one starts, and how many things it has.
+#[derive(Clone, PartialEq, Default)]
+pub struct Draw {
+    pub tile: usize,
+    pub x: f32,
+    pub y: f32,
+    pub boxes: Vec<(usize, usize)>,
+    pub letters: Vec<(usize, usize)>,
+}
+
 /// What one picture needs. The lists in `new` are for the graphics chip to keep, and it draws the tiles in `draw`, from the back to the front.
 #[derive(Default)]
 pub struct Picture {
@@ -67,7 +77,9 @@ pub struct Picture {
     pub again: bool,
     /// Each list has a number: 0 is the faint links, 1 the marks, and tile `i` has 2 + 3i for its lines, 3 + 3i for its boxes and 4 + 3i for its letters.
     pub new: Vec<(usize, List)>,
-    pub draw: Vec<(usize, f32, f32)>,
+    pub draw: Vec<Draw>,
+    /// How many boxes that is.
+    pub boxes: usize,
     pub marks: (f32, f32),
     pub scale: f32,
     /// Letters stand on whole pixels while the zoom rests.
@@ -79,6 +91,8 @@ pub struct Picture {
 const EVERYWHERE: Box = Box { x: -1e9, y: -1e9, w: 2e9, h: 2e9 };
 const FOLD: f64 = 240.;
 const MOST: f64 = 3.;
+/// How hard the wheel pulls: one turn of it is nearly done after 5 / SPRING milliseconds.
+const SPRING: f64 = 0.032;
 /// With more nodes than this, nothing slides when something gets folded.
 const STILL: usize = 700;
 /// How long new tiles may take in one picture, in milliseconds, and how long those that nobody sees yet.
@@ -116,6 +130,8 @@ pub struct App {
     camera: Camera,
     motion: Motion,
     last: f64,
+    /// When the board last moved by itself. Only pictures and the start of a motion set it, and never the mouse: a motion goes on at its own pace while you do something else.
+    moved: f64,
     zoomed: f64,
     chosen: Option<usize>,
     over: Option<Hit>,
@@ -133,7 +149,9 @@ pub struct App {
     fits: (f32, bool),
     /// How many labels are ready before anybody needs them.
     ahead: usize,
-    last_draw: (Vec<(usize, f32, f32)>, [f32; 4]),
+    last_draw: (Vec<Draw>, [f32; 4]),
+    /// The boxes in the lists of each tile.
+    parts: Vec<Vec<Part>>,
     fingers: Vec<Finger>,
     dragged: bool,
     trail: Vec<(f64, f64, f64)>,
@@ -167,6 +185,7 @@ impl App {
             camera: Camera { x: 0., y: 0., z: 1. },
             motion: Motion::Rest,
             last: 0.,
+            moved: 0.,
             zoomed: 0.,
             chosen: None,
             over: None,
@@ -179,6 +198,7 @@ impl App {
             fits: (0., false),
             ahead: 0,
             last_draw: Default::default(),
+            parts: vec![],
             fingers: vec![],
             dragged: false,
             trail: vec![],
@@ -223,7 +243,7 @@ impl App {
         }
         let from: Vec<Option<(f32, f32)>> = before.into_iter().map(|o| o.map(|(x, y)| (x + by.0, y + by.1))).collect();
         let moves = !self.calm && self.shown.keys.len() <= STILL && from.iter().any(|o| o.is_some());
-        self.slide = moves.then_some((from, self.last));
+        self.slide = moves.then_some((from, self.time()));
         self.tiles.clear();
         (self.loose, self.marked) = (None, None);
         self.over = None;
@@ -407,12 +427,17 @@ impl App {
         Camera { x: x as f64 - (f.x + f.w * across) as f64 / z, y: y as f64 - (f.y + f.h * down) as f64 / z, z }
     }
 
+    /// The time now, also if the last picture is long ago.
+    fn time(&self) -> f64 {
+        clock().max(self.last)
+    }
+
     fn fly(&mut self, to: Camera) {
         if self.calm {
             self.camera = to;
             self.motion = Motion::Rest;
         } else {
-            self.motion = Motion::Fly { from: self.camera, to, since: self.last, long: 380. };
+            self.motion = Motion::Fly { from: self.camera, to, since: self.time(), long: 380. };
         }
     }
 
@@ -445,19 +470,22 @@ impl App {
     }
 
     pub fn zoom(&mut self, by: f64, x: f64, y: f64, slowly: bool) {
-        let now = match self.motion {
-            Motion::Zoom { to, .. } if slowly => to,
-            _ => self.camera.z,
+        let (now, speed) = match self.motion {
+            Motion::Zoom { to, speed, .. } if slowly => (to, speed),
+            _ => (self.camera.z, 0.),
         };
         let to = (now * by).clamp(self.least(), MOST);
         let over = (self.camera.x + x / self.camera.z, self.camera.y + y / self.camera.z);
         if slowly && !self.calm {
-            self.motion = Motion::Zoom { to, at: (x, y), over };
+            if !matches!(self.motion, Motion::Zoom { .. }) {
+                self.moved = self.time();
+            }
+            self.motion = Motion::Zoom { to, speed, at: (x, y), over };
         } else {
             self.camera = Camera { x: over.0 - x / to, y: over.1 - y / to, z: to };
             self.motion = Motion::Rest;
         }
-        self.zoomed = self.last;
+        self.zoomed = self.time();
     }
 
     /// Zoom around the middle, for buttons and keys.
@@ -580,13 +608,15 @@ impl App {
             return;
         }
         if self.dragged {
-            if let (Some(a), Some(b)) = (self.trail.first(), self.trail.last())
+            // A finger throws the board. A mouse puts it down, and then it stays there.
+            if let (true, Some(a), Some(b)) = (self.touch, self.trail.first(), self.trail.last())
                 && now - b.2 < 50.
                 && b.2 > a.2
                 && !self.calm
             {
                 let (x, y) = ((a.0 - b.0) / (b.2 - a.2), (a.1 - b.1) / (b.2 - a.2));
                 if x.hypot(y) > 0.15 {
+                    self.moved = now;
                     self.motion = Motion::Glide { x, y };
                 }
             }
@@ -705,7 +735,8 @@ impl App {
     // ---- one picture
 
     fn step(&mut self, now: f64) {
-        let gone = (now - self.last).clamp(0., 50.);
+        let gone = (now - self.moved).clamp(0., 50.);
+        self.moved = self.moved.max(now);
         self.last = self.last.max(now);
         match self.motion {
             Motion::Rest => {}
@@ -726,10 +757,15 @@ impl App {
                     self.zoomed = now;
                 }
             }
-            Motion::Zoom { to, at, over } => {
-                let part = 1. - (-gone / 45.).exp();
-                let mut z = self.camera.z * (to / self.camera.z).powf(part);
-                if (z / to - 1.).abs() < 0.002 {
+            Motion::Zoom { to, speed, at, over } => {
+                // A spring that never swings past its end, worked out exactly for however long the last picture took.
+                let left = (self.camera.z / to).ln();
+                let pull = speed + SPRING * left;
+                let fades = (-SPRING * gone).exp();
+                let (left, speed) = ((left + pull * gone) * fades, (speed - SPRING * pull * gone) * fades);
+                let mut z = to * left.exp();
+                self.motion = Motion::Zoom { to, speed, at, over };
+                if left.abs() < 0.0008 && speed.abs() < 0.0001 {
                     z = to;
                     self.motion = Motion::Rest;
                 }
@@ -762,8 +798,13 @@ impl App {
         let (mut lines, mut boxes, mut words) = (vec![], vec![], vec![]);
         scene.links(&mut lines);
         scene.note(&mut words, &mut letters, &self.note_lines);
-        scene.boxes(&mut boxes, &mut words, &mut letters);
+        let note = Part { b: tile.unwrap_or(region), lines: 0, letters: words.len() / 4 };
+        let parts = std::iter::once(note).chain(scene.boxes(&mut boxes, &mut words, &mut letters)).collect();
         self.letters = letters;
+        if self.parts.len() <= i {
+            self.parts.resize_with(i + 1, Vec::new);
+        }
+        self.parts[i] = parts;
         let first = 2 + 3 * i;
         new.extend([(first, List::Lines(lines)), (first + 1, List::Lines(boxes)), (first + 2, List::Letters(words))]);
         origin
@@ -851,13 +892,18 @@ impl App {
             draw.and_then(|d| self.tiles.find(&d).map(|found| found.into_iter().zip(d).collect()))
         };
 
-        // The board moves by whole pixels, so that it looks the same everywhere.
-        let camera = ((self.camera.x * pixels).round(), (self.camera.y * pixels).round());
+        // The board moves by whole pixels, so that it looks the same everywhere. Not while the zoom changes, because then it would shake.
+        let moves = !matches!(self.motion, Motion::Rest | Motion::Glide { .. });
+        let still = !moves && now - self.zoomed > 120.;
+        let whole = |v: f64| if still { v.round() } else { v };
+        let camera = (whole(self.camera.x * pixels), whole(self.camera.y * pixels));
         let put = |o: (f32, f32)| ((o.0 as f64 * pixels - camera.0) as f32, (o.1 as f64 * pixels - camera.1) as f32);
-        let draw: Vec<(usize, f32, f32)> = match tiles {
-            Some(tiles) => tiles.into_iter().map(|(i, s)| (i + 1, put(s.region().map_or((0., 0.), |r| (r.x, r.y))))).map(|(i, (x, y))| (i, x, y)).collect(),
-            None => self.loose.iter().map(|l| (0, put(l.1).0, put(l.1).1)).collect(),
+        let tiles: Vec<(usize, (f32, f32))> = match tiles {
+            Some(tiles) => tiles.into_iter().map(|(i, s)| (i + 1, s.region().map_or((0., 0.), |r| (r.x, r.y)))).collect(),
+            None => self.loose.iter().map(|l| (0, l.1)).collect(),
         };
+        let mut boxes = 0;
+        let draw: Vec<Draw> = tiles.into_iter().map(|(i, o)| self.inside(i, put(o), &view, &mut boxes)).collect();
 
         let far = level.detail == 0;
         let good = self.marked.as_ref().is_some_and(|m| m.region.covers(&view) && !sliding && m.far == far && (0.6..1.7).contains(&(z / m.zoom)));
@@ -871,15 +917,40 @@ impl App {
         }
         let marks = self.marked.as_ref().map_or((0., 0.), |m| put(m.origin));
 
-        let moves = !matches!(self.motion, Motion::Rest | Motion::Glide { .. });
-        let still = !moves && now - self.zoomed > 120.;
         let faint = std::array::from_fn(|i| if i < 3 { self.inks.line[i] as f32 / 255. } else { faint(z as f32, ratio as f32) });
         // Would this picture be the same as the last one?
         let last = (draw, [pixels as f32, marks.0, marks.1, still as u32 as f32]);
         let paint = !good || stale || sliding || last != self.last_draw;
         let draw = last.0.clone();
         self.last_draw = last;
-        Picture { paint, again: more || sliding || !still || !matches!(self.motion, Motion::Rest), new, draw, marks, scale: pixels as f32, still, faint }
+        Picture { paint, again: more || sliding || !still || !matches!(self.motion, Motion::Rest), new, draw, boxes, marks, scale: pixels as f32, still, faint }
+    }
+
+    /// What to draw of a tile: only the boxes that reach into the window.
+    fn inside(&self, i: usize, (x, y): (f32, f32), view: &Box, count: &mut usize) -> Draw {
+        let mut d = Draw { tile: i, x, y, ..Draw::default() };
+        let (mut line, mut letter) = (0, 0);
+        // Boxes that follow each other in the lists get drawn together.
+        let add = |to: &mut Vec<(usize, usize)>, from: usize, end: usize| match to.last_mut() {
+            Some(l) if l.0 + l.1 == from => l.1 += end - from,
+            _ if end > from => to.push((from, end - from)),
+            _ => {}
+        };
+        for (n, p) in self.parts.get(i).into_iter().flatten().enumerate() {
+            if p.b.meets(view) {
+                add(&mut d.boxes, line, p.lines);
+                add(&mut d.letters, letter, p.letters);
+                // The first one is the note.
+                *count += (n > 0) as usize;
+            }
+            (line, letter) = (p.lines, p.letters);
+        }
+        d
+    }
+
+    /// How many boxes are unfolded.
+    pub fn unfolded(&self) -> usize {
+        self.shown.keys.len() + self.shown.more.len()
     }
 
     /// The faint links, and the links of the node that's selected and the one that's under the mouse.

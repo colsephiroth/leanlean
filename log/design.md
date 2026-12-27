@@ -388,12 +388,11 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 
 #### The example program becomes Conway’s Game of Life
 
-A whole program that draws the game as it moves, with a proof that it follows the rules. It takes the place of the one that prints a number.
+A whole program that draws the game as it moves, with a proof that every picture follows the rules. It took the place of the one that prints a number, which is still there as a test.
 
 - **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
-- **State:** being built. Strings can be made now, so what’s left for printing it is that `compile_program` learns to print text.
-- **README:** not there yet
-- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP)
+- **README:** the top of the README, and layer 6
+- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP) · “Merge 52” [Dec 27, 12:19 AM](chat/2026-12-27.md#M2ygoHHS5ZFnEFhqbSWY1R)
 
 ### Errors and trust
 
@@ -425,12 +424,11 @@ The lint also warns about four kinds of functions that make up an answer: a lett
 
 #### The build catches faked proofs
 
-It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request. Pull requests start from what `main` has built, so they check only what changed. `main` itself checks every proof from nothing ([Dec 26, 10:26 PM](chat/2026-12-26.md#1fze41KLgLHwBMjCH4vdqN)).
+It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request. Pull requests start from what `main` has built, so they check only what changed. `main` itself checks every proof from nothing ([Dec 26, 10:26 PM](chat/2026-12-26.md#1fze41KLgLHwBMjCH4vdqN)). The last check, which takes the longest, goes over each file once and four at a time. A merge doesn’t stop the check of the merge before it any more ([Dec 26, 11:59 PM](chat/2026-12-26.md#Bbd5PwicwrnhVPdvmziJrz)).
 
 - **Why:** None of our proofs cheated, but the build had three gaps.
-- **State:** splitting up the last check, which takes the longest, is being built.
 - **README:** Build it
-- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n) · “yes” [Dec 26, 10:25 PM](chat/2026-12-26.md#MQGf4VtN8A3LVvjWZjftMp) · “Merge 44 and 45” [Dec 26, 10:26 PM](chat/2026-12-26.md#3TyA1wNUtANLdn2WxkZiYi). Cole’s yes to starting on the cache was in another chat.
+- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n) · “yes” [Dec 26, 10:25 PM](chat/2026-12-26.md#MQGf4VtN8A3LVvjWZjftMp) · “Merge 44 and 45” [Dec 26, 10:26 PM](chat/2026-12-26.md#3TyA1wNUtANLdn2WxkZiYi) · “Merge 49” [Dec 26, 11:59 PM](chat/2026-12-26.md#8Tq4PiMkCPThsp3Ttqndzr). Cole’s yes to starting on the cache was in another chat.
 
 #### No made-up answers unless the name says so
 
@@ -504,11 +502,11 @@ One document with all the definitions, changed in the same pull request as the c
 
 #### A map of LeanLean, always up to date
 
-It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The graphics chip keeps what’s drawn already, so that dragging and zooming don’t draw everything again. The links between built parts come from Lean, and the page loads the newest graph when you open it.
+It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The graphics chip keeps what’s drawn already, so that dragging and zooming don’t draw everything again, and boxes outside the window are skipped. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
 - **Before:** A part of the page with its own scroll bars, made of HTML.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](chat/2026-12-26.md#VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](chat/2026-12-26.md#XdTpGGYPcwA27AjQhKvQJ1)
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](chat/2026-12-26.md#VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](chat/2026-12-26.md#XdTpGGYPcwA27AjQhKvQJ1) · “feels like your rendering all nodes including the hidden ones even in a non-visible way” [Dec 27, 12:48 AM](chat/2026-12-27.md#2v488WpxdAxziD95hMCARE) · “Merge 58” [Dec 27, 12:58 AM](chat/2026-12-27.md#MPUd35QhJtKxWrSfQ29nFh)
 
 #### A public site that follows `main`
 
@@ -625,11 +623,11 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
-- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](chat/2026-12-26.md#R9nBUFQb4EM7DKZeCbCFKn)). The build cache and splitting up the last check come first, and then we look at the new times. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
+- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](chat/2026-12-26.md#R9nBUFQb4EM7DKZeCbCFKn)). The build cache and the split of the last check are in now. A change to the compiler’s core still takes about 20 minutes, and a runner could save about 10 of them. I’d leave it for now ([Dec 26, 11:59 PM](chat/2026-12-26.md#Bbd5PwicwrnhVPdvmziJrz)). No answer to that yet. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
 
 ## Where the README says something different
 
-Compared with the README on `main` at `ebefd31`, December 26. I changed neither.
+Compared with the README on `main` at `c85b7b1`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
