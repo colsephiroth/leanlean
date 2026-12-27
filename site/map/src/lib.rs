@@ -185,8 +185,9 @@ pub extern "C" fn prepare() -> bool {
 /// - what's to do (1 is to draw it, 2 that the next picture will differ), how many lists are new, and how many tiles to draw
 /// - the sheet of letters: where it is, its height, and the first and the last row that's new
 /// - the scale, whether letters stand on whole pixels, the color of the faint links, and where these and the marks go
+/// - how many boxes are in the window, and how many are unfolded
 /// - then for each new list its number, where it is and how many things it has
-/// - then for each tile its number, and where it goes
+/// - then for each tile its number, where it goes, how many parts of its boxes and of its letters to draw, and for each part where it starts and how many things it has
 ///
 /// The lists stay where they are until the next picture.
 #[unsafe(no_mangle)]
@@ -201,12 +202,14 @@ pub extern "C" fn picture(now: f64) -> *const f32 {
             to.extend([p.paint as usize | (p.again as usize) << 1, p.new.len(), p.draw.len(), sheet.as_ptr() as usize, sheet.len() / text::WIDTH, first, end].map(bits));
             let [r, g, b, see] = p.faint;
             to.extend([p.scale, p.still as u32 as f32, r, g, b, see, p.marks.0, p.marks.1]);
+            to.extend([p.boxes, a.unfolded()].map(bits));
             for (i, list) in &p.new {
                 let (at, n) = list.place();
                 to.extend([*i, at, n].map(bits));
             }
-            for &(i, x, y) in &p.draw {
-                to.extend([bits(i), x, y]);
+            for d in &p.draw {
+                to.extend([bits(d.tile), d.x, d.y, bits(d.boxes.len()), bits(d.letters.len())]);
+                to.extend(d.boxes.iter().chain(&d.letters).flat_map(|&(from, n)| [bits(from), bits(n)]));
             }
             *last = p;
         });
@@ -260,10 +263,46 @@ mod tests {
                     _ => {}
                 }
                 let p = a.picture(now);
-                assert!(p.scale.is_finite() && p.scale > 0. && p.draw.iter().all(|d| d.1.is_finite() && d.2.is_finite()));
+                assert!(p.scale.is_finite() && p.scale > 0. && p.draw.iter().all(|d| d.x.is_finite() && d.y.is_finite()));
                 assert!(!p.draw.is_empty());
             }
         }
+    }
+
+    /// One turn of the wheel after a pause, with the mouse moving all the time: the zoom grows softly, picture by picture, and gets where it should.
+    #[test]
+    fn the_wheel_zooms_evenly() {
+        let mut a = app(1440.);
+        for t in 0..60 {
+            a.picture(t as f64 * 16.);
+        }
+        let first = a.picture(5000.).scale;
+        a.moved(1, 700., 400., 9000.);
+        a.zoom(1.25, 700., 400., true);
+        let mut last = first;
+        for i in 1..120 {
+            let now = 9000. + i as f64 * 5.5;
+            a.moved(1, 700. + (i % 2) as f64, 400., now - 0.5);
+            let z = a.picture(now).scale;
+            assert!(z >= last && z / last < 1.03, "picture {i}: from {last} to {z}");
+            last = z;
+        }
+        assert!((last / first - 1.25).abs() < 1e-3);
+    }
+
+    /// The board stays where a mouse lets go of it.
+    #[test]
+    fn a_mouse_puts_the_board_down() {
+        let mut a = app(1440.);
+        a.picture(0.);
+        a.press(1, 700., 400., 1000.);
+        for i in 1..20 {
+            a.moved(1, 700. + i as f64 * 10., 400., 1000. + i as f64 * 8.);
+        }
+        a.release(1, 1155., false);
+        let place = |p: app::Picture| (p.draw[0].x, p.draw[0].y);
+        let first = place(a.picture(1160.));
+        assert!((1..50).all(|i| place(a.picture(1160. + i as f64 * 8.)) == first));
     }
 
     #[test]
