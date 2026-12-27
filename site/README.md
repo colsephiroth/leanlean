@@ -17,7 +17,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 
 ## How it gets online
 
-After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare Pages serves what's there, as it is. That branch gets written over each time, so never change anything on it.
+After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare serves what's there, as it is, and only at leanlean.fillinger.xyz: `make.py` writes the settings for that, `wrangler.json`, next to the page. That branch gets written over each time, so never change anything on it.
 
 The job doesn't wait for the proofs. Another one checks those, and that takes much longer. So the site has two parts, and each may come from another version of main:
 
