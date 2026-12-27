@@ -17,6 +17,7 @@ import Tests.X86.WholeMore
 import Tests.X86.Single
 import Tests.X86.Days
 import Tests.X86.Dividing
+import Tests.X86.Answers
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
