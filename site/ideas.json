@@ -85,6 +85,9 @@
     "returns",
     "compile-def",
     "shared-proof",
+    "costs",
+    "count-steps",
+    "cache-model",
     "time"
    ],
    "does": "What is promised about compiled code, and the command that makes the code and proves the promise.",
@@ -465,14 +468,52 @@
    ]
   },
   {
+   "id": "costs",
+   "name": "What a function costs",
+   "state": "progress",
+   "does": "`compile_def` writes down how many bytes the code has, how much stack it uses and how much memory it can need. You see it at the function, in your editor.",
+   "why": "A comment can go out of date, and the compiler knows these numbers anyway. If a change makes a function bigger, somebody notices.",
+   "covers": "Bytes, stack and memory for every compiled function. It only keeps track, and makes nothing faster.",
+   "sorted": "Decided on December 26. The work has started, and nothing of it is on main yet.",
+   "kids": [
+    "compile-def"
+   ]
+  },
+  {
+   "id": "count-steps",
+   "name": "Count the instructions",
+   "state": "scope",
+   "does": "A proved limit for how many instructions a function runs, and for how often it reads and writes memory. It depends on the input, like the length of a list.",
+   "why": "That's the part of being fast that can be proved. Seconds depend on the chip, so they're only measured.",
+   "sorted": "Decided on December 26. It comes after arrays and strings.",
+   "kids": [
+    "costs",
+    "returns",
+    "hardware"
+   ]
+  },
+  {
+   "id": "cache-model",
+   "name": "A model of the chip's caches",
+   "state": "idea",
+   "does": "A chip keeps the memory that it used last close by, and everything else is much slower. The model would say how many blocks of 64 bytes a function touches, and at most how often it has to wait for one.",
+   "why": "Caches matter a lot for speed, and not at all for being right on one core. So it would sit beside the description of the chip, and no proof about being right would depend on it.",
+   "sorted": "It would come after counting instructions. The sizes of the caches would be settings for each chip, and we'd compare the model with real ones.",
+   "unsure": "Chip makers don't say everything that their caches do, so it stays a simplification.",
+   "kids": [
+    "count-steps",
+    "hardware"
+   ]
+  },
+  {
    "id": "time",
    "name": "Time and secrets",
    "state": "out",
-   "does": "Claims about how long code takes, or that it never gives away a password or a key.",
+   "does": "Claims about how many seconds code takes, or that it never gives away a password or a key.",
    "why": "Even right code can leak a secret through its timing, or through what it leaves behind in registers.",
    "until": "Nobody has said when. Proofs about secrets from the project before this one are waiting for a place.",
    "tag": "Not now",
-   "sorted": "The README says that the promise leaves out time, and what's left in registers.",
+   "sorted": "The README says that the promise leaves out time, and what's left in registers. Counting instructions is in scope now, but seconds aren't.",
    "kids": [
     "returns",
     "hardware"

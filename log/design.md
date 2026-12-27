@@ -141,6 +141,15 @@ Being right comes first, and speed comes back later. Pull request 30, with const
 - **README:** not there. Layer 5 only says what’s slow.
 - **From:** “i'm thinking we just put performance work on hold till later, you know whole premature optimization dealio” [Dec 26, 6:03 PM](chat/2026-12-26.md#JTiJi2yBQzc98wsYadzCfi) · “we're planning on adding all the instructions eventually” [Dec 26, 6:03 PM](chat/2026-12-26.md#7nzH15ePVkffXFyfvSCKkA) · “Merge 30” [Dec 26, 6:04 PM](chat/2026-12-26.md#AN4swgisrNmH8DMyxmNFZg)
 
+#### Every compiled function says what it costs
+
+`compile_def` writes down how many bytes the code has, how much stack it uses and how much memory it can need, and you see that at the function. After arrays and strings come proved counts of instructions, and of how often a function reads and writes memory.
+
+- **Why:** A comment can go out of date, and the compiler knows these numbers anyway. It’s keeping track and not optimizing, so it fits with performance work being on hold.
+- **State:** the first part is being built, and the counts aren’t built yet
+- **README:** not there yet
+- **From:** “aren't we able to keep track of things related to performance?” [Dec 26, 8:20 PM](chat/2026-12-26.md#TekkbmASUTU4d9sdni9KTK) · “yeah i like that idea” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo)
+
 ### Memory and permissions
 
 #### Memory is separate from what runs in it
@@ -497,6 +506,8 @@ Agreed as ideas or open points. Nothing here has started.
   “microvirtualization for unproven code especially compiled code from other languages” [Dec 25, 10:34 PM](chat/2026-12-25.md#XhC2YX69fd7oZizUKQU9wa) · “the thing running in the box would have no way of knowing it was in the box” [Dec 25, 10:45 PM](chat/2026-12-25.md#4EaJzVULaCnRcPRaL9XjL7) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
 - **Faster code with a proof:** Any version of a function can be swapped for a faster one that’s proved equal. That goes for machine code too.
   “impl functions can be swapped out at will as long as we're able to prove the behaivor doesn't change” [Dec 25, 11:26 PM](chat/2026-12-25.md#JJTzkgBN8t48JE9qsb2HXV) · “Add them to the README” [Dec 25, 11:36 PM](chat/2026-12-25.md#AbYJMrc9ZrmTycAYATxRxS)
+- **A model of the chip’s caches:** It would sit beside the description of the chip, so that no proof about being right depends on it. I’d do it after the counts, with the sizes of the caches as settings for each chip, and compare it with real chips.
+  “that'll be very useful from a performance one” [Dec 26, 8:23 PM](chat/2026-12-26.md#QvxFwV7QFdSJGzorwsLeFo)
 - **Changing a program while it runs, with a live view:** Calls always go to a function’s newest version, and a patch gets in only with a proof. Layouts would let the view show values and not bytes.
   “a live view into the running program + versioned functions where each call always uses the newest version” [Dec 25, 11:32 PM](chat/2026-12-25.md#WdyPAxpZP9kYzn6MpTM9e8) · “it's just an idea for now” [Dec 25, 11:36 PM](chat/2026-12-25.md#VwQDNp9J59EWs5AVLxfzwp) · “well still a thing for later” [Dec 26, 12:33 AM](chat/2026-12-26.md#FiDdgnrjoD58muwFG7dpFe)
 - **C’s own layout:** The real second layout, once something needs it, like passing a structure to C. Until then a small made-up one checks that Lean’s habits don’t slip in.
@@ -592,7 +603,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `592cc63`, December 26. I changed neither.
+Compared with the README on `main` at `64482e5`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
