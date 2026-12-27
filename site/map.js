@@ -5,7 +5,7 @@ const PEN = '"Caveat Brush","Shantell Sans","Comic Sans MS",cursive', SANS = '"S
 /* In the order of map/src/text.rs: names, small lines, code, headings, numbers, the note. */
 const FONTS = [['600', SANS], ['500', SANS], ['500', MONO], ['400', PEN], ['700', SANS], ['400', PEN]];
 /* In the order of `Inks` in map/src/board.rs. */
-const INKS = ['--bg', '--ink', '--soft', '--line', '--blue', '--green', '--red', '--orange', '--sticky', '--note'];
+const INKS = ['--bg', '--ink', '--soft', '--line', '--blue', '--green', '--red', '--orange'];
 
 /* A piece of a line with round ends, or a filled box. One pixel at the edge is half see-through, so it's smooth. */
 const LINES = [`#version 300 es
@@ -149,10 +149,13 @@ function painter(canvas) {
       if (!i && crowd) crowd.old = true;
       if (l.n = n) { if (i) enough(n); gl.bindBuffer(gl.ARRAY_BUFFER, l.buffer); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(memory, at, n * KINDS[kind][0] * (i ? 4 : 1)), gl.STATIC_DRAW); }
     },
-    draw(scale, still, ink, marks, tiles) {
+    draw(scale, still, ink, marks, tiles, [shore, across]) {
       const { width: w, height: h } = canvas, use = p => { gl.useProgram(p.p); gl.uniform2f(p.screen, w, h); return p.place; };
       paint.things = 0;
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      // Behind the border, the board has another color.
+      const from = Math.max(0, Math.round(shore)), rest = (across ? h : w) - from;
+      if (paint.sand && rest > 0) { gl.enable(gl.SCISSOR_TEST); across ? gl.scissor(0, 0, w, rest) : gl.scissor(from, 0, rest, h); gl.clearColor(...paint.sand, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); }
       if (lists[0]?.n > 4000) crowded(w, h, scale, still, ...marks, ink); else if (lists[0]?.n) thin(w, h, scale, ...marks, ink);
       const place = use(lines);
       for (const [i, x, y] of tiles) { gl.uniform3f(place, scale, x, y); one(lists[2 + 3 * i]); }
@@ -199,7 +202,7 @@ function pack({ start, note, nodes, links }) {
   const parts = [], words = new TextEncoder(), number = n => parts.push(new Uint8Array(new Uint32Array([n]).buffer)), text = s => { const b = words.encode(s); number(b.length); parts.push(b); };
   number(start.length); start.forEach(number);
   number(note.length); note.forEach(text);
-  number(nodes.length); for (const n of nodes) { number(n.look | (n.idea ? 256 : 0) | n.state << 16); text(n.name); text(n.small); }
+  number(nodes.length); for (const n of nodes) { number(n.look | n.idea << 8 | n.part << 9 | n.trusted << 10); number(n.needs); text(n.name); text(n.small); }
   number(links.length); parts.push(new Uint8Array(new Uint32Array(links.flat()).buffer));
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
@@ -207,8 +210,8 @@ function pack({ start, note, nodes, links }) {
 }
 
 /**
- * Open the map on a canvas. `graph` is { start, note, nodes: [{ name, small, look, idea, state }], links: [[from, to, by hand or not]] }.
- * `free` says which part of the canvas nothing covers, as [x, y, width, height]. `on` hears about it when something gets opened, folded or pointed at.
+ * Open the map on a canvas. `graph` is { start, note, nodes: [{ name, small, look, idea, part, trusted, needs }], links: [[from, to, by hand or not]] }. `needs` has one bit for each trusted idea that something rests on.
+ * `free` says which part of the canvas nothing covers, as [x, y, width, height]. `on` hears about it when something gets opened, folded or pointed at, and in each picture where the border is.
  */
 export async function open(canvas, graph, free, on) {
   const file = fetch(new URL('map.wasm', import.meta.url), { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('map.wasm: ' + r.status); return r.arrayBuffer(); });
@@ -246,14 +249,15 @@ export async function open(canvas, graph, free, on) {
     if (stopped) return;
     const { buffer } = raw.memory, bits = new Uint32Array(buffer, at), place = new Float32Array(buffer, at), [todo, lists, tiles, sheet, rows, first, end] = bits;
     if (end) paint.letters(buffer, sheet, rows, first, end);
-    let i = 17;
-    for (; i < 17 + 3 * lists; i += 3) paint.keep(bits[i], buffer, bits[i + 1], bits[i + 2]);
+    let i = 19;
+    for (; i < 19 + 3 * lists; i += 3) paint.keep(bits[i], buffer, bits[i + 1], bits[i + 2]);
     if (todo & 1) {
       const parts = n => Array.from({ length: n }, () => [bits[i++], bits[i++]]);
       const where = Array.from({ length: tiles }, () => { const [t, , , boxes, words] = bits.subarray(i, i += 5); return [t, place[i - 4], place[i - 3], parts(boxes), parts(words)]; });
-      const show = () => paint.draw(place[7], place[8], place.subarray(9, 13), place.subarray(13, 15), where);
+      const show = () => paint.draw(place[7], place[8], place.subarray(9, 13), place.subarray(13, 15), where, place.subarray(17, 19));
       paint.boxes = [bits[15], bits[16]];
       times ? times.draw(show) : show();
+      on.shore(place[17] * canvas.clientWidth / canvas.width, place[18]);
     }
     times?.done(performance.now() - from, todo & 2 || canvas.classList.contains('drag'), fed);
     fed = 0;
@@ -275,7 +279,9 @@ export async function open(canvas, graph, free, on) {
   };
   const probe = document.createElement('i'); probe.hidden = true; canvas.after(probe);
   const look = () => {
-    const bytes = INKS.flatMap(name => { probe.style.color = `var(${name})`; const c = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number); return [...c, 255]; });
+    const color = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number); };
+    const bytes = INKS.flatMap(name => [...color(name), 255]);
+    paint.sand = color('--sand').map(v => v / 255);
     send(new Uint8Array(bytes)); act('look')(); ready();
   };
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
@@ -339,5 +345,5 @@ export async function open(canvas, graph, free, on) {
   const soon = window.requestIdleCallback || (f => setTimeout(f, 40)), prepare = () => { if (call.prepare()) soon(prepare); };
   soon(prepare); ready = () => soon(prepare);
   if (stopped) throw new Error('The map stopped.');
-  return { resize, about: (dir, k) => call.about(dir, k), mask: () => call.mask(), ...Object.fromEntries(['go', 'show', 'fit', 'everything', 'start_over', 'filter', 'zoom_step'].map(n => [n, act(n)])) };
+  return { resize, about: (dir, k) => call.about(dir, k), mask: () => call.mask(), ...Object.fromEntries(['go', 'show', 'fit', 'everything', 'start_over', 'filter', 'side', 'zoom_step'].map(n => [n, act(n)])) };
 }
