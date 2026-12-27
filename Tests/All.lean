@@ -40,6 +40,7 @@ import Tests.X86.AnySizeMore
 import Tests.X86.AnySizeClaims
 import Tests.X86.Dividing
 import Tests.X86.Answers
+import Tests.X86.WhichWay
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
@@ -69,6 +70,7 @@ import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
+import Tests.Arm.WhichWay
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
