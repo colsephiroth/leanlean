@@ -1244,13 +1244,14 @@ theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) 
 inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
+  | note (s : Word)
 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
-  ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
+  ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 ```
 
-- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m.
-- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. A cell can also say that it stays for good. Then nobody counts, as in Lean.
+- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number.
+- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. A cell can also say that it stays for good. Then nobody counts, as in Lean.
 
 And this is what a compiled function promises about it:
 
@@ -1475,15 +1476,10 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
-
-inductive Holder where
-  | value (w : Word) (m : Made)
-  | room (a : Word) (n : Nat)
-  | note (s : Word)
 ```
 
-- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s. Whoever holds something of a pool holds a value m in a word w, an empty block of n boxes at a, or the knowledge that the note says s.
-- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is one box of memory that nothing else in the pool ever writes to, and that's proved.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s.
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 
