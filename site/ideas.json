@@ -1804,7 +1804,10 @@
     "Tests/X86/PoolCheats.lean",
     "Tests/Single.lean",
     "Tests/X86/Single.lean",
-    "Tests/Arm/Single.lean"
+    "Tests/Arm/Single.lean",
+    "Tests/Proofs.lean",
+    "Tests/X86/Proofs.lean",
+    "Tests/Arm/Proofs.lean"
    ],
    "defs": [
     {

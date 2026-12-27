@@ -914,6 +914,42 @@ This works in functions that make values, and in ones that only look:
 - **From a number:** `Char.ofNat n`, and `Char.ofNatAux n h` with a proof that there's such a letter
 - **Numbers like that in general:** a letter is a `UInt32`, so those work too, and `UInt16`. Like all numbers here, they go in a register, and in a list they sit in the word itself.
 
+### Functions that ask for a proof
+
+A function can ask for something to be true, and then whoever calls it has to prove that:
+
+```lean
+def backFrom (xs : Array Nat) (i : Nat) (h : i ≤ xs.size) : List Nat := match i with
+  | 0 => []
+  | n + 1 => xs[n] :: backFrom xs n (by omega)
+
+def addUp (xs ys : List Nat) (h : xs.length = ys.length) : List Nat := match xs, ys, h with
+  | [], [], _ => []
+  | x :: xs, y :: ys, h => (x + y) :: addUp xs ys (by simpa using h)
+
+compile_def backFrom
+compile_def addUp
+```
+
+- **Math:** backFrom(xs, i) = [xᵢ₋₁, …, x₀] for i ≤ |xs|, and addUp(xs, ys) = [x₁ + y₁, …, xₙ + yₙ] for |xs| = |ys|
+- **English:** the first one gives everything before place `i`, from the back. The second one adds up two lists, item by item. Both are only for arguments that fit.
+
+A proof isn't there when the program runs. It takes no register, and nobody looks at it. But the compiler does, and it saves work:
+
+- **No question about the range:** `backFrom` reads `xs[n]` right away, because the proof says that there is an item `n`.
+- **No code for what can't happen:** in `addUp`, one list can't be over before the other. The compiler proves that from `h`, so that case is just a way out that nobody ever takes.
+
+A proof can also be a part of a value. A `Fin xs.length` is a number with a proof that it's a place in `xs`, and to the machine it's just the number. So this has no question in it either:
+
+```lean
+def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
+```
+
+- **Math:** itemAt(xs, i) = [xᵢ] for i ∈ {0, …, |xs| − 1}
+- **English:** the type of `i` speaks of `xs`, the other argument. That's fine, also when one such function calls another.
+
+The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
+
 ## Numbers of any size
 
 A `Nat` in Lean has no limit, and in a function that makes values it has none here either:
