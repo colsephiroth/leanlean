@@ -1,0 +1,421 @@
+import LeanLean.Chip
+import LeanLean.Steps
+
+/-! # Layer 5: functions as values
+
+In Lean, a function can get another function handed to it, keep one in a list, or give one back. This file says what that means for machine code. There are two parts to it:
+
+1. **Where the code is.** A function that gets another one doesn't know which one that will be. So the code of all functions that can get handed around lies in one row somewhere in memory, the text. A claim about a function
+   like that holds for every text.
+2. **What a word promises that stands for a function.** It leads to an ordinary cell. The first link in it says where the function's code is, and the other ones lead to what the function remembers. That code keeps the
+   same promise as all other compiled code: call it with a value, and it comes back with the right answer.
+
+What it costs to call such a function isn't something that its caller can know. So the names of those numbers are in the claim: `Lib.stack f` and `Lib.room f x`.
+
+To know what a claim about a function like that promises, read this file down to the line that says so. -/
+
+namespace LeanLean
+
+variable {bits : Nat}
+
+/-! ## The text -/
+
+/-- The same computer, with some code already in memory.
+
+**Math:** T with text = t and base = b. slip(c) is slip(c) ∪ {b, …, b + |t| − 1}, and called also says that for every i < |t|, mem(b + i) = tᵢ, and that this is code that can be called.
+
+**English:** nobody has written to that code since it was put there, and whoever calls a function only lends it. -/
+abbrev Target.with (T : Target bits) (base : Address bits) (text : List Byte) : Target bits :=
+  { T with
+    text, base
+    slip   := fun c a => T.slip c a ∨ row base text.length a
+    called := fun code place back s => T.called code place back s ∧ T.called text base back s ∧ ∀ i (h : i < text.length), s.2 (base + BitVec.ofNat bits i) = text[i] }
+
+/-- This code is a part of the text.
+
+**Math:** text = u ++ code ++ v and a = base + |u| for some rows of bytes u and v, and whoever can call the text can call the code at a.
+
+**English:** the second part is about chips where code can't start everywhere, like Arm. -/
+structure Target.Has (T : Target bits) (code : List Byte) (a : Address bits) : Prop where
+  there : ∃ before after, T.text = before ++ (code ++ after) ∧ a = T.base + BitVec.ofNat bits before.length
+  can   : ∀ back s, T.called [] T.base back s → T.called code a back s
+
+/-- The claim about code that others may call from anywhere, also from inside the text.
+
+**Math:** the same as Returns(code, x, y, stack), said about the way from the call to the end and not about the first time that pc = back
+
+**English:** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that's not enough to know: `f` can call `g`, and `g` can call `f` again, and then the core comes by at the same place
+in the middle of it. So this says that there is a way from the call to the end where every step is fine, however often it comes by. -/
+structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
+  works : Compile.Works T code x y stack False
+  fits  : (Passed.words bits x).length ≤ T.argument.length
+  small : stack < 2 ^ 31
+  whole : Passed.whole bits x ∧ Passed.whole bits y
+
+/-- If there's no text, that's more than `Returns` says. -/
+theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = []) :
+    Returns T code x y stack := h.works.returns none_ h.fits h.small h.whole
+
+/-! ## What a function costs -/
+
+variable {L : Layout}
+
+/-- Everything that's known about the functions that a program hands around.
+
+**Math:** a text and where it is, and for all sets α and β a map stack : (α → β) → ℕ and a map room : (α → β) → α → ℕ, with stack(f) < 2³¹, and with stack(f(x)) ≤ stack(f) if f(x) is a function too
+
+**English:** `stack f` is how many boxes of the stack a call of `f` needs at most, whatever it gets, and `room f x` is how much new memory `f` needs for `x`. These numbers are only there for the claims. No program ever looks at them.
+A function with two arguments gets one after the other, so `f x` is a function too, and `stack f` is enough for that one as well. -/
+class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts L)) where
+  text  : List Byte
+  base  : Word
+  stack : ∀ {α β : Type}, (α → β) → Nat
+  room  : ∀ {α β : Type}, (α → β) → α → Nat
+  small : ∀ {α β : Type} (f : α → β), stack f < 2 ^ 31
+  more  : ∀ {α β γ : Type} (f : α → β → γ) (x : α), stack (f x) ≤ stack f
+
+/-- The computer, with the text in memory. -/
+abbrev Lib.on {T : Target 64} {L : Layout} {C : Counts L} (lib : Lib T C) : Target 64 := T.with lib.base lib.text
+
+/-- **What it means that a word stands for a function.** `M` are the cells that there are.
+
+**Math:** there are a value m = cell(i, linked(nat(a)), …) that w stands for, where a is small enough for a link, and a code at a in the text, such that for every x and v where v stands for x, and every pool P, there's an r with
+Comes(code, (desk, w, v, P), r, stack f), Gives(desk, f x, others, left(P), room(f, x), r) and dom(P) ⊆ dom(r₂)
+
+**English:** the word leads to a cell, and the first link in that is the address of some code. Whoever has the cell and an argument can call that code with both, and gets the word for `f x`. That's the same promise as `Makes`. What
+else is in the cell is only between the code and whoever made the cell. -/
+def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
+  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
+    ∀ (desk : Word) (x : α) (v : Word) (others : List Holder) (P : Pool 64), Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r (lib.stack f) ∧ Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+/-- With a text, a function is a value like any other.
+
+**Math:** made(f) = fn(Stands(f)) -/
+instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → β) where made f := .fn (lib.Stands f)
+
+/-- What `f.compiled` says about a function that gets another function, or makes one. It's `Makes`, for code that can also be called from inside the text.
+
+**Math:** ∃ r. Comes(code, x, r) ∧ Gives(desk, v, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂) -/
+def MakesAnywhere (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
+  ∃ r : Word × Pool 64, Comes T code x r stack ∧ Gives C desk (made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+/-- That's more than `Makes`, if there's no text. -/
+theorem MakesAnywhere.makes {T : Target 64} {code : List Byte} {C : Counts L} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room stack : Nat}
+    (h : MakesAnywhere T code C desk x v others P room stack) (none_ : T.text = []) : Makes T code C desk x v others P room stack :=
+  let ⟨r, a, b⟩ := h; ⟨r, a.returns none_, b⟩
+
+/-! That's all that a claim says. From here on it's proofs, and nobody has to read them. -/
+
+namespace Compile
+
+/-! ## What's true without the text is true with it -/
+
+theorem Path.with {T : Target bits} {base : Address bits} {text : List Byte} {code mine lent : Address bits → Prop} {s t : T.chip.S} (p : Path T code mine lent s t) :
+    Path (T.with base text) code mine lent s t := by
+  induction p with
+  | here => exact .here
+  | step f st _ ih => exact .step ⟨f.here, f.goes, f.alone, f.blind⟩ st ih
+
+theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop}
+    (none_ : T.text = []) (w : Works T code x y n far) : Works (T.with base text) code x y n far where
+  runs place back s e out :=
+    let ⟨t, p, h⟩ := w.runs place back s ⟨e.loaded, e.begins, ⟨e.argument.1, e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := e.apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
+      fun a ha => let ⟨x, y, z, u⟩ := e.room a ha; ⟨x, y, fun h => z (.inl h), u⟩⟩ out
+    ⟨t, (p.mono (fun a h => .inl (h.resolve_right (by rw [Target.Runs, none_]; exact Nat.not_lt_zero _))) (fun _ => id) fun a h => .inr (h.imp id (.imp id .inl))).with,
+      h.1, ⟨h.2.1.1, h.2.1.2, h.2.1.3⟩, h.2.2⟩
+  yours := w.yours
+  over := w.over
+
+/-- The compiler is right there too. -/
+def Speaks.with {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (none_ : T.text = [] ∧ T.base = 0) (base : Word) (text : List Byte) : Speaks C R (T.with base text) :=
+  { K with
+    slip := fun c a => by
+      show T.slip c a ∨ row base text.length a ↔ _
+      rw [K.slip, Target.Runs, none_.1, or_iff_left none_runs]; rfl
+    called := fun {code place back s} => by
+      show T.called code place back s ∧ T.called text base back s ∧ _ ↔ _
+      rw [K.called, K.called, none_.1, none_.2]
+      exact ⟨fun ⟨a, b, l⟩ => ⟨a.1, l, b.1.1.1, b.1.1.2.1⟩, fun ⟨a, l⟩ => ⟨⟨a, .none⟩, ⟨⟨⟨l.fresh, l.even, a.1.2.2⟩, a.2⟩, .none⟩, l.bytes⟩⟩ }
+
+/-- Code that starts at a place in the text where code can start. -/
+theorem _root_.LeanLean.Target.Has.of {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {code : List Byte} {k : Nat} (sits : Sits T.text code k) (even : C.even ∣ k) :
+    T.Has code (T.base + BitVec.ofNat 64 k) where
+  there := let ⟨u, v, e, l⟩ := sits; ⟨u, v, e, by rw [l]⟩
+  can back s h := by
+    obtain ⟨⟨⟨-, -, b⟩, e⟩, l⟩ := K.called.1 h
+    exact K.called.2 ⟨⟨⟨fun a ha => l.fresh a (sits.row ha), Chip.even_add l.even even, b⟩, e⟩, l⟩
+
+theorem _root_.LeanLean.Target.Has.sits {T : Target 64} {code : List Byte} {a : Word} (h : T.Has code a) : ∃ k, a = T.base + BitVec.ofNat 64 k ∧ Sits T.text code k :=
+  let ⟨u, v, e, l⟩ := h.there; ⟨_, l, u, v, e, rfl⟩
+
+/-- With more stack than it needs, it works too. -/
+theorem _root_.LeanLean.Comes.more {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {n m : Nat} (h : Comes T code x y n)
+    (le : n ≤ m) (small : m < 2 ^ 31) : Comes T code x y m where
+  works := by
+    refine ⟨fun place back s e o => ?_, h.works.yours, h.works.over⟩
+    have wide (a : Word) (h : T.stack s.1 n a) : T.stack s.1 m a := by
+      rw [K.stack, row_depth (Nat.le_refl _) (by omega)] at h ⊢; omega
+    obtain ⟨t, p, home, holds, rest, kept⟩ := h.works.runs place back s ⟨e.loaded, e.begins, e.argument, e.called, e.apart, fun a h => e.room a (wide a h)⟩ o
+    exact ⟨t, p.mono (fun _ => id) (fun a h => h.imp id (wide a)) fun _ => .inr, home, holds, fun a h h' => rest a h fun k => h' (wide a k), kept⟩
+  fits := h.fits
+  small := small
+  whole := h.whole
+
+/-! For a function that calls another one, and knows which. -/
+
+theorem Answers.of_plain {T : Target bits} {base : Address bits} {text : List Byte} (none_ : T.text = []) {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat}
+    {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers (T.with base text) code (some i ≠ none) args got second info kept :=
+  .of_works x y (far := some i ≠ none) ⟨fun place back s e out => ((Works.of_returns r).with none_).runs place back s e fun _ => out nofun, r.yours, r.over⟩ words answer more gave lent back
+
+theorem Answers.of_comes {T : Target bits} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+    (x : α) (y : β) (r : Comes T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code (some i ≠ none) args got second info kept :=
+  .of_works x y (far := some i ≠ none) ⟨fun place back s e _ => r.works.runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
+
+/-! ## From one function to another
+
+A function that calls another one through its address doesn't go there with a call. It puts everything where it has to be and jumps, and the other function goes back to the first one's caller. -/
+
+/-- **English:** if some code gets from its start to the start of `code`, and nothing that a function counts on is different there, then it does what `code` does. -/
+theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {α β : Type} [Passed α] [Passed β] {way code : List Byte} {a : Word} {x : α} {y : β} {n : Nat} (has : T.Has code a)
+    (few : (Passed.words 64 x).length ≤ R.args) (w : Works T code x y n False)
+    (go : ∀ place back s, Enters T way place back x s n → ∃ c : C.Core, Path T (Zone T place way.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+        (fun a => row place way.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s (K.set s.1 c, s.2) ∧ C.pc c = a ∧ C.sp c = C.sp (K.get s.1) ∧ (∀ i < R.args, C.r c (R.argument i) = C.r (K.get s.1) (R.argument i)) ∧
+        (∀ q ∈ C.theirs, C.r c q = C.r (K.get s.1) q)) : Works T way x y n False where
+  runs place back s e _ := by
+    obtain ⟨c, p, pc, sp, args, theirs⟩ := go place back s e
+    obtain ⟨k, at_, sits⟩ := has.sits
+    have called := K.called.1 e.called
+    obtain ⟨⟨⟨-, -, b⟩, es, rd⟩, l⟩ := called
+    have slip (a) : T.slip (K.set s.1 c) a ↔ T.slip s.1 a := by rw [K.slip, K.slip, K.get_set, sp]
+    have stack (a) : T.stack (K.set s.1 c) n a ↔ T.stack s.1 n a := by rw [K.stack, K.stack, K.get_set, sp]
+    have own (b) (h : row a code.length b) : T.Runs b := sits.row (at_ ▸ h)
+    have lent (b) (h : T.Runs b) : T.slip s.1 b := (K.slip ..).2 (.inr h)
+    have b' : R.Back (K.get (K.set s.1 c)) s.2 back := R.back_same (fun q hq => by rw [K.get_set]; exact theirs q (R.link_theirs q hq)) (by rw [K.get_set, sp]) (fun _ _ => rfl) b
+    have l' : Loaded C T.text T.base (K.get (K.set s.1 c)) s.2 := by
+      refine l.along K (lent := T.slip s.1) ⟨lent, fun b h h' => ?_⟩ p fun _ _ => rfl
+      exact h.elim (fun h => (e.apart b h).2.2 (lent b h')) fun h => (e.room b h).2.2.1 (lent b h')
+    have can : T.called code a back (K.set s.1 c, s.2) := has.can back _ <| K.called.2 ⟨⟨⟨fun _ h => absurd h (Nat.not_lt_zero _), l'.even, b'⟩, by rw [K.get_set, sp]; exact es, K.ready_set _ rd⟩, l'⟩
+    have enters : Enters T code a back x (K.set s.1 c, s.2) n := by
+      refine ⟨fun i h => ?_, by rw [K.pc, K.get_set]; exact pc, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_⟩
+      · rw [← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
+      · have := e.argument.1 i h
+        rw [K.argument i (by omega)] at this ⊢
+        rw [K.get_set, args i (by omega)]; exact this
+      · have := e.apart b h
+        exact ⟨fun h => this.2.2 (lent b (own b h)), this.2.1, fun h => this.2.2 ((slip b).1 h)⟩
+      · have := e.room b ((stack b).1 h)
+        exact ⟨fun h => this.2.2.1 (lent b (own b h)), this.2.1, fun h => this.2.2.1 ((slip b).1 h), this.2.2.2⟩
+    obtain ⟨t, q, home, holds, rest, kept⟩ := w.runs a back _ enters nofun
+    refine ⟨t, p.trans (q.mono (fun b h => .inr (h.elim (own b) id)) (fun b h => h.imp id (stack b).1) fun b h => .inr ?_), home, holds, fun b h h' => rest b h fun h => h' ((stack b).1 h), ?_⟩
+    · exact h.elim (fun h => .inr (.inr (lent b (own b h)))) fun h => .inr (h.imp id (slip b).1)
+    · have := K.kept.1 kept
+      rw [K.get_set, sp] at this
+      exact K.kept.2 ⟨⟨this.1.1, fun q hq => (this.1.2 q hq).trans (theirs q (K.keeps_theirs q hq))⟩, this.2⟩
+  yours := w.yours
+  over := w.over
+
+end Compile
+
+/-! ## Making a function, and calling one -/
+
+variable {T : Target 64} {C : Counts L} {α β : Type} [MadeOf α] [MadeOf β] {f : α → β}
+
+theorem Lib.stays (lib : Lib T C) (f : α → β) : Stays L (lib.Stands f) where
+  grow h := fun ⟨i, a, ps, code, is, r⟩ => ⟨i, a, ps, code, is.grow h, r⟩
+  keep once h c real := fun ⟨i, a, ps, code, is, r⟩ l => ⟨i, a, ps, code, is.keep once h c real l, r⟩
+
+variable [lib : Lib T C] {desk w v : Word} {R others : List Holder} {P : Pool 64} {x : α}
+
+/-- What a word for a function comes with. -/
+structure Lib.Has (lib : Lib T C) (f : α → β) (w : Word) (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte) : Prop where
+  small : L.nat.of a.toNat < 2 ^ 64
+  there : lib.on.Has code a
+  keeps : ∀ (desk : Word) (x : α) (v : Word) (others : List Holder) (P : Pool 64), Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r (lib.stack f) ∧ Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+/-- **Whoever has a function has a cell.** -/
+theorem Fine.opened {c : Piece 64} (h : Fine C desk c (.value w (made f) :: R)) : ∃ i a ps code, lib.Has f w i a ps code ∧ Fine C desk c (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: R) := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  have is := v w _ (.head _)
+  cases is with
+  | fn _ _ is =>
+    obtain ⟨i, a, ps, code, is, small, there, keeps⟩ := is
+    refine ⟨i, a, ps, code, ⟨small, there, keeps⟩, M, free, lo, hi, g, r, fun x n k => ?_⟩
+    rcases List.mem_cons.1 k with e | k
+    · cases e; exact is
+    · exact v x n (.tail _ k)
+
+/-- **Making a function** is making that cell. -/
+theorem Fine.closed {c : Piece 64} {i : Nat} {a : Word} {ps : List (Part Made)} {code : List Byte} (h : Fine C desk c (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: R)) (has : lib.Has f w i a ps code) :
+    Fine C desk c (.value w (made f) :: R) := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  refine ⟨M, free, lo, hi, g, r, fun x n k => ?_⟩
+  rcases List.mem_cons.1 k with e | k
+  · cases e; exact .fn (v w _ (.head _)) (lib.stays f) ⟨i, a, ps, code, v w _ (.head _), has.small, has.there, has.keeps⟩
+  · exact v x n (.tail _ k)
+
+/-- What a call of a function that's only known as a word comes to. -/
+structure Lib.Reply (lib : Lib T C) (f : α → β) (desk w v : Word) (P : Pool 64) (x : α) (others : List Holder) (r : Word × Pool 64) : Prop where
+  code  : ∃ i a ps code, L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧ Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) ∧ Comes lib.on code (desk, w, v, P) r (lib.stack f)
+  gives : Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r
+  keeps : ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+theorem Lib.reply (h : Fine C desk P.bytes.out (.value w (made f) :: .value v (made x) :: others)) : ∃ r, lib.Reply f desk w v P x others r := by
+  obtain ⟨i, a, ps, code, has, fine⟩ := h.opened
+  obtain ⟨r, comes, gives, keeps⟩ := has.keeps desk x v others P fine
+  exact ⟨r, ⟨i, a, ps, code, has.small, has.there, fine, comes⟩, gives, keeps⟩
+
+/-- **Call a function that somebody handed over.** The code for it is `Lib.jump`. -/
+noncomputable def Lib.call (lib : Lib T C) (desk w v : Word) (f : Erased (α → β)) (x : Erased α) (others : Erased (List Holder)) (P : Pool 64)
+    (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: others.out)) :
+    {r : Word × Pool 64 // Gives C desk (made (f.out x.out)) others.out (P.bytes.out.left desk) (lib.room f.out x.out) r} :=
+  ⟨(Lib.reply h).choose, (Lib.reply h).choose_spec.gives⟩
+
+/-! ## The code for that -/
+
+/-- The first link of a cell, if that's a number that fits in it. -/
+theorem Fine.first {c : Piece 64} {i n : Nat} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i (.linked (.nat n) :: ps)) :: R)) (small : L.nat.of n < 2 ^ 64) :
+    Can c w C.linkAt ∧ c.num (w.toNat + C.linkAt) = BitVec.ofNat 64 (L.nat.of n) := by
+  have mem : (L.partAt ((Part.linked (Made.nat n) :: ps).map Part.kind) 0, Made.nat n) ∈ (Made.cell i (.linked (.nat n) :: ps)).slots L := .head _
+  have at_ := h.can_slot (.head _) _ mem
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  have is := v w _ (.head _)
+  have : ∃ o ∈ M, o.at_ = w := by cases is with | cell o m _ e => exact ⟨o, m, e⟩
+  obtain ⟨o, hm, rfl⟩ := this
+  have k := g.slots r hm is rfl
+  have e := k.2.2.2.1 0 (Nat.zero_lt_succ _)
+  have e : L.partAt ((Part.linked (Made.nat n) :: ps).map Part.kind) 0 = C.linkAt := e
+  have is := (k.2.2.2.2 _ mem).2.2
+  simp only [e] at at_ is
+  cases is with
+  | nat _ word => exact ⟨at_, word⟩
+  | big _ _ _ _ _ _ _ none_ => omega
+
+namespace Compile
+
+/-- What a chip has to know to call a function that's only known as a word: some instructions that get the address, and one that jumps there.
+
+**English:** whatever is in the core, if the eight boxes at `linkAt` after its second argument say 2ˢ · a + p, then it ends up at a. It looks only at those boxes, writes nothing, and changes no register that counts. -/
+structure Jumps (C : Chip) (R : Calls C) (N : InWord) (linkAt : Nat) (is : List C.Instr) (jump : C.Instr) : Prop where
+  goes  : ∀ s, C.Goes s is
+  looks : ∀ (c : C.Core) m b, C.Looks (c, m) is b → row (C.r c (R.argument 1) + BitVec.ofNat 64 linkAt) 8 b
+  stores : ∀ s b, ¬ C.Stores s is b
+  able  : ∀ s, C.able (C.run s is).1 jump
+  still : ∀ c b, ¬ C.loads c jump b ∧ ¬ C.stores c jump b
+  there : ∀ (c : C.Core) m a, N.of a.toNat < 2 ^ 64 → wordAt m (C.r c (R.argument 1) + BitVec.ofNat 64 linkAt) = BitVec.ofNat 64 (N.of a.toNat) →
+    C.pc (C.exec (C.run (c, m) is).1 m jump).1 = a
+  same  : ∀ c m, C.sp (C.exec (C.run (c, m) is).1 m jump).1 = C.sp c ∧ (∀ i < R.args, C.r (C.exec (C.run (c, m) is).1 m jump).1 (R.argument i) = C.r c (R.argument i)) ∧
+    ∀ q ∈ C.theirs, C.r (C.exec (C.run (c, m) is).1 m jump).1 q = C.r c q
+  room  : 4 ≤ R.args
+
+variable {H : Chip} {A : Calls H}
+
+/-- **A call of a function that somebody handed over is right.** -/
+theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Jumps H A L.nat C.linkAt is jump) {f : Erased (α → β)} {x : Erased α} {others : Erased (List Holder)}
+    (h : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: others.out)) :
+    Works lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) (lib.call desk w v f x others P h) (lib.stack f.out) False := by
+  obtain ⟨⟨i, a, ps, code, small, has, fine, comes⟩, gives, keeps⟩ := (Lib.reply h).choose_spec
+  have w' : Works lib.on code (desk, w, v, P) (lib.call desk w v f x others P h) (lib.stack f.out) False :=
+    ⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := comes.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, comes.works.yours, comes.works.over⟩
+  obtain ⟨can, num⟩ := fine.first small
+  refine w'.jump K has (Nat.le_trans (show 3 ≤ 4 by decide) J.room) fun place back s e => ?_
+  obtain ⟨⟨⟨fresh, even, -⟩, -⟩, -⟩ := K.called.1 e.called
+  have loaded : Loaded H _ place (K.get s.1) s.2 := ⟨e.loaded, fresh, even⟩
+  have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 (lib.stack f.out) b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
+    fun b h => h.elim (fun h => (e.apart b h).1) fun h => (e.room b h).1
+  have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 (lib.stack f.out) b)
+      (fun b => row place (H.assemble (is ++ [jump])).length b ∨ Passed.Lends (desk, w, v, P) b ∨ lib.on.slip s.1 b) := ⟨fun _ => .inl, apart⟩
+  have w1 : H.r (K.get s.1) (A.argument 1) = w := by
+    have := e.argument.1 1 (by show 1 < 3; decide)
+    rw [K.argument 1 (Nat.lt_of_lt_of_le (by decide) J.room)] at this
+    exact Option.some.inj this
+  have at_ : w + BitVec.ofNat 64 C.linkAt = BitVec.ofNat 64 (w.toNat + C.linkAt) := by have := can.at_; rwa [BitVec.setWidth_eq] at this
+  have mine (b : Word) (h : row (w + BitVec.ofNat 64 C.linkAt) 8 b) : (Passed.memory (desk, w, v, P) : Piece 64).Has b := by
+    have := can.row b (by rw [BitVec.setWidth_eq]; exact h)
+    exact none_first.2 (none_first.2 (none_first.2 this))
+  have says : wordAt s.2 (H.r (K.get s.1) (A.argument 1) + BitVec.ofNat 64 C.linkAt) = BitVec.ofNat 64 (L.nat.of a.toNat) := by
+    rw [w1, ← num, at_]
+    refine wordAt_is fun b hb => ?_
+    obtain ⟨k, hk, rfl⟩ := of_row hb
+    rw [← BitVec.ofNat_add, show (BitVec.ofNat 64 (w.toNat + C.linkAt + k) - BitVec.ofNat 64 (w.toNat + C.linkAt)).toNat = k by
+      rw [BitVec.ofNat_add]; exact Address.from_start _ (by omega)]
+    refine e.argument.2 _ _ ?_
+    have byte := Piece.num_byte can.room can.has hk
+    show (Piece.empty.join (Piece.empty.join (Piece.empty.join P.bytes.out))) _ = _
+    simpa [Piece.join, Piece.empty] using byte
+  obtain ⟨sits, sits'⟩ := Sits.split (a := H.assemble is) (b := H.bytes jump) (off := 0) (whole := H.assemble (is ++ [jump])) ⟨[], [], by simp [Chip.assemble], rfl⟩
+  have pc : H.pc (K.get s.1) = place := by rw [← K.pc]; exact e.begins
+  obtain ⟨p₁, l₁⟩ := go_on K room (c := s.1) (m := s.2) (J.goes _) sits (Nat.dvd_zero _) loaded (by rw [pc]; exact (BitVec.add_zero _).symm)
+    (fun b hb => .inl (.inl (mine b (w1 ▸ J.looks _ _ b hb)))) fun b hb => (J.stores _ b hb).elim
+  have mem : (H.run (K.get s.1, s.2) is).2 = s.2 := funext fun b => Chip.run_other (J.stores _ b)
+  have pc₁ : H.pc (H.run (K.get s.1, s.2) is).1 = place + BitVec.ofNat 64 (0 + (H.assemble is).length) := by rw [Chip.run_pc (J.goes _), pc, Nat.zero_add]
+  obtain ⟨p₂, -⟩ := one_of K room (c := K.set s.1 (H.run (K.get s.1, s.2) is).1) (m := (H.run (K.get s.1, s.2) is).2) (i := jump) sits' (Nat.dvd_add (Nat.dvd_zero _) (Chip.assemble_even _))
+    (by rw [K.get_set]; exact l₁) (by rw [K.get_set]; exact pc₁) (by rw [K.get_set]; exact J.able _) (fun b hb => ((J.still _ b).1 hb).elim) fun b hb => ((J.still _ b).2 hb).elim
+  rw [K.get_set, K.set_set, mem] at p₂
+  rw [mem] at p₁
+  have mem₂ : (H.exec (H.run (K.get s.1, s.2) is).1 s.2 jump).2 = s.2 := funext fun b => H.exec_other (J.still _ b).2
+  rw [mem₂] at p₂
+  exact ⟨_, p₁.trans p₂, J.there _ _ _ small says, J.same _ _⟩
+
+end Compile
+
+/-! ## The same for the compiler
+
+`f x` for a function `f` that isn't known until the program runs is `applied f ⟨x⟩` to the compiler. That's a function like any other, and here is the second one for it, with the pool in its hands. -/
+
+/-- A value that's in a word, or that has a word leading to it. For a number in a register, that's something else. -/
+structure Held (α : Type) where
+  get : α
+
+instance {α : Type} [MadeOf α] : MadeOf (Held α) where made x := made x.get
+
+/-- **Math:** applied(f, x) = f(x) -/
+@[noinline] def applied {α β : Type} (f : α → β) (x : Held α) : β := f x.get
+
+theorem Lib.applied_more {T : Target 64} {L : Layout} {C : Counts L} [lib : Lib T C] {α β γ : Type} (f : α → β → γ) (x : Held α) : lib.stack (applied f x) ≤ lib.stack f := lib.more f x.get
+
+theorem Gives.more {y : Made} {R : List Holder} {l b m n : Nat} {r : Word × Pool 64} (h : Gives C desk y R l m r) (le : b + m ≤ l + n) : Gives C desk y R b n r where
+  found z := ⟨(h.found z).1, by have := (h.found z).2; omega⟩
+  none z := ⟨(h.none z).1, by have := (h.none z).2; omega⟩
+
+/-- `applied`, the way the compiler wants it. -/
+noncomputable def Lib.calling (lib : Lib T C) (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
+    (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get ≤ P.bytes.out.left desk + n.out) :
+    {r : Word × Pool 64 // Gives C desk y.out R.out b.out n.out r} :=
+  let r := lib.call desk w v f (.mk x.out.get) R P (by rw [Erased.out_mk]; exact h.1)
+  ⟨r.1, by
+    have same : ∀ z, z = x.out.get → Gives C desk (made (f.out z)) R.out (P.bytes.out.left desk) (lib.room f.out z) r.1 → Gives C desk y.out R.out b.out n.out r.1 := by
+      rintro _ rfl k; rw [h.2.1]; exact k.more h.2.2
+    exact same _ (Erased.out_mk _) r.2⟩
+
+theorem Compile.Jumps.calling {H : Compile.Chip} {A : Compile.Calls H} (K : Compile.Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Compile.Jumps H A L.nat C.linkAt is jump)
+    (few : 4 ≤ lib.on.argument.length) (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
+    (h : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get ≤ P.bytes.out.left desk + n.out) :
+    Comes lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) (lib.calling desk f w x v y R b n P h) (lib.stack f.out) := by
+  have fine : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: R.out) := by rw [Erased.out_mk]; exact h.1
+  obtain ⟨⟨i, a, ps, code, -, has, -, comes⟩, -, -⟩ := (Lib.reply fine).choose_spec
+  have w := J.right K fine
+  exact ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := w.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, w.yours, w.over⟩, Nat.le_trans (show 3 ≤ 4 by decide) few, comes.small, comes.whole⟩
+
+theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
+    (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (made v)).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+    (h : Comes T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesAnywhere T code C desk x v others P room stack := by
+  refine ⟨y.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
+  · have := y.2; simp only [Erased.out_mk] at this; exact this
+  · have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
+
+theorem Lib.calling_keeps (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
+    (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get ≤ P.bytes.out.left desk + n.out) :
+    Compile.Keeps 64 (desk, w, v, P) (lib.calling desk f w x v y R b n P h) := by
+  have fine : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: R.out) := by rw [Erased.out_mk]; exact h.1
+  have k := (Lib.reply fine).choose_spec.keeps
+  intro a ha
+  have ha : P.bytes.out.Has a := none_first.1 (none_first.1 (none_first.1 ha))
+  exact none_first.2 (k a ha)
+
+end LeanLean

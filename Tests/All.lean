@@ -44,6 +44,7 @@ import Tests.X86.Single
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.Dividing
+import Tests.X86.HandedClaims
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
@@ -75,6 +76,7 @@ import Tests.Arm.Whole
 import Tests.Arm.WholeMore
 import Tests.Arm.Single
 import Tests.Arm.Dividing
+import Tests.Arm.Handed
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
