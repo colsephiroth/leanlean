@@ -85,4 +85,23 @@ theorem nat_max (n m : Nat) : max n m = if n ≤ m then m else n := Nat.max_def
 theorem nats_pre (h : Fine C desk c R) (h₁ : .value w (.nat n) ∈ R) (h₂ : .value v (.nat m) ∈ R) :
     Fine C desk c R ∧ .value w (.nat n) ∈ R ∧ .value v (.nat m) ∈ R := ⟨h, h₁, h₂⟩
 
+/-! ## What's known about dividing -/
+
+theorem shared_out {v n m : Nat} (is : v = n / m) : v ≤ n ∧ (0 < n → 1 < m → v < n) := is ▸ ⟨Nat.div_le_self .., fun n0 m1 => Nat.div_lt_self n0 m1⟩
+theorem left_over {v n m : Nat} (is : v = n % m) : v ≤ n ∧ (0 < m → v < m) := is ▸ ⟨Nat.mod_le .., fun m0 => Nat.mod_lt _ m0⟩
+
+/-! ## Powers and shifts -/
+
+/-- **Math:** out · nᵏ -/
+def powOver (n k out : Nat) : Nat := match k with | 0 => out | k + 1 => powOver n k (out * n)
+
+theorem powOver_is (n k out : Nat) : powOver n k out = out * n ^ k := by
+  induction k generalizing out with
+  | zero => simp [powOver]
+  | succ k ih => rw [powOver, ih, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm n]
+
+theorem nat_pow (n k : Nat) : n ^ k = powOver n k 1 := by rw [powOver_is, Nat.one_mul]
+theorem nat_shl (n k : Nat) : n <<< k = n * 2 ^ k := Nat.shiftLeft_eq ..
+theorem nat_shr (n k : Nat) : n >>> k = n / 2 ^ k := Nat.shiftRight_eq_div_pow ..
+
 end LeanLean

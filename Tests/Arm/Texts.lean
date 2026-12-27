@@ -1,5 +1,6 @@
 import LeanLean.Making
 import LeanLean.Pool.Arm
+import LeanLean.Pool.DigitsArm
 import Tests.Texts
 
 /-! The functions in `Tests/Texts.lean` as Arm machine code. -/

@@ -94,6 +94,8 @@ The largest ones that fit inside of an instruction are 2³¹ - 1 on x86-64 and 4
 
 /-- The 10 isn't a power of two, so here the chip has to divide. -/
 def tenth (x : UInt64) : UInt64 := x / 10
+/-- Numbers that are too big for one instruction. -/
+def bigNumber (x : UInt64) : UInt64 := x.wrappingAdd 0x123456789abcdef0 % 1000000000000
 /-- **Math:** ⌊(8x mod 2⁶⁴) / 64⌋ + (x mod 1024) -/
 def eighths (x : UInt64) : UInt64 := x.wrappingMul 8 / 64 + x % 1024
 def nearEdges (x : UInt64) : UInt64 :=

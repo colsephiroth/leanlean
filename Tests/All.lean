@@ -38,6 +38,7 @@ import Tests.X86.MakingCalls
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.AnySizeClaims
+import Tests.X86.Dividing
 import Tests.X86.HandedClaims
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
@@ -66,6 +67,7 @@ import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
+import Tests.Arm.Dividing
 import Tests.Arm.Handed
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops

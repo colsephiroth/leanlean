@@ -3,7 +3,7 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, card.png and the fonts), the map's program (map.wasm, built from map/), the chat log (log/chat.json), and graph.json, the data behind the map. graph.json comes from
+What goes in: the page (index.html, map.js, card.png and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
 - ideas.json, next to this file: the ideas, their states and their words, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
@@ -214,7 +214,6 @@ os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
 for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
-shutil.copy(os.path.join(clone, "log", "chat.json"), folder)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
 def program():

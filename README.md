@@ -810,7 +810,7 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. Powers don't work yet, nor does a number from 2³² on that's written in the code.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
@@ -1428,7 +1428,7 @@ This is what works so far:
 
 - **Text in the program:** `"any text"`. The machine code has the bytes in it, eight at a time, and writes them into a new block each time.
 - **Putting together:** `s ++ t`, `s!"…{x}…"`, and `s.push 'x'` with a letter that's written in the program.
-- **Numbers:** `toString n`, for a `UInt64`, or for a `Nat` below 2⁶³. That's always a block of 64 boxes, because such a number has at most 20 digits. The proof says that these digits are the ones of Lean's own `toString`.
+- **Numbers:** `toString n`, for a `UInt64` or any `Nat`. Up to 18 digits, and for every `UInt64`, that's always a block of 64 boxes, because such a number has at most 20 digits. A longer one gets cut into pieces of 18 digits, and each piece is text on its own. The proof says that these digits are the ones of Lean's own `toString`.
 - **Questions:** `s = t`, `s == t`, `s.isEmpty`, `s.length` and `s.utf8ByteSize`. `s == "yes"` writes the text into a block, compares, and gives the block back.
 
 **What doesn't work yet:**
@@ -1469,19 +1469,33 @@ def wordsNat : List Word → Nat
 
 That's how Lean's own runtime keeps them, box by box: it uses the library GMP, and `leanCounts` says the same. We could have picked something simpler for a pool of our own. But compiled code and Lean are supposed to hand each other values later, and then nothing has to be copied. It costs 8 boxes for each number, for the address of the digits. In Lean's own blocks that address can also lead somewhere else, and here it always leads right behind itself.
 
-**How it works out something.** `+`, `-` and `*` are each a function that belongs to the pool, like the ones for arrays, compiled and proved once in `Pool/Code.lean`. It first looks at the two words. If both numbers are small and so is the answer, that's a few instructions and no memory. Otherwise it makes a new block, goes through the words, gives back the rest, and lets go of the numbers that it got. Multiplying goes through all pairs of words, the way everybody learns it in school.
+**How it works out something.** `+`, `-`, `*`, `/` and `%` are each a function that belongs to the pool, like the ones for arrays, compiled and proved once in `Pool/Code.lean`. It first looks at the two words. If both numbers are small and so is the answer, that's a few instructions and no memory. Otherwise it makes a new block, goes through the words, gives back the rest, and lets go of the numbers that it got. Multiplying goes through all pairs of words, the way everybody learns it in school. Dividing goes bit by bit, in one block that has both answers in it at the end, and a power is one multiplication after the other. There are quicker ways for both, and their proofs are longer. `&&&`, `|||` and `^^^` go word by word.
 
 A `Nat` that's small for sure stays in a register, and nothing is called for it. `compile_def` finds that out by itself, from the questions that the function asks and from the length of arrays. In `if h : i < xs.size then … xs[i] … i + 1`, everything about `i` is a single instruction, because no array has 2⁶³ places. And a comparison with a number that's small for sure only looks at the other one's word.
 
+Dividing takes one line of math to see why it's right. Let V be what the block says, and D = m · 2ᵏ, where k is how many bits its lower half has:
+
+```lean
+structure Halfway (n D P V q : Nat) : Prop where
+  is   : V + q * D = P * n + q
+  less : q < P
+  low  : V < D
+
+theorem Halfway.done {A V q : Nat} (h : Halfway n (m * A) A V q) (pos : 0 < A) : V % A = n / m ∧ V / A = n % m
+```
+
+- **Math:** after t bits, V + q · D = 2ᵗ · n + q, with q < 2ᵗ and V < D. If all k bits are done and A = 2ᵏ, then V mod A = ⌊n / m⌋ and ⌊V / A⌋ = n mod m.
+- **English:** at the start the block says n. Each bit doubles what's in it, and if that's D or more, it takes D away and sets the lowest bit. At the end the answer is in the lower half, and what's left over is in the upper half.
+
 This is what works so far, for numbers of any size:
 
-- **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
+- **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `a / b`, `a % b`, `a ^ b`, `a <<< b`, `a >>> b`, `a &&& b`, `a ||| b`, `a ^^^ b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
 - **Asking:** `<`, `≤`, `=`, `≠` and `==`, also as a part of a longer question
 - **Large numbers in the program**, like `123456789012345678901234567890`, and `x.toNat` of any `UInt64`
+- **To something else:** `toString n`, and `UInt64.ofNat n`, which is the lowest word. The same goes for `UInt32`, `UInt16` and `UInt8`
 
 **What doesn't work yet:**
 
-- Dividing, the remainder, powers, bits, `toString` and `UInt64.ofNat`. They only work in a register. If the number is from 2⁶³ on, it's the same error as for no memory. It's never a wrong number.
 - A function that answers with a `Nat`, and one that only looks at values. There a `Nat` still has to fit in a register, and the claim says so.
 - `Int`, and everything that looks at one.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
@@ -1782,7 +1796,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. [Numbers of any size](#numbers-of-any-size). Adding, subtracting, multiplying and comparing are done. Dividing, bits, text and `Int` come next.
+   4. [Numbers of any size](#numbers-of-any-size). Working out, comparing, bits and text are done. `Int` comes next.
    5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done. Making new ones while the program runs is next.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
@@ -1889,10 +1903,13 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/BigSum.lean` | adding, subtracting and comparing, word by word |
 | 5 | `LeanLean/BigTimes.lean` | multiplying, word by word |
 | 5 | `LeanLean/BigMade.lean` | the same steps, said about a `Nat` |
+| 5 | `LeanLean/BigDivide.lean` | dividing, bit by bit, and what's left over |
+| 5 | `LeanLean/BigBits.lean` | `&&&`, `\|\|\|` and `^^^`, word by word |
 | 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
+| 5 | `LeanLean/BigText.lean` | a number of any size as text, 18 digits at a time, and its lowest word |
 | 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
 | 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
 
@@ -1911,7 +1928,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
-| 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean |
+| 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean. `Pool/Digits.lean` and `Pool/DigitsArm.lean` are for numbers of any size as text |
 | 6 | `X86/Program.lean` | | what a whole program promises |
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
 | 6 | `X86/Pictures.lean` | | the same for a program that shows one picture after the other |
@@ -1946,6 +1963,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
+- `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.

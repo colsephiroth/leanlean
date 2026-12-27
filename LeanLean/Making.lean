@@ -1,7 +1,7 @@
 import LeanLean.PoolCode
 import LeanLean.RowMade
 import LeanLean.RowWays
-import LeanLean.BigSteps
+import LeanLean.BigText
 
 /-! # Layer 5: functions that make values
 
@@ -251,6 +251,26 @@ def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) :=
     if rest.isEmpty then return some (← instantiateMVars g) else return none
   -- With large numbers around, Lean can also get lost.
   tryCatchRuntimeEx go fun e => if e.isInterrupt then throw e else return none
+/-- Does it get smaller? That can be about a `UInt64` too, like in `m / 10`, and then it's what its `toNat` says. -/
+def smaller? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
+  if let some h ← byNumbers? p without then return some h
+  -- Only what's been asked about such numbers can help. The rest, about a whole pool, would be in the way.
+  let mut facts := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || without.contains d.toExpr || (d.type.find? (·.isConstOf ``UInt64)).isNone then continue
+    if (← (collectFVars {} d.type).fvarIds.anyM (·.isLetVar)) then continue
+    if (← isProp d.type) && (← d.type.numObjs) ≤ 60 then facts := facts.push d.toExpr
+  let goal ← facts.foldrM (fun h p => do mkArrow (← inferType h) p) p
+  let xs := (collectFVars {} goal).fvarIds.map mkFVar
+  if ← xs.anyM (·.fvarId!.isLetVar) then return none
+  let all ← mkForallFVars xs goal
+  if all.hasFVar then return none
+  let go : MetaM (Option Expr) := withLCtx {} {} do
+    let g ← mkFreshExprMVar all
+    let (rest, _) ← Elab.runTactic g.mvarId!
+      (← `(tactic| (intros; simp only [← UInt64.toNat_inj, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_div, UInt64.toNat_mod, UInt64.reduceToNat] at *; omega)))
+    if rest.isEmpty then return some (← instantiateMVars g) else return none
+  return (← tryCatchRuntimeEx go fun e => if e.isInterrupt then throw e else return none).map (mkAppN · (xs ++ facts))
 def byNumbers (p : Expr) : MetaM Expr := do
   let some h ← byNumbers? p | throwError "I can't see that this holds:{indentExpr p}"
   return h
@@ -266,11 +286,16 @@ A `Nat` that's below 2⁶³ goes in a word, and a bigger one has a block of its 
 /-- A number that's written in the program. -/
 def numeral? (e : Expr) : Option Nat := if e.isConstOf ``Nat.zero then some 0 else e.nat? <|> e.rawNatLit?
 
-/-- `a + b`, `a - b` or `a * b`, and the pool's function for that. -/
+/-- `a + b`, `a - b`, `a * b`, `a / b`, `a % b`, `a &&& b`, `a ||| b` or `a ^^^ b`, and the pool's function for that. -/
 def natOp? (e : Expr) : Option (Name × Expr × Expr) := match e.getAppFnArgs with
   | (``HAdd.hAdd, #[.const ``Nat _, _, _, _, a, b]) => some (``addNat, a, b)
   | (``HSub.hSub, #[.const ``Nat _, _, _, _, a, b]) => some (``subNat, a, b)
   | (``HMul.hMul, #[.const ``Nat _, _, _, _, a, b]) => some (``mulNat, a, b)
+  | (``HDiv.hDiv, #[.const ``Nat _, _, _, _, a, b]) => some (``divNat, a, b)
+  | (``HMod.hMod, #[.const ``Nat _, _, _, _, a, b]) => some (``modNat, a, b)
+  | (``HAnd.hAnd, #[.const ``Nat _, _, _, _, a, b]) => some (``andNat, a, b)
+  | (``HOr.hOr, #[.const ``Nat _, _, _, _, a, b]) => some (``orNat, a, b)
+  | (``HXor.hXor, #[.const ``Nat _, _, _, _, a, b]) => some (``xorNat, a, b)
   | _ => none
 
 /-- What's been found out about numbers, for each point of a function. The last thing that's known there says which point it is. -/
@@ -987,6 +1012,19 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
   | (``Nat.beq, #[a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq') a b)
   | (``Nat.ble, #[a, b]) => return ← asks (← leOf a b) (mkApp2 (mkConst ``nat_ble) a b)
   | (``Nat.blt, #[a, b]) => return ← asks (← ltOf a b) (mkApp2 (mkConst ``nat_blt) a b)
+  -- What a register gets from a large number is its lowest word.
+  | (``UInt64.ofNat, #[n]) =>
+    if (numeral? n).isSome || (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return none
+    return ← ready (.again (mkApp (mkConst ``lowOf) n) (some (mkApp (mkConst ``low_of) n)))
+  | (``lowOf, #[n]) =>
+    let spot ← find s n true
+    unless spot.todo matches .done do return some (spot.inside (mkApp (mkConst ``lowOf)))
+    return ← ready .text
+  | (c@``UInt32.ofNat, #[n]) | (c@``UInt16.ofNat, #[n]) | (c@``UInt8.ofNat, #[n]) =>
+    if (numeral? n).isSome || (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return none
+    let same := mkApp (mkConst (if c == ``UInt32.ofNat then ``low_u32 else if c == ``UInt16.ofNat then ``low_u16 else ``low_u8)) n
+    let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
+    return ← ready (.again e' (some same))
   | _ => pure ()
   unless (← whnfR (← inferType e)).isConstOf ``Nat do return none
   if let some k := numeral? e then
@@ -1003,6 +1041,11 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       | (``Nat.add, #[a, b]) => some <$> addOf a b
       | (``Nat.sub, #[a, b]) => some <$> mkAppM ``HSub.hSub #[a, b]
       | (``Nat.mul, #[a, b]) => some <$> mkAppM ``HMul.hMul #[a, b]
+      | (``Nat.div, #[a, b]) => some <$> mkAppM ``HDiv.hDiv #[a, b]
+      | (``Nat.mod, #[a, b]) => some <$> mkAppM ``HMod.hMod #[a, b]
+      | (``Nat.land, #[a, b]) => some <$> mkAppM ``HAnd.hAnd #[a, b]
+      | (``Nat.lor, #[a, b]) => some <$> mkAppM ``HOr.hOr #[a, b]
+      | (``Nat.xor, #[a, b]) => some <$> mkAppM ``HXor.hXor #[a, b]
       | _ => pure none : MetaM (Option Expr)) then
     if pure_ && (← goesRaw e' bits) then return none
     return ← ready (.again e' none)
@@ -1015,6 +1058,18 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some { spot.inside (put i) with op? := some (e, put i ∘ spot.fill) }
     return some { todo := .row, e, op? := some (e, id) }
+  if let some thm := (match e.getAppFnArgs with
+      | (``HPow.hPow, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_pow | (``HShiftLeft.hShiftLeft, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shl
+      | (``HShiftRight.hShiftRight, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shr | _ => none) then
+    let (a, b) := (args[4]!, args[5]!)
+    if thm == ``nat_pow then if let (some n, some k) := (numeral? a, numeral? b) then if n.log2 * k ≤ 4096 then
+      let e' := mkNatLit (n ^ k)
+      return ← ready (.again e' (some (mkApp3 (mkConst ``Nat.eq_of_beq_eq_true) e e' rflTrue)))
+    -- A register that's small for sure stays one.
+    if pure_ && (← goesRaw a 64) && (← isBelow e bits) then return none
+    let same := mkApp2 (mkConst thm) a b
+    let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
+    return ← ready (.again e' (some same))
   if let some thm := (match e.getAppFnArgs with | (``Min.min, #[_, _, _, _]) => some ``nat_min | (``Max.max, #[_, _, _, _]) => some ``nat_max | _ => none) then
     if pure_ then return none
     for i in [2, 3] do
@@ -1076,6 +1131,9 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     match spot.todo with
     | .done => if isSmall x then ready .row else return some { todo := .bind, e := x, fill := put, whole := false }
     | _ => return some (spot.inside put)
+  | ``Nat.repr, #[n] =>
+    if (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return ← generic
+    ready (.again (mkApp (mkConst ``bigText) n) (some (mkApp (mkConst ``nat_repr) n)))
   | ``String.push, #[t, x] =>
     let some x' ← getCharValue? x | throwError "So far I can only add a letter that's written in the program:{indentExpr e}"
     ready (.again (mkApp2 (mkConst ``String.append) t (mkStrLit x'.toString)) (some (mkApp2 (mkConst ``push_text) t x)))
@@ -1088,7 +1146,14 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     match pushes? α l (mkApp (mkConst ``Array.empty [0]) α) with
     | some e' => ready (.again e' none)
     | none => another
-  | _, _ =>
+  | _, _ => generic
+where
+  another : MetaM (Option Spot) := do
+    let some (e', h) ← otherWay? e | return none
+    return some { todo := .first (mkConst ``True) (mkConst ``True.intro) fun _ => return (e', h), e }
+  generic : MetaM (Option Spot) := do
+    let f := e.getAppFn
+    let ready (todo : Todo) : MetaM (Option Spot) := return some { todo, e }
     let some places := places? c | another
     for (i, linked) in places do
       let some a := args[i]? | return none
@@ -1101,10 +1166,6 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
       | .done => if !linked && !isSmall a then return some { todo := .bind, e := a, fill := put, whole := false }
       | _ => return some (spot.inside put)
     ready .row
-where
-  another : MetaM (Option Spot) := do
-    let some (e', h) ← otherWay? e | return none
-    return some { todo := .first (mkConst ``True) (mkConst ``True.intro) fun _ => return (e', h), e }
   /-- Which arguments are there when the program runs, and whether they're values. The other ones are numbers. -/
   places? : Name → Option (List (Nat × Bool))
     | ``Array.empty => some []
@@ -1390,7 +1451,8 @@ def answerMade (x : Expr) : MakeM Expr := do
 def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
-    if (numeral? e).isSome then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
+    -- A power or a shift is a product or a division from here on, for the count too.
+    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
   | none => s.said
 
 /-- Put `e'` in the place of the part that's next. -/
@@ -1508,7 +1570,11 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
         return ← noting (eqOf natType (← lenOf v) r.1) (← mkExpectedTypeHint r.2 (eqOf natType (← lenOf v) r.1)) fun _ => k
     let (p, h) ← along lenOf r
     noting p h fun _ => k
-  if type.isConstOf ``Nat then return ← noting (eqOf natType v now) (saying (eqOf natType v now) is) fun _ => k
+  if type.isConstOf ``Nat then return ← noting (eqOf natType v now) (saying (eqOf natType v now) is) fun _ => do
+    -- `omega` can't divide by something that isn't written right there.
+    let some (thm, a, b) := (match now.getAppFnArgs with | (``HDiv.hDiv, #[_, _, _, _, a, b]) => some (``shared_out, a, b) | (``HMod.hMod, #[_, _, _, _, a, b]) => some (``left_over, a, b) | _ => none) | k
+    let h := mkApp4 (mkConst thm) v a b is
+    noting (← inferType h) h fun _ => k
   length do
     let some measure := (← read).measure? | k
     unless (measure.find? (·.isConstOf ``Deep.deep)).isSome do return ← k
@@ -2486,7 +2552,13 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let smaller (args'' : Array Expr) (k : Option Expr → MakeM Expr) : MakeM Expr := do
     let some measure := (if mine then m.measure? else none) | return ← k none
     let p ← ltOf (measure.beta args) (measure.beta m.args)
-    let some h ← byNumbers? p | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
+    let found ← match ← byNumbers? p with
+      | some h => pure (some h)
+      | none => do
+        -- A number in a register has a new name by now, and what's known is about the old one.
+        let (p', is) ← s.before p
+        pure ((← smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
+    let some h := found | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
     noting p h fun h => do
       let some size := m.size? | return ← k none
       let q ← ltOf (mkAppN size args'') (mkAppN size m.params)
@@ -2664,6 +2736,8 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
       | ``addNat => pure (e, ← addOf (← mkAppM ``Max.max #[words a, words b]) (mkNatLit 1))
       | ``subNat => pure (a, words a)
       | ``mulNat => pure (e, ← addOf (words a) (words b))
+      | ``andNat | ``orNat | ``xorNat => pure (← mkAppM ``Max.max #[a, b], ← mkAppM ``Max.max #[words a, words b])
+      | ``divNat | ``modNat => pure (a, ← addOf (← addOf (words a) (words b)) (mkNatLit 1))
       | _ => pure (e, mkNatLit 1)
     return some (mkApp5 (mkConst ``numberNeed) (← num (mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) way.layout))) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
   if e.isAppOf ``Nat.repr then return some (mkNatLit (← numberRoom way))
@@ -2743,6 +2817,14 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← calling (← poolFn (if c == ``natLess then ``lessNat else ``sameNat)) #[ghost wordType m.desk, ← wordFor a, ← wordFor b, ghost natType a, ghost natType b, ← s.rest 0, s.P] pre fun r _ h => do
       naming `is (mkConst ``Bool) r fun x => do
         noting (← mkEq spot.e x) (← mkAppM (if c == ``natLess then ``natLess_got else ``natSame_got) #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
+  if c == ``lowOf then
+    let n := args[0]!
+    let pre ← mkAppM ``And.intro #[s.fine, ← s.holding n]
+    return ← calling (← poolFn ``lowWord) #[ghost wordType m.desk, ← wordFor n, ghost natType n, ← s.rest 0, s.P] pre fun r _ h => do
+      naming `low wordType r fun x => do
+        let u64 := mkConst ``UInt64
+        let x' := mkApp (mkConst ``UInt64.ofBitVec) x
+        noting (eqOf u64 spot.e x') (← mkAppM ``low_got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x' (some is))
   if c == ``textSame then
     let (a, b) := (args[0]!, args[1]!)
     let bytes (v : Expr) : Expr := ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v)
@@ -3047,7 +3129,7 @@ partial def costing (s : Now) : MakeM Expr := do
         | none => do
           let some measure := m.measure? | throwError "I can't see why this ends:{indentExpr spot.e}"
           let p ← ltOf (measure.beta args) (measure.beta m.args)
-          let some h ← byNumbers? p m.assumed | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
+          let some h ← smaller? p m.assumed | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
           pure (mkApp (mkAppN m.self (args ++ spare)) h)
         | some low => do
           let some need := low.need? | throwError "I don't know how much room this needs:{indentExpr what}"
