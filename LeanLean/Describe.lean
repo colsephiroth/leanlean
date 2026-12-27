@@ -39,6 +39,14 @@ def isWorld (type : Expr) : MetaM Bool := do
     | e => pure (if e.isAppOfArity ``Subtype.val 3 then e.appArg! else e)
   return e.isAppOf ``ST.Internal.Void.nonemptyType
 
+/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. -/
+def isWorld (type : Expr) : MetaM Bool := do
+  if type.isAppOf ``ST.Internal.Void then return true
+  let e ← match ← whnf type with
+    | .proj ``Subtype 0 e => pure e
+    | e => pure (if e.isAppOfArity ``Subtype.val 3 then e.appArg! else e)
+  return e.isAppOf ``ST.Internal.Void.nonemptyType
+
 /-- Is there nothing of this left when the program runs? -/
 def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
 

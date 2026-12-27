@@ -423,8 +423,8 @@ Tests.Making.join | 5289 | 288 | Tests.Making.join.room xs ys: 24 for each turn 
 Tests.Making.join.arm | 5608 | 320 | Tests.Making.join.arm.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.joined | 8311 | 400 | Tests.Making.joined.room xs: 40 once, a block for a string for each turn of `loopOver`
 Tests.Making.joined.arm | 9316 | 544 | Tests.Making.joined.arm.room xs: 40 once, a block for a string for each turn of `loopOver`
-Tests.Making.keepAll | 10197 | 304 | Tests.Making.keepAll.room xs a world: 88 once, 24 for each turn of `reverseAux_2`
-Tests.Making.keepAll.arm | 11156 | 336 | Tests.Making.keepAll.arm.room xs a world: 88 once, 24 for each turn of `reverseAux_2`
+Tests.Making.keepAll | 10197 | 304 | Tests.Making.keepAll.room xs a world: 88 once, 24 for each turn of `reverseAux`
+Tests.Making.keepAll.arm | 11156 | 336 | Tests.Making.keepAll.arm.room xs a world: 88 once, 24 for each turn of `reverseAux`
 Tests.Making.largestOf | 2686 | 256 | Tests.Making.largestOf.room xs: 0 for each turn of `goOver`
 Tests.Making.largestOf.arm | 3188 | 304 | Tests.Making.largestOf.arm.room xs: 0 for each turn of `goOver`
 Tests.Making.lastDigit | 10684 | 624 | Tests.Making.lastDigit.room n: 16 and a block for a number, if it's too big for a word
@@ -567,8 +567,8 @@ Tests.Making.upBy | 50466 | 640 | Tests.Making.upBy.room is k: 32 once, a block 
 Tests.Making.upBy.arm | 58192 | 992 | Tests.Making.upBy.arm.room is k: 32 once, a block for an array and 4 blocks for numbers that are too big for a word for each turn of `mapOver`
 Tests.Making.whereIs | 16591 | 560 | Tests.Making.whereIs.room xs x: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `loopOver` and 56 at its end
 Tests.Making.whereIs.arm | 20476 | 848 | Tests.Making.whereIs.arm.room xs x: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `loopOver` and 56 at its end
-Tests.Making.withMore | 13674 | 336 | Tests.Making.withMore.room xs a world: 72 once, 24 for each turn of `reverseAux_2`
-Tests.Making.withMore.arm | 14768 | 400 | Tests.Making.withMore.arm.room xs a world: 72 once, 24 for each turn of `reverseAux_2`
+Tests.Making.withMore | 13674 | 336 | Tests.Making.withMore.room xs a world: 72 once, 24 for each turn of `reverseAux`
+Tests.Making.withMore.arm | 14768 | 400 | Tests.Making.withMore.arm.room xs a world: 72 once, 24 for each turn of `reverseAux`
 Tests.Making.withName | 12386 | 368 | Tests.Making.withName.room xs s: 40, a block for an array and a block for a string
 Tests.Making.withName.arm | 13724 | 464 | Tests.Making.withName.arm.room xs s: 40, a block for an array and a block for a string
 Tests.Making.withSum | 15542 | 528 | Tests.Making.withSum.room xs: a block for an array once, a block for a number, if it's too big for a word for each turn of `goOver`
