@@ -213,6 +213,10 @@ text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
 for f in ("index.html", "map.js", "drawing.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
+# How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
+with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
+    json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
+with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("wrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
