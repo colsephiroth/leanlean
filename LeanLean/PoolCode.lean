@@ -1,4 +1,4 @@
-import LeanLean.Steps
+import LeanLean.RowOps
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -14,46 +14,9 @@ set_option linter.panic false
 open Lean Meta Elab Term
 
 /-- The functions that every pool needs, in the order in which they use each other. -/
-def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split]
-
-/-- What `f` is called for the counts `c`. -/
-def poolName (c f : Name) : Name := c ++ .mkSimple f.getString!
-
-/-- Fill in the layout and its counts. Whatever uses another one of these functions uses that one with the same layout. -/
-def fillIn (c : Name) : MetaM Unit := do
-  let counts := Lean.mkConst c
-  let _ : Size := ⟨64⟩
-  let some L := (← whnf (← inferType counts)).getAppArgs[0]? | throwError "'{c}' doesn't say how a layout counts."
-  let head := #[boxBits, L, counts]
-  let short (e : Expr) : Expr := e.replace fun x => do
-    let .const f _ := x.getAppFn | none
-    guard (poolFunctions.contains f && x.getAppNumArgs ≥ 3)
-    guard (x.getArg! 2 == counts)
-    some (mkAppN (mkConst (poolName c f)) (x.getAppArgs[3:].toArray))
-  for f in poolFunctions do
-    let name := poolName c f
-    if (← getEnv).contains name then continue
-    let whole := mkAppN (mkConst f) head
-    let type ← inferType whole
-    let info ← getConstInfo f
-    let loops ← callsItself f
-    let value := if loops then whole else short (info.value!.beta head)
-    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
-    let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
-    setEnv env
-    if loops then
-      -- What it does in one turn, with the new names.
-      let does := name ++ `does
-      let some eq ← getUnfoldEqnFor? f (nonRec := true) | throwError "I can't look into '{f}'."
-      let (type, value) ← forallTelescope type fun xs _ => do
-        let same := mkAppN (mkConst eq) (head ++ xs)
-        let some (_, _, rhs) := (← inferType same).eq? | throwError "I can't look into '{f}'."
-        return (← mkForallFVars xs (← mkEq (mkAppN (mkConst name) xs) (short rhs)), ← mkLambdaFVars xs same)
-      addDecl <| .thmDecl { name := does, levelParams := [], type, value }
-      let measure := (← measureOf f info).beta head[1:]
-      modifyEnv (forLoops.addEntry · (name, measure, does))
-
-deriving instance ToExpr for LeanLean.Kind
+def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
+  ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
+  ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
@@ -82,6 +45,55 @@ def number? (e : Expr) : MetaM (Option Expr) := do
     if e.isAppOfArity ``BitVec.ofNat 2 && e.appArg!.isRawNatLit then return none
     return (← run (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) e)).map wordIs
   return none
+
+/-- What `f` is called for the counts `c`. -/
+def poolName (c f : Name) : Name := c ++ .mkSimple f.getString!
+
+/-- Fill in the layout and its counts. Whatever uses another one of these functions uses that one with the same layout. -/
+def fillIn (c : Name) : MetaM Unit := do
+  let counts := Lean.mkConst c
+  let _ : Size := ⟨64⟩
+  let some L := (← whnf (← inferType counts)).getAppArgs[0]? | throwError "'{c}' doesn't say how a layout counts."
+  let env ← getEnv
+  -- Some of them are for addresses of any size, and some only for 64 bits.
+  let headFor (f : Name) : Array Expr := if (env.find? f).any (·.type.bindingDomain!.isConstOf ``Nat) then #[boxBits, L, counts] else #[L, counts]
+  -- The heads of new rows are the same each time.
+  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead].mapM fun h => do
+    let e := mkApp2 (mkConst h) L counts
+    return (e, (← number? e).getD e)
+  let short (e : Expr) : Expr := e.replace fun x => do
+    if let some (_, n) := heads.find? (·.1 == x) then return n
+    let .const f _ := x.getAppFn | none
+    guard (poolFunctions.contains f)
+    let n := (headFor f).size
+    guard (x.getAppNumArgs ≥ n)
+    guard (x.getArg! (n - 1) == counts)
+    some (mkAppN (mkConst (poolName c f)) (x.getAppArgs[n:].toArray))
+  for f in poolFunctions do
+    let name := poolName c f
+    let head := headFor f
+    if (← getEnv).contains name then continue
+    let whole := mkAppN (mkConst f) head
+    let type ← inferType whole
+    let info ← getConstInfo f
+    let loops ← callsItself f
+    let value := if loops then whole else short (info.value!.beta head)
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
+    let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
+    setEnv env
+    if loops then
+      -- What it does in one turn, with the new names.
+      let does := name ++ `does
+      let some eq ← getUnfoldEqnFor? f (nonRec := true) | throwError "I can't look into '{f}'."
+      let (type, value) ← forallTelescope type fun xs _ => do
+        let same := mkAppN (mkConst eq) (head ++ xs)
+        let some (_, _, rhs) := (← inferType same).eq? | throwError "I can't look into '{f}'."
+        return (← mkForallFVars xs (← mkEq (mkAppN (mkConst name) xs) (short rhs)), ← mkLambdaFVars xs same)
+      addDecl <| .thmDecl { name := does, levelParams := [], type, value }
+      let measure := (← measureOf f info).beta (if head.size == 3 then head[1:] else head)
+      modifyEnv (forLoops.addEntry · (name, measure, does))
+
+deriving instance ToExpr for LeanLean.Kind
 
 /-- What kinds of fields there are doesn't depend on what's in them. -/
 def kindsOnly (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
@@ -209,9 +221,14 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
       addDecl <| .defnDecl { name, levelParams := [], type := ← mkForallFVars (xs.push h) type, value, hints := .abbrev, safety := .safe }
   return name
 
+/-- Functions that these use and that have nothing to do with a layout. -/
+def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf]
+
 /-- Make machine code for all of them. -/
-def compilePool (b : Backend) (c : Name) : MetaM Unit := do
+def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   fillIn c
+  for f in poolHelpers do
+    unless (← getEnv).contains (f ++ b.names ++ `code) do compile b (mkIdent f)
   for f in poolFunctions do
     let name := poolName c f
     compile b (mkIdent name)

@@ -739,6 +739,28 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
 # first box that nobody has used yet, the number after the last one, and for each size the first free cell. A free cell says in its first eight boxes where the next one is.
 DESK = 4096
 CONS, BOX = 24, 16
+TOP = 3680
+
+
+def fits(n):
+    """The first size from `n` on that a block can have."""
+    n = max((n + 7) // 8 * 8, 16)
+    return n if n < TOP else 1 << max(12, (n - 1).bit_length())
+
+
+def slot(n):
+    """Where on the desk it says which block with `n` boxes is free."""
+    return n if n < TOP else TOP + 8 * (n.bit_length() - 1 - 12)
+
+
+def room_for(k):
+    """How many boxes a new array takes that needs room for `k` things."""
+    return max(32, 1 << (24 + 8 * k - 1).bit_length())
+
+
+def pushes(n, first=0):
+    """What `n` pushes can take, if each of them needs a new block."""
+    return sum(room_for(first + i + 1) for i in range(n))
 
 
 class Cell:
@@ -746,6 +768,21 @@ class Cell:
     def __init__(self, tag, links, inside=b""):
         self.tag, self.links, self.inside, self.size = tag, links, inside, 8 + 8 * len(links) + len(inside)
         self.forever = False
+
+    def head(self, count):
+        """Its first word."""
+        return count.to_bytes(4, "little") + self.size.to_bytes(2, "little") + bytes([len(self.links), self.tag])
+
+
+class Row(Cell):
+    """An array: how many things there are and how many there's room for, and then all of them. Its head doesn't say how big it is."""
+    def __init__(self, links):
+        super().__init__(246, links)
+        self.size = fits(24 + 8 * (len(links) + random.choice([0, 0, 1, 2, 7])))
+        self.inside = random.randbytes(self.size - 24 - 8 * len(links))
+
+    def head(self, count):
+        return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag]) + len(self.links).to_bytes(8, "little") + ((self.size - 24) // 8).to_bytes(8, "little")
 
 
 def build(kind, x, known):
@@ -772,6 +809,8 @@ def build(kind, x, known):
         out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x)])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
+    elif kind[0] == "array":
+        out = Row([build(kind[1], y, known) for y in x])
     known[key] = out
     return out
 
@@ -786,7 +825,7 @@ class Pool:
                 cells[id(c)] = c
                 todo += [w for w in c.links if isinstance(w, Cell)]
         counts = collections.Counter(id(w) for w in [*held, *(w for c in cells.values() for w in c.links)] if isinstance(w, Cell))
-        free = [random.choice([16, 24, 24, 32, 40]) for _ in range(random.choice([0, 0, 1, 2, 9]))]
+        free = [random.choice([16, 24, 24, 32, 32, 40, 64, 128]) for _ in range(random.choice([0, 0, 1, 2, 9]))]
         rows = [("cell", c, c.size) for c in cells.values()] + [("free", None, n) for n in free] + [("unused", None, unused)]
         random.shuffle(rows)
         at_, self.tiles = BLOCKS + DESK, []
@@ -801,15 +840,15 @@ class Pool:
             if what == "cell":
                 c.at_ = at_
             elif what == "free":
-                self.put(at_, self.word(BLOCKS + n).to_bytes(8, "little"))
-                self.put(BLOCKS + n, at_.to_bytes(8, "little"))
+                self.put(at_, self.word(BLOCKS + slot(n)).to_bytes(8, "little"))
+                self.put(BLOCKS + slot(n), at_.to_bytes(8, "little"))
             else:
                 self.put(BLOCKS, at_.to_bytes(8, "little") + (at_ + n).to_bytes(8, "little"))
             at_ += n
         # Only now everybody has an address.
         for c in cells.values():
-            self.put(c.at_, (0 if c.forever else counts[id(c)]).to_bytes(4, "little") + c.size.to_bytes(2, "little") + bytes([len(c.links), c.tag]))
-            self.put(c.at_ + 8, b"".join(self.where(w).to_bytes(8, "little") for w in c.links) + c.inside)
+            head = c.head(0 if c.forever else counts[id(c)])
+            self.put(c.at_, head + b"".join(self.where(w).to_bytes(8, "little") for w in c.links) + c.inside)
         self.tiles = sorted(t for t in self.tiles if t[1])
 
     def put(self, at_, data):
@@ -843,6 +882,8 @@ class Pool:
             return out
         if kind[0] == "pair":
             return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
+        if kind[0] == "array":
+            return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
         return None if w == NIL else (self.read(kind[1], link(0)),)
 
     def right(self, name, held):
@@ -853,14 +894,16 @@ class Pool:
             if w % 2 == 0:
                 counts[w] += 1
                 if counts[w] == 1:
-                    size, links = self.word(w + 4, 2), self.word(w + 6, 1)
+                    size, links, first = self.word(w + 4, 2), self.word(w + 6, 1), 8
+                    if self.word(w + 7, 1) == 246:
+                        size, links, first = 24 + 8 * self.word(w + 16), self.word(w + 8), 24
                     tiles.append((w, size))
-                    todo += [self.word(w + 8 + 8 * i) for i in range(links)]
+                    todo += [self.word(w + first + 8 * i) for i in range(links)]
         for w, n in counts.items():
             if self.word(w, 4) not in (0, n):
                 sys.exit(f"After {name}, a cell says that {self.word(w, 4)} have it, and it's {n}.")
-        for n in range(16, DESK, 8):
-            w = self.word(BLOCKS + n)
+        for n in [*range(16, TOP, 8), *(1 << k for k in range(12, 64))]:
+            w = self.word(BLOCKS + slot(n))
             while w != 0 and len(tiles) < SIZE:
                 tiles.append((w, n))
                 w = self.word(w)
@@ -903,6 +946,7 @@ def way(t, x):
 
 
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
+ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
 MAKES = {
@@ -927,7 +971,39 @@ MAKES = {
     "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
-    "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None)}
+    "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
+    # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
+    "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
+    "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
+    "three": (["bare word"] * 2, WORDS_ARRAY, lambda x, y: [x, y, x], lambda x, y: room_for(0) + pushes(3) + 3 * BOX, None),
+    "setAt": ([ARRAY, "nat", "nat"], ARRAY, lambda xs, i, x: xs[:i] + [x] + xs[i + 1:] if i < len(xs) else xs, lambda xs, i, x: room_for(len(xs)), 0),
+    "exchange": ([WORDS_ARRAY, "nat", "nat"], WORDS_ARRAY, lambda xs, i, j: exchange(xs, i, j), lambda xs, i, j: room_for(len(xs)), 0),
+    "lookUp": ([ARRAY, "nat"], ("option", "nat"), lambda xs, i: (xs[i],) if i < len(xs) else None, lambda xs, i: 16, None),
+    "lastOne": ([ARRAY], ("option", "nat"), lambda xs: (xs[-1],) if xs else None, lambda xs: 16, None),
+    "halves": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: [x // 2 for x in xs], lambda xs: room_for(0) + pushes(len(xs)) + BOX * len(xs), None),
+    "behind": ([ARRAY] * 2, ARRAY, lambda xs, ys: xs + ys, lambda xs, ys: pushes(len(ys), len(xs)), None),
+    "turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
+    "big": ([ARRAY, "nat"], ARRAY, lambda xs, k: [x for x in xs if x > k], lambda xs, k: room_for(0) + pushes(len(xs)), None),
+    "countTo": (["nat"], ARRAY, lambda n: list(range(n)), lambda n: room_for(0) + pushes(n), None),
+    "toArray": ([WORDS], WORDS_ARRAY, lambda xs: xs, lambda xs: room_for(0) + pushes(len(xs)), None),
+    "fromArray": ([ARRAY], NATS, lambda xs: xs, lambda xs: CONS * len(xs), None),
+    "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1), None),
+    "before": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs[:xs.index(x)] if x in xs else xs, lambda xs, x: room_for(0) + pushes(len(xs)), None),
+    "whereIs": ([ARRAY, "nat"], ("option", "nat"), lambda xs, x: (xs.index(x),) if x in xs else None, lambda xs, x: CONS * (len(xs) + 1) + 40, None),
+    "doubles": (["nat"], ARRAY, lambda n: [2 * i for i in range(n)], lambda n: room_for(0) + pushes(n), None),
+    "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
+    "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0), 0),
+    "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
+    "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
+              lambda t, i, x: room_for(len(t)) + max([room_for(len(r) + 1) for r in t], default=0), None),
+    "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS, None)}
+
+
+def exchange(xs, i, j):
+    if i < len(xs) and j < len(xs):
+        xs = xs[:]
+        xs[i], xs[j] = xs[j], xs[i]
+    return xs
 
 
 def both(xs, ys, b):
@@ -963,7 +1039,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     def some(kind):
         if kind in any_:
             return any_[kind]()
-        return [some(kind[1]) for _ in range(few())] if kind[0] == "list" else tuple(map(some, kind[1:]))
+        return [some(kind[1]) for _ in range(few())] if kind[0] in ("list", "array") else tuple(map(some, kind[1:]))
 
     for name, (stacks, code) in codes.items():
         name_ = name.removeprefix("Making.")
@@ -971,8 +1047,13 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name == "Making.copies":
+                if name in ("Making.copies", "Making.countTo", "Making.doubles"):
                     xs[0] = few()
+                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
+                    # A place in the array, or one that's just behind it.
+                    xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
+                if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
+                    xs[1] = random.choice(xs[0])
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":
@@ -1009,7 +1090,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
-            too_big = gives == NATS and name == "Making.add" and any(x + xs[1] >= 2**63 for x in xs[0])
+            too_big = {"add": lambda: any(x + xs[1] >= 2**63 for x in xs[0]), "bump": lambda: any(x + 1 >= 2**63 for x in xs[0]), "withSum": lambda: sum(xs[0]) >= 2**63}.get(name_, bool)()
             if name_ in CATCHES:
                 can = what(*xs)
                 got = pool.read(gives, w) if w else None

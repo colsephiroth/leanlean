@@ -28,6 +28,11 @@ abbrev limits : Limits where
   extra
     | .mod, _ => 1
     | _, _ => 0
+  inside op v := match op.easier v with
+    | (.add, v) | (.sub, v) => v < 4096
+    | (.and, v) => v + 1 = 2 ^ (v + 1).log2 ∧ 0 < v ∧ v < 2 ^ 64
+    | (.shl, v) | (.shr, v) => v < 64
+    | _ => false
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (_ : Nat) (q : Reg) : Nat := if 9 ≤ q.toNat ∧ q.toNat ≤ 15 then q.toNat - 8 else 0
@@ -143,6 +148,19 @@ def with_ : Op × Nat → Option (Reg → Reg → List Instr)
   | (.shr, v) => if v < 64 then some fun d a => [.ubfm d a (BitVec.ofNat 6 v) 63] else none
   | _ => none
 
+/-- There's a way for just the ones that `limits` says there is. -/
+theorem with_some {op : Op} {v : Nat} (h : limits.inside op v = true) : (with_ (op.easier v)).isSome = true := by
+  revert h
+  show (match op.easier v with
+    | (.add, v) | (.sub, v) => decide (v < 4096)
+    | (.and, v) => decide (v + 1 = 2 ^ (v + 1).log2 ∧ 0 < v ∧ v < 2 ^ 64)
+    | (.shl, v) | (.shr, v) => decide (v < 64)
+    | _ => false) = true → _
+  rcases op.easier v with ⟨op, v⟩
+  cases op
+  case and => intro h; rw [with_, ite_eq_left (of_decide_eq_true h)]; rfl
+  all_goals simp +contextual [with_]
+
 theorem with_right {o : Op × Nat} {f : Reg → Reg → List Instr} (h : with_ o = some f) {d a : Reg} (own : Own d) (own' : Own a) (s : Core × Mem 64) :
     asChip.Makes (f d a) s d (o.1.eval (s.1.get a) (BitVec.ofNat 64 o.2)) := by
   obtain ⟨op, v⟩ := o
@@ -230,6 +248,7 @@ abbrev numbers : Numbers where
   move_right := move_right
   low_right own _ := makes_one own (quiet_one own) rfl
   not_right own _ := makes_one own (quiet_one own) rfl
+  inside_right := with_some
   fixed_right h small _ _ own own' s := by rw [← Op.easier_right (Nat.lt_trans small (by decide))]; exact with_right h own own' s
   two_right {op _ n d t a b} _ lt _ enough _ ra _ rb _ s _ := by
     have enough : t + limits.extra op _ ≤ 7 := enough
@@ -307,19 +326,21 @@ theorem into_right {xs : List Word} (few : xs.length ≤ 8) {gs : List (Got 64)}
     obtain ⟨q, h, k⟩ := num_right own ok.1 s
     exact ⟨q, h, fun q _ ne => k q ne⟩
   | two op a b =>
-    simp only [Num.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-    obtain ⟨⟨⟨r1, oka⟩, okb⟩, enough⟩ := ok
+    simp only [Num.ok, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨r1, oka⟩, okb⟩ := ok
+    obtain ⟨small, okb⟩ := Numbers.second_ok (N := numbers) (k := 1 + b.takes + limits.extra op b.sure) (okb.imp_right fun h => ⟨h.1, Nat.le_trans h.2 (by omega)⟩)
     have hd := hi (by omega)
     obtain ⟨qa, va, ra, ka⟩ := code_right few a d room s le lo hi oka has got
     rw [into]; split
     · next f h =>
-      obtain ⟨ql, vl, kl⟩ := Numbers.brief_right (N := numbers) h okb own (Numbers.reg_rank (N := numbers) few le lo hi a oka).1 xs gs (asChip.run s (code xs.length a d))
+      obtain ⟨ql, vl, kl⟩ := Numbers.brief_right (N := numbers) h small own (Numbers.reg_rank (N := numbers) few le lo hi a oka).1 xs gs (asChip.run s (code xs.length a d))
       refine ⟨qa.append ql, ?_, fun q hq ne => ?_⟩
       · rw [asChip.run_append]; exact vl.trans (by rw [Num.eval, ← va])
       · rw [asChip.run_append]; exact (kl q ne).trans (ka q hq)
+    obtain ⟨okb, enough⟩ := okb (by assumption)
     obtain ⟨qb, vb, -, kb⟩ := code_right few b (d + 1) (room - 1) (asChip.run s (code xs.length a d)) le (by omega) (by omega) okb (has.keep few ka) (got.keep few le lo ka)
     have rb := Numbers.reg_takes (N := numbers) (room := room - 1) few le (Nat.le_succ_of_le lo) (fun _ => show d + 1 + (room - 1) ≤ 7 by omega) b okb
-    have spare : op = .mod → d + 1 + b.takes < 7 := by rintro rfl; have : 1 + b.takes + 1 ≤ room := enough; omega
+    have spare : op = .mod → d + 1 + b.takes < 7 := by rintro rfl; have : 1 + b.takes + 1 ≤ room - 1 + 1 := enough; omega
     obtain ⟨ql, vl, kl⟩ := two_right (op := op) (q := work xs.length (d + 1 + b.takes)) (a := reg xs.length a d) (b := reg xs.length b (d + 1)) own (fun e => by
       have ht := spare e
       have ne {q : Reg} (h : rank xs.length q ≤ d + 1 + b.takes) : q ≠ work xs.length (d + 1 + b.takes) := by rintro rfl; rw [rank_work _ _ ht] at h; omega

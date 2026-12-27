@@ -1,5 +1,5 @@
 import LeanLean.C
-import LeanLean.Steps
+import LeanLean.RowRoom
 
 /-! # Layer 5: what a compiled function costs
 
@@ -128,14 +128,21 @@ def written (e : Expr) : MetaM String := do
   let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr e
   return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
 
+/-- What one way through a function comes to: so many boxes, and so many blocks for an array. How big a block has to be depends on the array. -/
+structure Sum where
+  boxes  : Nat := 0
+  blocks : Nat := 0
+  deriving BEq, Inhabited
+def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks⟩
+def Sum.words (s : Sum) : String :=
+  let blocks := if s.blocks == 1 then "a block for an array" else s!"{s.blocks} blocks for arrays"
+  if s.blocks == 0 then toString s.boxes else if s.boxes == 0 then blocks else s!"{s.boxes} and {blocks}"
+
 /-- What one time through a function adds up to, at most: `ends` if it's done then, and `again` if it calls itself. The compiler writes `f.room` for a function that makes values, and this looks into it.
 Those that call themselves are in `loops`, and the others are counted right where they're used. -/
 structure Turn where
-  ends  : Nat := 0
-  again : Option Nat := none
-
-/-- What one way through it comes to, and whether it goes around once more. -/
-abbrev Sum := Nat × Bool
+  ends  : Sum := {}
+  again : Option Sum := none
 
 /-- What's found on the way: the functions that call themselves, and what I can't count. -/
 structure Found where
@@ -151,34 +158,41 @@ partial def turnOf (room : Name) : StateRefT Found MetaM Turn := do
       -- `bySize size (fun x again => …) x`
       lambdaTelescope (body.getArg! 3) fun ys body => do through (some ys[1]!) body
     else through none body
-  let most (l : List Sum) : Option Nat := (l.map (·.1)).max?
-  return { ends := (most (ways.filter (!·.2))).getD 0, again := most (ways.filter (·.2)) }
+  return { ends := (most (ways.filter (!·.2))).getD {}, again := most (ways.filter (·.2)) }
 where
+  most (l : List (Sum × Bool)) : Option Sum := match l with
+    | [] => none
+    | (s, _) :: l => some (l.foldl (·.most ·.1) s)
   /-- The most for each of the two kinds of way is enough. -/
-  few (l : List Sum) : List Sum := [false, true].filterMap fun b => ((l.filter (·.2 == b)).map (·.1)).max?.map (·, b)
-  through (self : Option Expr) (e : Expr) : StateRefT Found MetaM (List Sum) := do
+  few (l : List (Sum × Bool)) : List (Sum × Bool) := [false, true].filterMap fun b => (most (l.filter (·.2 == b))).map (·, b)
+  /-- Each way through, and whether it goes around once more. -/
+  through (self : Option Expr) (e : Expr) : StateRefT Found MetaM (List (Sum × Bool)) := do
     let e := e.consumeMData
-    let unknown : StateRefT Found MetaM (List Sum) := do
+    let unknown : StateRefT Found MetaM (List (Sum × Bool)) := do
       let said ← written e
       modify fun s => if s.other.contains said then s else { s with other := s.other.push said }
-      return [(0, false)]
+      return [({}, false)]
     if let some n := e.nat? <|> e.rawNatLit? then
-      if n < tooMuch then return [(n, false)]
+      if n < tooMuch then return [({ boxes := n }, false)]
       modify ({ · with never := true })
       return []
     match e.getAppFn, e.getAppArgs with
     | .lam .., #[] => lambdaTelescope e fun _ b => through self b
     | .const ``HAdd.hAdd _, #[_, _, _, _, a, b] => do
       let (as, bs) := (← through self a, ← through self b)
-      return few (as.flatMap fun (n, x) => bs.map fun (m, y) => (n + m, x || y))
+      return few (as.flatMap fun (n, x) => bs.map fun (m, y) => (⟨n.boxes + m.boxes, n.blocks + m.blocks⟩, x || y))
+    | .const ``rowNeed _, #[a, k] =>
+      -- With the length known, it's a number.
+      if let (some a, some k) := (a.nat? <|> a.rawNatLit?, k.nat? <|> k.rawNatLit?) then return [({ boxes := rowNeed a k }, false)]
+      return [({ blocks := 1 }, false)]
     | .const ``dite _, #[_, _, _, a, b] | .const ``ite _, #[_, _, _, a, b] => return few ((← through self a) ++ (← through self b))
-    | f@(.fvar _), _ => if self == some f then return [(0, true)] else unknown
+    | f@(.fvar _), _ => if self == some f then return [({}, true)] else unknown
     | .const c _, args =>
       if let .str t "casesOn" := c then if let some (.inductInfo i) := (← getEnv).find? t then
         let first := i.numParams + 1 + i.numIndices + 1
         return few (← args[first:first + i.ctors.length].toArray.toList.flatMapM (through self))
       unless c matches .str _ "room" do return ← unknown
-      if (← get).loops.any (·.1 == c) then return [(0, false)]
+      if (← get).loops.any (·.1 == c) then return [({}, false)]
       -- It gets its place now, so that they stay in the order in which they run.
       modify fun s => { s with loops := s.loops.push (c, {}) }
       let t ← turnOf c
@@ -186,7 +200,7 @@ where
         modify fun s => { s with loops := s.loops.filter (·.1 != c) }
         return [(t.ends, false)]
       modify fun s => { s with loops := s.loops.map fun l => if l.1 == c then (c, t) else l }
-      return [(0, false)]
+      return [({}, false)]
     | _, _ => unknown
 
 /-- Say how much room `f` needs, `f.room xs` for example. -/
@@ -194,15 +208,17 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
   let .const room _ := e.getAppFn | return (← written e, "")
   unless room matches .str _ "room" do return (← written e, "")
   let (t, { loops, other, never }) ← (turnOf room).run {}
-  if t.again.isNone && loops.isEmpty && other.isEmpty && !never then return (toString t.ends, "")
+  if t.again.isNone && loops.isEmpty && other.isEmpty && !never then
+    if t.ends.blocks == 0 then return (toString t.ends.boxes, "")
+    return (← written e, t.ends.words)
   -- `half.making_loop.room` is about a `loop`.
   let env ← getEnv
   let rec short (n : Name) : String := match n with
     -- `halve.arm.room` is about `halve`, and there's nothing called `halve.arm`.
     | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
     | n => n.toString
-  let one (n : Name) (t : Turn) : String := s!"{t.again.getD 0} for each turn of `{short n.getPrefix}`" ++ if t.ends == 0 then "" else s!" and {t.ends} at its end"
-  let all := (if t.again.isSome then #[one room t] else if t.ends == 0 then #[] else #[s!"{t.ends} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`") ++
+  let one (n : Name) (t : Turn) : String := s!"{(t.again.getD {}).words} for each turn of `{short n.getPrefix}`" ++ if t.ends == {} then "" else s!" and {t.ends.words} at its end"
+  let all := (if t.again.isSome then #[one room t] else if t.ends == {} then #[] else #[s!"{t.ends.words} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`") ++
     if never then #["and it always fails if a number gets too big for a word"] else #[]
   return (← written e, ", ".intercalate all.toList)
 

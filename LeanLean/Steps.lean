@@ -131,7 +131,7 @@ theorem Fine.can_slot {c : Piece} (h : Fine C desk c R) (mem : .value w m ∈ R)
   obtain ⟨M, free, lo, hi, g, r, vals⟩ := h
   have is := vals w m mem
   obtain ⟨o, hm, rfl⟩ := is.there (List.ne_nil_of_mem hs)
-  exact g.can_cell hm ((g.slots r hm is).2.2.2 s hs).1
+  exact g.can_cell hm ((g.slots r hm is (Made.not_row (List.ne_nil_of_mem hs))).2.2.2.2 s hs).1
 
 /-- A number that's in the cell. -/
 theorem Fine.inside {c : Piece} {i j s n : Nat} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside s n)) :
@@ -139,11 +139,12 @@ theorem Fine.inside {c : Piece} {i j s n : Nat} {ps : List (Part Made)} (h : Fin
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
   | bare => cases at_
-  | cell o mem some_ at_' tag words parts links =>
+  | cell o mem some_ at_' tag form words parts links =>
     subst at_'
-    have sh := g.shown o mem
+    have sh := (g.shown o mem).cell form
+    rw [← Obj.room_cell form] at sh
     have kinds : o.kinds = ps.map Part.kind := by rw [Obj.kinds, parts, linkedTo_kinds]
-    have fit := (g.cell_in mem).2.2.2; have le := L.size_le_room o.kinds
+    have fit := (g.cell_in mem).2.2.2; have le := L.size_le_room o.kinds; rw [Obj.room_cell form] at fit
     rw [kinds] at fit le
     have ins := L.part_inside (ps.map Part.kind) j (.inside s) (by rw [List.getElem?_map, at_]; rfl)
     simp only [Kind.size] at ins
@@ -151,7 +152,7 @@ theorem Fine.inside {c : Piece} {i j s n : Nat} {ps : List (Part Made)} (h : Fin
     have p : o.parts[j]? = some (.inside s n) := by rw [parts, linkedTo_at, at_]; rfl
     have t := L.part_there (o.at_.setWidth 64) ⟨o.tag, o.parts⟩ (by show L.size o.kinds ≤ _; rw [kinds]; omega) p (k := k) hk
     rw [show o.parts.map Part.kind = o.kinds from rfl, kinds, box_at (Nat.le_refl _) (by omega)] at t
-    exact sh.parts _ _ t
+    exact sh.1 _ _ t
 
 /-- A number that has a cell of its own. -/
 theorem Fine.box {c : Piece} {s n : Nat} (h : Fine C desk c (.value w (.number s n) :: R)) (is : L.alone s = none) :
@@ -159,11 +160,12 @@ theorem Fine.box {c : Piece} {s n : Nat} (h : Fine C desk c (.value w (.number s
   obtain ⟨M, free, lo, hi, g, r, is'⟩ := h.is
   cases is' with
   | number i is' => rw [is] at is'; cases is'
-  | boxed o mem _ at_ tag parts =>
+  | boxed o mem _ at_ tag form parts =>
     subst at_
-    have sh := g.shown o mem
+    have sh := (g.shown o mem).cell form
+    have real := r.real o mem
     have kinds : o.kinds = [.inside s] := by rw [Obj.kinds, parts]; rfl
-    have fit := (g.cell_in mem).2.2.2; have le := L.size_le_room o.kinds
+    have fit := (g.cell_in mem).2.2.2; have le := L.size_le_room o.kinds; rw [Obj.room_cell form] at fit
     rw [kinds] at fit le
     have ins := L.part_inside [.inside s] 0 (.inside s) rfl
     simp only [Kind.size] at ins
@@ -171,7 +173,7 @@ theorem Fine.box {c : Piece} {s n : Nat} (h : Fine C desk c (.value w (.number s
     have p : o.parts[0]? = some (.inside s n) := by rw [parts]; rfl
     have t := L.part_there (o.at_.setWidth 64) ⟨o.tag, o.parts⟩ (by show L.size o.kinds ≤ _; rw [kinds]; omega) p (k := k) hk
     rw [show o.parts.map Part.kind = o.kinds from rfl, kinds, box_at (Nat.le_refl _) (by omega)] at t
-    exact sh.parts _ _ t
+    exact sh.1 _ _ t
 
 /-- The number in a box, as a byte. -/
 def Pool.getByte (p : @& Pool) (w : Word) (o : Nat) (v : Erased UInt8) (h : w.toNat + o < 2 ^ 64 ∧ p.bytes.out (BitVec.ofNat 64 (w.toNat + o)) = some v.out.toBitVec) : UInt8 :=
@@ -221,9 +223,7 @@ theorem Fine.can_head' {c : Piece} (h : Fine C desk c (.value w m :: R)) (real :
 private theorem small_tag (C : Counts L) {c : Piece} (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = true) : m.tag < 256 := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number => cases cell
-  | nat => cases cell
-  | boxed => cases cell
+  | number | nat | boxed | array | bytes | text => cases cell
   | bare i small => exact small
   | cell o mem _ _ tag =>
     have := (g.shown o mem).fit.tag
@@ -247,8 +247,8 @@ theorem slots_cons {c : Piece} {s : Nat × Made} {l : List (Nat × Made)} {x : W
     x :: ws = (s :: l).map fun s => c.num (w.toNat + s.1) := by rw [a, b]; rfl
 
 theorem Fine.only {P : Pool} {ws : List Word} (h : Fine C desk P.bytes.out (.value w m :: R)) (real : L.real w) (can : Can P.bytes.out w C.headAt) (n1 : C.count.get (P.get w C.headAt can) = 1)
-    (e : ws = (m.slots L).map fun s => P.bytes.out.num (w.toNat + s.1)) : w ≠ 0 ∧ Fine C desk P.bytes.out (.room w (m.room L) :: (holders ws ((m.slots L).map (·.2)) ++ R)) := by
-  rw [Pool.get_eq] at n1; rw [e]; exact h.last real n1
+    (e : ws = (m.slots L).map fun s => P.bytes.out.num (w.toNat + s.1)) (row : m.row = false) : w ≠ 0 ∧ Fine C desk P.bytes.out (.room w (m.room L) :: (holders ws ((m.slots L).map (·.2)) ++ R)) := by
+  rw [Pool.get_eq] at n1; rw [e]; exact h.last real n1 row
 
 /-- **Look at a link** of something that you keep. -/
 theorem Fine.see {P : Pool} (h : Fine C desk P.bytes.out R) (mem : .value w m ∈ R) (s : Nat × Made) (hs : s ∈ m.slots L) (can : Can P.bytes.out w s.1) :

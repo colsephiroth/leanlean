@@ -142,7 +142,7 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
   have e : ∀ k, k ≤ n → desk + BitVec.ofNat 64 k = BitVec.ofNat 64 (desk.toNat + k) := fun k hk => by
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add]
   have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) := by
-    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s a b h => empty s a b h, nofun, nofun⟩
+    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun⟩
     · rw [has]; simp only [tiles, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has]; omega
     · simp only [tiles, List.map_nil, List.append_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, Tile.Apart, List.Pairwise.nil, and_true]
       exact ⟨fun _ h => h ▸ .inl (Nat.le_refl _), nofun⟩
@@ -158,18 +158,18 @@ theorem Good.can_desk (g : Good C desk c M free rooms lo hi) {o : Nat} (h : o + 
   ⟨g.narrow, by have := g.desk_in; omega, fun y hy => g.desk_has (by simp only [Tile.Has] at *; omega)⟩
 theorem Fine.can_desk (h : Fine C desk c R) {o : Nat} (ho : o + 8 ≤ deskSize) : Can c desk o := let ⟨_, _, _, _, g, _⟩ := h; g.can_desk ho
 
-theorem Good.shelf_first (g : Good C desk c M free rooms lo hi) {n : Nat} (n8 : n % 8 = 0) (n16 : 16 ≤ n) (nd : n < deskSize) (ne : c.num (desk.toNat + n) ≠ 0) :
-    (c.num (desk.toNat + n), n) ∈ free := by
-  have := g.shelf n n8 n16 nd
+theorem Good.shelf_first (g : Good C desk c M free rooms lo hi) {n : Nat} (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) :
+    (c.num (desk.toNat + slotOf n), n) ∈ free := by
+  have := g.shelf n size
   cases h : LeanLean.shelf free n with
   | nil => rw [h] at this; exact absurd this ne
   | cons a l => rw [h] at this; exact Good.mem_shelf (by rw [h, this.1]; exact .head _)
 
-theorem Fine.can_first (h : Fine C desk c R) {n : Nat} (n8 : n % 8 = 0) (n16 : 16 ≤ n) (nd : n < deskSize) (ne : c.num (desk.toNat + n) ≠ 0) : Can c (c.num (desk.toNat + n)) 0 := by
+theorem Fine.can_first (h : Fine C desk c R) {n : Nat} (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) : Can c (c.num (desk.toNat + slotOf n)) 0 := by
   obtain ⟨_, _, _, _, g, _⟩ := h
-  have m := g.shelf_first n8 n16 nd ne
-  have := g.free_in m
-  simp only at this
+  have m := g.shelf_first size ne
+  have k := g.free_in m; have := size.spot
+  simp only at k
   exact ⟨g.narrow, by omega, fun y hy => g.free_has m (by simp only [Tile.Has] at *; omega)⟩
 
 theorem rooms_cons {a : Word} {n : Nat} (ne : a ≠ 0) : (Holder.room a n :: R).flatMap Holder.rooms = (a, n) :: R.flatMap Holder.rooms := by
@@ -181,11 +181,11 @@ theorem Fine.nothing {n : Nat} : Fine C desk c (.room 0 n :: R) ↔ Fine C desk 
   simp only [Fine, rooms_none, show (Holder.room 0 n :: R).flatMap Holder.words = R.flatMap Holder.words from rfl]
   simp
 
-theorem Fine.pop {n : Nat} (h : Fine C desk c R) (n8 : n % 8 = 0) (n16 : 16 ≤ n) (nd : n < deskSize) (ne : c.num (desk.toNat + n) ≠ 0) :
-    Fine C desk (c.putNum (BitVec.ofNat bits (desk.toNat + n)) (c.num (c.num (desk.toNat + n)).toNat)) (.room (c.num (desk.toNat + n)) n :: R) ∧
-      (c.putNum (BitVec.ofNat bits (desk.toNat + n)) (c.num (c.num (desk.toNat + n)).toNat)).left desk = c.left desk := by
+theorem Fine.pop {n : Nat} (h : Fine C desk c R) (size : IsSize n) (ne : c.num (desk.toNat + slotOf n) ≠ 0) :
+    Fine C desk (c.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) (c.num (c.num (desk.toNat + slotOf n)).toNat)) (.room (c.num (desk.toNat + slotOf n)) n :: R) ∧
+      (c.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) (c.num (c.num (desk.toNat + slotOf n)).toNat)).left desk = c.left desk := by
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
-  obtain ⟨free', g'⟩ := g.pop n8 n16 nd rfl ne
+  obtain ⟨free', g'⟩ := g.pop size rfl ne
   exact ⟨⟨M, free', lo, hi, by rw [rooms_cons ne]; exact g', r, fun w m k => v w m (by simpa using k)⟩, g'.left.trans g.left.symm⟩
 
 theorem Fine.bump {n : Nat} (h : Fine C desk c R) (n8 : n % 8 = 0) (fits : n ≤ c.left desk) :
@@ -199,12 +199,12 @@ theorem Fine.bump {n : Nat} (h : Fine C desk c R) (n8 : n % 8 = 0) (fits : n ≤
   have ne : BitVec.ofNat 64 lo ≠ 0 := fun e => by have := congrArg BitVec.toNat e; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at this; simp at this; omega
   exact ⟨ne, ⟨M, free, lo + n, hi, by rw [rooms_cons ne]; exact g', r, fun w m k => v w m (by simpa using k)⟩, by rw [g'.left, g.left]; omega⟩
 
-theorem Fine.push {n : Nat} {a : Word} (h : Fine C desk c (.room a n :: R)) (ne : a ≠ 0) (n16 : 16 ≤ n) (nd : n < deskSize) :
-    Fine C desk ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + n))).putNum (BitVec.ofNat bits (desk.toNat + n)) a) R ∧
-      ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + n))).putNum (BitVec.ofNat bits (desk.toNat + n)) a).left desk = c.left desk := by
+theorem Fine.push {n : Nat} {a : Word} (h : Fine C desk c (.room a n :: R)) (ne : a ≠ 0) (size : IsSize n) :
+    Fine C desk ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))).putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a) R ∧
+      ((c.putNum (BitVec.ofNat bits a.toNat) (c.num (desk.toNat + slotOf n))).putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a).left desk = c.left desk := by
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
   rw [rooms_cons ne] at g
-  exact ⟨⟨M, _, lo, hi, g.push n16 nd, r, fun w m k => v w m (.tail _ k)⟩, (g.push n16 nd).left.trans g.left.symm⟩
+  exact ⟨⟨M, _, lo, hi, g.push size, r, fun w m k => v w m (.tail _ k)⟩, (g.push size).left.trans g.left.symm⟩
 
 /-- The boxes of an empty cell are there. -/
 theorem Fine.can_room {n o : Nat} {a : Word} (h : Fine C desk c (.room a n :: R)) (ne : a ≠ 0) (ho : o + 8 ≤ n) : Can c a o := by
@@ -226,16 +226,18 @@ structure Taken (C : Counts L) (desk : Word) (n : Nat) (P : Pool bits) (R : List
   left : a ≠ 0 → P.bytes.out.left desk ≤ P'.bytes.out.left desk + n
   full : a = 0 → P.bytes.out.left desk < n
 
-/-- **Take an empty cell** of `n` boxes, and get its address. 0 means that there's no room.
+/-- **Take an empty block** of `n` boxes, and get its address. 0 means that there's no room. `s` is the block's place on the desk.
 
 First it looks for one that somebody gave back. If there's none, it takes boxes that nobody has ever used. -/
-def take (C : Counts L) (desk : Word) (n : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out R.out ∧ n % 8 = 0 ∧ 16 ≤ n ∧ n + 8 ≤ deskSize) :
+def takeAt (C : Counts L) (desk : Word) (n s : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out R.out ∧ IsSize n ∧ s = slotOf n) :
     {r : Word × Pool bits // Taken C desk n P R.out r.1 r.2} :=
-  let a := P.get desk n (h.1.can_desk (by omega))
-  have ha : a = P.bytes.out.num (desk.toNat + n) := P.get_eq ..
+  have spot := h.2.1.spot
+  have can : Can P.bytes.out desk s := h.1.can_desk (by rw [h.2.2]; exact spot.2.2.2.1)
+  let a := P.get desk s can
+  have ha : a = P.bytes.out.num (desk.toNat + slotOf n) := (P.get_eq ..).trans (by rw [h.2.2])
   if ne : a = 0 then
-    let lo := P.get desk 0 (h.1.can_desk (by omega))
-    let hi := P.get desk 8 (h.1.can_desk (by omega))
+    let lo := P.get desk 0 (h.1.can_desk (by decide))
+    let hi := P.get desk 8 (h.1.can_desk (by decide))
     have hl : (hi - lo).toNat = P.bytes.out.left desk := by
       obtain ⟨⟨_, _, l, u, g, _⟩, _⟩ := h
       have := g.new_in; have := g.order; have := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
@@ -244,32 +246,43 @@ def take (C : Counts L) (desk : Word) (n : Nat) (R : Erased (List Holder)) (P : 
     if few : (hi - lo).toNat < n then
       ⟨(0, P), ⟨Fine.nothing.2 h.1, fun h => absurd rfl h, fun _ => by rw [← hl]; exact few⟩⟩
     else
-      have k := h.1.bump h.2.1 (by rw [← hl]; exact Nat.le_of_not_lt few)
-      ⟨(lo, P.set desk 0 (lo + BitVec.ofNat 64 n) (h.1.can_desk (by omega))), by
+      have k := h.1.bump spot.1 (by rw [← hl]; exact Nat.le_of_not_lt few)
+      ⟨(lo, P.set desk 0 (lo + BitVec.ofNat 64 n) (h.1.can_desk (by decide))), by
         simp only [lo, Pool.get_eq, Nat.add_zero]
         exact ⟨by simpa using k.2.1, fun _ => by simpa using Nat.le_of_eq k.2.2.symm, fun e => absurd e k.1⟩⟩
   else
-    let next := P.get a 0 (by rw [ha]; exact h.1.can_first h.2.1 h.2.2.1 (by omega) (ha ▸ ne))
-    ⟨(a, P.set desk n next (h.1.can_desk (by omega))), by
-      have k := h.1.pop h.2.1 h.2.2.1 (by omega) (ha ▸ ne)
-      simp only [next, Pool.get_eq, Nat.add_zero, ha]
+    let next := P.get a 0 (by rw [ha]; exact h.1.can_first h.2.1 (ha ▸ ne))
+    ⟨(a, P.set desk s next can), by
+      have k := h.1.pop h.2.1 (ha ▸ ne)
+      simp only [next, Pool.get_eq, Nat.add_zero, ha, h.2.2]
       exact ⟨by simpa using k.1, fun _ => by simpa using Nat.le_trans (Nat.le_of_eq k.2.symm) (Nat.le_add_right ..), fun e => absurd e (ha ▸ ne)⟩⟩
+
+theorem small_size {n : Nat} (h : n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) : IsSize n := .inl h
+
+/-- **Take an empty cell** of `n` boxes. -/
+def take (C : Counts L) (desk : Word) (n : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out R.out ∧ n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) :
+    {r : Word × Pool bits // Taken C desk n P R.out r.1 r.2} := takeAt C desk n n R P ⟨h.1, small_size h.2, (slotOf_small h.2.2.2).symm⟩
 
 /-- What `back` promises. -/
 structure Same (C : Counts L) (desk : Word) (P : Pool bits) (R : List Holder) (P' : Pool bits) : Prop where
   fine : Fine C desk P'.bytes.out R
   left : P.bytes.out.left desk ≤ P'.bytes.out.left desk
 
-/-- **Give an empty cell back.** If it's 0, there's nothing to do. -/
-def back (C : Counts L) (desk a : Word) (n : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out (.room a n :: R.out) ∧ 16 ≤ n ∧ n + 8 ≤ deskSize) :
+/-- **Give an empty block back.** If it's 0, there's nothing to do. `s` is its place on the desk. -/
+def backAt (C : Counts L) (desk a : Word) (n : Erased Nat) (s : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out (.room a n.out :: R.out) ∧ IsSize n.out ∧ s = slotOf n.out) :
     {P' : Pool bits // Same C desk P R.out P'} :=
   if ne : a = 0 then ⟨P, Fine.nothing.1 (ne ▸ h.1), Nat.le_refl _⟩ else
-    have can : Can P.bytes.out desk n := h.1.can_desk (by omega)
+    have spot := h.2.1.spot
+    have can : Can P.bytes.out desk s := h.1.can_desk (by rw [h.2.2]; exact spot.2.2.2.1)
     have can' : Can P.bytes.out a 0 := h.1.can_room ne (by omega)
-    let P₁ := P.set a 0 (P.get desk n can) can'
-    ⟨P₁.set desk n a (by simpa [P₁] using can.put can'), by
-      have k := h.1.push ne h.2.1 (by omega)
-      simp only [P₁, Pool.get_eq]
+    let P₁ := P.set a 0 (P.get desk s can) can'
+    ⟨P₁.set desk s a (by simpa [P₁] using can.put can'), by
+      have k := h.1.push ne h.2.1
+      simp only [P₁, Pool.get_eq, h.2.2]
       exact ⟨by simpa using k.1, by simpa using Nat.le_of_eq k.2.symm⟩⟩
+
+/-- **Give an empty cell back.** -/
+def back (C : Counts L) (desk a : Word) (n : Nat) (R : Erased (List Holder)) (P : Pool bits) (h : Fine C desk P.bytes.out (.room a n :: R.out) ∧ n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) :
+    {P' : Pool bits // Same C desk P R.out P'} := backAt C desk a (.mk n) n R P (by rw [Erased.out_mk]; exact ⟨h.1, small_size h.2, (slotOf_small h.2.2.2).symm⟩)
 
 end LeanLean
