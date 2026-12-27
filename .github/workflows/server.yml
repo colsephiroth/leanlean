@@ -1,0 +1,28 @@
+# Asks whether our own server has room right now. check.yml runs next to this, and builds there only if this is done within two minutes.
+#
+# It's a file of its own, so that check.yml can cancel it. Otherwise a job that nobody picks up would wait for a day, and the whole check with it.
+#
+# The server is at home, and this repository is public. So only our own branches may go there, never somebody else's copy. The `if` here only keeps the page tidy, because a pull request can change it.
+# Two other things keep strangers out, and no pull request can change those: GitHub waits for our approval before it runs anything for somebody from outside, and the server itself refuses every job that
+# isn't ours. Never approve a run from outside that wants to go to `thehoard-leanlean`.
+name: See if our server is free
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  free:
+    name: is it free
+    if: github.actor == 'colsephiroth' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: thehoard-leanlean
+    timeout-minutes: 2
+    steps:
+      - run: echo "It's free."
