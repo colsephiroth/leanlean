@@ -1,5 +1,6 @@
 """What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
 import collections
+import itertools
 import math
 import random
 import sys
@@ -10,6 +11,12 @@ SIZE, BLOCKS = 3 * 4096, 0x7200000000
 
 def anything():
     return random.choice([0, 1, 2**63 - 1, 2**63, 2**64 - 1, random.randrange(12), random.getrandbits(64), random.getrandbits(64)])
+
+
+def a_nat():
+    """A `Nat` of any size, often right where one more word is needed."""
+    k = random.choice([1, 1, 2, 2, 3, 5, 12])
+    return random.choice([2**63, 2**63 - 1, 2**(64 * k) - 1, 2**(64 * k), 2**(64 * k) + random.randrange(9), random.getrandbits(64 * k), random.getrandbits(64 * k - 1) << 1 | 1])
 
 
 def fib(n):
@@ -812,9 +819,46 @@ class Text(Cell):
         return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag])
 
 
+BIG = 250
+# The first `Nat` that doesn't go in a word.
+LIMIT = 2**63
+
+
+def words_of(n):
+    """How many words of 64 bits a number has. 0 has one too."""
+    return max(1, (n.bit_length() + 63) // 64)
+
+
+def number_room(n, words):
+    """How many boxes a new number `n` can take, if there may be `words` words in it on the way. A small one goes in a word, and that's no boxes at all."""
+    return 0 if n < LIMIT else max(32, 1 << (24 + 8 * words - 1).bit_length())
+
+
+def sum_room(*xs):
+    """The same for adding all of these, one after the other."""
+    out, n = 0, xs[0]
+    for x in xs[1:]:
+        out, n = out + number_room(n + x, max(words_of(n), words_of(x)) + 1), n + x
+    return out
+
+
+class Big(Cell):
+    """A number that's too big for a word: how many words there's room for, how many there are, where they are, and then the words, the lowest one first."""
+    def __init__(self, n):
+        super().__init__(BIG, [])
+        self.n, k = n, words_of(n)
+        self.size = fits(24 + 8 * (k + random.choice([0, 0, 1, 2, 7])))
+
+    def head(self, count):
+        k = words_of(self.n)
+        self.inside = (((self.size - 24) // 8).to_bytes(4, "little") + k.to_bytes(4, "little") + (self.at_ + 24).to_bytes(8, "little") + self.n.to_bytes(8 * k, "little")
+                       + random.randbytes(self.size - 24 - 8 * k))
+        return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag])
+
+
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("nat", "byte", "answer"):
+    if kind in ("byte", "answer") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "function":
         # The address of its code, what it remembers, and a `none` that the tests have there.
@@ -822,7 +866,9 @@ def build(kind, x, known):
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
-    if kind == "word":
+    if kind == "nat":
+        out = Big(x)
+    elif kind == "word":
         out = Cell(0, [], x.to_bytes(8, "little"))
     elif kind == "tree":
         out = NIL if x is None else Cell(1, [build("tree", x[0], known), build("word", x[1], known), build("tree", x[2], known)])
@@ -898,9 +944,15 @@ class Pool:
     def read(self, kind, w):
         """Which value this word is."""
         if kind in ("nat", "byte", "answer"):
-            if w % 2 == 0:
+            if w % 2 == 1:
+                return w // 2
+            if kind != "nat" or self.word(w + 7, 1) != BIG:
                 sys.exit("A number isn't one any more.")
-            return w // 2
+            k = self.word(w + 12, 4)
+            n = self.word(w + 24, 8 * k)
+            if self.word(w + 4, 3) != 0 or not k <= self.word(w + 8, 4) or self.word(w + 16) != w + 24 or n < LIMIT or words_of(n) != k:
+                sys.exit("A big number says something wrong about itself.")
+            return n
         if kind == "word":
             return self.word(w + 8)
         if kind == "function":
@@ -940,6 +992,8 @@ class Pool:
                         size, links, first = 24 + 8 * self.word(w + 16), self.word(w + 8), 24
                     if self.word(w + 7, 1) == 249:
                         size, links = 32 + self.word(w + 16), 0
+                    if self.word(w + 7, 1) == BIG:
+                        size, links = 24 + 8 * self.word(w + 8, 4), 0
                     tiles.append((w, size))
                     todo += [self.word(w + first + 8 * i) for i in range(links)]
         for w, n in counts.items():
@@ -988,6 +1042,43 @@ def way(t, x):
     return 0 if t is None or t[1] == x else 1 + way(t[0] if x < t[1] else t[2], x)
 
 
+def adds(xs, k):
+    """How much room it can take to add `k` to each of these."""
+    return sum(number_room(x + k, max(words_of(x), words_of(k)) + 1) for x in xs)
+
+
+def downs(n, xs):
+    """The same for counting down from `n`, one for each of these at most."""
+    return sum(number_room(n - i, words_of(n - i)) for i in range(min(n, len(xs))))
+
+
+LARGE = 123456789012345678901234567890
+
+
+def product_room(a, b):
+    return number_room(a * b, words_of(a) + words_of(b))
+
+
+def large_room(n):
+    """A large number in the program is made from smaller ones."""
+    high = n >> 62 << 62
+    return product_room(n >> 62, 1 << 62) + adds([high], n - high)
+
+
+def fibs(n, a, b):
+    out = []
+    for _ in range(n):
+        out, a, b = out + [a], b, a + b
+    return out
+
+
+def factorials(n, k, m):
+    out = []
+    for _ in range(n):
+        out, k, m = out + [m], k + 1, m * k
+    return out
+
+
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 TEXTS = ("list", "text")
@@ -996,7 +1087,7 @@ TEXTS = ("list", "text")
 MAKES = {
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
-    "add": ([NATS, "nat"], NATS, lambda xs, k: [x + k for x in xs], lambda xs, k: CONS * len(xs), 0),
+    "add": ([NATS, "nat"], NATS, lambda xs, k: [x + k for x in xs], lambda xs, k: CONS * len(xs) + adds(xs, k), adds),
     "join": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
     "backwards": ([WORDS], WORDS, lambda xs: xs[::-1], lambda xs: CONS * len(xs), 0),
     "above": ([WORDS, "bare word"], WORDS, lambda xs, k: [x for x in xs if x > k], lambda xs, k: CONS * len(xs), 0),
@@ -1005,7 +1096,7 @@ MAKES = {
     "low": ([BYTES, "bare byte"], BYTES, lambda xs, k: [1 if x > k else (x + 2) % 256 for x in xs], lambda xs, k: CONS * len(xs), CONS),
     "flips": ([ANSWERS], ANSWERS, lambda xs: [1 - x for x in xs], lambda xs: CONS * len(xs), 0),
     "cap": ([WORDS, "bare word"], WORDS, lambda xs, k: [min(x, k) for x in xs], lambda xs, k: (CONS + BOX) * len(xs), 0),
-    "less": ([NATS, "nat"], NATS, lambda xs, k: [max(x - k, 0) for x in xs], lambda xs, k: CONS * len(xs), 0),
+    "less": ([NATS, "nat"], NATS, lambda xs, k: [max(x - k, 0) for x in xs], lambda xs, k: CONS * len(xs) + sum(number_room(x, words_of(x)) for x in xs), lambda xs, k: sum(number_room(x, words_of(x)) for x in xs)),
     "copies": (["nat", "nat"], NATS, lambda n, x: [x] * n, lambda n, x: CONS * n, None),
     "pair": (["bare byte", "bare byte"], ("list", "byte"), lambda x, b: [x, (x + 1) % 256] if b else [], lambda x, b: 2 * CONS, None),
     "far": ([WORDS], WORDS, lambda xs: [(x + 1) % 2**64 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
@@ -1014,11 +1105,21 @@ MAKES = {
     "threeOf": ([NATS], ("list", NATS), lambda xs: [[x] * 3 for x in xs], lambda xs: 4 * CONS * len(xs), None),
     "head": ([NATS], ("option", "nat"), lambda xs: (xs[0],) if xs else None, lambda xs: 16, None),
     "tryAdd": (["bare word"] * 2, ("option", "word"), lambda x, y: (x + y,) if x + y < 2**64 else None, lambda x, y: 16 + BOX, None),
-    "firstOnes": ([NATS, "nat"], NATS, lambda xs, n: xs[:n], lambda xs, n: CONS * len(xs), 0),
+    "firstOnes": ([NATS, "nat"], NATS, lambda xs, n: xs[:n], lambda xs, n: CONS * len(xs) + downs(n, xs), lambda xs, n: downs(n, xs)),
     "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
+    # Numbers of any size. Each new one that doesn't go in a word gets a block.
+    "workOut": (["nat"] * 2, NATS, lambda a, b: [a + b, max(a - b, 0), a * b], lambda a, b: adds([a], b) + number_room(a, words_of(a)) + product_room(a, b) + 3 * CONS, None),
+    "ask": (["bare byte", "nat", "nat"], ANSWERS, lambda k, a, b: [int([a < b, a <= b, a > b, a == b, a != b, a < b + 1 and a != b][min(k, 5)])], lambda k, a, b: CONS + (adds([b], 1) if k >= 5 else 0), None),
+    "askSmall": (["bare byte", "nat"], ANSWERS, lambda k, a: [int([a < 1000, a <= 1000, a > 1000, a == 1000, a != 1000, a < 1000 or a == 2000][min(k, 5)])], lambda k, a: CONS, None),
+    "inOrder": (["nat"] * 2, NATS, lambda a, b: [min(a, b), max(a, b)], lambda a, b: 2 * CONS, None),
+    "fibs": (["nat"] * 3, NATS, lambda n, a, b: fibs(n, a, b), lambda n, a, b: CONS * n + sum(adds([x], y) for x, y in itertools.pairwise(fibs(n + 1, a, b))), None),
+    "factorials": (["nat"] * 3, NATS, lambda n, k, m: factorials(n, k, m), lambda n, k, m: CONS * n + sum(adds([k + i], 1) + product_room(x, k + i) for i, x in enumerate(factorials(n, k, m))), None),
+    "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
+    "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
+    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16, None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1034,16 +1135,16 @@ MAKES = {
     "countTo": (["nat"], ARRAY, lambda n: list(range(n)), lambda n: room_for(0) + pushes(n), None),
     "toArray": ([WORDS], WORDS_ARRAY, lambda xs: xs, lambda xs: room_for(0) + pushes(len(xs)), None),
     "fromArray": ([ARRAY], NATS, lambda xs: xs, lambda xs: CONS * len(xs), None),
-    "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1), None),
+    "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1) + sum_room(0, *xs), None),
     "before": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs[:xs.index(x)] if x in xs else xs, lambda xs, x: room_for(0) + pushes(len(xs)), None),
     "whereIs": ([ARRAY, "nat"], ("option", "nat"), lambda xs, x: (xs.index(x),) if x in xs else None, lambda xs, x: CONS * (len(xs) + 1) + 40, None),
     "doubles": (["nat"], ARRAY, lambda n: [2 * i for i in range(n)], lambda n: room_for(0) + pushes(n), None),
     "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
-    "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0), 0),
+    "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0) + adds(xs[i:], 1), lambda xs, i: adds(xs[i:], 1)),
     "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
     "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
               lambda t, i, x: room_for(len(t)) + max([room_for(len(r) + 1) for r in t], default=0), None),
-    "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS, None),
+    "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS + adds([p[1]], 1), None),
     # Strings. A literal and the text of a number get blocks of their own, and `++` makes room for more if there isn't enough.
     "greeting": (["bare word"], "text", lambda _: "hi, é ∀ 🎉", lambda _: literal("hi, é ∀ 🎉"), None),
     "nothing": (["bare word"], "text", lambda _: "", lambda _: literal(""), None),
@@ -1142,7 +1243,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     if set(codes) != {"Making." + n for n in [*MAKES, *CATCHES]}:
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
-    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62)]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
+    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -1157,13 +1258,16 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials"):
                     xs[0] = few()
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
                 if name in ("Making.before", "Making.whereIs") and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
+                if name in ("Making.ask", "Making.askSmall"):
+                    xs[0] = random.randrange(7)
+                    xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
                 if name == "Making.sameOr" and random.random() < 0.5:
                     xs[1] = xs[0]
                 if name == "Making.without" and xs[0] and random.random() < 0.7:
@@ -1204,7 +1308,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
-            too_big = {"add": lambda: any(x + xs[1] >= 2**63 for x in xs[0]), "bump": lambda: any(x + 1 >= 2**63 for x in xs[0]), "withSum": lambda: sum(xs[0]) >= 2**63}.get(name_, bool)()
+            # So far only a number that fits in a word can become text.
+            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0]), "lastDigit": lambda: xs[0] >= LIMIT}.get(name_, bool)()
             if name_ in CATCHES:
                 can = what(*xs)
                 got = pool.read(gives, w) if w else None
@@ -1219,7 +1324,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} gave a wrong answer.")
             elif alone and new is not None:
                 in_place += 1
-                if pool.left() < unused - new:
+                if pool.left() < unused - (new(*xs) if callable(new) else new):
                     sys.exit(f"{name} took new memory, and nobody else had the values.")
             done += 1
     if not 300 < ran_out < done // 2 or in_place < 1000 or caught < 100:

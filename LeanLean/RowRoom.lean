@@ -116,4 +116,7 @@ theorem roomWord_huge {n : UInt64} (h : (roomWord n).toNat < n.toNat) : 2 ^ 64 �
   · rw [roomWord_is le] at h; exact absurd (le_rowRoom n.toNat) (by omega)
   · exact rowRoom_huge (by omega)
 
+/-- How many boxes a pool needs for a new number `n`, if there may be `k` words in it for a while. `at_` is where the words start. A number below `limit` goes into a word, and nobody can have more than `most` words. -/
+def numberNeed (limit at_ most n k : Nat) : Nat := if n < limit then 0 else if k ≤ most then rowRoom (at_ + 8 * k) else tooMuch
+
 end LeanLean

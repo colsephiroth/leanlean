@@ -68,18 +68,22 @@ theorem nobody_changes_what_is_shared {x y : UInt8} {w : Word} (h : Fine leanCou
   simp only [InWord.of, BitVec.toNat_ofNat] at *
   exact UInt8.toNat_inj.1 (by omega)
 
-/-- Bytes and strings have no links. -/
-theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r bs) ∨ ∃ r bs l, o.form = .text r bs l) : o.links = [] := by
+/-- Bytes, strings and numbers have no links. -/
+theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ ∃ r ws, o.form = .big r ws) : o.links = [] := by
   have i := h.in_
-  rcases k with ⟨r, bs, e⟩ | ⟨r, bs, l, e⟩ <;> (simp only [Obj.In, e] at i; rw [Obj.links, i.2.1]; rfl)
+  rcases k with ⟨r, bs, e⟩ | ⟨r, bs, l, e⟩ | ⟨r, ws, e⟩ <;> (simp only [Obj.In, e] at i; rw [Obj.links, i.2.1]; rfl)
 
 /-- A cell never has a link to itself. -/
 theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup) (ho : o ∈ M) (real : L.real o.at_) (self : o.at_ ∈ o.links) (C : Counts L)
-    (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
+    (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ (∃ r ws, o.form = .big r ws) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
   intro w m i
   induction i with
   | number i is small word => rintro rfl; exact C.alone_unreal _ _ _ is small (word ▸ real)
   | nat small word => rintro rfl; exact C.nat_unreal _ small (word ▸ real)
+  | big p _ _ hp at_ form =>
+    rintro rfl
+    obtain rfl := same_obj once hp ho at_
+    rw [none_ _ hp (.inr (.inr ⟨_, _, form⟩))] at self; cases self
   | bare i small word => rintro rfl; exact L.bare_unreal i small (word ▸ real)
   | boxed p hp _ at_ _ _ parts =>
     rintro rfl
@@ -99,7 +103,7 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
   | text p _ hp at_ form =>
     rintro rfl
     obtain rfl := same_obj once hp ho at_
-    rw [none_ _ hp (.inr ⟨_, _, _, form⟩)] at self; cases self
+    rw [none_ _ hp (.inr (.inl ⟨_, _, _, form⟩))] at self; cases self
 
 /-- **A lost cell.** The pool has room for one cell and nothing else. If its count says 1, then somebody has it. -/
 theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get (c.num (w.toNat + C.headAt)) = 1) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
@@ -245,7 +249,7 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
   have rows : tiles leanLayout 4096 [theCell n] [] [] 8216 8216 = [(4096, 4096), (8216, 0), (8192, 24)] := by rcases h with rfl | rfl <;> decide +kernel
   refine ⟨[theCell n], [], 8216, 8216, ?_, ?_, fun w m hm => ?_⟩
   · rw [rooms]
-    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, nofun, Nat.zero_le _⟩
+    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, by rcases h with rfl | rfl <;> simp [Holder.notes], by rcases h with rfl | rfl <;> simp [Holder.notes]⟩
     · rw [poolsPiece_has]
       simp only [rows, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has, poolsBoxes]; omega
     · rw [rows]; simp [Tile.Apart]
@@ -435,6 +439,6 @@ compile_def forget
 compile_def same
 compile_def next
 example (w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others)) :
-    Makes linux forget.code leanCounts 4096 ((4096 : Word), w, P) (forget [7]) others P 0 176 := forget.compiled [7] 4096 w others P h
+    Makes linux forget.code leanCounts 4096 ((4096 : Word), w, P) (forget [7]) others P 0 192 := forget.compiled [7] 4096 w others P h
 
 end Tests.X86

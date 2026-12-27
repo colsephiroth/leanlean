@@ -32,12 +32,21 @@ inductive Part (α : Type) where
   | linked (x : α)
   deriving Inhabited
 
-/-- What kind of block it is: a cell for a constructor, or one of the three rows. A row says how many boxes it has, because it can have more than it needs. An array's links are its parts, and bytes and letters are in here. -/
+/-- **Math:** w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …
+
+**English:** the number that these words say, the lowest one first. -/
+def wordsNat : List Word → Nat
+  | [] => 0
+  | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
+
+/-- What kind of block it is: a cell for a constructor, one of the three rows, or a big number. All but a cell say how many boxes they have, because they can have more than they need. An array's links are its parts. Bytes, letters
+and the words of a number are in here. -/
 inductive Form where
   | cell
   | array (room : Nat)
   | bytes (room : Nat) (items : List UInt8)
   | text (room : Nat) (items : List UInt8) (letters : Nat)
+  | big (room : Nat) (words : List Word)
 
 /-- What the books say about one cell: where it is, which constructor it's for, how many hold it, and its parts. `none` is for a cell that stays for good, so nobody counts any more. -/
 structure Obj where

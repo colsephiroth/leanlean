@@ -98,13 +98,18 @@ theorem Fine.sameWord {c : Piece} {v : Word} (h : Fine C desk c (.value w m :: R
 theorem Fine.addBare {c : Piece} (h : Fine C desk c R) (i : Nat) (small : i < 256) : Fine C desk c (.value (L.bare i) (.cell i []) :: R) :=
   h.add (L.bare_unreal i small) fun _ => .bare i small rfl
 
-/-- A `Nat` in a word: what the word is, and that it's no address. -/
-theorem Fine.nat {c : Piece} {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) : (w >>> L.nat.shift).toNat = n ∧ L.nat.of n < 2 ^ 64 ∧ ¬ L.real w := by
-  obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
+/-- **A `Nat` fits in its word exactly if the word isn't an address.** Then the word is the one for that number. -/
+theorem Fine.nat_word {c : Piece} {n : Nat} (h : Fine C desk c R) (mem : .value w (.nat n) ∈ R) : (L.nat.of n < 2 ^ 64 ↔ ¬ L.real w) ∧ (L.nat.of n < 2 ^ 64 → w = BitVec.ofNat 64 (L.nat.of n)) := by
+  obtain ⟨M, free, lo, hi, g, r, is⟩ := h
+  have is := is _ _ mem
   cases is with
-  | nat small word =>
-    refine ⟨?_, small, word ▸ C.nat_unreal n small⟩
-    rw [word, L.nat.back small, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (L.nat.le n) small)]
+  | nat small word => exact ⟨⟨fun _ => word ▸ C.nat_unreal n small, fun _ => small⟩, fun _ => word⟩
+  | big o r' ws mem at_ form is none_ => exact ⟨⟨fun s => absurd s (Nat.not_lt.2 none_), fun e => absurd (at_ ▸ r.real o mem) e⟩, fun s => absurd s (Nat.not_lt.2 none_)⟩
+/-- A small `Nat` in a word: what the word is, and that it's no address. -/
+theorem Fine.nat {c : Piece} {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) (small : L.nat.of n < 2 ^ 64) : (w >>> L.nat.shift).toNat = n ∧ ¬ L.real w := by
+  have k := h.nat_word (.head _)
+  refine ⟨?_, k.1.1 small⟩
+  rw [k.2 small, L.nat.back small, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (L.nat.le n) small)]
 /-- The same for a number of a fixed size, if it goes into the link itself. -/
 theorem Fine.number_in {c : Piece} {s n : Nat} {i : InWord} (h : Fine C desk c (.value w (.number s n) :: R)) (is : L.alone s = some i) :
     w >>> i.shift = BitVec.ofNat 64 n ∧ n < 2 ^ 64 ∧ ¬ L.real w := by
@@ -115,7 +120,7 @@ theorem Fine.number_in {c : Piece} {s n : Nat} {i : InWord} (h : Fine C desk c (
     exact ⟨by rw [word, i.back small], Nat.lt_of_le_of_lt (i.le n) small, word ▸ C.alone_unreal s i n is small⟩
   | boxed o mem none_ => rw [is] at none_; cases none_
 
-theorem Fine.nat_free {c : Piece} {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) : ¬ L.real w := h.nat.2.2
+theorem Fine.nat_free {c : Piece} {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) (small : L.nat.of n < 2 ^ 64) : ¬ L.real w := (h.nat small).2
 theorem Fine.number_free {c : Piece} {s n : Nat} (h : Fine C desk c (.value w (.number s n) :: R)) (is : (L.alone s).isSome = true) : ¬ L.real w := by
   obtain ⟨i, is⟩ := Option.isSome_iff_exists.1 is
   exact (h.number_in is).2.2
@@ -223,7 +228,7 @@ theorem Fine.can_head' {c : Piece} (h : Fine C desk c (.value w m :: R)) (real :
 private theorem small_tag (C : Counts L) {c : Piece} (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = true) : m.tag < 256 := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number | nat | boxed | array | bytes | text | fn => cases cell
+  | number | nat | big | boxed | array | bytes | text | fn => cases cell
   | bare i small => exact small
   | cell o mem _ _ tag =>
     have := (g.shown o mem).fit.tag
@@ -262,8 +267,11 @@ theorem Seen.take {c : Piece} (h : Seen C desk c R [(w, m)]) (real : ∀ M, Is L
   rcases List.mem_cons.1 e with e | e
   · cases e; exact is
   · exact v x k e
-theorem Seen.take_nat {c : Piece} {n : Nat} (h : Seen C desk c R [(w, .nat n)]) : Fine C desk c (.value w (.nat n) :: R) :=
-  h.take fun _ is => by cases is with | nat small word => exact word ▸ C.nat_unreal n small
+theorem Seen.take_nat {c : Piece} {n : Nat} (h : Seen C desk c R [(w, .nat n)]) (small : L.nat.of n < 2 ^ 64) : Fine C desk c (.value w (.nat n) :: R) :=
+  h.take fun _ is => by
+    cases is with
+    | nat small word => exact word ▸ C.nat_unreal n small
+    | big o r ws mem at_ form is none_ => exact absurd small (Nat.not_lt.2 none_)
 theorem Seen.take_number {c : Piece} {s n : Nat} {i : InWord} (h : Seen C desk c R [(w, .number s n)]) (alone : L.alone s = some i) :
     Fine C desk c (.value w (.number s n) :: R) :=
   h.take fun _ is => by
@@ -293,9 +301,7 @@ theorem bool_of_byte {x : Bool} {b : UInt8} (h : b = UInt8.ofNat x.toNat) : x = 
 section
 variable {P : Pool} {c : Piece}
 
-theorem Fine.nat_is {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) : n = (w >>> L.nat.shift).toNat := h.nat.1.symm
-/-- With Lean's layout, the number has 63 bits. -/
-theorem Fine.nat_small {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) : L.nat.of n < 2 ^ 64 := h.nat.2.1
+theorem Fine.nat_is {n : Nat} (h : Fine C desk c (.value w (.nat n) :: R)) (small : L.nat.of n < 2 ^ 64) : n = (w >>> L.nat.shift).toNat := (h.nat small).1.symm
 
 theorem Fine.u8_in {x : UInt8} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) : x = (UInt64.ofBitVec (w >>> i.shift)).toUInt8 := by
   rw [(h.number_in is).1]

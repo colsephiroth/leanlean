@@ -168,6 +168,8 @@ def go(name, state):
 
 def call(name, stack, code, *args):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
+    if len(code) >= FUNCTION_SIZE:
+        sys.exit(f"{name} is longer than this script expects.")
     os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.

@@ -536,6 +536,10 @@ partial def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
         (← small? (p.replace fun y => if y == x then some w else none) #[]).mapM (mkLambdaFVars #[w] ·)
       if let some h := h? then return some (mkApp h x)
   if let some h ← try' p `(tactic| omega) then return h
+  -- A function with a pool knows a lot about large things, and `omega` can get lost in there. So first with what's short.
+  let short ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100
+  if short.size < facts.size then
+    if let some h ← try' (← short.foldrM (fun (_, t) p => mkArrow t p) p) `(tactic| (intros; omega)) then return some (mkAppN h (short.map (·.1)))
   let goal ← said.foldrM (fun t p => mkArrow t p) p
   let proof? ← try' goal `(tactic| (intros; small_question))
   return proof?.map (mkAppN · facts)

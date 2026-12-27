@@ -72,6 +72,15 @@ def otherCounts : Counts other where
   row_first := by decide
   row_letters := by decide
   row_small := by decide
+  bigTag := 253
+  bigRoom := { shift := 24, width := 32 }
+  bigSize := { shift := 0, width := 24 }
+  bigAt := 40
+  bigMost := 2 ^ 20
+  big_tags := by decide
+  big_first := by decide
+  big_apart := by simp only [Bits.Apart]; omega
+  big_fits := by decide
 
 open Command in
 def forOther : List Backend := [{ x86 with names := `other, layout := other, layoutName := ``other }, { arm with names := `otherArm, layout := other, layoutName := ``other }]
@@ -90,8 +99,8 @@ compile_other halve add flips insert toList firstTwice
 -- Here two bytes come at the end of a string, so nothing may count on Lean's one 0.
 compile_other hello answer sameOr
 
-example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 224 < 2 ^ 31) :
-    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 224) := halve.other.compiled xs desk w others P h stack
+example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 240 < 2 ^ 31) :
+    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 240) := halve.other.compiled xs desk w others P h stack
 
 example (name : String) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made name) :: others)) :
     ∃ stack, Makes X86.linux hello.other.code otherCounts desk (desk, w, P) (hello name) others P (hello.other.room name) stack := ⟨_, hello.other.compiled name desk w others P h⟩

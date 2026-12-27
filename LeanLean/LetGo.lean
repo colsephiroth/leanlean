@@ -132,11 +132,11 @@ def Made.slots (L : Layout) : Made → List (Nat × Made)
   | .cell _ ps => ps.zipIdx.filterMap (slot? L (ps.map Part.kind))
   | _ => []
 
-/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(fn(…)) = true
+/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(fn(…)) = true
 
-**English:** the value doesn't say that its first cell is one for a constructor. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
+**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
 def Made.row : Made → Bool
-  | .array _ | .bytes _ | .text .. | .fn _ => true
+  | .array _ | .bytes _ | .text .. | .nat _ | .fn _ => true
   | _ => false
 
 /-- How many boxes a pool gives to the first cell of this value. -/
@@ -227,7 +227,7 @@ theorem Good.slots (g : Good C desk c M free rooms lo hi notes) (r : Right L M (
   rw [← hw] at is; have hw := hw.symm
   cases is with
   | number i is _ word => exact absurd (hw ▸ r.real o mem) (word ▸ C.alone_unreal _ i _ is ‹_›)
-  | nat small word => exact absurd (hw ▸ r.real o mem) (word ▸ C.nat_unreal _ small)
+  | nat | big => cases row
   | bare i small word => exact absurd (hw ▸ r.real o mem) (word ▸ L.bare_unreal i small)
   | array => cases row
   | bytes => cases row
@@ -571,22 +571,25 @@ theorem Shown.is_row (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.h
   have := (same_count (small_boxes C this) (m := 0) (by decide)).1 z
   have := s.size.spot; omega
 
-/-- **Math:** 8 · cap + linksAt for an array, cap + bytesAt for a `ByteArray`, and cap + textAt for a string, where cap is what it says about its room
+/-- **Math:** 8 · cap + linksAt for an array, cap + bytesAt for a `ByteArray`, and cap + textAt for a string, where cap is what it says about its room. For a big number, 8 · bigRoom(size) + bigAt
 
-**English:** how many boxes a row has. -/
-def rowBoxes (C : Counts L) (head cap : Word) : Word :=
+**English:** how many boxes a row has. `size` and `cap` are the two words where most of them say their size and their room. -/
+def rowBoxes (C : Counts L) (head size cap : Word) : Word :=
   if C.tag.get head = BitVec.ofNat 64 C.arrayTag then cap * 8 + BitVec.ofNat 64 L.rows.linksAt
   else if C.tag.get head = BitVec.ofNat 64 C.bytesTag then cap + BitVec.ofNat 64 L.rows.bytesAt
+  else if C.tag.get head = BitVec.ofNat 64 C.bigTag then C.bigRoom.get size * 8 + BitVec.ofNat 64 C.bigAt
   else cap + BitVec.ofNat 64 L.rows.textAt
 
 private theorem boxes_array {r a : Nat} (r8 : r % 8 = 0) (a8 : a % 8 = 0) (le : a ≤ r) (small : r < 2 ^ 64) : (BitVec.ofNat 64 ((r - a) / 8) * 8 + BitVec.ofNat 64 a).toNat = r := by
   simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, show (8 : Word).toNat = 8 from rfl]
   rw [Nat.mod_eq_of_lt (a := (r - a) / 8) (by omega), Nat.mod_eq_of_lt (a := a) (by omega)]; omega
 
-theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form ≠ .cell) : (rowBoxes C (c.num (o.at_.toNat + C.headAt)) (c.num (o.at_.toNat + C.roomAt))).toNat = o.room L := by
+theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form ≠ .cell) : (rowBoxes C (c.num (o.at_.toNat + C.headAt)) (c.num (o.at_.toNat + L.rows.sizeAt)) (c.num (o.at_.toNat + C.roomAt))).toNat = o.room L := by
   have tag := s.tag_is; have fit := small_tags C s.fit.tag; have in_ := s.in_; have size := s.size.spot
   obtain ⟨t1, t2, t3, _, n1, n2, n3⟩ := C.row_tags
-  have t1 := small_tags C t1; have t2 := small_tags C t2; have t3 := small_tags C t3
+  obtain ⟨t4, n4, n5, n6⟩ := C.big_tags
+  have big := C.big_first
+  have t1 := small_tags C t1; have t2 := small_tags C t2; have t3 := small_tags C t3; have t4 := small_tags C t4
   obtain ⟨⟨_, _, _, l8⟩, _⟩ := C.row_first
   rw [rowBoxes, tag]
   cases form : o.form <;> simp only [Obj.In, Obj.room, form] at *
@@ -600,8 +603,12 @@ theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form 
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
   case text r bs k =>
     obtain ⟨a, b, e, s, t, l⟩ := in_
-    rw [ite_eq_right (by rw [a]; exact fun e => n2 ((same_count t3 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n3 ((same_count t3 t2).1 e).symm), t]
+    rw [ite_eq_right (by rw [a]; exact fun e => n2 ((same_count t3 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n3 ((same_count t3 t2).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n6 ((same_count t3 t4).1 e)), t]
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+  case big r ws =>
+    obtain ⟨a, b, e, m, m', s, t, l⟩ := in_
+    rw [ite_eq_right (by rw [a]; exact fun e => n4 ((same_count t4 t1).1 e).symm), ite_eq_right (by rw [a]; exact fun e => n5 ((same_count t4 t2).1 e).symm), ite_eq_left (by rw [a]), s, Counts.get_bigRoom m m']
+    exact boxes_array size.1 big.2.2.2.1 (by omega) small
 
 /-- An array, by its head. -/
 theorem Shown.is_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) = BitVec.ofNat 64 C.arrayTag) : ∃ r, o.form = .array r := by
@@ -614,6 +621,7 @@ theorem Shown.is_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.g
   case array r => exact ⟨r, rfl⟩
   case bytes => exact absurd (tag.symm.trans in_.1) n1
   case text => exact absurd (tag.symm.trans in_.1) n2
+  case big => exact absurd (tag.symm.trans in_.1) C.big_tags.2.1
 theorem Shown.no_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) ≠ BitVec.ofNat 64 C.arrayTag) : o.links = [] := by
   rw [s.tag_is] at tag
   have in_ := s.in_
@@ -622,6 +630,7 @@ theorem Shown.no_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.g
   case array r => exact absurd (by rw [in_.1]) tag
   case bytes => rw [Obj.links, in_.2.1]; rfl
   case text => rw [Obj.links, in_.2.1]; rfl
+  case big => rw [Obj.links, in_.2.1]; rfl
 theorem Shown.array (s : Shown C c o) {r : Nat} (form : o.form = .array r) : o.room L = r ∧ L.rows.linksAt + 8 * o.links.length ≤ r ∧
     c.num (o.at_.toNat + L.rows.sizeAt) = BitVec.ofNat 64 o.links.length ∧ c.num (o.at_.toNat + C.roomAt) = BitVec.ofNat 64 ((r - L.rows.linksAt) / 8) ∧
       ∀ i (h : i < o.links.length), c.num (o.at_.toNat + (L.rows.linksAt + 8 * i)) = o.links[i] := by
@@ -718,7 +727,7 @@ theorem leaf (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get 
 /-- A row with nothing in it that has to be let go of. `cap` is what it says about its room. -/
 theorem row_leaf (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (row : C.size.get (c.num (w.toNat + C.headAt)) = 0)
     (none_ : C.tag.get (c.num (w.toNat + C.headAt)) = BitVec.ofNat 64 C.arrayTag → c.num (w.toNat + L.rows.sizeAt) = 0) (hz : ¬ L.real z) :
-    let n := (rowBoxes C (c.num (w.toNat + C.headAt)) (c.num (w.toNat + C.roomAt))).toNat
+    let n := (rowBoxes C (c.num (w.toNat + C.headAt)) (c.num (w.toNat + L.rows.sizeAt)) (c.num (w.toNat + C.roomAt))).toNat
     IsSize n ∧ 0 < k ∧ Letting C desk (freed c desk w (slotOf n)) z s (k - 1) R ∧ (freed c desk w (slotOf n)).left desk = c.left desk := by
   obtain ⟨o, rfl, sh, small, a⟩ := h.leaf_of real n1 hz fun o e sh small => by
     subst e
@@ -1000,7 +1009,7 @@ theorem can_row (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.g
   obtain ⟨o, M', free, lo, hi, rfl, p, sh, c1, g, r, v, t⟩ := h.last real n1
   have rin := g.room_in (.head _); have spot := sh.size.spot; simp only at rin
   have can (i : Nat) (h : i + 8 ≤ o.room L) : Can c o.at_ i := ⟨g.narrow, by omega, fun y hy => g.room_has (.head _) (by simp only [Tile.Has] at *; omega)⟩
-  have f := C.row_first
+  have f := C.row_first; have f' := C.big_first
   have both : L.rows.sizeAt + 8 ≤ o.room L ∧ C.roomAt + 8 ≤ o.room L := by
     have in_ := sh.in_; have form := sh.is_row row
     cases e : o.form <;> simp only [Obj.In, Obj.room, e] at in_ ⊢
@@ -1143,8 +1152,8 @@ theorem slotWord_is {n : UInt64} (h : IsSize n.toNat) : (slotWord n).toNat = slo
 
 theorem slotWord_at {n : Word} (h : IsSize n.toNat) : (slotWord ⟨n⟩).toBitVec.toNat = slotOf n.toNat := slotWord_is (n := ⟨n⟩) h
 
-/-- The place on the desk for a row, from what its head and its room say. -/
-def rowSlot {_bits : Nat} {L : Layout} (C : Counts L) (head cap : Word) : Word := (slotWord ⟨rowBoxes C head cap⟩).toBitVec
+/-- The place on the desk for a row, from what its head, its size and its room say. -/
+def rowSlot {_bits : Nat} {L : Layout} (C : Counts L) (head size cap : Word) : Word := (slotWord ⟨rowBoxes C head size cap⟩).toBitVec
 
 /-- **The loop.** `w` is the word to let go of, and `s` leads to the cells that are on their way out.
 
@@ -1173,8 +1182,8 @@ def letGoFrom (C : Counts L) (desk w s : Word) (k l : Erased Nat) (R : Erased (L
           have t := h.1.row_leaf real' n1' (hh ▸ row) (fun tag => Classical.byContradiction fun e => more ⟨hh ▸ tag, hs ▸ e⟩) (Letting.no_address C)
           let cap := P.get w C.roomAt cans.2.2.1
           have hc : cap = P.bytes.out.num (w.toNat + C.roomAt) := P.get_eq ..
-          let at_ := rowSlot (_bits := bits) C head cap
-          have ha : at_.toNat = slotOf (rowBoxes C (P.bytes.out.num (w.toNat + C.headAt)) (P.bytes.out.num (w.toNat + C.roomAt))).toNat := by rw [← hh, ← hc]; exact slotWord_at (by rw [hh, hc]; exact t.1)
+          let at_ := rowSlot (_bits := bits) C head size cap
+          have ha : at_.toNat = slotOf (rowBoxes C (P.bytes.out.num (w.toNat + C.headAt)) (P.bytes.out.num (w.toNat + L.rows.sizeAt)) (P.bytes.out.num (w.toNat + C.roomAt))).toNat := by rw [← hh, ← hs, ← hc]; exact slotWord_at (by rw [hh, hs, hc]; exact t.1)
           let P' := P.give desk w at_ cans.1 (by rw [ha]; exact h.1.can_desk t.1.spot.2.2.2.1)
           letGoFrom C desk (BitVec.ofNat 64 C.mask) s (.mk (k.out - 1)) l R P'.1 (by
             rw [P'.2, ha, Erased.out_mk]; exact ⟨t.2.2.1, by rw [t.2.2.2]; exact h.2⟩)

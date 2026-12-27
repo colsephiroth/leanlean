@@ -82,11 +82,15 @@ hold it, each in some bits of its own.
 - no word that stands for a number or for a constructor without parts is real
 - three more numbers for constructors, for an array, a `ByteArray` and a string, and one place more, roomAt. In such a row, the places for the head, the size, the room and the letters share no box, and they come before
   everything that's in it
+- one more number for a constructor, bigTag, for a big `Nat`, two sets of bits that share none, a place bigAt behind all the others, and a number bigMost, such that both sets of bits can say 2 · bigMost and more
 
 **English:** the links come one after the other, so whoever cleans up finds them without knowing what type the value had. `mask` is how a machine sees whether a word is an address. A cell with
 more than `most` holders can't be counted any more. It stays for good, and then its count says 0.
 
-An array, a `ByteArray` and a string have a head too. It says a size of 0, because their own number says how big they are: at `roomAt` is how many things there's room for. -/
+An array, a `ByteArray` and a string have a head too. It says a size of 0, because their own number says how big they are: at `roomAt` is how many things there's room for.
+
+A `Nat` that's too big for a word is a row of words with a head like that. Where the others have their size, it says how many words there are and how many there's room for, each in some bits of its own. At `roomAt` is the
+address of the first word. The words are right behind that, at `bigAt`, but whoever only follows the address doesn't have to know that. -/
 structure Counts (L : Layout) where
   headAt : Nat
   tag    : Bits
@@ -101,7 +105,12 @@ structure Counts (L : Layout) where
   arrayTag : Nat
   bytesTag : Nat
   textTag  : Nat
+  bigTag   : Nat
   bytesMark : Nat
+  bigRoom : Bits
+  bigSize : Bits
+  bigAt   : Nat
+  bigMost : Nat
   most_pos  : 1 ≤ most
   most_fits : most < 2 ^ count.width
   links_fit : links.width ≤ count.width
@@ -123,6 +132,10 @@ structure Counts (L : Layout) where
   row_letters : (headAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ headAt) ∧ (L.rows.sizeAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ L.rows.sizeAt) ∧
     (roomAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ roomAt)
   row_small : L.rows.linksAt < 2 ^ 31 ∧ L.rows.bytesAt < 2 ^ 31 ∧ L.rows.textAt < 2 ^ 31
+  big_tags  : bigTag < 2 ^ tag.width ∧ arrayTag ≠ bigTag ∧ bytesTag ≠ bigTag ∧ textTag ≠ bigTag
+  big_first : headAt + 8 ≤ bigAt ∧ L.rows.sizeAt + 8 ≤ bigAt ∧ roomAt + 8 ≤ bigAt ∧ bigAt % 8 = 0 ∧ bigAt < 2 ^ 31
+  big_apart : bigRoom.Apart bigSize
+  big_fits  : bigAt / 8 + 2 * bigMost < 2 ^ bigRoom.width ∧ bigAt / 8 + 2 * bigMost < 2 ^ bigSize.width ∧ bigMost < 2 ^ 32
 
 namespace Counts
 variable {L : Layout} (C : Counts L)
@@ -210,6 +223,20 @@ theorem head_tag (f : C.Fit t l s n) : (C.head t l s n).extractLsb' (8 * C.tagBo
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, h, BitVec.toNat_ofNat]; omega
 
+/-- **Math:** the word with r and k in the two sets of bits for a big number, and zeros everywhere else
+
+**English:** a big number has `k` words, and there's room for `r`. -/
+def bigInfo (C : Counts L) (r k : Nat) : Word := C.bigRoom.put r ||| C.bigSize.put k
+
+theorem get_bigRoom {r k : Nat} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.bigSize.width) : C.bigRoom.get (C.bigInfo r k) = BitVec.ofNat 64 r := get_put hr fun i a b => by
+  have h := C.big_apart
+  simp only [Bits.Apart] at h
+  rw [bigInfo, BitVec.toNat_or, Nat.testBit_or, C.bigSize.put_bit_out hk (by omega)]; simp
+theorem get_bigSize {r k : Nat} (hr : r < 2 ^ C.bigRoom.width) (hk : k < 2 ^ C.bigSize.width) : C.bigSize.get (C.bigInfo r k) = BitVec.ofNat 64 k := get_put hk fun i a b => by
+  have h := C.big_apart
+  simp only [Bits.Apart] at h
+  rw [bigInfo, BitVec.toNat_or, Nat.testBit_or, C.bigRoom.put_bit_out hr (by omega)]; simp
+
 end Counts
 
 /-! ## Lean's own way -/
@@ -244,10 +271,14 @@ private theorem links_first (ks : List Kind) (i : Nat) (small : ∀ s, Kind.insi
 /-- **Lean's own way to count.**
 
 **Math:** headAt = 0, and the head is count + 2³² · size + 2⁴⁸ · links + 2⁵⁶ · tag, with 32, 16, 8 and 8 bits. most = 2³¹ − 1, mask = 1 and linkAt = 8. For an array the tag is 246, for a `ByteArray` 248, for a
-string 249, and roomAt = 16.
+string 249, and roomAt = 16. For a big `Nat` the tag is 250, at 8 it says room + 2³² · size, with 31 bits each, and bigAt = 24.
 
 **English:** the eight boxes that `leanLayout` keeps for Lean's own use. A count below 0 is how Lean marks a cell that several threads share. We can't change one of those yet, so nothing
-here gives such a count a meaning. -/
+here gives such a count a meaning.
+
+A big `Nat` is what Lean calls an `mpz_object`. After the head comes a number the way the GMP library writes it down: 4 boxes for how many words there's room for, 4 for how many there are, and 8 for the address of the first one. GMP puts
+the words in a block of their own. We put them right behind it, and so does Lean when it writes a file with values in it. Whoever follows the address finds them either way. Only somebody who gives the number back has to
+know which one it is. The sign of an `Int` goes into the highest bit of the size, so that one always stays 0 here. -/
 def leanCounts : Counts leanLayout where
   headAt := 0
   tag    := { shift := 56, width := 8 }
@@ -262,6 +293,11 @@ def leanCounts : Counts leanLayout where
   arrayTag := 246
   bytesTag := 248
   textTag  := 249
+  bigTag   := 250
+  bigRoom  := { shift := 0, width := 31 }
+  bigSize  := { shift := 32, width := 31 }
+  bigAt    := 24
+  bigMost  := 2 ^ 29
   bytesMark := 1
   most_pos  := by decide
   most_fits := by decide
@@ -288,5 +324,9 @@ def leanCounts : Counts leanLayout where
   row_first := by decide
   row_letters := by decide
   row_small := by decide
+  big_tags := by decide
+  big_first := by decide
+  big_apart := by simp only [Bits.Apart]; omega
+  big_fits := by decide
 
 end LeanLean
