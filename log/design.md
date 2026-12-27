@@ -627,7 +627,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `34c215a`, December 27. I changed neither.
+Compared with the README on `main` at `c85b7b1`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
