@@ -50,6 +50,19 @@ def halvesFirst : List Byte := assemble [.mov 9 2, .udiv 0 0 9, .udiv 1 1 9, .ad
 example : Answers 5 (runs 9 (tryTwo halvesFirst 4 6)) ∧ Answers 5 (runs 9 (tryTwo halvesFirst 5 6)) := by decide +kernel
 theorem halves_first : ¬ Does (fun a b => (a + b) / 2) halvesFirst := caught_on_two 3 5 9 (by decide) (by decide +kernel) (by decide +kernel)
 
+/-! ## Numbers inside of an instruction -/
+
+/-- There's room for 12 bits, and 4096 has 13. What's left of it is 0. -/
+theorem adds_nothing : ¬ Does (fun x _ => x + 4096) (assemble [.addNum 0 0 (BitVec.ofNat 12 4096), .ret 30]) := caught_on_two 5 0 9 (by decide) (by decide +kernel) (by decide +kernel)
+
+/-- In most instructions number 31 is always zero, but in this one it's the stack pointer. -/
+theorem adds_to_the_stack_pointer : ¬ Does (fun _ _ => 5) (assemble [.addNum 0 31 5, .ret 30]) := caught_on_two 1 2 9 (by decide) (by decide +kernel) (by decide +kernel)
+
+/-- Bits 0 to 3 are the lowest four, so that's the rest after dividing by 16, and not by 8. It's right for 0 to 7, for 16 to 23 and so on. -/
+def takesOneTooMany : List Byte := assemble [.ubfm 0 0 0 3, .ret 30]
+example : Answers 5 (runs 9 (tryTwo takesOneTooMany 21 0)) := by decide +kernel
+theorem takes_one_too_many : ¬ Does (fun x _ => x % 8) takesOneTooMany := caught_on_two 13 0 9 (by decide) (by decide +kernel) (by decide +kernel)
+
 /-! ## Bits -/
 
 /-- It adds the bits instead of putting them together. That's the same as long as no bit is in both numbers. -/

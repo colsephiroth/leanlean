@@ -20,8 +20,8 @@ theorem main_prints : Prints main.file "21\n" := by
   have h := main.prints (by rw [is]; decide)
   rwa [is, show toString 21 ++ "\n" = "21\n" by decide] at h
 
-/-- The whole file: 232 bytes that tell Linux what to do with it, 126 that start the program, 310 that make text out of a number, and 111 that work out the number. -/
-example : main.file.length = 779 := by decide +kernel
+/-- The whole file: 232 bytes that tell Linux what to do with it, 126 that start the program, 294 that make text out of a number, and 107 that work out the number. -/
+example : main.file.length = 759 := by decide +kernel
 
 /-- Linux can start it. So the promise isn't empty. -/
 example (r : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, loads main.file = some i ∧ Starts i (⟨⟨r, i.entry, flags, fun _ => false⟩, replies, false⟩, m) :=
