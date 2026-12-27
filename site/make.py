@@ -31,7 +31,7 @@ def read(path):
 raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
 if raw: links = json.load(open(raw))
 else:
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n")]
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n") if f != "Demo/Write.lean"]
     r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)

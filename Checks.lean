@@ -154,8 +154,8 @@ def checkedAgain (files : Array Name) : IO Unit := do
     unless gone.contains s!"replaying {file}" do throw <| .userError s!"Lean's separate checker didn't go through {file}"
 
 run_cmd do
-  let files := (← leanFiles ".").filter fun file => file != "." / "Checks.lean" && !ofDemo (nameOf file)
-  let files ← files.mapM (builtFrom ·)
+  let checked := (← leanFiles ".").filter fun file => file != ("." / "Checks.lean" : FilePath) && !ofDemo (nameOf file)
+  let files ← checked.mapM (builtFrom ·)
   withoutDemo files
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
