@@ -164,9 +164,9 @@ def onBare : Speaks asChip calls bare where
     have h : i < 8 := h
     simp only [List.getElem?_map, List.getElem?_range h, Option.map_some]; exact congrArg some (get_param h).symm
   answer | 0, _, _ | 1, _, _ => rfl
-  slip _ _ := none_there
+  slip _ _ := none_there.trans (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
-  called := ⟨fun h => ⟨⟨h.1, Nat.dvd_of_mod_eq_zero h.2.1, h.2.2.1⟩, h.2.2.2, trivial⟩, fun h => ⟨h.1.1, Nat.mod_eq_zero_of_dvd h.1.2.1, h.1.2.2, h.2.1⟩⟩
+  called := ⟨fun h => ⟨⟨⟨h.1, Nat.dvd_of_mod_eq_zero h.2.1, h.2.2.1⟩, h.2.2.2, trivial⟩, .none⟩, fun ⟨h, _⟩ => ⟨h.1.1, Nat.mod_eq_zero_of_dvd h.1.2.1, h.1.2.2, h.2.1⟩⟩
   kept := (kept_iff (by decide) (by decide)).trans ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
 
 theorem RealChip.step_known (real : RealChip) {c : Core} {r : real.Rest} {m : Mem 64} {i : Instr} (h : here c m = some i) :
@@ -204,10 +204,10 @@ def onReal (real : RealChip) : Speaks asChip calls (bareOn real) where
     have h : i < 8 := h
     simp only [List.getElem?_map, List.getElem?_range h, Option.map_some]; exact congrArg some (get_param h).symm
   answer | 0, _, _ | 1, _, _ => rfl
-  slip _ _ := none_there
+  slip _ _ := none_there.trans (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
-  called := ⟨fun h => ⟨⟨h.1.1, Nat.dvd_of_mod_eq_zero h.1.2.1, h.1.2.2.1⟩, h.1.2.2.2, h.2⟩,
-    fun h => ⟨⟨h.1.1, Nat.mod_eq_zero_of_dvd h.1.2.1, h.1.2.2, h.2.1⟩, h.2.2⟩⟩
+  called := ⟨fun h => ⟨⟨⟨h.1.1, Nat.dvd_of_mod_eq_zero h.1.2.1, h.1.2.2.1⟩, h.1.2.2.2, h.2⟩, .none⟩,
+    fun ⟨h, _⟩ => ⟨⟨h.1.1, Nat.mod_eq_zero_of_dvd h.1.2.1, h.1.2.2, h.2.1⟩, h.2.2⟩⟩
   kept := and_congr (kept_iff (by decide) (by decide)) Iff.rfl
 
 /-! ## Registers on the stack -/

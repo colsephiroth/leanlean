@@ -11,6 +11,7 @@
     "strings",
     "big-numbers",
     "below-zero",
+    "handed",
     "closures",
     "both-ways"
    ]
@@ -130,6 +131,7 @@
     "strings",
     "big-numbers",
     "below-zero",
+    "handed",
     "closures",
     "c-layout"
    ],
@@ -361,6 +363,7 @@
     "strings",
     "big-numbers",
     "below-zero",
+    "handed",
     "closures",
     "both-ways"
    ]
@@ -1411,16 +1414,69 @@
    ]
   },
   {
-   "id": "closures",
-   "name": "Functions as values",
-   "state": "progress",
-   "does": "Functions that get another function handed to them while the program runs.",
-   "why": "Most Lean programs do this all the time. It's the last of the five pieces.",
-   "covers": "A block for a function together with the values that it needs, handing it to another function, calling it there, and cleaning up after it.",
-   "sorted": "The work has started. Nothing of it is on main yet.",
+   "id": "handed",
+   "name": "Functions that get a function",
+   "state": "built",
+   "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
+   "why": "Most Lean programs do this all the time. It's the first half of the last of the five pieces.",
+   "sorted": "What it costs to call an unknown function has a name in the claim, and whoever puts the program together says how much that is. The other way was to ask how much stack is left before every call.",
+   "gap": "The functions that get handed over have to be put together by hand so far. How much stack one needs can't depend on what it gets, and a function that comes out of a list can't be called yet.",
+   "more": [
+    "Tests.Handed.maps.compiled",
+    "Tests.Handed.maps.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/Functions.lean",
+    "LeanLean/X86/Functions.lean",
+    "LeanLean/Arm/Functions.lean",
+    "Tests/Handed.lean",
+    "Tests/X86/Handed.lean",
+    "Tests/X86/HandedClaims.lean",
+    "Tests/Arm/Handed.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Handed.twice",
+     "name": "twice",
+     "purpose": "It calls the function that it gets, and then calls it again with what came out.",
+     "math": "twice(f, xs) = f(f(xs))",
+     "english": "Do it once, and then once more."
+    },
+    {
+     "lean": "LeanLean.Lib.Stands",
+     "name": "Stands",
+     "purpose": "What it means that a word stands for a function.",
+     "math": "w leads to a cell that starts with the address of some code, and for every x that code always comes back with f(x), or with 0 if there's no room",
+     "english": "Nobody can look at code and see which function it is, so the word comes with a promise. It's the same promise that every compiled function keeps."
+    },
+    {
+     "lean": "Tests.Handed.twice_in_front",
+     "name": "twice_in_front",
+     "purpose": "Two functions that never heard of each other, together, with nothing left open.",
+     "math": "if w stands for (base, x, none) and v for xs, and the code of inFront is at base, the code of twice comes back with x :: x :: xs, or with 0 if fewer than 48 boxes in a row were free",
+     "english": "Hand `twice` the function that puts `x` in front of a list, and it puts it there two times."
+    },
+    {
+     "lean": "LeanLean.Comes.returns",
+     "name": "Comes.returns",
+     "purpose": "The new way to say that code comes back isn't weaker than the old one."
+    }
+   ],
    "kids": [
     "make-values",
     "calls"
+   ]
+  },
+  {
+   "id": "closures",
+   "name": "Make new functions",
+   "state": "progress",
+   "does": "Make a function while the program runs, like `fun x => x + k`, that remembers the values it needs.",
+   "why": "It's the other half of the last of the five pieces. With both, compiled code can use functions the way that all Lean code does.",
+   "covers": "A cell with the address of the code and the values that go with it, giving a function only some of its arguments, and calling one that comes out of a list.",
+   "sorted": "The work has started. Calling a function that somebody hands over works already.",
+   "kids": [
+    "handed"
    ]
   },
   {
@@ -1907,7 +1963,7 @@
    "id": "x86",
    "name": "x86-64 with Linux",
    "state": "built",
-   "does": "An ordinary Intel or AMD chip, described with thirty-four instructions, and the rules for how functions call each other on Linux.",
+   "does": "An ordinary Intel or AMD chip, described with thirty-five instructions, and the rules for how functions call each other on Linux.",
    "why": "It's the chip in most PCs and servers. New things get built here first.",
    "on": [
     "LeanLean/X86.lean | theorem decode_iff",

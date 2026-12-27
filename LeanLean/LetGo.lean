@@ -132,11 +132,11 @@ def Made.slots (L : Layout) : Made → List (Nat × Made)
   | .cell _ ps => ps.zipIdx.filterMap (slot? L (ps.map Part.kind))
   | _ => []
 
-/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = true
+/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(fn(…)) = true
 
-**English:** can the block that it's in be something else than a cell? A big `Nat` has a row of words. -/
+**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
 def Made.row : Made → Bool
-  | .array _ | .bytes _ | .text .. | .nat _ => true
+  | .array _ | .bytes _ | .text .. | .nat _ | .fn _ => true
   | _ => false
 
 /-- How many boxes a pool gives to the first cell of this value. -/
@@ -233,6 +233,7 @@ theorem Good.slots (g : Good C desk c M free rooms lo hi) (r : Right L M (R.flat
   | array => cases row
   | bytes => cases row
   | text => cases row
+  | fn => cases row
   | boxed o' mem' is at_' tag form parts =>
     obtain rfl := same_obj r.once mem mem' (hw.trans at_'.symm)
     exact ⟨form, by rw [Obj.room_cell form, Obj.kinds, parts]; rfl, by rw [Obj.links, parts]; rfl, nofun, nofun⟩

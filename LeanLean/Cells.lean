@@ -43,7 +43,7 @@ theorem Fine.real_tag (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = t
     m.bare = false ∧ C.tag.get (c.num (w.toNat + C.headAt)) = BitVec.ofNat 64 m.tag := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number | nat | int | big | boxed | array | bytes | text => cases cell
+  | number | nat | int | big | boxed | array | bytes | text | fn => cases cell
   | bare i small word => exact absurd (word ▸ real) (L.bare_unreal i small)
   | @cell _ i ps o mem some_ at_ tag form =>
     subst at_
@@ -55,7 +55,7 @@ theorem Fine.real_tag (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = t
 theorem Fine.bare_tag (h : Fine C desk c (.value w m :: R)) (cell : m.isCell = true) (real : ¬ L.real w) : m.bare = true ∧ w = L.bare m.tag := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
-  | number | nat | int | big | boxed | array | bytes | text => cases cell
+  | number | nat | int | big | boxed | array | bytes | text | fn => cases cell
   | bare i small word => exact ⟨rfl, word⟩
   | cell o mem some_ at_ => exact absurd (at_ ▸ r.real o mem) real
 
