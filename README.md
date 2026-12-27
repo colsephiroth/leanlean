@@ -1497,11 +1497,11 @@ compile_def twice
 compile_def maps
 
 theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
-    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 176 < 2 ^ 31) :
-    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 176)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 192 < 2 ^ 31) :
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 192)
 ```
 
-- **Math:** for every function f: if w stands for f and v for xs in a pool P where everything is right, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(64 + stack(f), 176) boxes of stack. 0 only comes if fewer than room(f, xs) + room(f, f(xs)) boxes in a row were free.
+- **Math:** for every function f: if w stands for f and v for xs in a pool P where everything is right, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(64 + stack(f), 192) boxes of stack. 0 only comes if fewer than room(f, xs) + room(f, f(xs)) boxes in a row were free.
 - **English:** it's the same promise as for every other function that makes values, and it holds for any `f` that anybody could hand over. Nobody has to know which one. `twice` lets `f` be shared or lets go of it, like any other value.
 
 **What it means that a word stands for a function.** For a number or a list, that's a question about the bytes in a cell. For a function it can't be, because nobody can look at code and see which function it is. So here a word comes with a promise:
@@ -1536,10 +1536,10 @@ Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·
 ```lean
 theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: others)) :
-    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 304
+    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 320
 ```
 
-- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 304 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
+- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 320 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
 - **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:

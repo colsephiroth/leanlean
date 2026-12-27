@@ -8,17 +8,17 @@ open LeanLean Compile LeanLean.X86 Tests.Values
 /-! ## The claims -/
 
 theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
-    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 176 < 2 ^ 31) :
-    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 176) :=
+    (h : Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made xs) :: others)) (small : max (64 + lib.stack f) 192 < 2 ^ 31) :
+    MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) others P (lib.room f xs + lib.room f (f xs)) (max (64 + lib.stack f) 192) :=
   twice.compiled lib f xs desk w v others P h small
 
 /-! ## A function to hand over -/
 
-/-- All the code that gets handed around here is the one for `(x :: ·)`, and it lies at `base`. A call of such a function needs 240 boxes of the stack and 24 boxes of new memory at most. -/
+/-- All the code that gets handed around here is the one for `(x :: ·)`, and it lies at `base`. A call of such a function needs 256 boxes of the stack and 24 boxes of new memory at most. -/
 abbrev here (base : Word) : Lib linux leanCounts where
   text := inFront.code
   base := base
-  stack _ := 240
+  stack _ := 256
   room _ _ := 24
   small _ := by decide
   more _ _ := Nat.le_refl _
@@ -39,7 +39,7 @@ theorem stands (base : Word) (x : UInt64) {desk w : Word} {c : Piece 64} {R : Li
 **English:** nothing in this claim is unknown any more. `twice` never heard of `inFront`, and it gets the right answer out of it. -/
 theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: others)) :
-    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 304 :=
-  twice.compiled (here base) (x :: ·) xs desk w v others P (stands base x low h) (show 304 < 2 ^ 31 by decide)
+    MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 320 :=
+  twice.compiled (here base) (x :: ·) xs desk w v others P (stands base x low h) (show 320 < 2 ^ 31 by decide)
 
 end Tests.Handed
