@@ -3885,13 +3885,21 @@ def keptAt (way : Way) (kept : Name) (home? : Option Expr) (c : Expr) : MetaM Ex
   let n ← mkAppM ``Prod.fst #[c]
   mkAppM ``And #[mkApp2 (mkConst kept) libVar (← mkAppM ``BitVec.ofNat #[mkNatLit 64, n]), ← ltOf (mkApp2 (mkConst ``InWord.of) (mkApp (mkConst ``Layout.nat) way.layout) n) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64])]
 
+/-- Give the arguments that nobody named a name that people can write, and call the world `world`. -/
+def withNames (what : Expr) (taken : List Name := []) : Expr := match what with
+  | .lam n t b i =>
+    let n := if t.isAppOf ``ST.Internal.Void then `world else n.eraseMacroScopes
+    let n := ((List.range (taken.length + 1)).map fun k => if k == 0 then n else n.appendIndexAfter k).find? (!taken.contains ·) |>.getD n
+    .lam n t (withNames b (n :: taken)) i
+  | e => e
+
 /-- What somebody from outside may count on, with no names in it that are only there for the proofs: `f.compiled`. -/
 partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (code compiled : Name) : TermElabM Unit := do
   let _ : Size := ⟨backend.bits⟩
   let named (part : Name) : Expr := let c := mkConst (low.name ++ backend.names ++ part); if low.lib then mkApp c libVar else c
   let proof := named `compiled
   controlAt MetaM fun run => onlyLib way <| run do
-  lambdaTelescope what fun xs v => do
+  lambdaTelescope (withNames what) fun xs v => do
     let (type, isNew) ← answerOf_ v
     let some inst ← madeOf? type | throwError "I can't describe what this is made of:{indentExpr type}"
     withLocalDeclD `desk wordType fun desk => do
