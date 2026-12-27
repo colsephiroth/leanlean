@@ -1305,6 +1305,19 @@ FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
+LOW_NAMES = ["zero", "one", "two", "many"]
+
+
+def put(xs, i, x):
+    return xs[:i] + [x] + xs[i + 1:]
+
+
+def insert_var(v, vs):
+    """In front of the first one that's larger, if `v` isn't there before that."""
+    at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
+    return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
+
+
 MAKES = {
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
@@ -1543,19 +1556,6 @@ def exchange(xs, i, j):
         xs = xs[:]
         xs[i], xs[j] = xs[j], xs[i]
     return xs
-
-
-LOW_NAMES = ["zero", "one", "two", "many"]
-
-
-def put(xs, i, x):
-    return xs[:i] + [x] + xs[i + 1:]
-
-
-def insert_var(v, vs):
-    """In front of the first one that's larger, if `v` isn't there before that."""
-    at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
-    return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
 
 
 def both(xs, ys, b):
