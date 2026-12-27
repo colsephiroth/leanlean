@@ -127,6 +127,7 @@ theorem low_of_u32 {x : UInt32} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a
 theorem low_of_u16 {x : UInt16} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.low xs gs = x.toUInt8.toBitVec := by
   rw [Num.low, h]; apply BitVec.eq_of_toNat_eq; simp
 
+theorem char_small (c : Char) : c.toNat < 4294967296 := c.val.toNat_lt
 theorem char_same {x y : Char} : x.toNat = y.toNat ↔ x = y := Char.toNat_inj
 theorem char_below {x y : Char} : x.toNat < y.toNat ↔ x < y := (Char.lt_def.trans UInt32.lt_iff_toNat_lt).symm
 

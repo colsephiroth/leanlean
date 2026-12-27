@@ -1055,6 +1055,8 @@ def inside? (e : Expr) : MetaM (Option Expr) := do
 def arithmetic : List Name := [``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HXor.hXor, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Neg.neg, ``Complement.complement,
   ``UInt64.mul, ``UInt64.div, ``UInt64.mod, ``UInt64.land, ``UInt64.lor, ``UInt64.xor, ``UInt64.shiftLeft, ``UInt64.shiftRight, ``UInt64.neg, ``UInt64.complement,
   ``UInt8.mul, ``UInt8.div, ``UInt8.mod, ``UInt8.land, ``UInt8.lor, ``UInt8.xor, ``UInt8.shiftLeft, ``UInt8.shiftRight, ``UInt8.neg, ``UInt8.complement,
+  ``UInt16.mul, ``UInt16.div, ``UInt16.mod, ``UInt16.land, ``UInt16.lor, ``UInt16.xor, ``UInt16.shiftLeft, ``UInt16.shiftRight, ``UInt16.neg, ``UInt16.complement,
+  ``UInt32.mul, ``UInt32.div, ``UInt32.mod, ``UInt32.land, ``UInt32.lor, ``UInt32.xor, ``UInt32.shiftLeft, ``UInt32.shiftRight, ``UInt32.neg, ``UInt32.complement,
   ``BitVec.mul, ``BitVec.udiv, ``BitVec.umod, ``BitVec.and, ``BitVec.or, ``BitVec.xor, ``BitVec.shiftLeft, ``BitVec.ushiftRight, ``BitVec.neg, ``BitVec.not,
   ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.land, ``Nat.lor, ``Nat.xor, ``Nat.shiftLeft, ``Nat.shiftRight]
 
@@ -1290,7 +1292,7 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
     addFact (mkApp (mkConst ``UInt16.toNat_lt) u)
     return ← short ``UInt16 u
   | (``Char.toNat, #[c]) =>
-    addFact (mkApp (mkConst ``UInt32.toNat_lt) (mkApp (mkConst ``Char.val) c))
+    addFact (mkApp (mkConst ``char_small) c)
     return ← short ``Char c
   | (``BitVec.toNat, #[w, b]) =>
     if let (``BitVec.ofNatLT, #[_, m, _]) := (← whnfCore b).getAppFnArgs then return ← nat m
@@ -1504,6 +1506,7 @@ def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
   if isShortType type then
     -- They compare the way that their plain numbers do.
     let c := type.constName!
+    for x in [a, b] do addFact (if c == ``Char then mkApp (mkConst ``char_small) x else mkApp (mkConst (c ++ `toNat_lt)) x)
     let (a', b') := (mkApp (mkConst (c ++ `toNat)) a, mkApp (mkConst (c ++ `toNat)) b)
     let x ← nat a'
     let y ← nat b'
@@ -1737,7 +1740,6 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
   | .linked =>
     let isPlain ← isNumber w.hole
     let choice ← if isPlain then pure false else isChoiceType w.type
-    if let some c := (← whnf w.type).getAppFn.constName? then if [``UInt16, ``UInt32].contains c then oops w.hole m!"So far I can't work with a {c}."
     unless isPlain || choice || (← isValueType w.type) do oops w.hole "I don't know yet what something like this looks like in memory."
     if (← whnf (madeAs w.type (← madeOf w.type) w.hole)).isConstOf ``Made.other then
       oops w.hole m!"I don't know yet what something of this type looks like in memory:{indentExpr w.type}"
@@ -2706,6 +2708,8 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   -- Arithmetic: only the parts can have something to do in them.
   | ``HAdd.hAdd, _ | ``UInt64.toBitVec, _ | ``UInt8.toBitVec, _ | ``UInt8.toUInt64, _ | ``UInt64.toNat, _ | ``UInt8.toNat, _ | ``UInt64.toUInt8, _
   | ``BitVec.toNat, _ | ``Nat.succ, _ | ``BitVec.ofNat, _ | ``UInt64.ofNat, _ | ``UInt8.ofNat, _ | ``Nat.toUInt64, _ | ``Nat.toUInt8, _ | ``Nat.add, _ | ``UInt64.add, _
+  | ``UInt32.toNat, _ | ``UInt16.toNat, _ | ``Char.toNat, _ | ``UInt32.toUInt64, _ | ``UInt32.toUInt16, _ | ``UInt32.toUInt8, _ | ``UInt16.toUInt64, _ | ``UInt16.toUInt32, _ | ``UInt16.toUInt8, _ | ``UInt8.toUInt32, _ | ``UInt8.toUInt16, _
+  | ``UInt64.toUInt32, _ | ``UInt64.toUInt16, _ | ``UInt32.ofNat, _ | ``UInt16.ofNat, _ | ``Nat.toUInt32, _ | ``Nat.toUInt16, _ | ``UInt32.add, _ | ``UInt32.sub, _ | ``UInt16.add, _ | ``UInt16.sub, _
   | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Choice.which, _ => return ← argsFirst e
   -- The number of a name says which one it is.
   | ``Choice.named, _ => return ← argsFirst e (· == 2)

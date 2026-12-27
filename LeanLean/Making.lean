@@ -158,7 +158,7 @@ def natType : Expr := mkConst ``Nat
 def isNameType (type : Expr) : MetaM Bool := do
   let some c := (← whnf type).getAppFn.constName? | return false
   return c != ``Bool && (← isChoice c)
-def nativeTypes : List Name := [``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool, ``Nat]
+def nativeTypes : List Name := [``UInt8, ``UInt16, ``UInt32, ``Char, ``UInt64, ``Bool, ``Nat]
 /-- Is this a type of numbers that a register can hold? -/
 def isNative (type : Expr) : MetaM Bool := do
   let t ← whnfR type
@@ -282,6 +282,11 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
   let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
   let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
+  -- Nor how big the number of a letter can get.
+  let facts := (plainNumbers #[] p).toList.foldl (init := facts) fun facts n =>
+    let c := n.appFn!.constName!.getPrefix
+    let most := if c == ``UInt16 then 65536 else 4294967296
+    (mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) n (mkNatLit most), mkApp (mkConst (if c == ``Char then ``char_small else c ++ `toNat_lt)) n.appArg!) :: facts
   if let some h ← try_ facts then return some h
   -- And nothing about multiplying two of those. Two numbers that are up to 2³¹ still fit in a word together, and that's what comes up in an `Int`.
   let mut more := []
@@ -902,7 +907,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if let some spot ← quietly e then return spot
   -- Something is done with a number that's still in a box.
   match e with
-  | .proj c i b => return ← field s e b fun z => .proj c i z
+  | .proj c i b =>
+    if ← isNative (← inferType b) then if let some name := (getStructureFields (← getEnv) c)[i]? then return ← ready (.again (← mkProjection b name) none)
+    return ← field s e b fun z => .proj c i z
   | _ => pure ()
   let f := e.getAppFn
   let args := e.getAppArgs
@@ -1017,7 +1024,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         -- It's an operation on numbers, and one of them is still in a box.
         if native then if let some spot ← boxedIn s e args then return spot
         return ← ready (.again (← opened e') none)
-      let some (.str ..) := some c | unreachable!
+      -- The number of a letter: that's nothing to take out, because a letter is that number.
+      if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
       let some e' ← unfoldDefinition? e | throwError "I can't look into this:{indentExpr e}"
       return ← ready (.again e' none)
   if native then if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
@@ -2424,7 +2432,7 @@ def boxing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     let w ← wordOf i n
     let is ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone (← mkAppM ``Option.some #[i]))
     let (shift, plus) ← inWord i
-    let (less, most) := match type.getAppFn.constName! with | ``UInt8 => (``UInt8.toNat_lt, 256) | ``UInt16 => (``UInt16.toNat_lt, 65536) | ``UInt32 => (``UInt32.toNat_lt, 4294967296) | ``Bool => (``bit_small, 2) | _ => (``Choice.small, 256)
+    let (less, most) := match type.getAppFn.constName! with | ``UInt8 => (``UInt8.toNat_lt, 256) | ``UInt16 => (``UInt16.toNat_lt, 65536) | ``UInt32 => (``UInt32.toNat_lt, 4294967296) | ``Char => (``char_small, 4294967296) | ``Bool => (``bit_small, 2) | _ => (``Choice.small, 256)
     let less ← if name then mkAppM ``Choice.small #[e] else pure (mkApp (mkConst less) e)
     let enough ← mkDecideProof (← ltOf (mkNatLit (2 ^ shift * most + plus)) (mkNatLit (2 ^ 64)))
     let below := mkAppN (mkConst ``word_small) #[n, mkNatLit most, mkNatLit (2 ^ shift), mkNatLit plus, less, enough]
@@ -2561,6 +2569,9 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
     | ``UInt8 => get (← mkAppM ``UInt64.toUInt8 #[shifted]) (← mkAppM ``Fine.u8_in #[s.fine, is]) k
     | ``UInt16 => get (← mkAppM ``UInt64.toUInt16 #[shifted]) (← mkAppM ``Fine.u16_in #[s.fine, is]) k
     | ``UInt32 => get (← mkAppM ``UInt64.toUInt32 #[shifted]) (← mkAppM ``Fine.u32_in #[s.fine, is]) k
+    | ``Char =>
+      let is ← mkAppM ``letter_is #[← mkAppM ``Fine.char_in #[s.fine, is]]
+      get (← mkEqRhs is) is k
     | _ => get (← mkAppM ``bne #[shifted, ← mkNumeral (mkConst ``UInt64) 0]) (← mkAppM ``Fine.bool_in #[s.fine, is]) k
   else
     let can ← mkAppM ``Fine.u64_can #[s.fine, is]
