@@ -9,25 +9,30 @@ What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, fil
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
 Only what's in LeanLean/ goes on the map. Tests, examples and programs don't.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
+
+On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the Lean files come from there, from a version that has all its proofs checked, and only the page is the newest one.
 """
-import collections, hashlib, json, os, re, shutil, subprocess, sys
+import collections, hashlib, json, lzma, os, re, shutil, subprocess, sys
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
-clone, folder = os.path.dirname(here), os.path.abspath(sys.argv[1])
-hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
+folder, checked = os.path.abspath(sys.argv[1]), os.environ.get("CHECKED")
+clone = os.path.join(checked, "code") if checked else os.path.dirname(here)
+hand = json.load(open(os.path.join(clone, "site", "ideas.json"), encoding="utf-8"))
 bad = []
 
-def run(*a, **k): return subprocess.run(a, cwd=clone, capture_output=True, text=True, **k)
+def run(*a, cwd=clone): return subprocess.run(a, cwd=cwd, capture_output=True, text=True)
 def git(*a): return run("git", *a).stdout.strip()
 def read(path):
     with open(os.path.join(clone, path), encoding="utf-8") as f: return f.read()
 
 # ---- from Lean: what uses what
 raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
+kept = checked and os.path.join(checked, "proofs.json.xz")      # the list from the last time, next to what checked.py says about this one
 if raw: links = json.load(open(raw))
+elif kept and os.path.exists(kept): links = json.loads(lzma.open(kept).read())["links"]
 else:
     mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean").split("\n")]
-    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods)
+    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods, cwd=os.path.dirname(here))
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)
 ours = {x["id"]: x for x in links["ours"]}
@@ -323,9 +328,11 @@ for i, d in pieces.items():
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
     life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands if d.get("stands") else []))
 
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"))
+at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
-    checked=dict(commit=git("rev-parse", "HEAD"), date=git("log", "-1", "--format=%cI"), subject=git("log", "-1", "--format=%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
+    checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
     lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library)
@@ -357,6 +364,10 @@ print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
 print("Built:", sum(1 for x in show if x.get("state")), "| not a proof:", ", ".join(x["id"] for x in show if x.get("how")))
 for x in trust: print(f"Trusted: {x['id']}: {sum(1 for y in show if y.get('state') and y['needs'] & x['needs'])} parts and {x['count']} theorems rest on it, {len(below[x['id']])} definitions in it")
 print("From Lean:", data["numbers"], f"| in LeanLean/ and not on the page: {len(all_) - sum(1 for i in order if ours[i]['module'].startswith('LeanLean'))} of {len(all_)}", f"| {len(text) // 1024} KB")
+if checked:      # for checked.py, the next time
+    if not os.path.exists(kept):
+        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
+    shutil.copy(kept, folder)
 # On GitHub, a line like this shows up as an error on the run's page.
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)
