@@ -350,9 +350,9 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **State:** the first two are built. Reading arrays and strings is built too, and making and changing them is being built
+- **State:** the first two are built. Reading arrays and strings is built too, and so is making and changing arrays. Making strings is being built
 - **README:** the order of work
-- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz)
+- **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz) · “Merge 40” [Dec 26, 9:57 PM](chat/2026-12-26.md#Mb8EjFFqcaTbCNj5StGzjW)
 
 #### A word `make` for values that may not fit in memory
 
@@ -501,7 +501,7 @@ It shows what’s built, in progress, in scope and out of scope, as one graph th
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
 - **Before:** A part of the page with its own scroll bars, made of HTML.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U)
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6)
 
 #### A public site that follows `main`
 
@@ -618,11 +618,11 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
-- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). I’m timing a build there first, and strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
+- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](chat/2026-12-26.md#R9nBUFQb4EM7DKZeCbCFKn)). I suggested finishing the build cache and splitting up the last check first. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
 
 ## Where the README says something different
 
-Compared with the README on `main` at `008a0a1`, December 26. I changed neither.
+Compared with the README on `main` at `68908b9`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.

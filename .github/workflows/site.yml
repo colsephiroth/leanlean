@@ -43,6 +43,13 @@ jobs:
         run: |
           rustup toolchain install
           cargo test --locked
+      # From main's check, which never reads it. check.yml says more. The job below builds from nothing.
+      - name: Start from what main has built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - &build
         name: Build what the map is about
         run: lake build LeanLean Tests

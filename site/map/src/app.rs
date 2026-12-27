@@ -327,11 +327,10 @@ impl App {
 
     // ---- the camera
 
-    /// The start: from the top left, as large as it reads well.
+    /// The start: from the top left, and never smaller than it reads well. What doesn't fit goes on past the edge.
     fn home(&mut self) {
         let (a, f) = (self.lay.all, self.free);
-        let fits = ((f.w - 40.) / a.w).min((f.h - 32.) / a.h);
-        let z = if self.outline() { 1. } else { fits.clamp(0.66, 1.) } as f64;
+        let z = if self.outline() { 1. } else { ((f.w - 40.) / a.w).clamp(0.8, 1.2) } as f64;
         // In the middle if there's room, and from the edge if there isn't.
         let spare = |room: f32, long: f32| ((room as f64 / z - long as f64) / 2.).clamp(18. / z, 90.);
         let (x, y) = (a.x as f64 - spare(f.w, a.w) - f.x as f64 / z, a.y as f64 - spare(f.h, a.h).min(46.) - f.y as f64 / z);
