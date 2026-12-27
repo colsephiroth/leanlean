@@ -14,6 +14,7 @@
     "below-zero",
     "handed",
     "closures",
+    "with-io",
     {
      "name": "Hand values both ways",
      "state": "scope"
@@ -146,7 +147,8 @@
     "big-numbers",
     "small-types",
     "below-zero",
-    "handed"
+    "handed",
+    "with-io"
    ]
   },
   {
@@ -1146,6 +1148,37 @@
    ],
    "rests": [
     "linux"
+   ]
+  },
+  {
+   "id": "with-io",
+   "name": "Functions in IO",
+   "state": "built",
+   "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
+   "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
+   "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "on": [
+    "LeanLean/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
+    "LeanLean/RowWays.lean | theorem each_way"
+   ],
+   "tried": [
+    "Tests/WithIO.lean",
+    "Tests/X86/WithIO.lean",
+    "Tests/X86/WithIOLoops.lean",
+    "Tests/X86/WithIOClaims.lean",
+    "Tests/Arm/WithIO.lean",
+    "Tests/Arm/WithIOLoops.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.eachIn",
+     "name": "eachIn",
+     "purpose": "A `for` over a list, written as a function that calls itself. It's proved to be the same one, for everything that a loop can run in."
+    }
+   ],
+   "kids": [
+    "make-values",
+    "layout"
    ]
   },
   {
