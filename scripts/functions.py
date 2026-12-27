@@ -1037,7 +1037,7 @@ MAKES = {
     "greeting": (["bare word"], "text", lambda _: "hi, é ∀ 🎉", lambda _: literal("hi, é ∀ 🎉"), None),
     "nothing": (["bare word"], "text", lambda _: "", lambda _: literal(""), None),
     "together": (["text"] * 2, "text", lambda s, t: s + t, lambda s, t: joins(s, t), None),
-    "twice": (["text"], "text", lambda s: s + s, lambda s: joins(s, s), None),
+    "repeated": (["text"], "text", lambda s: s + s, lambda s: joins(s, s), None),
     "shout": (["text"], "text", lambda s: s + "!", lambda s: literal("!") + joins(s, "!"), None),
     "endLine": (["text"], "text", lambda s: s + "\n", lambda s: literal("\n") + joins(s, "\n"), None),
     "numberText": (["nat"], "text", str, lambda n: NUMBER_TEXT, None),

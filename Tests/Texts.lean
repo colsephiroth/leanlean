@@ -11,7 +11,7 @@ def greeting (_ : UInt64) : String := "hi, é ∀ 🎉"
 def nothing (_ : UInt64) : String := ""
 def together (s t : String) : String := s ++ t
 /-- The same string twice, so the first one can't be changed where it is. -/
-def twice (s : String) : String := s ++ s
+def repeated (s : String) : String := s ++ s
 def shout (s : String) : String := s ++ "!"
 def endLine (s : String) : String := s.push '\n'
 def numberText (n : Nat) : String := toString n

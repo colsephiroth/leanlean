@@ -233,6 +233,8 @@ theorem Fine.byte_at (h : Fine C desk c R) (mem : .value w (.text cs k) ∈ R) {
 
 theorem take_more {i : Nat} (h : i < bs.length) : bs.take i ++ [bs[i]] = bs.take (i + 1) := by rw [List.take_add_one, List.getElem?_eq_getElem h]; rfl
 
+-- `h` says that i ≤ n, and that there are at least n bytes.
+set_option linter.panic false in
 /-- **Copy `n` bytes** of the string `w` to the end of what's being written, from number `i` on. `e` is where in the block they go. -/
 def copyBytes (C : Counts L) (desk a e w i n : Word) (r l left : Erased Nat) (bs cs : Erased (List UInt8)) (R : Erased (List Holder)) (P : Pool)
     (h : Writing C desk left.out P.bytes.out a r.out (bs.out ++ (cs.out ++ L.rows.ends).take i.toNat) R.out ∧ .value w (.text cs.out l.out) ∈ R.out ∧ i.toNat ≤ n.toNat ∧ n.toNat ≤ (cs.out ++ L.rows.ends).length ∧

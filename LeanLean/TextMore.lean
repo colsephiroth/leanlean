@@ -35,7 +35,7 @@ def wordsOk (at_ n : Nat) (all : List UInt8) (i : Nat) : List Word → Bool
 
 /-- Write these words, one after the other. There's no loop left in the machine code, only one store for each. -/
 def Pool.putWords (C : Counts L) (desk a : Word) (r : Nat) (all : List UInt8) (left : Erased Nat) (R : Erased (List Holder)) : (ws : List Word) → (i : Nat) → (P : Pool) →
-    (h : Writing C desk left.out P.bytes.out a r (all.take i) R.out ∧ wordsOk L.rows.textAt r all i ws = true) → {P' : Pool // Writing C desk left.out P'.bytes.out a r all R.out}
+    (h : Writing C desk left.out P.bytes.out a r (all.takeAtMost i) R.out ∧ wordsOk L.rows.textAt r all i ws = true) → {P' : Pool // Writing C desk left.out P'.bytes.out a r all R.out}
   | [], _, P, h => ⟨P, h.1.all (by simpa [wordsOk] using h.2)⟩
   | v :: ws, i, P, h =>
     have ok : ((i ≤ all.length ∧ L.rows.textAt + i + 8 ≤ r) ∧ v = textWord all i) ∧ wordsOk L.rows.textAt r all (i + 8) ws = true := by simpa [wordsOk] using h.2
@@ -84,6 +84,8 @@ theorem powerFor_is (n p : UInt64) (some_ : p ≠ 0) (j : Nat) (hp : p.toNat = 1
     have le := (Nat.le_div_iff_mul_le pos).1 (Nat.le_of_not_lt h)
     exact ih (j + 1) (by rw [e, hp, Nat.pow_succ]) (.inr (by rw [e]; omega))
 
+-- `power` says that p is a power of 10, so it isn't 0.
+set_option linter.panic false in
 /-- What `putDigits` starts with each time. -/
 structure Digits (C : Counts L) (desk : Word) (left : Nat) (c : Piece) (a : Word) (r n p i : Nat) (R : List Holder) : Prop where
   soFar : Writing C desk left c a r (digitsBefore (n / p / 10)) R

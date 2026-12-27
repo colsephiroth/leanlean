@@ -9,7 +9,7 @@ namespace Tests.Making
 compile_def greeting
 compile_def nothing
 compile_def together
-compile_def twice
+compile_def repeated
 compile_def shout
 compile_def endLine
 compile_def numberText

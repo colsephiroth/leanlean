@@ -9,7 +9,7 @@ namespace Tests.Making
 compile_def greeting for arm
 compile_def nothing for arm
 compile_def together for arm
-compile_def twice for arm
+compile_def repeated for arm
 compile_def shout for arm
 compile_def endLine for arm
 compile_def numberText for arm
