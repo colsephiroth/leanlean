@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["LeanLean", "Tests", "scripts", "Readme", "Costs", "Checks"]
+defaultTargets = ["LeanLean", "Tests", "scripts", "Costs", "Checks"]
 
 [leanOptions]
 autoImplicit = false
@@ -19,27 +19,17 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm", "CasesLinux", "Links"]
+roots = ["CasesX86", "CasesArm", "CasesLinux", "Links", "Snippets"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "LeanLean", "Tests", "scripts", "Readme", "Costs"]
+needs = ["sources", "LeanLean", "Tests", "scripts", "Costs"]
 
 [[input_dir]]
 name = "sources"
 path = "."
 filter = {extension = ["lean"]}
-text = true
-
-# Is the Lean in README.md what's in the code? This looks again whenever one of the two changes.
-[[lean_lib]]
-name = "Readme"
-needs = ["design", "demo"]
-
-[[input_file]]
-name = "design"
-path = "README.md"
 text = true
 
 # Does every compiled function still cost what costs.txt says? This looks again whenever one of the two changes.

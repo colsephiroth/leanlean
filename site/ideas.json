@@ -2720,6 +2720,47 @@
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
    "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "proof": [
+    {
+     "of": "LeanLean.each_way",
+     "show": "A `for` over a list is the same as `eachIn`, our own function that calls itself. That's true in `IO`, where each turn can end with an error, and in everything else that a loop can run in.",
+     "start": "How Lean itself goes through a list with `for`. And what a turn gives: it says stop or go on. In `IO`, it can also fail, and then neither of the two happens.",
+     "steps": [
+      {
+       "say": "Show a bit more: it's the same from any place in the list on.",
+       "why": "Lean's own loop also keeps the whole list in mind, so that a turn may know that its thing is in there. So the proof talks about the rest of a list, and about the whole one next to it."
+      },
+      {
+       "say": "If nothing's left, both give what they have by now.",
+       "why": "There's no turn, so nothing can go wrong."
+      },
+      {
+       "say": "If something's left, both do the same turn first.",
+       "why": "It's the same function with the same thing. So whatever that turn does, it does it in both. If it fails, both end with that error.",
+       "by": [
+        "LeanLean.eachIn"
+       ]
+      },
+      {
+       "say": "If the turn says stop, both stop.",
+       "why": "Both give what the turn gave. That's how a `return` in the middle of a loop works too."
+      },
+      {
+       "say": "If it says go on, both go on with the rest.",
+       "why": "The rest is one thing shorter, and for that one we know it already."
+      }
+     ],
+     "end": "The proof never asks what a turn can do besides that. So it holds for `IO`, and for functions that take settings along or keep a state. For an array and for a range of numbers there's a loop like this one, and a proof that goes back to this one. The compiler then only has to know functions that call themselves.",
+     "see": [
+      "loops",
+      "look-rows"
+     ],
+     "names": {
+      "IO": "Lean's type for something that a program does, which can also end with an error.",
+      "return": "Lean's word for leaving a function right away with an answer."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
     "LeanLean/RowWays.lean | theorem each_way"
@@ -2751,6 +2792,49 @@
    "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
    "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one.",
+   "proof": [
+    {
+     "of": "LeanLean.Fine.ref_swap",
+     "show": "One instruction writes a new link into a reference. Afterwards the store says what's in there now, every count is still right, and whoever wrote it holds what was in there before.",
+     "start": "A pool that's in order. Somebody holds a reference and a value, and the store says what's in each reference.",
+     "steps": [
+      {
+       "say": "Find the cell of the reference.",
+       "why": "The word for a reference leads to a cell that has its number. The store says what that number has in it, and the link in the cell stands for just that.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      },
+      {
+       "say": "Only the eight boxes of the link change.",
+       "why": "No two cells share a box, and the head of this one lies in other boxes. So all other cells say what they said before, and this one still has its number and its count.",
+       "by": [
+        "LeanLean.Good.swap"
+       ]
+      },
+      {
+       "say": "Every count is still right.",
+       "why": "Before, the old value had a link here, and somebody held the new one. Now it's the other way round. For each cell, the links and the holders together are as many as before, so no count has to change."
+      },
+      {
+       "say": "No other value has changed.",
+       "why": "A value may lead to this reference. But then it only says which reference it is, and never what's in there. So a list with this reference in it is still the same list."
+      },
+      {
+       "say": "The new store is right too.",
+       "why": "This number has the new thing now. No other cell has this number, and the other references are as they were.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      }
+     ],
+     "end": "So writing takes one instruction, and then the old value gets cleaned up. All of this is about a pool, and a pool belongs to one thread. If another thread could write here too, nobody could say for sure what's in there.",
+     "see": [
+      "four-rules",
+      "make-values"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Refs.lean",
     "LeanLean/Doing.lean",
@@ -3789,12 +3873,12 @@
    "name": "The design matches the code",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "The README is the design. The build stops if a piece of Lean in it isn't in the code, or if the math or the plain English next to it is missing.",
+   "does": "The README and the chapters in `Snippets` are the design. Once a day, a check finds out if a piece of Lean in there isn't in the code, or if the math or the plain English next to it is missing.",
    "why": "A design that's out of date is worse than none.",
    "unproved": "No proof uses it.",
    "gap": "It only looks at the Lean. The rest of the text is up to whoever writes it.",
    "on": [
-    "Readme.lean"
+    "scripts/Snippets.lean"
    ]
   }
  ],

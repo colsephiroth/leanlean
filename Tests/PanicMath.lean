@@ -10,7 +10,7 @@ namespace Tests
 
 /-! ## What it says
 
-These are examples in README.md. -/
+These are examples in `Snippets/Safe.md`. -/
 
 /--
 warning: If `paid` is smaller than `price`, `paid - price` quietly gives 0. Lean can't rule that out here.
