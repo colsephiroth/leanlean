@@ -883,7 +883,7 @@ class Big(Cell):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int":
         return bare(x % 2**32)
@@ -910,6 +910,10 @@ def build(kind, x, known):
         return out
     elif kind[0] == "pair":
         out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x)])
+    elif kind[0] == "cell":
+        # What's "in" the cell has one box each, behind the links. The rest of the last eight can be anything.
+        inside = bytes(y for k, y in zip(kind[1:], x) if k.startswith("in "))
+        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not k.startswith("in ")], inside + random.randbytes(-len(inside) % 8))
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
@@ -970,7 +974,7 @@ class Pool:
 
     def read(self, kind, w):
         """Which value this word is."""
-        if kind in ("nat", "byte", "answer"):
+        if kind in ("nat", "byte", "answer", "day"):
             if w % 2 == 1:
                 return w // 2
             if kind != "nat" or self.word(w + 7, 1) != BIG:
@@ -1000,6 +1004,15 @@ class Pool:
             return out
         if kind[0] == "pair":
             return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
+        if kind[0] == "cell":
+            links = sum(not k.startswith("in ") for k in kind[1:])
+            at_, i, out = w + 8 + 8 * links, 0, []
+            for k in kind[1:]:
+                if k.startswith("in "):
+                    out, at_ = out + [self.word(at_, 1)], at_ + 1
+                else:
+                    out, i = out + [self.read(k, link(i))], i + 1
+            return tuple(out)
         if kind == "text":
             data = bytes(self.memory[w + 32 - BLOCKS:w + 32 - BLOCKS + self.word(w + 8)])
             text = data[:-1].decode()
@@ -1156,6 +1169,8 @@ WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
 INTS = ("list", "int")
 TEXTS = ("list", "text")
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
+TASK = ("cell", "in day", "in answer", "text")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
 MAKES = {
@@ -1212,6 +1227,14 @@ MAKES = {
     "Shelf.put": ([("pair", ("array", ARRAY), "nat"), "nat"], ("pair", ("array", ARRAY), "nat"), lambda s, x: (s[0] + [[x]], x),
                   lambda s, x: room_for(len(s[0]) + 1) + room_for(0) + pushes(1) + CONS, None),
     "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), 0),
+    # Types that are only a choice between names, and structures with a `Bool` in them.
+    "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
+    "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
+    "orFriday": (["bare day", "bare answer"], ("list", "day"), lambda d, free: [d] if free else [d, 4], lambda d, free: 2 * CONS, None),
+    "newTask": (["bare day", "text"], TASK, lambda d, s: (d, 0, s), lambda d, s: 24, None),
+    "Task.turn": ([TASK], TASK, lambda t: (t[0], 1 - t[1], t[2]), lambda t: 24, 0),
+    "Task.late": ([TASK, "bare day"], ("option", "text"), lambda t, d: None if t[1] or t[0] != d else (t[2],), lambda t, d: 16, None),
+    "Mark.day": ([("pair", "day", "answer")], ("list", "day"), lambda m: [m[0]], lambda m: CONS, 0),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
     "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
@@ -1344,7 +1367,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     if set(codes) != {"Making." + n for n in [*MAKES, *CATCHES]}:
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
-    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
+    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
