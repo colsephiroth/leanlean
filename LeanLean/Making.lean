@@ -369,7 +369,7 @@ def knownFor (s : Now) (v : Expr) : Option Known := s.known.find? (·.v == v)
 /-- The proof that somebody holds `v`. -/
 def holding (s : Now) (v : Expr) : MakeM Expr := do
   let some i := s.has.findIdx? (fun | .value v' .. => v' == v | .room .. => false) | throwError "I lost this value:{indentExpr v}"
-  let R := ghostOut holdersType (← read).R
+  let R := (← read).tail
   let mut h := mkApp3 (mkConst ``List.Mem.head [0]) holderType (← s.has[i]!.say) (← sayAll (s.has.drop (i + 1)) R)
   for j in (List.range i).reverse do
     h := mkApp5 (mkConst ``List.Mem.tail [0]) holderType (← s.has[i]!.say) (← s.has[j]!.say) (← sayAll (s.has.drop (j + 1)) R) h
@@ -2438,14 +2438,16 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
 def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let ms ← find.fnArgs f args
+  let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
+  -- A function that this one got itself is an argument like any other, and stays in its place.
+  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
     if m == .gone then
       for x in (collectFVars {} a).fvarIds do
         let x := mkFVar x
-        if (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x)) then unless outside.contains x do outside := outside.push x
+        if ← here x then unless outside.contains x do outside := outside.push x
   let dyn := (args.zip ms).filter (·.2 != .gone) |>.map (·.1)
   withLocalDeclsDND (← (outside ++ dyn).mapM fun a => return (← freshName, ← inferType a)) fun xs => do
     let mut args' := #[]

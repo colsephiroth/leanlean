@@ -13,6 +13,7 @@ compile_def either
 compile_def chosen
 compile_def both
 compile_def times
+compile_def table
 compile_def maps
 compile_def keepIf
 compile_def fromLeft
@@ -21,6 +22,7 @@ compile_def keepIfArray
 compile_def callEach
 compile_def everywhere
 compile_def keepTwo
+compile_def oneEach
 compile_def orThisOne
 compile_def inFront
 compile_def behind
