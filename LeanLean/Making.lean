@@ -632,6 +632,15 @@ partial def stored (b : Expr) (x : Nat := 0) : MetaM Bool := do
   | .mdata _ b | .proj _ _ b => stored b x
   | _ => return false
 
+/-- A `fun`, or a function that hasn't got all of its arguments yet. -/
+def isNewFunction (e : Expr) : MetaM Bool := do
+  if e.isLambda then return true
+  let .const c _ := e.getAppFn | return false
+  match (← getEnv).find? c with
+  | some (.defnInfo d) => return d.value.getNumHeadLambdas > e.getAppNumArgs
+  | some (.ctorInfo i) => return i.numParams + i.numFields > e.getAppNumArgs
+  | _ => return false
+
 mutual
 
 /-- Find the first thing that isn't worked out yet. `linked` says that somebody links to it, so a number has to go in a word that isn't an address, or in a box. -/
@@ -675,6 +684,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | _ => pure ()
   let f := e.getAppFn
   let args := e.getAppArgs
+  if ← isNewFunction e then throwError "So far I can't make a new function while the program runs, only use one that comes in:{indentExpr e}"
   if f.isLambda then
     let .lam n t b _ := f | unreachable!
     return ← ready (.again (.letE n t args[0]! (mkAppN b (args[1:].toArray.map (·.liftLooseBVars 0 1))) false) none)
@@ -2769,6 +2779,9 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
                       let (needs', is) ← opened need names
                       s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
           addLow name all type self (← nameProofs name (← instantiateMVars body)) size? (measure?.map (·.beta args))
+    -- Whoever asked for a call to `f` means the function that does the work too.
+    if let some f := what.getLambdaBody.getAppFn.constName? then
+      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
     let lib := (← getConstInfo name).type.bindingDomain!.isAppOf ``Lib
     let low : Low := { name, chip, what, need? := some need, uses := (← used.get).map (·.name), lib }
     modifyEnv (lows.addEntry · low)
@@ -2881,7 +2894,11 @@ where
     let counts (l : Array Expr) : Array Expr := if made then l.pop else l
     let define (value : Expr) : MetaM Unit := do
       addDecl <| .defnDecl { name, levelParams := [], type := ← mkForallFVars lib type, value := ← mkLambdaFVars lib value, hints := .regular 0, safety := .safe }
-    let some size := size? | return ← define (← mkLambdaFVars all body)
+    let some size := size? | do
+      define (← mkLambdaFVars all body)
+      -- So that the reader can say `rw [f.room]`.
+      unless made do enableRealizationsForConst name
+      return
     let some measure := measure? | return
     let result ← inferType body
     -- All the arguments in one.
@@ -3029,6 +3046,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
         plain (← instantiateMVars (← inferType proof)) proof #[] #[] fun conditions conditions' returns proof => do
           let args := returns.getAppArgs
           let anywhere := returns.isAppOfArity ``Comes 10
+          if isNew && anywhere then throwError "So far a function in `New` can't get another function, unless it's clear from the start which one."
           unless returns.isAppOfArity ``Returns 10 || anywhere do throwError "I didn't expect this claim:{indentExpr returns}"
           let (T, x, stack) := (args[1]!, args[7]!, args[9]!)
           let code := mkConst code

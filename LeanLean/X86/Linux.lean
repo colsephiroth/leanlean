@@ -5,9 +5,9 @@ import LeanLean.X86
 `chip` in `X86.lean` is a core by itself. It can work things out, but nobody sees that. A program that wants something from outside asks Linux, with the instruction `syscall`. The core
 then goes on in Linux, and comes back when Linux is done. So for the program that's one step, and this file says what comes of it. The rest of what a program does is what `chip` says.
 
-Only two things that a program can ask for are here: write some bytes to its standard output, and quit. Anything else has no meaning yet.
+Only three things that a program can ask for are here: write some bytes to its standard output, wait for a while, and quit. Anything else has no meaning yet.
 
-This description is trusted. It's written after Linux's own pages `syscall(2)`, `write(2)`, `exit_group(2)` and the part of the System V ABI about Linux. `scripts/compare_linux.py`
+This description is trusted. It's written after Linux's own pages `syscall(2)`, `write(2)`, `nanosleep(2)`, `exit_group(2)` and the part of the System V ABI about Linux. `scripts/compare_linux.py`
 compares it with the Linux of the computer it runs on.
 
 ## Linux decides, and the program finds out
@@ -22,11 +22,11 @@ That leaves nothing out, also if Linux makes up its mind as it goes. However a r
 - Linux can stop a program at any moment, and no program can see that coming. Somebody pressed Ctrl-C, or the computer ran out of memory. The same happens to a program that writes to
   another one that's gone, unless it asked Linux beforehand not to do that. What such a program wrote until then is the start of what it would have written.
 - What Linux took isn't on paper yet, or on a disk. It's only out of the program's hands.
-- Time. A write can take forever, if nobody reads what comes out. -/
+- How long things take. A write can take forever, if nobody reads what comes out. And a program that waits can wait longer than it asked for, but not shorter. -/
 
 namespace LeanLean.Linux
 
-/-- What Linux says when a program wants to write something.
+/-- What Linux says when a program wants to write something, or to wait. For waiting, `took` means nothing.
 
 **English:**
 - `took`: how many bytes it takes, if there are that many.
@@ -43,10 +43,12 @@ structure Reply where
 
 **English:**
 - `wrote`: these bytes came out of its standard output.
+- `waited`: the program did nothing for at least so many nanoseconds, because it wanted to.
 - `refused`: Linux said that something went wrong, or it took nothing at all.
 - `quit`: the program is over, and left this number for whoever started it. 0 means that all went well. -/
 inductive Event where
   | wrote (bytes : List Byte)
+  | waited (nanos : Nat)
   | refused
   | quit (code : Byte)
   deriving DecidableEq, Repr
@@ -65,6 +67,13 @@ def Reply.much (r : Reply) (n : Nat) : Nat := min r.took n
 def Reply.answer (r : Reply) (n : Nat) : Word := match r.error with
   | some e => - BitVec.ofNat 64 (e + 1)
   | none => BitVec.ofNat 64 (r.much n)
+
+/-- **Math:** 2⁶⁴ - e if there's the error e, and 0 otherwise
+
+**English:** the number that the program gets back after waiting. An error means that something woke it up too early. -/
+def Reply.awake (r : Reply) : Word := match r.error with
+  | some e => - BitVec.ofNat 64 (e + 1)
+  | none => 0
 
 /-- **English:** is this a no? Taking nothing of nothing is fine. -/
 def Reply.no (r : Reply) (n : Nat) : Bool := r.error.isSome || (r.much n = 0 && n ≠ 0)
@@ -90,47 +99,67 @@ instance (c : Core) (m : Mem 64) : Decidable (c.Asks m) := by unfold Core.Asks; 
 inductive Wish where
   /-- Write the `n` bytes from the address `a` on to the standard output. -/
   | write (a : Word) (n : Nat)
+  /-- Wait as long as the two numbers at the address `a` say: first the seconds, and then the nanoseconds on top. -/
+  | wait (a : Word)
   /-- Quit, and leave this number. -/
   | quit (code : Byte)
 
-/-- **Math:** rax = 1 and rdi = 1 mean write(rsi, rdx), and rax = 231 means quit(rdi mod 2⁸)
+/-- **Math:** rax = 1 and rdi = 1 mean write(rsi, rdx), rax = 35 and rsi = 0 mean wait(rdi), and rax = 231 means quit(rdi mod 2⁸)
 
-**English:** `rax` says what the program wants. 1 is `write`, and then `rdi` says where to: 1 is the standard output. 231 is `exit_group`, which ends the whole program. Whoever started it
+**English:** `rax` says what the program wants. 1 is `write`, and then `rdi` says where to: 1 is the standard output. 35 is `nanosleep`, and with 0 in `rsi`, Linux doesn't write down how much was left when something
+woke the program up. 231 is `exit_group`, which ends the whole program. Whoever started it
 gets to see only the lowest eight bits of the number that it leaves. -/
 def Core.wish (c : Core) : Option Wish :=
   if c.r rax = 1 then if c.r rdi = 1 then some (.write (c.r rsi) (c.r rdx).toNat) else none
+  else if c.r rax = 35 then if c.r rsi = 0 then some (.wait (c.r rdi)) else none
   else if c.r rax = 231 then some (.quit ((c.r rdi).setWidth 8))
   else none
+
+/-- **Math:** 10⁹ · s + n, where s is the number at a and n the one at a + 8 -/
+def nanosAt (m : Mem 64) (a : Word) : Nat := 1000000000 * (wordAt m a).toNat + (wordAt m (a + 8)).toNat
+
+/-- **Math:** able(m, wait(a)) means n < 10⁹ and s < 2⁶³, where s is the number at a and n the one at a + 8. The others always are.
+
+**English:** the nanoseconds have to be less than one second, and Linux reads the seconds as a number that can be negative. We don't say what happens with anything else. -/
+def Wish.Able (m : Mem 64) : Wish → Prop
+  | .wait a => (wordAt m (a + 8)).toNat < 1000000000 ∧ (wordAt m a).toNat < 2 ^ 63
+  | _ => True
+
+instance (m : Mem 64) (w : Wish) : Decidable (w.Able m) := by unfold Wish.Able; split <;> infer_instance
 
 /-- What the core is like when Linux is done: `rax` has the answer, `rcx` and `r11` have anything, nobody knows what's in the flags, and the rest is as it was. -/
 def Core.back (c : Core) (answer rcx' r11' : Word) : Core :=
   { ((c.set rcx rcx').set 11 r11').set rax answer with pc := c.pc + 2, flags := .unknown }
 
-/-- **Math:** write(a, n), with the next reply r, shows m(a), …, m(a + k - 1) for k = min(took(r), n), then `refused` if r is a no, and rax is the answer of r. quit(e) shows e, and
-then there's no next step. Neither changes the memory.
+/-- **Math:** write(a, n), with the next reply r, shows m(a), …, m(a + k - 1) for k = min(took(r), n), then `refused` if r is a no, and rax is the answer of r. wait(a) shows
+how long that was, or `refused` if there's an error. quit(e) shows e, and then there's no next step. None of them changes the memory.
 
 **English:** one step of Linux. -/
 def Process.ask (p : Process) (m : Mem 64) : Wish → Process × List Event
   | .write a n =>
     let r := p.replies 0
     ({ p with core := p.core.back (r.answer n) r.rcx r.r11, replies := fun i => p.replies (i + 1) }, .wrote (bytesAt m a (r.much n)) :: if r.no n then [.refused] else [])
+  | .wait a =>
+    let r := p.replies 0
+    ({ p with core := p.core.back r.awake r.rcx r.r11, replies := fun i => p.replies (i + 1) }, [if r.error.isSome then .refused else .waited (nanosAt m a)])
   | .quit code => ({ p with over := true }, [.quit code])
 
 /-- **English:** the boxes that Linux looks at. -/
 def Wish.looks : Wish → Word → Prop
   | .write a n => row a n
+  | .wait a => row a 16
   | .quit _ => fun _ => False
 
-/-- **Math:** step(p, m) is undefined if p has quit. Otherwise it's what `chip` does, and if that's undefined and the bytes of `syscall` are at pc, it's ask(p, m, w) if rax and the others say w.
+/-- **Math:** step(p, m) is undefined if p has quit. Otherwise it's what `chip` does, and if that's undefined and the bytes of `syscall` are at pc, it's ask(p, m, w) if rax and the others say w, and able(m, w).
 
 **English:** a chip with Linux, and one program on it. An instruction that `chip` knows does what it always does, and shows nothing. `syscall` does what Linux does. It reads its own two
-bytes and what it's asked to write. It writes nothing to memory. No box ever goes from the program to Linux or back: it only looks. -/
+bytes and what it's asked to write, or how long to wait. It writes nothing to memory. No box ever goes from the program to Linux or back: it only looks. -/
 def process : Hardware 64 Event where
   Core := Process
   step := fun (p, m) =>
     if p.over then none else match here p.core m with
       | some i => some (({ p with core := (p.core.exec m i).1 }, (p.core.exec m i).2), [])
-      | none => if p.core.Asks m then p.core.wish.map fun w => (((p.ask m w).1, m), (p.ask m w).2) else none
+      | none => if p.core.Asks m then p.core.wish.bind fun w => if w.Able m then some (((p.ask m w).1, m), (p.ask m w).2) else none else none
   reads := fun (p, m) a => match here p.core m with
     | some i => row p.core.pc i.bytes.length a ∨ p.core.loads i a
     | none => row p.core.pc 2 a ∨ ∃ w, p.core.wish = some w ∧ w.looks a

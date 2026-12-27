@@ -32,6 +32,12 @@ theorem rowRoom_is {n k : Nat} (k5 : 5 ≤ k) (le : n ≤ 2 ^ k) (least : ∀ j,
 
 theorem le_rowRoom (n : Nat) : n ≤ rowRoom n := Nat.le_trans (Nat.le_nextPowerOfTwo n) (Nat.le_max_right ..)
 
+/-- For whoever wants to know how much a function needs at most.
+
+**Math:** if 5 ≤ k and n ≤ 2ᵏ, then room(n) ≤ 2ᵏ -/
+theorem rowRoom_le {n : Nat} (k : Nat) (k5 : 5 ≤ k) (h : n ≤ 2 ^ k) : rowRoom n ≤ 2 ^ k :=
+  Nat.max_le.2 ⟨Nat.pow_le_pow_right (n := 2) (by decide) k5, (Nat.nextPowerOfTwo_eq_iff.1 rfl).2.2 _ h ⟨k, rfl⟩⟩
+
 /-- It's a power of 2, and the smallest one. -/
 theorem rowRoom_power (n : Nat) : ∃ k, 5 ≤ k ∧ rowRoom n = 2 ^ k ∧ ∀ j, 5 ≤ j → j < k → 2 ^ j < n := by
   obtain ⟨le, ⟨k, e⟩, least⟩ := Nat.nextPowerOfTwo_eq_iff.1 (rfl : n.nextPowerOfTwo = n.nextPowerOfTwo)
