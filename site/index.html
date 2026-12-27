@@ -540,6 +540,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <p class="lead">The first row is what we've built. The second is what all of it depends on, and nobody has proved that. Press a row to go there on the map.</p>
 <div class="tally" id="tally"><p class="note">Counting…</p></div>
 <div class="go"><a href="#map" data-sk="go">Open the map</a><a href="#log" data-sk="btn">Read how we got here</a></div>
+<p class="note" style="margin-top:18px">Everything made with Claude Duet.</p>
 </div></div>
 
 <div class="band" id="order"><div class="in"><h2>What comes next, in order</h2><p class="lead">New things get built on x86-64 first. Arm follows once they're stable.</p><div id="lanes"></div></div></div>
@@ -630,7 +631,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <h4>Moving around</h4><dl class="keys"><dt>Drag</dt><dd>move the board</dd><dt>Wheel or pinch</dt><dd>zoom</dd><dt>Arrow keys</dt><dd>go from box to box</dd><dt>Enter</dt><dd>read about it</dd><dt>Space</dt><dd>fold and unfold, with Shift upwards</dd><dt>+, – and 0</dt><dd>zoom, and see all of it</dd><dt>/</dt><dd>search</dd><dt>T</dt><dd>how long each picture takes</dd></dl></template>
 <footer>
 <svg class="pens" viewBox="0 0 560 44" preserveAspectRatio="xMinYMax meet" aria-hidden="true"><g stroke="#1d1f27" stroke-width="2" stroke-linejoin="round"><path fill="#f4f6f7" d="M8 26H92V42H8Z"/><path fill="#1b51d6" d="M92 25H132L136 29V39L132 43H92Z"/><path fill="#f4f6f7" d="M160 27H244V43H160Z"/><path fill="#d3202f" d="M244 26H284L288 30V40L284 44H244Z"/><path fill="#f4f6f7" d="M306 26H388V42H306Z"/><path fill="#15803d" d="M388 25H428L432 29V39L428 43H388Z"/><path fill="#5b6470" d="M458 14H546V30H458Z"/><path fill="#e8e2d2" d="M460 30H544V43H460Z"/></g></svg>
-<div class="tray">LeanLean is free software under the Apache License 2.0, like Lean itself. The code is on <a href="https://github.com/colsephiroth/leanlean">GitHub</a>. <span id="foot"></span></div></footer>
+<div class="tray">LeanLean is free software under the Apache License 2.0, like Lean itself. The code is on <a href="https://github.com/colsephiroth/leanlean">GitHub</a>. Everything made with Claude Duet. <span id="foot"></span></div></footer>
 
 <script>
 {
@@ -741,7 +742,7 @@ async function lifeOpen(k){if(!L4){try{const r=await fetch('life.json',{cache:'n
   showPiece(L4.some(x=>'life-'+x.id==k)?k.slice(5):'main-plays')}
  if(k!='life'&&L4.some(x=>'life-'+x.id==k)){if(held!=k.slice(5))showPiece(k.slice(5));$('web').scrollIntoView()}}
 
-const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 6 minutes and 3 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe program\n./life'],['Build everything, and check every proof. That takes about 30 minutes and 8 to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
+const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 7 minutes and 3 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe program\n./life'],['Build everything, and check every proof. That takes 30 to 40 minutes and up to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
 ,cmds=l=>l.map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
 $('cmds').innerHTML=cmds(CMDS);$('cmds2').innerHTML=cmds(CMDS.slice(0,2));
 $('cmds').onclick=$('cmds2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;
