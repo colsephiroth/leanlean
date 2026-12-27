@@ -1599,13 +1599,14 @@ theorem adders_compiled (lib : Lib linux leanCounts) (ks : List Nat) (desk w hom
 **How it's done.** `compile_def` turns `fun x => x + k` into a function of its own. It gets the new cell and `x`, and it finds `k` in the cell:
 
 ```lean
-def closure (f : Nat × E → Held α → β) (c : Nat × E) : α → β := fun x => f c ⟨x⟩
+def closure {E α β : Type} (f : Nat × E → Held α → β) (c : Nat × E) : α → β := fun x => f c ⟨x⟩
 
-structure Lib.Kept (lib : Lib T C) (code : List Byte) (f : Nat × E → Held α → β) (a : Word) : Prop where
+structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Type} [MadeOf E] [MadeOf α] [MadeOf β] (code : List Byte) (f : Nat × E → Held α → β) (a : Word) : Prop where
   there : lib.on.Has code a
   small : L.nat.of a.toNat < 2 ^ 64
   keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
-    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+      ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
 - **Math:** closure(f, c) is the function x ↦ f(c, x). Kept(code, f, a) says that code lies at a, that a fits in a link, and that for every e, every x and every s with 1024 ≤ s < 2³¹ the code comes back from a cell for (a, e) and a word for x with a word for f((a, e), x), in s boxes of stack, or with 0.
