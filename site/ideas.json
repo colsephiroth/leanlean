@@ -1018,7 +1018,9 @@
     {
      "lean": "LeanLean.X86.handed_right",
      "name": "handed_right",
-     "purpose": "The three instructions that call an unknown function, and their proof. They get the address out of the cell and jump there."
+     "purpose": "The three instructions that call an unknown function, and their proof. They get the address out of the cell and jump there.",
+     "math": "if w stands for f and v for x, these three instructions always come back with a word for f(x), or with 0 if there's no room. They need no more stack than f does.",
+     "english": "To call a function that somebody handed over, jump to the address in its cell. Then what comes back is what that function gives."
     }
    ],
    "kids": [
