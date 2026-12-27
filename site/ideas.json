@@ -237,6 +237,105 @@
    "does": "Write a normal Lean program that prints a number, or one that shows a picture, waits and goes on to the next one. `compile_program` makes a file that Linux can run. The proof covers everything from the first instruction to the last.",
    "why": "Usually Lean and its C code start a program and do the printing. In this one there's nothing from Lean's runtime or from C.",
    "gap": "Those are the two kinds that work. A program that does something else in between, reading, and files don't work yet.",
+   "proof": [
+    {
+     "of": "LeanLean.X86.plays_pictures",
+     "name": "The whole file does what it should",
+     "show": "Put three compiled functions into a program: how it starts, what it shows, and what comes next. The file shows one picture after the other, with a wait after each, and then it quits.",
+     "start": "A proof for each of the three functions, from `compile_def`. And enough memory for all of them, which whoever makes the program has to show.",
+     "steps": [
+      {
+       "say": "The file says what we meant.",
+       "why": "Our description of Linux says how it reads a file: this part goes there, that much memory comes with it, and the program starts here. Reading our file that way gives our code, zeros for the memory, and a start at the first instruction.",
+       "by": [
+        "LeanLean.X86.loads_file"
+       ],
+       "see": [
+        "linux"
+       ]
+      },
+      {
+       "say": "The first instructions get the memory ready.",
+       "why": "All of it is zeros at the start. They write two numbers at the front, and then it's a pool that's in order, with nothing in it.",
+       "by": [
+        "LeanLean.X86.opens"
+       ],
+       "see": [
+        "make-values"
+       ]
+      },
+      {
+       "say": "The first function makes the first thing to show.",
+       "why": "Its proof says that it comes back with the right value or with no room, and there's enough room.",
+       "by": [
+        "LeanLean.X86.call_makes"
+       ],
+       "see": [
+        "calls"
+       ]
+      },
+      {
+       "say": "Once around: make the text, show it, let go of it, wait, and go on to the next thing.",
+       "why": "Each piece has its own proof, and they fit together, because each one ends where the next one starts. Showing and waiting are up to Linux. If it takes only a part of the text, the code asks again for the rest.",
+       "by": [
+        "LeanLean.X86.Reel"
+       ],
+       "see": [
+        "linux"
+       ]
+      },
+      {
+       "say": "Go around as often as there are pictures.",
+       "why": "One turn shows one picture and leaves one less to go, with enough memory for the rest. If it's right for some number of pictures, it's right for one more.",
+       "by": [
+        "LeanLean.X86.goes_around"
+       ]
+      },
+      {
+       "say": "If Linux says no, stop.",
+       "why": "Linux may refuse to show something. Then the program quits right away and says that it failed. What came out until then is right."
+      },
+      {
+       "say": "At the end, it quits.",
+       "why": "No picture is left, so the last instructions ask Linux to end the program."
+      }
+     ],
+     "end": "It covers every instruction in the file, from the first one to the last. What Linux does with a file, with a text and with a wait is our description of it. Writing the file to the disk isn't part of the proof either.",
+     "see": [
+      "linux",
+      "write-file",
+      "x86"
+     ]
+    },
+    {
+     "of": "LeanLean.X86.Prints.so_far",
+     "name": "Stopping it in the middle",
+     "show": "Linux can stop a program at any moment. What came out until then is the beginning of the right text.",
+     "start": "The promise for the whole program: when it runs to the end, the right text came out, or the beginning of it if Linux said no. And the moment when somebody stops it.",
+     "steps": [
+      {
+       "say": "Think of the run that nobody stops.",
+       "why": "The promise says that it ends, and what came out then."
+      },
+      {
+       "say": "The moment is somewhere on that run.",
+       "why": "From each state there's only one next step. So the run that got stopped is the first part of the whole one.",
+       "by": [
+        "LeanLean.X86.Shows.before"
+       ]
+      },
+      {
+       "say": "So what came out by then is the beginning of what comes out in the end.",
+       "why": "The rest of the run only adds something behind it."
+      },
+      {
+       "say": "And that is the beginning of the right text.",
+       "why": "Either all of the text comes out in the end, or a beginning of it does. The beginning of a beginning is a beginning too."
+      }
+     ],
+     "end": "So if somebody stops the program, something may be missing at the end, and nothing else is wrong."
+    }
+   ],
    "defs": [
     {
      "lean": "LeanLean.X86.Prints",
@@ -1238,6 +1337,113 @@
    "does": "A function can build an array and change it: `push`, `set`, `swap`, `map`, `filter`, `++` and loops with `for`. If nobody else has the array, that happens in place.",
    "why": "It's the next part of the third of the five pieces. With it you can compile a sort that works right in the array.",
    "gap": "What says how much memory a loop can need counts far too much, because it can't know who else has the array. And `map` makes a second array, where Lean's own code uses the first one again.",
+   "proof": [
+    {
+     "of": "LeanLean.leanCounts.pushArray.compiled",
+     "name": "One more at the end of an array",
+     "show": "The machine code for `xs.push x` gives an array with `x` behind everything in `xs`. If nobody else has the array and there's space in its block, that happens in place. Whoever else has it never notices.",
+     "start": "A pool that's in order, in which you hold the array and the new thing. An array is a block that says how many things are in it, and has a word for each.",
+     "steps": [
+      {
+       "say": "First, get an array that's only yours.",
+       "why": "If the count in its block says 1, nobody else has it. If the block has space for one more too, you keep it. If not, the words get copied to a new block, and each thing in the array is now held by one more, or it moves over.",
+       "by": [
+        "LeanLean.ownArray",
+        "LeanLean.Owned"
+       ],
+       "see": [
+        "make-values"
+       ]
+      },
+      {
+       "say": "If there's no room for a new block, clean up and say so.",
+       "why": "The code lets go of the array and of the new thing, and answers 0. So nothing is lost."
+      },
+      {
+       "say": "Take the array apart.",
+       "why": "Now you hold the empty block and each thing in it by itself. So the proof can talk about single words, and it knows that nobody else looks at this block.",
+       "by": [
+        "LeanLean.OpenArray"
+       ]
+      },
+      {
+       "say": "Write the new word behind the last one.",
+       "why": "There's space, so this is inside the block. The place is right behind the words that are there, so none of them gets lost. And you held `x`, so now the block holds it.",
+       "by": [
+        "LeanLean.OpenArray.push"
+       ]
+      },
+      {
+       "say": "Write the new size.",
+       "why": "It's one more than before. Those eight boxes are apart from the words, so the words stay as they are.",
+       "by": [
+        "LeanLean.OpenArray.push"
+       ]
+      },
+      {
+       "say": "Put it together again.",
+       "why": "A block with these words in it, and a right size and count, stands for an array with those things in it. That's what this theorem says.",
+       "by": [
+        "LeanLean.OpenArray.close"
+       ]
+      },
+      {
+       "say": "Let go of the old array, if there was one.",
+       "why": "Letting go of a value has a proof of its own.",
+       "by": [
+        "LeanLean.letGo"
+       ],
+       "see": [
+        "make-values"
+       ]
+      }
+     ],
+     "end": "All of that is about a Lean function, and `compile_def` proved that its machine code does the same. `set`, `pop` and `swap` go the same way: get the array to yourself, take it apart, change a word or two, and put it together.",
+     "see": [
+      "compile-def"
+     ],
+     "names": {
+      "x": "The new thing.",
+      "xs": "The array."
+     }
+    },
+    {
+     "of": "LeanLean.map_way",
+     "name": "Lean's map is a loop that we can compile",
+     "show": "`map` gives an array with `f x` for each `x` in the array. Our own loop starts with an empty array and pushes `f x` for one thing after the other. Both give the same.",
+     "start": "The two functions. Lean's own one is written in a way that the compiler can't read.",
+     "steps": [
+      {
+       "say": "Say what our loop gives from any place on.",
+       "why": "Say that it's at place `i`, and it has made the array `ys` so far. Then in the end it gives `ys`, followed by `f` of everything from place `i` on.",
+       "code": "mapOver f xs i ys = ys ++ ((xs.toList.drop i).map f).toArray",
+       "math": "mapOver(f, xs, i, ys) = ys · f(xsᵢ) · f(xsᵢ₊₁) · …",
+       "by": [
+        "LeanLean.mapOver_is"
+       ]
+      },
+      {
+       "say": "Behind the end, that's true.",
+       "why": "Nothing is left, so it gives `ys`."
+      },
+      {
+       "say": "Before the end, one turn keeps it true.",
+       "why": "The turn pushes `f` of thing number `i`, and goes on at the next place. What's left is one thing shorter."
+      },
+      {
+       "say": "From the start on, that's `map`.",
+       "why": "At place 0 with an empty array, it gives `f` of everything. Lean's library says that `map` gives just that."
+      }
+     ],
+     "end": "When your function uses `map`, the compiler puts our loop in its place, and this theorem is why that's allowed. There's one like it for each of Lean's functions that go through an array.",
+     "names": {
+      "x": "A thing in the array.",
+      "f": "What `map` does with each thing.",
+      "i": "The place where the loop is.",
+      "ys": "What the loop has made so far."
+     }
+    }
+   ],
    "more": [
     "LeanLean.leanCounts.newRow.compiled"
    ],
@@ -1290,6 +1496,72 @@
    "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
+   "proof": [
+    {
+     "of": "LeanLean.bytes_number",
+     "name": "The text of a number is one byte for each digit",
+     "show": "The text that Lean's `toString` makes for a number is the digits of that number, with one byte for each digit.",
+     "start": "How Lean says what `toString` does with a number: it's a string with the digits as letters. And how it says what the bytes of a string are: one to four for each letter.",
+     "steps": [
+      {
+       "say": "Each letter in there is a digit.",
+       "why": "Lean's library has a proof that nothing but digits comes out."
+      },
+      {
+       "say": "A digit takes one byte.",
+       "why": "The digits have the numbers from 48 to 57, and every letter up to number 127 takes one byte.",
+       "code": "c.val.toNat ≤ 57 → c.utf8Size = 1",
+       "math": "number(c) ≤ 57 ⇒ c has one byte"
+      },
+      {
+       "say": "So go through the digits, one by one.",
+       "why": "The bytes of the text are the byte of the first digit, and then the bytes of the rest. So it's true for any number of digits."
+      }
+     ],
+     "end": "So our code can write a number into a block by dividing by 10 again and again, and putting one byte for each digit. What comes out is the text that Lean gives."
+    },
+    {
+     "of": "LeanLean.letterAt_is",
+     "name": "The letter at a place",
+     "show": "Lean finds a letter by going through all the letters from the start of the string. Our code looks right at the place, at one to four bytes. Both give the same letter.",
+     "start": "A string `s` and a place `p` in it. The first byte of a letter says how many bytes the letter has.",
+     "steps": [
+      {
+       "say": "Lean's way is the same as reading the bytes at that place.",
+       "why": "Go through the letters. If the place is where a letter starts, its bytes are the ones at that place. If it's further on, skip the letter with all of its bytes. If it's in the middle of a letter, Lean finds nothing. And nothing can be read there either, because a byte in the middle never looks like the first byte of a letter.",
+       "by": [
+        "LeanLean.get?_is"
+       ]
+      },
+      {
+       "say": "If there's a letter, our code puts it together from its bytes.",
+       "why": "The first byte says if there are one, two, three or four. Each of the others gives six bits. That's the same sum as in Lean's library, only in another order.",
+       "by": [
+        "LeanLean.code_of_letter"
+       ]
+      },
+      {
+       "say": "If there's none, both give an A.",
+       "why": "That's what Lean's function says for a place without a letter. Our code sees it at the first byte, or because the place is behind the end.",
+       "by": [
+        "LeanLean.code_of_none"
+       ]
+      },
+      {
+       "say": "So the number of the letter is always the same, and the letter is too.",
+       "why": "A letter in Lean is nothing but its number.",
+       "by": [
+        "LeanLean.getLetter_is"
+       ]
+      }
+     ],
+     "end": "So the machine code may look right at the place, and never goes through the whole string.",
+     "names": {
+      "s": "The string.",
+      "p": "The place, in bytes from the start."
+     }
+    }
+   ],
    "more": [
     "LeanLean.leanCounts.appendText.compiled"
    ],
@@ -1354,6 +1626,83 @@
    "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own. A function whose numbers may not fit in a register gets this code by itself. For any other one there's `compile_def f at any size`. It works for every number, but it's more code, and it can say that memory ran out.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
    "gap": "A function that only looks at a value still needs the numbers in it to fit in a register.",
+   "proof": [
+    {
+     "of": "LeanLean.leanCounts.divNat.compiled",
+     "show": "Dividing a big number goes bit by bit, in a single block. When all bits are done, the lower half of the block has the answer, and the upper half has what's left over.",
+     "start": "The numbers `n` and `m`, and a block that says `n` at the start, with room for twice as many words. For each bit, the code doubles what's in the block. If the upper half is now `m` or more, it takes `m` away there, and puts a 1 at the very bottom.",
+     "steps": [
+      {
+       "say": "Find something that's true after each bit.",
+       "why": "Say that `t` bits are done, that the block says `V`, and that `q` is the answer so far. Then this sum is right, and `V` is always below `D`, which is `m` moved to the upper half.",
+       "code": "V + q * D = P * n + q",
+       "math": "V + q · D = 2ᵗ · n + q, with q < 2ᵗ and V < D",
+       "by": [
+        "LeanLean.Halfway"
+       ]
+      },
+      {
+       "say": "At the start it's true.",
+       "why": "No bits are done, the answer so far is 0, and the block says `n`.",
+       "by": [
+        "LeanLean.Halfway.start"
+       ]
+      },
+      {
+       "say": "A bit that takes nothing away keeps it true.",
+       "why": "The block, the answer so far and the power of two all double. So both sides of the sum double.",
+       "by": [
+        "LeanLean.Halfway.no"
+       ]
+      },
+      {
+       "say": "A bit that takes `D` away keeps it true too.",
+       "why": "The block has `D` less now, and the answer so far has one more, so `q · D` has `D` more. And there's a 1 at the bottom, on both sides.",
+       "by": [
+        "LeanLean.Halfway.yes"
+       ]
+      },
+      {
+       "say": "At the end, the lower half is the answer so far.",
+       "why": "Now as many bits are done as the lower half has. Say that `A` is the first number that's too big for the lower half. In the sum, everything but `q` is some number of times `A`, and `q` is below it.",
+       "code": "V % A = q",
+       "math": "V mod A = q",
+       "by": [
+        "LeanLean.Halfway.done"
+       ]
+      },
+      {
+       "say": "The upper half is what's left over.",
+       "why": "The rest of the sum says that `n` is `q` times `m`, plus the upper half. And the upper half is below `m`.",
+       "code": "V / A + q * m = n",
+       "math": "⌊V / A⌋ + q · m = n",
+       "by": [
+        "LeanLean.Halfway.done"
+       ]
+      },
+      {
+       "say": "So it's Lean's answer.",
+       "why": "There's only one way to write `n` as some number times `m` with less than `m` left over. That's what dividing is.",
+       "by": [
+        "LeanLean.Halfway.done"
+       ]
+      }
+     ],
+     "end": "That's why it's right. That the block has these numbers in it word by word, at each moment, is the longer part of the proof, and `compile_def` proved that the machine code does the same. Adding, subtracting and multiplying go the way you learn it at school, only with 64 bits for each digit.",
+     "see": [
+      "compile-def"
+     ],
+     "names": {
+      "n": "The number that gets divided.",
+      "m": "What it gets divided by.",
+      "t": "How many bits are done.",
+      "V": "What the block says now, as one number.",
+      "q": "The answer so far.",
+      "D": "The number m, moved to the upper half of the block.",
+      "A": "The first number that's too big for the lower half."
+     }
+    }
+   ],
    "on": [
     "LeanLean/BigMath.lean",
     "LeanLean/Big.lean",
@@ -1433,6 +1782,56 @@
    "does": "A function that makes values can use `Int`, with numbers as large as you like on both sides of 0: `+`, `-`, `*`, `/`, `%`, comparisons, and `match` on which side it is. It can keep them in lists, arrays, trees and structures. The answer is right for every input, or the function says that memory ran out.",
    "why": "Lean's own code uses `Int` a lot. More than half of its functions need it somewhere, and the type that Lean keeps its expressions in has one too.",
    "gap": "Powers, bits, text and functions that only look at an `Int`.",
+   "proof": [
+    {
+     "of": "LeanLean.int_add",
+     "show": "Our way to add two numbers of the type `Int` always gives what Lean's `+` gives, on both sides of 0.",
+     "start": "The numbers `i` and `j`. Our function has two ways to add them: a quick one for small numbers, and one that only needs natural numbers.",
+     "steps": [
+      {
+       "say": "If both fit in 32 bits, they go in registers.",
+       "why": "A register has no sign. A number below 0 goes in as that number plus 2⁶⁴, and the upper half of all numbers in a register stands for those below 0.",
+       "by": [
+        "LeanLean.Sign64.low"
+       ]
+      },
+      {
+       "say": "Adding the registers gives the right one.",
+       "why": "If it goes over 2⁶⁴, that much falls off, and that's just what makes the signs come out right. With 32 bits each, the sum can't get too big for 64 bits with a sign.",
+       "by": [
+        "LeanLean.Sign64.is"
+       ]
+      },
+      {
+       "say": "Otherwise it goes by which side of 0 each one is on.",
+       "why": "That's four cases, and each one only needs natural numbers: how far the two are from 0."
+      },
+      {
+       "say": "On the same side, add how far they are from 0.",
+       "why": "The sum is on that side too.",
+       "code": "i.natAbs + j.natAbs",
+       "math": "|i| + |j|"
+      },
+      {
+       "say": "On two sides, take one from the other.",
+       "why": "The number that's further from 0 says on which side the sum is.",
+       "code": "(i.natAbs : Int) - j.natAbs",
+       "math": "|i| − |j|",
+       "by": [
+        "LeanLean.intGap_is"
+       ]
+      }
+     ],
+     "end": "So it's right for all numbers, however large. After splitting it into these cases, `omega` does each of them by itself. The other operations go the same way, and dividing has a bit more in it, because Lean's `%` is never below 0. Numbers that don't fit in a register go to the code for big numbers.",
+     "see": [
+      "big-numbers"
+     ],
+     "names": {
+      "i": "One number.",
+      "j": "The other number."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Whole.lean",
     "LeanLean/BigInt.lean",
@@ -1487,6 +1886,59 @@
    "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
    "why": "Most Lean programs do this all the time.",
    "gap": "The code of a function that gets handed over has to be below address 2⁶³. That's a condition in the claim, and Linux always puts programs there. Before each such call, the code looks how much stack is left, and if that's too little it's the same error as for no memory. A function in `New` can't get one yet.",
+   "proof": [
+    {
+     "of": "LeanLean.X86.handed_right",
+     "show": "A function got another function, and only finds out which one when the program runs. Three instructions call it. They always come back with a word for `f x`, or with 0 if there's no room.",
+     "start": "A word for `f`. It leads to a cell, and the cell starts with an address. The word comes with a promise: the code at that address gives `f x` for every `x`. Somebody proved that when the word was made.",
+     "steps": [
+      {
+       "say": "The first instruction loads the address out of the cell.",
+       "why": "The word for `f` leads to that cell, and the caller holds it. So the code may look at it, and what's there is the address.",
+       "by": [
+        "LeanLean.X86.jumps"
+       ],
+       "see": [
+        "x86"
+       ]
+      },
+      {
+       "say": "The second one takes a mark off.",
+       "why": "An address of code has a mark at the end, so that nobody who cleans up takes it for a cell. Without the mark it's the address again. It fits, because the code is below address 2⁶³."
+      },
+      {
+       "say": "The third one jumps there.",
+       "why": "Now the core is at the first byte of the other function. Nothing else that counts has changed: the arguments, the stack and the caller's registers are as they were."
+      },
+      {
+       "say": "So it's as if somebody had called the other function.",
+       "why": "All that a proper call needs is there. The code is in memory, the cell and the argument are in their registers, and a note says how much stack there is.",
+       "by": [
+        "LeanLean.Compile.Jumps.calling"
+       ],
+       "see": [
+        "calls"
+       ]
+      },
+      {
+       "say": "And its promise says what comes back.",
+       "why": "It comes back with a word for `f x`, or with 0 if there's no room. It goes straight back to the first caller, because the jump left no address of its own.",
+       "by": [
+        "LeanLean.Lib.Stands"
+       ]
+      }
+     ],
+     "end": "Nobody has to look at code and find out which function it is. The word brings the promise along. That the code is below 2⁶³ is a condition in the claim, and Linux always puts programs there. On Arm it's the same with other instructions.",
+     "see": [
+      "linux",
+      "arm"
+     ],
+     "names": {
+      "f": "The function that somebody handed over.",
+      "x": "What it gets."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Functions.lean",
     "LeanLean/X86/Functions.lean",
@@ -1534,6 +1986,58 @@
    "does": "Make a function while the program runs, like `fun x => x + k`, that remembers what it needs: keep it in a list, give it back, call it later, and clean it up.",
    "why": "With this, compiled code can use functions the way that all Lean code does.",
    "gap": "A new function can only remember values and numbers, and a function in `New` can't make one yet. The code of all the new functions has to be where the function that makes them looks for it. That's a condition in the claim, and whoever puts the program together shows it.",
+   "proof": [
+    {
+     "of": "LeanLean.Fine.closing",
+     "show": "To make a new function like `fun x => x + k` while the program runs, the code makes an ordinary cell: the address of some code, and what the function remembers. That cell stands for the new function.",
+     "start": "A pool that's in order, with that cell in it. And a proof about the code at that address: called with any cell like this one and any `x`, it gives the right answer. `compile_def` makes that proof for each new function in your code.",
+     "steps": [
+      {
+       "say": "The cell is an ordinary cell so far.",
+       "why": "It has a number and a value in it. Making it is the same as making a cell of a list.",
+       "see": [
+        "make-values"
+       ]
+      },
+      {
+       "say": "Say what it takes to stand for a function.",
+       "why": "The word has to lead to a cell that starts with an address, there has to be code at that address, and that code has to give `f x` for every `x` when it gets the cell too.",
+       "by": [
+        "LeanLean.Lib.Stands"
+       ],
+       "see": [
+        "handed"
+       ]
+      },
+      {
+       "say": "The address is there, and the code is too.",
+       "why": "The first part of the cell is the address. That the code really is there is a condition in the claim, and whoever puts the program together shows it.",
+       "by": [
+        "LeanLean.Lib.Kept"
+       ]
+      },
+      {
+       "say": "The code gives the right answer for this cell.",
+       "why": "The proof about the code is for all cells of this kind, whatever they remember. This cell remembers some `k`, so with that one, the code gives what the new function gives.",
+       "by": [
+        "LeanLean.Lib.Kept"
+       ]
+      },
+      {
+       "say": "So the word stands for the new function.",
+       "why": "Not one byte changed. We only know more about this cell now, and everybody else still has what they had.",
+       "by": [
+        "LeanLean.Fine.closed"
+       ]
+      }
+     ],
+     "end": "From here on it's a value like any other. You can put it in a list, share it, let go of it, and call it like any function that somebody hands you.",
+     "names": {
+      "x": "What the new function gets.",
+      "k": "What the new function remembers."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Making.lean | def liftOf",
     "LeanLean/Functions.lean | def closure"
@@ -1609,6 +2113,54 @@
    "does": "A compiled function can call a small C function. What the C should do becomes a condition that everybody can see in the claim.",
    "why": "You can use C that nobody has proved, and the claim says exactly what you're trusting.",
    "gap": "C that keeps variables of its own, or uses code from elsewhere like `malloc`.",
+   "proof": [
+    {
+     "of": "LeanLean.X86.on_real",
+     "show": "Our description of a chip has only the instructions that we need. A real one has many more, and C uses them. Still, what's proved for our description holds on every chip that has at least these instructions.",
+     "start": "The claim that some code is right on the chip from our description. And another chip, which does the same as ours for each of our instructions. What it does with all the others, nobody knows.",
+     "steps": [
+      {
+       "say": "Proved code only uses instructions that we know.",
+       "why": "The claim says that the run is safe, so there's always a next step. On our chip, only an instruction from the description has one.",
+       "by": [
+        "LeanLean.Compile.Exact"
+       ],
+       "see": [
+        "safe"
+       ]
+      },
+      {
+       "say": "So each step is a step on the other chip too, and does the same.",
+       "why": "For these instructions the two agree. That's what makes it one of the chips that this is about.",
+       "by": [
+        "LeanLean.Compile.fine_on"
+       ],
+       "see": [
+        "x86"
+       ]
+      },
+      {
+       "say": "Follow the whole run.",
+       "why": "If the two are the same before a step, they're the same after it. So they are at the end.",
+       "by": [
+        "LeanLean.Compile.path_on"
+       ]
+      },
+      {
+       "say": "It's still safe there.",
+       "why": "Each step touches the same boxes as on our chip, so it only touches what it may.",
+       "by": [
+        "LeanLean.Compile.fine_on"
+       ]
+      }
+     ],
+     "end": "So the code keeps its promise next to code that nobody proved, like a C function. What that C function does is not proved. When your function calls it, the claim gets a condition that says what it should do, and that's what you trust. Real chips do what our description says is something else that we test and don't prove.",
+     "see": [
+      "c-code",
+      "x86"
+     ]
+    }
+   ],
    "more": [
     "LeanLean.Compile.Command.showTrusts",
     "LeanLean.Compile.Command.cCode"
@@ -1990,6 +2542,70 @@
    "state": "built",
    "does": "`wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. There are such names for math, for making one kind of number from another, and for changes to a list.",
    "why": "No made-up answers unless the name says so. That's one of the rules, because an answer that nobody asked for looks just like a real one.",
+   "proof": [
+    {
+     "of": "UInt64.checkedAdd_iff",
+     "name": "The one that checks",
+     "show": "`checkedAdd` gives a number exactly if that number is the right sum. If the sum doesn't fit, it gives `none`.",
+     "start": "Two numbers `x` and `y` that fit in a register, and a `z` that might be the sum.",
+     "steps": [
+      {
+       "say": "The code asks if there's enough space above `y`.",
+       "why": "Turn all the bits of `y` around, and you get how far it is from the biggest number. If `x` is no more than that, the sum fits.",
+       "code": "x ≤ ~~~y ↔ x.toNat + y.toNat < size",
+       "math": "x ≤ 2⁶⁴ - 1 - y ⇔ x + y < 2⁶⁴",
+       "by": [
+        "UInt64.le_not_iff"
+       ]
+      },
+      {
+       "say": "If it fits, it gives the sum, and that's right.",
+       "why": "Adding in a register only goes wrong if something falls off at the top. Here, nothing does. So it gives `z` exactly if `z` is the sum."
+      },
+      {
+       "say": "If it doesn't fit, it gives `none`, and that's right too.",
+       "why": "Then the real sum is too big for a register. But `z` is in a register, so it can't be the sum."
+      }
+     ],
+     "end": "So you never have to wonder what the answer means. The same proof is there for each size of number. A small program writes them all, and Lean checks each one. `omega` does the sums.",
+     "names": {
+      "x": "One number.",
+      "y": "The other number.",
+      "z": "A number that might be the sum."
+     }
+    },
+    {
+     "of": "UInt64.toNat_saturatingAdd",
+     "name": "The one that stops at the biggest number",
+     "show": "`saturatingAdd` gives the sum if it fits, and the biggest number if it doesn't.",
+     "start": "Two numbers `x` and `y` that fit in a register.",
+     "steps": [
+      {
+       "say": "It asks the same question: is there enough space?",
+       "why": "It's the same step as for the one that checks.",
+       "by": [
+        "UInt64.le_not_iff"
+       ]
+      },
+      {
+       "say": "If there is, it gives the sum.",
+       "why": "Nothing falls off. And the sum is no more than the biggest number, so it's the smaller one of the two."
+      },
+      {
+       "say": "If there isn't, it gives the biggest number.",
+       "why": "All bits are 1 there. And the real sum is more than that, so the biggest number is the smaller one of the two.",
+       "by": [
+        "UInt64.toNat_not_zero"
+       ]
+      }
+     ],
+     "end": "Both cases together say that it's always the smaller one: the sum, or the biggest number.",
+     "names": {
+      "x": "One number.",
+      "y": "The other number."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Named.lean"
    ],
