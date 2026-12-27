@@ -1167,7 +1167,7 @@ A function can look at these too, and it's the Lean that everybody writes:
 ```lean
 def sum (xs : @& Array UInt64) : UInt64 := Id.run do
   let mut sum := 0
-  for x in xs do sum := sum + x
+  for x in xs do sum := sum.wrappingAdd x
   return sum
 
 def get (xs : @& Array UInt64) (i : UInt64) (other : UInt64) : UInt64 := if h : i.toNat < xs.size then xs[i.toNat] else other

@@ -80,8 +80,8 @@ use_compiled biggest
 /-! ## The program -/
 
 private def check (name : String) (right : Bool) : IO Unit := unless right do throw (.userError s!"{name} went wrong")
-private def number : IO UInt64 := return .ofNat (← IO.rand 0 (2 ^ 64 - 1))
-private def few (n : Nat) : IO UInt64 := return .ofNat (← IO.rand 0 n)
+private def number : IO UInt64 := return .ofNatWrapping (← IO.rand 0 (2 ^ 64 - 1))
+private def few (n : Nat) : IO UInt64 := return .ofNatWrapping (← IO.rand 0 n)
 /-- Half of them have more room than they use, the way `push` leaves it. -/
 private def array {α : Type} (most : Nat) (one : IO α) : IO (Array α) := do
   let mut xs := Array.emptyWithCapacity ((← IO.rand 0 1) * most)
@@ -103,7 +103,7 @@ def main : IO Unit := do
     let ys ← array 30 (few 30)
     let x ← few 32
     let far ← number
-    check "size" (size (xs.map toString) == xs.size.toUInt64 && none? xs == xs.isEmpty)
+    check "size" (size (xs.map toString) == .ofNatWrapping xs.size && none? xs == xs.isEmpty)
     check "get" (get xs x 7 == Plain.get xs x 7 && get xs far 7 == 7 && maybe xs x == Plain.maybe xs x && getD xs x == Plain.getD xs x && lastOr xs x == Plain.lastOr xs x)
     if h : 0 < xs.size then check "first and last" (first xs h == xs[0] && last xs h == Plain.lastOr xs 0)
     check "sum" (sum xs == Plain.sum xs && sumByPlace xs == Plain.sum xs && poly xs x == Plain.poly xs x && dot xs ys == Plain.dot xs ys)
@@ -112,7 +112,7 @@ def main : IO Unit := do
     check "anyTrue" (anyTrue bs == Plain.anyTrue bs)
     let rows ← array 5 (array 5 number)
     check "sumAll" (sumAll rows == Plain.sumAll rows)
-    let small ← array 5 (array 5 (return UInt8.ofNat (← IO.rand 0 255)))
+    let small ← array 5 (array 5 (return UInt8.ofNatWrapping (← IO.rand 0 255)))
     check "cell" (cell small (x % 6) (x / 6) == Plain.cell small (x % 6) (x / 6))
     let lists := rows.map fun r => if r.size % 2 = 0 then [r, r] else []
     check "deep" (deep lists == Plain.deep lists)
@@ -124,25 +124,25 @@ def main : IO Unit := do
     check "what the arrays have in them now" (xs == xs.map id && Plain.sum xs == sum xs)
   IO.println "first, last, get, maybe, getD, lastOr, size, sum, poly, dot, has, allBelow, anyTrue, sumAll, cell, deep, ages, Bush: right for 2000 arrays of each that Lean made"
   for _ in [0:2000] do
-    let b := ByteArray.mk (← array 40 (return UInt8.ofNat (← IO.rand 0 255)))
-    let c := ByteArray.mk (← array 40 (return UInt8.ofNat (← IO.rand 0 255)))
+    let b := ByteArray.mk (← array 40 (return UInt8.ofNatWrapping (← IO.rand 0 255)))
+    let c := ByteArray.mk (← array 40 (return UInt8.ofNatWrapping (← IO.rand 0 255)))
     let i ← few 42
-    check "bytes" (byteAt b i == Plain.byteAt b i && byteOr b i == Plain.byteOr b i && bytes b == b.size.toUInt64 && hash b i == Plain.hash b i)
+    check "bytes" (byteAt b i == Plain.byteAt b i && byteOr b i == Plain.byteOr b i && bytes b == .ofNatWrapping b.size && hash b i == Plain.hash b i)
     check "sameBytes" (sameBytes b (b ++ .empty) && sameBytes b c == (b.data == c.data))
     let s ← text 12
     let t ← text 2
     let s' := String.ofList s.toList
-    check "letters" (letters s == s.toList.length.toUInt64 && length s == s.utf8ByteSize.toUInt64 && isEmpty t == (t == ""))
+    check "letters" (letters s == .ofNatWrapping s.toList.length && length s == .ofNatWrapping s.utf8ByteSize && isEmpty t == (t == ""))
     check "often" (often s 97 == Plain.often s 97 && firstByte s == (s.toUTF8.data[0]?).getD 0)
     check "same" (same s s' && same s (s ++ t) == t.isEmpty && !same (s ++ "a") s && differ s s' == 2 && differ s (s ++ "!") == 1)
     let names ← array 6 (text 2)
     check "known" (known names t == names.toList.any (·.toList == t.toList) && !known names "somebody else")
   IO.println "bytes, hash, sameBytes, letters, often, same, differ, known: right for 2000 of each that Lean made"
   check "an array from the program's file" (sum fixed == 31 && has fixed 9 && !has fixed 8 && letters "≤ é" == 3)
-  let shared := (Array.range 1000).map UInt64.ofNat
-  let tasks := (List.range 8).map fun i => Task.spawn fun _ => sum shared + i.toUInt64
-  check "several threads" (tasks.map (·.get) == (List.range 8).map fun i => 499500 + i.toUInt64)
-  check "a long array" (sum ((Array.range 1000000).map UInt64.ofNat) == 499999500000)
+  let shared := (Array.range 1000).map UInt64.ofNatWrapping
+  let tasks := (List.range 8).map fun i => Task.spawn fun _ => (sum shared).wrappingAdd (.ofNatWrapping i)
+  check "several threads" (tasks.map (·.get) == (List.range 8).map fun i => .wrappingAdd 499500 (.ofNatWrapping i))
+  check "a long array" (sum ((Array.range 1000000).map UInt64.ofNatWrapping) == 499999500000)
   IO.println "sum: right for an array from the program's file, for one that 8 threads look at, and for a million numbers"
 
 end Tests.Rows
