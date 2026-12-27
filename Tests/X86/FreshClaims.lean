@@ -92,17 +92,6 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 
 /-! ## What's refused -/
 
-def double (xs : List UInt64) : List UInt64 := match xs with
-  | [] => []
-  | x :: xs => x.wrappingAdd x :: double xs
-def later (k : UInt64) : Option (List UInt64 → List UInt64) := some fun xs => k :: double xs
-/--
-error: So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:
-  fun x => c.snd :: double x.get
--/
-#guard_msgs in
-compile_def later
-
 def sameLetter (c : Char) : Option (Char → Bool) := some fun d => c == d
 /--
 error: So far I can only compare numbers, and this compares values:

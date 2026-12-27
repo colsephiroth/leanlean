@@ -49,6 +49,13 @@ def again (k n : Nat) : Option (Nat → Nat) := match n with
     | none => none
     | some f => some (f ∘ (· + k))
 
+def doubled (xs : List UInt64) : List UInt64 := match xs with
+  | [] => []
+  | x :: xs => x.wrappingAdd x :: doubled xs
+
+/-- Two that go through a list, however long it is. The first one has a name already. -/
+def deeper (k : UInt64) : List (List UInt64 → List UInt64) := [doubled, fun xs => k :: doubled xs]
+
 /-! ## Make some and use them -/
 
 /-- Call each of these. -/

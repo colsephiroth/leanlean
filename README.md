@@ -1574,7 +1574,6 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 **What doesn't work yet:**
 
-- Handing over a function that needs more stack the bigger its argument is, like one that goes through a tree. It would have to look at the note each time that it calls itself, and so far only functions that call an unknown one do that.
 - A function argument in a function in `New`, in one that answers with a number, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
 
@@ -1627,13 +1626,14 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
 - **English:** the two pieces of code are all that there is, and nothing in the claim is unknown any more. The 104 boxes for each number are 48 for the function and its place in the first list, and 56 for the answer and its place in the second.
 
+**However deep it goes.** Whoever calls an unknown function can't know how much of the stack that needs. So a new function looks at the note itself before it calls itself in the middle, like for each item of a list or each part of a tree, and so does everything that it calls. If too little is left, that's the same error as for no memory. A function like `doubled` can have two versions of its code that way: this one for new functions, and the one without the note, whose claim says how much stack it needs.
+
 **Two arguments** are two functions: `fun x y => x + y + k` gets `x` and gives back a new function that remembers `x` and `k`. So giving a function only some of its arguments works too, and so do `f ∘ g` and `flip f`.
 
 **No new one if it's clear which one it is.** In `xs.map fun x => x + k`, the compiler knows the function, and puts it right into the loop. There's no cell and no call.
 
 **What doesn't work yet:**
 
-- A new function has to get by with 1,024 boxes of the stack for itself, no matter what it gets. One that calls itself for each item of a list is refused.
 - It can only remember values and numbers, not blocks of memory or proofs.
 - Making one in a function in `New`.
 - One that compares two letters.

@@ -37,6 +37,10 @@ structure Low where
   spare : Bool := false
   /-- Is it a call of such a function, and nothing else? -/
   handed : Bool := false
+  /-- Does it, or something that it calls, call itself in the middle, with nobody looking how much of the stack is left? Then it can need any amount. -/
+  deep   : Bool := false
+  /-- Is this the version that looks each time? That's the one for new functions, and for everything that they call. -/
+  careful : Bool := false
   /-- Does it make new functions, or call something that does? Then it gets the address where the code of those ends, after all the others. The code of a new function finds that in its own cell. -/
   home  : Bool := false
   /-- The code of all the functions that it makes, one after the other, as a constant, and how long that is. -/
@@ -176,6 +180,8 @@ structure Maker where
   lifted : Bool := false
   /-- While it counts, it also finds out which code has to be there. -/
   place  : Low → MetaM Unit := fun _ => pure ()
+  /-- And it says when the function calls itself in the middle. -/
+  sinks  : MetaM Unit := pure ()
   /-- What new functions are called. -/
   root   : Name := .anonymous
   /-- Make the second function for another one. -/
@@ -3374,6 +3380,7 @@ partial def costing (s : Now) : MakeM Expr := do
     if let some low := low? then if low.home then m.place low
     let spares := low?.elim m.spare?.isSome (·.spare)
     if spares && m.spare?.isNone then throw (.internal needsSpare)
+    if mine && !spot.whole && !spares then m.sinks
     let go (s : Now) (spare : Array Expr) : MakeM Expr := do
       let first ← match low? with
         | none => do
@@ -3725,8 +3732,9 @@ where
 def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 
 /-- Make the second function for `what`. `root` is the function that somebody wants to compile, and `doing` are the ones that wait for this one. -/
-partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) (what : Expr) (spares : Bool) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
-  if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip) then return low
+partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (careful spares : Bool) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
+  let chip := backend.names
+  if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
   if doing.contains what then 
     let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
@@ -3750,15 +3758,20 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
   let measure? ← measureFor? what
   let used ← IO.mkRef (#[] : Array Low)
   let lowFor (w : Expr) : MetaM Low := do
-    let (low, _) ← (withSpare fun spares => makeLow way chip root (what :: doing) w spares).run
+    -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
+    let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
+    let (low, _) ← (withSpare fun spares => makeLow way backend root (what :: doing) w careful spares).run
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
-  let some backend := [x86, arm].find? (·.names == chip) | throwError "I don't know this computer."
   let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
   -- Counting how much room it needs also finds everything whose code has to be there.
   let places ← IO.mkRef (#[] : Array Low)
   let place (low : Low) : MetaM Unit := places.modify fun l => if l.any (·.name == low.name) then l else l.push low
-  let need ← addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place
+  let sunk ← IO.mkRef false
+  let sinks : MetaM Unit := do
+    if careful then throw (.internal needsSpare)
+    sunk.set true
+  let need ← addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place sinks
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
   lambdaTelescope what fun xs e => do
@@ -3846,7 +3859,8 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
     if let some f := what.getLambdaBody.getAppFn.constName? then
       if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
     let lib := takesLib (← getConstInfo name).type
-    let low : Low := { name, chip, what, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none }
+    let deep := (← sunk.get) || (← used.get).any (·.deep)
+    let low : Low := { name, chip, what, deep, careful := careful && spares, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none }
     modifyEnv (lows.addEntry · low)
     return low
 where
@@ -3905,6 +3919,7 @@ where
     noting (← smallSpare x) (.proj ``And 1 h) fun small => withReader ({ · with small? := some small }) (k (.proj ``And 0 h))
   /-- For a function that somebody handed over there's only one step, and everybody calls the same code for that. -/
   handedOver (name : Name) : TermElabM Low := do
+    let chip := backend.names
     let some backend := [x86, arm].find? (·.names == chip) | throwError "I don't know this computer."
     lambdaTelescope what fun xs e => do
       let (α, β, f, x) := (e.getArg! 0, e.getArg! 1, e.getArg! 2, e.getArg! 3)
@@ -3960,7 +3975,7 @@ where
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{room}'."
     return (e'.headBeta, saying (eqOf natType e e'.headBeta) (mkApp2 (mkConst ``rfl [1]) natType e))
   /-- `f.room`: how many boxes `f` can need. -/
-  addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) : TermElabM Expr := do
+  addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM Expr := do
     lambdaTelescope what fun args e => do
       withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
       let xs := args ++ spare
@@ -3976,7 +3991,7 @@ where
         | some size => forallTelescope type fun ys _ => do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN size xs)) natType)
       withLocalDeclD name selfType fun self => do
         let answer ← inferType e
-        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer, made := default, what, self, args, measure? := plain?, size?, lowFor, spare? := spare[0]?, place, root }
+        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer, made := default, what, self, args, measure? := plain?, size?, lowFor, spare? := spare[0]?, place, sinks, root }
         let mut known := []
         let mut has := []
         for x in args do
@@ -4100,7 +4115,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let way := { ← wayFor counts with target := mkConst backend.target }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   let go (way : Way) : TermElabM Low := do
-    let low ← withSpare fun spares => makeLow way backend.names after [] what spares
+    let low ← withSpare fun spares => makeLow way backend after [] what false spares
     compileLow backend low.name
     return low
   -- If there aren't enough registers to do it the best way, there's one that needs fewer.

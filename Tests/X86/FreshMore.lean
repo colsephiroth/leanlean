@@ -10,6 +10,7 @@ open LeanLean LeanLean.X86
 compile_def plus
 compile_def chained
 compile_def again
+compile_def deeper
 compile_def addEach
 compile_def shiftEach
 

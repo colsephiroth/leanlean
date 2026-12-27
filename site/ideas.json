@@ -1367,7 +1367,7 @@
    "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
    "why": "Most Lean programs do this all the time. It's the first half of the last of the five pieces.",
    "sorted": "Before each call of an unknown function, the code looks at a note that says how much stack is left. That costs a few instructions, and a program that runs short gets the same error as for no memory. The other way was a number in the claim, and for functions made of functions there may be none that fits.",
-   "gap": "A function that needs more stack the bigger its argument is can't be handed over yet.",
+   "gap": "With two arguments, it's two calls: the first one gives back another function.",
    "more": [
     "Tests.Handed.maps.compiled",
     "Tests.Handed.maps.arm.compiled"
@@ -1421,7 +1421,7 @@
    "does": "Make a function while the program runs, like `fun x => x + k`, that remembers what it needs: keep it in a list, give it back, call it later, and clean it up.",
    "why": "It's the other half of the last of the five pieces. With both, compiled code can use functions the way that all Lean code does.",
    "sorted": "Making a function is making an ordinary pair: the address of its code, and what it remembers. The code for all the new functions lies in one row, and whoever makes them gets the address where that ends.",
-   "gap": "A new function has to get by with 1,024 boxes of the stack for itself, so one that calls itself for each item of a list is refused. A function in `New` can't make one yet.",
+   "gap": "A function in `New` can't make one yet, and a new function can only remember values and numbers.",
    "more": [
     "Tests.Fresh.adders.arm.compiled"
    ],
