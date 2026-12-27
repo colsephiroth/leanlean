@@ -14,7 +14,7 @@
 <meta property="og:image:alt" content="A whiteboard: your Lean function, an arrow that says “proved to do the same”, and machine code.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='4'%3E%3Cpath fill='%23fbfcfc' stroke='%231d1f27' stroke-width='2.5' d='M3 4L29 3L30 28L2 29Z'/%3E%3Cpath stroke='%231b51d6' d='M9 9L8.500 23L15 22.500'/%3E%3Cpath stroke='%23d3202f' d='M18.500 8.500L18 23L25 22'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/shantell-sans.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="colors.js"><link rel="preload" href="fonts/shantell-sans.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"Shantell Sans";src:url(fonts/shantell-sans.woff2) format("woff2");font-weight:400 800;font-display:swap}
 @font-face{font-family:"Caveat Brush";src:url(fonts/caveat-brush.woff2) format("woff2");font-weight:400;font-display:swap}
@@ -26,6 +26,7 @@
 --bg:light-dark(#fbfcfc,#22292b);--paper:light-dark(#ffffff,#2c3538);--ink:light-dark(#1d1f27,#f1f3ec);--soft:light-dark(#565b66,#b4bdb9);--line:light-dark(#8d94a0,#7d8885);--pale:light-dark(#eef1f3,#1a2022);
 --blue:light-dark(#1b51d6,#8db8ff);--green:light-dark(#15803d,#83dd96);--red:light-dark(#d3202f,#ff8f8a);--orange:light-dark(#cf5a00,#ffb163);--solid:light-dark(#1b51d6,#2f5fd0);
 --sticky:light-dark(#ffe86b,#f3d95a);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
+--type:light-dark(#0b6b78,#6fd3dc);--v1:light-dark(#b04a00,#ffb163);--v2:light-dark(#b0148a,#ff9ce0);--v3:light-dark(#6d35d9,#c5adff);--v4:light-dark(#6b6200,#e3d75a);
 --sans:"Shantell Sans","Comic Sans MS","Comic Neue",system-ui,sans-serif;--pen:"Caveat Brush","Shantell Sans","Comic Sans MS",cursive;--mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;--math:"STIX Two Text","Cambria Math","STIX Two Math",Georgia,serif;
 --wob:255px 18px 225px 15px/15px 225px 18px 255px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -175,7 +176,7 @@ body>section{display:none}
 .sheet{display:none;position:absolute;z-index:5;top:86px;right:max(1.4vw,16px);bottom:calc(var(--tray) + 18px);width:420px;background:var(--paper);box-shadow:0 8px 26px var(--lift),0 1px 3px var(--lift)}
 .sheet.open{display:block}
 .sheet::before{content:"";position:absolute;z-index:3;left:50%;top:-12px;width:120px;height:27px;margin-left:-60px;background:light-dark(#f4dc8bb8,#d9c57a90);transform:rotate(-2deg)}
-.d{height:100%;overflow:auto;padding:28px 24px 30px;overscroll-behavior:contain}
+.d{height:100%;overflow:auto;padding:0 24px 30px;overscroll-behavior:contain}
 .d h3{font:400 33px/1.04 var(--pen);overflow-wrap:anywhere}.d h3.c{font:600 19px/1.3 var(--mono)}
 .d h3:focus{outline:0}
 .d h4{font:700 17px/1.3 var(--sans);margin:22px 0 5px}
@@ -184,14 +185,18 @@ body>section{display:none}
 .d pre{background:var(--pale);border-radius:6px;padding:12px 14px;font-size:13px;max-height:340px;overflow:auto}
 .d p.m{font-size:19px;padding:4px 14px 2px}
 .d .en{white-space:pre-line}
+/* colors: site/colors.js says which is which */
+.hk{color:var(--blue);font-weight:600}.ht{color:var(--type)}.hn{color:light-dark(#0f6b33,#83dd96)}.hc{color:var(--soft)}.hd{font-weight:600}.h1{color:var(--v1)}.h2{color:var(--v2)}.h3{color:var(--v3)}.h4{color:var(--v4)}
 .d .chips{display:flex;flex-wrap:wrap;gap:7px}
-.d .chips button,.d .x{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:4px 13px;font-size:15px;text-align:start;overflow-wrap:anywhere}
+.d .chips button,.d .x button{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:4px 13px;font-size:15px;text-align:start;overflow-wrap:anywhere}
 .d .chips button:hover,.wait button:hover,.cmd button:hover{background:var(--hi)}
 .d .chips .lean{font:13px var(--mono)}
 .d .chips .hand{border-style:dashed}
 .d .ask{background:var(--sticky);color:#22242b;padding:12px 16px;margin-top:18px;transform:rotate(-.6deg);font-size:16px}
 .d .src{font-size:15px;margin-top:6px}
-.d .x{position:sticky;top:-8px;z-index:2;float:right;margin:-8px -8px 0 10px;background:var(--paper)}
+.d .x{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;gap:10px;margin:0 -10px;padding:18px 0 8px;background:var(--paper)}
+@media(hover:hover){.d .x button:hover{background:var(--hi)}}
+.d .x button svg{width:15px;height:15px;margin-right:8px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .d details{margin-top:18px}.d summary{min-height:32px;cursor:pointer;font-weight:700}
 .d ul{padding-left:20px}
 .wait{position:absolute;inset:40% 20px auto;z-index:4;text-align:center;color:var(--soft)}.wait:empty{display:none}
@@ -214,6 +219,19 @@ body>section{display:none}
 .sheet{inset:auto 0 0;z-index:20;width:auto;height:min(62vh,560px);box-shadow:0 -10px 34px #0005}.sheet::before{top:-14px}
 .d{padding-bottom:40px}
 }
+/* the same sheet, nearly as large as the window: the Lean on the left, and what it says on the right */
+#map.full{z-index:7}
+#map.full::before{inset:0;height:auto!important;z-index:19;background:#0007;pointer-events:auto}
+.full .sheet{z-index:20;inset:clamp(20px,3.4vh,36px) max(3vw,20px);width:auto;height:auto;box-shadow:0 14px 60px #0006}
+.full .d{padding:0 max(34px,(100% - 1320px)/2) 44px}
+.full .d h3{font-size:46px}.full .d h3.c{font-size:25px}
+.full .d>p,.full .d>ul,.full .d .ask{max-width:74ch}
+.full .d p,.full .d ul{font-size:17px}
+.full .d pre{font-size:14.5px;padding:18px 20px;max-height:max(300px,100dvh - 290px)}
+.full .d p.m{font-size:22px;padding:4px 0 2px}
+.full .both{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0 44px;align-items:start}
+@media(max-width:1000px){.full .both{display:block}.full .d pre{max-height:66dvh}}
+@media(max-width:700px){.full .sheet{inset:0;box-shadow:none}.full .sheet::before{display:none}.full .d{padding:0 18px 44px}.full .d h3{font-size:37px}.full .d h3.c{font-size:21px}.full .d pre{font-size:13.5px;padding:14px}.full .d p.m{font-size:21px}}
 @media(max-width:700px){
 #map{--tray:76px}
 .v-map .top{gap:0;justify-content:space-between}.v-map .top>a{font-size:21px;padding:0 5px;white-space:nowrap}
@@ -355,8 +373,8 @@ footer{margin-top:20px}
     IO.sleep 50
     board := board.next
 
-compile_program main with 256 MB</pre></div><div><h4>The same in math</h4><p class="m">b<sub>0</sub> = gun and b<sub>k+1</sub> = next(b<sub>k</sub>)
-For k = 0, …, 839, in this order: print show(b<sub>k</sub>), then wait 0.05 seconds</p></div></div>
+compile_program main with 256 MB</pre></div><div><h4>The same in math</h4><p class="m">board₀ = gun and boardₖ₊₁ = next(boardₖ)
+For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds</p></div></div>
 <p>An ordinary Lean <code>main</code>. <code>gun</code> is a pattern that sends out a new glider every 30 steps. The last line makes the file, together with its proof.</p></section>
 <section><h3>The rules</h3><div class="two" data-sk="btn"><div><h4>In Lean</h4><pre tabindex="0">def life (w : World) : World := fun r c =&gt;
   match neighbors w r c with
@@ -374,7 +392,7 @@ false, if it's any other number</p></div></div>
      .wait 50000000]
 
 theorem main_plays :
-    Plays main.file (film 840 gun.world)</pre></div><div><h4>The same in math</h4><p class="m">film(n, w) = picture(22, w), wait, picture(22, life(w)), wait, …, picture(22, life<sup>n−1</sup>(w)), wait
+    Plays main.file (film 840 gun.world)</pre></div><div><h4>The same in math</h4><p class="m">film(n, w) = picture(22, w), wait, picture(22, life(w)), wait, …, picture(22, lifeⁿ⁻¹(w)), wait
 Plays(main.file, film(840, world(gun)))</p></div></div>
 <p>Start the file, and it shows the gun, then what the rules make of it, and so on, 840 pictures in all, with a wait of at least 0.05 seconds after each. Then it quits. If Linux refuses something on the way, it stops early, with an error.</p></section>
 </div>
@@ -563,16 +581,22 @@ const chip=(k,how)=>{const n=N.get(k);return`<button type="button" class="${n.t=
  link=x=>`${G.repo}/blob/${G.checked.commit}/${x.file}${x.line?'#L'+x.line:''}`,
  src=x=>`<p class="src"><a href="${esc(link(x))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
  made=x=>{const f=esc(x.name.replace(/(\.arm)?\.[^.]+$/,'')),arm=/\.arm\./.test(x.name)?' for Arm':'';return{compiled:`The claim that the machine code of <code>${f}</code>${arm} does what the function says, with its proof. The command <code>compile_def</code> made it.`,code:`The machine code of <code>${f}</code>${arm}, byte by byte. The command <code>compile_def</code> made it.`,_program:`<code>${f}</code> in the small language between Lean and machine code${arm}. The command <code>compile_def</code> made it.`,native:`The version of <code>${f}</code> that a normal Lean program runs: the proved bytes. The command <code>use_compiled</code> made it.`,keeps:`<code>${f}</code> gives back all the memory that it gets. The command <code>compile_def</code> proved it.`,cost:`What the machine code of <code>${f}</code>${arm} costs: its bytes, the stack and the new memory that it needs. The command <code>compile_def</code> made it.`,cost_holds:`The proof that <code>${f}</code>${arm} costs no more than that. The command <code>compile_def</code> made it.`}[x.made]};
-const body=x=>`${x.code?`<h4>Definition</h4><pre tabindex="0">${esc(x.code)}</pre>`:'<h4>Definition</h4><p>A command made it, so it doesn\'t stand in a file.</p>'}${src(x)}
- <h4>In math</h4>${x.math?`<p class="m">${txt(x.math)}</p>`:'<p class="note">Nobody has written the math for this one. The definition says it exactly.</p>'}
- <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1))}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}`;
+/* the Lean, the math and the English of one definition. A name in both the Lean and the math has the same color in both. */
+let colors=(code,math)=>({lean:esc,math:txt});
+const body=x=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>Definition</h4>${x.code?`<pre tabindex="0">${c.lean(x.code)}</pre>`:'<p>A command made it, so it doesn\'t stand in a file.</p>'}${src(x)}</div>
+ <div><h4>In math</h4>${x.math?`<p class="m">${c.math(x.math)}</p>`:'<p class="note">Nobody has written the math for this one. The definition says it exactly.</p>'}
+ <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1))}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}</div></div>`};
+/* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
+const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent),set=(t,l,s)=>`<${t}>${[...s].map(z=>l[z]||z).join('')}</${t}>`;
+ p.innerHTML=c.lean(p.textContent);m.innerHTML=c.math(m.textContent).replace(/[₀₁ₖ₊]+/g,s=>set('sub',{'₀':'0','₁':'1','ₖ':'k','₊':'+'},s)).replace(/[ⁿ⁻¹⁴⁶]+/g,s=>set('sup',{'ⁿ':'n','⁻':'−','¹':'1','⁴':'4','⁶':'6'},s))}};
+const sketch=x=>{const c=colors(x.lean,x.math);return`<h4>A sketch, not real code</h4><p class="note">${esc(x.from)}</p><pre>${c.lean(x.lean)}</pre><p class="m">${c.math(x.math)}</p>`};
 function details(k){const n=N.get(k),x=n.x;let h='';
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id);
   h=`<h3 tabindex="-1">${esc(x.name)}</h3>`+(s?`<p class="st"><i class="sw" data-sk="${s}"></i>${s=='built'&&x.gap?'Built in part':STATE[s][0]}${s=='out'&&x.tag?': '+x.tag.toLowerCase():''}</p>`:'<p class="st">An idea, with others inside it</p>')
   +`<p>${txt(x.does)}</p><h4>What it's for</h4><p>${txt(x.why)}</p>`
   +(x.covers?`<h4>What's being built</h4><p>${txt(x.covers)}</p>`:'')+(x.gap?`<h4>What's still missing</h4><p>${txt(x.gap)}</p>`:'')+(x.until?`<h4>When it comes back</h4><p>${txt(x.until)}</p>`:'')
   +(ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'')}</p>`+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):s&&s!='built'?'<h4>Definition</h4><p>None yet. It isn\'t on main, so there\'s nothing to show.</p>':s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':'')
-  +(x.sketch?`<h4>A sketch, not real code</h4><p class="note">${esc(x.sketch.from)}</p><pre>${esc(x.sketch.lean)}</pre><p class="m">${esc(x.sketch.math)}</p>`:'')
+  +(x.sketch?sketch(x.sketch):'')
   +(x.rests?.length?'<h4>Rests on, says Lean</h4>'+chips(x.rests):'')+(s&&x.kids?.length?'<h4>Needs, written by hand</h4>'+chips(x.kids.map(z=>[z,'hand'])):!s&&x.kids?'<h4>Inside it</h4>'+chips(x.kids.map(z=>[z,'hand'])):'')
   +(by.length?'<h4>Other ideas rest on it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')
   +(x.unsure?`<div class="ask"><b>Not sure it belongs here.</b> ${txt(x.unsure)}</div>`:'')+(x.sorted?`<h4>Why it's sorted this way</h4><p>${txt(x.sorted)}</p>`:'')
@@ -590,9 +614,20 @@ function details(k){const n=N.get(k),x=n.x;let h='';
  return h}
 /* the sheet of paper: a node's details, or how the map works */
 const wide=()=>innerWidth>1000,sheet=$('sheet');
-function paper(html,focus){$('d').innerHTML='<button class="x" type="button" data-close>Close</button>'+html;ink($('d'));$('d').scrollTop=0;const was=sheet.classList.contains('open');sheet.classList.add('open');if(!was)map?.resize();if(focus)$('d').querySelector('h3').focus({preventScroll:true})}
-function select(k,o={}){sel=k;paper(details(k),o.focus);if(o.hash!==false)history.replaceState(null,'','#'+k)}
-function shut(back){if(!sheet.classList.contains('open'))return;sheet.classList.remove('open');map?.resize();if(back)(plain?$('list').querySelector(`[data-open="${sel}"]`)||$('aslist'):$('board')).focus({preventScroll:true})}
+const ARROWS=['<path d="M9 2H14V7M14 2L9 7M7 14H2V9M2 14L7 9"/>','<path d="M14 7H9V2M9 7L14 2M2 9H7V14M7 9L2 14"/>'],size=()=>`<svg viewBox="0 0 16 16" aria-hidden="true">${ARROWS[+full]}</svg>${wide()?full?'Narrow':'Wide':full?'Smaller':'Full screen'}`;
+function paper(html,focus){$('d').innerHTML=`<div class="x">${sel?`<button type="button" data-size>${size()}</button>`:''}<button type="button" data-close>Close</button></div>`+html;ink($('d'));$('d').scrollTop=0;const was=sheet.classList.contains('open');sheet.classList.add('open');if(!was)map?.resize();if(focus)$('d').querySelector('h3').focus({preventScroll:true})}
+function select(k,o={}){sel=k;paper(details(k),o.focus);if(o.hash!==false)history.replaceState(history.state?.full?history.state:null,'','#'+k)}
+/* the sheet over the whole window, and back. The map under it stays where it is. It's a step in the browser's history, so going back makes the sheet small again. */
+let full=false,read=0;
+function spread(on){if(on==full)return;full=on;$('map').classList.toggle('full',on);
+ for(const e of [document.querySelector('.top'),...$('map').children])if(e!=sheet)e.inert=on;
+ const d=$('d');on?(d.setAttribute('role','dialog'),d.setAttribute('aria-modal',true)):(d.removeAttribute('role'),d.removeAttribute('aria-modal'));
+ const b=d.querySelector('[data-size]');if(b)b.innerHTML=size();if(on)read=d.scrollTop;d.scrollTop=on?0:read}
+function larger(){history.replaceState({under:1},'',location.href);history.pushState({full:1},'','#'+sel);read=0;spread(true)}
+function smaller(){spread(false);if(history.state?.full)history.back()}
+addEventListener('popstate',e=>{if(e.state?.full){route();if(sheet.classList.contains('open'))spread(true)}
+ else{spread(false);if(e.state?.under&&sel&&tab=='map')history.replaceState(null,'','#'+sel)}});
+function shut(back){if(!sheet.classList.contains('open'))return;if(full)smaller();sheet.classList.remove('open');map?.resize();if(back)(plain?$('list').querySelector(`[data-open="${sel}"]`)||$('aslist'):$('board')).focus({preventScroll:true})}
 /* go to a node: on the board and on the paper */
 function go(k,o={}){map?.go(N.get(k).i);marks();select(k,o);map?.show(N.get(k).i)}
 
@@ -611,7 +646,7 @@ const hears={
  nothing(){$('board').style.cursor='';$('board').title=''},
  broken(){map=null;asList(true,'The drawing stopped working. Here\'s all of it as a list.')}};
 /* what's free of the bars and the paper */
-const free=(w,h)=>{const open=sheet.classList.contains('open'),top=wide()?66:104,tray=$('bar').offsetHeight;return wide()?[0,top,w-(open?sheet.offsetWidth+24:0),h-top-tray]:[0,top,w,h-top-(open?sheet.offsetHeight:tray)]};
+const free=(w,h)=>{const open=sheet.classList.contains('open'),top=wide()?66:104,tray=$('bar').offsetHeight;return wide()?[0,top,w-(open?444:0),h-top-tray]:[0,top,w,h-top-(open?Math.min(innerHeight*.62,560):tray)]};
 async function start(){const nodes=[...N.values()].map(n=>({name:n.name,small:small(n),look:LOOKS.indexOf(look(n)),idea:n.t=='idea',state:n.t=='idea'&&n.x.state?Object.keys(STATE).indexOf(n.x.state)+1:0}));
  const links=[...N.values()].flatMap(n=>n.kids.map(([k,how])=>[n.i,N.get(k).i,how=='hand'?1:0]));
  const {open}=await import('./map.js');
@@ -657,9 +692,10 @@ document.querySelector('.find').addEventListener('keydown',e=>{const l=[...$('hi
  else if(e.key=='ArrowDown'&&l[i+1]){e.preventDefault();l[i+1].focus()}
  else if(e.key=='ArrowUp'&&i>=0){e.preventDefault();(l[i-1]||$('q')).focus()}});
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('hits').hidden=true;const b=e.target.closest('[data-go]');if(!b)return;if(b.closest('.find'))found(b.dataset.go);else if(b.closest('#lanes'))location.hash=b.dataset.go;else if(b.closest('#d'))go(b.dataset.go,{focus:1})});
-$('d').addEventListener('click',e=>{if(e.target.closest('[data-close]'))shut(true)});
-document.addEventListener('keydown',e=>{if(tab!='map'||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key=='Escape'){if($('tools').classList.contains('open')){menu(false);$('menu').focus()}else shut(true)}
- else if(e.key=='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
+$('d').addEventListener('click',e=>{if(e.target.closest('[data-close]'))shut(true);else if(e.target.closest('[data-size]'))full?smaller():larger()});
+$('map').addEventListener('click',e=>{if(full&&e.target==$('map'))smaller()});
+document.addEventListener('keydown',e=>{if(tab!='map'||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key=='Escape'){if($('tools').classList.contains('open')){menu(false);$('menu').focus()}else if(full)smaller();else shut(true)}
+ else if(e.key=='/'&&!full&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
 
 const day=()=>new Date(G.checked.date).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
 /* the end of the help: the five states, and which version of main this is */
@@ -780,13 +816,14 @@ function page(){const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':!k||SECTIONS.
  document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);return t!=was}
 function route(){page();const k=hashed();if(tab=='map'&&N.has(k)){if(k!=sel||!sheet.classList.contains('open'))go(k,{hash:false});return true}if(tab=='home'&&k&&k!='home')$(k).scrollIntoView();return false}
-addEventListener('hashchange',()=>route());
+/* after going back from a large sheet, the address already is the one of the note that was open last */
+addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});
 
 ink(document);
-async function load(){page();try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words()}
+async function load(){page();const pens=import('./colors.js').then(m=>{colors=m.colors;ours()}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words()}
  catch(e){console.error(e);$('wait').innerHTML='The data for the map didn\'t load. <button type="button" id="again">Try again</button>';$('again').onclick=()=>{$('wait').textContent='Loading the newest data…';load()};return}
  try{map=await start();if(states.size)map.filter(picked())}catch(e){console.error(e);asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}
- $('wait').textContent='';route()}
+ await pens;$('wait').textContent='';route();if(history.state?.full&&sel&&tab=='map')spread(true)}
 load();
 }
 </script></body></html>
