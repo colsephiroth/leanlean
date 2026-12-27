@@ -597,7 +597,9 @@
     {
      "lean": "LeanLean.X86.divideAny",
      "name": "divideAny",
-     "purpose": "Lean and the chip disagree about dividing by zero. This is what the compiler writes so that they agree."
+     "purpose": "Lean and the chip disagree about dividing by zero. This is what the compiler writes so that they agree.",
+     "math": "rdx := ⌊rax / b⌋, or for what's left over rax := rax mod b, with ⌊x / 0⌋ = 0 and x mod 0 = x",
+     "english": "Divide by b, also if b could be 0. The chip can't divide by 0, so then it divides by 1 instead. After that, Lean's answer is in the other register, and the last instruction picks the right one."
     },
     {
      "lean": "LeanLean.X86.any_right",
