@@ -56,7 +56,9 @@ The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. The same happens on `main` after each merge, always from nothing: on our own server when it's free, and otherwise on GitHub's computers. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. The same happens on `main` after a merge, always from nothing: on our own server when it's free, and otherwise on GitHub's computers. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
+
+A merge doesn't wait for that check. We test a pull request before it goes in, and GitHub checks it too, but what counts is the check of `main` right after the merge. Until it has passed, the newest `main` can have something in it that doesn't hold. When merges come close together, the newest one gets checked, with all the others in it. The [site](https://leanlean.fillinger.xyz) shows only proofs that passed on `main`, and says from which version. On your own computer, `lake build` tells you for the version you have.
 
 To make [a program that's all ours](#a-whole-program), and run it, on an Intel or AMD chip:
 

@@ -1,11 +1,15 @@
 # On each pull request, and on main after a merge: checks every proof, and runs the compiled code on real chips.
 #
+# A merge doesn't wait for this. We test a pull request before it goes in, and it gets checked here too, but it may go in before that's done. So main can have something in it that doesn't hold,
+# until its own check says so. When merges come close together, only the newest one waits for the check that's running. It has all the others in it, so the newest main always ends up checked.
+# The site takes its proofs only from a version of main that passed.
+#
 # Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
 # so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
-# The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, only the demo is ever skipped: it was checked in the pull request that changed it.
+# The three jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if it hasn't changed since the last version of main that passed.
 # All the rest runs there, on our server or on GitHub.
 #
 # If our own server is free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it isn't, or if it stops halfway, `lake build` does the
@@ -33,7 +37,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The rule for main on GitHub knows `lake build`, `run on x86-64` and `run on Arm` by their names.
+# GitHub has two rules for main that make a merge wait for `lake build`, `run on x86-64` and `run on Arm`. They're switched off. They know these jobs by their names, so keep those.
 jobs:
   where:
     name: find a computer
@@ -129,12 +133,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends zstd python3
       - *checkout
+      - &last
+        name: Look for the last version of main that passed
+        id: last
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          # The newest one from main that has the same Lean and the same settings.
+          restore-keys: &older built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+          lookup-only: true
       - &demo
         name: See if the demo changed
         id: demo
+        env:
+          LAST: ${{ steps.last.outputs.cache-matched-key }}
         # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with. For that, demo.yml looks once a day.
         run: |
-          if git diff --quiet HEAD^1 HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
+          before=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            # The check of the merge before this one may never have run. So it's compared with the last version that passed, whose commit is at the end of that name.
+            before=${LAST##*-}
+            if [ -z "$before" ] || [ "$before" = "$GITHUB_SHA" ] || ! git fetch -q --depth=1 origin "$before"; then before=; fi
+          fi
+          if [ -n "$before" ] && git diff --quiet "$before" HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
           echo "The demo changed: $changed"
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - &lean
@@ -152,9 +175,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
-          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
-          # The newest one from main that has the same Lean and the same settings.
-          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+          key: *key
+          restore-keys: *older
       - &build
         name: Build, and check every proof
         if: steps.look.outputs.skip != 'yes'
@@ -196,6 +218,7 @@ jobs:
     steps:
       - *checkout
       - *look
+      - *last
       - *demo
       - *lean
       - *restore
@@ -220,6 +243,7 @@ jobs:
     steps:
       - *checkout
       - *look
+      - *last
       - *demo
       - *lean
       - *restore

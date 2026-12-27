@@ -197,7 +197,7 @@
   {
    "id": "checks",
    "name": "Checks",
-   "does": "They aren't a layer. They run at the end of every build and on every pull request, and stop anything that doesn't hold.",
+   "does": "They aren't a layer. They run at the end of every build, on every pull request, and on `main` after a merge. A merge doesn't wait for them. So what this map says about proofs comes from the newest version of `main` that passed.",
    "why": "They go over everything above, on every change.",
    "kids": [
     "build-checks",
@@ -1694,7 +1694,7 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after each merge, this runs on our own server when it's free, and on GitHub when it isn't.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after a merge, this runs on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
    "why": "A file could switch off Lean's first check. This catches that.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
@@ -1709,7 +1709,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
    "on": [
