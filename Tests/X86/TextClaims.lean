@@ -32,8 +32,8 @@ compile_def upper
 
 def oneByte (b : ByteArray) : ByteArray := b.push 1
 /--
-error: So far I can't do this with a value of this type:
-  ByteArray
+error: So far I can't make this in one go:
+  { data := b.data.push 1 }
 -/
 #guard_msgs in
 compile_def oneByte
