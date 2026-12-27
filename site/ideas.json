@@ -1081,9 +1081,9 @@
     "Tests.Making.Task.turn.arm.compiled"
    ],
    "on": [
-    "Tests/Named.lean",
-    "Tests/X86/Named.lean",
-    "Tests/Arm/Named.lean"
+    "Tests/Days.lean",
+    "Tests/X86/Days.lean",
+    "Tests/Arm/Days.lean"
    ],
    "defs": [
     {
