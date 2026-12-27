@@ -57,6 +57,6 @@ example (r : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, 
   ⟨i, m, is, start⟩
 
 /-- The whole file. -/
-example : main.file.length = 60840 := by decide +kernel
+example : main.file.length = 19456 := by decide +kernel
 
 end Life

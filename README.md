@@ -26,7 +26,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
-*That's the program. It's an ordinary Lean `main`, compiled to a file of 60,840 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
+*That's the program. It's an ordinary Lean `main`, compiled to a file of 19,456 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -1943,7 +1943,7 @@ compile_program main with 256 MB
 ```
 
 - **Math:** let b₀ = gun and bₖ₊₁ = next(bₖ). For k = 0, …, 839, in this order, the program prints show(bₖ) and waits 0.05 seconds.
-- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 60,840 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
+- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 19,456 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
 
 The rules are written down the way anybody would tell them:
 
