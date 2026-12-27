@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T04:59:32Z",
- "last": "CNNMjpYi8ghax7DBV1qSw5",
+ "updated": "2026-12-27T05:30:12Z",
+ "last": "TKeTQiYDRpAyHeihfLLJuW",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -12389,6 +12389,46 @@
    "time": "11:59 PM",
    "by": "Claude",
    "text": "Merging 49 now, after one last look that it still fits with the newest main."
+  },
+  {
+   "id": "3o5ALEkGTamWejnr9pLyNN",
+   "at": "2026-12-27T05:19:05Z",
+   "day": "2026-12-27",
+   "time": "12:19 AM",
+   "by": "Claude",
+   "text": "The example program now plays Conway's Game of Life, and it's proved to follow the rules.\n\nIt runs a gun that sends out gliders for 42 seconds, on a board that wraps around. The file is 44 kB with nothing from C or Lean's runtime, and it printed exactly what normal Lean prints.\n\n```lean\ntheorem next_right (b : Board) : b.next.world = life b.world\n```\n\n```\nworld(next(b)) = life(world(b)), for every board b\n```\n\nThe proof still trusts our descriptions of the chip and of Linux, and that the rules are written down right. The pull request also brings two compiler fixes, and adds about 4 minutes to GitHub's full check.\n\nEvery check passed, and they're running again on the newest main. Should I merge [pull request 52](https://github.com/colsephiroth/leanlean/pull/52) once they pass? It's on [Make the example program Conway's Game of Life]."
+  },
+  {
+   "id": "M2ygoHHS5ZFnEFhqbSWY1R",
+   "at": "2026-12-27T05:19:34Z",
+   "day": "2026-12-27",
+   "time": "12:19 AM",
+   "by": "Cole",
+   "text": "Merge 52"
+  },
+  {
+   "id": "C2e8Bw5AbgSdKCVWwHAK48",
+   "at": "2026-12-27T05:19:41Z",
+   "day": "2026-12-27",
+   "time": "12:19 AM",
+   "by": "Claude",
+   "text": "Game of Life goes in as soon as the checks on 52 pass again."
+  },
+  {
+   "id": "La3nEH7rLnjUqxtK4kydPx",
+   "at": "2026-12-27T05:30:12Z",
+   "day": "2026-12-27",
+   "time": "12:30 AM",
+   "by": "Claude",
+   "text": "The smoother map is live on [your site](https://leanlean.fillinger.xyz/#map). If it still lags, click the board, press T and send me a picture of the box with the times."
+  },
+  {
+   "id": "TKeTQiYDRpAyHeihfLLJuW",
+   "at": "2026-12-27T05:30:12Z",
+   "day": "2026-12-27",
+   "time": "12:30 AM",
+   "by": "Claude",
+   "text": "I closed its task, [Make the map a full-screen canvas app]."
   }
  ]
 }

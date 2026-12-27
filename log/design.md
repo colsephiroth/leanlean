@@ -388,12 +388,11 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 
 #### The example program becomes Conway’s Game of Life
 
-A whole program that draws the game as it moves, with a proof that it follows the rules. It takes the place of the one that prints a number.
+A whole program that draws the game as it moves, with a proof that every picture follows the rules. It took the place of the one that prints a number, which is still there as a test.
 
 - **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
-- **State:** being built. Strings can be made now, so what’s left for printing it is that `compile_program` learns to print text.
-- **README:** not there yet
-- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP)
+- **README:** the top of the README, and layer 6
+- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP) · “Merge 52” [Dec 27, 12:19 AM](chat/2026-12-27.md#M2ygoHHS5ZFnEFhqbSWY1R)
 
 ### Errors and trust
 
@@ -628,7 +627,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `ebefd31`, December 26. I changed neither.
+Compared with the README on `main` at `34c215a`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
