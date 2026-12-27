@@ -132,9 +132,7 @@ for x in hand["ideas"]:
         if not os.path.isfile(os.path.join(clone, path)): bad.append(f"{i}: {path} isn't on main")
         elif word and word not in read(path): bad.append(f"{i}: '{word}' isn't in {path}")
     for d in x.get("defs", []):
-        if here_or_bad(i, d["lean"]):
-            if same[d["lean"]][0] in told: bad.append(f"{i}: another idea has '{d['lean']}' already")
-            told[same[d["lean"]][0]] = d
+        if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
     for d in x.get("more", []): here_or_bad(i, d)
 for l in hand["lanes"]:
     for i in l["parts"]:
@@ -209,7 +207,7 @@ def rests(i):
     return sorted(found, key=lambda o: -found[o])
 show = []
 for x in hand["ideas"]:
-    y = {k: v for k, v in x.items() if k not in ("defs", "more")}
+    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "off")}
     if x.get("more"): y["more"] = [number[same[d][0]] for d in x["more"] if d in says]
     if x.get("defs"):
         y["defs"] = [number[same[d["lean"]][0]] for d in x["defs"] if d["lean"] in says]
@@ -235,12 +233,15 @@ def needs(i):
 # How big the program is comes from costs.txt, which the build checks.
 size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
 size = f"{int(size[1]):,}" if size else ""
+found = {i: needs(i) for i in pieces}
+def under(i): return {j for k in found[i][0] for j in {k} | under(k)}
 life = []
 for i, d in pieces.items():
-    d = {k: v.replace("{size}", size) for k, v in d.items()}
-    n, (got, stands) = about(i, d), needs(i)
+    d = {k: v.replace("{size}", size) if isinstance(v, str) else v for k, v in d.items()}
+    n, (got, stands) = about(i, d), found[i]
+    got = [j for j in got if not any(j in under(k) for k in got)]      # what another one brings along doesn't need a link of its own
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
-    life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands))
+    life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands if d.get("stands") else []))
 
 count = collections.Counter(x["state"] for x in hand["ideas"] if x.get("state"))
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]

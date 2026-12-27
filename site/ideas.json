@@ -2163,7 +2163,7 @@
    "lean": "Life.nextRow",
    "name": "nextRow",
    "where": "step code",
-   "purpose": "It adds up the neighbors of 64 cells at the same time, with nine plain numbers in one register each.",
+   "purpose": "It works out 64 cells at once, which is what makes the program quick.",
    "math": "for each c < 64: with n cells alive out of the eight around bit c of row, bit c of nextRow(above, row, below) is 1 if n = 3, bit c of row if n = 2, and 0 otherwise",
    "english": "The next row, from the row above, the row itself and the row below. The neighbors get added up like on paper, with ones and twos, for all 64 cells at once."
   },
@@ -2236,26 +2236,18 @@
    "lean": "Life.main_plays",
    "name": "main_plays",
    "where": "program same",
-   "purpose": "The one that counts. It's about the bytes in the file, and it doesn't mention any of the quick code."
+   "purpose": "The one that counts. It's about the bytes in the file, and it doesn't mention any of the quick code.",
+   "stands": true
   },
   {
    "id": "main",
    "lean": "Life.main",
    "name": "main",
    "where": "program code",
-   "purpose": "The program, as anybody would write it. It runs as a normal Lean program too.",
-   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds",
-   "english": "Print the board, wait a moment, take a step, 840 times."
-  },
-  {
-   "id": "file",
-   "lean": "Life.main.file",
-   "name": "main.file",
-   "where": "program code",
-   "purpose": "What Linux gets. Nothing in it comes from C or from Lean's runtime.",
-   "code": "compile_program main with 256 MB",
-   "math": "main.file = a list of {size} numbers from 0 to 255",
-   "english": "This line makes the whole file: {size} bytes. It also puts the proofs of the pieces together into `main.plays`, which says what the file prints."
+   "purpose": "The program, as anybody would write it. The last line makes a file out of it that Linux can start.",
+   "code": "def main : IO Unit := do\n  let mut board := gun\n  for _ in [0:840] do\n    IO.print board.show\n    IO.sleep 50\n    board := board.next\n\ncompile_program main with 256 MB",
+   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds. main.file is that program as {size} bytes",
+   "english": "Print the board, wait a moment, take a step, 840 times. It runs as a normal Lean program too. `compile_program` makes `main.file`, all {size} bytes of it, with nothing in it from C or from Lean's runtime."
   }
  ]
 }

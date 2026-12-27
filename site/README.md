@@ -1,6 +1,6 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
 
 - **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `costs.txt`.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. The check on GitHub runs the program again and compares.
@@ -44,6 +44,14 @@ Press T on the map to see how long its pictures take, on your browser and your g
 
 This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
 
+Only the library goes on the map: what's in `LeanLean/`, and the checks that go over it. Tests, examples and programs don't, and `make.py` stops if one gets in. An idea that's only shown by an example needs a definition or a theorem from the library in its place. The tests that back an idea can stand under `tried` in `ideas.json`. `make.py` looks if they're still there, and the page doesn't show them.
+
+## Game of Life
+
+It's made with the library, so it has a page of its own. The recording comes from `film.txt.gz`. Press a cell, and the page counts its neighbors in that picture and shows which line of the rules it is.
+
+The pieces of the proof are the list `life` in `ideas.json`: which definitions and theorems, what each one is for, and where it stands. `make.py` puts them into `life.json`, with their code, their math and the links between them, read out of Lean. If one of them gets a new name, the job fails until the list has it too.
+
 ## The chat log
 
 The chat and the tasks aren't files in this repository. The page reads them from `/log/chat.json` and `/log/tasks.json`, and those come from a small store at Cloudflare. So a new message shows up without a merge.
@@ -70,7 +78,7 @@ Then open http://localhost:8000. The chat log only loads on the real site, unles
 
 Change `ideas.json`. Each idea has one of five states:
 
-- **`built`:** it's on main, and `on` names the files that show it. `gap` says what's still missing, and then the page says "Built in part".
+- **`built`:** it's on main, and `on` names the files of the library that show it. `gap` says what's still missing, and then the page says "Built in part".
 - **`progress`:** somebody is working on it, and it isn't on main yet.
 - **`scope`:** the README has it as something to build, and nobody has started.
 - **`idea`:** written down, but not decided.

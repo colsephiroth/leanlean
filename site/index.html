@@ -65,7 +65,7 @@ pre{font:14px/1.6 var(--mono);overflow-x:auto;tab-size:2}
 .top>a:hover{color:var(--blue)}
 .top .skx{display:none}.top [aria-current] .skx{display:block}
 body>section{display:none}
-.v-home>#home,.v-map>#map,.v-log>#log{display:block}
+.v-home>#home,.v-map>#map,.v-life>#gol,.v-log>#log{display:block}
 
 /* the first board */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:clamp(30px,5vw,80px);align-items:center}
@@ -106,6 +106,35 @@ body>section{display:none}
 .pairs .two{display:grid;grid-template-columns:1.15fr 1fr;gap:20px 34px;padding:20px 24px}
 .m sub,.m sup{font-size:.7em;line-height:0}
 .pairs section>p{max-width:78ch;margin-top:12px}
+
+/* Game of Life: the film with a cell to look at, and the pieces of its proof */
+.game{padding-top:clamp(12px,1.6vw,26px)}.game h1{font-size:clamp(42px,5vw,66px)}
+.stage{display:grid;grid-template-columns:minmax(0,680px) minmax(260px,1fr);gap:20px 44px;margin:22px 0 24px;align-items:start}
+#film2{cursor:crosshair;touch-action:manipulation}
+.reel .step{display:flex;gap:6px;margin:0}.step button{min-width:44px;padding:0;font:400 28px/1 var(--pen)}
+.reel input{flex:1 1 90px;min-width:70px;height:44px;margin:0;accent-color:var(--solid)}.stage .reel{margin-top:12px}.stage .reel #at2{margin-left:0;min-width:128px;text-align:right}
+.cell h2{font-size:34px;margin-bottom:10px}
+.look{display:grid;gap:16px}#near{color:var(--orange);width:100%;max-width:290px;height:auto;cursor:pointer;touch-action:manipulation;overflow:visible}
+#told{font-size:18px;line-height:1.5;min-height:6em;max-width:36ch}
+.two.rule{display:grid;grid-template-columns:1.15fr 1fr;gap:18px 34px;padding:18px 24px;margin-bottom:16px}
+.rule h3{color:var(--soft);font-size:16px;margin-bottom:6px}
+.rule i{font-style:normal;display:block;padding:0 8px;margin:0 -8px;border-radius:5px}.rule i.now{background:var(--hi)}.rule pre{overflow-x:auto;padding:0 8px;margin:0 -8px}
+.web{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px clamp(24px,9vw,130px);margin-top:26px}
+.web>svg.net{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round}
+.net path{stroke:var(--line);stroke-width:1.8;opacity:.55}.net .down{stroke:var(--blue);stroke-width:3;opacity:1}.net .up{stroke:var(--orange);stroke-width:3;opacity:1}
+.web h3{font:400 clamp(20px,2.4vw,28px)/1.05 var(--pen);text-align:center;padding:0 0 6px}
+.web h4{grid-column:1/-1;font:600 15px/1.3 var(--sans);color:var(--soft);padding-top:14px;border-top:1.5px dashed var(--line);margin-top:10px}
+.web>div{display:grid;gap:14px;align-content:center;padding:6px 0 10px}
+.web button{min-height:46px;padding:6px 5px;font:600 clamp(12px,1.2vw,15.5px)/1.2 var(--mono);text-align:center;overflow-wrap:anywhere;width:100%}
+.web button:hover{color:var(--blue)}.web .down{color:var(--blue)}.web .up{color:light-dark(#a84600,#ffb163)}.web [aria-pressed=true]{color:#22242b}
+.piece{margin-top:26px;padding:22px 26px 24px;scroll-margin-top:12px}.piece:focus{outline:0}
+.piece>h3{font:600 24px/1.3 var(--mono);overflow-wrap:anywhere}.piece .why{font-size:18px;max-width:74ch;margin:6px 0 4px}
+.piece h4{font:700 16px/1.3 var(--sans);color:var(--soft);margin:18px 0 6px}
+.piece .both{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 40px;align-items:start}
+.piece pre{background:var(--pale);border-radius:6px;padding:14px 16px;font-size:14px;max-height:460px;overflow:auto}.piece .m{font-size:21px}.piece .src{font-size:15px;margin-top:6px}.piece .en{white-space:pre-line}
+.piece .chips{display:flex;flex-wrap:wrap;gap:7px}.piece .chips button{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:4px 13px;font-size:15px}.piece .chips .lean{font:13px var(--mono)}.piece .chips button:hover,.walk button:hover:enabled{background:var(--hi)}
+.piece .down{border-color:var(--blue)!important}.piece .up{border-color:var(--orange)!important}
+.walk{display:flex;gap:12px;justify-content:space-between;margin-top:24px}.walk button{min-height:46px;padding:0 18px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:var(--wob)}.walk button:disabled{visibility:hidden}
 
 /* why */
 .ways{display:grid;gap:30px;margin-top:34px}
@@ -232,6 +261,9 @@ body>section{display:none}
 .full .both{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0 44px;align-items:start}
 @media(max-width:1000px){.full .both{display:block}.full .d pre{max-height:66dvh}}
 @media(max-width:700px){.full .sheet{inset:0;box-shadow:none}.full .sheet::before{display:none}.full .d{padding:0 18px 44px}.full .d h3{font-size:37px}.full .d h3.c{font-size:21px}.full .d pre{font-size:13.5px;padding:14px}.full .d p.m{font-size:21px}}
+@media(max-width:1000px){.stage{grid-template-columns:minmax(0,1fr)}.look{grid-template-columns:minmax(120px,190px) minmax(0,1fr);align-items:center;gap:20px}.cell h2{margin-bottom:6px}#told{font-size:17px}}
+@media(max-width:700px){.far{display:none}.top>a>span::first-letter{text-transform:uppercase}.top>a>span{display:inline-block}.v-home .top,.v-life .top{gap:4px 5px}.v-home .top b,.v-life .top b{width:100%}.v-home .top>a,.v-life .top>a{font-size:21px;padding:0 5px;white-space:nowrap}.v-home .top>a:first-of-type,.v-life .top>a:first-of-type{margin-left:-5px}.look{grid-template-columns:128px minmax(0,1fr);gap:16px}#told{font-size:16px;min-height:7.5em}.two.rule,.piece .both{grid-template-columns:minmax(0,1fr)}.two.rule{padding:16px 16px}.piece{padding:18px 16px 20px}.reel input{order:1;flex-basis:100%}
+.web{gap:6px 20px}.web>div{gap:12px}.piece>h3{font-size:21px}.walk button{padding:0 12px;font-size:15px}}
 @media(max-width:700px){
 #map{--tray:76px}
 .v-map .top{gap:0;justify-content:space-between}.v-map .top>a{font-size:21px;padding:0 5px;white-space:nowrap}
@@ -344,9 +376,9 @@ footer{margin-top:20px}
 .tray a{color:inherit}
 @media(prefers-reduced-motion:reduce){.go a:hover,.lane button:hover{transform:none}.pick svg{transition:none}}
 </style></head><body class="v-home">
-<noscript><p style="padding:16px 4vw">The map, the chat log and the drawings on this page need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
+<noscript><p style="padding:16px 4vw">The map, Game of Life, the chat log and the drawings on this page need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
 
-<nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop">The project</a><a href="#map" data-tab="map" data-sk="loop">The map</a><a href="#log" data-tab="log" data-sk="loop">Chat log</a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
+<nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop"><span><span class="far">The </span>project</span></a><a href="#map" data-tab="map" data-sk="loop"><span><span class="far">The </span>map</span></a><a href="#life" data-tab="life" data-sk="loop"><span><span class="far">Game of </span>Life</span></a><a href="#log" data-tab="log" data-sk="loop">Chat log</a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
 
 <section id="home">
 <div class="hero band"><div class="in split"><div>
@@ -399,7 +431,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <div class="facts">
 <div><h3>What the proof covers</h3><p>Everything that the program does, from its first instruction to its last: the rules, the pictures, the memory it asks for, and that it touches no other.</p></div>
 <div><h3>What's still trusted</h3><p>The chip and Linux do what we wrote down about them, Lean's proof checker is right, and your window shows text the way it should. <a href="#trust">The whole list</a> is further down.</p></div>
-<div><h3>Look closer</h3><p><a href="#life">See it on the map</a>, with every step of the proof, or <a href="#try">run it yourself</a>.</p></div>
+<div><h3>Look closer</h3><p><a href="#life">Open the program's own page</a>, where you can check any cell against the rules and see how the proof is put together, or <a href="#try">run it yourself</a>.</p></div>
 </div></div></div>
 
 <div class="band" id="close"><div class="in split"><div>
@@ -454,6 +486,34 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <div id="cmds"></div>
 <p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Every piece of Lean in it is checked against the code, too.</p>
 </div></div>
+</section>
+
+<section id="gol" aria-labelledby="gh">
+<div class="band game"><div class="in">
+<h1 id="gh">Game of Life</h1>
+<p class="lead">A whole program, written in Lean and compiled with LeanLean. It's a file of <!--size-->60,840<!--/size--> bytes with nothing in it from C or from Lean's runtime. For all 840 pictures, it's proved that every cell is the way the rules say. Press one to check it yourself.</p>
+<div class="stage">
+<div><div class="screen" data-sk="btn"><canvas id="film2" width="1280" height="880" tabindex="0" role="application" aria-label="The board of Game of Life, 64 cells wide and 44 high. The arrow keys go from cell to cell." aria-describedby="told"></canvas></div>
+<div class="reel"><button type="button" id="play2" disabled>Play</button><span class="step"><button type="button" id="back2" disabled aria-label="One picture back">‹</button><button type="button" id="next2" disabled aria-label="One picture on">›</button></span><input type="range" id="slide2" min="0" max="839" value="0" disabled aria-label="Which picture"><span id="at2" class="note">Getting the pictures…</span></div></div>
+<div class="cell"><h2>One cell</h2><div class="look"><svg id="near" viewBox="0 0 250 250" aria-hidden="true"></svg><p id="told" aria-live="polite">Press a cell on the board.</p></div></div>
+</div>
+<div class="two rule" data-sk="btn"><div><h3>The rules, in Lean</h3><pre tabindex="0" id="rule"></pre></div><div><h3>The same in math</h3><p class="m" id="rulem"></p></div></div>
+<p class="note">These are the pictures that the program printed on Linux, played back at the speed it asks for. The board goes around: whoever leaves on the right comes back in on the left, and the same goes for top and bottom.</p>
+</div></div>
+<div class="band"><div class="in">
+<h2>How the proof fits together</h2>
+<p class="lead">On the left is what should happen, short enough to read. On the right is what runs, made to be quick. The proofs in the middle say that the two agree. Press a piece to read it.</p>
+<div class="web" id="web"><p class="note">Loading the pieces…</p></div>
+<div class="piece" id="piece" data-sk="btn" tabindex="-1" role="region" aria-label="The piece you picked" hidden></div>
+</div></div>
+<div class="band"><div class="in">
+<h2>Run it yourself</h2>
+<div id="cmds2"></div>
+<div class="facts">
+<div><h3>What the proof covers</h3><p>Everything that the program does, from its first instruction to its last: the rules, the pictures, the memory it asks for, and that it touches no other. If Linux refuses something on the way, it stops early, with an error.</p></div>
+<div><h3>What's still trusted</h3><p>The chip and Linux do what we wrote down about them, Lean's proof checker is right, and your window shows text the way it should. <a href="#trust">The whole list</a> is on the first page.</p></div>
+<div><h3>What it's made with</h3><p>The compiler, the memory and the strings come from LeanLean, and every program gets those with their proofs. <a href="#tiny-program">Whole programs on the map</a> shows that part.</p></div>
+</div></div></div>
 </section>
 
 <section id="map" aria-label="The map">
@@ -524,31 +584,82 @@ const top64=1n<<64n,run=()=>{const v=$('x').value.trim();let a='type a whole num
  [a,b,c].forEach((t,i)=>$('run').rows[i].cells[2].textContent=t)};
 $('x').oninput=run;
 
-/* the film at the top. film.txt.gz is what the program wrote, byte by byte, and .github/workflows/check.yml compares it with a new run each time. A letter shows two cells, one above the other.
-   So nothing here knows the rules of the game: this only reads the letters. */
-{const c=$('film'),x=c.getContext('2d'),W=64,H=44,R=rng('film'),shake=Array.from({length:W*H*4},()=>(R()-.5)*1.6),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
- let F=[],k=0,on=!still,seen=false,last=0,due=0,done=false;
+/* the film. film.txt.gz is what the program wrote, byte by byte, and .github/workflows/check.yml compares it with a new run each time. A letter shows two cells, one above the other.
+   So nothing that plays it knows the rules of the game: this only reads the letters. */
+const W=64,H=44,ALL=840;let film0=null;
+const film=()=>film0??=(async()=>{const r=await fetch('film.txt.gz');if(!r.ok)throw r.status;
+  let b=await r.blob();if(new Uint8Array(await b.slice(0,1).arrayBuffer())[0]==31)b=await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  return(await b.text()).split('\x1b[H').slice(1).map(p=>p.split('\x1b[K\n').slice(0,-1))})().catch(e=>{film0=null;throw e});
+/* is a cell alive in this picture? The board goes around. */
+const lives=(p,r,c)=>{r=(r%H+H)%H;const a=p[r>>1][(c%W+W)%W];return a=='█'||a==(r%2?'▄':'▀')};
+function player(c,ui){const x=c.getContext('2d'),R=rng('film'),shake=Array.from({length:W*H*4},()=>(R()-.5)*1.6),need=[ui.play,...ui.more];
+ let F=[],k=0,on=!calm&&!ui.waits,seen=false,last=0,due=0;
  const paint=()=>{const w=Math.round(c.clientWidth*Math.min(devicePixelRatio||1,2));if(!w||!F[k])return;if(c.width!=w){c.width=w;c.height=Math.round(w*H/W)}
   const s=w/W,u=s/10;x.clearRect(0,0,c.width,c.height);x.fillStyle=getComputedStyle(c).color;x.beginPath();
-  F[k].forEach((l,r)=>{let i=0;for(const a of l){for(const[y,z]of[[2*r,a=='█'||a=='▀'],[2*r+1,a=='█'||a=='▄']])if(z){const q=(y*W+i)*4,e=n=>shake[q+n]*u,X=i*s+u*.7,Y=y*s+u*.7,d=s-u*1.4;x.moveTo(X+e(0),Y+e(1));x.lineTo(X+d+e(2),Y+e(3));x.lineTo(X+d+e(1),Y+d+e(0));x.lineTo(X+e(3),Y+d+e(2));x.closePath()}i++}});x.fill()},
- say=()=>{$('at').textContent=done&&k==F.length-1?`All ${F.length} pictures. The program has quit.`:`Picture ${k+1} of ${done?F.length:840}`;$('play').textContent=on?'Pause':'Play'},
+  for(let y=0;y<H;y++)for(let i=0;i<W;i++)if(lives(F[k],y,i)){const q=(y*W+i)*4,e=n=>shake[q+n]*u,X=i*s+u*.7,Y=y*s+u*.7,d=s-u*1.4;x.moveTo(X+e(0),Y+e(1));x.lineTo(X+d+e(2),Y+e(3));x.lineTo(X+d+e(1),Y+d+e(0));x.lineTo(X+e(3),Y+d+e(2));x.closePath()}x.fill();ui.over?.(x,s)},
+ say=()=>{ui.at.textContent=k==ALL-1&&!ui.slide?`All ${ALL} pictures. The program has quit.`:`Picture ${k+1} of ${ALL}`;ui.play.textContent=on?'Pause':'Play';if(ui.slide)ui.slide.value=k;ui.change?.()},
  step=t=>{if(!on||!seen||document.hidden){last=0;return}
   if(last)due+=Math.min(t-last,100);last=t;let n=0;while(due>=50){due-=50;n++}
   if(n&&k<F.length-1){k=Math.min(k+n,F.length-1);paint();say()}
-  if(done&&k==F.length-1){on=false;last=0;say();return}requestAnimationFrame(step)},
- go=()=>{if(on&&seen&&!last){last=performance.now();requestAnimationFrame(step)}};
- $('play').onclick=()=>{on=!on;if(on&&done&&k==F.length-1)k=0;paint();say();go()};
- $('again0').onclick=()=>{k=0;due=0;on=true;paint();say();go()};
+  if(k==F.length-1){on=false;last=0;say();return}requestAnimationFrame(step)},
+ go=()=>{if(on&&seen&&!last&&F.length){last=performance.now();requestAnimationFrame(step)}},
+ me={get k(){return k},get on(){return on},get now(){return F[k]},get next(){return F[k+1]},paint,start(){k=0;due=0;on=true;paint();say();go()},to(n,play=false){on=play;if(!F.length)return;k=Math.max(0,Math.min(F.length-1,n));paint();say();go()}};
+ ui.play.onclick=()=>{on=!on;if(on&&k==F.length-1)k=0;paint();say();go()};
  document.addEventListener('visibilitychange',go);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);new ResizeObserver(paint).observe(c);
- const get=async()=>{try{const r=await fetch('film.txt.gz');if(!r.ok)throw r.status;
-   let b=await r.blob();if(new Uint8Array(await b.slice(0,1).arrayBuffer())[0]==31)b=await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-   F=(await b.text()).split('\x1b[H').slice(1).map(p=>p.split('\x1b[K\n').slice(0,-1));done=true;for(const i of['play','again0'])$(i).disabled=false;paint();say();go()}
-  catch(e){console.error(e);$('at').textContent='The recording didn\'t load.'}};
- let asked=false;new IntersectionObserver(l=>{seen=l[l.length-1].isIntersecting;if(seen&&!asked){asked=true;get()}go()}).observe(c)}
+ let asked=false;const get=async()=>{try{F=await film();for(const b of need)b.disabled=false;paint();say();go()}catch(e){console.error(e);asked=false;ui.at.textContent='The recording didn\'t load.'}};
+ new IntersectionObserver(l=>{seen=l[l.length-1].isIntersecting;if(seen&&!asked){asked=true;get()}go()}).observe(c);return me}
+{const p=player($('film'),{play:$('play'),at:$('at'),more:[$('again0')]});$('again0').onclick=()=>p.start()}
 
-$('cmds').innerHTML=[['Get it, build it, and check every proof','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native'],['Make the Game of Life program and play it in your terminal, on Linux with an Intel or AMD chip','lake exe program\n./life']]
- .map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
-$('cmds').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;
+/* Game of Life has a page of its own. Here you pick a cell, and the page counts its neighbors in the picture and shows which line of the rules that is. */
+let L4=null,held='',cell=[4,24];
+const RULE=['life(w)(r, c) is','true, if neighbors(w, r, c) = 3','w(r, c), if neighbors(w, r, c) = 2','false, if it\'s any other number'];
+const near=(p,[r,c])=>{let n=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if((i||j)&&lives(p,r+i,c+j))n++;return n};
+function rules(n){const code=L4?.find(x=>x.id=='life')?.code;if(!code)return;const c=colors(code,RULE.join('\n')),at=n==2?/^\s*\| 2/:n==3?/^\s*\| 3/:n<0?/^$/:/^\s*\| _/,l=code.split('\n'),m=n==2?2:n==3?1:n<0?-1:3;
+ $('rule').innerHTML=c.lean(code).split('\n').map((h,i)=>`<i${at.test(l[i])?' class="now"':''}>${h}</i>`).join('');
+ $('rulem').innerHTML=c.math(RULE.join('\n')).split('\n').map((h,i)=>`<i${i==m?' class="now"':''}>${h}</i>`).join('')}
+const life=player($('film2'),{play:$('play2'),at:$('at2'),slide:$('slide2'),more:[$('back2'),$('next2'),$('slide2')],waits:true,
+ over(x,s){const[r,c]=cell;x.save();x.lineJoin='round';x.strokeStyle=getComputedStyle($('near')).color;x.lineWidth=Math.max(2,s/5);for(const y of[r-H,r,r+H])for(const z of[c-W,c,c+W])x.strokeRect((z-1)*s,(y-1)*s,3*s,3*s);x.restore()},
+ change(){const p=life?.now;if(!p)return;const[r,c]=cell,n=near(p,cell),a=lives(p,r,c),b=n==3||n==2&&a,last=!life.next;
+  $('told').innerHTML=life.on?'It counts along while the film plays. Pause it, or press any cell on the board, to see which rule it is.':`In picture ${life.k+1}, this cell is <b>${a?'alive':'dead'}</b>, and <b>${n}</b> of its eight neighbors ${n==1?'is':'are'} alive. ${n==3?'With three, it\'s alive next':n==2?`With two, it stays as it is, so it's ${a?'alive':'dead'} next`:n<2?`That's too few, so it's dead next`:`That's too many, so it's dead next`}.${last?' But this is the last picture, and the program quits.':lives(life.next,r,c)==b?` Picture ${life.k+2} has it like that.`:` But picture ${life.k+2} doesn't have it like that!`}`;
+  let h='';for(let i=-2;i<3;i++)for(let j=-2;j<3;j++){const y=(i+2)*50,z=(j+2)*50,on=lives(p,r+i,c+j),far=Math.abs(i)>1||Math.abs(j)>1,R=rng('near'+i+j);h+=`<path d="${patch(44,44,R)}" transform="translate(${z+3} ${y+3})" fill="var(--${on?'blue':'pale'})" opacity="${far?on?.3:.6:1}"/>`}
+  $('near').innerHTML=h+`<g fill="none" stroke-linecap="round" stroke-width="3.5"><path d="${square(150,150,rng('n3'))}" transform="translate(50 50)" stroke="var(--orange)"/><path d="${square(50,50,rng('n1'))}" transform="translate(100 100)" stroke="var(--red)"/></g>`;
+  const m=life.on?-1:n;if($('rule').dataset.n!=m){$('rule').dataset.n=m;rules(m)}}});
+const pickCell=(r,c)=>{cell=[(r%H+H)%H,(c%W+W)%W];life.to(life.k)};
+$('film2').onclick=e=>{const b=$('film2').getBoundingClientRect();pickCell(Math.floor((e.clientY-b.top)/b.height*H),Math.floor((e.clientX-b.left)/b.width*W))};
+$('near').onclick=e=>{const b=$('near').getBoundingClientRect();pickCell(cell[0]+Math.floor((e.clientY-b.top)/b.height*5)-2,cell[1]+Math.floor((e.clientX-b.left)/b.width*5)-2)};
+$('film2').onkeydown=e=>{const d={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];if(!d||e.ctrlKey||e.metaKey||e.altKey)return;e.preventDefault();pickCell(cell[0]+d[0],cell[1]+d[1])};
+$('back2').onclick=()=>life.to(life.k-1);$('next2').onclick=()=>life.to(life.k+1);$('slide2').oninput=e=>life.to(+e.target.value);
+
+/* the pieces of the proof. life.json has them, with the links between them read out of Lean. */
+const COLS=[['rules','What should happen'],['same','Proved to agree'],['code','What runs']],ROWS=[['world','The world'],['step','One step'],['picture','One picture'],['program','The whole program']];
+function web(){const at=x=>`<button type="button" data-piece="${x.id}" data-sk="${x.kind=='theorem'?'proved':'lean'}" aria-pressed="false">${esc(x.name).replace(/([._])/g,'$1<wbr>')}</button>`;
+ $('web').innerHTML='<svg class="net" aria-hidden="true"></svg>'+COLS.map(c=>`<h3>${c[1]}</h3>`).join('')+ROWS.map(([r,name])=>`<h4>${name}</h4>`+COLS.map(([c])=>`<div>${L4.filter(x=>x.where[0]==r&&x.where[1]==c).map(at).join('')}</div>`).join('')).join('');
+ ink($('web'));new ResizeObserver(net).observe($('web'))}
+/* the lines: which piece needs which. The ones of the piece you picked stand out */
+function net(){const w=$('web'),o=w.getBoundingClientRect(),box=k=>{const b=w.querySelector(`[data-piece="${k}"]`).getBoundingClientRect();return{l:b.left-o.left,r:b.right-o.left,y:(b.top+b.bottom)/2-o.top}};let h='';
+ const line=(a,b,c)=>{const p=box(a),q=box(b),R=rng(a+b),j=()=>(R()-.5)*8;
+  if(Math.abs(p.l-q.l)<4){const right=p.l<o.width/2,x=right?p.r:p.l,g=(right?1:-1)*Math.min(30,8+Math.abs(p.y-q.y)/7);h+=`<path class="${c}" d="M${x} ${f1(p.y+j())}C${f1(x+g)} ${f1(p.y+j())} ${f1(x+g)} ${f1(q.y+j())} ${x} ${f1(q.y+j())}"/>`;return}
+  const to=p.l<q.l;h+=`<path class="${c}" d="${stroke(to?p.r:p.l,p.y+j(),to?q.l:q.r,q.y+j(),R,2)}"/>`};
+ if(!o.width)return;for(const x of L4)for(const k of x.needs)if(x.id!=held&&k!=held)line(x.id,k,'');
+ for(const x of L4){if(x.id==held)x.needs.forEach(k=>line(x.id,k,'down'));else if(x.needs.includes(held))line(x.id,held,'up')}w.querySelector('.net').innerHTML=h}
+function showPiece(id,o={}){const i=L4.findIndex(x=>x.id==id),x=L4[i];if(!x)return;held=id;const ups=L4.filter(y=>y.needs.includes(id)),chips=(l,c)=>`<div class="chips">${l.map(y=>`<button type="button" class="lean ${c}" data-piece="${y.id}">${esc(y.name)}</button>`).join('')}</div>`,ideas=(x.ideas||[]).filter(k=>N.has(k));
+ $('piece').hidden=false;$('piece').innerHTML=`<h3>${esc(x.name)}</h3><p class="st note">${x.id=='main'?'A program, and the command that compiles it':KIND[x.kind]}</p><p class="why">${txt(x.purpose)}</p>`+body(x)
+  +(x.needs.length?'<h4>Needs</h4>'+chips(x.needs.map(k=>L4.find(y=>y.id==k)),'down'):'')+(ups.length?'<h4>Needed for</h4>'+chips(ups,'up'):'')
+  +(ideas.length?`<h4>Parts of LeanLean that it uses, on the map</h4><div class="chips">${ideas.slice(0,10).map(k=>`<button type="button" data-go="${k}">${esc(N.get(k).name)}</button>`).join('')}</div>`:'')
+  +`<div class="walk"><button type="button" data-piece="${L4[i-1]?.id||''}"${i?'':' disabled'}>‹ ${esc(L4[i-1]?.name||'')}</button><button type="button" data-piece="${L4[i+1]?.id||''}"${L4[i+1]?'':' disabled'}>${esc(L4[i+1]?.name||'')} ›</button></div>`;
+ for(const m of $('piece').querySelectorAll('.m'))m.innerHTML=low(m.innerHTML);ink($('piece'));$('piece').append(...$('piece').querySelectorAll(':scope>.skx'));delete $('piece').dataset.at;redraw.unobserve($('piece'));redraw.observe($('piece'));
+ for(const b of $('web').querySelectorAll('[data-piece]')){const k=b.dataset.piece,on=k==id;b.setAttribute('aria-pressed',on);b.className=x.needs.includes(k)?'down':ups.some(y=>y.id==k)?'up':'';const sk=on?'idea':L4.find(y=>y.id==k).kind=='theorem'?'proved':'lean';if(b.dataset.sk!=sk){b.dataset.sk=sk;delete b.dataset.at;redraw.unobserve(b);redraw.observe(b)}}
+ net();if(o.hash)history.replaceState(null,'','#life-'+id);if(o.see){$('piece').scrollIntoView({block:o.see,behavior:calm?'auto':'smooth'});$('piece').focus({preventScroll:true})}}
+$('gol').addEventListener('click',e=>{const b=e.target.closest('[data-piece]');if(b)showPiece(b.dataset.piece,{hash:1,see:b.closest('#web')?'nearest':b.closest('.walk')?'start':'nearest'})});
+async function lifeOpen(k){if(!L4){try{const r=await fetch('life.json',{cache:'no-cache'});if(!r.ok)throw r.status;const d=await r.json();if(L4)return;LF=d;L4=d.pieces;web();$('rule').dataset.n='';life.to(life.k,!calm&&k=='life');if(!life.now)rules(2)}
+  catch(e){console.error(e);$('web').innerHTML='<p>The pieces didn\'t load. <button type="button" class="go2" id="lagain2">Try again</button></p>';$('lagain2').onclick=()=>lifeOpen(k);return}
+  showPiece(L4.some(x=>'life-'+x.id==k)?k.slice(5):'main-plays')}
+ if(k!='life'&&L4.some(x=>'life-'+x.id==k)){if(held!=k.slice(5))showPiece(k.slice(5));$('web').scrollIntoView()}}
+
+const CMDS=[['Get it, build it, and check every proof','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native'],['Make the Game of Life program and play it in your terminal, on Linux with an Intel or AMD chip','lake exe program\n./life']]
+,cmds=l=>l.map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
+$('cmds').innerHTML=cmds(CMDS);$('cmds2').innerHTML=cmds([CMDS[0],CMDS[2]]);
+$('cmds').onclick=$('cmds2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;
  navigator.clipboard.writeText(t.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600)}).catch(()=>{getSelection().selectAllChildren(t);b.textContent='Selected'})};
 
 const STATE={built:['Built','It\'s on main, with its proof. “In part” means that something it\'s meant to do is still missing.'],
@@ -560,7 +671,7 @@ const KIND={theorem:'A theorem, with a proof that Lean has checked',def:'A defin
 const AX=[[1,'propext','Two statements that follow from each other are equal.'],[2,'Classical.choice','If something exists, you may take one, even if nobody says how to find it.'],[4,'Quot.sound','If you say that things count as the same, they\'re equal once you\'ve grouped them that way.']];
 
 /* one graph: ideas, Lean's definitions and theorems, facts from Lean's library, and axioms */
-let G,N=new Map(),KEYS=[],sel=null,states=new Set(),map=null,plain=false;
+let G,LF,N=new Map(),KEYS=[],sel=null,states=new Set(),map=null,plain=false;
 const LOOKS=['group','built','progress','scope','idea','out','lean','thm','lib','libthm','ax'],kidsOf=k=>N.get(k).kids;
 function build(d){G=d;N=new Map();
  const put=(k,o)=>N.set(k,Object.assign({k,i:N.size,kids:[],pars:[]},o)),used=new Map();
@@ -578,7 +689,7 @@ const small=n=>{const x=n.x;if(n.t!='idea'||!x.state)return'';return x.state=='b
 /* details */
 const chip=(k,how)=>{const n=N.get(k);return`<button type="button" class="${n.t=='idea'?'':'lean'} ${how||''}" data-go="${k}">${esc(n.name)}</button>`},
  chips=(l,max=24)=>`<div class="chips">${l.slice(0,max).map(z=>Array.isArray(z)?chip(z[0],z[1]=='hand'?'hand':''):chip(z)).join('')}${l.length>max?`<span class="note">and ${l.length-max} more in the graph</span>`:''}</div>`,
- link=x=>`${G.repo}/blob/${G.checked.commit}/${x.file}${x.line?'#L'+x.line:''}`,
+ link=(x,g=G||LF)=>`${g.repo}/blob/${g.checked.commit}/${x.file}${x.line?'#L'+x.line:''}`,
  src=x=>`<p class="src"><a href="${esc(link(x))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
  made=x=>{const f=esc(x.name.replace(/(\.arm)?\.[^.]+$/,'')),arm=/\.arm\./.test(x.name)?' for Arm':'';return{compiled:`The claim that the machine code of <code>${f}</code>${arm} does what the function says, with its proof. The command <code>compile_def</code> made it.`,code:`The machine code of <code>${f}</code>${arm}, byte by byte. The command <code>compile_def</code> made it.`,_program:`<code>${f}</code> in the small language between Lean and machine code${arm}. The command <code>compile_def</code> made it.`,native:`The version of <code>${f}</code> that a normal Lean program runs: the proved bytes. The command <code>use_compiled</code> made it.`,keeps:`<code>${f}</code> gives back all the memory that it gets. The command <code>compile_def</code> proved it.`,cost:`What the machine code of <code>${f}</code>${arm} costs: its bytes, the stack and the new memory that it needs. The command <code>compile_def</code> made it.`,cost_holds:`The proof that <code>${f}</code>${arm} costs no more than that. The command <code>compile_def</code> made it.`}[x.made]};
 /* the Lean, the math and the English of one definition. A name in both the Lean and the math has the same color in both. */
@@ -587,8 +698,10 @@ const body=x=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>D
  <div><h4>In math</h4>${x.math?`<p class="m">${c.math(x.math)}</p>`:'<p class="note">Nobody has written the math for this one. The definition says it exactly.</p>'}
  <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1))}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}</div></div>`};
 /* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
-const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent),set=(t,l,s)=>`<${t}>${[...s].map(z=>l[z]||z).join('')}</${t}>`;
- p.innerHTML=c.lean(p.textContent);m.innerHTML=c.math(m.textContent).replace(/[₀₁ₖ₊]+/g,s=>set('sub',{'₀':'0','₁':'1','ₖ':'k','₊':'+'},s)).replace(/[ⁿ⁻¹⁴⁶]+/g,s=>set('sup',{'ⁿ':'n','⁻':'−','¹':'1','⁴':'4','⁶':'6'},s))}};
+const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH=['ⁿ⁻⁰¹²³⁴⁵⁶⁷⁸⁹','n−0123456789'],set=(t,[a,b],s)=>`<${t}>${[...s].map(z=>b[a.indexOf(z)]).join('')}</${t}>`,
+ low=h=>h.replace(/[₀-₉ᵢₖ₊₋]+/g,s=>set('sub',LOW,s)).replace(/[ⁿ⁻⁰¹²³⁴-⁹]+/g,s=>set('sup',HIGH,s));
+const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent);
+ p.innerHTML=c.lean(p.textContent);m.innerHTML=low(c.math(m.textContent))}};
 const sketch=x=>{const c=colors(x.lean,x.math);return`<h4>A sketch, not real code</h4><p class="note">${esc(x.from)}</p><pre>${c.lean(x.lean)}</pre><p class="m">${c.math(x.math)}</p>`};
 function details(k){const n=N.get(k),x=n.x;let h='';
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id);
@@ -691,7 +804,7 @@ document.querySelector('.find').addEventListener('keydown',e=>{const l=[...$('hi
  else if(e.key=='Enter'&&e.target.id=='q')l[0]?.click();
  else if(e.key=='ArrowDown'&&l[i+1]){e.preventDefault();l[i+1].focus()}
  else if(e.key=='ArrowUp'&&i>=0){e.preventDefault();(l[i-1]||$('q')).focus()}});
-document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('hits').hidden=true;const b=e.target.closest('[data-go]');if(!b)return;if(b.closest('.find'))found(b.dataset.go);else if(b.closest('#lanes'))location.hash=b.dataset.go;else if(b.closest('#d'))go(b.dataset.go,{focus:1})});
+document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('hits').hidden=true;const b=e.target.closest('[data-go]');if(!b)return;if(b.closest('.find'))found(b.dataset.go);else if(b.closest('#lanes,#gol'))location.hash=b.dataset.go;else if(b.closest('#d'))go(b.dataset.go,{focus:1})});
 $('d').addEventListener('click',e=>{if(e.target.closest('[data-close]'))shut(true);else if(e.target.closest('[data-size]'))full?smaller():larger()});
 $('map').addEventListener('click',e=>{if(full&&e.target==$('map'))smaller()});
 document.addEventListener('keydown',e=>{if(tab!='map'||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key=='Escape'){if($('tools').classList.contains('open')){menu(false);$('menu').focus()}else if(full)smaller();else shut(true)}
@@ -812,15 +925,15 @@ document.addEventListener('keydown',e=>{if(tab=='log'&&e.key=='Escape'&&$('tasks
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
 const SECTIONS=['home','game','close','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
 let tab='home';
-function page(){const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
+function page(){const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':k=='life'||/^life-/.test(k)?'life':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
  document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
- if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);return t!=was}
+ if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);if(t=='life')lifeOpen(k);return t!=was}
 function route(){page();const k=hashed();if(tab=='map'&&N.has(k)){if(k!=sel||!sheet.classList.contains('open'))go(k,{hash:false});return true}if(tab=='home'&&k&&k!='home')$(k).scrollIntoView();return false}
 /* after going back from a large sheet, the address already is the one of the note that was open last */
 addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});
 
 ink(document);
-async function load(){page();const pens=import('./colors.js').then(m=>{colors=m.colors;ours()}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words()}
+async function load(){page();const pens=import('./colors.js').then(m=>{colors=m.colors;ours();if(L4){showPiece(held);$('rule').dataset.n='';life.to(life.k)}}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words();if(L4)showPiece(held)}
  catch(e){console.error(e);$('wait').innerHTML='The data for the map didn\'t load. <button type="button" id="again">Try again</button>';$('again').onclick=()=>{$('wait').textContent='Loading the newest data…';load()};return}
  try{map=await start();if(states.size)map.filter(picked())}catch(e){console.error(e);asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}
  await pens;$('wait').textContent='';route();if(history.state?.full&&sel&&tab=='map')spread(true)}
