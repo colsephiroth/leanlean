@@ -329,7 +329,7 @@ max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;d
 #exl a:hover{background:var(--pale)}#exl a[aria-current]{background:var(--hi)}
 #exmain h2{font:600 clamp(25px,2.4vw,32px)/1.15 var(--mono);overflow-wrap:anywhere}#exmain h2:focus{outline:0}
 #exmain header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin-bottom:12px}.facts2{display:flex;flex-wrap:wrap;gap:2px 18px;color:var(--soft);font-size:16px}
-.onmap{display:inline-block;border:2px solid var(--line);border-radius:var(--wob);padding:4px 13px;font-size:15px;text-decoration:none;color:var(--ink)}.onmap:first-child:not(:only-child),.onmap:not(:last-child){border-color:var(--green)}.onmap:hover{background:var(--hi)}
+.onmap{display:inline-block;background:none;border:2px solid var(--line);border-radius:var(--wob);padding:4px 13px;font-size:15px;text-decoration:none;color:var(--ink)}.onmap:first-child:not(:only-child),.onmap:not(:last-child){border-color:var(--green)}.onmap:hover{background:var(--hi)}
 #exmain .chips{display:flex;flex-wrap:wrap;gap:7px}
 #exmain h3{font:700 16px/1.3 var(--sans);color:var(--soft);margin-bottom:6px}#exmain h3.exh{font:400 28px/1.1 var(--pen);color:var(--ink);margin:28px 0 10px}
 .exsrc,#exmain .two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px 34px;padding:16px 22px 18px}#exmain .two h4{color:var(--soft);font:700 16px/1.3 var(--sans);margin-bottom:6px}
@@ -364,6 +364,13 @@ max-width:1680px;margin:auto;padding:clamp(10px,1.4vw,22px) max(2vw,16px) 40px;d
 .extabs{flex-wrap:wrap}.extabs button,.extabs button:not([data-pane=steps]){display:block}.extabs label{margin-left:0}.regs{min-height:0}.exsrc pre{font-size:14px}.code{font-size:13.5px}.ln{padding-block:4px}
 .extell{margin:0 -16px}.exsay{padding-inline:16px}}
 .extabs button{min-height:44px;padding:0 16px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:var(--wob)}.extabs [aria-pressed=true]{background:var(--hi)}
+
+/* under the code: what the function depends on, and then all that its notes on the map say */
+#exmain .trusts{list-style:none;padding:0;display:grid;gap:10px;max-width:92ch}.trusts li{border:2.5px dashed var(--orange);border-radius:4px;background:var(--sand);padding:9px 15px 11px;font-size:16px;line-height:1.45}.trusts a{display:block;font-weight:700;color:var(--ink);margin-bottom:2px}
+.about{border-top:2.5px solid var(--ink);margin-top:40px;padding:18px 0 0;height:auto;overflow:visible;overscroll-behavior:auto}
+#exmain .about h3{font:400 40px/1.04 var(--pen);color:var(--ink);margin:0}#exmain .about h3.c{font:600 24px/1.3 var(--mono)}.about>.onmap{float:right;margin-left:14px;border-color:var(--green)!important}.about .st{clear:none}
+.about>p,.about>ul{max-width:80ch}#exmain .about .m{padding:4px 0 2px}.about pre{font-size:14px}
+@media(min-width:1001px){.about .both{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 34px;align-items:start}}
 
 /* what's next, trust, try */
 .lane{margin-top:26px}
@@ -818,14 +825,15 @@ const steps=x=>!x.proof?'':`<h4 class="told">The proof, step by step</h4>`+x.pro
  by=(l,see)=>l?.length||see?.length?chips([...(see||[]),...(l||[]).map(j=>G.lean[j].key)]):'';
  return`<section class="proof">${x.proof.length>1?`<h5>${i+1}. ${say(p.name)}</h5>`:''}<p><b>What we want to show.</b> ${say(p.show)}</p>${chips([d.key])}<p><b>What we start from.</b> ${say(p.start)}</p><ol>${p.steps.map(s=>`<li><p><b>${say(s.say)}</b> ${say(s.why)}</p>${s.code?`<div class="pair"><pre tabindex="0">${c.lean(s.code)}</pre><p class="m">${low(c.math(s.math))}</p></div>`:''}${by(s.by,s.see)}</li>`).join('')}</ol><p><b>Where that ends.</b> ${say(p.end)}</p>${p.see?chips(p.see):''}</section>`}).join('');
 /* the compiled functions that belong to a part, for the explorer */
-const made4=k=>{const l=G.functions.filter(f=>f.ideas.includes(k));return l.length?`<h4>See the machine code</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
+const made4=(k,here)=>{const l=G.functions.filter(f=>f.ideas.includes(k)&&f.key!=here);return l.length?`<h4>${here?'Other functions with it':'See the machine code'}</h4><div class="chips">${l.slice(0,8).map(f=>`<a class="lean" href="#code-${f.key}">${esc(f.name)}</a>`).join('')}${l.length>8?`<a href="#code-${l[0].key}">All ${l.length} in the explorer</a>`:''}</div>`:''};
 /* the same colors for the code on the first page. Its math has small letters that the font doesn't know, so they become normal ones, set small. */
 const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH=['ⁿ⁻⁰¹²³⁴⁵⁶⁷⁸⁹','n−0123456789'],set=(t,[a,b],s)=>`<${t}>${[...s].map(z=>b[a.indexOf(z)]).join('')}</${t}>`,
  low=h=>h.replace(/[₀-₉ᵢₖ₊₋]+/g,s=>set('sub',LOW,s)).replace(/[ⁿ⁻⁰¹²³⁴-⁹]+/g,s=>set('sup',HIGH,s));
 const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent);
  p.innerHTML=c.lean(p.textContent);m.innerHTML=low(c.math(m.textContent))}
  for(const e of document.querySelectorAll('#home p code,#gol p code'))if(!e.className){const h=e.closest('section')?.querySelector('pre'),c=h?colors(h.textContent,h.textContent):bare;e.outerHTML=txt('`'+e.textContent+'`',c)}};
-function details(k){const n=N.get(k),x=n.x;let h='';
+/* what's on a note. The explorer shows the same under a function, and says with `here` which one that is. */
+function details(k,here){const n=N.get(k),x=n.x;let h='';
  const depends=m=>{const l=needs(m);return l.length?`<h4 class="ties">Depends on, without a proof</h4>${chips(l)}`:''};
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id),
    part=(h4,t)=>t?`<h4>${h4}</h4><p>${txt(t)}</p>`:'',
@@ -837,12 +845,12 @@ function details(k){const n=N.get(k),x=n.x;let h='';
    +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
    +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
   else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
-  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k)+steps(x)
+  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k,here)+steps(x)
   +(defs||(s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':''))
   +(x.rests?.length?'<h4>Uses, says Lean</h4>'+chips(x.rests):'')+(x.kids?.length?`<h4>${s?'Needs, written by hand':'Inside it'}</h4>`+chips(x.kids.map(z=>[z,'hand'])):'')
   +(by.length?'<h4>Other ideas use it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')+files}
  else if(n.t=='lean'){const ax=AX.filter(a=>(x.axioms||0)&a[0]),says=(x.says||[]).map(i=>G.lean[i].key),uses=(x.uses||[]).map(i=>G.lean[i].key),lb=(x.lib||[]).length+(x.plain||0);
-  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)+(z=>z?`<h4>See the machine code</h4><div class="chips"><a class="lean" href="#code-${z.key}">${esc(z.name)}</a></div>`:'')(G.functions.find(f=>f.full.replace('LeanLean.','')==x.name))
+  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)+(z=>z&&z.key!=here?`<h4>See the machine code</h4><div class="chips"><a class="lean" href="#code-${z.key}">${esc(z.name)}</a></div>`:'')(G.functions.find(f=>f.full.replace('LeanLean.','')==x.name))
   +(l=>l.length?`<h4>Told step by step, on this note</h4>${chips(l.map(y=>y.id))}`:'')(G.ideas.filter(y=>y.proof?.some(p=>G.lean[p.of[0]]==x)))
   +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose,colors(x.code,x.math),x)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)
   +(x.with?`<h4>Defined together with</h4><p><code>${x.with.map(esc).join('</code>, <code>')}</code></p>`:'')
@@ -1101,7 +1109,7 @@ $('lq').oninput=()=>C&&sift();$('lc').onchange=()=>C&&sift();
 document.querySelector('.top [data-tab=log]').addEventListener('click',()=>{if(tab=='log'&&C){plainAgain();mark='';toEnd()}});
 document.addEventListener('keydown',e=>{if(tab=='log'&&e.key=='Escape'&&$('tasks').classList.contains('open')&&narrow()){sheetTasks(false);$('tasksb').focus()}});
 /* the explorer has a file of its own, that only loads once somebody goes there */
-let X=null;const TOOLS={$,esc,txt,ink,low,G:()=>G,has:k=>N.has(k),name:k=>N.get(k).name,colors:(a,b)=>colors(a,b),link:x=>link(x)};
+let X=null;const TOOLS={$,esc,txt,ink,low,G:()=>G,has:k=>N.has(k),name:k=>N.get(k).name,colors:(a,b)=>colors(a,b),link:x=>link(x),details,lean:f=>N.get(G.lean.find(x=>x.name==f)?.key)?.k,trusts:m=>needs(m).map(k=>N.get(k).x),axioms:m=>AX.filter(a=>m&a[0])};
 async function codeOpen(k){if(!G)return;try{X??=await import('./explorer.js');X.open(k,TOOLS)}catch(e){console.error(e);$('exmain').innerHTML='<p>The explorer didn\'t load. <button type="button" class="go2" id="xagain">Try again</button></p>';$('xagain').onclick=()=>location.reload()}}
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
 const SECTIONS=['home','game','close','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
