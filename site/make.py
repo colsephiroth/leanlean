@@ -3,13 +3,13 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html and card.png), the chat log (log/chat.json), and graph.json, the data behind the map. graph.json comes from
+What goes in: the page (index.html, map.js, card.png and the fonts), the map's program (map.wasm, built from map/), the chat log (log/chat.json), and graph.json, the data behind the map. graph.json comes from
 - ideas.json, next to this file: the ideas, their states and their words, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
 """
-import collections, json, os, re, shutil, subprocess, sys
+import collections, hashlib, json, os, re, shutil, subprocess, sys
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
 clone, folder = os.path.dirname(here), os.path.abspath(sys.argv[1])
@@ -212,8 +212,23 @@ data = dict(
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
-for f in ("index.html", "card.png"): shutil.copy(os.path.join(here, f), folder)
+for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
+shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 shutil.copy(os.path.join(clone, "log", "chat.json"), folder)
+
+# The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
+def program():
+    if not shutil.which("cargo"): return "there's no Rust here (https://rustup.rs)"
+    r = subprocess.run(["cargo", "build", "--release", "--locked", "--target", "wasm32-unknown-unknown"], cwd=os.path.join(here, "map"), capture_output=True, text=True)
+    if r.returncode: return r.stderr.strip()
+    wasm = os.path.join(here, "map", "target", "wasm32-unknown-unknown", "release", "map.wasm")
+    shutil.copy(wasm, folder)
+    with open(wasm, "rb") as f: b = f.read()
+    print("Program: map.wasm,", len(b) // 1024, "KB, SHA-256", hashlib.sha256(b).hexdigest())
+wrong = program()
+if wrong:
+    if os.environ.get("GITHUB_ACTIONS"): sys.exit("The map's program didn't build: " + wrong)
+    print("No map.wasm, so this page shows the map as a list:", wrong)
 
 print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
 print("States:", ", ".join(f"{k} {count[k]}" for k in NEED), "| built in part:", sum(1 for x in hand["ideas"] if x.get("state") == "built" and x.get("gap")))
