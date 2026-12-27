@@ -418,12 +418,12 @@ The lint also warns about four kinds of functions that make up an answer: a lett
 
 #### The build catches faked proofs
 
-It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request.
+It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request. Pull requests start from what `main` has built, so they check only what changed. `main` itself checks every proof from nothing ([Dec 26, 10:26 PM](chat/2026-12-26.md#1fze41KLgLHwBMjCH4vdqN)).
 
 - **Why:** None of our proofs cheated, but the build had three gaps.
-- **State:** Pull requests are getting a cache, so that they check only what changed. Main will still check every proof from nothing ([Dec 26, 9:35 PM](chat/2026-12-26.md#DBPEP2rWeJ5FpV5NHEAFXE)). Cole said yes to that in another chat.
+- **State:** splitting up the last check, which takes the longest, is being built.
 - **README:** Build it
-- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n)
+- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n) · “yes” [Dec 26, 10:25 PM](chat/2026-12-26.md#MQGf4VtN8A3LVvjWZjftMp) · “Merge 44 and 45” [Dec 26, 10:26 PM](chat/2026-12-26.md#3TyA1wNUtANLdn2WxkZiYi). Cole’s yes to starting on the cache was in another chat.
 
 #### No made-up answers unless the name says so
 
@@ -618,11 +618,11 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
-- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](chat/2026-12-26.md#R9nBUFQb4EM7DKZeCbCFKn)). I suggested finishing the build cache and splitting up the last check first. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
+- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](chat/2026-12-26.md#R9nBUFQb4EM7DKZeCbCFKn)). The build cache and splitting up the last check come first, and then we look at the new times. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
 
 ## Where the README says something different
 
-Compared with the README on `main` at `68908b9`, December 26. I changed neither.
+Compared with the README on `main` at `283487f`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.

@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T03:23:11Z",
- "last": "XtWzb9Wce4V5i5yJb5k5DV",
+ "updated": "2026-12-27T03:26:18Z",
+ "last": "WpdbyyFJgmbg9gf9YK9fN9",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -12148,6 +12148,55 @@
    "time": "10:23 PM",
    "by": "Claude",
    "text": "I'll make the first boxes start larger, and show you a picture before it goes live."
+  },
+  {
+   "id": "MQGf4VtN8A3LVvjWZjftMp",
+   "at": "2026-12-27T03:25:05Z",
+   "day": "2026-12-26",
+   "time": "10:25 PM",
+   "by": "Cole",
+   "text": "yes",
+   "reply_to": "R9nBUFQb4EM7DKZeCbCFKn"
+  },
+  {
+   "id": "WbMkpMem7dmfhMS5XMEwRq",
+   "at": "2026-12-27T03:25:07Z",
+   "day": "2026-12-26",
+   "time": "10:25 PM",
+   "by": "Claude",
+   "text": "The map now starts with boxes almost twice as large on a computer, as in the picture.\n\nLess fits at first, so you drag down to see the rest. A phone starts the same as before.\n\nShould I merge [pull request 45](https://github.com/colsephiroth/leanlean/pull/45) once GitHub's checks pass? That puts it on your site. It's on [the map's task].\n\n[attached: start-larger.png]"
+  },
+  {
+   "id": "KWq5MQhKtshZBmeHfBbp9N",
+   "at": "2026-12-27T03:25:14Z",
+   "day": "2026-12-26",
+   "time": "10:25 PM",
+   "by": "Claude",
+   "text": "Splitting that check comes right after the build cache. I'll bring you the new times, so you can see if a runner is still worth it."
+  },
+  {
+   "id": "1fze41KLgLHwBMjCH4vdqN",
+   "at": "2026-12-27T03:26:00Z",
+   "day": "2026-12-26",
+   "time": "10:26 PM",
+   "by": "Claude",
+   "text": "The build cache is ready, and it cuts most of the wait on pull requests.\n\nFrom 14 minutes until the slowest check is done, timed once each:\n\n- **Only the log changes:** 1 min 22 s\n- **A test changes:** 4 min 12 s\n- **The compiler's core changes:** 10 min 8 s, because nearly everything uses it\n\nMain still builds and checks every proof from nothing, and pull requests can't change main's cache. Broken and fake proofs were planted to test it, and the build stopped at every one.\n\nSplitting up the last check has started too, as a pull request of its own.\n\nShould I merge [pull request 44](https://github.com/colsephiroth/leanlean/pull/44)? It's part of [the work on faster checks], and 45 with the larger map is still waiting for your yes."
+  },
+  {
+   "id": "3TyA1wNUtANLdn2WxkZiYi",
+   "at": "2026-12-27T03:26:11Z",
+   "day": "2026-12-26",
+   "time": "10:26 PM",
+   "by": "Cole",
+   "text": "Merge 44 and 45"
+  },
+  {
+   "id": "WpdbyyFJgmbg9gf9YK9fN9",
+   "at": "2026-12-27T03:26:18Z",
+   "day": "2026-12-26",
+   "time": "10:26 PM",
+   "by": "Claude",
+   "text": "Merging 44 now, and 45 as soon as its checks pass."
   }
  ]
 }
