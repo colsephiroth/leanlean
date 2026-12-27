@@ -773,7 +773,9 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
 # first box that nobody has used yet, the number after the last one, and for each size the first free cell. A free cell says in its first eight boxes where the next one is.
 DESK = 4096
 CONS, BOX = 24, 16
-TOP = 3680
+TOP = 3672
+# The last place on the desk is a note: how much of the stack the functions may use that somebody handed over.
+NOTE = 4088
 
 
 def fits(n):
@@ -1342,9 +1344,12 @@ HANDS = {
     "andThen": ([MAYBE, NAT, "nat"], NATS, lambda f, g, x: apply(g, apply(f, x)), lambda f, g, x: applying(f, x) + applying(g, apply(f, x))),
     "either": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
+    "callEach": ([("list", MAYBE), "nat"], ("list", ("option", "nat")), lambda fs, x: [apply(f, x) for f in fs], lambda fs, x: sum(applying(f, x) + CONS for f in fs)),
     "firstFrom": ([NAT], "nat", lambda f: (apply(f, None) or [0])[0], lambda f: applying(f, None)),
     "leavesNone": ([LISTS, WORDS], "answer", lambda f, xs: int(not apply(f, xs)), applying),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
+    "table": ([MAYBE, "nat"], ("list", ("option", "nat")), lambda f, n: [apply(f, i) for i in range(n)][::-1], lambda f, n: sum(applying(f, i) + CONS for i in range(n))),
+    "oneEach": ([NATS, MAYBE], ("list", "function"), lambda xs, f: [f for _ in xs], lambda xs, f: CONS * len(xs)),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 
 
@@ -1504,16 +1509,33 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
         name = random.choice(names)
         return name, some[HANDED[name][0]]()
 
+    def is_one(k):
+        return k in (LISTS, MAYBE, NAT)
+
+    def argument(k):
+        if is_one(k):
+            return one_of(k)
+        if k == ("option", "function"):
+            return random.choice([None, (one_of(LISTS),)])
+        return [one_of(k[1]) for _ in range(few())] if k[0] == "list" and is_one(k[1]) else some[k]()
+
     for name_, (gets, gives, what, room) in HANDS.items():
         name = "Handed." + name_
-        kinds = ["function" if k in (LISTS, MAYBE, NAT) else k for k in gets]
+        kinds = ["function" if is_one(k) else ("list", "function") if k[0] == "list" and is_one(k[1]) else k for k in gets]
         for _ in range(400):
-            (stack,), code = codes[name]
+            stacks, code = codes[name]
+            least, most_ = (0, 0) if name_ == "oneEach" else stacks
+            # If it calls one of those, it also gets how much of the stack they may use.
+            asks = least != most_
+            # One that calls itself in the middle takes 256 off each time.
+            enough = 3584 if name_ == "table" else 1536
+            spare = random.choice([0, 1264]) if asks and random.random() < 0.05 else enough
+            stack = max(least, spare) if asks else least
             code, addresses = beside(name, code, others)
             ADDRESSES.clear()
             ADDRESSES.update(addresses)
             while True:
-                xs = [one_of(k) if k in (LISTS, MAYBE, NAT) else random.choice([None, (one_of(LISTS),)]) if k == ("option", "function") else some[k]() for k in gets]
+                xs = [argument(k) for k in gets]
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k == "bare byte" else build(k, x, known) for k, x in zip(kinds, xs)]
                 # Somebody else may have the same function too.
@@ -1525,6 +1547,9 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                     break
                 except MemoryError:
                     pass
+            if name_ == "oneEach":
+                stack = stacks[len(xs[0])]
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, stack, code, BLOCKS, *map(pool.where, words))[0]
             blocks_memory[:] = now()
@@ -1533,6 +1558,8 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
             pool.right(name, [c for _, _, c in held] + [w] * (w != 0))
             if any(pool.read(k, c) != x for k, x, c in held):
                 sys.exit(f"{name} changed a value that isn't its own.")
+            if pool.word(BLOCKS + NOTE) != spare:
+                sys.exit(f"{name} didn't put the note back the way it was.")
             mine = [False] * SIZE
             for a, size in [(BLOCKS, DESK), *pool.tiles]:
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
@@ -1540,7 +1567,7 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} changed something outside of the pool.")
             if w == 0:
                 ran_out += 1
-                if unused >= most:
+                if unused >= most and spare == enough:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != what(*xs):
                 sys.exit(f"{name} gave a wrong answer.")

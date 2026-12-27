@@ -204,6 +204,8 @@ where
       if let (some a, some k) := (a.nat? <|> a.rawNatLit?, k.nat? <|> k.rawNatLit?) then return [({ boxes := rowNeed a k }, false)]
       return [({ blocks := 1 }, false)]
     | .const ``textNeed _, _ => return [({ texts := 1 }, false)]
+    -- Is there enough of the stack left for a function that somebody handed over?
+    | .const ``dite _, #[_, .app (.app (.app (.app (.const ``LE.le _) _) _) (.app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal 1280))) _)) _, _, a, _] => through self a
     | .const ``numberNeed _, #[limit, _, _, n, _] =>
       -- A small one needs nothing.
       if let (some limit, some n) := (limit.nat? <|> limit.rawNatLit?, n.nat? <|> n.rawNatLit?) then if n < limit then return [({}, false)]
@@ -245,7 +247,7 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
     | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
     | n => n.toString
   let one (n : Name) (t : Turn) : String := s!"{(t.again.getD {}).words} for each turn of `{short n.getPrefix}`" ++ if t.ends == {} then "" else s!" and {t.ends.words} at its end"
-  let all := (if t.again.isSome then #[one room t] else if t.ends == {} then #[] else #[s!"{t.ends.words} once"]) ++ (loops.filter fun (_, t) => t.again != some {} || t.ends != {} || !handed).map (fun (n, t) => one n t) ++ (if handed then #["what the functions need that it gets"] else #[]) ++ other.map (s!"and `{·}`") ++
+  let all := (if t.again.isSome then #[one room t] else if t.ends == {} then #[] else #[s!"{t.ends.words} once"]) ++ (loops.filter fun (_, t) => t.again != some {} || t.ends != {} || !handed).map (fun (n, t) => one n t) ++ (if handed then #["what the functions need that it gets, and it always fails if too little of the stack is left for them"] else #[]) ++ other.map (s!"and `{·}`") ++
     if never then #["and it always fails if a number gets too big for a word"] else #[]
   return (← written e, ", ".intercalate all.toList)
 

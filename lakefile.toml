@@ -19,7 +19,7 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm", "CasesLinux", "WriteProgram", "Links"]
+roots = ["CasesX86", "CasesArm", "CasesLinux", "Links"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
@@ -35,7 +35,7 @@ text = true
 # Is the Lean in README.md what's in the code? This looks again whenever one of the two changes.
 [[lean_lib]]
 name = "Readme"
-needs = ["design"]
+needs = ["design", "demo"]
 
 [[input_file]]
 name = "design"
@@ -57,8 +57,22 @@ text = true
 name = "native"
 root = "Tests.X86.Native"
 
-# Writes a whole program of our own to the disk, Game of Life: `lake exe program`. It runs on Linux on an Intel or AMD chip.
+# The demo, Game of Life. It isn't part of the normal build: `lake build DemoChecks` builds it and checks its proofs, on top of everything else.
+[[lean_lib]]
+name = "Demo"
+globs = ["Demo.+"]
+
+[[lean_lib]]
+name = "DemoChecks"
+needs = ["demo", "Demo"]
+
+[[input_dir]]
+name = "demo"
+path = "Demo"
+filter = {extension = ["lean"]}
+text = true
+
+# Writes the demo to the disk: `lake exe program`. It runs on Linux on an Intel or AMD chip.
 [[lean_exe]]
 name = "program"
-srcDir = "scripts"
-root = "WriteProgram"
+root = "Demo.Write"

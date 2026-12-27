@@ -57,7 +57,6 @@ import Tests.X86.ArrayClaims
 import Tests.X86.TextClaims
 import Tests.X86.Catching
 import Tests.X86.PoolCheats
-import Tests.X86.Life
 import Tests.Arm.Compiled
 import Tests.Arm.Cheats
 import Tests.Arm.Lending

@@ -49,13 +49,6 @@ error: So far I can't make a new function while the program runs, only use one t
 #guard_msgs in
 compile_def later
 
-def callEach (fs : List (Nat → Nat)) (x : Nat) : List Nat := fs.map (· x)
-/--
-error: This calls a function that comes out of another value, and so far the claim can't say how much of the stack that takes. It can only talk about the function's own arguments.
--/
-#guard_msgs in
-compile_def callEach
-
 /-- Without the `@&`, it keeps the function, and that takes a pool. `Handed.lean` has one of those. -/
 def atZero (f : @& (Nat → UInt64)) : UInt64 := f 0
 /--

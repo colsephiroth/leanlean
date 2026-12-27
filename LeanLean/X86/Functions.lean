@@ -32,10 +32,10 @@ theorem jumps : Jumps asChip calls leanLayout.nat leanCounts.linkAt [.loadWord r
 def handed : List Byte := assemble [.loadWord rax rsi 8, .shrNum rax 1, .jmpReg rax]
 
 /-- **It's right**, whatever the function is and wherever its code is. -/
-theorem handed_right (lib : Lib linux leanCounts) {α β : Type} [MadeOf α] [MadeOf β] (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (y : Erased Made) (R : Erased (List Holder))
+theorem handed_right (lib : Lib linux leanCounts) {α β : Type} [MadeOf α] [MadeOf β] (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (spare : Erased Word) (y : Erased Made) (R : Erased (List Holder))
     (b n : Erased Nat) (P : Pool 64)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get ≤ P.bytes.out.left desk + n.out) :
-    Comes lib.on handed (desk, w, v, P) (lib.calling desk f w x v y R b n P h) (lib.stack f.out) :=
-  jumps.calling (onLinux.with ⟨rfl, rfl⟩ lib.base lib.text) (show 4 ≤ 6 by decide) desk f w x v y R b n P h
+    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) :
+    Comes lib.on handed (desk, w, v, P) (lib.calling desk f w x v spare y R b n P h) spare.out.toNat :=
+  jumps.calling (onLinux.with ⟨rfl, rfl⟩ lib.base lib.text) (show 4 ≤ 6 by decide) desk f w x v spare y R b n P h
 
 end LeanLean.X86
