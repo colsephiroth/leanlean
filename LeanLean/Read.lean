@@ -747,7 +747,9 @@ def needed (e : Expr) : ReadM Bool := do
   let busy : ReadM Bool := do return e.hasExprMVar || (← get).seen.any (mentions ·.val e) || (← e.getUsedConstants.anyM isBusy)
   if ← isNumber e then
     -- Something like `2 ^ 8` is just a number.
-    if !e.hasFVar && !e.hasExprMVar && type.isConstOf ``Nat && e.getUsedConstants.all (ofLean (← getEnv)) then if (← literal? e).isSome then return false
+    if !e.hasFVar && !e.hasExprMVar && type.isConstOf ``Nat then
+      let env ← getEnv
+      unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
     return ← busy
   let .const c _ := (← typeOf e).getAppFn | return false
   if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
