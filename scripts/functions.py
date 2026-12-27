@@ -1522,7 +1522,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
             enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach") else 1536
-            spare = random.choice([1024, 1279, 1280, 2000]) if random.random() < 0.05 else enough
+            spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
             later = [pool.where(c) for c in later]
