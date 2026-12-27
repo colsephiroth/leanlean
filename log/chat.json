@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T04:43:44Z",
- "last": "3octSmW3jo1R6Wda3crnLx",
+ "updated": "2026-12-27T04:44:00Z",
+ "last": "3bJJnAsJmwd9v5tyiWb5qS",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -12333,6 +12333,22 @@
    "time": "11:43 PM",
    "by": "Claude",
    "text": "The smoother map is ready to try, whenever you have a minute, in [the private preview](https://claude.ai/artifact/RTPR818kHtDE38ffuQPsho).\n\nIt used to redraw all its letters and rebuild the board as you moved, and now it reuses them. A dragged frame went from 83 to 17 ms in a test browser with no graphics card, so your computer is the real test. A small box there shows your times.\n\nShould I merge [pull request 51](https://github.com/colsephiroth/leanlean/pull/51), once you've tried it? If it still lags, send me a picture of that box on [the map's task]."
+  },
+  {
+   "id": "XdTpGGYPcwA27AjQhKvQJ1",
+   "at": "2026-12-27T04:43:55Z",
+   "day": "2026-12-26",
+   "time": "11:43 PM",
+   "by": "Cole",
+   "text": "Merge 51"
+  },
+  {
+   "id": "3bJJnAsJmwd9v5tyiWb5qS",
+   "at": "2026-12-27T04:44:00Z",
+   "day": "2026-12-26",
+   "time": "11:44 PM",
+   "by": "Claude",
+   "text": "I'll merge 51 right after strings, once its checks pass."
   }
  ]
 }

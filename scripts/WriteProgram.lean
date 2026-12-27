@@ -1,9 +1,7 @@
-import Tests.X86.Program
+import Tests.X86.Life
 
-/-! Writes the program `gcd` from `Tests/X86/Program.lean` to the disk: `lake exe program`, and then `./gcd`. -/
-
-open Tests.X86
+/-! Writes Game of Life from `Tests/X86/Life.lean` to the disk: `lake exe program`, and then `./life`. -/
 
 def main : IO Unit := do
-  LeanLean.X86.writeProgram "gcd" Program.main.file
-  IO.println s!"There's a new file here, gcd, with {Program.main.file.length} bytes. On Linux with an Intel or AMD chip, run it with ./gcd"
+  LeanLean.X86.writeProgram "life" Life.main.file
+  IO.println s!"There's a new file here, life, with {Life.main.file.length} bytes. On Linux with an Intel or AMD chip, run it with ./life"

@@ -1,8 +1,7 @@
 import LeanLean.X86.MakeProgram
 import Tests.X86.Choices
 
-/-! Whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe program` writes the first one to the disk, and
-`scripts/compare_linux.py` runs all of them. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/
+/-! Small whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `scripts/compare_linux.py` runs all of them. There's a bigger one in `Life.lean`. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/
 
 namespace Tests.X86.Program
 open LeanLean LeanLean.X86 Linux
@@ -49,11 +48,73 @@ def biggest : IO Unit := do
 compile_program biggest
 theorem biggest_prints : Prints biggest.file "18446744073709551615\n" := biggest.prints
 
+/-! ## Several texts, with a wait after each -/
+
+def top (xs : List UInt64) : String := match xs with
+  | [] => "Go!\n"
+  | x :: _ => toString x ++ "\n"
+def rest (xs : List UInt64) : List UInt64 := match xs with
+  | [] => []
+  | _ :: xs => xs
+
+/-- It counts down. What it goes through is a list, and it could be any type. -/
+def countdown : IO Unit := do
+  let mut left : List UInt64 := [3, 2, 1]
+  for _ in [0:4] do
+    IO.print (top left)
+    IO.sleep 100
+    left := rest left
+compile_program countdown with 1 MB
+
+/-- **Math:** Plays(countdown.file, print "3\n", wait 0.1 s, print "2\n", wait 0.1 s, print "1\n", wait 0.1 s, print "Go!\n", wait 0.1 s)
+
+**English:** start the file, and it prints 3, 2, 1 and Go!, each on its own line, with at least a tenth of a second after each. Then it quits. -/
+theorem countdown_plays : Plays countdown.file [.print "3\n", .wait 100000000, .print "2\n", .wait 100000000, .print "1\n", .wait 100000000, .print "Go!\n", .wait 100000000] := by
+  have top_room (x : UInt64) (xs : List UInt64) (h : (toString x).utf8ByteSize ≤ 30) : top.room (x :: xs) ≤ 168 := by
+    have : textNeed 32 1 ((toString x).utf8ByteSize + "\n".utf8ByteSize) ≤ 2 ^ 6 := rowRoom_le 6 (by decide) (by rw [show "\n".utf8ByteSize = 1 by decide]; omega)
+    show 64 + (40 + textNeed 32 1 ((toString x).utf8ByteSize + "\n".utf8ByteSize)) ≤ 168
+    omega
+  have none_ : top.room [] = 40 := rfl
+  exact countdown.plays (by
+    have := top_room 3 [2, 1] (by decide); have := top_room 2 [1] (by decide); have := top_room 1 [] (by decide)
+    simp only [reelRoom, rest.room, countdown.first.room, rest]; omega)
+
 /-- All of them, with the normal program next to the file. -/
 def all : List (String × IO Unit × List Byte) :=
-  [("gcd", main, main.file), ("tenThousand", tenThousand, tenThousand.file), ("zero", zero, zero.file), ("biggest", biggest, biggest.file)]
+  [("gcd", main, main.file), ("tenThousand", tenThousand, tenThousand.file), ("zero", zero, zero.file), ("biggest", biggest, biggest.file), ("countdown", countdown, countdown.file)]
 
 /-! ## What the command says no to -/
+
+/-- This one has to know how much memory to bring along. -/
+def unsaid : IO Unit := do
+  let mut left : List UInt64 := [3, 2, 1]
+  for _ in [0:4] do
+    IO.print (top left)
+    IO.sleep 100
+    left := rest left
+/--
+error: This program makes values, so say how much memory it brings along for them, like this:
+  compile_program unsaid with 64 MB
+-/
+#guard_msgs in
+compile_program unsaid
+def one : IO Unit := IO.println 1
+/-- error: Only a program that shows pictures brings memory along. -/
+#guard_msgs in
+compile_program one with 1 MB
+
+def later : IO Unit := do
+  let mut left : List UInt64 := [3, 2, 1]
+  for _ in [0:[3, 2, 1].length] do
+    IO.print (top left)
+    IO.sleep 100
+    left := rest left
+/--
+error: How many pictures there are has to be a number that's written there, and this is
+  [3, 2, 1].length
+-/
+#guard_msgs in
+compile_program later with 1 MB
 
 def greets : IO Unit := do
   IO.println 1
@@ -61,6 +122,7 @@ def greets : IO Unit := do
 /--
 error: So far I can only make a program that prints one number, like this:
   def greets : IO Unit := IO.println (gcd 1071 462)
+Or one that shows one picture after the other. The comment of `compile_program` has an example.
 -/
 #guard_msgs in
 compile_program greets

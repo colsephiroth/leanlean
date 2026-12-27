@@ -47,6 +47,16 @@ def less (xs : List Nat) (k : Nat) : List Nat := xs.map (·.saturatingSub k)
 def tryAdd (x y : UInt64) : Option UInt64 := x.checkedAdd y
 def firstOnes (xs : List Nat) (n : Nat) : List Nat := xs.takeAtMost n
 
+/-! ### Calls on the way -/
+
+/-- A function of its own, and more to do after each call. -/
+@[noinline] def twoOf (x : UInt64) : List UInt64 := [x, x]
+def between (x : UInt64) (xs : List UInt64) : List (List UInt64) := [twoOf x, xs, twoOf (x.wrappingAdd 1)]
+/-- `copies` calls itself three times each time, and never more. So this always needs the same amount of the stack for it. -/
+def threeOf (xs : List Nat) : List (List Nat) := match xs with
+  | [] => []
+  | x :: xs => copies 3 x :: threeOf xs
+
 /-! ## Trees -/
 
 def insert (t : Tree UInt64) (x : UInt64) : Tree UInt64 := match t with

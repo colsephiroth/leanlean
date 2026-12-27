@@ -475,12 +475,20 @@ def Leaf.needs (l : Leaf) : Array Need := Id.run do
       g := s.after g
   return out
 
+/-- How much of the stack a call needs, if that's clear from the start. `f 32 x` always needs the same, also if `f n x` needs `80 * n + 192`. -/
+def depth? (n : Expr) : MetaM (Option Nat) := do
+  if let some n ← literal? n then return some n
+  let n := bareGhosts n
+  if n.hasFVar || n.hasMVar then return none
+  let .ok (.lit (.natVal n)) := Kernel.whnf (← getEnv) {} n | return none
+  return some n
+
 def stackOf (b : Backend) (loop? : Option Loop) (params : Array Expr) (count : Nat) (w : Ways) : MetaM Stack := do
   let mut s : Stack := {}
   for l in w.leaves do
     for n in l.needs do
       if isSelf loop? n.theirs then s := { s with each := max s.each (b.frame count n.at_ n.args 0) }
-      else if let some t ← literal? n.theirs then s := { s with base := max s.base (b.frame count n.at_ n.args t) }
+      else if let some t ← depth? n.theirs then s := { s with base := max s.base (b.frame count n.at_ n.args t) }
       else
         if loop?.isSome then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
         if (collectFVars {} n.theirs).fvarIds.any fun x => !params.contains (.fvar x) then
@@ -516,13 +524,18 @@ partial def isPart (part all : Expr) : MetaM (Option Expr) := do
 def leLit (a b : Expr) : Expr := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) a b rflTrue
 
 /-- A call has enough stack: `frame count at_ args theirs ≤ all`. -/
-def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Array Expr) (count : Nat) (n : Need) (less? : Option Expr) (all : Expr) : MetaM Expr := do
+partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Array Expr) (count : Nat) (n : Need) (less? : Option Expr) (all : Expr) : MetaM Expr := do
   let frame (t : Expr) := b.of ``Pieces.frame #[mkNatLit count, mkNatLit n.at_, toExpr n.args, t]
+  if (← literal? n.theirs).isNone && (← depth? n.theirs).isSome && bareGhosts n.theirs != n.theirs then
+    let theirs := bareGhosts n.theirs
+    let h ← enough b s loop? params count { n with theirs } less? all
+    let some h ← sameBare (← mkAppM ``LE.le #[frame theirs, all]) (← mkAppM ``LE.le #[frame n.theirs, all]) h | throwError "I can't say this in a simpler way:{indentExpr n.theirs}"
+    return h
   let common := #[mkNatLit count, mkNatLit n.at_, toExpr n.args]
   if let (some l, some less) := (loop?.filter fun _ => isSelf loop? n.theirs, less?) then
     return b.of ``Pieces.frame_deeper (common ++ #[mkNatLit s.each, mkNatLit s.base, l.measure.beta params, l.measure.beta n.theirs.getAppArgs, less,
       leLit (frame (mkNatLit 0)) (mkNatLit s.each)])
-  if let some t ← literal? n.theirs then
+  if let some t ← depth? n.theirs then
     let t := mkNatLit t
     let small := leLit (frame t) (mkNatLit s.base)
     if s.each > 0 then

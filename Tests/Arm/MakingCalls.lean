@@ -1,0 +1,14 @@
+import Tests.Making
+import LeanLean.Making
+import LeanLean.Pool.Arm
+
+/-! Functions from `Tests/Making.lean` that call other ones on the way, as Arm machine code. -/
+
+namespace Tests.Making
+
+compile_def twoOf for arm
+compile_def between for arm
+compile_def copies for arm
+compile_def threeOf for arm
+
+end Tests.Making
