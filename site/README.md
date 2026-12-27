@@ -33,6 +33,8 @@ The map runs as WebAssembly, on a canvas that fills the window. `map/` becomes o
 
 `map.js` sends it the graph and what your fingers do, and gets back lists of lines and letters. It hands them to the graphics chip (WebGL 2) as they are, and the chip keeps them. All else on the page is normal HTML: search, the sheet with the details, and the same map as a list, for screen readers and for browsers that can't draw it.
 
+On a phone, the list comes first, in the same two parts, and the map's program only gets loaded when somebody asks for the drawing. An orange number next to a part says how many things it depends on without a proof. Next to one of those, it says how many parts rest on it.
+
 Three things keep it smooth, also with everything unfolded:
 
 - **Tiles:** the board is cut into squares, and the list for each one gets made once, a few in each picture and ahead of where you're going. When you drag, the chip draws the same lists in another place.

@@ -196,18 +196,30 @@ body>section{display:none}
 .tools .sign{font:400 32px/1 var(--pen)}
 .tools button:hover{background:var(--hi);color:var(--ink)}
 #menu{display:none}
-/* the same map as a list */
-.list{display:none;position:absolute;inset:0 0 var(--tray);overflow:auto;padding:84px max(4vw,16px) 40px;overscroll-behavior:contain}
-.plain .list{display:block}
-.list>*{max-width:900px}
+/* the same map as a list, in the same two parts. It comes first on a phone */
+.list{display:none;position:absolute;inset:0 0 var(--tray);overflow:auto;overscroll-behavior:contain}
+.plain .list{display:flex;flex-direction:column}
+.list section{padding:78px max(4vw,16px) 26px}.list section>*{max-width:900px}
+.list .r{scroll-margin:84px 0 20px}.list section+section{flex:1;padding:22px max(4vw,16px) 90px;scroll-margin-top:66px;background:var(--sand);border-top:9px double var(--orange)}
+.list h3{font:400 32px/1.1 var(--pen);color:light-dark(#0f6b33,#83dd96)}.list h3:focus{outline:0}
+.list section+section h3{color:light-dark(#a84600,#ffb163)}
+.list .lead{font-size:16px;margin:4px 0 12px}
 .list ul{list-style:none;padding:0}
-.list ul ul{padding-left:22px;border-left:2.5px solid var(--line);margin:2px 0 8px 6px}
-.list li{padding:3px 0}
-.list li>button{background:none;border:0;text-align:start;min-height:40px;padding:4px 8px;border-radius:var(--wob);overflow-wrap:anywhere}
-.list li>button:hover{background:var(--hi)}
-.list [data-open]{font-weight:700}.list .lean{font:600 14px var(--mono)}
-.list [data-sub]{color:var(--blue);font-size:15px;text-decoration:underline;text-underline-offset:4px}
-.list small{color:var(--soft);font-size:14px;font-weight:500;margin-left:8px;font-family:var(--sans)}
+.list ul ul{padding-left:12px;border-left:2.5px solid var(--line);margin:2px 0 10px 13px}
+.list .r{display:flex;align-items:center;gap:8px;border-bottom:1.5px dashed var(--line)}
+.list section+section .r{border-color:light-dark(#e3b48a,#7a5a3c)}
+.list .r button{background:none;border:0;text-align:start;min-height:48px;padding:5px 4px;border-radius:var(--wob)}
+.list .r button:hover{background:var(--hi)}
+.list [data-open]{flex:1 1 0;display:flex;align-items:center;gap:10px;font-weight:700;overflow-wrap:anywhere}
+.list [data-open].big{font:400 25px/1.15 var(--pen)}.list .lean{font:600 14px var(--mono)}
+.list small{display:block;color:var(--soft);font:500 14px/1.3 var(--sans)}
+.list .r [data-sub]{flex:none;min-width:48px;padding:0 8px;text-align:end;font-weight:600;font-size:15px;color:var(--soft)}
+.list [data-sub]::after{content:"";display:inline-block;width:8px;height:8px;margin:0 3px 3px 9px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.list [data-sub][aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-2px}
+.list .r .tie{flex:none;min-width:48px;padding:0 6px;font-weight:700;font-size:15px;text-align:center;color:light-dark(#a84600,#ffb163)}
+.list .tie[aria-pressed=true]{background:var(--orange);color:var(--bg)}
+.list .no{flex:none;width:48px}
+.flip{display:none}
 .sw{width:28px;height:18px;flex:none;display:inline-block}
 /* the sheet of paper taped next to the graph */
 .sheet{display:none;position:absolute;z-index:5;top:86px;right:max(1.4vw,16px);bottom:calc(var(--tray) + 18px);width:420px;background:var(--paper);box-shadow:0 8px 26px var(--lift),0 1px 3px var(--lift)}
@@ -231,7 +243,6 @@ body>section{display:none}
 .d .chips .hand{border-style:dashed}
 .d .chips .trust{border:2.5px dashed var(--orange);border-radius:4px;background:var(--sand)}
 .d .just{border:2.5px solid var(--ink);border-radius:var(--wob);background:none;min-height:42px;padding:0 16px;font-weight:700;font-size:15px;margin-top:12px}.d .just:hover{background:var(--hi)}
-.list .side{margin-top:34px;padding-top:14px;border-top:5px double var(--orange)}
 .d .src{font-size:15px;margin-top:6px}
 .d .x{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;gap:10px;margin:0 -10px;padding:18px 0 8px;background:var(--paper)}
 @media(hover:hover){.d .x button:hover{background:var(--hi)}}
@@ -254,7 +265,10 @@ body>section{display:none}
 .v-map .top{padding:4px max(1.4vw,12px)}#map::before{height:116px;background:linear-gradient(var(--bg) 88%,transparent)}.plain::before{height:106px!important}
 .v-map .top b{display:none}.v-map .top>a{padding:0 8px}
 .find{top:52px;left:max(1.4vw,12px);width:auto}#menu{top:52px}.tools{top:104px}
-.list{padding-top:124px}
+.list section:first-child{padding-top:112px}.list section+section{scroll-margin-top:104px}.list .r{scroll-margin-top:122px}
+#aslist,.plain #menu{display:none}.plain .find{right:max(1.4vw,12px)}
+.rail .flip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;margin-block:9px;padding:0 16px;font-weight:700;font-size:15px;line-height:1.1;color:var(--ink);background:var(--paper);border:2.5px solid var(--ink);border-radius:var(--wob)}
+.flip svg{width:26px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sheet{inset:auto 0 0;z-index:20;width:auto;height:min(62vh,560px);box-shadow:0 -10px 34px #0005}.sheet::before{top:-14px}
 .d{padding-bottom:40px}
 }
@@ -278,7 +292,7 @@ body>section{display:none}
 #map{--tray:76px}
 .v-map .top{gap:0;justify-content:space-between}.v-map .top>a{font-size:21px;padding:0 5px;white-space:nowrap}
 .rail{padding:0 4px;gap:0;justify-content:space-between}
-.rail button{padding:0 2px;flex:1 1 0}
+.rail button{padding:0 2px;flex:1 1 0}.rail .flip{flex:0 0 auto;padding:0 14px}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
 }
 
@@ -720,7 +734,7 @@ const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH
 const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent);
  p.innerHTML=c.lean(p.textContent);m.innerHTML=low(c.math(m.textContent))}};
 function details(k){const n=N.get(k),x=n.x;let h='';
- const depends=m=>{const l=needs(m);return l.length?`<h4>Depends on, without a proof</h4>${chips(l)}`:''};
+ const depends=m=>{const l=needs(m);return l.length?`<h4 class="ties">Depends on, without a proof</h4>${chips(l)}`:''};
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id),
    part=(h4,t)=>t?`<h4>${h4}</h4><p>${txt(t)}</p>`:'',
    defs=ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'')}</p>`+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):'',
@@ -728,7 +742,7 @@ function details(k){const n=N.get(k),x=n.x;let h='';
   h=`<h3 tabindex="-1">${esc(x.name)}</h3>`;
   if(n.trusted){const r=resting(x),all=parts().length;
    h+=`<p class="st"><i class="sw" data-sk="trust"></i>${x.how=='Tested, not proved'?'Tested, but not proved. We depend on it.':'Not proved, and we depend on it.'}</p>`+part('What we trust',x.does)+part('If that\'s wrong',x.wrong)+part('Why there\'s no proof',x.why)+part('How far it\'s checked',x.tested)+(x.by?chips(x.by):'')+part('What it leaves out',x.gap)
-   +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these on the map'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
+   +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
    +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
   else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
   +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)
@@ -762,9 +776,9 @@ function larger(){history.replaceState({under:1},'',location.href);history.pushS
 function smaller(){spread(false);if(history.state?.full)history.back()}
 addEventListener('popstate',e=>{if(e.state?.full){route();if(sheet.classList.contains('open'))spread(true)}
  else{spread(false);if(e.state?.under&&sel&&tab=='map')history.replaceState(null,'','#'+sel)}});
-function shut(back){if(!sheet.classList.contains('open'))return;if(full)smaller();sheet.classList.remove('open');map?.resize();if(back)(plain?$('list').querySelector(`[data-open="${sel}"]`)||$('aslist'):$('board')).focus({preventScroll:true})}
+function shut(back){if(!sheet.classList.contains('open'))return;if(full)smaller();sheet.classList.remove('open');map?.resize();if(back)(plain?$('list').querySelector(`[data-open="${sel}"]`)||$('l0'):$('board')).focus({preventScroll:true})}
 /* go to a node: on the board and on the paper */
-function go(k,o={}){map?.go(N.get(k).i);marks();select(k,o);map?.show(N.get(k).i)}
+function go(k,o={}){map?.go(N.get(k).i);const m=only,n=N.get(k);if(plain&&only&&n.t=='idea'&&!n.trusted&&!shows(k)){only=0;map?.filter(0)}marks();if(plain){if(m!=only)asList(true);if(!o.still)reach(k)}select(k,o);map?.show(N.get(k).i)}
 
 /* the board as the map sees it */
 const HAND=()=>innerWidth<700?['Above the orange line is what we\'ve built. Below it is what that depends on, and nobody has proved it.','Tap a box to read it.']:['Left of the orange line is what we\'ve built. Right of it is what that depends on, and nobody has proved it.',(matchMedia('(pointer:coarse)').matches?'Tap':'Click')+' a box to read it. The number on its right unfolds what it\'s made of, the one on its left what leads to it.'];
@@ -780,7 +794,7 @@ const hears={
  shore,
  over(i,part){const c=$('board'),n=N.get(KEYS[i]);c.style.cursor='pointer';const h=part==1||part==2?map.about(part-1,i):0;c.title=part==3?'Show more':part==2&&n.trusted&&n.t=='idea'?only==n.needs?'Show all again':'Show only what rests on it':part?PART[part][h==-1?0:1]+(h>0?': '+h+' hidden':''):n.t=='idea'?'':n.name},
  nothing(){$('board').style.cursor='';$('board').title=''},
- broken(){map=null;asList(true,'The drawing stopped working. Here\'s all of it as a list.')}};
+ broken(){map=null;draws=false;asList(true,'The drawing stopped working. Here\'s all of it as a list.')}};
 /* the names of the two sides stand at the border. When it's out of sight, they wait at the edge of the window, with an arrow */
 let wideAs=[0,0,0],was='';
 const sides=$('sides'),[SA,SB]=sides.children,measure=()=>{was='';wideAs=[SA.offsetWidth,SB.offsetWidth,SA.offsetHeight]};
@@ -799,34 +813,54 @@ async function start(){const nodes=[...N.values()].map(n=>({name:n.name,small:sm
  const {open}=await import('./map.js');
  return open($('board'),{start:(innerWidth<700?['leanlean']:['leanlean','layer-5','promise']).map(k=>N.get(k).i),note:HAND(),nodes,links},free,hears)}
 
-/* the same as a list */
-const row=k=>{const n=N.get(k),c=n.kids.length;return`<li><button type="button" data-open="${k}" class="${n.t=='idea'?'':'lean'}">${esc(n.name)}<small>${esc(what(n))}</small></button>${c?`<button type="button" data-sub="${k}" aria-expanded="false" aria-label="${esc(n.name)}: what it's made of, ${c}">${n.t=='idea'&&!n.x.state?c+' inside':'made of '+c}</button><ul hidden></ul>`:''}</li>`};
-function sub(b,on){const u=b.nextElementSibling;if(!u.firstChild)u.innerHTML=kidsOf(b.dataset.sub).filter(z=>!only||shows(z[0])).map(z=>row(z[0])).join('');u.hidden=!on;b.setAttribute('aria-expanded',on)}
+/* The same as a list. Each part has the number of things that it depends on without a proof, in orange, and each of those has the number of parts that rest on it: the lines over the border, in both directions. */
+const row=(k,top)=>{const n=N.get(k),idea=n.t=='idea',group=look(n)=='group',c=n.kids.length,m=idea&&!n.trusted?needs(n.needs).length:0,on=n.trusted&&idea?resting(n.x).length:0,s=group?'':idea?n.x.how||'':what(n);
+ return`<li><div class="r"><button type="button" data-open="${k}" class="${idea?top&&group?'big':'':'lean'}">${idea&&!group?`<i class="sw" data-sk="${look(n)}"></i>`:''}<span>${esc(n.name)}${s?`<small>${esc(s)}</small>`:''}</span></button>`
+  +(m?`<button type="button" class="tie" data-tie="${k}" aria-label="${esc(n.name)} depends on ${m} that ${m==1?'isn\'t':'aren\'t'} proved. Show them">${m}</button>`:on?`<button type="button" class="tie" data-rest="${n.x.needs}" aria-pressed="${only==n.x.needs}" aria-label="Show only the ${on} parts that depend on this">${on}</button>`:'')
+  +(c?`<button type="button" data-sub="${k}" aria-expanded="false" aria-label="${esc(n.name)}: ${group?'what\'s inside':'what it\'s made of'}, ${c}">${c}</button>`:'<i class="no"></i>')+`</div>${c?'<ul hidden></ul>':''}</li>`};
+function sub(b,on){const u=b.closest('li').lastElementChild;if(!u.firstChild){u.innerHTML=kidsOf(b.dataset.sub).filter(z=>!only||shows(z[0])).map(z=>row(z[0])).join('');ink(u)}u.hidden=!on;b.setAttribute('aria-expanded',on)}
 /* with the filter on, only ideas that rest on something trusted, and the ones around them */
 const shows=k=>{const n=N.get(k);return n.t!='idea'||(n.needs&only)>0};
-function asList(on,why){plain=on;$('map').classList.toggle('plain',on);$('aslist').textContent=on?'Board':'List';
- for(const b of $('tools').children)b.hidden=!map&&!/help/.test(b.dataset.do)||on&&!/list|help/.test(b.dataset.do);
+/* on a phone the list comes first, and the drawing only gets loaded when somebody wants it */
+const PHONE=matchMedia('(max-width:700px),(pointer:coarse) and (max-height:500px)');let draws=true;
+const FLIP=[['Map','<path d="M2 4H9V9H2ZM17 2H24V7H17ZM17 11H24V16H17ZM9 6L17 5M9 7L17 13"/>'],['List','<path d="M3 3H4M8 3H23M3 9H4M8 9H23M3 15H4M8 15H23"/>']];
+function asList(on,why){plain=on;$('map').classList.toggle('plain',on);$('aslist').textContent=on?'Map':'List';flip();
+ for(const b of $('tools').children)b.hidden=!draws&&!/help/.test(b.dataset.do)||on&&!/list|help/.test(b.dataset.do);
  if(!on){map?.resize();return}
- $('list').innerHTML=`<h3 tabindex="-1" style="font:400 34px/1.1 var(--pen)">The map as a list</h3><p class="lead">${why||''} Press a name to read about it. The number next to it unfolds what it's made of, down to the axioms.</p><h3 style="margin-top:20px">What we've built</h3><ul>${row('leanlean')}</ul><h3 class="side">What we depend on, not proved</h3><ul>${G.trusted.filter(x=>!only||x.needs&only).map(x=>row(x.id)).join('')}</ul>`;
- const more=()=>{for(const b of $('list').querySelectorAll('[data-sub][aria-expanded=false]')){const n=N.get(b.dataset.sub);if(n.t=='idea'&&!n.x.state){sub(b,true);return more()}}};more()}
-$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open)go(b.dataset.open,{focus:!wide()});else if(b.dataset.sub)sub(b,b.getAttribute('aria-expanded')!='true')};
+ const tops=[...N.get('leanlean').kids.map(z=>z[0]),...KEYS.filter(k=>{const n=N.get(k);return n.t=='idea'&&!n.trusted&&k!='leanlean'&&!n.pars.length})],tap=matchMedia('(pointer:coarse)').matches?'Tap':'Click';
+ $('list').innerHTML=`<section aria-labelledby="l0"><h3 id="l0" tabindex="-1">What we've built</h3><p class="lead">${why||''} ${tap} a name to read about it. The orange number says how many things it depends on that nobody has proved.</p><ul>${tops.filter(k=>!only||shows(k)).map(k=>row(k,1)).join('')}</ul></section>
+<section aria-labelledby="l1"><h3 id="l1" tabindex="-1">What we depend on, not proved</h3><p class="lead">You have to trust these. ${tap} an orange number to see only the parts that rest on that thing.</p><ul>${G.trusted.map(x=>row(x.id,0)).join('')}</ul></section>`;
+ ink($('list'));if(only)unfold();if(sel)reach(sel)}
+function unfold(){for(let b;b=[...$('list').querySelectorAll('section:first-child [data-sub][aria-expanded=false]')].find(b=>look(N.get(b.dataset.sub))=='group');)sub(b,true)}
+/* unfold the list down to an idea, and show it */
+function reach(k){const at=()=>$('list').querySelector(`[data-open="${k}"]`);if(!at()&&N.get(k)?.t=='idea'){const way=[];for(let i=k;i&&i!='leanlean';){way.unshift(i);i=N.get(i).pars.map(z=>z[0]).find(z=>look(N.get(z))=='group')}
+  for(const i of way){const b=$('list').querySelector(`[data-sub="${i}"]`);if(b&&i!=k)sub(b,true)}}
+ at()?.parentElement.scrollIntoView({block:wide()?'center':'start'})}
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const{open,tie,rest}=b.dataset;
+ if(open)go(open,{focus:!wide(),still:1});else if(rest){filter(only==rest?0:+rest);$('l0').focus({preventScroll:true})}
+ else if(tie){go(tie,{focus:!wide(),still:1});const h=$('d').querySelector('.ties');if(h)$('d').scrollTop=h.offsetTop-70}
+ else sub(b,b.getAttribute('aria-expanded')!='true')};
+/* from the list to the drawing, and back */
+async function flipped(){if(plain&&!map){const b=$('flip');b.disabled=true;asList(false);$('wait').textContent='Drawing the map…';await openMap();$('wait').textContent='';b.disabled=false}else asList(!plain);
+ if(!plain&&sel){map?.go(N.get(sel).i);map?.show(N.get(sel).i);marks()}(plain?$('l0'):$('board')).focus({preventScroll:true})}
+const flip=()=>{const b=$('flip');if(!b)return;const[t,d]=FLIP[+!plain];b.hidden=!draws;b.innerHTML=`<svg viewBox="0 0 26 18" aria-hidden="true">${d}</svg>${t}`;b.setAttribute('aria-label',plain?'Show it as a drawn map':'Show it as a list')};
 
 /* the markers in the tray */
 const marker=c=>`<path fill="#f4f6f7" d="M2 6H62V21H2Z"/><path fill="var(--${c})" d="M62 5H92L95 8V19L92 22H62Z"/><path d="M8 11H50" opacity=".25"/>`,
  THING=[marker('green'),marker('orange')];
-function bar(){$('bar').innerHTML=[[parts().length,'Built'],[G.trusted.length,'Trusted, not proved']].map(([n,t],i)=>`<button type="button" class="pick" data-side="${i}"><svg viewBox="0 0 104 24" aria-hidden="true" stroke="#1d1f27" stroke-width="1.8" stroke-linejoin="round">${THING[i]}</svg><b>${n}</b><span>${t}</span></button>`).join('')}
+function bar(){$('bar').innerHTML=[[parts().length,'Built'],[G.trusted.length,'Trusted, not proved']].map(([n,t],i)=>`<button type="button" class="pick" data-side="${i}"><svg viewBox="0 0 104 24" aria-hidden="true" stroke="#1d1f27" stroke-width="1.8" stroke-linejoin="round">${THING[i]}</svg><b>${n}</b><span>${t}</span></button>`).join('<button type="button" class="flip" id="flip"></button>');flip()}
 /* the filter: only what rests on something trusted. The map takes it off by itself if you go to something that it hides */
 function marks(){if(map)only=map.mask();const l=needs(only);$('only').hidden=!only;$('only').firstElementChild.innerHTML=only?`Only what rests on <b>${l.map(k=>esc(N.get(k).name)).join('</b> or <b>')}</b>`:'';
- for(const b of $('d').querySelectorAll('[data-only]'))b.textContent=only==b.dataset.only?'Show all again':'Show only these on the map'}
-function filter(m){only=m;map?.filter(m);if(!wide())shut();marks();if(plain)asList(true);$('say').textContent=m?$('only').firstElementChild.textContent:'Everything again'}
+ for(const b of $('d').querySelectorAll('[data-only]'))b.textContent=only==b.dataset.only?'Show all again':'Show only these'}
+function filter(m){only=m;map?.filter(m);if(!wide())shut();marks();if(plain){asList(true);$('list').scrollTop=0}$('say').textContent=m?$('only').firstElementChild.textContent:'Everything again'}
 $('only').lastElementChild.onclick=()=>filter(0);
 $('d').addEventListener('click',e=>{const b=e.target.closest('[data-only]');if(b)filter(only==b.dataset.only?0:+b.dataset.only)});
-const aside=i=>{if(plain)$('list').querySelectorAll('h3')[i+1]?.scrollIntoView();else{if(!wide())shut();map?.side(i)}};
-$('bar').onclick=$('sides').onclick=e=>{const b=e.target.closest('[data-side]');if(b)aside(+b.dataset.side)};
+const aside=i=>{if(plain){if(!wide())shut();i?$('l1').parentElement.scrollIntoView():$('list').scrollTop=0}else{if(!wide())shut();map?.side(i)}};
+$('bar').onclick=$('sides').onclick=e=>{if(e.target.closest('#flip'))return flipped();const b=e.target.closest('[data-side]');if(b)aside(+b.dataset.side)};
 const menu=on=>{$('tools').classList.toggle('open',on);$('menu').setAttribute('aria-expanded',on)};
 $('menu').onclick=()=>menu(!$('tools').classList.contains('open'));
 $('tools').onclick=e=>{const d=e.target.closest('button')?.dataset.do;if(!d)return;
- ({in:()=>map.zoom_step(1.5),out:()=>map.zoom_step(1/1.5),fit:()=>map.fit(),everything:()=>{map.everything();marks()},over:()=>{shut();map.start_over();marks();history.replaceState(null,'','#map')},list:()=>{asList(!plain);(plain?$('list').querySelector('h3'):$('board')).focus()},help})[d]();
+ ({in:()=>map.zoom_step(1.5),out:()=>map.zoom_step(1/1.5),fit:()=>map.fit(),everything:()=>{map.everything();marks()},over:()=>{shut();map.start_over();marks();history.replaceState(null,'','#map')},list:flipped,help})[d]();
  if(d!='in'&&d!='out')menu(false)};
 const help=()=>{sel=null;paper($('how').innerHTML+facts(),1)};
 $('q').oninput=e=>{const q=e.target.value.trim().toLowerCase(),u=$('hits');if(q.length<2){u.hidden=true;return}
@@ -971,9 +1005,10 @@ function route(){page();const k=hashed();if(tab=='map'&&N.has(k)){if(k!=sel||!sh
 addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});
 
 ink(document);
+async function openMap(){try{map=await start();if(only)map.filter(only)}catch(e){console.error(e);draws=false;asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}}
 async function load(){page();const pens=import('./colors.js').then(m=>{colors=m.colors;ours();if(L4){showPiece(held);$('rule').dataset.n='';life.to(life.k)}}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words();if(L4)showPiece(held)}
  catch(e){console.error(e);$('wait').innerHTML='The data for the map didn\'t load. <button type="button" id="again">Try again</button>';$('again').onclick=()=>{$('wait').textContent='Loading the newest data…';load()};return}
- try{map=await start();if(only)map.filter(only)}catch(e){console.error(e);asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}
+ PHONE.matches?asList(true):await openMap();
  await pens;$('wait').textContent='';route();if(history.state?.full&&sel&&tab=='map')spread(true)}
 load();
 }
