@@ -278,7 +278,7 @@
    "id": "life",
    "name": "Game of Life, proved all the way",
    "state": "built",
-   "does": "A program of 44,042 bytes that plays Game of Life on the screen: a gun that sends out gliders, 840 pictures in all. Every cell in every picture is the way the rules say, and that's proved.",
+   "does": "A program of 60,840 bytes that plays Game of Life on the screen: a gun that sends out gliders, 840 pictures in all. Every cell in every picture is the way the rules say, and that's proved.",
    "why": "It's the first program here that's fun to look at. It needs nearly everything that the compiler can do: numbers, types of your own, strings, memory, and calls.",
    "defs": [
     {

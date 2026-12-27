@@ -16,7 +16,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
-*That's the program. It's an ordinary Lean `main`, compiled to a file of 44,042 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
+*That's the program. It's an ordinary Lean `main`, compiled to a file of 60,840 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -1305,7 +1305,7 @@ inductive Comes (enough : Prop) : Asks bits β → Except OutOfMemory β → Pro
 
 Inside of `New`, every value that may need memory has to be in a `make`. `compile_def` says so if one isn't.
 
-**How fast it is.** Nobody has proved anything about time, so this is only measured: nanoseconds for each element, on one x86-64 server, next to what Lean's own compiler makes from the same functions. This was before there were arrays.
+**How fast it is.** Nobody has proved anything about time, so this is only measured: nanoseconds for each element, on one x86-64 server, next to what Lean's own compiler makes from the same functions. This was before there were arrays, and before numbers of any size.
 
 | | Ours | Lean's |
 | --- | --- | --- |
@@ -1344,12 +1344,12 @@ compile_def sort
 
 theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 368
+    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 528
 
 theorem sort_same (xs : Array Nat) : (sort xs).Perm xs
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 368 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs) boxes in a row were free. And sort(xs) is a permutation of xs.
+- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs) boxes in a row were free. And sort(xs) is a permutation of xs.
 - **English:** it's the same promise as for lists, and the second theorem is ordinary math about an ordinary function. If nobody else has the array, every swap happens right where it is, with no new memory. If somebody has it, the first swap makes a copy, and the rest happens in there. So nobody ever sees their own array change.
 
 `xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` is refused, because it makes up an answer.
@@ -1580,7 +1580,7 @@ compile_program main with 256 MB
 ```
 
 - **Math:** let b₀ = gun and bₖ₊₁ = next(bₖ). For k = 0, …, 839, in this order, the program prints show(bₖ) and waits 0.05 seconds.
-- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 44,042 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
+- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 60,840 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
 
 The rules are written down the way anybody would tell them:
 
