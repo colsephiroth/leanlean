@@ -1419,7 +1419,7 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
             asks = least != most_
             # One that calls itself in the middle takes 256 off each time.
             enough = 3584 if name_ == "table" else 1536
-            spare = random.choice([0, 1279]) if asks and random.random() < 0.05 else enough
+            spare = random.choice([0, 1264]) if asks and random.random() < 0.05 else enough
             stack = max(least, spare) if asks else least
             code, addresses = beside(name, code, others)
             ADDRESSES.clear()
