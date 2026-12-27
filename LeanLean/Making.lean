@@ -335,6 +335,27 @@ A `Nat` that's below 2⁶³ goes in a word, and a bigger one has a block of its 
 /-- A number that's written in the program. -/
 def numeral? (e : Expr) : Option Nat := if e.isConstOf ``Nat.zero then some 0 else e.nat? <|> e.rawNatLit?
 
+/-- A number of a few bytes that's clear already, like `'A'.val - 'a'.val`. It's worked out one step at a time, because Lean itself can lose its way in there. -/
+partial def closedNumber? (e : Expr) : MetaM (Option Nat) := do
+  if e.hasFVar || e.hasMVar then return none
+  let bits := fun (t : Expr) => [(``UInt8, 8), (``UInt16, 16), (``UInt32, 32), (``UInt64, 64)].find? (t.isConstOf ·.1) |>.map (·.2)
+  match e.getAppFnArgs with
+  | (``Char.val, #[c]) => return (← getCharValue? c).map (·.toNat)
+  | (``OfNat.ofNat, #[t, n, _]) => return do let k ← n.rawNatLit?; let b ← bits t; pure (k % 2 ^ b)
+  | (op, #[t, _, _, _, a, b]) =>
+    unless [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains op do return none
+    let some w := bits t | return none
+    let some x ← closedNumber? a | return none
+    let some y ← closedNumber? b | return none
+    return some ((if op == ``HAdd.hAdd then x + y else if op == ``HMul.hMul then x * y else 2 ^ w + x - y) % 2 ^ w)
+  | _ => return none
+
+/-- `e`, with every such number written out. -/
+def writtenOut (e : Expr) : MetaM Expr := Meta.transform e fun x => do
+  unless x.isAppOfArity ``HAdd.hAdd 6 || x.isAppOfArity ``HSub.hSub 6 || x.isAppOfArity ``HMul.hMul 6 do return .continue
+  let some n ← closedNumber? x | return .continue
+  return .done (← mkNumeral (x.getArg! 0) n)
+
 /-- `a + b`, `a - b`, `a * b`, `a / b`, `a % b`, `a &&& b`, `a ||| b` or `a ^^^ b`, and the pool's function for that. -/
 def natOp? (e : Expr) : Option (Name × Expr × Expr) := match e.getAppFnArgs with
   | (``HAdd.hAdd, #[.const ``Nat _, _, _, _, a, b]) => some (``addNat, a, b)
@@ -1194,6 +1215,9 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       let v ← if v.isAppOfArity ``String.Pos.Raw.mk 1 then pure v else if let some v ← unfoldDefinition? p then headFirst v else pure v
       return if v.isAppOfArity ``String.Pos.Raw.mk 1 then .done v.appArg! else .done x
     return ← ready (.again plain (some h))
+  if isPure s e then
+    let plain ← writtenOut e
+    if plain != e then return ← ready (.again plain none)
   match e.getAppFnArgs with
   | (``BEq.beq, #[.const ``Nat _, _, a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq) a b)
   | (``bne, #[.const ``Nat _, _, a, b]) => return ← asks (mkNot (eqOf natType a b)) (mkApp2 (mkConst ``nat_bne) a b)
@@ -2477,11 +2501,13 @@ def withFree (s : Now) (spot : Spot) (w fine : Expr) (k : Now → MakeM Expr) : 
     noting (← s.fineFor has) fine fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
 
 /-- The new cell is in front, and now it has a name. -/
-def withCell (s : Now) (spot : Spot) (a P took : Expr) (rest : List Has) (now : Option (Nat × Array (Role × Expr)) := none) (k : Now → MakeM Expr) : MakeM Expr := do
+def withCell (s : Now) (spot : Spot) (a P took : Expr) (rest : List Has) (now : Option (Nat × Array (Role × Expr)) := none) (k : Now → MakeM Expr) (written := false) : MakeM Expr := do
   let m ← read
   let l ← s.left
   let _ := now
-  naming `P poolType P fun P' => do
+  -- For something that's written from a number, `P` stays what it is: a part of what came back. With a name of its own, Lean would sometimes work out how the number gets written, only to see that it's the same one.
+  let poolNow (k : Expr → MakeM Expr) : MakeM Expr := if written then k P else naming `P poolType P k
+  poolNow fun P' => do
     noting (← leOf l (leftOf m.desk P')) (← mkAppM ``Nat.le_of_eq #[← mkEqSymm (← mkAppM ``Took.left #[took])]) fun _ => do
       withNew { s with P := P' } spot.e a false fun s v => do
         let has := .value v a v false :: rest
@@ -3005,6 +3031,8 @@ def itemsOf (xs : Expr) : MetaM Expr := do
 def rawNat (i : Expr) : MetaM (Expr × Expr) := do
   let word := mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) i
   if i.isAppOfArity ``BitVec.toNat 2 then return (i.appArg!, saying (eqOf wordType i.appArg! word) (mkApp (mkConst ``word_again) i.appArg!))
+  -- The same, with `UInt64` around it. Without this, Lean would have to look into what the word is, and it could end up counting to a large number there.
+  if let some x := i.app1? ``UInt64.toNat then if let some w := x.app1? ``UInt64.ofBitVec then return (w, saying (eqOf wordType w word) (mkApp (mkConst ``word_again) w))
   let w := match i.nat? <|> i.rawNatLit? with | some n => wordIs n | none => word
   return (w, saying (eqOf wordType w word) (mkApp2 (mkConst ``rfl [1]) wordType w))
 
@@ -3235,11 +3263,11 @@ def writing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     if e.isAppOf ``String.singleton then
       let x := mkApp (mkConst ``Char.val) i
       return ← calling (← poolFn ``oneText) #[m.desk, a, x, cap, ghost natType (mkNatLit n), ghost natType l, ghost (mkConst ``Char) i, rest, s.P] (← mkAppM ``letter_text_pre #[empty, ← mkEqRefl x]) fun P _ h => do
-        withCell s spot a P (← mkAppM ``letter_took #[h]) s.has.tail none k
+        withCell s spot a P (← mkAppM ``letter_took #[h]) s.has.tail none k (written := true)
     let (iw, hi) ← rawNat i
     let small ← if i.isAppOfArity ``UInt64.toNat 1 then pure (mkApp (mkConst ``UInt64.toNat_lt) i.appArg!) else byNumbers (← ltOf i (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64]))
     calling (← poolFn ``numberText) #[m.desk, a, iw, cap, ghost natType (mkNatLit n), ghost natType l, rest, s.P] empty fun P _ h => do
-      withCell s spot a P (← mkAppM ``number_took #[h, hi, small]) s.has.tail none k
+      withCell s spot a P (← mkAppM ``number_took #[h, hi, small]) s.has.tail none k (written := true)
 
 /-- One step with an array or a string. -/
 def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do

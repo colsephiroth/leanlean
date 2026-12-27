@@ -538,7 +538,8 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   -- Often it's about two plain numbers, or it follows from very little. Then the facts would only be in the way, and there can be many, about big things.
   if !p.hasFVar && !p.hasMVar then if let some h ← try' p `(tactic| decide) then return h
   -- Has somebody said just that?
-  let said ← facts.mapM fun h => do instantiateMVars (← inferType h)
+  -- That there's a letter with some number says how big it is.
+  let said ← facts.mapM fun h => do Core.betaReduce (← deltaExpand (← instantiateMVars (← inferType h)) fun f => f == ``UInt32.isValidChar || f == ``Nat.isValidChar)
   if let some i := said.findIdx? (· == p) then return facts[i]!
   let bare := bareGhosts p
   let near (t : Expr) : MetaM Bool := do
@@ -1005,8 +1006,13 @@ def sameWord (x e : Expr) : MetaM Bool := do
 where
   /-- Something like `(x + y).toNat`, for numbers of two or four bytes. Looking into that takes long and finds nothing: only a variable or a field can be one of the function's own. -/
   workedOut (n : Expr) : MetaM Bool := do
+    -- With one of those inside, it's the same.
+    if (n.isAppOfArity ``UInt64.toNat 1 || n.isAppOfArity ``BitVec.toNat 2) && (n.find? fun x => [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].any (x.isAppOfArity · 6) && isShortType (x.getArg! 0)).isSome then return true
     unless shortTypes.any fun c => n.isAppOfArity (c ++ `toNat) 1 do return false
-    let .const f _ := (← whnfCore n.appArg!).getAppFn | return false
+    let x ← whnfCore n.appArg!
+    let .const f _ := x.getAppFn | return false
+    -- The number of a letter that's made right here.
+    if let some c := x.app1? ``Char.val then if (← whnfCore c).isAppOf ``Char.mk then return true
     return !(← getProjectionFnInfo? f).any (!·.fromClass)
 
 /-- The same, but without looking at what it's a field of. -/
@@ -1337,6 +1343,7 @@ partial def short (c : Name) (u : Expr) : ReadM (Num × Expr) := do
   let letter? := match u with
     | .proj ``Char 0 x => some x
     | _ => u.app1? ``Char.val
+  if let some x := letter? then if let some v := (← whnfCore x).app2? ``Char.mk then return ← short c v.1
   if let some x := letter? then return ← as (mkApp (mkConst ``Char.toNat) x) (← mkEqRefl n)
   let via (is : Expr) : ReadM (Num × Expr) := do
     let some (_, _, m) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
