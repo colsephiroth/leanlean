@@ -18,6 +18,13 @@ here = os.path.dirname(os.path.abspath(__file__))
 folder, checked = os.path.abspath(sys.argv[1]), os.environ.get("CHECKED")
 clone = os.path.join(checked, "code") if checked else os.path.dirname(here)
 hand = json.load(open(os.path.join(clone, "site", "ideas.json"), encoding="utf-8"))
+if "trusted" not in hand:
+    # The checked version is older than this form of ideas.json. So the newest one stands in for it, without the parts whose files aren't checked yet.
+    hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
+    later = {x["id"] for x in hand["ideas"] if not all(os.path.isfile(os.path.join(clone, f.partition(" | ")[0])) for f in x.get("on", []))}
+    hand["ideas"] = [dict(x, **({"kids": [k for k in x["kids"] if k not in later]} if "kids" in x else {})) for x in hand["ideas"] if x["id"] not in later]
+    for l in hand["lanes"]: l["parts"] = [i for i in l["parts"] if isinstance(i, dict) or i not in later]
+    if later: print("Not checked yet, so it isn't on the map:", ", ".join(sorted(later)))
 bad = []
 
 def run(*a, cwd=clone): return subprocess.run(a, cwd=cwd, capture_output=True, text=True)
