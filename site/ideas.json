@@ -5,7 +5,7 @@
    "parts": [
     "look-values",
     "make-values",
-    "names",
+    "small-types",
     "make",
     "look-rows",
     "arrays",
@@ -131,7 +131,7 @@
     "arrays",
     "strings",
     "big-numbers",
-    "names",
+    "small-types",
     "below-zero",
     "handed",
     "closures",
@@ -364,7 +364,7 @@
     "arrays",
     "strings",
     "big-numbers",
-    "names",
+    "small-types",
     "below-zero",
     "handed",
     "closures",
@@ -1070,7 +1070,7 @@
    ]
   },
   {
-   "id": "names",
+   "id": "small-types",
    "name": "Names, and a Bool in a structure",
    "state": "built",
    "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure.",
