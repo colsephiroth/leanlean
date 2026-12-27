@@ -28,7 +28,7 @@ partial def owner (env : Environment) (ours : Name → Bool) (n : Name) : Name :
   if let some i := env.getProjectionFnInfo? n then return owner env ours i.ctorName
   if written env n || isMade n then return n
   match n with
-  | .str (.str p "_program") _ => if ours (.str p "compiled") then return .str p "compiled"
+  | .str (.str p "_program") _ | .str (.str p "code") _ | .str p "linked" | .str p "anywhere" => if ours (.str p "compiled") then return .str p "compiled"
   | .str p "native_eq" => if ours (.str p "native") then return .str p "native"
   | _ => pure ()
   let mut p := (unmangle n).getPrefix

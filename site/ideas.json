@@ -434,17 +434,28 @@
      "steps": [
       {
        "say": "The machine code is what the small steps turn into.",
-       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte.",
+       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.",
        "by": [
-        "LeanLean.Compile.Pieces.bytesOf"
+        "LeanLean.Compile.Pieces.shape",
+        "LeanLean.Compile.sameShape_eq"
+       ]
+      },
+      {
+       "say": "Each call goes to the right function.",
+       "why": "Every function that it needs is there once, further on in the same code. Lean works out where each of them begins, and checks that each gap has the call that goes there.",
+       "by": [
+        "LeanLean.Compile.Pieces.Linked",
+        "LeanLean.Compile.Pieces.shape_filled"
+       ],
+       "see": [
+        "calls"
        ]
       },
       {
        "say": "Everything fits.",
        "why": "There are enough registers, and each jump gets where it has to go. Those are questions with a yes or a no, and Lean works them out.",
        "by": [
-        "LeanLean.Compile.ok_are",
-        "LeanLean.Compile.fits_are"
+        "LeanLean.Compile.Pieces.ok"
        ]
       },
       {
