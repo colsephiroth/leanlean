@@ -510,11 +510,12 @@ def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 /-- Try to prove something small, with these facts and everything in the context. -/
 def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let try' (p : Expr) (tactic : MetaM Syntax) : MetaM (Option Expr) := withoutModifyingMCtx do
-    try
+    -- Some of them can also get lost, and then this one didn't work.
+    tryCatchRuntimeEx (do
       let g ← mkFreshExprMVar p
       let (rest, _) ← Elab.runTactic g.mvarId! (← tactic)
-      if rest.isEmpty then return some (← instantiateMVars g) else return none
-    catch e => if e.isInterrupt then throw e else return none
+      if rest.isEmpty then return some (← instantiateMVars g) else return none)
+      fun e => if e.isInterrupt then throw e else return none
   -- Often it's about two plain numbers, or it follows from very little. Then the facts would only be in the way, and there can be many, about big things.
   if !p.hasFVar && !p.hasMVar then if let some h ← try' p `(tactic| decide) then return h
   -- Has somebody said just that?
@@ -1227,8 +1228,12 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
   | (``HXor.hXor, #[_, _, _, _, a, b]) | (``Nat.xor, #[a, b]) => return ← two ``xor_nat .xor a b
   | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``Nat.shiftLeft, #[a, b]) => return ← two ``shl_nat .shl a b #[← near n b]
   | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``Nat.shiftRight, #[a, b]) => return ← two ``shr_nat .shr a b #[← near n b, ← fits a]
-  | (.str c "ctorIdx", _) => if ← isChoice c then return ← choiceNumber n.appArg!
-  | (``Choice.which, #[_, _, v]) => return ← choiceNumber v
+  | (.str c "ctorIdx", _) => if ← isChoice c then
+    addFact (hinted (← mkAppM ``LT.lt #[n, mkNatLit 256]) (← mkAppM ``Choice.small #[n.appArg!]))
+    return ← choiceNumber n.appArg!
+  | (``Choice.which, #[_, _, v]) =>
+    addFact (← mkAppM ``Choice.small #[v])
+    return ← choiceNumber v
   | (``UInt64.toNat, #[u]) =>
     addFact (mkApp (mkConst ``UInt64.toNat_lt) u)
     let (a, h) ← u64 u
