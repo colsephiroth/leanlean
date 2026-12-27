@@ -53,18 +53,8 @@ jobs:
           key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           # The newest one from main that has the same Lean and the same settings.
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
-      - name: Look
-        run: |
-          python3 -c "import json;t=json.load(open('.lake/build/lib/lean/Checks.trace'));print(t['inputs'][:3])" || true
-          find . -name '*.lean' | sort | xargs sha256sum | sha256sum; find . -name '*.lean' | grep -v '^./[LTCRs]' || true
-          for l in Costs Readme LeanLean Tests; do python3 -c "import json,sys;t=json.load(open('.lake/build/lib/lean/$l.trace'));print('$l',t['depHash'],t['inputs'][0])" || true; done
       - name: Build, and check every proof
         run: lake build
-      - name: Look again
-        run: |
-          python3 -c "import json;t=json.load(open('.lake/build/lib/lean/Checks.trace'));print(t['inputs'][:3])" || true
-          find . -name '*.lean' | sort | xargs sha256sum | sha256sum; find . -name '*.lean' | grep -v '^./[LTCRs]' || true
-          for l in Costs Readme LeanLean Tests; do python3 -c "import json,sys;t=json.load(open('.lake/build/lib/lean/$l.trace'));print('$l',t['depHash'],t['inputs'][0])" || true; done
       - name: Build the programs too, for the cache
         if: github.event_name == 'push'
         run: lake build native program
