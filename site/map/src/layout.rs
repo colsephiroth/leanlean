@@ -31,6 +31,13 @@ impl Box {
     pub fn meets(&self, o: &Box) -> bool {
         self.x < o.right() && o.x < self.right() && self.y < o.bottom() && o.y < self.bottom()
     }
+    /// Its left and upper edges belong to it, and the other two don't.
+    pub fn holds(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+    pub fn covers(&self, o: &Box) -> bool {
+        self.x <= o.x && self.y <= o.y && self.right() >= o.right() && self.bottom() >= o.bottom()
+    }
     pub fn grow(&self, x: f32, y: f32) -> Box {
         Box { x: self.x - x, y: self.y - y, w: self.w + 2. * x, h: self.h + 2. * y }
     }

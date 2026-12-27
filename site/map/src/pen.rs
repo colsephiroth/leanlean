@@ -1,6 +1,8 @@
 //! The pen. Every line has a little shake, and it's always the same shake for the same thing.
 
-/// A piece of a line, or a filled box if `r` is negative. This is what the graphics chip gets, 24 bytes each.
+use crate::layout::Box;
+
+/// A piece of a line, or a filled box if `r` is negative. This is what the graphics chip gets, 24 bytes each, and four times: once for each corner.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Seg {
@@ -45,9 +47,14 @@ pub struct Pen<'a> {
     pub y: f32,
     pub color: Color,
     pub width: f32,
-    /// How many pixels a unit is, so that small curves get few pieces.
-    pub scale: f32,
+    /// How far a curve may be off, in units, so that it gets no more pieces than it needs.
+    pub off: f32,
+    /// Only pieces with their middle in here get drawn. The board is cut into tiles, and this way each piece belongs to one.
+    pub tile: Option<Box>,
 }
+
+/// No piece of a line that's cut into tiles is longer than this.
+pub const LONGEST: f32 = 200.;
 
 impl Pen<'_> {
     pub fn line(&mut self, a: P, b: P) {
@@ -55,8 +62,19 @@ impl Pen<'_> {
     }
 
     fn seg(&mut self, a: P, b: P, r: f32) {
-        let (x, y) = (self.x, self.y);
-        self.out.push(Seg { a: [a.0 + x, a.1 + y], b: [b.0 + x, b.1 + y], r, color: self.color });
+        let (x, y, color) = (self.x, self.y, self.color);
+        let Some(tile) = self.tile else {
+            self.out.extend([Seg { a: [a.0 + x, a.1 + y], b: [b.0 + x, b.1 + y], r, color }; 4]);
+            return;
+        };
+        let n = ((b.0 - a.0).hypot(b.1 - a.1) / LONGEST).ceil().max(1.);
+        let at = |i: f32| (a.0 + (b.0 - a.0) * i / n, a.1 + (b.1 - a.1) * i / n);
+        for i in 0..n as usize {
+            let (p, q, m) = (at(i as f32), at(i as f32 + 1.), at(i as f32 + 0.5));
+            if tile.holds(m.0, m.1) {
+                self.out.extend([Seg { a: [p.0 + x, p.1 + y], b: [q.0 + x, q.1 + y], r, color }; 4]);
+            }
+        }
     }
 
     pub fn path(&mut self, points: &[P]) {
@@ -99,8 +117,8 @@ impl Pen<'_> {
     }
 
     pub fn curve(&self, a: P, b: P, c: P, d: P, to: &mut Vec<P>) {
-        let long = ((d.0 - a.0).hypot(d.1 - a.1) + (b.0 - a.0).hypot(b.1 - a.1)) * self.scale;
-        let n = ((long / if self.scale > 0.4 { 7. } else { 14. }) as usize).clamp(2, 24);
+        let bent = (a.0 - 2. * b.0 + c.0).hypot(a.1 - 2. * b.1 + c.1).max((b.0 - 2. * c.0 + d.0).hypot(b.1 - 2. * c.1 + d.1));
+        let n = ((0.75 * bent / self.off).sqrt().ceil() as usize).clamp(1, 32);
         for i in if to.is_empty() { 0 } else { 1 }..=n {
             let t = i as f32 / n as f32;
             let s = 1. - t;
@@ -162,6 +180,9 @@ impl Pen<'_> {
     /// Slanted strokes over a box, from the left up to `part` of its width.
     pub fn shade(&mut self, w: f32, h: f32, dice: &mut Dice, gap: f32, part: f32) {
         let w = w * part;
+        // It's faint and wide, so nobody sees the corners.
+        let off = self.off;
+        self.off = off * 3.;
         let mut c = gap * 0.8;
         while c < w + h - gap * 0.4 {
             let (a, b) = ((c.min(w) - 1., 1f32.max(c - w)), (1f32.max(c - h), c.min(h) - 1.));
@@ -169,5 +190,6 @@ impl Pen<'_> {
             self.path(&s);
             c += gap * (0.85 + dice.roll() * 0.3);
         }
+        self.off = off;
     }
 }
