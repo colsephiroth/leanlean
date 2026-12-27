@@ -710,7 +710,7 @@ partial def isBusy (c : Name) : ReadM Bool := do
   let env ← getEnv
   let set (b : Bool) : ReadM Bool := do modify fun s => { s with busy := s.busy.insert c b }; return b
   -- The number of a name is there already.
-  if let .str _ s := c then if s == "_choice" || s == "ctorIdx" then return ← set false
+  if let .str _ "_choice" := c then return ← set false
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
   if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false

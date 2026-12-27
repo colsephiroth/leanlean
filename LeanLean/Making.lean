@@ -2076,7 +2076,9 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     get (← mkAppM ``bne #[b, ← mkNumeral (mkConst ``UInt8) 0]) (← mkAppM ``Pool.getBool_is #[can])
   else if ← isChoiceType type then
     let can ← mkAppM ``Fine.which_can #[fine, at_]
-    let is ← mkAppM ``Choice.named_is #[← mkAppM ``Pool.getWhich_is #[can]]
+    let which ← mkAppM ``Choice.which #[p.v]
+    let b ← mkAppM ``Pool.getByte #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (mkApp (mkConst ``UInt8.ofNat) which), can]
+    let is ← mkAppM ``Choice.named_is #[← mkExpectedTypeHint (← mkAppM ``Pool.getWhich_is #[can]) (← mkEq which (mkApp (mkConst ``UInt8.toNat) b))]
     get (← mkEqRhs is) is
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 
