@@ -2904,9 +2904,11 @@ def lowArgs (s : Now) (args : Array Expr) : MetaM (Array Expr × List Expr) := d
 def Now.spending (s : Now) (need before is : Expr) (k : Now → Expr → MakeM Expr) : MakeM Expr := do
   unseen need (fun x => return (eqOf natType x x, mkApp2 (mkConst ``rfl [1]) natType need)) fun n => do
     if s.short then return ← k s n
-    let (first, others) := (Now.spends.plus? s.needs).getD (s.needs, mkNatLit 0)
+    let both? := Now.spends.plus? s.needs
+    let (first, others) := both?.getD (s.needs, mkNatLit 0)
     unless ← isDefEq before first do throwError "I counted this another way before:{indentExpr before}\nand{indentExpr first}"
-    let isSum ← mkCongrArg (← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (← addOf z others)) is
+    -- If nothing comes after it, the count doesn't say `+ 0`, and Lean shouldn't have to find out how much this is to see that it's the same.
+    let isSum ← if both?.isNone then mkEqTrans is (← mkEqSymm (mkApp (mkConst ``Nat.add_zero) need)) else mkCongrArg (← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (← addOf z others)) is
     unseen others (fun x => return (eqOf natType s.atom (← addOf n x), isSum)) fun atom => k { s with needs := others, atom } n
 
 /-- A function gave back `r`, a new value and a pool, or 0 if there was no room. -/
