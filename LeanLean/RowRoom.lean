@@ -119,4 +119,10 @@ theorem roomWord_huge {n : UInt64} (h : (roomWord n).toNat < n.toNat) : 2 ^ 64 �
 /-- How many boxes a pool needs for a new number `n`, if there may be `k` words in it for a while. `at_` is where the words start. A number below `limit` goes into a word, and nobody can have more than `most` words. -/
 def numberNeed (limit at_ most n k : Nat) : Nat := if n < limit then 0 else if k ≤ most then rowRoom (at_ + 8 * k) else tooMuch
 
+-- `toNat` gives 0 for a number on the other side of 0, and that's what's wanted here: there's nothing to compare on that side. `need_int` proves that this asks whether the word can hold it.
+set_option linter.panic false in
+/-- The same for a new `Int`. From −`half` up to `half` − 1 it goes into a word, and otherwise there may be `k` words in its block. It asks about natural numbers, one for each side of 0, because then Lean never has
+to count up to `half` when it compares two of these. -/
+def intNeed (half at_ most : Nat) (i : Int) (k : Nat) : Nat := if i.toNat < half ∧ (-i).toNat ≤ half then 0 else if k ≤ most then rowRoom (at_ + 8 * k) else tooMuch
+
 end LeanLean

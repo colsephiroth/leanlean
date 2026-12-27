@@ -210,6 +210,7 @@ where
       -- A small one needs nothing.
       if let (some limit, some n) := (limit.nat? <|> limit.rawNatLit?, n.nat? <|> n.rawNatLit?) then if n < limit then return [({}, false)]
       return [({ numbers := 1 }, false)]
+    | .const ``intNeed _, _ => return [({ numbers := 1 }, false)]
     | .const ``dite _, #[_, _, _, a, b] | .const ``ite _, #[_, _, _, a, b] => return few ((← through self a) ++ (← through self b))
     | f@(.fvar _), _ => if self == some f then return [({}, true)] else unknown
     | .const c _, args =>
