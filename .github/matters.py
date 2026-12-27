@@ -9,7 +9,7 @@ changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
 def safe(f):
     if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
     if f in (b"site/film.txt.gz", b"site/life.json"): return False   # these come from the demo, and are compared with it
-    return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
+    return f.startswith((b"site/", b"log/", b"Snippets/")) or f in (b"LICENSE", b"README.md", b".github/workflows/site.yml", b".github/workflows/snippets.yml")
 other = [f for f in changed if not safe(f)]
 skip = bool(changed) and not other
 print(f"{len(changed)} files changed.", "None of them matters here, so the rest is skipped." if skip else f"Everything runs, because of {other[:10]}.")
