@@ -1,4 +1,11 @@
-# On each pull request, and on main after a merge: builds everything from nothing, which checks every proof, and runs the compiled code on real chips.
+# On each pull request, and on main after a merge: checks every proof, and runs the compiled code on real chips.
+#
+# Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
+# so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
+#
+# Nobody else can change what's in the cache. GitHub keeps one for each branch, and a pull request can read main's but not write to it: whatever a pull request saves,
+# also if it changes this file, is only for later runs of that same pull request.
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache
 name: Check the proofs and run the code
 
 # With `pull_request`, code from somebody else's copy of the repository gets no secrets and can only read. `pull_request_target` would change that.
@@ -37,8 +44,28 @@ jobs:
           mkdir ~/lean
           curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-$computer.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      - &restore
+        name: Start from what main has built
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          # The newest one from main that has the same Lean and the same settings.
+          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - name: Build, and check every proof
         run: lake build
+      - name: Build the programs too, for the cache
+        if: github.event_name == 'push'
+        run: lake build native program
+      - &save
+        name: Keep what's built for pull requests
+        # One for each kind of chip. The one for x86-64 comes from the job `lake build`.
+        if: github.event_name == 'push' && matrix.chip != 'x86-64'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: *key
 
   run:
     name: run on ${{ matrix.chip }}
@@ -49,13 +76,14 @@ jobs:
           - {chip: x86-64, computer: ubuntu-24.04, cases: CasesX86, compare: compare_x86.py}
           - {chip: Arm, computer: ubuntu-24.04-arm, cases: CasesArm, compare: compare_arm.py}
     runs-on: ${{ matrix.computer }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
     steps:
       - *checkout
       - *lean
+      - *restore
       - name: Get LLVM, which reads the same bytes
         run: |
           sudo apt-get update
@@ -77,3 +105,7 @@ jobs:
         run: |
           lake exe program
           test "$(./gcd)" = 21
+      - name: Check every proof on Arm too, before anything goes into the cache
+        if: matrix.chip == 'Arm' && github.event_name == 'push'
+        run: lake build
+      - *save

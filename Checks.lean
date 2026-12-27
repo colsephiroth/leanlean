@@ -66,6 +66,49 @@ def onlyLeansAxioms (files : Array Name) : IO Nat := unsafe withImportModules (f
           todo := todo.push next
   return count
 
+/-- Where a build that passed writes down which files Lean's separate checker accepted, and what was in them. -/
+def accepted : FilePath := ".lake" / "build" / "accepted.txt"
+
+/-- The SHA-256 of each of these files. There's none if this computer has no program for that. -/
+def sha256 (paths : Array FilePath) : IO (Option (Array String)) := do
+  for (cmd, args) in [("sha256sum", #[]), ("shasum", #["-a", "256"])] do
+    let some out ← (some <$> IO.Process.output { cmd, args := args ++ paths.map (·.toString) }) <|> pure none | continue
+    let sums := ((out.stdout.splitOn "\n").filter (· != "")).toArray.map fun line => (line.splitOn " ").head!
+    if out.exitCode = 0 && sums.size = paths.size then return some sums
+  return none
+
+/-- What `accepted` should say now: a line for this Lean and this file, and one for what the build made from each file. -/
+def lines (files : Array Name) : IO (Option (Array String)) := do
+  let mut paths := #[("Checks.lean" : FilePath)]
+  let mut parts := #[]   -- where each file's paths are
+  for file in files do
+    let mine ← (#["olean", "olean.server", "olean.private"].map (modToFilePath ".lake/build/lib/lean" file ·)).filterM (·.pathExists)
+    parts := parts.push (file, paths.size, paths.size + mine.size)
+    paths := paths ++ mine
+  let some sums ← sha256 paths | return none
+  return some (#[s!"Lean {versionString} {githash} {sums[0]!}"] ++ parts.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList))
+
+/-- The files that Lean's separate checker has to go through. If it accepted a file before, it would do that again, as long as nothing has changed that it looks at: Lean itself, what the build
+made from the file, and the same for everything that the file imports. A file is left out only then. If anything is unclear, it's every file. -/
+def toCheck (files : Array Name) (now : Option (Array String)) : IO (Array Name) := do
+  let some now := now | return files
+  unless ← accepted.pathExists do return files
+  let before := Std.HashSet.ofList ((← IO.FS.readFile accepted).splitOn "\n")
+  unless (now.take 1).all before.contains do return files
+  let changed := (now.filter (!before.contains ·)).map fun line => (line.splitOn " ").head!
+  let mut imports : NameMap (Array Name) := {}
+  for file in files do
+    let (data, _) ← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")
+    imports := imports.insert file (data.imports.map (·.module))
+  let mut out : NameSet := {}
+  -- Again and again, until it finds nothing new: a file that changed, and every file that imports one of those.
+  repeat
+    let more := files.filter fun file => !out.contains file && (changed.contains s!"{file}" ||
+      (imports.getD file #[]).any fun i => out.contains i || !files.contains i && ![`Init, `Std, `Lean, `Lake].contains i.getRoot)
+    if more.isEmpty then break
+    out := more.foldl .insert out
+  return files.filter (out.contains ·)
+
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them.
 
 It runs once for each program, and four times for everything else, all at the same time. Each of the four gets about as much to do, going by how much the build wrote down for a file. Each run goes through one file after
@@ -77,7 +120,7 @@ def checkedAgain (files : Array Name) : IO Unit := do
   for (file, size) in sized.qsort (·.2 > ·.2) do
     let least := (Array.range parts.size).foldl (fun i j => if parts[j]!.2 < parts[i]!.2 then j else i) 0
     parts := parts.modify least fun (files, sum) => (files.push file, sum + size)
-  let runs ← (parts.map (·.1) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
+  let runs ← ((parts.map (·.1)).filter (!·.isEmpty) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
     cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ part.map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] })
   let mut gone := #[]
   for run in runs do
@@ -92,7 +135,9 @@ run_cmd do
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
   let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
-  let again ← IO.asTask (checkedAgain files)
+  let now ← lines files
+  let changed ← toCheck files now
+  let again ← IO.asTask (checkedAgain changed)
   -- the programs one at a time, because each has its own `main`
   let axioms ← IO.asTask do return (← onlyLeansAxioms library) + (← programs.mapM (onlyLeansAxioms #[·])).sum
   if let .error e := again.get then logError m!"{e}"
@@ -100,4 +145,7 @@ run_cmd do
   | .error e => logError m!"{e}"
   | .ok count =>
     if count < 100 then throwError "only {count} definitions and proofs were found, so this check isn't looking in the right place"
-    unless ← MonadLog.hasErrors do logInfo m!"Every proof holds: {count} definitions and proofs in {files.size} files."
+    unless ← MonadLog.hasErrors do
+      if let some now := now then IO.FS.writeFile accepted ("\n".intercalate now.toList)
+      let through := if changed.size = files.size then "all of them" else s!"{changed.size} of them. It has accepted the others before, and nothing has changed for them since"
+      logInfo m!"Every proof holds: {count} definitions and proofs in {files.size} files. Lean's separate checker went through {through}."
