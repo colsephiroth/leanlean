@@ -313,6 +313,29 @@ mod tests {
         assert!((1..50).all(|i| place(a.picture(1160. + i as f64 * 8.)) == first));
     }
 
+    /// It starts with the whole map in view, in any window. That stays so when the window changes, until somebody moves the board.
+    #[test]
+    fn it_starts_with_all_of_it() {
+        for (w, h) in [(390., 844.), (820., 1100.), (1024., 600.), (1440., 900.), (2560., 1300.), (3840., 2000.)] {
+            let mut a = app(1440.);
+            let size = |a: &mut App, w: f64, h: f64| a.resize(w, h, 1., Box { x: 0., y: 60., w: w as f32, h: h as f32 - 120. }, w < 700., false);
+            size(&mut a, w, h);
+            // It moves by whole pixels only once it has been still for a moment.
+            a.picture(0.);
+            let start = a.picture(500.);
+            a.fit();
+            let all = (1..60).map(|t| a.picture(500. + t as f64 * 16.)).last().unwrap();
+            assert_eq!((start.scale, start.draw[0].x, start.draw[0].y), (all.scale, all.draw[0].x, all.draw[0].y));
+            // Moved, it stays where it is.
+            a.press(1, 200., 300., 2000.);
+            a.moved(1, 260., 340., 2050.);
+            a.release(1, 2400., false);
+            let here = a.picture(4000.).scale;
+            size(&mut a, w, h - 100.);
+            assert_eq!(a.picture(4010.).scale, here);
+        }
+    }
+
     #[test]
     fn a_click_opens_the_node_under_it() {
         let mut a = app(1440.);
