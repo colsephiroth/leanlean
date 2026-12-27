@@ -88,7 +88,7 @@ structure TextIn (C : Counts L) (c : Piece) (w : Word) (r : Nat) (bs : List UInt
   ok    : IsSize r
   below : w.toNat + r < 2 ^ 64
 
-theorem Good.text {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj} {Q : List Word} (g : Good C desk c M free rooms lo hi notes) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.text bs l)) :
+theorem Good.text {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Note} {o : Obj} {Q : List Word} (g : Good C desk c M free rooms lo hi notes) (r : Right L M Q) (mem : o ∈ M) (is : Is L M o.at_ (.text bs l)) :
     ∃ n, o.form = .text n bs l ∧ o.room L = n ∧ TextIn C c o.at_ n bs l ∧ o.links = [] := by
   obtain ⟨w, hw⟩ : ∃ w, w = o.at_ := ⟨_, rfl⟩
   rw [← hw] at is; have hw := hw.symm
@@ -197,7 +197,7 @@ theorem close (h : Writing C desk left c a r (bs ++ L.rows.ends) R) (small : l <
   have wrote (i : Nat) (hi : i < (bs ++ L.rows.ends).length) : c₃ (BitVec.ofNat 64 (a.toNat + (L.rows.textAt + i))) = _ :=
     ((byte_far _ (by omega) (by omega) (by omega)).trans (byte_far _ (by omega) (by omega) (by omega))).trans ((byte_far _ (by omega) (by omega) (by omega)).trans (h.wrote i hi))
   let o : Obj := ⟨a, C.textTag, some 1, [], .text r bs l⟩
-  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, size, room, letters, small, wrote⟩, C.row_fit C.row_tags.2.2.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ fun M _ => .text o r (.head _) rfl rfl
+  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, size, room, letters, small, wrote⟩, C.row_fit C.row_tags.2.2.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ rfl fun M _ => .text o r (.head _) rfl rfl
   · rintro _ ⟨⟩; exact C.most_pos
   · show C.headAt + 8 ≤ r; omega
 
@@ -216,7 +216,7 @@ theorem Fine.open_text (h : Fine C desk c (.value w (.text bs l) :: R)) (n1 : C.
   rw [links, List.nil_append] at gone
   have fits := a.fits; rw [List.length_append] at fits
   refine ⟨n, a, ⟨M, free, lo, hi, ?_, gone, fun v m q => ?_⟩, ne, a.ok, a.room, by omega, fun i hi => ?_, rfl⟩
-  · rw [rooms_cons ne, ← room]; exact g.gone
+  · rw [rooms_cons ne, ← room]; exact g.gone fun S h => Agrees.gone r one (g.noted _ h)
   · rcases List.mem_cons.1 q with q | q
     · cases q
     exact (vals v m q).keep r.once (.tail o) gone.closed r.real fun e => gone.holds (List.mem_flatMap.2 ⟨_, q, .head _⟩) e

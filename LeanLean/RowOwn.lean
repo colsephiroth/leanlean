@@ -39,7 +39,7 @@ theorem OpenArray.close (h : OpenArray C desk c a n ws ms R) : Fine C desk c (.v
     show (ws.map Part.linked).filterMap Part.link? = ws
     rw [List.filterMap_map]; exact List.filterMap_some
   have hw := holders_words h.len
-  refine Fine.close (o := o) (H := holders ws ms) h.fine h.there (hw.1.trans links.symm) hw.2 rfl ⟨h.head, ?_, C.row_fit C.row_tags.1 (Nat.pow_pos (by decide)), ?_, h.in_.ok, ?_⟩ fun M vals => ?_
+  refine Fine.close (o := o) (H := holders ws ms) h.fine h.there (hw.1.trans links.symm) hw.2 rfl ⟨h.head, ?_, C.row_fit C.row_tags.1 (Nat.pow_pos (by decide)), ?_, h.in_.ok, ?_⟩ rfl fun M vals => ?_
   · show _ ∧ _
     rw [links]; exact ⟨rfl, rfl, h.in_.fits, h.in_.size, h.in_.room, h.in_.items⟩
   · rintro _ ⟨⟩; exact C.most_pos
@@ -75,7 +75,7 @@ theorem Fine.open_array (h : Fine C desk c (.value w (.array ms) :: R)) (n1 : C.
   have tag : o.tag = C.arrayTag := by have := sh.in_; simp only [Obj.In, form] at this; exact this.1
   refine ⟨k, ⟨ne, ?_, same ▸ a, len, M, free, lo, hi, ?_, ?_, fun v n q => ?_⟩, ?_⟩
   · have := sh.head; rw [Obj.marks, form, tag, one] at this; exact this
-  · rw [rooms_cons ne, List.flatMap_append, same, hw.2, List.nil_append, ← room, List.flatMap_cons, List.flatMap_append, holders_notes]; exact g.gone
+  · rw [rooms_cons ne, List.flatMap_append, same, hw.2, List.nil_append, ← room, List.flatMap_cons, List.flatMap_append, holders_notes]; exact g.gone fun S h => Agrees.gone r one (g.noted _ h)
   · show Right L M (List.flatMap Holder.words (_ ++ R)); rw [List.flatMap_append, same, hw.1]; exact gone
   · rcases List.mem_cons.1 q with q | q
     · cases q
