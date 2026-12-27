@@ -56,12 +56,12 @@ jobs:
       - name: Build, and check every proof
         run: lake build
       - name: Build the programs too, for the cache
-        if: true
+        if: github.event_name == 'push'
         run: lake build native program
       - &save
         name: Keep what's built for pull requests
         # One for each kind of chip. The one for x86-64 comes from the job `lake build`.
-        if: matrix.chip != 'x86-64'
+        if: github.event_name == 'push' && matrix.chip != 'x86-64'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
@@ -106,6 +106,6 @@ jobs:
           lake exe program
           test "$(./gcd)" = 21
       - name: Check every proof on Arm too, before anything goes into the cache
-        if: matrix.chip == 'Arm'
+        if: matrix.chip == 'Arm' && github.event_name == 'push'
         run: lake build
       - *save
