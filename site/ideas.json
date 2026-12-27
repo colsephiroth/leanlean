@@ -510,6 +510,58 @@
    "state": "built",
    "does": "Most of the compiler's proof doesn't know which chip it's for. A chip only says which instructions do each small step, and proves that they do.",
    "why": "A new chip then needs a small part of its own, and not a new compiler.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Numbers.code_right",
+     "show": "The code for a sum like `(a + 5) * b` leaves the right number in the right register, on every chip. It touches no memory, and it doesn't disturb any number that's still needed.",
+     "start": "A chip that says, for each single operation, which instructions do it, and that proves that they do. This proof doesn't know which chip it is.",
+     "steps": [
+      {
+       "say": "Go by how the sum is put together.",
+       "why": "It's a number that's there already, a constant, or something made of smaller sums. So if it's right for the smaller ones, we only need to look at one operation.",
+       "by": [
+        "LeanLean.Compile.Num"
+       ]
+      },
+      {
+       "say": "A number that came in, or that the function got before, needs no code.",
+       "why": "It's in its register already."
+      },
+      {
+       "say": "A constant takes one small step.",
+       "why": "The chip has the proof that its instructions put that number there."
+      },
+      {
+       "say": "For two smaller sums, do the first one, and then the second one.",
+       "why": "The second one only uses registers further on. So the result of the first one stays where it is.",
+       "by": [
+        "LeanLean.Compile.Numbers.reg_rank"
+       ]
+      },
+      {
+       "say": "Then do the one operation with both results.",
+       "why": "The chip has the proof that its instructions give what `Op.eval` says, and that's what Lean says. If the second number is a constant that fits in the instruction, it goes right in there.",
+       "by": [
+        "LeanLean.Compile.Op.eval",
+        "LeanLean.Compile.Numbers.brief_right"
+       ],
+       "see": [
+        "constants",
+        "x86",
+        "arm"
+       ]
+      },
+      {
+       "say": "Everything before that is still there.",
+       "why": "Each piece only touches registers from its own place on. The proof keeps count of that for each of them."
+      }
+     ],
+     "end": "That's one of the shared proofs. Loading, storing, choosing and calling go the same way: the chip proves one small step, and all the rest is proved once. What the instructions really do is our description of each chip, and that's not proved.",
+     "see": [
+      "compile-def"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Chip.lean",
     "LeanLean/Code.lean",
@@ -538,6 +590,34 @@
    "does": "`compile_def f` also makes `f.cost`: how many bytes the code has, how much of the stack it needs and how much new memory. You see it when you hover over the function there, and `#cost f` says it.",
    "why": "A comment can go out of date, and these numbers can't: `f.cost_holds` proves them. If a change makes a function bigger, or it needs more, the build stops and says so.",
    "gap": "Functions that ask the heap with `Buf.new` don't say how much memory they need. Loops that make values say it as a function, and not as a formula like `64 * n`.",
+   "proof": [
+    {
+     "of": "LeanLean.slotWord.cost_holds",
+     "show": "The numbers in `f.cost` are true: the code has that many bytes, and it never needs more stack or new memory than that. `compile_def` makes this proof for each function, and `slotWord` is one of them.",
+     "start": "The claim that the function has already. It says how much stack the code may use, and for functions that make values how much room.",
+     "steps": [
+      {
+       "say": "Count the bytes.",
+       "why": "The machine code is a list in Lean. A small function goes through it one by one and says if it's that long. Lean runs it.",
+       "by": [
+        "LeanLean.slotWord.code"
+       ]
+      },
+      {
+       "say": "Take the other numbers from the claim.",
+       "why": "The claim already says that the code is right with so much stack. `f.cost` has the same number. So it's the same claim once more, with the number from `f.cost` in it.",
+       "by": [
+        "LeanLean.slotWord.compiled"
+       ],
+       "see": [
+        "returns",
+        "compile-def"
+       ]
+      }
+     ],
+     "end": "There's no estimate in it. If the code gets longer or needs more, `compile_def` makes other numbers, and the build compares those with the ones that we wrote down in `costs.txt`."
+    }
+   ],
    "kids": [
     "compile-def",
     "make-values"
@@ -564,6 +644,65 @@
    "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, `x / 0` is 0, so our code checks first.",
    "gap": "Powers of anything but 2. A `Nat`, Lean's number of any size, has to fit in a register.",
+   "proof": [
+    {
+     "of": "LeanLean.X86.any_right",
+     "show": "Dividing gives what Lean says, for every two numbers. In Lean, `x / 0` is 0 and `x % 0` is `x`. The chip can't divide by 0 at all.",
+     "start": "`x` in one register and `y` in another one. And eight instructions, the same ones for every `x` and `y`: they never jump.",
+     "steps": [
+      {
+       "say": "Pick something to divide by that's never 0.",
+       "why": "A spare register gets a 1. Then the code compares `y` with 0, and copies `y` there only if it isn't 0.",
+       "code": "if y = 0 then 1 else y",
+       "math": "d = 1 if y = 0, and d = y if not",
+       "by": [
+        "LeanLean.X86.unless_zero"
+       ]
+      },
+      {
+       "say": "So the chip can divide.",
+       "why": "The number isn't 0, so this instruction has a meaning. It leaves two numbers: how often `d` fits in `x`, and what's left over.",
+       "by": [
+        "LeanLean.X86.div_right"
+       ],
+       "see": [
+        "x86"
+       ]
+      },
+      {
+       "say": "If `y` isn't 0, those are the answers.",
+       "why": "Then `d` is `y`, and Lean says the same."
+      },
+      {
+       "say": "If `y` is 0, the two answers have traded places.",
+       "why": "Dividing by 1 gives `x`, with 0 left over. In Lean it's the other way around: 0 is the answer, and `x` is left over. So the right number is there, only in the other register."
+      },
+      {
+       "say": "The last instruction puts the right one in its place.",
+       "why": "The code compares `y` with 0 once more, and copies only if it isn't 0. After that, the answer is in the same register for both cases.",
+       "code": "if div then x / y else x % y",
+       "math": "⌊x / y⌋, or x mod y, with ⌊x / 0⌋ = 0 and x mod 0 = x",
+       "by": [
+        "LeanLean.X86.unless_zero"
+       ]
+      },
+      {
+       "say": "No other register changed.",
+       "why": "Each instruction says which registers it writes to, and those are only the three from above."
+      }
+     ],
+     "end": "For every `x` and `y`, zero included, the code gives Lean's answer. An Arm chip gives 0 by itself when it divides by 0, so there it takes less. What the divide instruction does is our description of the chip, and we compare that with real ones.",
+     "see": [
+      "arm",
+      "real-chips"
+     ],
+     "names": {
+      "x": "The number that gets divided.",
+      "y": "What it gets divided by.",
+      "d": "What the chip divides by. It's never 0."
+     }
+    }
+   ],
    "on": [
     "LeanLean/X86/Numbers.lean"
    ],
@@ -595,6 +734,51 @@
    "state": "built",
    "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`. That also goes for small functions from Lean's own library, like `compare`.",
    "why": "The compiler proves each way through the code, and puts the proofs together into one claim.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Pieces.walk",
+     "name": "The code takes the same way as the function",
+     "show": "At each question, the machine code goes on where the function does: at the code for yes, or at the code for no.",
+     "start": "The function as a tree. Each fork in it has a question, whether two numbers are the same or one is below the other. The code for yes comes right after the question, and the code for no after that.",
+     "steps": [
+      {
+       "say": "The code works out both numbers.",
+       "why": "They end up in registers, or one of them is right in the instruction. Nothing else that the function needs gets lost.",
+       "by": [
+        "LeanLean.Compile.Numbers.code_right"
+       ],
+       "see": [
+        "shared-proof"
+       ]
+      },
+      {
+       "say": "It compares them, and that gives the answer to the question.",
+       "why": "The compare instruction leaves a note in the core, and that note is the answer. For “the same”, it doesn't matter which number comes first.",
+       "code": "(if q.isSame then v = w else v.toNat < w.toNat) ↔ q.holds xs gs",
+       "math": "v = w, or v < w ⇔ q is true for what came in",
+       "by": [
+        "LeanLean.Compile.Pieces.cond_right"
+       ]
+      },
+      {
+       "say": "If the answer is yes, it just goes on.",
+       "why": "The jump does nothing then, and the next byte is the first one of the code for yes."
+      },
+      {
+       "say": "If it's no, it jumps over the code for yes.",
+       "why": "The jump goes exactly as far as that code is long. So it lands on the first byte of the code for no."
+      },
+      {
+       "say": "On the way it's in, the rest goes the same way.",
+       "why": "Behind a question there's only a smaller tree. So the proof goes on with that one, down to an answer."
+      }
+     ],
+     "end": "Whichever way the function goes, the code goes too. `compile_def` then proves each way by itself. At each fork it has a proof for yes and one for no, and since the answer is one of the two, the claim holds for everything that can come in.",
+     "see": [
+      "compile-def"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Middle.lean | inductive Takes"
    ],
@@ -773,6 +957,59 @@
    "state": "built",
    "does": "One compiled function calls another. The proof of the caller uses only what the other one promises, not how it works.",
    "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Pieces.Between.call",
+     "show": "A function calls another one in the middle of its own work. Afterwards it has the answer, and everything that it still needs is where it was.",
+     "start": "The other function's promise, and nothing else about it. The caller is somewhere in its code, and all is in order: its numbers are in their registers, and there's enough stack left.",
+     "steps": [
+      {
+       "say": "Put away what has to survive, and get the argument ready.",
+       "why": "The other function may use the same registers. So the code puts what it still needs on its own part of the stack, and the argument in the registers where the other one looks for it. The chip has the proof that this works.",
+       "by": [
+        "LeanLean.Compile.Around"
+       ],
+       "see": [
+        "shared-proof"
+       ]
+      },
+      {
+       "say": "The call instruction jumps there and leaves the address to come back to.",
+       "why": "On x86-64 that address goes on the stack, and on Arm in a register."
+      },
+      {
+       "say": "This is a proper call, just as the promise wants it.",
+       "why": "The proof goes through the list. The other function's code is in memory. The argument is in place. The memory that it gets to keep, the memory that it's lent, and its part of the stack don't overlap. And there's as much stack as it needs, because the compiler counted that before.",
+       "by": [
+        "LeanLean.Compile.Enters"
+       ],
+       "see": [
+        "returns"
+       ]
+      },
+      {
+       "say": "So it comes back with its answer.",
+       "why": "That's the promise. What happens in there doesn't matter to the caller. It's all safe, and it changes only the memory that it got.",
+       "by": [
+        "LeanLean.Compile.Answers"
+       ]
+      },
+      {
+       "say": "What was put away is still there.",
+       "why": "It's on the caller's part of the stack. The other function was never given that, so it didn't touch it."
+      },
+      {
+       "say": "The code takes it back, and keeps the answer.",
+       "why": "Now all registers are as they were, and the answer is in the next free one."
+      }
+     ],
+     "end": "After the call, everything is in order again, one step further. So for the rest of the proof, a call is a step like any other. If a function calls itself, its own promise for something smaller takes the place of the other function's.",
+     "see": [
+      "compile-def",
+      "loops"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Middle.lean | def Answers"
    ],
@@ -796,6 +1033,40 @@
    "state": "built",
    "does": "A function can look at a block of memory that belongs to somebody else, and is proved never to write to it. Lean's own mark `@&` says that it's a loan.",
    "why": "Most functions only need to look. The owner gets the block back as it was.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Account.Right.lent_still",
+     "show": "Memory that a function was only lent is the same when it comes back.",
+     "start": "The account of all that the function did. What was lent isn't a line in there, so there's no permission for it. And whoever calls makes sure of one thing: nothing that's lent is also the function's own.",
+     "steps": [
+      {
+       "say": "Everything that the function changed was its own.",
+       "why": "That's part of what the account says when it's right: each store, and each box that went to another function, was in memory that the function got to keep.",
+       "by": [
+        "LeanLean.Compile.Act.Within"
+       ],
+       "see": [
+        "permissions"
+       ]
+      },
+      {
+       "say": "So any box that isn't its own stays as it was.",
+       "why": "Go through what it did, one thing after the other. Looking changes nothing. Storing changes only its own boxes. And another function changes only what it was given.",
+       "by": [
+        "LeanLean.Compile.after_rest"
+       ]
+      },
+      {
+       "say": "A box that was lent isn't its own.",
+       "why": "That's what the caller made sure of."
+      }
+     ],
+     "end": "So after the call, every box on loan has the byte that it had before. The compiler's proof goes by this wherever a function hands on what it was lent, and the promise says it to the caller.",
+     "see": [
+      "returns"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Permission.lean | structure Lent"
    ],
@@ -825,6 +1096,53 @@
    "does": "Write a constant into the instruction that uses it, if it fits. Multiplying or dividing by a power of two becomes moving bits.",
    "why": "Before, every constant went in a register first. That's one more instruction, and a register that something else could use.",
    "gap": "It made lists that nobody else has faster than in Lean, but copying a shared list still takes almost three times as long. The code that shares what's in a cell is the slow part there.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Op.easier_right",
+     "show": "Where the function multiplies or divides by a constant `v`, the compiler may pick an easier instruction. The answer is the same, for every number that comes in.",
+     "start": "A constant below 2⁶⁴, and any number `a` with 64 bits.",
+     "steps": [
+      {
+       "say": "Is `v` a power of two? If not, there's nothing to show.",
+       "why": "Then the compiler leaves everything as it is."
+      },
+      {
+       "say": "Say how far to move the bits.",
+       "why": "`v` is 2 to the power of some `k`, and since `v` is below 2⁶⁴, `k` is below 64. A chip only looks at the lowest six bits of how far it should move, and `k` fits in those.",
+       "code": "v = 2 ^ v.log2",
+       "math": "v = 2ᵏ, with k < 64"
+      },
+      {
+       "say": "Multiplying: move the bits up by `k`.",
+       "why": "That's `a` times 2ᵏ, and what goes over 64 bits falls off. The same happens when you multiply.",
+       "code": "a <<< k = a * v",
+       "math": "a · 2ᵏ mod 2⁶⁴ = a · v mod 2⁶⁴"
+      },
+      {
+       "say": "Dividing: move them down by `k`.",
+       "why": "What falls off at the end is what's left over, and dividing throws that away too.",
+       "code": "a >>> k = a / v",
+       "math": "⌊a / 2ᵏ⌋ = ⌊a / v⌋"
+      },
+      {
+       "say": "What's left over: keep the lowest `k` bits.",
+       "why": "`v - 1` has a 1 in exactly those places, so “and” with it keeps those and nothing else.",
+       "code": "a &&& (v - 1) = a % v",
+       "math": "the lowest k bits of a = a mod 2ᵏ"
+      },
+      {
+       "say": "For everything else, the compiler changes nothing.",
+       "why": "So there's nothing to show there either."
+      }
+     ],
+     "end": "The easier instruction always gives the same number. Lean's library has the facts about moving bits, and `omega` does the small sums. The rest is written out.",
+     "names": {
+      "v": "The constant.",
+      "a": "Any number in a register.",
+      "k": "How far the bits move."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Middle.lean | def Op.easier",
     "LeanLean/Code.lean"
@@ -857,6 +1175,40 @@
    "state": "built",
    "does": "A function can ask for a block, use it and give it back. If there's no room, that's an ordinary error that the program can handle.",
    "why": "Running out of memory shouldn't end a program. `New` in a function's type tells you that it asks for some.",
+   "proof": [
+    {
+     "of": "LeanLean.Runs.always",
+     "show": "If you prove in Lean that a function always gives a good answer, then its machine code does too. The other thing that can come out is the error that there's no room.",
+     "start": "The claim `Runs` for the machine code, from `compile_def`. And your own proof about the function. In that one you may know nothing about the heap, only that a new block is full of zeros and has the size that you asked for.",
+     "steps": [
+      {
+       "say": "The claim says how the run went, in Lean.",
+       "why": "It gives an answer and a heap, and says two things. The machine code comes back with exactly those. And the function can really end like that, if each time it asks, it gets what the heap has at that moment.",
+       "by": [
+        "LeanLean.Asks.Goes"
+       ],
+       "see": [
+        "heap"
+       ]
+      },
+      {
+       "say": "Follow that way from the start to the end.",
+       "why": "Each time the function asks for memory, your proof covers whatever comes back. So it covers what the heap gave. Giving a block back doesn't change what the answer will be. Nor does a block that the function simply forgot about.",
+       "by": [
+        "LeanLean.Asks.Goes.always"
+       ]
+      },
+      {
+       "say": "At the end, there's your answer, and it's good.",
+       "why": "That's what your proof says at that place. If the function ends with the error, there's nothing to show."
+      }
+     ],
+     "end": "So you can prove things about the Lean function and never think about machine code or the heap. The error can't come without a reason either: the heap says no only if there's no room, and that's proved under The heap.",
+     "see": [
+      "heap"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/New.lean | LeanLean.Runs",
     "LeanLean/ReadNew.lean"
@@ -1809,6 +2161,60 @@
    "does": "Any number of safe programs can take turns in one memory. If nobody was handed what somebody else owns or was lent, each one runs as if it were alone.",
    "why": "One rule covers it: a piece of memory has one writer or any number of readers, never both at once. That's proved, not assumed.",
    "gap": "Lending between programs that run at the same time. Real cores don't always see each other's writes in the same order either.",
+   "proof": [
+    {
+     "of": "LeanLean.side_by_side",
+     "show": "Start any number of safe programs in one memory, and let them take turns in any order. If nobody was handed what somebody else owns or was lent, each one runs just as if it were alone.",
+     "start": "Each program is safe by itself. The rule: what one was handed, no other one was handed or lent. And a run in which one of them takes a step, then maybe another one, and so on.",
+     "steps": [
+      {
+       "say": "For each program, keep a second run in mind: the one that it has alone.",
+       "why": "What we show is this. Wherever the programs are together, each one alone gets to a state with the same registers and the same bytes in every box that it may look at. The other boxes may be different. It can't see those.",
+       "by": [
+        "LeanLean.Hardware.LooksSame"
+       ]
+      },
+      {
+       "say": "At the start, that's true.",
+       "why": "Nobody has taken a step yet, so both are the same state."
+      },
+      {
+       "say": "Now one of them takes a step. It changes only boxes that it was handed.",
+       "why": "Say that it's program `j`. It's safe, and to it this state looks like the one that it has alone. So it writes only to what it owns, and it owns only what it was handed.",
+       "code": "¬ handed j a → m' a = m a",
+       "math": "a ∉ handed(j) ⇒ m′(a) = m(a)",
+       "by": [
+        "LeanLean.Safe.owns_only"
+       ],
+       "see": [
+        "safe"
+       ]
+      },
+      {
+       "say": "For `j`, the same step happens when it's alone.",
+       "why": "The two states look the same to it, so it does the same in both, and they still look the same afterwards. And it can't look at more boxes than before, because it isn't given any.",
+       "by": [
+        "LeanLean.Hardware.LooksOnlyAt"
+       ]
+      },
+      {
+       "say": "All the others don't notice.",
+       "why": "Take another program. The step changed only boxes that `j` was handed. By the rule, this program doesn't own those and wasn't lent them, so it can't look at them. Its registers are its own. So nothing that it can see has changed."
+      },
+      {
+       "say": "So it stays true for any number of steps, in any order.",
+       "why": "It's true at the start, and it doesn't matter who takes the next step."
+      }
+     ],
+     "end": "Each program gets to exactly the states that it'd get to alone, as far as it can see. So whatever is proved about one of them still holds with all the others around. Every step here is written out by hand. That the programs take turns, one step at a time, is what this proof assumes about the machine. Real cores don't always do that.",
+     "see": [
+      "works"
+     ],
+     "names": {
+      "j": "The program that takes this step."
+     }
+    }
+   ],
    "on": [
     "LeanLean/Together.lean | theorem side_by_side"
    ],
@@ -2232,6 +2638,55 @@
    "state": "built",
    "does": "Anyone may copy an address. The right to use what's there is a separate thing, and there's only one of it. You need it to read and write.",
    "why": "Two holders can't change the same memory behind each other's backs.",
+   "proof": [
+    {
+     "of": "LeanLean.Compile.Account.right",
+     "show": "The compiler keeps an account of permissions while it goes through a function. Each line says who may use which boxes, and what's in them. This is why the account is never wrong about the real memory.",
+     "start": "The account starts with one line, for the memory that came with the argument. After that, only a few things can happen: cut a permission in two, join two, see one as something else, load, store, or call another function. Each of them has a rule for which line gets crossed off and which one is new.",
+     "steps": [
+      {
+       "say": "Write down what “right” means.",
+       "why": "No line is about a box that wasn't there at the start. No two lines share a box. What a line says is what's in memory. And everything that the function did, it did in its own boxes, or it only looked at what was lent.",
+       "by": [
+        "LeanLean.Compile.Account.Right"
+       ]
+      },
+      {
+       "say": "At the start, the account is right.",
+       "why": "There's only one line, for all the memory that came in, and nothing has happened yet."
+      },
+      {
+       "say": "Cutting and joining keep it right.",
+       "why": "No byte changes. The old line gets crossed off, and the new ones share its boxes among them. So nobody gets a box that they didn't have, and no box is in two lines.",
+       "by": [
+        "LeanLean.Compile.Account.Right.change"
+       ]
+      },
+      {
+       "say": "Looking keeps it right.",
+       "why": "No byte changes and no line gets crossed off. What the function gets is what the line says, and that's what's in memory.",
+       "by": [
+        "LeanLean.Compile.Account.Right.quiet"
+       ]
+      },
+      {
+       "say": "Storing and calling keep it right.",
+       "why": "The line for those boxes gets crossed off, and a new one says what's there now. Only those boxes change. All the other lines are about other boxes, so they still say the truth.",
+       "by": [
+        "LeanLean.Compile.Account.Right.swap"
+       ]
+      },
+      {
+       "say": "So it's right after any number of these.",
+       "why": "Those are the only ways to change the account, and each one keeps it right."
+      }
+     ],
+     "end": "Whatever a function does with its permissions, the account knows what's in memory, and nobody uses a box that isn't theirs. That's why a permission has nothing in it when the program runs. The account was only needed for the proof.",
+     "see": [
+      "compile-def"
+     ]
+    }
+   ],
    "on": [
     "LeanLean/Permission.lean | structure Permission"
    ],
