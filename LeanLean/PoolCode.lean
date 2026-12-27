@@ -1,5 +1,6 @@
 import LeanLean.RowOps
 import LeanLean.TextMade
+import LeanLean.BigMade
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -18,7 +19,10 @@ open Lean Meta Elab Term
 def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
-  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText]
+  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText,
+  ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
+  ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
+  ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
@@ -82,12 +86,13 @@ def fillIn (c : Name) : MetaM Unit := do
   -- Some of them are for addresses of any size, and some only for 64 bits.
   let headFor (f : Name) : Array Expr := if (env.find? f).any (·.type.bindingDomain!.isConstOf ``Nat) then #[boxBits, L, counts] else #[L, counts]
   -- The heads of new rows are the same each time.
-  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead].mapM fun h => do
+  let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead, ``Counts.bigHead].mapM fun h => do
     let e := mkApp2 (mkConst h) L counts
     return (e, (← number? e).getD e)
   -- And so is what comes at the end of a string.
   let ends ← endsOf L
-  let heads := heads ++ [(mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))]
+  let limit := mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) L)
+  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))]
   let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
     let name := poolName c f
@@ -244,7 +249,7 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
   return name
 
 /-- Functions that these use and that have nothing to do with a layout. -/
-def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf, ``LeanLean.powerFor]
+def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf, ``LeanLean.powerFor, ``LeanLean.addWords, ``LeanLean.subWords, ``LeanLean.mulHigh, ``LeanLean.mulWords]
 
 /-- Make machine code for all of them. -/
 def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do

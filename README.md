@@ -16,7 +16,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
-*That's the program. It's an ordinary Lean `main`, compiled to a file of 44,042 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
+*That's the program. It's an ordinary Lean `main`, compiled to a file of 60,840 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
 This file is the design. Apart from the sketch in layer 6, every piece of Lean in it also stands in the code, and the build stops if the two don't match.
 
@@ -1162,7 +1162,7 @@ A program uses one layout all the way through, and every claim says which one. T
 **What doesn't work yet:**
 
 - Looking at an `Int`, a float, a `UInt16`, a `UInt32`, a function, or a type that depends on a number.
-- A `Nat` in a value that's too big to go into the link. Lean gives those a cell of another kind, and there's no word for that here. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
+- A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
 - A function that calls itself and also calls another one whose stack depends on its input.
@@ -1232,10 +1232,10 @@ compile_def insert
 
 theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 288
+    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 304
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the list xs, and where the others hold whatever they hold. Then the code always comes back, in 288 boxes of stack, with a word that stands for [⌊x / 2⌋ : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than 64 · |xs| boxes in a row were free.
+- **Math:** let P be a pool where everything is right, where w stands for the list xs, and where the others hold whatever they hold. Then the code always comes back, in 304 boxes of stack, with a word that stands for [⌊x / 2⌋ : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than 64 · |xs| boxes in a row were free.
 - **English:** the answer is right, and nobody else's value changes. Not a byte of memory gets lost, and none is given back twice. There's no word like `clone` or `free` anywhere: `compile_def` puts all of that in. If nobody else has the list, it's changed in place, box by box, and takes no new memory. If somebody has it, or only its last half, then that part gets copied. When there's not enough memory, everything that the function had is cleaned up, and whoever called gets a 0.
 
 **Who has what.** Many can have the same cell, so there can't be one permission for each cell. There's one for all of them together. The memory with all the cells in it is a *pool*, and every cell in there says how many have it. This is what it means that everything in a pool is right:
@@ -1269,7 +1269,7 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 **How it works.** For each function, `compile_def` first writes a second one in Lean, `half.making`, which has the pool in its hands and takes one step after the other: look at a cell, take it apart, fill a new one, let go of something. Each step is a small function with a proof about counts, and the type of `half.making` already says what the claim says. Then that function goes through the same compiler as every other. So nothing new has to be trusted for it, and the shared code that makes and cleans up is compiled and proved once, in `Pool/Code.lean`.
 
 - **In place:** if a cell's count is 1, whoever has it may use its boxes again. So a function first asks for the count, and only then for new memory. A box around a number gets used again in the same way. The claim is only about the answer and the room, so it doesn't say this. The tests count it: on a list that nobody else has, these functions take no new memory. A long function that runs out of registers makes the new cell first and frees the old one after that, so it's one cell ahead.
-- **Cleaning up** takes no extra memory and 144 boxes of stack, however deep a value is. While it goes through a value that nobody needs, it keeps its place in the counts of the cells that it's about to free.
+- **Cleaning up** takes no extra memory and 160 boxes of stack, however deep a value is. While it goes through a value that nobody needs, it keeps its place in the counts of the cells that it's about to free.
 - **How much room:** `half.room xs` says how many boxes are enough. `compile_def` writes that function too, by going through `half` once more and counting every new cell. It counts too much rather than too little, because it doesn't know who else has the list.
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
 - **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip.
@@ -1284,7 +1284,7 @@ compile_def orNothing
 
 theorem orNothing_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 288
+    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 304
 
 theorem orNothing_says (xs : List UInt64) (enough : Prop) (r : Except OutOfMemory (List UInt64)) :
     (orNothing xs).Comes enough r ↔ r = .ok (half xs) ∨ ¬ enough ∧ r = .ok []
@@ -1308,7 +1308,7 @@ inductive Comes (enough : Prop) : Asks bits β → Except OutOfMemory β → Pro
 
 Inside of `New`, every value that may need memory has to be in a `make`. `compile_def` says so if one isn't.
 
-**How fast it is.** Nobody has proved anything about time, so this is only measured: nanoseconds for each element, on one x86-64 server, next to what Lean's own compiler makes from the same functions. This was before there were arrays.
+**How fast it is.** Nobody has proved anything about time, so this is only measured: nanoseconds for each element, on one x86-64 server, next to what Lean's own compiler makes from the same functions. This was before there were arrays, and before numbers of any size.
 
 | | Ours | Lean's |
 | --- | --- | --- |
@@ -1325,13 +1325,12 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- A `Nat` from 2⁶³ on. Lean has a cell of another kind for those, and here it's the same error as for no memory. It's never a wrong number.
 - One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Calling something whose stack depends on its input, again and again from a function that calls itself. Putting a whole list into a tree is like that. The same limit holds for functions on numbers.
-- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 7,993 bytes.
+- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 8,369 bytes.
 - Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has used yet, so with many free cells a function can need much less than it says.
 
 ### Making and changing arrays
@@ -1348,12 +1347,12 @@ compile_def sort
 
 theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 368
+    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 528
 
 theorem sort_same (xs : Array Nat) : (sort xs).Perm xs
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 368 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs) boxes in a row were free. And sort(xs) is a permutation of xs.
+- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs) boxes in a row were free. And sort(xs) is a permutation of xs.
 - **English:** it's the same promise as for lists, and the second theorem is ordinary math about an ordinary function. If nobody else has the array, every swap happens right where it is, with no new memory. If somebody has it, the first swap makes a copy, and the rest happens in there. So nobody ever sees their own array change.
 
 `xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` is refused, because it makes up an answer.
@@ -1406,12 +1405,12 @@ compile_def hello
 
 theorem hello_compiled (name : String) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made name) :: others)) :
-    Makes linux hello.code leanCounts desk (desk, w, P) (hello name) others P (hello.room name) 352
+    Makes linux hello.code leanCounts desk (desk, w, P) (hello name) others P (hello.room name) 368
 
 theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!"
 ```
 
-- **Math:** let P be a pool where everything is right, and where w stands for the string name. Then the code always comes back, in 352 boxes of stack, with a word that stands for “Hello, ” · name · “!”, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(name) boxes in a row were free. Here s · t is t written behind s.
+- **Math:** let P be a pool where everything is right, and where w stands for the string name. Then the code always comes back, in 368 boxes of stack, with a word that stands for “Hello, ” · name · “!”, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(name) boxes in a row were free. Here s · t is t written behind s.
 - **English:** it's the same promise as for lists and arrays. The answer is the string that Lean says it is, with the right number of letters, also if some of them take four bytes.
 
 A string is a block like an array's, with one byte for each place. It says how many bytes there are, how many letters they make, and how much room there is. `s ++ t` puts the bytes of `t` behind the ones of `s`, right where they are, if nobody else has `s` and there's room. Otherwise it goes
@@ -1428,7 +1427,7 @@ This is what works so far:
 
 - **Text in the program:** `"any text"`. The machine code has the bytes in it, eight at a time, and writes them into a new block each time.
 - **Putting together:** `s ++ t`, `s!"…{x}…"`, and `s.push 'x'` with a letter that's written in the program.
-- **Numbers:** `toString n`, for a `Nat` or `UInt64` that fits in a register. That's always a block of 64 boxes, because such a number has at most 20 digits. The proof says that these digits are the ones of Lean's own `toString`.
+- **Numbers:** `toString n`, for a `UInt64`, or for a `Nat` below 2⁶³. That's always a block of 64 boxes, because such a number has at most 20 digits. The proof says that these digits are the ones of Lean's own `toString`.
 - **Questions:** `s = t`, `s == t`, `s.isEmpty`, `s.length` and `s.utf8ByteSize`. `s == "yes"` writes the text into a block, compares, and gives the block back.
 
 **What doesn't work yet:**
@@ -1436,6 +1435,55 @@ This is what works so far:
 - The letters of a string, one by one, and everything that's made of that, like `s.toUpper`, `s.splitOn` or a `Char` in a variable.
 - Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
 - Negative numbers and fractions as text.
+
+### Numbers of any size
+
+A `Nat` in Lean has no limit, and in a function that makes values it has none here either:
+
+```lean
+def add (xs : List Nat) (k : Nat) : List Nat := xs.map (· + k)
+
+def factorials (n k m : Nat) : List Nat := match n with | 0 => [] | n + 1 => m :: factorials n (k + 1) (m * k)
+
+theorem add_compiled (xs : List Nat) (k : Nat) (desk v w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value v (made xs) :: .value w (made k) :: others)) :
+    Makes linux add.code leanCounts desk (desk, v, w, P) (add xs k) others P (add.room xs k) 544
+
+theorem add_small (xs : List Nat) (k : Nat) (small : ∀ x ∈ xs, x + k < 2 ^ 63) : add.room xs k = 48 * xs.length
+```
+
+- **Math:** let P be a pool where everything is right, where v stands for the list xs and w for the number k. Then the code always comes back, in 544 boxes of stack, with a word that stands for [x + k : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs, k) boxes in a row were free. If x + k < 2⁶³ for all x ∈ xs, then room(xs, k) = 48 · |xs|.
+- **English:** there's no condition on how large a number is. The answer is right for all of them, and a function that only meets small numbers needs no more new memory than before.
+
+**What a number looks like.** Up to 2⁶³ − 1 it goes in the link itself, as before. From 2⁶³ on it has a block of its own, which is counted, shared and cleaned up like every other one:
+
+```lean
+def wordsNat : List Word → Nat
+  | [] => 0
+  | w :: ws => w.toNat + 2 ^ 64 * wordsNat ws
+```
+
+- **Math:** nat(w₀, w₁, …) = w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …
+- **English:** the block has the number's digits, where each digit is a whole word and the lowest one comes first. In front of them it says how many there are, how many there's room for, and where they start. The last one is never 0, and a number that would fit in a link is never in a block. So each number looks one way only.
+
+That's how Lean's own runtime keeps them, box by box: it uses the library GMP, and `leanCounts` says the same. We could have picked something simpler for a pool of our own. But compiled code and Lean are supposed to hand each other values later, and then nothing has to be copied. It costs 8 boxes for each number, for the address of the digits. In Lean's own blocks that address can also lead somewhere else, and here it always leads right behind itself.
+
+**How it works out something.** `+`, `-` and `*` are each a function that belongs to the pool, like the ones for arrays, compiled and proved once in `Pool/Code.lean`. It first looks at the two words. If both numbers are small and so is the answer, that's a few instructions and no memory. Otherwise it makes a new block, goes through the words, gives back the rest, and lets go of the numbers that it got. Multiplying goes through all pairs of words, the way everybody learns it in school.
+
+A `Nat` that's small for sure stays in a register, and nothing is called for it. `compile_def` finds that out by itself, from the questions that the function asks and from the length of arrays. In `if h : i < xs.size then … xs[i] … i + 1`, everything about `i` is a single instruction, because no array has 2⁶³ places. And a comparison with a number that's small for sure only looks at the other one's word.
+
+This is what works so far, for numbers of any size:
+
+- **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
+- **Asking:** `<`, `≤`, `=`, `≠` and `==`, also as a part of a longer question
+- **Large numbers in the program**, like `123456789012345678901234567890`, and `x.toNat` of any `UInt64`
+
+**What doesn't work yet:**
+
+- Dividing, the remainder, powers, bits, `toString` and `UInt64.ofNat`. They only work in a register. If the number is from 2⁶³ on, it's the same error as for no memory. It's never a wrong number.
+- A function that answers with a `Nat`, and one that only looks at values. There a `Nat` still has to fit in a register, and the claim says so.
+- `Int`, and everything that looks at one.
+- Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
 
 ### Functions that get a function
 
@@ -1460,12 +1508,12 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
 
 ```lean
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
-  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ lib.on.Has code a ∧
+  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v : Word) (others : List Holder) (P : Pool 64), Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: others) →
       ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r (lib.stack f) ∧ Gives C desk (made (f x)) others (P.bytes.out.left desk) (lib.room f x) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
-- **Math:** w stands for f if it leads to a cell whose first link is a number a, there's code at a, and for every x and every pool where v stands for x, that code always comes back from (w, v) with a word for f(x), in stack(f) boxes of stack and room(f, x) boxes of new memory, or with 0
+- **Math:** w stands for f if it leads to a cell whose first link is a number a that fits in a link, there's code at a, and for every x and every pool where v stands for x, that code always comes back from (w, v) with a word for f(x), in stack(f) boxes of stack and room(f, x) boxes of new memory, or with 0
 - **English:** the word leads to an ordinary cell. The first thing in it is the address of some code, and behind that is whatever the function remembers, like the 3 in `(· + 3)`. The code gets that cell and the argument. What it promises is what `compile_def` proves for any function that makes values, so nothing new has to be trusted. Copying, sharing and cleaning up a function is what it is for every other cell.
 
 **What it costs to call one** isn't something that the caller can know, so the claim has names for it, `lib.stack f` and `lib.room f x`:
@@ -1486,12 +1534,12 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 
 ```lean
-theorem twice_in_front (base : Word) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
+theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, x, none) : Remembers)) :: .value v (made xs) :: others)) :
     MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) others P 48 304
 ```
 
-- **Math:** if w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 304 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
+- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 304 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
 - **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
@@ -1539,7 +1587,7 @@ You see it when you hover over `f.code`, `f.compiled`, or the `f` in `compile_de
 ```lean
 #cost gcd           -- 'gcd' costs 71 bytes of code, no stack, no new memory. That's proved.
 #cost factorial     -- at most `32 * n + 32` boxes of stack, no new memory. That's proved.
-#cost Making.half   -- 288 boxes of stack, at most `Making.half.room xs` boxes of new memory (40 for each turn of `loop`, 24 for each turn of `reverseAux`)
+#cost Making.half   -- 304 boxes of stack, at most `Making.half.room xs` boxes of new memory (40 for each turn of `loop`, 24 for each turn of `reverseAux`)
 #cost Making.oneMore   -- at most `Making.oneMore.room xs x` boxes of new memory (a block for an array)
 #cost gcd for arm   -- That's proved.
 ```
@@ -1551,11 +1599,11 @@ So a proof can use them. Here are two ways to halve every number in a list, `hal
 
 ```lean
 theorem half_or_halve (xs : List UInt64) :
-    (half.cost xs).stack = 288 ∧ (half.cost xs).room = some (64 * xs.length) ∧
-    (halve.cost xs).stack = 48 * xs.length + 224 ∧ (halve.cost xs).room = some (40 * xs.length)
+    (half.cost xs).stack = 304 ∧ (half.cost xs).room = some (64 * xs.length) ∧
+    (halve.cost xs).stack = 48 * xs.length + 240 ∧ (halve.cost xs).room = some (40 * xs.length)
 ```
 
-- **Math:** with n = |xs|: stack(half) = 288 and room(half) = 64n, while stack(halve) = 48n + 224 and room(halve) = 40n
+- **Math:** with n = |xs|: stack(half) = 304 and room(half) = 64n, while stack(halve) = 48n + 240 and room(halve) = 40n
 - **English:** neither is simply the better one. `halve` needs less new memory, and `half` needs the same bit of stack however long the list is. So the numbers stay separate and never become one score. Which one matters depends on what the code is for.
 
 How many instructions run, and how often they read and write memory, can become more such numbers. They'd come out of a claim too. An estimate, like one for the speed, would have a name of its own that says so.
@@ -1618,7 +1666,7 @@ compile_program main with 256 MB
 ```
 
 - **Math:** let b₀ = gun and bₖ₊₁ = next(bₖ). For k = 0, …, 839, in this order, the program prints show(bₖ) and waits 0.05 seconds.
-- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 44,042 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
+- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 60,840 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
 
 The rules are written down the way anybody would tell them:
 
@@ -1720,7 +1768,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 1,588 single writes, 402 waits, 64 program files and 59,375 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **What's around our bytes when normal Lean calls them.** A whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 5. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
-6. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. So far it only matters for values in our own pool, because normal Lean can't call those functions yet.
+6. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a number from 2⁶³ on looks comes from the source of Lean's runtime, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
 7. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Tests/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
@@ -1737,7 +1785,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. Numbers of any size.
+   4. [Numbers of any size](#numbers-of-any-size). Adding, subtracting, multiplying and comparing are done. Dividing, bits, text and `Int` come next.
    5. Functions as values. [Calling one](#functions-that-get-a-function) that somebody hands over is done. Making new ones while the program runs is next.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
@@ -1839,6 +1887,12 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
 | 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
 | 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
+| 5 | `LeanLean/BigMath.lean` | the math of numbers in several words: adding and multiplying with what's carried over |
+| 5 | `LeanLean/Big.lean` | what a large number looks like, making one, and throwing away the words that it doesn't need |
+| 5 | `LeanLean/BigSum.lean` | adding, subtracting and comparing, word by word |
+| 5 | `LeanLean/BigTimes.lean` | multiplying, word by word |
+| 5 | `LeanLean/BigMade.lean` | the same steps, said about a `Nat` |
+| 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -1894,6 +1948,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/ArrayClaims.lean`: what those claims look like, how much memory a push can take, that the sort doesn't lose anything, and what's refused.
 - `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
+- `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
+- `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
