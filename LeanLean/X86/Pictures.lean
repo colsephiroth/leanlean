@@ -753,4 +753,199 @@ theorem goes_around : ∀ (n : Nat) (x : σ) (c : Core) (m : Mem 64) (replies : 
     exact ih (next x) _ m' r' (by omega) r₂ sp₁ cx₁ h₁
 end
 
+/-! ## The whole program -/
+
+/-- How much stack the program brings along, if none of its functions needs more than `k` boxes. It's a multiple of 16, as the rules for calls want it. -/
+def stackFor (k : Nat) : Nat := 16 * ((max k 144 + 23) / 16)
+
+/-- The program: the code in front, the two functions of the pool that it needs, and its own three. `N` is how big the pool is. -/
+def picturesCode (codeFirst codeLook codeNext : List Byte) (k N count nanos : Nat) : List Byte :=
+  let toDrop := 293 + leanCounts.share.code.length
+  let toFirst := toDrop + leanCounts.letGo.code.length
+  let toLook := toFirst + codeFirst.length
+  goAround N (stackFor k) count nanos 293 toDrop toFirst toLook (toLook + codeLook.length) ++ (leanCounts.share.code ++ (leanCounts.letGo.code ++ (codeFirst ++ (codeLook ++ codeNext))))
+
+def picturesFile (codeFirst codeLook codeNext : List Byte) (k N count nanos : Nat) : List Byte := file (picturesCode codeFirst codeLook codeNext k N count nanos) (N + stackFor k)
+
+theorem goAround_length (N S count nanos a b c d e : Nat) : (goAround N S count nanos a b c d e).length = 293 := by
+  have five (off to : Nat) : (callTo off to).length = 5 := rfl
+  rw [goAround]
+  simp only [List.length_append, five, show (assemble (openUp N S)).length = 38 from rfl, show (assemble (keepFirst count)).length = 9 from rfl, show (assemble withIt).length = 9 from rfl,
+    show (assemble findText).length = 40 from rfl, show (Instr.jne 5).bytes.length = 6 from rfl, show (Instr.jmp 41).bytes.length = 5 from rfl, show (writeAll 103).length = 41 from rfl,
+    show (assemble dropText).length = 9 from rfl, show (assemble askToWait).length = 18 from rfl, show syscall.length = 2 from rfl, show (assemble [.cmpNum rax 0]).length = 7 from rfl,
+    show (Instr.jne 44).bytes.length = 6 from rfl, show (assemble oneLess).length = 10 from rfl, show (Instr.jne (-197)).bytes.length = 6 from rfl, show (assemble (askToQuit 0)).length = 12 from rfl,
+    show (assemble (askToQuit 1)).length = 12 from rfl, show (waitTime nanos).length = 16 from rfl]
+
+/-- **English:** the first six instructions make a pool that nobody has anything of. -/
+theorem opens (room : Room whole codeAt (owned N S) lent) (small : N + S ≤ 2 ^ 31 + 2 ^ 30) (n16 : N % 16 = 0) (long : 4096 ≤ N) (sits : Sits whole (assemble (openUp N S)) 0) {c : Core} {m : Mem 64} (r : Ready whole 0 c m)
+    (zeros : ∀ a, owned N S a → m a = 0) :
+    ∃ c' m', Path linux (row codeAt whole.length) (owned N S) lent (c, m) (c', m') ∧ Ready whole 38 c' m' ∧ Pooled N [] (N - 4096) m' ∧ c'.r rsp = top N S ∧ c'.r rdi = desk := by
+  have small' : N + S ≤ 2 ^ 32 := by omega
+  have num32 (v : Nat) (h : v < 2 ^ 32) : (BitVec.ofNat 32 v).setWidth 64 = BitVec.ofNat 64 v := by
+    apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega
+  have inRow (a : Word) (h : row desk 8 a ∨ row (desk + 8) 8 a) : owned N S a := by
+    refine (owned_iff small' a).2 ?_
+    have := a.isLt
+    simp only [row, BitVec.toNat_sub, BitVec.toNat_add, show desk.toNat = memoryAt from rfl, show (8 : Word).toNat = 8 from rfl] at h; simp only [memoryAt] at *; omega
+  have stores (a : Word) (h : asChip.Stores (c, m) (openUp N S) a) : row desk 8 a ∨ row (desk + 8) 8 a := by
+    simp only [openUp, Chip.Stores] at h
+    rcases h with h | h | h | h | h | h | h
+    · exact h.elim
+    · exact h.elim
+    · exact h.elim
+    · exact .inl h
+    · exact h.elim
+    · exact .inr h
+    · exact h.elim
+  have looks (a : Word) (h : asChip.Looks (c, m) (openUp N S) a) : False := by
+    simp only [openUp, Chip.Looks] at h
+    rcases h with h | h | h | h | h | h | h <;> exact h.elim
+  have goes := onward_goes (is := openUp N S) (by intro i h; simp only [openUp, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> trivial) (c, m)
+  obtain ⟨p₁, l₁⟩ := go_on onLinux room (c := c) goes sits (Nat.one_dvd _) r.loaded r.pc (fun a h => (looks a h).elim) fun a h => inRow a (stores a h)
+  have pc₁ := Chip.run_pc goes
+  have mem₁ : (asChip.run (c, m) (openUp N S)).2 = putWord (putWord m desk ((BitVec.ofNat 32 (memoryAt + 4096)).setWidth 64)) (desk + 8) ((BitVec.ofNat 32 (memoryAt + N)).setWidth 64) := rfl
+  have sp₁ : (asChip.run (c, m) (openUp N S)).1.r rsp = (BitVec.ofNat 32 (memoryAt + (N + S))).setWidth 64 := rfl
+  have di₁ : (asChip.run (c, m) (openUp N S)).1.r rdi = desk := rfl
+  rw [num32 _ (by simp only [memoryAt]; omega), num32 _ (by simp only [memoryAt]; omega)] at mem₁
+  rw [num32 _ (by simp only [memoryAt]; omega)] at sp₁
+  have r₁ : Ready whole 38 (asChip.run (c, m) (openUp N S)).1 (asChip.run (c, m) (openUp N S)).2 :=
+    ⟨by rw [show (asChip.run (c, m) (openUp N S)).1.pc = _ from pc₁, show asChip.pc (c, m).1 = _ from r.pc, BitVec.add_assoc, ← BitVec.ofNat_add]; rfl, l₁⟩
+  have p₁ : Path linux (row codeAt whole.length) (owned N S) lent (c, m) ((asChip.run (c, m) (openUp N S)).1, (asChip.run (c, m) (openUp N S)).2) := p₁
+  refine ⟨_, _, p₁, r₁, ?_, sp₁, di₁⟩
+  rw [mem₁]
+  generalize hm : putWord (putWord m desk (BitVec.ofNat 64 (memoryAt + 4096))) (desk + 8) (BitVec.ofNat 64 (memoryAt + N)) = m'
+  -- The pool is what's there now.
+  obtain ⟨P, hP⟩ : ∃ P : Pool, P.bytes.out = fun a => if (a - desk).toNat < N then some (m' a) else none := by
+    refine ⟨?P, ?_⟩
+    case P =>
+      constructor
+      case bytes => exact .mk fun a => if (a - desk).toNat < N then some (m' a) else none
+      case own => constructor
+    exact Erased.out_mk _
+  have has (a : Word) : P.bytes.out.Has a ↔ row desk N a := by rw [hP, Piece.Has, row]; split <;> simp_all
+  have there : P.bytes.out.In m' := by
+    intro a v h; rw [hP] at h; by_cases h' : (a - desk).toNat < N <;> simp only [h', ite_true, ite_false, Option.some.injEq, reduceCtorEq] at h
+    exact h
+  have poolIs (a : Word) : row desk N a ↔ memoryAt ≤ a.toNat ∧ a.toNat < memoryAt + N := by
+    have := a.isLt
+    simp only [row, BitVec.toNat_sub, show desk.toNat = memoryAt from rfl]; simp only [memoryAt] at *; omega
+  have num (s : Nat) (h : s + 8 ≤ N) : P.bytes.out.num (desk.toNat + s) = wordAt m' (desk + BitVec.ofNat 64 s) := by
+    have e : desk + BitVec.ofNat 64 s = BitVec.ofNat 64 (desk.toNat + s) := by rw [BitVec.ofNat_add]; rfl
+    rw [Piece.num, ← e]
+    refine (word_in there fun a ha => (has a).2 ((poolIs a).2 ?_)).symm
+    have := a.isLt
+    simp only [row, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, show desk.toNat = memoryAt from rfl] at ha; simp only [memoryAt] at *; omega
+  have second : wordAt m' (desk + 8) = BitVec.ofNat 64 (memoryAt + N) := by rw [← hm]; exact wordAt_putWord ..
+  have firstOne : wordAt m' desk = BitVec.ofNat 64 (memoryAt + 4096) := by
+    rw [← hm]
+    refine (wordAt_same fun b hb => ite_eq_right ?_).trans (wordAt_putWord m desk _)
+    have := b.isLt
+    simp only [row, BitVec.toNat_sub, BitVec.toNat_add, show desk.toNat = memoryAt from rfl, show (8 : Word).toNat = 8 from rfl] at *; simp only [memoryAt] at *; omega
+  have start := Fine.start (C := leanCounts) (desk := desk) (c := P.bytes.out) (n := N) (by decide) (by decide) (by decide) (by omega) long (by rw [show desk.toNat = memoryAt from rfl]; simp only [memoryAt]; omega)
+    (fun y => by rw [has, poolIs, Tile.Has]; rfl)
+    (by have := num 0 (by omega); rw [Nat.add_zero, BitVec.add_zero, firstOne] at this; rw [this, BitVec.ofNat_add]; rfl)
+    (by rw [num 8 (by omega), show BitVec.ofNat 64 8 = (8 : Word) from rfl, second, BitVec.ofNat_add])
+    (fun s s8 lo hi => by
+      have hi : s < 4096 := hi
+      rw [num s (by omega)]
+      refine wordAt_is fun b hb => ?_
+      have := b.isLt
+      simp only [row, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, show desk.toNat = memoryAt from rfl] at hb
+      have zero : m b = 0 := zeros b ((owned_iff small' b).2 (by simp only [memoryAt] at *; omega))
+      rw [← hm]
+      simp only [putWord, BitVec.toNat_sub, BitVec.toNat_add, show desk.toNat = memoryAt from rfl, show (8 : Word).toNat = 8 from rfl]
+      rw [ite_eq_right (by simp only [memoryAt] at *; omega), ite_eq_right (by simp only [memoryAt] at *; omega), zero]
+      apply BitVec.eq_of_toNat_eq; simp)
+  exact ⟨P, fun a h => (has a).1 h, there, start.1, by rw [start.2]; exact Nat.le_refl _⟩
+
+/-- **Math:** let the three pieces of code come back with first, look(x) and next(x) for every x. If 4096 + room ≤ N, where room is what the first thing, all pictures and all steps can take, then the file plays
+reel(look, next, nanos, count, first).
+
+**English:** put three compiled functions in a program, and the program shows one picture after the other, with a wait after each. There's enough memory if the pool is big enough, and that's up to whoever makes the program to show. -/
+theorem plays_pictures {σ : Type} [MadeOf σ] {first : σ} {look : σ → String} {next : σ → σ} {codeFirst codeLook codeNext : List Byte} {forFirst : Nat} {forLook forNext : σ → Nat} {k₁ k₂ k₃ k N count nanos : Nat}
+    (firsts : ∀ (desk : Word) others (P : Pool), Fine leanCounts desk P.bytes.out others → Makes linux codeFirst leanCounts desk (desk, P) first others P forFirst k₁)
+    (looks : ∀ x (desk w : Word) others (P : Pool), Fine leanCounts desk P.bytes.out (.value w (made x) :: others) → Makes linux codeLook leanCounts desk (desk, w, P) (look x) others P (forLook x) k₂)
+    (nexts : ∀ x (desk w : Word) others (P : Pool), Fine leanCounts desk P.bytes.out (.value w (made x) :: others) → Makes linux codeNext leanCounts desk (desk, w, P) (next x) others P (forNext x) k₃)
+    (deep : k₁ ≤ k ∧ k₂ ≤ k ∧ k₃ ≤ k ∧ k ≤ 2 ^ 29) (some_ : 0 < count ∧ count < 2 ^ 32) (time : nanos < 2 ^ 63) (pool : N % 16 = 0 ∧ N ≤ 2 ^ 31)
+    (short : codeFirst.length < 2 ^ 24 ∧ codeLook.length < 2 ^ 24 ∧ codeNext.length < 2 ^ 24) (enough : 4096 + forFirst + reelRoom next forLook forNext count first ≤ N) :
+    Plays (picturesFile codeFirst codeLook codeNext k N count nanos) (reel look next nanos count first) := by
+  obtain ⟨whole, hw⟩ : ∃ whole, whole = picturesCode codeFirst codeLook codeNext k N count nanos := ⟨_, rfl⟩
+  obtain ⟨S, hS⟩ : ∃ S, S = stackFor k := ⟨_, rfl⟩
+  have S1 : k + 8 ≤ S ∧ 152 ≤ S ∧ S ≤ 2 ^ 30 := by simp only [stackFor] at hS; omega
+  have shareLength : leanCounts.share.code.length < 2 ^ 20 := by decide +kernel
+  have dropLength : leanCounts.letGo.code.length < 2 ^ 20 := by decide +kernel
+  have total : whole.length = 293 + (leanCounts.share.code.length + (leanCounts.letGo.code.length + (codeFirst.length + (codeLook.length + codeNext.length)))) := by
+    rw [hw, picturesCode]; simp only [List.length_append, goAround_length]
+  have is : loads (picturesFile codeFirst codeLook codeNext k N count nanos) = some ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole (N + S), false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate (N + S) 0, true⟩]⟩ := by
+    rw [picturesFile, ← hw, ← hS]; exact loads_file whole (N + S) (by simp only [front]; omega) (by omega) (by omega)
+  let lent : Word → Prop := row (BitVec.ofNat 64 fileAt) (file whole (N + S)).length
+  have flen : (file whole (N + S)).length = 232 + whole.length := file_length ..
+  have small : N + S ≤ 2 ^ 32 := by omega
+  have codeIs (a : Word) : row codeAt whole.length a ↔ fileAt + 232 ≤ a.toNat ∧ a.toNat < fileAt + 232 + whole.length := by
+    have := a.isLt
+    simp only [row, BitVec.toNat_sub, show codeAt.toNat = fileAt + 232 from rfl]; simp only [fileAt]; omega
+  have fileIs (a : Word) : lent a ↔ fileAt ≤ a.toNat ∧ a.toNat < fileAt + (232 + whole.length) := by
+    have := a.isLt
+    simp only [lent, flen, row, BitVec.toNat_sub, show (BitVec.ofNat 64 fileAt).toNat = fileAt from rfl]; simp only [fileAt]; omega
+  have room : Room whole codeAt (owned N S) lent := by
+    refine ⟨fun a h => (fileIs a).2 (by have := (codeIs a).1 h; omega), fun a h h' => ?_⟩
+    have := (owned_iff small a).1 h; have := (codeIs a).1 h'
+    simp only [memoryAt, fileAt] at *; omega
+  -- What's where in the code.
+  have parts : Sits whole whole 0 := ⟨[], [], by simp, rfl⟩
+  have parts : Sits whole (picturesCode codeFirst codeLook codeNext k N count nanos) 0 := hw ▸ parts
+  rw [picturesCode, ← hS] at parts
+  obtain ⟨begin_, parts⟩ := parts.split
+  obtain ⟨shareSits, parts⟩ := parts.split
+  obtain ⟨dropSits, parts⟩ := parts.split
+  obtain ⟨firstSits, parts⟩ := parts.split
+  obtain ⟨lookSits, nextSits⟩ := parts.split
+  simp only [goAround_length, Nat.zero_add] at shareSits dropSits firstSits lookSits nextSits
+  have at_ := placed begin_
+  have K := Reel.mk (σ := σ) room small (by omega) at_ shareSits dropSits lookSits nextSits (by omega) (by omega : 152 ≤ S ∧ k₂ + 8 ≤ S ∧ k₃ + 8 ≤ S) time (fun x w o P => looks x desk w o P) fun x w o P => nexts x desk w o P
+  -- The run.
+  have run : ∀ s, Starts ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole (N + S), false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate (N + S) 0, true⟩]⟩ s →
+      ∃ es code t, Trail (row codeAt whole.length) (owned N S) lent s (es ++ [.quit code]) t ∧ t.1.over = true ∧
+        (code = 0 ∧ seen es = (reel look next nanos count first).flatMap Act.marks ∧ .refused ∉ es ∨ code = 1 ∧ seen es <+: (reel look next nanos count first).flatMap Act.marks ∧ .refused ∈ es) := by
+    rintro ⟨⟨c, replies, over⟩, m⟩ start_
+    obtain rfl : over = false := start_.runs
+    have r₀ : Ready whole 0 c m := by
+      refine ⟨start_.begins.trans (BitVec.add_zero _).symm, fun k hk => ?_, fun a _ => start_.fresh a, Nat.one_dvd _⟩
+      have at_ := start_.there _ (.head _) (232 + k) (by rw [flen]; omega)
+      have at_ : m (BitVec.ofNat 64 fileAt + BitVec.ofNat 64 (232 + k)) = (file whole (N + S))[232 + k]'(by rw [flen]; omega) := at_
+      rw [show codeAt + BitVec.ofNat 64 k = BitVec.ofNat 64 fileAt + BitVec.ofNat 64 (232 + k) by
+        rw [BitVec.ofNat_add, ← BitVec.add_assoc]; rfl, at_]
+      have := file_code whole (N + S)
+      have : ((file whole (N + S)).drop front)[k]? = whole[k]? := by rw [this]
+      rw [List.getElem?_drop, List.getElem?_eq_getElem hk, List.getElem?_eq_getElem (by rw [flen]; simp only [front]; omega)] at this
+      exact Option.some.inj this
+    have zeros (a : Word) (h : owned N S a) : m a = 0 := by
+      obtain ⟨i, hi, rfl⟩ := of_row h
+      have := start_.there _ (.tail _ (.head _)) i (by simpa using hi)
+      simpa using this
+    obtain ⟨c₁, m₁, p₁, r₁, h₁, sp₁, di₁⟩ := opens room (by omega) pool.1 (by omega) at_.openUp r₀ zeros
+    obtain ⟨P, inside, there, fine, left⟩ := h₁
+    obtain ⟨c₂, m₂, p₂, r₂, h₂, o₂⟩ := call_makes (left := reelRoom next forLook forNext count first) room small (by omega) (firsts desk [] P fine) (by omega) (pool_memory₂ ..) rfl inside (by omega) there r₁ sp₁
+      (fun i hi => match i, hi with | 0, _ => congrArg some di₁) at_.first firstSits (by omega)
+    obtain ⟨p₃, r₃⟩ := go_through room at_.keep r₂ (by intro i h; simp only [keepFirst, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> trivial)
+      (by intro i h; simp only [keepFirst, List.mem_cons, List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact fun _ _ => ⟨id, id⟩)
+    have bx₃ : (asChip.run (c₂, m₂) (keepFirst count)).1.r rbx = c₂.r rax := rfl
+    have cx₃ : (asChip.run (c₂, m₂) (keepFirst count)).1.r 12 = (BitVec.ofNat 32 count).setWidth 64 := rfl
+    have sp₃ : (asChip.run (c₂, m₂) (keepFirst count)).1.r rsp = c₂.r rsp := rfl
+    obtain ⟨n, rfl⟩ : ∃ n, count = n + 1 := ⟨count - 1, by omega⟩
+    have go := goes_around K n first _ m₂ replies some_.2 r₃ (sp₃.trans ((o₂ _ (by decide)).trans sp₁))
+      (cx₃.trans (by apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)) (by rw [bx₃]; exact h₂)
+    have pre := (Trail.of_path (r := replies) (p₁.trans (p₂.trans p₃)))
+    rcases go with ⟨es, t, p, e, no, u, last, over⟩ | ⟨es, t, p, over, e, no⟩
+    · exact ⟨es, 0, u, pre.trans (p.trans last), over, .inl ⟨rfl, e, no⟩⟩
+    · exact ⟨es, 1, t, pre.trans p, over, .inr ⟨rfl, e, no⟩⟩
+  have ownsIs : Image.owns ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole (N + S), false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate (N + S) 0, true⟩]⟩ = owned N S := by
+    funext a; simp [Image.owns, owned]
+  have lentIs : Image.lent ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file whole (N + S), false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate (N + S) 0, true⟩]⟩ = lent := by
+    funext a; simp [Image.lent, lent]
+  refine ⟨⟨_, is⟩, fun i s is' start_ => ?_, fun i s is' start_ => ?_, fun i s is' start_ => ?_⟩ <;> cases is.symm.trans is' <;> obtain ⟨es, code, t, trail, over, went⟩ := run s start_
+  · exact ⟨es, code, t, (trail.whole over).1, over, went⟩
+  · rw [ownsIs, lentIs]; exact (trail.whole over).2.1
+  · rw [lentIs]; exact fun u hu => ((trail.whole over).2.2 u hu).imp id (room.lends _)
+
 end LeanLean.X86
