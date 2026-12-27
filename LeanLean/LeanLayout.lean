@@ -77,7 +77,7 @@ open LeanLayout in
 /-- **Lean's own layout.**
 
 **Math:** tagAt = 7, partAt(ks, i) = 8 + the sizes of the parts that come before i, size(ks) = 8 + the sizes of all the parts, bare(i) = 2i + 1, and real = the even words. word(n) = 2n + 1 for a
-`Nat` and for numbers of 1, 2 or 4 boxes. A number of 8 boxes gets a cell of its own.
+`Nat` and for numbers of 1, 2 or 4 boxes. A number of 8 boxes gets a cell of its own. An `Int` from −2³¹ up to 2³¹ − 1 is in a word too: word(i mod 2³²).
 
 **English:** `[]` is the word 1. `x :: xs` has 24 boxes: eight for Lean, then where `x` is, and then where `xs` is. If `x` is a `UInt64`, that's a cell too, with the number in its last eight boxes. If
 it's a small `Nat`, it's in the link itself. An array says how many there are 8 boxes after its start, and its links begin after 24. -/
@@ -88,6 +88,7 @@ def leanLayout : Layout where
   bare i := BitVec.ofNat 64 (2 * i + 1)
   alone s := if s = 8 then none else some { shift := 1, plus := 1 }
   nat    := { shift := 1, plus := 1 }
+  intBits := 32
   real w := w.toNat % 2 = 0
   rows   := { sizeAt := 8, linksAt := 24, bytesAt := 24, lettersAt := 24, textAt := 32, ends := [0] }
   tag_inside ks := by simp only [size]; omega
@@ -103,6 +104,7 @@ def leanLayout : Layout where
   bare_once i j hi hj h := by
     have := congrArg BitVec.toNat h; simp only [BitVec.toNat_ofNat] at this; omega
   bare_unreal i hi := by simp only [BitVec.toNat_ofNat]; omega
+  int_fits := by decide
 
 instance : Inhabited Layout := ⟨leanLayout⟩
 

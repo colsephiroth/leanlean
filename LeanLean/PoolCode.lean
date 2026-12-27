@@ -1,6 +1,8 @@
 import LeanLean.RowOps
 import LeanLean.TextMade
+import LeanLean.BigMade
 import LeanLean.BigBits
+import LeanLean.Whole
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -24,7 +26,8 @@ def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.s
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
   ``LeanLean.copyFrom, ``LeanLean.doubleFrom, ``LeanLean.offTurn, ``LeanLean.offFrom, ``LeanLean.putBack, ``LeanLean.bitOn, ``LeanLean.bitTurn, ``LeanLean.bitsFrom, ``LeanLean.lowerFrom, ``LeanLean.shareInto, ``LeanLean.oneHalf, ``LeanLean.shareWork, ``LeanLean.shareEnd, ``LeanLean.shareBig, ``LeanLean.divNat, ``LeanLean.modNat,
-  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord]
+  ``LeanLean.bitWord, ``LeanLean.bitWords, ``LeanLean.bitBig, ``LeanLean.bitNat, ``LeanLean.andNat, ``LeanLean.orNat, ``LeanLean.xorNat, ``LeanLean.lowWord,
+  ``LeanLean.negInt, ``LeanLean.partInt, ``LeanLean.lessInt, ``LeanLean.sameInt]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
@@ -94,7 +97,8 @@ def fillIn (c : Name) : MetaM Unit := do
   -- And so is what comes at the end of a string.
   let ends ← endsOf L
   let limit := mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) L)
-  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))]
+  let heads := heads ++ [(limit, (← number? limit).getD limit), (mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))] ++
+    (← [``Layout.intHalf, ``Layout.intMask].mapM fun f => do let e := mkApp (mkConst f) L; return (e, (← number? e).getD e))
   let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
     let name := poolName c f

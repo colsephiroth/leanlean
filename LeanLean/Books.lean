@@ -132,6 +132,7 @@ more. -/
 inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
   | number {w : Word} {s n : Nat} (i : InWord) (is : L.alone s = some i) (small : i.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (i.of n)) : Is L M w (.number s n)
   | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Is L M w (.nat n)
+  | int {w : Word} {i : Int} (small : L.Holds i) (word : w = BitVec.ofNat 64 (L.intOf i)) : Is L M w (.int i)
   | big {w : Word} {n : Nat} (o : Obj) (r : Nat) (ws : List Word) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .big r ws) (is : n = wordsNat ws) (none_ : 2 ^ 64 ≤ L.nat.of n) (top : ws.getLast? ≠ some 0) : Is L M w (.nat n)
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Is L M w (.cell i [])
   | boxed {w : Word} {s n : Nat} (o : Obj) (mem : o ∈ M) (is : L.alone s = none) (at_ : o.at_ = w) (tag : o.tag = 0) (form : o.form = .cell) (parts : o.parts = [.inside s n]) : Is L M w (.number s n)
@@ -202,6 +203,7 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   induction i with
   | number i is small word => exact .number i is small word
   | nat small word => exact .nat small word
+  | int small word => exact .int small word
   | big o r ws mem at_ form is none_ top => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .big p r ws k (a.trans at_) (d.trans form) is none_ top
   | bare i small word => exact .bare i small word
   | boxed o mem is at_ tag form parts => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .boxed p k is (a.trans at_) (b.trans tag) (d.trans form) (c.trans parts)
@@ -232,6 +234,7 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
   induction i with
   | number i is small word => exact fun _ => .number i is small word
   | nat small word => exact fun _ => .nat small word
+  | int small word => exact fun _ => .int small word
   | big o r ws mem at_ form is none_ top => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .big p r ws k a (d.trans form) is none_ top
   | bare i small word => exact fun _ => .bare i small word
   | fn _ stays is ih => exact fun l => .fn (ih l) stays (stays.keep once h c real is l)

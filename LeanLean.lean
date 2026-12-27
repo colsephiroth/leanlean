@@ -35,5 +35,7 @@ import LeanLean.Making
 import LeanLean.Pool.Ready
 import LeanLean.Pool.Code
 import LeanLean.Pool.Arm
+import LeanLean.Pool.Whole
+import LeanLean.Pool.WholeArm
 import LeanLean.Pool.Digits
 import LeanLean.Pool.DigitsArm
