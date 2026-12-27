@@ -1085,6 +1085,7 @@ inductive Part (α : Type) where
 inductive Made where
   | number (size n : Nat)
   | nat (n : Nat)
+  | int (i : Int)
   | cell (tag : Nat) (parts : List (Part Made))
   | array (items : List Made)
   | bytes (items : List UInt8)
@@ -1096,7 +1097,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `other` is for what we can't describe yet, like an `Int`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -1108,6 +1109,7 @@ structure Layout where
   bare   : Nat → Word
   alone  : (size : Nat) → Option InWord
   nat    : InWord
+  intBits : Nat
   real   : Word → Prop
   rows   : Rows
   tag_inside  : ∀ ks, tagAt < size ks
@@ -1116,10 +1118,11 @@ structure Layout where
   parts_apart : ∀ ks i j k l, i ≠ j → ks[i]? = some k → ks[j]? = some l → partAt ks i + k.size ≤ partAt ks j ∨ partAt ks j + l.size ≤ partAt ks i
   bare_once   : ∀ i j, i < 256 → j < 256 → bare i = bare j → i = j
   bare_unreal : ∀ i, i < 256 → ¬ real (bare i)
+  int_fits    : 0 < intBits ∧ nat.of (2 ^ intBits) ≤ 2 ^ 64
 ```
 
-- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
-- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last six lines are proofs that two things never land in the same box and that nobody takes a number for an address.
+- **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, a number of bits for a small whole number, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
+- **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last seven lines are proofs that two things never land in the same box, that nobody takes a number for an address, and that a small `Int` fits in a word.
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
@@ -1131,6 +1134,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | boxed {w : Word} {s n : Nat} (is : L.alone s = none) (real : L.real w) (room : L.size [.inside s] ≤ 2 ^ bits)
       (there : (L.bytes (w.setWidth bits) ⟨0, [.inside s n]⟩).PartOf c) : Stands L c w (.number s n)
   | nat {w : Word} {n : Nat} (small : L.nat.of n < 2 ^ 64) (word : w = BitVec.ofNat 64 (L.nat.of n)) : Stands L c w (.nat n)
+  | int {w : Word} {i : Int} (small : L.Holds i) (word : w = BitVec.ofNat 64 (L.intOf i)) : Stands L c w (.int i)
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
