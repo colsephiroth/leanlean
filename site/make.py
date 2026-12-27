@@ -10,7 +10,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, for the explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
-- the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
+- the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
 Only what's in LeanLean/ goes on the map. Tests, examples and programs don't.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
 
@@ -94,13 +94,67 @@ def statement(code):
         elif depth == 0 and code.startswith(":=", i): return code[:i].rstrip()
         elif depth == 0 and code.startswith("\n  | ", i): return code[:i].rstrip()
     return code
-readme = read("README.md")
-def in_readme(first):
-    for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", readme, re.S):
-        if first and first in re.sub(r"\s+", " ", b[1]):
-            ma = re.search(r"- \*\*Math:\*\* (.*?)(?=\n- |\n\n|\Z)", b[2], re.S)
-            en = re.search(r"- \*\*English:\*\* (.*?)(?=\n- |\n\n|\Z)", b[2], re.S)
-            if ma and en: return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
+def spaced(s): return " ".join(s.split())
+def items(text):
+    """Cut a text into its Lean commands, like scripts/Snippets.lean does: what it says, if there's a comment behind it, and the namespace that it stands in."""
+    out, inside, depth, bare_ = [], [], 0, ""
+    for part in re.split(r"(/-|-/)", text):
+        if part == "/-": depth += 1
+        elif part == "-/": depth = max(depth - 1, 0)
+        elif not depth: bare_ += part
+    for line in bare_.split("\n"):
+        code, dashes, comment = line.partition("--")
+        if code and not code.endswith(" "): code, comment = line, ""
+        w = spaced(code)
+        if not w or code[0] == " " or code.startswith(("termination_by", "decreasing_by")) or out and out[-1][0].startswith("@[") and out[-1][0].endswith("]"):
+            if out: out[-1] = (spaced(out[-1][0] + " " + w), out[-1][1] or bool(comment.strip()), out[-1][2])
+            continue
+        if w.startswith("namespace "): inside = inside + w[10:].split(".")
+        if w.startswith("end ") and inside[-len(w[4:].split(".")):] == w[4:].split("."): inside = inside[:-len(w[4:].split("."))]
+        out.append((w.replace("_root_.LeanLean.", ""), bool(comment.strip()), ".".join(inside)))
+    return out
+NAMES = ("def", "theorem", "structure", "abbrev", "inductive", "class")
+def named_(text):
+    """Which word of it is the name, or nothing."""
+    w = text.split(" ")
+    k = next((k for k, x in enumerate(w) if x in NAMES), len(w))
+    return k + 1 if k + 1 < len(w) else None
+in_code = {}
+def known():
+    """Everything that stands in the checked version, by the last part of its name, or by its first word."""
+    for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n") if not in_code else []:
+        for text, _, inside in items(read(f)):
+            k = named_(text)
+            in_code.setdefault(text.split(" ")[k].rpartition(".")[2] if k else text.split(" ")[0], []).append((text, inside))
+    return in_code
+def stands(text):
+    """Does this stand in the code, word for word? Only the attribute in front may be missing, and it may stop where the proof or the body begins."""
+    w, k = text.split(" "), named_(text)
+    whole = text.startswith(("structure ", "class ", "inductive "))
+    name = w[k].split(".") if k else []
+    for code, at in known().get(name[-1] if k else w[0], []):
+        for n in range(len(name) or 1):      # `def A.b` is also `def b` in the namespace `A`
+            space, t = ".".join(name[:n]), " ".join(w[:k] + [".".join(name[n:])] + w[k + 1:]) if k else text
+            if (not space or at == space or at.endswith("." + space)) and any(c == t or not whole and c.startswith((t + " :=", t + " where")) for c in (code, code.partition("] ")[2] if code.startswith("@[") else code)): return True
+    return False
+# The README and the chapters say things about pieces of Lean, and no check of main looks at them. So their words only count if all of the Lean above them stands in the checked version just like that.
+shown = [read(f) for f in git("ls-files", "README.md", "Snippets/*.md").split("\n")]
+pieces = [dict(flat=spaced(b[1]), items=items(b[1]), after=b[2], ok=None) for t in shown for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", t, re.S)]
+outdated = set()
+def in_design(first, name):
+    """The math and the English from the README or a chapter, for the definition that begins with this line."""
+    for p in pieces:
+        here = first and first in p["flat"]
+        if not here and not any((k := named_(t)) and f".{name}".endswith("." + t.split(" ")[k]) for t, _, _ in p["items"]): continue
+        # What Lean says to a command isn't checked here, but a definition has to stand in the code even with a comment behind it.
+        if p["ok"] is None: p["ok"] = all(c and not named_(t) or stands(t) for t, c, _ in p["items"])
+        if not p["ok"]: outdated.add(name)
+        elif here:
+            ma = re.search(r"- \*\*Math:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
+            en = re.search(r"- \*\*English:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
+            if ma and en:
+                outdated.discard(name)
+                return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
     return None, None
 def tidy(s): return s and re.sub(r"\s*\n\s*(?!- )", " ", re.sub(r"\n\s*- ", "\0", s)).replace("\0", "\n- ").strip()
 def marked(s, code, math):
@@ -131,7 +185,7 @@ def words(i):
     en = re.search(r"\*\*English:\*\* (.*?)(?=\n\s*\n|\Z)", doc, re.S)
     ma, en = ma and ma[1], en and en[1]
     if not (ma and en): 
-        a, b = in_readme(re.sub(r"\s+", " ", code.split("\n")[0]))
+        a, b = in_design(re.sub(r"\s+", " ", code.split("\n")[0]), x["name"])
         if a and b: ma, en = a, b
     if not en: en = first_words(doc)      # no plain English under that name, but maybe a comment
     return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=marked(tidy(en), code, tidy(ma)), doc=doc)
@@ -297,7 +351,7 @@ def about(i, d):
         if d.get("code"): n["code"] = d["code"]
         n["purpose"] = d["purpose"]
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
-        if not n["math"] or not n["english"]: bad.append(f"{d['name']} has no math or no English in the code or the README any more")
+        if (not n["math"] or not n["english"]) and not outdated & {ours[k]["name"] for k in ring}: bad.append(f"{d['name']} has no math or no English in the code, the README or Snippets any more")
     n["axioms"] = mask(x["axioms"])
     return n
 # ---- the explorer: every compiled function, with its machine code and where each instruction comes from
@@ -350,7 +404,7 @@ def in_math(s, proofs=()):
 types = {n for x in ours.values() if x["kind"] in ("inductive", "structure") and x["module"].startswith("Tests.") for n in [x["name"].removeprefix("Tests.")]}      # the tests' own types of data
 PLAIN = set("Nat Int Bool Char String List Array Option Unit UInt8 UInt16 UInt32 UInt64 USize Word Address Buf Heap Pool Holder 64".split())
 def claim_in_math(shown):
-    """The claim that `compile_def` proves, in math. It takes the words that the README has for each kind of claim.
+    """The claim that `compile_def` proves, in math. It takes the words that the design has for each kind of claim.
     Each condition has to be in there. So if there's one that this doesn't know, there's no math, and the page only shows the Lean."""
     s = re.sub(r"✝", "", " ".join(shown.split()))
     l = split_(s)
@@ -464,7 +518,7 @@ def explore(f, claims_):
     for_ += [x["id"] for x in hand["ideas"] if files & set(x.get("tried", [])) and x["id"] not in for_]
     if not for_: for_ = ["compile-def"]
     functions.append(dict(key=s, name=name + (" at any size" if any_ else ""), full=source, ideas=for_, **{c: chips[c]["bytes"] for c in chips}))
-    # The README's math stands for all of its example, so mostly for the claim. Here the math next to a function has to be about the function itself.
+    # The math in a chapter stands for all of its example, so mostly for the claim. Here the math next to a function has to be about the function itself.
     if "**Math:**" not in (w["doc"] or ""): w.update(math=None, english=first_words(w["doc"]))
     return s, dict({k: v for k, v in w.items() if k != "doc" and v is not None}, name=functions[-1]["name"], full=source.removeprefix("LeanLean.") if source.startswith("LeanLean.") else None, ideas=for_, chips=chips, hand=by_hand[:6])
 tops = compiled()
@@ -632,5 +686,6 @@ if checked:      # for checked.py, the next time
 # On GitHub, a line like this shows up as an error on the run's page.
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)
+if outdated: print("The README or a chapter in Snippets shows other Lean than the code for these, so their math and English from there are left out:", ", ".join(sorted(outdated)))
 print("Everything fits." if not bad else "Look at these, and change site/ideas.json.")
 sys.exit(1 if bad else 0)

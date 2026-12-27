@@ -11,7 +11,7 @@ namespace Tests
 
 /-! ## What it says
 
-The first two are examples in README.md. -/
+The first two are examples in `Snippets/Safe.md`. -/
 
 /--
 warning: If `price + tip` doesn't fit in a `UInt8`, it quietly goes on at the other end. Lean can't rule that out here.
@@ -111,7 +111,7 @@ def shorter (xs : Array Nat) : Array Nat := xs.pop
 
 /-! ## The strict mode
 
-Then each of them is an error. This is an example in README.md too. -/
+Then each of them is an error. This is an example in `Snippets/Safe.md` too. -/
 
 /--
 error: If `x + x` doesn't fit in a `UInt64`, it quietly goes on at the other end. Lean can't rule that out here.
