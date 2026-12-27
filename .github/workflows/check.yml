@@ -86,7 +86,7 @@ jobs:
     # Somebody else's pull request never gets here, and then the job `server` doesn't run either.
     if: ${{ !cancelled() && github.actor == 'colsephiroth' && github.run_attempt == 1 && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write   # to cancel the question to the server. Nothing from the pull request runs in this job.
@@ -135,7 +135,7 @@ jobs:
           server=no
           try=1
           end=$((SECONDS + 120))
-          last=$((SECONDS + 900))
+          last=$((SECONDS + 1800))
           next=$((SECONDS + 60))
           while [ $SECONDS -lt $end ]; do
             read -r id now status conclusion changed < <(gh api "$actions/workflows/server.yml/runs?event=$GITHUB_EVENT_NAME&head_sha=$COMMIT&per_page=10" \
@@ -145,7 +145,8 @@ jobs:
               if [ $try = 2 ] || [[ "$changed" > "$fresh" ]]; then server=yes; break; fi
               gh api -X POST "$actions/runs/$id/rerun" && try=2
             fi
-            # A pull request goes to GitHub after two minutes. Main waits for up to 15, but only while the server is busy.
+            # A pull request goes to GitHub after two minutes. Main waits for up to 30, but only while the server is busy, often with the check before
+            # this one. GitHub takes about 30 minutes longer than the server.
             if [ "$GITHUB_EVENT_NAME" = push ] && [ $SECONDS -ge $next ]; then
               next=$((SECONDS + 60))
               if busy; then end=$((SECONDS + 120 < last ? SECONDS + 120 : last)); fi
