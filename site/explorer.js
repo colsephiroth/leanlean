@@ -80,7 +80,7 @@ function show(k, d) {
 <p class="facts2">${chips.map(c => `<span><b>${CHIPS[c].name}</b> ${d.chips[c].bytes.toLocaleString('en-US')} bytes${stack(d.chips[c].stack)}</span>`).join('')}</p>
 <div class="chips">${notes.map(i => `<button type="button" class="onmap" data-about="${i}">About: ${esc(api.name(i))} ↓</button>`).join('')}<a class="onmap" href="${esc(api.link(d))}">${esc(d.file)}, line ${d.line}</a></div></header>
 <div class="exwork"><div class="exsrc${d.math ? '' : ' one'}" data-sk="btn"><div><h3>In Lean</h3><pre tabindex="0" id="exlean">${lean}</pre></div><div>${d.math ? `<h3>In math</h3><p class="m">${api.low(colors.math(d.math))}</p>` : ''}${d.english ? `<p class="en">${txt(d.english[0].toUpperCase() + d.english.slice(1))}</p>` : ''}</div></div>
-<div class="extell" id="extell" aria-live="polite"></div>
+<div class="extell"><div class="exsay" id="extell" aria-live="polite"></div></div>
 <div class="extabs" role="group" aria-label="What to show">${chips.map(c => `<button type="button" data-pane="${c}">${CHIPS[c].name}</button>`).join('')}<button type="button" data-pane="steps">Steps</button><label><input type="checkbox" id="exb"${bytes ? ' checked' : ''}> Show the bytes</label></div>
 <div class="panes${both ? '' : ' few'}${bytes ? ' hexed' : ''}" id="panes"><section data-is="steps"><h3>The steps in between</h3><p class="regs">What the compiler makes of it before it picks instructions.${d.same || !both ? '' : ' These are the ones for x86-64. On Arm they differ a little.'}</p><div class="code">${stepList(chips[0], colors)}</div><button type="button" class="more"></button></section>${chips.map(c => `<section data-is="${c}"><h3>${CHIPS[c].name}</h3>${regs(c)}<div class="code">${listing(c, stepsOf(c), colors)}</div><button type="button" class="more"></button></section>`).join('')}</div>
 <p class="note exhow">${second ? 'This function makes new values. For that, the compiler writes a second function that also takes care of the memory, and the steps come from that one. So the colors stop at the steps.' : linked == steps.length ? 'What has the same color belongs together. Lean says so: for each step, the proof has the part of the function that it stands for.' : linked ? 'What has the same color belongs together. Lean says so: for each step, the proof has the part of the function that it stands for. A step without a color does something that your function doesn\'t say in one place, like finding out where a value is.' : 'Here Lean can\'t tie a step to one place in the function, so there are no colors.'} Which instructions belong to a step is always exact: put together, they are the proved bytes.</p></div>
@@ -106,14 +106,17 @@ function light(x) {
   for (const e of $('exlean').querySelectorAll('.pc')) e.classList.toggle('lt', e.dataset.in.split(' ').some(p => pieces.has(+p)));
   main().classList.toggle('lit', !!x); return on;
 }
+const short = s => s.length > 90 ? s.slice(0, 90) + '…' : s;
 function tell(x) {
-  const e = $('extell'); if (!x) { e.innerHTML = `<p class="note">${matchMedia('(hover:hover)').matches ? 'Point at' : 'Tap'} ${D.pieces.length ? 'any part of the Lean, a step or an instruction' : 'a step or an instruction'}, to see what belongs to it.</p>`; return }
+  const e = $('extell'); e.classList.toggle('all', !!x && x == pinned); main().classList.toggle('pinned', !!pinned); low(); if (!x) { e.innerHTML = `<p class="note">${matchMedia('(hover:hover)').matches ? 'Point at' : 'Tap'} ${D.pieces.length ? 'any part of the Lean, a step or an instruction' : 'a step or an instruction'}, to see what belongs to it.</p>`; return }
   const chips = Object.keys(D.chips), steps = [...light(x)], count = c => new Set(steps.filter(s => s.startsWith(c)).map(s => s.slice(c.length))), n = c => { const l = count(c); return D.chips[c].parts.reduce((a, p, k) => a + p.lines.filter(z => l.has(k + ':' + z[0])).length, 0) };
   const many = chips.map(c => `${n(c)} on ${CHIPS[c].name}`).join(', '), c = D.pens;
-  if (x.piece != null) { const [a, b] = D.pieces[x.piece], s = [...D.code].slice(a, b).join(''); e.innerHTML = `<p><code>${c.lean(s.length > 90 ? s.slice(0, 90) + '…' : s)}</code> became these instructions: ${many}.${x == pinned ? ways() : ''}</p>`; return }
+  if (x.piece != null) { const [a, b] = D.pieces[x.piece], s = [...D.code].slice(a, b).join(''); e.innerHTML = `<p><code>${c.lean(short(s))}</code> became these instructions: ${many}.${x == pinned ? ways() : ''}</p>`; return }
   const [k, i] = x.step.split(':'), s = stepsOf(x.of)[k].steps[i], src = s[3].length && [...D.code].slice(...s[3].at(-1)).join('');
-  e.innerHTML = `<p>The step <code>${c.lean(brief(s[1]))}</code>${s[2] ? `. The proof says what that is in Lean: <code>${c.lean(s[2])}</code>` : ''}. ${src ? '' : 'No single place in the function says this. '}Instructions: ${many}.${x == pinned ? ways() : ''}</p>`;
+  e.innerHTML = `<p>The step <code>${c.lean(brief(s[1]))}</code> has these instructions: ${many}.${s[2] ? ` The proof says what it is in Lean: <code>${c.lean(short(s[2]))}</code>.` : ''}${src ? '' : ' No single place in the function says this.'}${x == pinned ? ways() : ''}</p>`;
 }
+/* While the bar waits at the bottom of the window, it grows upwards. */
+const low = () => { const e = main().querySelector('.extell'); if (e && pinned) e.classList.toggle('low', e.getBoundingClientRect().top > innerHeight / 2) };
 const pick = e => { const p = e.target.closest('.pc'), s = e.target.closest('[data-step]'); return p && $('exlean').contains(p) ? { piece: +p.dataset.in.split(' ').at(-1) } : s ? { step: s.dataset.step, of: s.dataset.of.split(' ')[0] } : null };
 const same = (a, b) => a && b && a.piece == b.piece && a.step == b.step && a.of == b.of;
 /* No box scrolls up and down by itself. So a long one shows only its first part until somebody asks for the rest, and what lit up somewhere else on the page gets a button that goes there. */
@@ -150,7 +153,12 @@ export async function open(hash, tools) {
       pinned = same(x, pinned) ? null : x; light(pinned); tell(pinned);
     });
     main().addEventListener('change', e => { if (e.target.id == 'exb') { bytes = e.target.checked; $('panes').classList.toggle('hexed', bytes) } });
-    if (matchMedia('(hover:hover)').matches) { let was = null; main().addEventListener('pointermove', e => { if (e.pointerType == 'touch') return; const x = pick(e); if (same(x, was) || !x && !was) return; was = x; light(x || pinned); tell(x || pinned) }); main().addEventListener('pointerleave', () => { if (was) { was = null; light(pinned); tell(pinned) } }) }
+    if (matchMedia('(hover:hover)').matches) { let was = null, gap = 0; const off = () => { clearTimeout(gap); gap = 0; if (was) { was = null; light(pinned); tell(pinned) } }; main().addEventListener('pointermove', e => {
+      if (e.pointerType == 'touch') return; const x = pick(e);
+      // Between two parts, what's lit stays until the mouse is over another one or leaves the box. So nothing flickers on the way.
+      if (!x) { if (e.target.closest('.code,#exlean')) { clearTimeout(gap); gap = 0 } else gap ||= was && setTimeout(off, 150); return }
+      clearTimeout(gap); gap = 0; if (same(x, was)) return; was = x; light(x); tell(same(x, pinned) ? pinned : x);
+    }); main().addEventListener('pointerleave', off); addEventListener('scroll', low, { passive: true }) }
   }
   $('exlist').classList.remove('open'); $('expick').setAttribute('aria-expanded', false);
   if (f.key == now) return; $('expick').firstElementChild.textContent = f.name;
