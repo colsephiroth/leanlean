@@ -482,15 +482,17 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 
 <div class="band" id="order"><div class="in"><h2>What comes next, in order</h2><p class="lead">New things get built on x86-64 first. Arm follows once they're stable.</p><div id="lanes"></div></div></div>
 
-<div class="band" id="trust"><div class="in"><h2>What you still have to trust</h2><p class="lead">A proof is always about a description. These are the places where the description meets the world. On <a href="#meaning">the map</a> you can see what rests on each of them.</p>
+<div class="band" id="trust"><div class="in"><h2>What you still have to trust</h2><p class="lead">A proof is always about a description. These are the places where the description meets the world. Press one to see on the map what rests on it.</p>
 <ol class="trust">
-<li><b>Lean's proof checker</b>The build stops if a proof rests on more than Lean's own three axioms.</li>
-<li><b>Our description of the chip</b>No proof can show that it matches the metal. So we compare it with real chips, one instruction at a time. It says nothing about time.</li>
-<li><b>Linux</b>It starts the program, gives it memory, and has to leave its registers and memory alone. For a whole program of ours, there's a description of what it does, and we compare that with a real Linux.</li>
-<li><b>What's around our bytes</b>When a normal Lean program calls them, that's Lean's own compiler, the C compiler and the linker. A whole program of ours has nothing around it.</li>
-<li><b>C that a function calls</b>The claim names it, so you can see exactly what you're trusting.</li>
-<li><b>Where Lean puts its values</b>This only matters where our code and Lean's hand each other values. It's tested on many thousands of them, not proved.</li>
-<li><b>That the claims say what we mean</b>They're short, so a person can read them. Start with <a href="#returns">what every claim promises</a>.</li>
+<li><b><a href="#checker">Lean's proof checker</a></b>The build stops if a proof rests on more than Lean's own three axioms.</li>
+<li><b><a href="#x86">Our description of the chip</a></b>No proof can show that it matches the metal. So we compare it with real chips, one instruction at a time. It says nothing about time.</li>
+<li><b><a href="#linux">Linux</a></b>It starts the program, gives it memory, and has to leave its registers and memory alone. For a whole program of ours, there's a description of what it does, and we compare that with a real Linux.</li>
+<li><b><a href="#around">What's around our bytes</a></b>When a normal Lean program calls them, that's Lean's own compiler, the C compiler and the linker. A whole program of ours has nothing around it.</li>
+<li><b><a href="#write-file">Writing the program to the disk</a></b>The proof is about a list of bytes in Lean. An ordinary Lean program makes the file from it.</li>
+<li><b><a href="#works">Hardware that does its job</a></b>One instruction after the other, and no bit flips. Every program on your computer counts on that.</li>
+<li><b><a href="#c-code">C that a function calls</a></b>The claim names it, so you can see exactly what you're trusting.</li>
+<li><b><a href="#lean-values">Where Lean puts its values</a></b>This only matters where our code and Lean's hand each other values. It's tested on many thousands of them, not proved.</li>
+<li><b><a href="#meaning">That the claims say what we mean</a></b>They're short, so a person can read them. Start with <a href="#returns">what every claim promises</a>.</li>
 </ol></div></div>
 
 <div class="band" id="try"><div class="in"><h2>Try it</h2><p class="lead">You need <a href="https://lean-lang.org/install/">Lean</a> and nothing else. If the build finishes, every proof was checked.</p>
