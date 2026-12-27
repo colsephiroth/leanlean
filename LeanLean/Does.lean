@@ -143,6 +143,8 @@ structure Said where
 structure DoesCtx where
   /-- The function that somebody wants to compile. -/
   root : Name
+  /-- That function itself. -/
+  first : Expr := default
   /-- The name for the rest of a `do` block, and functions that are being written right now. -/
   said : List Said := []
 
@@ -224,8 +226,7 @@ def atTheEnd (type : Expr) (k : Expr → Option Expr) (t : Expr) (name : Name :=
   | _ => none
 
 /-- `t` with an answer that could be an error too, but never is. -/
-def lifted (ε α type t : Expr) : Expr :=
-  let σ := t.getArg! 0
+def lifted (σ ε α type t : Expr) : Expr :=
   (atTheEnd type (fun a => some (mkApp3 (mkConst ``Doing.done) σ type (mkApp3 (mkConst ``Except.ok [0, 0]) ε α a))) t).getD (mkApp4 (mkConst ``Doing.lift) σ ε α t)
 
 /-- `t` and then `f`. If it's clear what `t` answers, `f` gets that right away. Lean sees by itself that it's the same. -/
@@ -291,7 +292,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
           let (t, h) ← toDoes x
           if let some ε := d.ε? then
             let is ← mk ``Doing.realE_plain #[none, ε, none, none, none, h]
-            if ← isDefEq (← inferType is).appArg! e then return ← made (lifted ε d.α d.answer t) is
+            if ← isDefEq (← inferType is).appArg! e then return ← made (lifted d.σ ε d.α d.answer t) is
           -- Or as another step of `ST`, and then there's nothing to do.
           else if ← isDefEq x e then return ← made t h
     throwError "I can't say what this does with references:{indentExpr e}"
@@ -410,8 +411,9 @@ where instantiateForall? (b : Expr) (args : Array Expr) : MetaM (Option Expr) :=
 partial def makeDoes (what : Expr) : DoesM Name := do
   if let some (_, name) := (doesFor.getState (← getEnv)).find? (·.1 == what) then return name
   let .const c us := what.getLambdaBody.getAppFn | throwError "no name"
+  -- Two files can both need this for the same function, and a third one can import them both. So only the function that's being compiled has it under its own name, with the chip in it.
   let root := (← read).root
-  let mut name := if (← lambdaTelescope what fun xs e => return e.getAppArgs == xs) then c ++ `does else root ++ .mkSimple s!"does_{c.components.getLast!}"
+  let mut name := if (← read).first == what then root ++ `does else root ++ .mkSimple s!"does_{c.components.getLast!}"
   let base := name
   let mut i := 1
   while (← getEnv).contains name do i := i + 1; name := base.appendIndexAfter i
@@ -500,11 +502,11 @@ partial def usesRefs (f : Name) : CoreM Bool := do
     info.value.getUsedConstants.anyM visit
   return (visit f).run' {}
 
-/-- What comes of `f`, as a function of its arguments, what's in the references and the world. This writes `f.does` first. There's nothing if `f` has nothing to do with references. -/
-def ranOf? (f : Name) : TermElabM (Option Expr) := do
+/-- What comes of `f`, as a function of its arguments, what's in the references and the world. This writes `root.does` first. There's nothing if `f` has nothing to do with references. -/
+def ranOf? (f root : Name) : TermElabM (Option Expr) := do
   let some what ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => return (← splitDoes (mkAppN (mkConst f) xs)).1) | return none
   unless ← usesRefs f do return none
-  let does ← (makeDoes what).run { root := f }
+  let does ← (makeDoes what).run { root, first := what }
   let some (ran, _) := (ranFor.getState (← getEnv)).find? does | throwError "I lost '{does}'."
   forallTelescope (← getConstInfo ran).type fun xs _ => return some (← mkLambdaFVars xs (mkAppN (mkConst ran) xs))
 

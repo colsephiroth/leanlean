@@ -5122,7 +5122,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
         throwError "So far a function that makes values gets everything to keep, so leave out the @& in front of the type of '{x}'."
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
   -- With references, it's about what comes of the function, given what's in them.
-  let what := (← ranOf? name).getD what
+  let what := (← ranOf? name after).getD what
   let way := { ← wayFor counts with target := mkConst backend.target }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   let go (way : Way) : TermElabM Low := do

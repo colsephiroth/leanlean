@@ -76,12 +76,14 @@ def otherCounts : Counts other where
   row_letters := by decide
   row_small := by decide
   bigTag := 253
+  refTag := 249
   bigRoom := { shift := 24, width := 32 }
   bigSize := { shift := 0, width := 24 }
   bigSign := { shift := 60, width := 1 }
   bigAt := 40
   bigMost := 2 ^ 20
   big_tags := by decide
+  ref_tag := by decide
   big_first := by decide
   big_apart := by simp only [Bits.Apart]; omega
   big_sign := ⟨rfl, by simp only [Bits.Apart]; omega, by simp only [Bits.Apart]; omega⟩

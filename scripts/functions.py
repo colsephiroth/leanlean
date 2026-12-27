@@ -897,6 +897,26 @@ class Big(Cell):
         return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag])
 
 
+class Box:
+    """A reference, and what's in it. Two of these are only the same if they're the same one."""
+    def __init__(self, it):
+        self.it = it
+
+
+class Ref(Cell):
+    """The cell of a reference: a link to what's in it. Its head doesn't say that there's a link."""
+    def __init__(self, inside):
+        super().__init__(253, [inside])
+
+    def head(self, count):
+        return count.to_bytes(4, "little") + self.size.to_bytes(2, "little") + bytes([0, self.tag])
+
+
+def plain(x):
+    """What's in there now, also behind the references."""
+    return ("ref", plain(x.it)) if isinstance(x, Box) else [plain(y) for y in x] if isinstance(x, list) else tuple(map(plain, x)) if isinstance(x, tuple) else x
+
+
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
     if kind in ("byte", "answer", "day", "letter", "four", "two") or kind == "nat" and x < LIMIT:
@@ -906,6 +926,11 @@ def build(kind, x, known):
     if kind == "function":
         # The address of its code, what it remembers, and a `none` that the tests have there.
         return Cell(0, [bare(ADDRESSES[x[0]]), Cell(0, [build(HANDED[x[0]][0], x[1], known), NIL])])
+    if kind[0] == "ref":
+        # That's the one, and not another one with the same in it.
+        if id(x) not in known:
+            known[id(x)] = Ref(build(kind[1], x.it, known))
+        return known[id(x)]
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
@@ -1044,6 +1069,13 @@ class Pool:
             return text
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
+        if kind[0] == "plain":
+            # What comes of an `ST` or a `BaseIO`: that's only the answer, so there's no cell around it.
+            return self.read(kind[1], w)
+        if kind[0] == "ref":
+            if self.word(w + 4, 4) != 16 + (253 << 24):
+                sys.exit("A reference isn't one any more.")
+            return "ref", self.read(kind[1], link(0))
         if kind[0] == "or error":
             # What comes of an `IO`. The errors here are all a `userError`, and that has number 18.
             if self.word(w + 7, 1) == 0:
@@ -1078,6 +1110,8 @@ class Pool:
                         size, links = 32 + self.word(w + 16), 0
                     if self.word(w + 7, 1) == BIG:
                         size, links = 24 + 8 * self.word(w + 8, 4), 0
+                    if self.word(w + 7, 1) == 253:
+                        links = 1
                     tiles.append((w, size))
                     todo += [self.word(w + first + 8 * i) for i in range(links)]
         for w, n in counts.items():
@@ -1667,6 +1701,127 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     print(f"{len(codes)} functions that make values ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}. Memory ran out in {ran_out} of them, every count was "
           f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all. {len(CATCHES)} "
           f"of the functions can catch the error, and that happened {caught} times.")
+
+
+def push(r, x):
+    r.it = [x] + r.it
+
+
+def push_both(r, s, x):
+    push(r, x)
+    push(s, x + 1)
+    return r.it
+
+
+def exchange_refs(r, s):
+    r.it, s.it = s.it, r.it
+    return 0
+
+
+def add_all(r, xs):
+    r.it += sum(xs)
+    return 0
+
+
+def keep_last(r, xs):
+    for x in xs:
+        if x == 0:
+            return "error", "zero"
+        r.it = x
+    return ([0] + xs)[-1]
+
+
+def or_nothing(r, x):
+    push(r, x)
+    if x == 0:
+        push(r, 1)
+    return r.it
+
+
+def behind(r):
+    push(r, 5)
+    return Box(r)
+
+
+def counted(xs, r):
+    r.it += 1
+    return [r.it] + xs
+
+
+# Functions that work with references: what they get, what the answer is, and what they do. Here they really do it, so afterwards the same has to be in the references there.
+LISTED, NUMBERED = ("ref", NATS), ("ref", "nat")
+REFS = {
+    "push": ([LISTED, "nat"], ("plain", "nat"), lambda r, x: push(r, x) or 0),
+    "fresh": ([NATS], ("plain", LISTED), Box),
+    "pushBoth": ([LISTED, LISTED, "nat"], ("plain", NATS), push_both),
+    "exchange": ([LISTED, LISTED], ("plain", "nat"), exchange_refs),
+    "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all),
+    "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last),
+    "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing),
+    "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs),
+    "behind": ([LISTED], ("plain", ("ref", LISTED)), behind),
+    "counted": ([NATS, NUMBERED], ("plain", NATS), counted)}
+
+
+def check_refs(codes, call, blocks_memory, now, same_memory, on):
+    """The same for functions that work with references, 400 times each. Two references can be the same one, and others may have them too. Afterwards everybody has to see what was written."""
+    done, ran_out, same = 0, 0, 0
+    if set(codes) != {"Refs." + n for n in REFS}:
+        sys.exit("The functions with references aren't the ones that this script knows.")
+    few = lambda: random.choice([0, 1, 2, random.randrange(24)])
+    nat = lambda: random.choice([0, random.randrange(24), random.getrandbits(62), a_nat()])
+
+    def some(kind):
+        return nat() if kind == "nat" else Box(some(kind[1])) if kind[0] == "ref" else [some(kind[1]) for _ in range(few())]
+
+    for name, (stacks, code) in codes.items():
+        gets, gives, what = REFS[name.removeprefix("Refs.")]
+        for _ in range(400):
+            while True:
+                xs = [some(k) for k in gets]
+                if gets[:2] == [LISTED, LISTED] and random.random() < 0.3:
+                    xs[1] = xs[0]
+                known = {"often": random.choice([0, 0.3, 1])}
+                words = [build(k, x, known) for k, x in zip(gets, xs)]
+                others = [(k, x) for k, x in zip(gets, xs) for _ in range(random.randrange(3))] + [(NATS, x.it) for k, x in zip(gets, xs) if k == LISTED and random.random() < 0.3]
+                theirs = [build(k, x, known) for k, x in others]
+                unused = random.choice([0, 16, 32, 48, 8 * random.randrange(60), 4096, 4096])
+                try:
+                    pool = Pool(blocks_memory, words + theirs, unused)
+                    break
+                except MemoryError:
+                    pass
+            m, n = [len(x) for x in xs if isinstance(x, list)][:1] + [0], 0
+            before, was = bytes(blocks_memory), [plain(x) for _, x in others]
+            w = call(name, stacks[24 * m[0] + n], code, BLOCKS, *map(pool.where, words))[0]
+            blocks_memory[:] = now()
+            same_memory(name)
+            theirs = [pool.where(t) for t in theirs]
+            pool.right(name, theirs + [w] * (w != 0))
+            wanted, got = what(*xs), [pool.read(k, t) for t, (k, _) in zip(theirs, others)]
+            # Without enough memory, it can stop anywhere on the way. Then there's still something in each reference that's fine, and `read` saw to that. Everything else is as it was.
+            for (k, x), g, old in zip(others, got, was):
+                if k[0] == "ref" and w == 0:
+                    continue
+                if g != (plain(x) if k[0] == "ref" else old):
+                    sys.exit(f"After {name}, somebody sees the wrong thing.")
+            mine = [False] * SIZE
+            for a, size in [(BLOCKS, DESK), *pool.tiles]:
+                mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
+            if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
+                sys.exit(f"{name} changed something outside of the pool.")
+            if w == 0:
+                ran_out += 1
+                if unused >= 4096:
+                    sys.exit(f"{name} said that memory ran out, and there was enough.")
+            elif pool.read(gives, w) != plain(wanted):
+                sys.exit(f"{name} gave a wrong answer.")
+            same += len(xs) > 1 and xs[0] is xs[1]
+            done += 1
+    if not 100 < ran_out < done // 2 or same < 100:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, and {same} times two references were the same one.")
+    print(f"{len(codes)} functions that work with references ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}, and everybody saw what was written. Memory ran out in {ran_out} of them, "
+          f"and every count was right afterwards. {same} times two references were the same one.")
 
 
 def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
