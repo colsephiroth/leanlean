@@ -703,7 +703,7 @@ inductive Matters where
   deriving BEq, Inhabited
 
 def mattersFor (type : Expr) : MetaM Matters := do
-  if (← isProp type) || (← isTypeFormerType type) then return .gone
+  if ← isGoneType type then return .gone
   let t ← whnf type
   if t.isForall then return .gone
   if let some c := t.getAppFn.constName? then if isClass (← getEnv) c then return .gone
@@ -2676,7 +2676,10 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   let args := e.getAppArgs
   let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
   -- A function that this one got itself is an argument like any other, and stays in its place.
-  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
+  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do
+    -- The world is an argument for the proofs.
+    if ← isWorld (← inferType a) then return .linked
+    if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
@@ -2709,7 +2712,7 @@ def lowArgs (s : Now) (args : Array Expr) : MetaM (Array Expr × List Expr) := d
     let type ← inferType x
     match s.knownFor x with
     | some k => out := out ++ #[ghost type x, k.word]; vs := vs ++ [x]
-    | none => out := out.push x
+    | none => out := out.push (← if ← isWorld type then pure (ghost type x) else pure x)
   return (out, vs)
 
 /-- What's next needs `need` boxes at most, and `is` says that it's what the count has here. -/
@@ -2879,6 +2882,7 @@ where
     let mut i := 1
     for x in m.args do
       if (m.values.contains x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 2
+      else if ← isWorld (← inferType x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 1
       else out := out.push args[i]!; i := i + 1
     return out
   dropRest (s : Now) (count : Nat) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -3662,7 +3666,8 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   let _ : Size := ⟨64⟩
   let info ← getConstInfo g
   let m := (← measureOf g info).instantiateLevelParams info.levelParams us
-  return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs)))
+  -- A function in `IO` gets the world too, after everything that its own first line says.
+  return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas])))
 
 /-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
 partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
@@ -3684,7 +3689,7 @@ partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
     forallTelescopeReducing (← inferType (mkAppN (mkConst ctor us) t.getAppArgs[:info.numParams])) fun ys _ => do
       for y in ys do
         let type ← inferType y
-        unless (← isProp type) || (← isTypeFormerType type) do sayable type (t :: seen)
+        unless ← isGoneType type do sayable type (t :: seen)
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. -/
 def withSpare (write : Bool → TermElabM Low) : TermElabM Low := do
@@ -3741,6 +3746,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
       | x :: l => do
         let type ← inferType x
         if (← mattersFor type) == .native then return ← withWords l params (args.push x) has k
+        if ← isWorld type then return ← withWords l params (args.push (ghost type x)) has k
         withLocalDeclD ((← x.fvarId!.getUserName).eraseMacroScopes.appendAfter "_word") wordType fun w => do
           withWords l (params.push w) (args ++ #[ghost type x, w]) (has.push (valueHolder w (← madeOfValue type x))) k
     withWords xs.toList #[] #[desk] #[] fun words args has => do
@@ -3904,7 +3910,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     for x in xs do
       let type ← inferType x
       if ← isProp type then throwError "So far a function that makes values can't ask for a proof:{indentExpr type}"
-      sayable type
+      unless ← isWorld type do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
   let mut name := base
@@ -3946,6 +3952,9 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
         let n := (← x.fvarId!.getUserName).eraseMacroScopes
         if (← mattersFor type) == .native then
           return ← withLocalDeclD n type fun x' => withArgs (l.map (·.replaceFVar x x')) (params.push x') (args.push x') values known has k
+        -- The world is only there for the proofs.
+        if ← isWorld type then
+          return ← withLocalDeclD n (ghostType type) fun x' => withArgs l (params.push x') (args.push (ghostOut type x')) values known has k
         withLocalDeclD n (ghostType type) fun x' => withLocalDeclD (n.appendAfter "_word") wordType fun w => do
           let v := ghostOut type x'
           let free ← neverAddress type
@@ -4154,7 +4163,7 @@ where
         let mut has := []
         for x in args do
           let type ← inferType x
-          if (← mattersFor type) == .native then continue
+          if (← mattersFor type) == .native || (← isWorld type) then continue
           let free ← neverAddress type
           known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
           has := has ++ [.value x (wordIs 0) x free]

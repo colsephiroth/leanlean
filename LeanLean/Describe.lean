@@ -30,8 +30,16 @@ def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int]
 
+/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. -/
+def isWorld (type : Expr) : MetaM Bool := do
+  if type.isAppOf ``ST.Internal.Void then return true
+  let e ← match ← whnf type with
+    | .proj ``Subtype 0 e => pure e
+    | e => pure (if e.isAppOfArity ``Subtype.val 3 then e.appArg! else e)
+  return e.isAppOf ``ST.Internal.Void.nonemptyType
+
 /-- Is there nothing of this left when the program runs? -/
-def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type
+def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
 
 mutual
 
@@ -228,6 +236,11 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
   if c == ``Array then
     let α := (← whnf type).appArg!
     unless (← inferType α) == .sort 1 && (← madeOf? α working).isSome do return none
+    return ← synthInstance? goal
+  -- What comes of an `IO` is described too, but maybe not the answer or the error in it. The world between those is nothing.
+  if [``EST.Out, ``ST.Out].contains c then
+    let args := (← whnf type).getAppArgs
+    for i in [0:args.size] do if i + 2 != args.size then if (← madeOf? args[i]! working).isNone then return none
     return ← synthInstance? goal
   if working.contains c || ownWay.contains c || isClass (← getEnv) c then return none
   let .inductInfo info ← getConstInfo c | return none
