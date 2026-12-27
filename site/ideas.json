@@ -1367,7 +1367,7 @@
    "does": "A function can get another one and only find out which one when the program runs: call it, use it in a loop over a list, an array or a tree, put it in a list or give it back.",
    "why": "Most Lean programs do this all the time. It's the first half of the last of the five pieces.",
    "sorted": "Before each call of an unknown function, the code looks at a note that says how much stack is left. That costs a few instructions, and a program that runs short gets the same error as for no memory. The other way was a number in the claim, and for functions made of functions there may be none that fits.",
-   "gap": "The functions that get handed over have to be put together by hand so far. One that needs more stack the bigger its argument is can't be handed over yet.",
+   "gap": "A function that needs more stack the bigger its argument is can't be handed over yet.",
    "more": [
     "Tests.Handed.maps.compiled",
     "Tests.Handed.maps.arm.compiled"
@@ -1417,11 +1417,54 @@
   {
    "id": "closures",
    "name": "Make new functions",
-   "state": "progress",
-   "does": "Make a function while the program runs, like `fun x => x + k`, that remembers the values it needs.",
+   "state": "built",
+   "does": "Make a function while the program runs, like `fun x => x + k`, that remembers what it needs: keep it in a list, give it back, call it later, and clean it up.",
    "why": "It's the other half of the last of the five pieces. With both, compiled code can use functions the way that all Lean code does.",
-   "covers": "A cell with the address of the code and the values that go with it, giving a function only some of its arguments, and calling one that comes out of a list.",
-   "sorted": "The work has started. Calling a function that somebody hands over works already.",
+   "sorted": "Making a function is making an ordinary pair: the address of its code, and what it remembers. The code for all the new functions lies in one row, and whoever makes them gets the address where that ends.",
+   "gap": "A new function has to get by with 1,024 boxes of the stack for itself, so one that calls itself for each item of a list is refused. A function in `New` can't make one yet.",
+   "more": [
+    "Tests.Fresh.adders.arm.compiled"
+   ],
+   "on": [
+    "LeanLean/Making.lean | def liftOf",
+    "LeanLean/Functions.lean | def closure",
+    "Tests/Fresh.lean",
+    "Tests/X86/Fresh.lean",
+    "Tests/X86/FreshMore.lean",
+    "Tests/X86/FreshClaims.lean",
+    "Tests/Arm/Fresh.lean",
+    "Tests/Arm/FreshMore.lean"
+   ],
+   "defs": [
+    {
+     "lean": "Tests.Fresh.adders",
+     "name": "adders",
+     "purpose": "A new function for each number in a list.",
+     "math": "adders([k₁, …, kₙ]) = [x ↦ x + k₁, …, x ↦ x + kₙ]",
+     "english": "Each one remembers its own number, and somebody can call it later."
+    },
+    {
+     "lean": "LeanLean.closure",
+     "name": "closure",
+     "purpose": "What a new function is: code that gets its own cell, and what comes in.",
+     "math": "closure(f, c) = (x ↦ f(c, x))",
+     "english": "The cell c holds everything that it remembers."
+    },
+    {
+     "lean": "LeanLean.Lib.Kept",
+     "name": "Kept",
+     "purpose": "What has to be true about the code of a new function, so that a cell with its address stands for one.",
+     "math": "code lies at a, and for every e and x it comes back from a cell for (a, e) and a word for x with a word for f((a, e), x), or with 0 if there's no room",
+     "english": "`compile_def` proves this for each new function, wherever its code ends up."
+    },
+    {
+     "lean": "Tests.Fresh.shiftEach_alone",
+     "name": "shiftEach_alone",
+     "purpose": "Making functions, calling them and cleaning them up, with nothing left open.",
+     "math": "if w stands for ks, n = |ks|, base < 2⁶³ and 1536 + 256n ≤ s < 2³¹, then the code comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free",
+     "english": "It makes a new function for each number, puts them in a list, and calls them all. The two pieces of code are all that there is."
+    }
+   ],
    "kids": [
     "handed"
    ]
