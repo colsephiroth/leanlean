@@ -24,6 +24,8 @@ def sizes (is : List Int) : List Nat := is.map Int.natAbs
 def signs (is : List Int) : List Bool := is.map fun | .ofNat _ => false | .negSucc _ => true
 /-- **Math:** a − b, from two natural numbers -/
 def difference (a b : Nat) : Int := (a : Int) - b
+/-- Numbers in the program can be of any size too. -/
+def farAway (i : Int) : List Int := [i + 123456789012345678901234567890, i * -18446744073709551616, 2147483647, -2147483648]
 structure Place where
   x : Int
   y : Int

@@ -195,16 +195,16 @@ theorem set (h : Building C desk left c a r ws R) (v : Word) (hi : i < ws.length
 theorem drop (h : Building C desk left c a r ws R) : Building C desk left c a r ws.dropLast R :=
   ⟨h.fine, h.there, h.ok, h.room, by have := h.fits; rw [List.length_dropLast]; omega, fun i hi => by rw [List.getElem_dropLast]; exact h.wrote i (by rw [List.length_dropLast] at hi; omega), h.left_⟩
 
-/-- **It's all there.** The head says what it is, and then it's a value. -/
-theorem close (h : Building C desk left c a r ws R) (is : n = wordsNat ws) (none_ : L.nat.limit ≤ n) (top : ws.getLast? ≠ some 0) :
+/-- **It's all there.** The head says what it is, and then it's a value. `is` says which one. -/
+theorem closeAs (h : Building C desk left c a r ws R) (below : Bool) {m : Made} (is : ∀ M, Is L (⟨a, C.bigTag, some 1, [], .big r ws below⟩ :: M) a m) :
     let c₁ := c.putNum (BitVec.ofNat 64 (a.toNat + C.headAt)) C.bigHead
-    let c₂ := c₁.putNum (BitVec.ofNat 64 (a.toNat + L.rows.sizeAt)) (C.bigInfo ((r - C.bigAt) / 8) ws.length)
+    let c₂ := c₁.putNum (BitVec.ofNat 64 (a.toNat + L.rows.sizeAt)) (C.bigWord ((r - C.bigAt) / 8) ws.length below)
     let c₃ := c₂.putNum (BitVec.ofNat 64 (a.toNat + C.roomAt)) (a + BitVec.ofNat 64 C.bigAt)
-    Can c a C.headAt ∧ Can c₁ a L.rows.sizeAt ∧ Can c₂ a C.roomAt ∧ Fine C desk c₃ (.value a (.nat n) :: R) ∧ c₃.left desk = left := by
+    Can c a C.headAt ∧ Can c₁ a L.rows.sizeAt ∧ Can c₂ a C.roomAt ∧ Fine C desk c₃ (.value a m :: R) ∧ c₃.left desk = left := by
   intro c₁ c₂ c₃
   have big := h.below; have f := C.big_first; have ap := C.row_apart; have fits := h.fits; have room := h.room
   have w₁ := h.fine.write h.there C.bigHead (i := C.headAt) (by omega)
-  have w₂ := w₁.1.write h.there (C.bigInfo ((r - C.bigAt) / 8) ws.length) (i := L.rows.sizeAt) (by omega)
+  have w₂ := w₁.1.write h.there (C.bigWord ((r - C.bigAt) / 8) ws.length below) (i := L.rows.sizeAt) (by omega)
   have w₃ := w₂.1.write h.there (a + BitVec.ofNat 64 C.bigAt) (i := C.roomAt) (by omega)
   refine ⟨h.fine.can_room h.there (by omega), w₁.1.can_room h.there (by omega), w₂.1.can_room h.there (by omega), ?_, w₃.2.trans (w₂.2.trans (w₁.2.trans h.left_))⟩
   have head : c₃.num (a.toNat + C.headAt) = _ := ((num_far _ (by omega) (by omega) (by omega)).trans (num_far _ (by omega) (by omega) (by omega))).trans (Piece.num_putNum _ (by omega) _)
@@ -212,12 +212,19 @@ theorem close (h : Building C desk left c a r ws R) (is : n = wordsNat ws) (none
   have link : c₃.num (a.toNat + C.roomAt) = _ := Piece.num_putNum _ (by omega) _
   have wrote (i : Nat) (hi : i < ws.length) : c₃.num (a.toNat + (C.bigAt + 8 * i)) = _ :=
     ((num_far _ (by omega) (by omega) (by omega)).trans (num_far _ (by omega) (by omega) (by omega))).trans ((num_far _ (by omega) (by omega) (by omega)).trans (h.wrote i hi))
-  let o : Obj := ⟨a, C.bigTag, some 1, [], .big r ws⟩
+  let o : Obj := ⟨a, C.bigTag, some 1, [], .big r ws below⟩
   refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl
-    ⟨head, ⟨rfl, rfl, fits, room.1, by omega, info, link, wrote⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ fun M _ => .big o r ws (.head _) rfl rfl is ?_ top
+    ⟨head, ⟨rfl, rfl, fits, room.1, by omega, info, link, wrote⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ fun M _ => is M
   · rintro _ ⟨⟩; exact C.most_pos
   · show C.headAt + 8 ≤ r; omega
-  · exact Nat.le_of_not_lt fun k => absurd (L.nat.small_iff.1 k) (Nat.not_lt.2 none_)
+
+/-- A `Nat` is one of those. -/
+theorem close (h : Building C desk left c a r ws R) (is : n = wordsNat ws) (none_ : L.nat.limit ≤ n) (top : ws.getLast? ≠ some 0) :
+    let c₁ := c.putNum (BitVec.ofNat 64 (a.toNat + C.headAt)) C.bigHead
+    let c₂ := c₁.putNum (BitVec.ofNat 64 (a.toNat + L.rows.sizeAt)) (C.bigInfo ((r - C.bigAt) / 8) ws.length)
+    let c₃ := c₂.putNum (BitVec.ofNat 64 (a.toNat + C.roomAt)) (a + BitVec.ofNat 64 C.bigAt)
+    Can c a C.headAt ∧ Can c₁ a L.rows.sizeAt ∧ Can c₂ a C.roomAt ∧ Fine C desk c₃ (.value a (.nat n) :: R) ∧ c₃.left desk = left :=
+  h.closeAs false fun _ => .big _ r ws (.head _) rfl rfl is (Nat.le_of_not_lt fun k => absurd (L.nat.small_iff.1 k) (Nat.not_lt.2 none_)) top
 
 end Building
 
