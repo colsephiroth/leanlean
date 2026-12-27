@@ -2820,6 +2820,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
   addDocStringCore (after ++ `compiled) s!"The {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and not one cell gets lost."
+  Costs.withCost backend.toComputer f name
 
 elab_rules : command
   | `(command| compile_def $f:ident) => do

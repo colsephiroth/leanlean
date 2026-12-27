@@ -1387,6 +1387,53 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 - Taking one out in the middle or putting one in there, going through two arrays at once with `zip`, and Lean's own `qsort`.
 - A loop that counts in bigger steps, like `for i in [0:n:2]`.
 
+### What a function costs
+
+`compile_def f` also writes down what the code needs, so nobody has to keep a comment up to date:
+
+```lean
+structure Cost where
+  bytes : Nat
+  stack : Nat
+  room  : Option Nat
+```
+
+- **Math:** cost(f, x) = (bytes, stack, room), with room ∈ ℕ ∪ {none}
+- **English:** how many bytes of code there are, how much of the stack it needs at most, and how much new memory at most, each with everything that the function calls. `none` means that the claim doesn't say. That's so for functions that ask the heap with `Buf.new`.
+
+You see it when you hover over `f.code`, `f.compiled`, or the `f` in `compile_def f`. This says it too:
+
+```lean
+#cost gcd           -- 'gcd' costs 71 bytes of code, no stack, no new memory. That's proved.
+#cost factorial     -- at most `32 * n + 32` boxes of stack, no new memory. That's proved.
+#cost Making.half   -- 288 boxes of stack, at most `Making.half.room xs` boxes of new memory (40 for each turn of `loop`, 24 for each turn of `reverseAux`)
+#cost gcd for arm   -- That's proved.
+```
+
+- **Math:** stack(gcd, (a, b)) = room(gcd, (a, b)) = 0, stack(factorial, n) = 32n + 32, and room(half, xs) = 40|xs| + 24|xs|
+- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself.
+
+So a proof can use them. Here are two ways to halve every number in a list, `half` with a `map` and `halve` as a function that calls itself:
+
+```lean
+theorem half_or_halve (xs : List UInt64) :
+    (half.cost xs).stack = 288 ∧ (half.cost xs).room = some (64 * xs.length) ∧
+    (halve.cost xs).stack = 48 * xs.length + 224 ∧ (halve.cost xs).room = some (40 * xs.length)
+```
+
+- **Math:** with n = |xs|: stack(half) = 288 and room(half) = 64n, while stack(halve) = 48n + 224 and room(halve) = 40n
+- **English:** neither is simply the better one. `halve` needs less new memory, and `half` needs the same bit of stack however long the list is. So the numbers stay separate and never become one score. Which one matters depends on what the code is for.
+
+How many instructions run, and how often they read and write memory, can become more such numbers. They'd come out of a claim too. An estimate, like one for the speed, would have a name of its own that says so.
+
+**Nothing gets worse unnoticed.** `costs.txt` has these numbers for every function that the tests compile, one line each. The build stops if one of them isn't true any more, and says what got worse. If that's on purpose, one command puts the new numbers in, and then the pull request shows them:
+
+```sh
+cp .lake/build/costs.txt costs.txt
+```
+
+This only keeps track. It makes nothing faster.
+
 ### Calling C
 
 The compiler refuses C unless you name it. Then what the C should do becomes a condition of the claim:
@@ -1521,6 +1568,12 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. One that prints a number. This is done.
    2. Any `main : IO Unit`, once strings and new lists are there.
 
+11. Keep track of [what code costs](#what-a-function-costs), in steps:
+   1. The bytes, the stack and the new memory. This is done.
+   2. After arrays and strings: a proved limit for how many instructions run, and for how often they read and write memory.
+   3. A simple model of each chip's caches, with their sizes as settings. No proof about being right depends on it.
+   4. Cycles in a model of the chip that's written down for everyone to see: from the number of instructions, the longest chain of them where each one waits for the one before, and how many the chip can start at once. That's no promise about seconds, so it gets compared with real chips. The first test is a plain sum of an array next to one with SIMD, and our descriptions don't have any SIMD instructions yet.
+
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
 The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
@@ -1603,6 +1656,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
 | 5 | `LeanLean/RowMade.lean` | the same steps, said about a Lean array |
 | 5 | `LeanLean/RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
+| 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
 | 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
@@ -1676,6 +1730,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Claims.lean`: what the two programs in `scripts/` share.
 
 `Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off.
+
+`Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 
 `Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
 

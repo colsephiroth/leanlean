@@ -45,9 +45,6 @@ theorem askFor_no {α : Type} {p q : Prop} {some_ : Nonempty α} {inst : Decidab
 
 /-! ## What each step needs, and what it makes -/
 
-/-- How many boxes a new block for `k` links can take. -/
-def rowNeed (at_ k : Nat) : Nat := rowRoom (at_ + 8 * k)
-
 variable {L : Layout} {C : Counts L} {desk : Word} {R : List Holder} {P : Pool} {w wx i j : Word} {i' j' b n : Nat} {α : Type} {I : MadeOf α} {J : MadeOf (Array α)} {xs : Array α} {x : α}
 
 /-- The bytes of an array, one thing at a time. -/

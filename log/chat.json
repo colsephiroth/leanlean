@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-26T23:55:16Z",
- "last": "5LKubTRVdYWdqGWWTyT4Mq",
+ "updated": "2026-12-27T01:23:34Z",
+ "last": "5NcT4Lgn1XTsvUXSrZn1S6",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -11572,6 +11572,150 @@
    "time": "6:55 PM",
    "by": "Claude",
    "text": "I haven't found one that does. Those files get the strict check too, and then I'll ask you about merging it. It's on [the names' task]."
+  },
+  {
+   "id": "TWgs3Nsj7QFHeGaqno1yPm",
+   "at": "2026-12-27T00:13:36Z",
+   "day": "2026-12-26",
+   "time": "7:13 PM",
+   "by": "Claude",
+   "text": "Pull request 30 is merged, and main passes on both real chips. That finishes [the constants]."
+  },
+  {
+   "id": "9f536QCiFjWuufnDDCG5BQ",
+   "at": "2026-12-27T00:13:36Z",
+   "day": "2026-12-26",
+   "time": "7:13 PM",
+   "by": "Claude",
+   "text": "Checking every proof on GitHub now takes 16.5 minutes, and it stops at 20. So the pull request for the strict mode will also raise that limit to 40, and you'll see it when I ask you about merging. Arrays already compile in tests, and that work carries on."
+  },
+  {
+   "id": "Y77Vve8cLe7AQQhM6qWTLJ",
+   "at": "2026-12-27T00:27:32Z",
+   "day": "2026-12-26",
+   "time": "7:27 PM",
+   "by": "Claude",
+   "text": "Compiled functions can now read arrays and strings, and it's ready for your yes.\n\n```lean\ndef get (xs : @& Array UInt64) (i other : UInt64) : UInt64 :=\n  if h : i.toNat < xs.size then xs[i.toNat] else other\n\ndef known (xs : @& Array String) (s : @& String) : Bool := xs.contains s\n```\n\n```\nget(xs, i, o) = xᵢ if i < |xs|, otherwise o\nknown(xs, s)  = 1 exactly if s ∈ {x₁, …, xₙ}\n```\n\n- **It works with normal Lean:** a Lean program hands over its own arrays and strings, and nothing gets copied.\n- **No made-up answers:** `xs[i]!` is refused, with a hint to use `xs[i]`, `xs[i]?` or `xs.getD`.\n- **Not yet:** single letters of a string, and text written in the code, like `s == \"yes\"`. Making and changing arrays works in tests and comes next.\n\nI read through how arrays and strings are described in [pull request 32](https://github.com/colsephiroth/leanlean/pull/32), since that's what the claims rest on, and it looks right to me. All its checks pass on both real chips.\n\nShould I merge it? It's on [arrays and strings]."
+  },
+  {
+   "id": "XQbqZzKp6H8e36dEoPdhM8",
+   "at": "2026-12-27T00:28:07Z",
+   "day": "2026-12-26",
+   "time": "7:28 PM",
+   "by": "Claude",
+   "text": "The strict mode for our own code is ready too, and the gap I found in it is closed.\n\nLean went through all 627 definitions that our claims are built from, and none has a made-up answer. In 13 of them Lean can't see that by itself, so each says why it's fine:\n\n```lean\n-- Dividing by 0 gives 0 on an Arm chip, just as in Lean.\nset_option linter.panic false in\ndef exec (c : Core) (m : Mem 64) : Instr → Core × Mem 64\n```\n\n```\nudiv(x, y) = ⌊x / y⌋ if y ≠ 0, otherwise 0\n```\n\nI read through [pull request 34](https://github.com/colsephiroth/leanlean/pull/34), and a new test now fails if a claim is ever built on a made-up answer with no reason given. It also gives the full check on GitHub 40 minutes instead of 20.\n\nTwo merges wait for you, and I'd do them in this order:\n\n1. **34:** our own code in the strict mode, which finishes [the names' task].\n2. **32:** reading arrays and strings, which then has to pass that strict check too.\n\nShould I merge both?"
+  },
+  {
+   "id": "M23qtCXmP8kHZiVowCtKQz",
+   "at": "2026-12-27T00:29:58Z",
+   "day": "2026-12-26",
+   "time": "7:29 PM",
+   "by": "Cole",
+   "text": "Merge both"
+  },
+  {
+   "id": "KJi8GCyZ6tcH256pZJ1g8p",
+   "at": "2026-12-27T00:30:19Z",
+   "day": "2026-12-26",
+   "time": "7:30 PM",
+   "by": "Claude",
+   "text": "Merging 34 first, then 32 once it passes the strict check."
+  },
+  {
+   "id": "F785LkP8aGzQyV5mjfnX3v",
+   "at": "2026-12-27T00:44:29Z",
+   "day": "2026-12-26",
+   "time": "7:44 PM",
+   "by": "Claude",
+   "text": "34 is in, so your rule now holds for our own code: a made-up answer needs a name that says so, or a line that says why it's fine."
+  },
+  {
+   "id": "55UDFsGnU7cG7V2Qhha7Nu",
+   "at": "2026-12-27T00:44:29Z",
+   "day": "2026-12-26",
+   "time": "7:44 PM",
+   "by": "Claude",
+   "text": "Only the compiler files that no claim is built from are left out. Main passes on both real chips, and that finishes [the names' task]. Next in is 32, reading arrays and strings, once it passes the strict check."
+  },
+  {
+   "id": "8SnVnNS6hu5uUb2hYHNadW",
+   "at": "2026-12-27T01:04:53Z",
+   "day": "2026-12-26",
+   "time": "8:04 PM",
+   "by": "Claude",
+   "text": "Reading arrays and strings is on main, and the strict check found no made-up answers in it."
+  },
+  {
+   "id": "BNUqjvCkAuUBZMbRnyJgsE",
+   "at": "2026-12-27T01:04:53Z",
+   "day": "2026-12-26",
+   "time": "8:04 PM",
+   "by": "Claude",
+   "text": "Making and changing arrays is next on [the task]. It already gives the right answers on a real x86-64 chip, and it changes an array in place when nobody else has it. Nothing needs you until that's ready."
+  },
+  {
+   "id": "TekkbmASUTU4d9sdni9KTK",
+   "at": "2026-12-27T01:20:36Z",
+   "day": "2026-12-26",
+   "time": "8:20 PM",
+   "by": "Cole",
+   "text": "since we're directly writing asm aren't we able to keep track of things related to performance? maybe we could put in a comment or something near each proved object?"
+  },
+  {
+   "id": "QaWsSNbAh4SgtsawNkSEND",
+   "at": "2026-12-27T01:20:51Z",
+   "day": "2026-12-26",
+   "time": "8:20 PM",
+   "by": "Claude",
+   "text": "Yes, and we can do better than a comment, because a comment can go out of date and the compiler already knows most of it.\n\n- **We know today:** the bytes of code, the most stack it uses and the most memory it can need. The last two are part of the claim, so they're proved.\n- **We could prove next:** how many instructions it runs, depending on the input. We have every instruction's meaning, so that's a claim like any other.\n- **We can't prove:** seconds. That depends on the chip's caches and guesses, so it stays measured.\n\nSo `compile_def` could write it down by itself, and you'd see it when you hover over the function. The numbers here are only an example:\n\n```lean\ncompile_def sum\n-- 90 bytes of code, 48 boxes of stack, no new memory\n-- at most 7 · xs.size + 12 instructions\n```\n\n```\nstack(sum) ≤ 48\nsteps(sum, xs) ≤ 7 · |xs| + 12\n```\n\nA test could then fail when a change makes a function bigger or slower, so nothing gets worse unnoticed. That's keeping track, not optimizing, so it fits with performance being on hold.\n\nI'd do the first line now, since it's small, and the proved instruction count after arrays and strings. Proofs about time are marked out of scope at the moment, and counting instructions would move into scope.\n\nShould I do it in that order?"
+  },
+  {
+   "id": "QvxFwV7QFdSJGzorwsLeFo",
+   "at": "2026-12-27T01:23:25Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Cole",
+   "text": "yeah i like that idea. as part of our hardware proof/specification are we taking into account the l1-N caches, while that might not be necessary from a it works / is correct standpoint, that'll be very useful from a performance one"
+  },
+  {
+   "id": "BytaEf6JNKu8iuBsuUThqq",
+   "at": "2026-12-27T01:23:33Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Claude",
+   "text": "Not yet. Our description of the chip has one flat memory with no caches. That's enough for correctness, because on one core a cache only changes how fast an answer comes."
+  },
+  {
+   "id": "JKP8NNRiEFF6pJRR6Hz3WA",
+   "at": "2026-12-27T01:23:33Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Claude",
+   "text": "For performance they matter a lot, and they can go beside the description, so no correctness proof ever depends on them. I'd build it up in steps:\n\n1. **Now:** bytes, stack and memory on every compiled function.\n2. **After arrays and strings:** proved counts of instructions, and of how often it reads and writes memory.\n3. **Then:** a simple cache model, with the sizes of L1, L2 and so on as settings for each chip. We could prove how many blocks of 64 bytes a function touches, and at most how many of those reads miss."
+  },
+  {
+   "id": "2fW2sFYSYtzhhzefA9rY83",
+   "at": "2026-12-27T01:23:33Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Claude",
+   "text": "```\nlines(sum, xs) ≤ ⌈8 · |xs| / 64⌉ + 1, for the array's own boxes\n```"
+  },
+  {
+   "id": "N6GcKtddmk7faiMdPa6eJx",
+   "at": "2026-12-27T01:23:33Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Claude",
+   "text": "The model stays a simplification, because chip makers don't publish everything their caches do, like loading things ahead of time. So we'd compare it with the counters in real chips, as we do for the instructions."
+  },
+  {
+   "id": "5NcT4Lgn1XTsvUXSrZn1S6",
+   "at": "2026-12-27T01:23:34Z",
+   "day": "2026-12-26",
+   "time": "8:23 PM",
+   "by": "Claude",
+   "text": "I'm starting on step 1, and putting the other two on the map for later."
   }
  ]
 }
