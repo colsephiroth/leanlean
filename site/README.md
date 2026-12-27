@@ -24,7 +24,7 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes the page together with Lean, or together with `ideas.json` while that waits, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
 
 The list of links between proofs is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 

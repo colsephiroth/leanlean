@@ -10,7 +10,7 @@ The site has the last list of links with it (proofs.json.xz), for when no newer 
 What belongs together stays together:
 - The definitions, the proofs and the README's words come from a version that's checked.
 - ideas.json says what's built. So it comes from the newest version that still has the same Lean as the checked one.
-- The page itself is the newest one, except when one merge changes Lean and the page at once. Then the page waits for that check too, with everything after it.
+- The page itself is the newest one. But when one merge after that version changes the page together with Lean or with ideas.json, they go online together. Then the page waits for that check too, with everything after it.
 
 In FOLDER, for make.py: `code`, the files to read Lean and ideas.json from, `checked.json`, and `proofs.json.xz` if there's a list already. For the steps after this one: `links` and `quick`, yes or no.
 """
@@ -24,6 +24,7 @@ def git(*a, ok=(0,), raw=False):
     return r.returncode if len(ok) > 1 else r.stdout if raw else r.stdout.decode().strip()
 # What a proof can depend on, or the words next to it. Links.lean only reads the result, so it goes with the page.
 LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "README.md", ":!scripts/Links.lean"]
+IDEAS = ["--", "site/ideas.json"]
 PAGE = ["--", "site", "scripts/Links.lean", ":!site/ideas.json", ":!site/README.md"]
 def same(a, b, what): return git("diff", "--quiet", a, b, *what, ok=(0, 1)) == 0
 def before(a, b): return git("merge-base", "--is-ancestor", a, b, ok=(0, 1)) == 0
@@ -40,13 +41,14 @@ if git("cat-file", "-e", "origin/site:proofs.json.xz", ok=(0, 1, 128)) == 0:
     file = git("show", "origin/site:proofs.json.xz", raw=True)
     kept = json.loads(lzma.decompress(file))
 
+def after(c): return git("rev-list", "--first-parent", f"{c}..{head}").split()[-1]     # the merge right after this one
 def choose(proofs):
     """From one checked version: where the ideas and the page come from."""
     line = git("rev-list", "--first-parent", f"{proofs}..{head}").split() + [proofs]     # newest first
     code = next(c for c in line if same(proofs, c, LEAN))
     page = code
     for c in reversed(line[:line.index(code)]):
-        if not same(c + "~1", c, LEAN) and not same(c + "~1", c, PAGE): break
+        if not same(c + "~1", c, PAGE) and not (same(c + "~1", c, LEAN) and same(c + "~1", c, IDEAS)): break
         page = c
     return code, head if trying else page
 
@@ -64,7 +66,7 @@ if not links and kept and kept["commit"] == proofs and kept["reader"] == reader(
 
 if trying:
     # Is what the pull request changes in what gets made here? If not, build its own Lean, and see if its ideas.json fits that.
-    quick = code == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, ["--", "site/ideas.json"]))
+    quick = code == head or (same(head + "~1", head, LEAN) and same(head + "~1", head, IDEAS))
     if not quick: say(quick="no", links="no"); sys.exit()
 else: git("checkout", "-q", "--detach", page)
 os.makedirs(folder)
@@ -74,6 +76,7 @@ if links:
     with open(os.path.join(folder, "proofs.json.xz"), "wb") as f: f.write(file)
 name = lambda c: git("log", "-1", "--format=%h %s", c)
 print("Proofs:", name(proofs)); print("Ideas: ", name(code)); print("Page:  ", name(page))
+if page != head and not trying: print("The page waits too, because one merge changes it together with Lean or the ideas:", name(after(page)))
 for c in git("rev-list", "--first-parent", f"{code}..{head}").split():
     if not same(c + "~1", c, LEAN): print("Waits for its check:", name(c))
 say(quick="yes", links="yes" if links else "no")
