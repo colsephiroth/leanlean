@@ -20,5 +20,3 @@ compile_def swap
 compile_def far
 
 end Tests.Making
-
-theorem Tests.another_way : 1 + 1 = 2 := by decide
