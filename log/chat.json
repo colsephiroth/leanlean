@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-27T02:17:39Z",
- "last": "BTkb9oY7dDDvKWJQpuRzYi",
+ "updated": "2026-12-27T02:57:28Z",
+ "last": "6i8DcFsDDMR1ZFVNtcutWK",
  "messages": [
   {
    "id": "Dsk1hyJBRHfmG3GVTrMMww",
@@ -11892,6 +11892,230 @@
    "time": "9:17 PM",
    "by": "Claude",
    "text": "Merging 38 as soon as the checks are through."
+  },
+  {
+   "id": "EP3X92qEByMFpUrYaozTh9",
+   "at": "2026-12-27T02:21:27Z",
+   "day": "2026-12-26",
+   "time": "9:21 PM",
+   "by": "Cole",
+   "text": "the map thing on the site should be more of a wasm canvas app that takes the full screen"
+  },
+  {
+   "id": "JJ3NiQxAqSQuTQkHEkAws8",
+   "at": "2026-12-27T02:21:33Z",
+   "day": "2026-12-26",
+   "time": "9:21 PM",
+   "by": "Claude",
+   "text": "On it: a full-screen map you can drag around and zoom, drawn on a canvas by WebAssembly. I'll keep the whiteboard look, and you'll see it before it goes live."
+  },
+  {
+   "id": "BvcqtFCTwYrUQk438ixEFN",
+   "at": "2026-12-27T02:35:01Z",
+   "day": "2026-12-26",
+   "time": "9:35 PM",
+   "by": "Claude",
+   "text": "Your yes to the build cache reached me from the main channel, so I'm starting on it now, ahead of everything else here."
+  },
+  {
+   "id": "DBPEP2rWeJ5FpV5NHEAFXE",
+   "at": "2026-12-27T02:35:01Z",
+   "day": "2026-12-26",
+   "time": "9:35 PM",
+   "by": "Claude",
+   "text": "Pull requests will reuse what hasn't changed, and main will still check every proof from nothing."
+  },
+  {
+   "id": "VvaSdgCcXSpCsYbKo5CUh5",
+   "at": "2026-12-27T02:35:47Z",
+   "day": "2026-12-26",
+   "time": "9:35 PM",
+   "by": "Claude",
+   "text": "[Show what each compiled function costs] is finished: 38 is on main, and every check passed."
+  },
+  {
+   "id": "UbxEcvzrgPNRkwZNP3dhk2",
+   "at": "2026-12-27T02:35:47Z",
+   "day": "2026-12-26",
+   "time": "9:35 PM",
+   "by": "Claude",
+   "text": "Every compiled function now shows its size, stack and memory when you hover over it. The map has the new parts too."
+  },
+  {
+   "id": "TciXoQd2w57HxvdXAQbLfs",
+   "at": "2026-12-27T02:40:40Z",
+   "day": "2026-12-26",
+   "time": "9:40 PM",
+   "by": "Cole",
+   "text": "think it would be faster to use my local k8s cluster for our builds/tests?"
+  },
+  {
+   "id": "P5BnD9LM1DNKdgyRNjVVXV",
+   "at": "2026-12-27T02:40:45Z",
+   "day": "2026-12-26",
+   "time": "9:40 PM",
+   "by": "Claude",
+   "text": "Maybe a bit, but I'd still try the cache first, since it removes most of the work instead of just running it faster.\n\n- **Speed:** many files wait on each other, so extra cores won't help much. Your cluster only wins if each of its cores is quicker than GitHub's, and I haven't timed that.\n- **Safety:** the repo is public, so hooking the cluster up to its pull requests could let a stranger's code run there."
+  },
+  {
+   "id": "J1vx4TAcCKhBhRiAd9CRae",
+   "at": "2026-12-27T02:40:45Z",
+   "day": "2026-12-26",
+   "time": "9:40 PM",
+   "by": "Claude",
+   "text": "If the checks are still slow with the cache, I suggest timing one build on your cluster by hand, with nothing connected to GitHub. Then we'd know what it's worth."
+  },
+  {
+   "id": "VprCccuU4i4GgdLxTDxii5",
+   "at": "2026-12-27T02:41:54Z",
+   "day": "2026-12-26",
+   "time": "9:41 PM",
+   "by": "Cole",
+   "text": "we'd make it use our runner only for our pr's and main. speed is worth testing imo, it's right there chillin"
+  },
+  {
+   "id": "UF4n6LYcLZ7jHvdamNjuSC",
+   "at": "2026-12-27T02:42:17Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Claude",
+   "text": "Agreed, it's worth a test. The card here starts a session on your devbox, which runs on that cluster, to time a full build next to GitHub's."
+  },
+  {
+   "id": "FbHgfjbTQqURTYpe2jTeJy",
+   "at": "2026-12-27T02:42:17Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Claude",
+   "text": "It installs Lean in a temporary folder, cleans up after itself and doesn't set up a runner yet. Tell me when it's finished if you don't hear from me first."
+  },
+  {
+   "id": "3RocQ1UWqP8TMSyd1eMNZq",
+   "at": "2026-12-27T02:42:17Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Claude",
+   "text": "One catch for later: \"only our PRs\" can't live in the workflow file alone, because a stranger's pull request can edit that file. You'd also need the GitHub setting that makes every outside contributor wait for your approval before anything runs."
+  },
+  {
+   "id": "8vpWJxwBR8u8D3EGbb7Kcg",
+   "at": "2026-12-27T02:42:20Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Cole",
+   "text": "it's got an nvidia gpu too for when we get there"
+  },
+  {
+   "id": "5djyYzDZpR5MoujbQsTPd6",
+   "at": "2026-12-27T02:42:23Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Claude",
+   "text": "Nice, that gives us a real chip to check the cycle model against when we get to GPUs."
+  },
+  {
+   "id": "69sQjrVsgScPbnFwrzpipF",
+   "at": "2026-12-27T02:42:23Z",
+   "day": "2026-12-26",
+   "time": "9:42 PM",
+   "by": "Claude",
+   "text": "One thing to know for then: NVIDIA documents PTX, a layer above the chip's real instructions, and its own closed compiler does the last step. So our proofs would probably stop at PTX there, not at the machine code."
+  },
+  {
+   "id": "MRDCEhGXMmTFhHY7nPdBC9",
+   "at": "2026-12-27T02:44:51Z",
+   "day": "2026-12-26",
+   "time": "9:44 PM",
+   "by": "Claude",
+   "text": "No timing from your cluster yet: I just read [that session], LeanLean cluster build benchmark, and its 4-core build is still running.\n\n- **To beat:** GitHub's last full build on main took 16m 50s.\n- **Memory:** the devbox may use only 6 GiB, so the session set the build to stop before it runs out.\n- **Can't run there:** the two steps that compare our results with the real chip, because the devbox isn't allowed to use `ptrace`."
+  },
+  {
+   "id": "YH2wtCun7uHuQNcTKR4Rvf",
+   "at": "2026-12-27T02:44:51Z",
+   "day": "2026-12-26",
+   "time": "9:44 PM",
+   "by": "Claude",
+   "text": "Nothing needs you now. I may not hear when it finishes, so tell me if you see it's done."
+  },
+  {
+   "id": "QwnLZBVQca4PsZDCMebXL8",
+   "at": "2026-12-27T02:47:13Z",
+   "day": "2026-12-26",
+   "time": "9:47 PM",
+   "by": "Claude",
+   "text": "The full-screen map is ready for you to try, in [this private preview](https://claude.ai/artifact/RTPR818kHtDE38ffuQPsho).\n\nYou can drag it, pinch to zoom, search, and tap a box to read it. It keeps the whiteboard look, and \"Unfold all\" shows all 3,300 boxes at once. It's on [Make the map a full-screen canvas app].\n\nIt has only run in a test browser so far, so I suggest checking on your phone that it moves smoothly.\n\nShould I merge [pull request 42](https://github.com/colsephiroth/leanlean/pull/42) once GitHub's checks pass? That replaces the map on your site.\n\n[attached: phone.png] [attached: computer.png]"
+  },
+  {
+   "id": "A17c5GwHJvy1GxXu8eVK9U",
+   "at": "2026-12-27T02:50:36Z",
+   "day": "2026-12-26",
+   "time": "9:50 PM",
+   "by": "Cole",
+   "text": "Merge it"
+  },
+  {
+   "id": "53bXRwUyZQvVTBwAQxyKEm",
+   "at": "2026-12-27T02:50:52Z",
+   "day": "2026-12-26",
+   "time": "9:50 PM",
+   "by": "Claude",
+   "text": "I'll merge the full-screen map once GitHub's checks pass, then make sure it loads on your site."
+  },
+  {
+   "id": "FBXCnowawkz5QRiCoyBGfm",
+   "at": "2026-12-27T02:54:50Z",
+   "day": "2026-12-26",
+   "time": "9:54 PM",
+   "by": "Cole",
+   "text": "we at a good point to update our example program to something a little cooler"
+  },
+  {
+   "id": "AETcNopfP3doGJi53NfWF5",
+   "at": "2026-12-27T02:55:10Z",
+   "day": "2026-12-26",
+   "time": "9:55 PM",
+   "by": "Claude",
+   "text": "Almost: a whole program can print only one number today, so `gcd` printing 21 is about the limit.\n\nStrings are what's missing. Their first test functions already compile with proofs, on [Compile arrays and strings]. After that, `compile_program` has to learn to print text.\n\nI suggest a Sudoku solver, because the proof says something you'd care about:\n\n```lean\ndef main : IO Unit := IO.println (show (solve puzzle))\ntheorem solve_right : solve p = some g → Solves g p   -- a sketch, none of this exists yet\ntheorem solve_all   : solve p = none → ¬ ∃ g, Solves g p\n```\n\n```\nsolve(p) = g     ⟹  g fills in p and follows every Sudoku rule\nsolve(p) = none  ⟹  p has no solution\n```\n\nConway's Game of Life would look better, since it moves, but its proof only says that we followed the rules.\n\nWhich one should I line up for when strings are in?"
+  },
+  {
+   "id": "BEHk1Mgfa8Jn87mHZVxbUP",
+   "at": "2026-12-27T02:55:38Z",
+   "day": "2026-12-26",
+   "time": "9:55 PM",
+   "by": "Cole",
+   "text": "Game of Life"
+  },
+  {
+   "id": "XkjiNfweZPy69QXFfB6s2f",
+   "at": "2026-12-27T02:55:42Z",
+   "day": "2026-12-26",
+   "time": "9:55 PM",
+   "by": "Claude",
+   "text": "Game of Life it is. I'm starting on the rules and their proofs now, since those don't have to wait for strings."
+  },
+  {
+   "id": "2uKLdtCK58jSDT5sBzwKTX",
+   "at": "2026-12-27T02:56:34Z",
+   "day": "2026-12-26",
+   "time": "9:56 PM",
+   "by": "Claude",
+   "text": "Arrays are ready for LeanLean: functions can now make, change and sort them.\n\nIf nobody else is using an array, it changes right where it is. This one compiles with a proof:\n\n```lean\ndef sink (xs : Array Nat) (i : Nat) : Array Nat :=\n  if _ : 0 < i ∧ i < xs.size then\n    if xs[i] < xs[i - 1] then sink (xs.swap i (i - 1)) (i - 1) else xs\n  else xs\n```\n\n```\nsink(xs, i) = swap xᵢ with its left neighbor for as long as xᵢ is the smaller one\n```\n\n- **What it costs you:** functions that build values get bigger, because cleaning up now covers arrays. `half` goes from 4,670 to 7,993 bytes. I suggest accepting that for now, since correct comes first.\n- **Checked:** every check passed, on both chips. I went through the changes too and saw nothing that alters how Lean works.\n\nGame of Life needs this, and strings come next.\n\nShould I merge [pull request 40](https://github.com/colsephiroth/leanlean/pull/40)? It's on [Compile arrays and strings]."
+  },
+  {
+   "id": "Mb8EjFFqcaTbCNj5StGzjW",
+   "at": "2026-12-27T02:57:22Z",
+   "day": "2026-12-26",
+   "time": "9:57 PM",
+   "by": "Cole",
+   "text": "Merge 40"
+  },
+  {
+   "id": "6i8DcFsDDMR1ZFVNtcutWK",
+   "at": "2026-12-27T02:57:28Z",
+   "day": "2026-12-26",
+   "time": "9:57 PM",
+   "by": "Claude",
+   "text": "Merging 40 now, and strings carry on after it."
   }
  ]
 }

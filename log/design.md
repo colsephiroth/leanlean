@@ -259,7 +259,7 @@ In that order. Anything else is far in the future.
 
 - **Why:** I ordered them by how good the official description of each chip is.
 - **README:** the order of work
-- **From:** “Yes, add it” [Dec 25, 7:26 PM](chat/2026-12-25.md#9jhibdLPTzVLxU5pTjh2Hj) · “yeah adding anything besides those will be far future work” [Dec 25, 7:26 PM](chat/2026-12-25.md#55fYB7TB5w3itxbAzeJeoJ)
+- **From:** “Yes, add it” [Dec 25, 7:26 PM](chat/2026-12-25.md#9jhibdLPTzVLxU5pTjh2Hj) · “yeah adding anything besides those will be far future work” [Dec 25, 7:26 PM](chat/2026-12-25.md#55fYB7TB5w3itxbAzeJeoJ) · “it's got an nvidia gpu too for when we get there” [Dec 26, 9:42 PM](chat/2026-12-26.md#8vpWJxwBR8u8D3EGbb7Kcg)
 
 #### One chip at a time, with Arm a step behind
 
@@ -379,6 +379,15 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 - **README:** layer 6
 - **From:** “Yes, start on it” [Dec 26, 1:39 AM](chat/2026-12-26.md#Qr1WJu11YPtW9dDMCaBzcb) · “is it worth it to start it now or after we've built more pieces” [Dec 26, 1:40 AM](chat/2026-12-26.md#8uhojFFPnDEthPN1W7fe4r) · “Merge it” [Dec 26, 2:19 AM](chat/2026-12-26.md#DVw7Y6DECsqcxW43ocVZsz)
 
+#### The example program becomes Conway’s Game of Life
+
+A whole program that draws the game as it moves, with a proof that it follows the rules. It takes the place of the one that prints a number.
+
+- **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
+- **State:** being built. Printing it has to wait until strings can be made.
+- **README:** not there yet
+- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP)
+
 ### Errors and trust
 
 #### A failure you can notice is an ordinary error
@@ -412,6 +421,7 @@ The lint also warns about four kinds of functions that make up an answer: a lett
 It checks every file, runs Lean’s separate checker over every proof, allows only Lean’s three axioms, and runs on GitHub for every pull request.
 
 - **Why:** None of our proofs cheated, but the build had three gaps.
+- **State:** Pull requests are getting a cache, so that they check only what changed. Main will still check every proof from nothing ([Dec 26, 9:35 PM](chat/2026-12-26.md#DBPEP2rWeJ5FpV5NHEAFXE)). Cole said yes to that in another chat.
 - **README:** Build it
 - **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](chat/2026-12-25.md#5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](chat/2026-12-25.md#4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](chat/2026-12-25.md#8XAFFp1GeSxuRPZFe2nG7n)
 
@@ -487,10 +497,11 @@ One document with all the definitions, changed in the same pull request as the c
 
 #### A map of LeanLean, always up to date
 
-It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. The links between built parts come from Lean, and the page loads the newest graph when you open it.
+It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU)
+- **Before:** A part of the page with its own scroll bars, made of HTML.
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U)
 
 #### A public site that follows `main`
 
@@ -607,10 +618,11 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](chat/2026-12-25.md#TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](chat/2026-12-25.md#BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](chat/2026-12-25.md#9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose and moved to later with the kernel.
+- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](chat/2026-12-26.md#VprCccuU4i4GgdLxTDxii5)). I’m timing a build there first, and strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](chat/2026-12-26.md#3RocQ1UWqP8TMSyd1eMNZq)).
 
 ## Where the README says something different
 
-Compared with the README on `main` at `a01a937`, December 26. I changed neither.
+Compared with the README on `main` at `008a0a1`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
