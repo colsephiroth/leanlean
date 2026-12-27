@@ -139,11 +139,11 @@ def stands(text):
     return False
 # The README and the chapters say things about pieces of Lean, and no check of main looks at them. So their words only count if all of the Lean above them stands in the checked version just like that.
 shown = [read(f) for f in git("ls-files", "README.md", "Snippets/*.md").split("\n")]
-pieces = [dict(flat=spaced(b[1]), items=items(b[1]), after=b[2], ok=None) for t in shown for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", t, re.S)]
+blocks = [dict(flat=spaced(b[1]), items=items(b[1]), after=b[2], ok=None) for t in shown for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", t, re.S)]
 outdated = set()
 def in_design(first, name):
     """The math and the English from the README or a chapter, for the definition that begins with this line."""
-    for p in pieces:
+    for p in blocks:
         here = first and first in p["flat"]
         if not here and not any((k := named_(t)) and f".{name}".endswith("." + t.split(" ")[k]) for t, _, _ in p["items"]): continue
         # What Lean says to a command isn't checked here, but a definition has to stand in the code even with a comment behind it.
@@ -488,9 +488,8 @@ def explore(f, claims_):
             if n in [p["name"] for p in parts] or (n, arm) not in made: continue
             r = made[n, arm]
             calls = [plain(k) for k in r["calls"]]
-            # The functions that it calls come right behind it. So a jump to the start of one is a call of that one.
-            starts, end = {}, r["own"]
-            for k, size in zip(calls, r["sizes"]): starts[end] = k; end += size
+            # Every function that it needs is somewhere behind it. A jump to the start of one is a call of that one.
+            starts = dict(zip(r["starts"], calls))
             lines = [l[:4] + ([starts[l[4]] if l[4] in starts else l[4]] if len(l) > 4 else []) for l in r["lines"]]
             parts.append(dict(name=n, calls=calls, own=r["own"], args=r["args"], lines=lines, steps=[[a, re.sub(r"(?<=call )\S+", lambda m: plain(m[0]), b), c, [place(i, at) for at in l]] for a, b, c, l in r["steps"]]))
             todo += [k for k in calls if made.get((k, arm), {}).get("for") == made[first, arm]["for"] and k not in tops]
@@ -618,10 +617,10 @@ def under(i): return {j for k in found[i][0] for j in {k} | under(k)}
 life = []
 for i, d in pieces.items():
     d = {k: v.replace("{size}", size) if isinstance(v, str) else v for k, v in d.items()}
-    n, (got, stands) = about(i, d), found[i]
+    n, (got, rests) = about(i, d), found[i]
     got = [j for j in got if not any(j in under(k) for k in got)]      # what another one brings along doesn't need a link of its own
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
-    life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands if d.get("stands") else []))
+    life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=rests if d.get("stands") else []))
 
 if demo:
     if bad: sys.exit("\n".join(bad))

@@ -18,7 +18,7 @@ compile_program main with 256 MB
 ```
 
 - **Math:** let b₀ = gun and bₖ₊₁ = next(bₖ). For k = 0, …, 839, in this order, the program prints show(bₖ) and waits 0.05 seconds.
-- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 60,840 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
+- **English:** `gun` is a pattern that sends out a new glider every 30 steps. `main.file` is a program file of 19,456 bytes that does the same as this `main`. There's nothing in it from Lean's runtime or from C: it makes its own boards and strings, and cleans up behind itself. It asks for 256 MB of memory, and uses very little of that. The proof counts every new block as if nobody ever used it again.
 
 The rules are written down the way anybody would tell them:
 
