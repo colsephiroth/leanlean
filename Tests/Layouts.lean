@@ -38,6 +38,7 @@ def tiny : Layout where
   bare i  := BitVec.ofNat 64 i
   alone _ := some { shift := 0, plus := 0 }
   nat     := { shift := 0, plus := 0 }
+  intBits := 48
   real w  := 256 ≤ w.toNat
   rows    := { sizeAt := 3, linksAt := 11, bytesAt := 12, lettersAt := 19, textAt := 27, ends := [] }
   tag_inside ks := by simp only [tinyAt]; omega
@@ -52,6 +53,7 @@ def tiny : Layout where
   bare_once i j hi hj h := by
     have := congrArg BitVec.toNat h; simp only [BitVec.toNat_ofNat] at this; omega
   bare_unreal i hi := by simp only [BitVec.toNat_ofNat]; omega
+  int_fits := by decide
 
 /-! ## The same functions, with this layout
 
