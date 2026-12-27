@@ -103,6 +103,15 @@ def in_readme(first):
             if ma and en: return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
     return None, None
 def tidy(s): return s and re.sub(r"\s*\n\s*(?!- )", " ", re.sub(r"\n\s*- ", "\0", s)).replace("\0", "\n- ").strip()
+def marked(s, code, math):
+    """The comments in the Lean files don't always put a name in backticks when it's only one letter, and then it looks like a word. So `b` and `a - b` get theirs here. A large letter only does if the code or the math has such a name. An `a` by itself is a word, unless a comma or the end of the sentence comes next."""
+    if not s or not code: return s
+    has = set(re.findall(r"(?<![\w.'])[a-zA-Z](?![\w'])", re.sub(r"/-.*?-/|--[^\n]*", "", code, flags=re.S) + " " + re.sub(r"[ᵇˢⁿ₀-₉]", "", math or ""))) - {"A", "I", "C"} | set("bcdefghijklmnopqrstuvwxyz")
+    one = r"⌊?(?:[A-Za-z]\([a-z]\)|[A-Za-z]|\d+[ᵇˢⁿ⁰¹²³⁴-⁹]*)⌋?"
+    def mark(m):
+        names = set(re.findall("[A-Za-z]", m[0]))
+        return f"`{m[0]}`" if names and (names <= has if len(m[0]) > 1 else names <= has - (set() if re.match(r"[.,;:)]", m.string[m.end():]) else {"a"})) else m[0]
+    return "".join(t if n % 2 else re.sub(rf"(?<![\w`'’.“/-]){one}(?: [-−+·/] {one})*(?![\w`'’”/-]|\.\w)", mark, t) for n, t in enumerate(re.split(r"(`[^`]*`|“[^”]*”)", s)))
 def first_words(doc):
     rest = re.sub(r"\*\*Math:\*\* .*?(?=\n\s*\n|\Z)", "", doc or "", flags=re.S).strip()
     return tidy(re.sub(r"\*\*(.*?)\*\*", r"\1", rest.split("\n\n")[0])) or None
@@ -125,7 +134,7 @@ def words(i):
         a, b = in_readme(re.sub(r"\s+", " ", code.split("\n")[0]))
         if a and b: ma, en = a, b
     if not en: en = first_words(doc)      # no plain English under that name, but maybe a comment
-    return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=tidy(en), doc=doc)
+    return dict(file=file, line=x["line"], code=code, math=tidy(ma), english=marked(tidy(en), code, tidy(ma)), doc=doc)
 
 # ---- put it together
 # The map shows only what's there, on two sides: what's built, and what it depends on that nobody has proved.
@@ -139,6 +148,36 @@ def here_or_bad(i, d):
     if d not in says: bad.append(f"{i}: Lean doesn't know '{d}' any more")
     elif not inside(d): bad.append(f"{i}: '{d}' is in {ours[d]['module']}. Only what's in LeanLean/ goes on the map")
     else: return True
+called = {}
+for i in says: called.setdefault(ours[i]["name"], i)      # by the name that people write, because a private theorem has a longer one inside of Lean
+last_names = {x["name"].rsplit(".", 1)[-1] for x in ours.values()}
+def walked(i, p):
+    """A proof, told step by step. Lean can't read the words, but it knows what the proof really uses. So a step can't lean on a theorem that's gone, or that this proof doesn't need any more."""
+    about = f"{i}: the steps for the proof of {p.get('of')}"
+    for k in ("of", "show", "start", "steps", "end"):
+        if not p.get(k): bad.append(f"{about} have no '{k}'"); return
+    if p["of"] not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    here_or_bad(i, called[p["of"]])
+    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} need a 'name', because {i} has more than one proof")
+    needed, todo = set(), [called[p["of"]]]
+    while todo:
+        j = todo.pop()
+        if j not in needed: needed.add(j); todo += [k for k in says[j] + uses[j] if k in says]
+    for n, s in enumerate(p["steps"], 1):
+        if not s.get("say") or not s.get("why"): bad.append(f"{about}: step {n} needs 'say' and 'why'")
+        if bool(s.get("code")) != bool(s.get("math")): bad.append(f"{about}: step {n} needs its math next to its Lean")
+        for d in s.get("by", []):
+            if called.get(d) not in needed: bad.append(f"{about}: step {n} goes by {d}, and the proof doesn't use that any more. Read the proof again")
+    text = " ".join([p["show"], p["start"], p["end"]] + [s.get("say", "") + " " + s.get("why", "") for s in p["steps"]])
+    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") for s in p["steps"]])
+    said_ = set(re.findall(r"`([^`]+)`", text))
+    for n in said_:
+        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand.get("names", {}) and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} say `{n}`, and nothing says what that is. Say it under 'names'")
+    for n in p.get("names", {}):
+        if n not in said_: bad.append(f"{about}: nothing in there says `{n}`, but it's under 'names'")
+    for k in p.get("see", []) + [k for s in p["steps"] for k in s.get("see", [])]:
+        if k not in ideas: bad.append(f"{about}: no idea {k}")
+theorem = lambda i: ours[i]["kind"] == "theorem"
 for x in ideas.values():
     i, state = x["id"], x.get("state")
     if not re.fullmatch(r"[a-z0-9-]+", i): bad.append(f"{i}: an id has only a-z, 0-9 and -")
@@ -164,6 +203,7 @@ for x in ideas.values():
     for d in x.get("defs", []):
         if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
     for d in x.get("more", []) + x.get("marks", []) + x.get("unless", []): here_or_bad(i, d)
+    for p in x.get("proof", []): walked(i, p)
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -173,7 +213,6 @@ for f in git("ls-files", "LeanLean/*.lean").split("\n"):
 
 # ---- what rests on what's trusted. Lean says it, wherever Lean can: a theorem is about our description of a chip if you need that description to know what the theorem says.
 # So this follows what a theorem says and what the definitions in it are made of, but not its proof.
-theorem = lambda i: ours[i]["kind"] == "theorem"
 def meaning(start, seen):
     todo = list(start)
     while todo:
@@ -235,6 +274,9 @@ for x in ideas.values():
         if d["lean"] in says: add(d["lean"])
     for d in x.get("more", []):
         if d in says: add(d)
+    for p in x.get("proof", []):
+        for d in [p["of"]] + [d for s in p["steps"] for d in s.get("by", [])]:
+            if d in called: add(called[d])
 bit = {"propext": 1, "Classical.choice": 2, "Quot.sound": 4}
 def mask(a):
     for y in a:
@@ -399,7 +441,7 @@ def explore(f, claims_):
             todo += [k for k in calls if made.get((k, arm), {}).get("for") == made[first, arm]["for"] and k not in tops]
         cost = costs.get(f + (".arm" if arm else ""))
         shown = (ours[c].get("shown") or "").replace("LeanLean.", "").replace("Tests.", "")
-        chips[chip] = dict(bytes=made[first, arm]["bytes"], stack=cost and cost[1], claim="theorem " + shown, math=claim_in_math(shown), parts=parts)
+        chips[chip] = dict(bytes=made[first, arm]["bytes"], stack=cost and cost[1], claim="theorem " + shown, math=claim_in_math(shown), needs=rests_on(c), axioms=mask(ours[c]["axioms"]), parts=parts)
     if not chips: return
     # Most of the time the steps are the same for both kinds of chip, and then they're only there once.
     both = list(chips.values())
@@ -423,7 +465,7 @@ def explore(f, claims_):
     functions.append(dict(key=s, name=name + (" at any size" if any_ else ""), full=source, ideas=for_, **{c: chips[c]["bytes"] for c in chips}))
     # The README's math stands for all of its example, so mostly for the claim. Here the math next to a function has to be about the function itself.
     if "**Math:**" not in (w["doc"] or ""): w.update(math=None, english=first_words(w["doc"]))
-    return s, dict({k: v for k, v in w.items() if k != "doc" and v is not None}, name=functions[-1]["name"], ideas=for_, chips=chips, hand=by_hand[:6])
+    return s, dict({k: v for k, v in w.items() if k != "doc" and v is not None}, name=functions[-1]["name"], full=source.removeprefix("LeanLean.") if source.startswith("LeanLean.") else None, ideas=for_, chips=chips, hand=by_hand[:6])
 tops = compiled()
 said = {}
 for i in says:
@@ -463,8 +505,12 @@ def rests(i):
             if not others: todo.append(j)
     return sorted(found, key=lambda o: -found[o])
 def seen(x):
-    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests")}
-    if x.get("more"): y["more"] = [number[same[d][0]] for d in x["more"] if d in says]
+    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests", "proof")}
+    place_of = lambda l: [number[same[called[d]][0]] for d in l if d in called]
+    if x.get("proof"): y["proof"] = [dict(p, of=place_of([p["of"]]), steps=[dict(s, by=place_of(s["by"])) if "by" in s else s for s in p["steps"]]) for p in x["proof"]]
+    # The theorem that a walkthrough is about belongs to the idea, also if it isn't among its definitions.
+    more = [number[same[d][0]] for d in x.get("more", []) if d in says] + [n for p in y.get("proof", []) for n in p["of"]]
+    if more: y["more"] = list(dict.fromkeys(more))
     if x.get("defs"):
         y["defs"] = [number[same[d["lean"]][0]] for d in x["defs"] if d["lean"] in says]
         y["rests"] = rests(x["id"])
@@ -541,7 +587,7 @@ data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand.get("names", {}), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)

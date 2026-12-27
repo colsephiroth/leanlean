@@ -1792,6 +1792,14 @@ theorem Stands.placed {tree : Tree} {args : Nat} (st : P.Stands s whole at_ begi
 /-- Where each function starts, out of a list. -/
 def pick (begins : List Nat) (f : Nat) : Nat := begins[f]?.getD 0
 
+variable (P) in
+/-- **English:** the function's own part at byte `at_`, with its calls to where the others begin. -/
+def put (at_ : Nat) (begins : List Nat) (s : Shape) : List Byte := P.filled (startOf fun f => pick begins f - at_) s
+
+/-- Wherever it stands, it's equally long. -/
+theorem filled_length (start start' : Option Nat → Nat) (s : Shape) : (P.filled start s).length = (P.filled start' s).length := by
+  simp only [filled, List.length_append, List.length_flatMap, P.call_length]
+
 theorem drop_next {a n b : Nat} {c rest : List Byte} (h : whole.drop a = c ++ rest) (size : c.length = n) (next : a + n = b) : whole.drop b = rest := by
   rw [← next, ← List.drop_drop, h, ← size, List.drop_left]
 
@@ -1802,12 +1810,11 @@ theorem sits_at {a n : Nat} {c rest : List Byte} (h : whole.drop a = c ++ rest) 
   rw [List.drop_eq_nil_of_le (Nat.le_of_lt lt)] at h
   rw [← size, (List.append_eq_nil_iff.1 h.symm).1] at some_; exact Nat.lt_irrefl _ some_
 
-theorem stands_at {a n total : Nat} {c rest : List Byte} {bs : List Nat} (h : whole.drop a = c ++ rest) (size : c.length = n) (long : whole.length = total)
-    (filled : P.filled (startOf fun f => pick bs f - a) s = c)
+theorem stands_at {a n total : Nat} {rest : List Byte} {bs : List Nat} (h : whole.drop a = P.put a bs s ++ rest) (size : (P.put a bs s).length = n) (long : whole.length = total)
     (ok : (decide (total < P.reach) && bs.all fun b => decide ((b - a) % P.even = 0) && (Nat.ble (a + n) b && Nat.ble b total)) = true) : P.Stands s whole a (pick bs) bs.length := by
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Nat.ble_eq] at ok
-  refine ⟨⟨rest, by rw [filled, h]⟩, fun f hf => ?_, by rw [long]; exact ok.1⟩
-  rw [filled, size, long, pick, List.getElem?_eq_getElem hf, Option.getD_some]
+  refine ⟨⟨rest, h⟩, fun f hf => ?_, by rw [long]; exact ok.1⟩
+  rw [show (P.filled (startOf fun f => pick bs f - a) s).length = n from size, long, pick, List.getElem?_eq_getElem hf, Option.getD_some]
   have := ok.2 bs[f] (List.getElem_mem hf)
   exact ⟨Nat.dvd_of_mod_eq_zero this.1, this.2⟩
 

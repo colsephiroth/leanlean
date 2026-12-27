@@ -37,10 +37,9 @@ structure Backend extends Computer where
   ok     : Whole → Bool
   /-- How long code can get. -/
   reach  : Nat
-  /-- The bytes of a function with gaps for its calls, how to fill them in, the bytes of one call, and how much of the stack a call takes. -/
+  /-- The bytes of a function with gaps for its calls, how to fill them in, and how much of the stack a call takes. -/
   shape  : Nat → Tree → Shape
   filled : (Option Nat → Nat) → Shape → List Byte
-  call   : Nat → Nat → List Byte
   even   : Nat
   frame  : Nat → Nat → List Num → Nat → Nat
   /-- The name of its `Pieces`, for the proofs. -/
@@ -71,11 +70,8 @@ def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := 
 
 /-- What has to be known about a function to put it into the code of another one. -/
 structure Part where
-  /-- The name of its own bytes. The calls in there are for some place, and get filled in again for another one. -/
-  own    : Name
+  /-- How long its own part is. -/
   length : Nat
-  /-- Its calls: which of the others, and where. -/
-  gaps   : Array (Option Nat × Nat)
   /-- The functions that it calls, under the names that come before `code`. -/
   others : Array Name
   deriving Inhabited
@@ -869,7 +865,7 @@ def afterSize (f : Name) (args : Array Expr) : CoreM (Array Expr) := return if �
 /-- The arguments that are there when the program runs, each with its place. Proofs aren't, and neither is something that's only there for the proof. -/
 def realArgs (args : Array Expr) : MetaM (Array (Expr × Nat)) := args.zipIdx.filterM fun (x, _) => do
   let type ← instantiateMVars (← inferType x)
-  return !(type.isAppOfArity ``Erased 1 || type.isAppOf ``Lib || (← isProp type))
+  return !(type.isAppOfArity ``Erased 1 || type.isAppOf ``Lib || (← isProp type) || (← isWorld type))
 
 /-- `(a, (b, c))` -/
 def together : List Expr → MetaM Expr

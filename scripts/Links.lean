@@ -756,9 +756,9 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
       for (n, _) in Command.standing part? (fun _ => 0) p do if (part? n).isNone then alone := alone.insert n (← bytesOf (n ++ `code)).length
       let stand := Command.standing part? (fun n => (alone.find? n).getD 0) p
       let starts := calls.map fun f => ((stand.find? (·.1 == f)).map (·.2.1)).getD 0
-      let own ← bytesOf (p ++ `code ++ `own)
       let all ← bytesOf (p ++ `code)
-      unless all.take own.length == own && all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
+      let own := all.take part_.length
+      unless all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
       let out (P : Pieces) (words : P.Instr → String) (goes : P.Instr → Nat → Option Int) : IO (Array Json) := do
         let (l, _, _) := lines P (startOf fun f => starts[f]?.getD 0) count 0 0 [] tree 0
         unless l.toList.flatMap (fun x => P.bytes x.instr) == own do throw <| .userError s!"The steps of {program} don't come out as its bytes."

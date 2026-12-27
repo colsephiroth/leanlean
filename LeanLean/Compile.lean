@@ -75,6 +75,9 @@ theorem sameShape_eq {s t : Shape} (h : sameShape s t = true) : s = t := by
 
 theorem size_append {a b : List Byte} {n k : Nat} (h : a.length = n) (more : b.length = k) : (a ++ b).length = n + k := by rw [List.length_append, h, more]
 
+theorem put_length {P : Pieces} {s : Shape} {n : Nat} (h : hasLength (P.filled (fun _ => 0) s) n = true) (at_ : Nat) (begins : List Nat) : (P.put at_ begins s).length = n :=
+  (Pieces.filled_length _ _ s).trans (hasLength_eq h)
+
 /-- Code that nobody can put together anew, like C: it's there just as it is. -/
 def Alone (code whole : List Byte) (at_ : Nat) : Prop := Sits whole code at_
 
@@ -98,7 +101,6 @@ def x86 : Backend where
   reach      := X86.pieces.reach
   shape      := X86.pieces.shape
   filled     := X86.pieces.filled
-  call to at_ := X86.pieces.bytes (X86.pieces.call to at_)
   even       := X86.pieces.even
   frame      := X86.pieces.frame
   pieces     := ``X86.pieces
@@ -119,7 +121,6 @@ def arm : Backend where
   reach      := Arm.pieces.reach
   shape      := Arm.pieces.shape
   filled     := Arm.pieces.filled
-  call to at_ := Arm.pieces.bytes (Arm.pieces.call to at_)
   even       := Arm.pieces.even
   frame      := Arm.pieces.frame
   pieces     := ``Arm.pieces
@@ -133,6 +134,10 @@ def arm : Backend where
   handed      := ``Arm.handed
   handedRight := ``Arm.handed_right
 
+/-- These bytes, out of one large number. -/
+def inNumber (bytes : List Byte) : Expr :=
+  mkApp2 (mkConst ``unpack) (mkRawNatLit bytes.length) (mkRawNatLit (bytes.foldr (fun b n => n <<< 8 ||| b.toNat) 0))
+
 /-- Write down bytes, as a definition of their own. The proofs see the plain list.
 
 A program that runs gets them out of one large number instead: `code.packed`. Lean turns every definition that can run into C, and a list with a thousand bytes, written out, is a megabyte of that. The switch
@@ -141,9 +146,7 @@ def addBytes (code : Name) (bytes : List Byte) : MetaM Unit := do
   let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
   addDecl <| .defnDecl { name := code, levelParams := [], type := list, value := toExpr bytes, hints := .abbrev, safety := .safe }
   let packed := code ++ `packed
-  let number := bytes.foldr (fun b n => n <<< 8 ||| b.toNat) 0
-  addAndCompile <| .defnDecl
-    { name := packed, levelParams := [], type := list, value := mkApp2 (mkConst ``unpack) (mkRawNatLit bytes.length) (mkRawNatLit number), hints := .abbrev, safety := .safe }
+  addAndCompile <| .defnDecl { name := packed, levelParams := [], type := list, value := inNumber bytes, hints := .abbrev, safety := .safe }
   let same := code ++ `eq_packed
   addDecl <| .thmDecl
     { name := same, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) list (mkConst code) (mkConst packed), value := mkApp2 (mkConst ``Eq.refl [1]) list (mkConst code) }
@@ -1039,20 +1042,19 @@ where
     let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
     mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
 
-  /-- The bytes, as a definition of their own. -/
-  addCode (code : Name) (bytes : List Byte) : MetaM Unit := do
-    if bytes.length > long then
-      let mut rest := bytes.toArray
-      let mut pieces := #[]
-      let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
-      while rest.size > 0 do
-        let piece := code ++ (`_part).appendIndexAfter pieces.size
-        addBytes piece (rest[:1024]).toArray.toList
-        pieces := pieces.push (mkConst piece)
-        rest := rest[1024:].toArray
-      let value := pieces.pop.foldr append pieces.back!
-      return ← addAndCompile <| .defnDecl { name := code, levelParams := [], type := list, value, hints := .abbrev, safety := .safe }
-    addBytes code bytes
+  /-- Some bytes for the proofs, and the same ones for a program that runs. Many of them get pieces with a name. -/
+  written (name : Name) (bytes : List Byte) : MetaM (Expr × Expr) := do
+    if bytes.length ≤ long then return (toExpr bytes, inNumber bytes)
+    let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+    let mut rest := bytes.toArray
+    let mut pieces := #[]
+    while rest.size > 0 do
+      let piece := (name ++ `part).appendIndexAfter pieces.size
+      let these := (rest[:1024]).toArray.toList
+      addDecl <| .defnDecl { name := piece, levelParams := [], type := list, value := toExpr these, hints := .abbrev, safety := .safe }
+      pieces := pieces.push (mkConst piece, inNumber these)
+      rest := rest[1024:].toArray
+    return (pieces.pop.foldr (fun p r => append p.1 r) pieces.back!.1, pieces.pop.foldr (fun p r => append p.2 r) pieces.back!.2)
 
   /-- A program is a list with all of its functions in it, one inside the other, and Lean's proof checker goes through all of that. With many functions that's deeper than Lean's usual limit. -/
   deep {α : Type} : MetaM α → MetaM α := withOptions fun o => maxRecDepth.set o (max (maxRecDepth.get o) 10000)
@@ -1064,7 +1066,7 @@ where
 
   /-- Put the code of a function together: its own part, and then the part of every function that it needs, each of them once. Whoever calls a function stands in front of it.
   The proof says for each of them that it's there, from the last one to the first one. -/
-  join (name self : Name) (own : Part) (shape : Shape) : MetaM Unit := do
+  join (name self : Name) (own : Part) : MetaM Unit := do
     let env ← getEnv
     let known := parts.getState env
     let part? (n : Name) : Option Part := if n == self then some own else known.find? n
@@ -1085,21 +1087,16 @@ where
     let nat := mkConst ``Nat
     let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
     let nil := mkApp (mkConst ``List.nil [0]) (mkConst ``Byte)
-    -- The bytes of each one, with its calls for this place.
-    let mut pieces : Array Expr := #[]
-    for n in nodes, i in [0:nodes.size] do
-      let some p := part? n | pieces := pieces.push (mkConst (n ++ `code)); continue
-      let start : Option Nat → Nat := fun | none => 0 | some f => at_ (p.others.getD f .anonymous) - at_ n
-      let piece := if i == 0 then code ++ `own else (code ++ `part).appendIndexAfter i
-      if i == 0 then deep <| addCode piece (backend.filled start shape) else
-        let mut bytes := ((← bytesOf p.own).take p.length).toArray
-        for (f, gap) in p.gaps do
-          for b in backend.call (start f) gap, k in [0:16] do bytes := bytes.set! (gap + k) b
-        deep <| addCode piece bytes.toList
-      pieces := pieces.push (mkConst piece)
+    -- Each one, with its calls for this place, and how long it is.
+    let begins (p : Part) : Expr := listOf nat (p.others.map fun o => mkNatLit (at_ o)).toList
+    let pieces := nodes.map fun n => match part? n with
+      | some p => backend.of ``Pieces.put #[mkNatLit (at_ n), begins p, mkConst (n ++ `_program ++ `shape)]
+      | none => mkConst (n ++ `code)
+    let sizes ← nodes.mapM fun n => match part? n with
+      | some p => return (p.length, mkApp2 (mkConst (n ++ `_program ++ `size)) (mkNatLit (at_ n)) (begins p))
+      | none => Costs.sizeOf (n ++ `code)
     let rests := (List.range nodes.size).map fun i => (pieces[i + 1:].toArray).foldr append nil
     addAndCompile <| .defnDecl { name := code, levelParams := [], type := list, value := pieces.foldr append nil, hints := .abbrev, safety := .safe }
-    let sizes ← pieces.mapM fun p => Costs.sizeOf p.constName!
     let (_, _, size) := (sizes.zip pieces).foldr (init := (nil, 0, mkApp2 (mkConst ``rfl [1]) nat (mkNatLit 0)))
       fun ((k, h), p) (b, m, more) => (append p b, k + m, mkAppN (mkConst ``size_append) #[p, b, mkNatLit k, mkNatLit m, h, more])
     check name (code ++ `size) (mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) (mkConst code)) (mkNatLit total)) size
@@ -1126,10 +1123,9 @@ where
         let value ← match part? n with
           | none => pure <| mkAppN (mkConst ``Pieces.sits_at) #[whole, a, mkNatLit length, pieces[i]!, rests[i]!, drops[i]!, size, mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkNatLit 1) (mkNatLit length) rflTrue]
           | some p => do
-            let bs := listOf nat (p.others.map fun o => mkNatLit (at_ o)).toList
+            let bs := begins p
             let shape := mkConst (n ++ `_program ++ `shape)
-            let filled := backend.of ``Pieces.filled #[mkApp (mkConst ``startOf) (← withLocalDeclD `f nat fun f => do mkLambdaFVars #[f] (← mkAppM ``HSub.hSub #[mkApp2 (mkConst ``Pieces.pick) bs f, a])), shape]
-            let st := backend.of ``Pieces.stands_at #[shape, whole, a, mkNatLit length, mkNatLit total, pieces[i]!, rests[i]!, bs, drops[i]!, size, mkConst (code ++ `size), mkApp3 (mkConst ``sameBytes_eq) filled pieces[i]! rflTrue, rflTrue]
+            let st := backend.of ``Pieces.stands_at #[shape, whole, a, mkNatLit length, mkNatLit total, rests[i]!, bs, drops[i]!, size, mkConst (code ++ `size), rflTrue]
             let others := (p.others.map linkOf).toList
             let (_, _, each) := p.others.foldr (init := (([] : List Expr), ([] : List Expr), mkApp (mkConst ``Pieces.Each.nil) whole)) fun o (Ls, bs, more) =>
               (linkOf o :: Ls, mkNatLit (at_ o) :: bs, mkAppN (mkConst ``Pieces.Each.cons) #[whole, linkOf o, mkNatLit (at_ o), listOf linkType Ls, listOf nat bs, (links.find? o).get!, more])
@@ -1153,19 +1149,29 @@ where
     let tree := mkConst (program ++ `tree)
     define (program ++ `tree) (mkConst ``Tree) (toExpr p.tree)
     let gapsShape := backend.shape p.count p.tree
-    let written (n : Name) (bytes : List Byte) : MetaM Expr := do
-      if bytes.length ≤ long then return toExpr bytes
-      deep <| addCode n bytes
-      return mkConst n
     let shape := mkConst (program ++ `shape)
-    let gapType := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``Option [0]) nat) (mkApp2 (mkConst ``Prod [0, 0]) nat list)
+    let pair (α β a b : Expr) := mkApp4 (mkConst ``Prod.mk [0, 0]) α β a b
+    let more := mkApp2 (mkConst ``Prod [0, 0]) nat list
+    let gapType := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``Option [0]) nat) more
     let gapList ← gapsShape.gaps.toArray.zipIdx.mapM fun ((f, at_, bytes), i) => do
-      let more ← written ((program ++ `more).appendIndexAfter i) bytes
-      return mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``Option [0]) nat) (mkApp2 (mkConst ``Prod [0, 0]) nat list) (toExpr f) (mkApp4 (mkConst ``Prod.mk [0, 0]) nat list (mkNatLit at_) more)
-    define (program ++ `shape) (mkConst ``Shape) (mkApp2 (mkConst ``Shape.mk) (← written (program ++ `first) gapsShape.first) (listOf gapType gapList.toList))
+      let (b, b') ← written ((program ++ `more).appendIndexAfter i) bytes
+      let gap (b : Expr) := pair (mkApp (mkConst ``Option [0]) nat) more (toExpr f) (pair nat list (mkNatLit at_) b)
+      return (gap b, gap b')
+    let (first, first') ← written (program ++ `first) gapsShape.first
+    let shapeWith (first : Expr) (gaps : Array Expr) := mkApp2 (mkConst ``Shape.mk) first (listOf gapType gaps.toList)
+    define (program ++ `shape) (mkConst ``Shape) (shapeWith first (gapList.map (·.1)))
+    -- A program that runs gets the bytes out of large numbers, as in `addBytes`.
+    let packed := program ++ `shape ++ `packed
+    addAndCompile <| .defnDecl { name := packed, levelParams := [], type := mkConst ``Shape, value := shapeWith first' (gapList.map (·.2)), hints := .abbrev, safety := .safe }
+    check name (program ++ `shape ++ `eq_packed) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shape (mkConst packed)) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Shape) shape)
+    Lean.Compiler.CSimp.add (program ++ `shape ++ `eq_packed) .global
     -- The only place where the checker works out the bytes.
     let shapeOf := backend.of ``Pieces.shape #[mkNatLit p.count, tree]
     check name (program ++ `shape_is) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shapeOf shape) (mkApp3 (mkConst ``sameShape_eq) shapeOf shape rflTrue)
+    let length := (backend.filled (fun _ => 0) gapsShape).length
+    check name (program ++ `size) (← withLocalDeclD `at_ nat fun a => withLocalDeclD `begins (mkApp (mkConst ``List [0]) nat) fun b => do
+        mkForallFVars #[a, b] (mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) (backend.of ``Pieces.put #[a, b, shape])) (mkNatLit length)))
+      (mkAppN (mkConst ``put_length) #[mkConst backend.pieces, shape, mkNatLit length, rflTrue])
     -- What it calls.
     let env ← getEnv
     let shared (f : Name) : Bool := (parts.getState env).contains (f ++ backend.names)
@@ -1402,8 +1408,8 @@ where
         withLocalDeclD `linked linked fun l => do
           check name anywhere (← mkForallFVars (#[w, at_, l] ++ hyps) claim) (← instantiateMVars (← mkLambdaFVars (#[w, at_, l] ++ hyps) (← wherever l claim proof)))
         -- Now the code of its own.
-        let part : Part := { own := code ++ `own, length := (backend.filled (fun _ => 0) gapsShape).length, gaps := gapsShape.gaps.toArray.map fun (f, a, _) => (f, a), others := fns.map (· ++ backend.names) }
-        join name (name ++ backend.names) part gapsShape
+        let part : Part := { length, others := fns.map (· ++ backend.names) }
+        join name (name ++ backend.names) part
         modifyEnv (parts.addEntry · (name ++ backend.names, part))
         -- The claim is about all of it, and that's what's there from byte 0 on.
         let zero := mkNatLit 0
