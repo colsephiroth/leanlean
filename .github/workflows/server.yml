@@ -1,0 +1,24 @@
+# Asks whether our own server is free right now. check.yml runs next to this, and builds there only if this is done within two minutes.
+# It's a file of its own, so that check.yml can cancel it. Otherwise a question that nobody answers would keep the whole check waiting.
+# Only our own branches go there, never somebody else's copy of the repository.
+name: See if our server is free
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  free:
+    name: is it free
+    if: github.actor == 'colsephiroth' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: thehoard-leanlean
+    timeout-minutes: 2
+    steps:
+      - run: echo "It's free."

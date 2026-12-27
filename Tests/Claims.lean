@@ -4,6 +4,7 @@ import Tests.New
 import Tests.Values
 import Tests.Making
 import Tests.Handed
+import Tests.Fresh
 import Tests.Rules
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
@@ -72,6 +73,7 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if (`Tests.Handed).isPrefixOf f then
       -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
       [List.replicate 9 0, List.replicate 9 1536]
+    else if (`Tests.Fresh).isPrefixOf f then (List.range 24).map (List.replicate 9)
     else [[]]
   return numbers (small.map stack)
 
@@ -87,5 +89,14 @@ elab "codes_of " part:ident : term => do
     ← known.mapM fun f => do
       let short := (f.components.drop 2).filter (· != `arm)
       mkAppM ``Prod.mk #[toExpr (".".intercalate (short.map toString)), ← mkAppM ``Prod.mk #[toExpr (part.getId ++ short.foldl (· ++ ·) .anonymous), mkConst (f ++ `code)]]
+
+open Lean Elab Term Meta in
+/-- For the same functions, the code of all the new functions that they make while they run. It has to lie somewhere in memory. -/
+elab "blocks_of " part:ident : term => do
+  let known := (← forOthers).map (·.1) |>.filter fun f => part.getId.isPrefixOf f && !f.isInternal && !f.components.contains `block
+  let bytes := mkApp (mkConst ``List [0]) (mkConst ``Byte)
+  mkListLit bytes <| ← known.mapM fun f => do
+    let block := f ++ `making ++ `block
+    if (← getEnv).contains block then return .const block [] else mkListLit (mkConst ``Byte) []
 
 end Tests
