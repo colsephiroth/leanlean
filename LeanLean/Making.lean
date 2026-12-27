@@ -4530,6 +4530,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     withLocalDeclD `desk wordType fun desk => do
     withArgs xs.toList #[desk] #[] #[] [] [] fun params args values known has => do
     -- From here on it's only about the new ones.
+    let (answer, inst) := (answer.replaceFVars xs args, inst.replaceFVars xs args)
     withErasedFVars (xs.map (·.fvarId!)) do
     withLocalDeclsDND (if spares then #[(`spare, ghostType wordType)] else #[]) fun spare => do
     withLocalDeclsDND (if homed && !lifted then #[(`home, wordType)] else #[]) fun home => do
