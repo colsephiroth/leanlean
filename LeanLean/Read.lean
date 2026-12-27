@@ -508,7 +508,7 @@ partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
 def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 
 /-- Try to prove something small, with these facts and everything in the context. -/
-partial def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
+def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let try' (p : Expr) (tactic : MetaM Syntax) : MetaM (Option Expr) := withoutModifyingMCtx do
     try
       let g ← mkFreshExprMVar p
@@ -527,14 +527,6 @@ partial def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
     return t == bare || (← withoutModifyingMCtx <| withReducible <| isDefEq t bare)
   if let some i ← said.findIdxM? near then
     if let some h ← sameBare said[i]! p facts[i]! then return h
-  -- What a word was read from may be a big thing, and `omega` only wants to know that it's some word.
-  if p.sizeWithoutSharing > 1000 then
-    let big? := p.find? fun e => e.isAppOfArity ``BitVec.toNat 2 && !e.hasLooseBVars && !e.appArg!.isFVar && e.appArg!.sizeWithoutSharing > 200
-    if let some e := big? then
-      let x := e.appArg!
-      let h? ← withLocalDeclD `w (← inferType x) fun w => do
-        (← small? (p.replace fun y => if y == x then some w else none) #[]).mapM (mkLambdaFVars #[w] ·)
-      if let some h := h? then return some (mkApp h x)
   if let some h ← try' p `(tactic| omega) then return h
   -- A function with a pool knows a lot about large things, and `omega` can get lost in there. So first with what's short.
   let short ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100
