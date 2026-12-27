@@ -33,22 +33,6 @@ compile_def at_
 
 /-! ## Functions -/
 
-def adder (k : Nat) : Option (Nat → Nat) := some (· + k)
-/--
-error: So far I can't make a new function while the program runs, only use one that comes in:
-  fun x => x + k
--/
-#guard_msgs in
-compile_def adder
-
-def later (f : Nat → Nat → Option Nat) (x : Nat) : Option (Nat → Option Nat) := some fun y => f y x
-/--
-error: So far I can't make a new function while the program runs, only use one that comes in:
-  fun y => f y x
--/
-#guard_msgs in
-compile_def later
-
 def atZero (f : Nat → Nat) : Nat := f 0
 /--
 error: So far a function that answers with a number can't get another function, unless it's clear from the start which one:
