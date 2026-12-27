@@ -569,6 +569,34 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let proof? ← try' goal `(tactic| (intros; small_question))
   return proof?.map (mkAppN · facts)
 
+/-- A plain number, if that's what it is. -/
+def literal? (n : Expr) : MetaM (Option Nat) := do
+  if n.hasFVar || n.hasMVar then return none
+  -- Lean can lose its way in `'A'.val - 'a'.val`, and then it's worked out step by step.
+  let .lit (.natVal n) ← tryCatchRuntimeEx (whnf n) (fun ex => if ex.isInterrupt then throw ex else return n) | return none
+  return some n
+
+/-- `a < n`, for a number `n`, where it's clear from what `a` is, or where somebody has said that about the same `a`, or more. Those questions come up at every step, and `omega` would look at everything that's known,
+which can be about a whole pool. -/
+def clearly? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
+  let (``LT.lt, #[.const ``Nat _, _, a, n]) := p.getAppFnArgs | return none
+  let some most ← literal? n | return none
+  let from_ (h : Expr) (limit : Nat) : MetaM (Option Expr) := do
+    unless limit ≤ most do return none
+    return some (mkAppN (mkConst ``Nat.lt_of_lt_of_le) #[a, mkRawNatLit limit, n, h, mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkRawNatLit limit) n (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``true))])
+  if let (``Choice.which, #[_, _, x]) := a.getAppFnArgs then
+    if let some h ← from_ (← mkAppM ``Choice.small #[x]) 256 then return h
+  let same := bareGhosts a
+  for h in facts do
+    let t ← instantiateMVars (← inferType h)
+    let (``LT.lt, #[.const ``Nat _, _, b, m]) := t.getAppFnArgs | continue
+    if m.hasFVar || b.getAppFn != a.getAppFn || bareGhosts b != same then continue
+    let some limit ← literal? m | continue
+    unless limit ≤ most do continue
+    let some h ← sameBare t (← mkLt a m) h | continue
+    if let some h ← from_ h limit then return h
+  return none
+
 /-- What everybody knows about dividing and moving bits: a `Nat` doesn't get bigger from it. `omega` knows that only if the second number is written in the code. -/
 def wellKnown (p : Expr) : MetaM (Array Expr) := do
   let found ← IO.mkRef #[]
@@ -618,6 +646,7 @@ def prove? (p : Expr) : ReadM (Option Expr) := do
     unless proof?.any fun h => (h.find? fun x => x.isFVar && !lctx.contains x.fvarId!).isSome do return proof?
   let facts ← s.facts.mapM known
   let proof? ← withErasedFVars later do
+    if let some h ← clearly? p facts then return some h
     let facts := facts ++ (← rulesIn #[p]).map (fun (rule, proof) => hinted rule proof)
     small? p (facts ++ (← products p facts) ++ (← wellKnown p))
   modify fun s => { s with tried := s.tried.insert place proof? }
@@ -707,13 +736,6 @@ def isNumberType (type : Expr) : MetaM Bool := do
 /-- Is this a number that a machine works out? -/
 def isNumber (e : Expr) : MetaM Bool := do
   isNumberType (← typeOf e)
-
-/-- A plain number, if that's what it is. -/
-def literal? (n : Expr) : MetaM (Option Nat) := do
-  if n.hasFVar || n.hasMVar then return none
-  -- Lean can lose its way in `'A'.val - 'a'.val`, and then it's worked out step by step.
-  let .lit (.natVal n) ← tryCatchRuntimeEx (whnf n) (fun ex => if ex.isInterrupt then throw ex else return n) | return none
-  return some n
 
 /-- Does this function call itself? -/
 def callsItself (f : Name) : CoreM Bool := do
