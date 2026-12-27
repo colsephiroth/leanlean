@@ -65,7 +65,11 @@ lake exe program
 ./life
 ```
 
-That's the demo, in the folder `Demo`. The normal build leaves it out, and GitHub builds, checks and runs it when one of its own files changes. So a change to the compiler could break it without anybody noticing. `lake build DemoChecks` says if it still works, and checks all of its proofs.
+That's the demo, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge is red a day later at most:
+
+[![Check the demo](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml/badge.svg?branch=main)](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml)
+
+`lake build DemoChecks` checks all of its proofs here.
 
 It plays for 42 seconds, in a window with at least 64 letters in a line and 23 lines. That's for Linux itself. On Windows, WSL has a real Linux in it, so it should work there. Nobody has tried that yet.
 

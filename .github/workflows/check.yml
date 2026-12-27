@@ -65,7 +65,7 @@ jobs:
       - &demo
         name: See if the demo changed
         id: demo
-        # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with.
+        # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with. For that, demo.yml looks once a day.
         run: |
           if git diff --quiet HEAD^1 HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
           echo "The demo changed: $changed"
