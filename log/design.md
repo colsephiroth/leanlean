@@ -132,6 +132,13 @@ Code is always shown as Lean and as math, and the design adds plain English.
 - **Before:** Lisp and math, from before the syntax changed.
 - **From:** [Dec 24, 8:00 AM](chat/2026-12-24.md#X5T8ghrzEEXL6VVJtFRq8n) · “Lean-like and math” [Dec 24, 8:08 AM](chat/2026-12-24.md#DgVpUhv9AZs5gFSp4JTDAe) · “i want to see each as lean, math, and non-jargon english” [Dec 25, 1:45 AM](chat/2026-12-25.md#9yrTFidV3JiecyBjiETTwJ)
 
+#### The compiler comes before the site and the demo
+
+What counts most is the way to compiling Lean itself. Work on the site or the example program finishes what’s nearly done, and gets nothing extra.
+
+- **README:** not there yet
+- **From:** “can you make sure we're prioritizing the focus work rather than the side stuff like the site and demo” [Dec 26, 11:42 PM](chat/2026-12-26.md#PSUym8Vqk5nxsUFaq7hhag)
+
 #### Performance work is on hold
 
 Being right comes first, and speed comes back later. Pull request 30, with constants in the instructions, still went in, because it was finished and we want all of those instructions anyway. What waits is the rest, first of all a faster way to share what’s in a cell.
@@ -350,7 +357,7 @@ Dividing by zero gives 0, as in Lean, though an x86-64 chip would stop the progr
 
 First reading lists and your own types, then making new ones, arrays and strings, big numbers, and functions as values.
 
-- **State:** the first two are built. Arrays and strings are built too, but for going through a string letter by letter and making a `ByteArray` ([Dec 26, 10:59 PM](chat/2026-12-26.md#8FZCVS2ZuobYxTGqjzA2cL))
+- **State:** the first two are built. Arrays and strings are built too, but for going through a string letter by letter and making a `ByteArray` ([Dec 26, 10:59 PM](chat/2026-12-26.md#8FZCVS2ZuobYxTGqjzA2cL)). Numbers of any size and functions as values are being built ([Dec 26, 11:43 PM](chat/2026-12-26.md#Sn8fpU4GNGHMi4rkEsTt8o))
 - **README:** the order of work
 - **From:** “Yes, start the plan” [Dec 26, 12:02 AM](chat/2026-12-26.md#EyGLsRSDe9RFgAFVoMsDYS) · “Yes, start that way” [Dec 26, 12:21 AM](chat/2026-12-26.md#NuFfzeZnPVsJ8Hvvfs8qEZ) · “Yes, merge it” [Dec 26, 1:31 AM](chat/2026-12-26.md#XL2bEZ53nmUFwoAkMcksjY) · “Yes, all of it” [Dec 26, 4:05 PM](chat/2026-12-26.md#DNeAkA5XHt7pQt3TNNSuba) · “Arrays and strings” [Dec 26, 5:00 PM](chat/2026-12-26.md#USFYntKCEkCmdrPmHPrLqw) · “Merge both” [Dec 26, 7:29 PM](chat/2026-12-26.md#M23qtCXmP8kHZiVowCtKQz) · “Merge 40” [Dec 26, 9:57 PM](chat/2026-12-26.md#Mb8EjFFqcaTbCNj5StGzjW) · “Merge 47” [Dec 26, 10:59 PM](chat/2026-12-26.md#Nxm96g5CwpENSpvBhQEGgE)
 
@@ -497,11 +504,11 @@ One document with all the definitions, changed in the same pull request as the c
 
 #### A map of LeanLean, always up to date
 
-It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The links between built parts come from Lean, and the page loads the newest graph when you open it.
+It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The graphics chip keeps what’s drawn already, so that dragging and zooming don’t draw everything again. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
 - **Before:** A part of the page with its own scroll bars, made of HTML.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6)
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](chat/2026-12-26.md#VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](chat/2026-12-26.md#XdTpGGYPcwA27AjQhKvQJ1)
 
 #### A public site that follows `main`
 
@@ -622,7 +629,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `f31eb44`, December 26. I changed neither.
+Compared with the README on `main` at `ebefd31`, December 26. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
