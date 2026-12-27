@@ -1488,11 +1488,12 @@ This is what works so far, for numbers of any size:
 - **Working out:** `a + b`, `a.saturatingSub b`, `a * b`, `a / b`, `a % b`, `a ^ b`, `a <<< b`, `a >>> b`, `a &&& b`, `a ||| b`, `a ^^^ b`, `min`, `max`, and `match n with | 0 => … | n + 1 => …`
 - **Asking:** `<`, `≤`, `=`, `≠` and `==`, also as a part of a longer question
 - **Large numbers in the program**, like `123456789012345678901234567890`, and `x.toNat` of any `UInt64`
+- **Answering with one:** `def sumOf (xs : List Nat) : Nat`, if the function keeps a value that it gets
 - **To something else:** `toString n`, and `UInt64.ofNat n`, which is the lowest word. The same goes for `UInt32`, `UInt16` and `UInt8`
 
 **What doesn't work yet:**
 
-- A function that answers with a `Nat`, and one that only looks at values. There a `Nat` still has to fit in a register, and the claim says so.
+- A function that only looks at values, and one that only has numbers, like `def twice (n : Nat) : Nat`. There a `Nat` still has to fit in a register, and the claim says so. Inside a function that makes or keeps values, the same `twice n` can be of any size.
 - `Int`, and everything that looks at one.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
 
@@ -1878,6 +1879,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
+- `Answers.lean`, `X86/Answers.lean` and `Arm/Answers.lean`: functions that answer with a number of any size, and their machine code.
 - `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
