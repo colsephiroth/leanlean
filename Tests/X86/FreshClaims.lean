@@ -20,6 +20,7 @@ abbrev here (base : Word) : Lib linux leanCounts where
   text := shiftEach.making.block
   base := base
   room _ _ _ := 16
+  other _ := .other
 
 
 /-! ## Its code is there, and it keeps the promise -/

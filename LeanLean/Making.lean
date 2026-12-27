@@ -3842,27 +3842,9 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   -- A function in `IO` gets the world too, after everything that its own first line says.
   return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas])))
 
-/-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
-partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
-  let t ← whnf type
-  if seen.contains t || (← isNative type) then return
-  let no (why : MessageData) : MetaM Unit := throwError "So far I can't do this with {why}:{indentExpr type}"
-  if let .forallE _ a b _ := t then
-    if b.hasLooseBVars || (← isProp a) || !(← inferType a) == .sort 1 then return ← no "a function like that"
-    sayable a (t :: seen)
-    return ← sayable b (t :: seen)
-  let .const c us := t.getAppFn | return ← no "a value of this type"
-  if c == ``Array then return ← sayable t.appArg! (t :: seen)
-  if c == ``String || c == ``Int then return
-  if ownWay.contains c then return ← no "a value of this type"
-  let .inductInfo info ← getConstInfo c | return ← no "a value of this type"
-  if info.numIndices > 0 then return ← no "a type that depends on a number"
-  if info.isUnsafe then return ← no "an unsafe type"
-  for ctor in info.ctors do
-    forallTelescopeReducing (← inferType (mkAppN (mkConst ctor us) t.getAppArgs[:info.numParams])) fun ys _ => do
-      for y in ys do
-        let type ← inferType y
-        unless ← isGoneType type do sayable type (t :: seen)
+/-- Stop with an error if a value of this type isn't one that a function can hold: a type, or a number that Lean puts in a register and that nobody here can work with. Everything else can be handed on, even if nobody can describe it. -/
+def sayable (type : Expr) : MetaM Unit := do
+  if (← bareNumber? type) || !(← isDefEq (← inferType type) (.sort 1)) then throwError "So far I can't do this with a value of this type:{indentExpr type}"
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. -/
 def withSpare (write : Bool → TermElabM Low) : TermElabM Low := do
@@ -4430,7 +4412,7 @@ partial def makesValue (f : Name) : MetaM Bool := do
     if type.isSort || (← isProp type) || (← isNumber type) then return false
     if (← passing? type).isSome then return false
     unless type.getAppFn.isConst do return false
-    return (← madeOf? type).isSome
+    return (← anyLib do madeOf? type).isSome
 where
   /-- A number, one of several names, or a structure with only that in it. -/
   isNumber (type : Expr) : MetaM Bool := do
