@@ -153,6 +153,20 @@ instance {α : Type} [MadeOf α] : MadeOf (Option α) where
 instance {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α × β) where
   made x := .cell 0 [.linked (made x.1), .linked (made x.2)]
 
+/-- **Math:** made(ok(x)) = cell(0, linked(made x)) and made(error(e)) = cell(1, linked(made e))
+
+**English:** what comes of an `IO` or an `EIO`: the answer or the error. In Lean's own logic there's something for the world in there too, and like a proof, that's gone when the program runs. -/
+instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α) where
+  made
+    | .ok x _ => .cell 0 [.linked (made x)]
+    | .error e _ => .cell 1 [.linked (made e)]
+
+/-- **Math:** made(x, world) = made(x)
+
+**English:** what comes of a `BaseIO` or an `ST`, which has no errors. -/
+instance {σ α : Type} [MadeOf α] : MadeOf (ST.Out σ α) where
+  made x := made x.val
+
 /-- **Math:** made(#[x₁, …, xₖ]) = array(made x₁, …, made xₖ) -/
 instance {α : Type} [MadeOf α] : MadeOf (Array α) where made xs := .array (xs.toList.map made)
 

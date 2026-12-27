@@ -19,6 +19,8 @@ import Tests.Arm.Whole
 import Tests.Arm.WholeMore
 import Tests.Arm.Single
 import Tests.Arm.Days
+import Tests.Arm.WithIO
+import Tests.Arm.WithIOLoops
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Dividing

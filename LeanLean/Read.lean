@@ -838,7 +838,7 @@ def afterSize (f : Name) (args : Array Expr) : CoreM (Array Expr) := return if �
 /-- The arguments that are there when the program runs, each with its place. Proofs aren't, and neither is something that's only there for the proof. -/
 def realArgs (args : Array Expr) : MetaM (Array (Expr × Nat)) := args.zipIdx.filterM fun (x, _) => do
   let type ← instantiateMVars (← inferType x)
-  return !(type.isAppOfArity ``Erased 1 || type.isAppOf ``Lib || (← isProp type))
+  return !(type.isAppOfArity ``Erased 1 || type.isAppOf ``Lib || (← isProp type) || (← isWorld type))
 
 /-- `(a, (b, c))` -/
 def together : List Expr → MetaM Expr
