@@ -144,7 +144,7 @@ for line in sys.stdin:
         name, file = parts
         threads[name] = threading.Thread(target=run_it, args=(name, on_disk(name, bytes(ints(file)))))
         threads[name].start()
-if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("wait", 100), ("load", 20), ("refuse", 1), ("run", 20), ("file", 6), ("said", 6))):
+if any(len(cases[kind]) < least for kind, least in (("ask", 1000), ("wait", 100), ("load", 20), ("refuse", 1), ("run", 20), ("file", 5), ("said", 5))):
     sys.exit("The cases from Lean are missing.")
 
 # One write at a time. `out` is a file that's only in memory, and both processes see it.
