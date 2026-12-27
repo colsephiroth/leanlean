@@ -84,8 +84,8 @@ partial def variablesOf (xs : Array Expr) (es : Array Expr) : MetaM (Array Expr)
   return xs.filter (used.contains ·.fvarId!)
 
 /-- Make `f.cost` and `f.cost_holds` from `f.code` and `f.compiled`, and say it where people look. -/
-def addCost (c : Computer) (f : Name) : MetaM Unit := do
-  let of (part : Name) := f ++ c.names ++ part
+def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Unit := do
+  let of (part : Name) := f ++ version ++ c.names ++ part
   let (code, compiled) := (mkConst (of `code), of `compiled)
   let (bytes, counted) ← sizeOf (of `code)
   forallTelescope (← getConstInfo compiled).type fun xs said => do
@@ -277,11 +277,11 @@ def sayOnHover (at_ : Syntax) (f : Name) (words : String) : MetaM Unit := do
   -- If there are two for the same place, the editor shows the first one.
   if (← getInfoState).enabled then modifyInfoState fun s => { s with trees := [InfoTree.node info {}].toPArray' ++ s.trees }
 
-/-- Make the costs of a function that has just been compiled, and say them where people look. -/
-def withCost (c : Computer) (at_ : Syntax) (f : Name) : MetaM Unit := do
-  addCost c f
-  let some said ← costOf? c f | throwError "I can't read what '{f}' costs."
-  let of (part : Name) := f ++ c.names ++ part
+/-- Make the costs of a function that has just been compiled, and say them where people look. There can be more than one version of a function, and then each has a name of its own behind the function's name. -/
+def withCost (c : Computer) (at_ : Syntax) (f : Name) (version : Name := .anonymous) : MetaM Unit := do
+  addCost c f version
+  let some said ← costOf? c (f ++ version) | throwError "I can't read what '{f}' costs."
+  let of (part : Name) := f ++ version ++ c.names ++ part
   let words := said.words
   let names := s!"`{f}`"
   for part in [`code, `compiled] do
