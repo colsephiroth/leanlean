@@ -109,20 +109,31 @@ theorem Trail.of_path {r : Nat → Reply} {s t : linux.chip.S} (p : Path linux c
           exact .inr ⟨_, _, _, process_step is, process_step js, congrArg (fun c => (⟨c, r, false⟩ : Process)) look.1, look.2⟩
 
 /-- One step of Linux. -/
-theorem Trail.ask {p : Process} {m : Mem 64} {w : Wish} (runs : p.over = false) (asks : p.core.Asks m) (wish : p.core.wish = some w)
+theorem Trail.ask {p : Process} {m : Mem 64} {w : Wish} (runs : p.over = false) (asks : p.core.Asks m) (wish : p.core.wish = some w) (able : w.Able m)
     (near : ∀ a, row p.core.pc 2 a → code a) (lends : ∀ a, code a → lent a) (looks : ∀ a, w.looks a → may mine lent a) :
     Trail code mine lent (p, m) (p.ask m w).2 ((p.ask m w).1, m) := by
-  have step {m' : Mem 64} (asks : p.core.Asks m') : process.step (p, m') = some (((p.ask m' w).1, m'), (p.ask m' w).2) := by
+  have step {m' : Mem 64} (asks : p.core.Asks m') (able : w.Able m') : process.step (p, m') = some (((p.ask m' w).1, m'), (p.ask m' w).2) := by
     simp only [process, not_ours asks, wish, runs]
-    exact (ite_eq_right (by simp)).trans (ite_eq_left asks)
+    exact (ite_eq_right (by simp)).trans ((ite_eq_left asks).trans (ite_eq_left able))
   have first : code p.core.pc := near _ (by unfold row; simp)
   have second : code (p.core.pc + 1) := near _ (in_row _ 2 1 (by decide))
   have again {m' : Mem 64} (same : ∀ a, may mine lent a → m a = m' a) : p.core.Asks m' :=
     ⟨(same _ (.inr (lends _ first))).symm.trans asks.1, (same _ (.inr (lends _ second))).symm.trans asks.2.1, asks.2.2⟩
-  have := Trail.step (code := code) (mine := mine) (lent := lent) (s := (p, m)) (es' := []) ⟨first, by rw [step asks]; rfl, ?_, ?_, ?_⟩ (step asks) .here
+  -- The numbers that say how long to wait are among the boxes that it may look at.
+  have numbers {m' : Mem 64} (same : ∀ a, may mine lent a → m a = m' a) {a : Word} (is : w = .wait a) : wordAt m' a = wordAt m a ∧ wordAt m' (a + 8) = wordAt m (a + 8) := by
+    subst is
+    have look (k : Nat) (hk : k < 16) : m' (a + BitVec.ofNat 64 k) = m (a + BitVec.ofNat 64 k) := (same _ (looks _ (in_row a 16 k hk))).symm
+    refine ⟨wordAt_same fun b hb => ?_, wordAt_same fun b hb => ?_⟩ <;> obtain ⟨k, hk, rfl⟩ := of_row hb
+    · exact look k (by omega)
+    · rw [show a + 8 + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (8 + k) by rw [BitVec.ofNat_add, ← BitVec.add_assoc]; rfl]; exact look _ (by omega)
+  have able' {m' : Mem 64} (same : ∀ a, may mine lent a → m a = m' a) : w.Able m' := by
+    cases w with
+    | wait a => have := numbers same rfl; simp only [Wish.Able, this.1, this.2]; exact able
+    | _ => trivial
+  have := Trail.step (code := code) (mine := mine) (lent := lent) (s := (p, m)) (es' := []) ⟨first, by rw [step asks able]; rfl, ?_, ?_, ?_⟩ (step asks able) .here
   · rwa [List.append_nil] at this
   · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a ha
-    cases (step (again same)).symm.trans st
+    cases (step (again same) (able' same)).symm.trans st
     exact ⟨fun ⟨i, is, _⟩ => (by rw [not_ours (again same)] at is; cases is), rfl⟩
   · intro a _ h
     simp only [process, not_ours asks, wish] at h
@@ -133,12 +144,13 @@ theorem Trail.ask {p : Process} {m : Mem 64} {w : Wish} (runs : p.over = false) 
     have bytes : (p.ask m' w).2 = (p.ask m w).2 := by
       cases w with
       | quit => rfl
+      | wait a => have := numbers same rfl; simp only [Process.ask, nanosAt, this.1, this.2]
       | write a n =>
         have : bytesAt m' a ((p.replies 0).much n) = bytesAt m a ((p.replies 0).much n) := by
           refine List.map_congr_left fun i hi => (same _ (looks _ ?_)).symm
           exact in_row a n i (Nat.lt_of_lt_of_le (List.mem_range.1 hi) (Nat.min_le_right ..))
         simp only [Process.ask, this]
-    exact .inr ⟨_, ((p.ask m' w).1, m'), _, step asks, bytes ▸ step (again same), (by cases w <;> rfl), same⟩
+    exact .inr ⟨_, ((p.ask m' w).1, m'), _, step asks able, bytes ▸ step (again same) (able' same), (by cases w <;> rfl), same⟩
 
 /-- **English:** if a trail ends with the program quitting, then that's a whole run, and it's Safe. -/
 theorem Trail.whole {s t : process.S} {es : List Event} (p : Trail code mine lent s es t) (over : t.1.over = true) :
@@ -306,7 +318,7 @@ theorem quits {whole : List Byte} (room : Room whole codeAt mine lent) {off : Na
       have b : (asChip.run (c, m) (askToQuit code)).1.r rdi = code.setWidth 64 := rfl
       simp only [Core.wish, a, b]
       rw [BitVec.setWidth_setWidth_of_le _ (by decide)]; rfl)
-    (fun a h => s₂.row (by rw [← r.pc]; exact h)) room.lends (fun a h => h.elim)
+    trivial (fun a h => s₂.row (by rw [← r.pc]; exact h)) room.lends (fun a h => h.elim)
   exact ⟨_, (Trail.of_path p).trans q, rfl⟩
 
 /-- From where it asks Linux to write, to the end. -/
@@ -340,7 +352,7 @@ theorem prints_rest {whole : List Byte} (room : Room whole codeAt mine lent) {of
   generalize (asChip.run (c, m) askToWrite).1 = c₁ at *
   have kn : (BitVec.ofNat 64 k).toNat = k := by rw [BitVec.toNat_ofNat]; omega
   have p₂ := Trail.ask (code := row codeAt whole.length) (mine := mine) (lent := lent) (p := ⟨c₁, replies, false⟩) (w := .write (c.r rsi) k) rfl (r₁.asks sys)
-    (by simp only [Core.wish, ax₁, di₁, si₁, dx₁, kn]; rfl) (fun a h => sys.row (by rw [← r₁.pc]; exact h)) room.lends (fun a h => .inl (own a h))
+    (by simp only [Core.wish, ax₁, di₁, si₁, dx₁, kn]; rfl) trivial (fun a h => sys.row (by rw [← r₁.pc]; exact h)) room.lends (fun a h => .inl (own a h))
   have pre := (Trail.of_path (r := replies) p₁).trans p₂
   obtain ⟨re, hre⟩ : ∃ re, re = replies 0 := ⟨_, rfl⟩
   simp only [Process.ask, ← hre] at pre
