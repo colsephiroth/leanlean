@@ -139,8 +139,8 @@ inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
       (links : ∀ (j : Nat) (m : Made), (ms.map Part.linked)[j]? = some (.linked m) → Is L M (words j) m) : Is L M w (.array ms)
   | bytes {w : Word} {bs : List UInt8} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .bytes r bs) : Is L M w (.bytes bs)
   | text {w : Word} {bs : List UInt8} {l : Nat} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .text r bs l) : Is L M w (.text bs l)
-  /-- For a function, the value itself says which words stand for it. It can only go by what's in the cells that the word leads to. -/
-  | fn {w : Word} {stands : List Obj → Word → Prop} (stays : Stays L stands) (is : stands M w) : Is L M w (.fn stands)
+  /-- For a function, the value itself says which words stand for it. It can only go by what's in the cells that the word leads to, and there's always an ordinary value there too. -/
+  | fn {w : Word} {m : Made} {stands : List Obj → Word → Prop} (cell : Is L M w m) (stays : Stays L stands) (is : stands M w) : Is L M w (.fn stands)
 
 variable {M M' : List Obj} {R T : List Word} {a w : Word}
 
@@ -206,7 +206,7 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   | array o r mem at_ form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .array p r k (a.trans at_) (d.trans form) words (c.trans parts) ih
   | bytes o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bytes p r k (a.trans at_) (d.trans form)
   | text o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .text p r k (a.trans at_) (d.trans form)
-  | fn stays is => exact .fn stays (stays.grow h is)
+  | fn _ stays is ih => exact .fn ih stays (stays.grow h is)
 
 theorem uses_pos {o : Obj} (h : o ∈ M) (m : a ∈ o.links) : 0 < uses M a := by
   induction M with
@@ -230,7 +230,7 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
   | number i is small word => exact fun _ => .number i is small word
   | nat small word => exact fun _ => .nat small word
   | bare i small word => exact fun _ => .bare i small word
-  | fn stays is => exact fun l => .fn stays (stays.keep once h c real is l)
+  | fn _ stays is ih => exact fun l => .fn (ih l) stays (stays.keep once h c real is l)
   | boxed o mem is at_ tag form parts => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .boxed p k is a (b.trans tag) (d.trans form) (c.trans parts)
   | bytes o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .bytes p r k a (d.trans form)
   | text o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .text p r k a (d.trans form)

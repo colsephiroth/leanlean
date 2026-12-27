@@ -242,7 +242,7 @@ theorem Fine.opened {c : Piece 64} (h : Fine C desk c (.value w (made f) :: R)) 
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
   have is := v w _ (.head _)
   cases is with
-  | fn _ is =>
+  | fn _ _ is =>
     obtain ⟨i, a, ps, code, is, there, keeps⟩ := is
     refine ⟨i, a, ps, code, ⟨there, keeps⟩, M, free, lo, hi, g, r, fun x n k => ?_⟩
     rcases List.mem_cons.1 k with e | k
@@ -255,7 +255,7 @@ theorem Fine.closed {c : Piece 64} {i : Nat} {a : Word} {ps : List (Part Made)} 
   obtain ⟨M, free, lo, hi, g, r, v⟩ := h
   refine ⟨M, free, lo, hi, g, r, fun x n k => ?_⟩
   rcases List.mem_cons.1 k with e | k
-  · cases e; exact .fn (lib.stays f) ⟨i, a, ps, code, v w _ (.head _), has.there, has.keeps⟩
+  · cases e; exact .fn (v w _ (.head _)) (lib.stays f) ⟨i, a, ps, code, v w _ (.head _), has.there, has.keeps⟩
   · exact v x n (.tail _ k)
 
 /-- What a call of a function that's only known as a word comes to. -/

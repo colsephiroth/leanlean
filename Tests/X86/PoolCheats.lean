@@ -90,6 +90,7 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
     obtain rfl := same_obj once hp ho at_
     obtain ⟨j, m, hj, e⟩ := (links_linkedTo words _ p parts).1 self
     exact ih j m hj e
+  | fn _ _ _ ih => exact ih
   -- Bytes and strings have no links.
   | bytes p _ hp at_ form =>
     rintro rfl
