@@ -2039,17 +2039,20 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Panic.lean` and `PanicElsewhere.lean`: which functions get the warning about a default, which don't, and what it says.
 - `PanicMath.lean`: the same for math that has no answer and for searches that find nothing, and what Lean can rule out.
 - `PanicFits.lean`: the same for what doesn't fit, what the strict mode does, and what Lean can rule out.
-- `PanicClaims.lean`: no claim is built on a made-up answer, unless a line says why that's fine.
+- `PanicClaims.lean`, `X86/PanicClaims.lean` and `OtherClaims.lean`: no claim is built on a made-up answer, unless a line says why that's fine.
 - `Permissions.lean`: what goes wrong if permissions are defined another way.
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Tools.lean`: what the tests for each chip share.
 - `Claims.lean`: what the two programs in `scripts/` share.
+- `All.lean` and `X86/All.lean`: lists of all of these. The build says so if one is missing.
 
-`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
+`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, how the proofs are checked, and Lean. How it works is in `scripts/CheckProofs.lean`.
 
-`Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
+On a pull request, two computers split this up: the tests for x86-64, and the rest. `scripts/CheckShare.lean` builds and checks one share. Every file is in exactly one of them, and each computer also builds and checks what its share rests on. After a merge, one x86-64 computer and one Arm computer still go over everything.
+
+`Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers. The files in `Costs/` do this for one part of the functions each.
 
 `Readme.lean` stops the build if this file shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it.
 

@@ -1,6 +1,5 @@
 import Tests.All
-import Tests.X86.Native
-import Tests.X86.ProgramCheats
+import Tests.X86.All
 
 /-! README.md is the design, and it shows a lot of Lean. This file stops the build if that Lean isn't what's in the code. It goes through every block that's marked `lean`:
 
@@ -91,10 +90,11 @@ open LeanLean LeanLean.X86 Tests in
 variable {bits : Nat} in
 run_cmd do
   let root := ((System.FilePath.mk (← getFileName)).parent.getD ".")
-  -- Every file of ours that the build has checked by now.
+  -- Every file of ours. If the build doesn't check one of them, `Checks.lean` says so.
   let mut code : Array Item := #[]
-  for file in (← getEnv).header.moduleNames do
-    if [`LeanLean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath root file "lean"))
+  for folder in ["LeanLean", "Tests"] do
+    for file in ← (root / folder).walkDir do
+      if file.extension == some "lean" then code := code ++ items (← IO.FS.readFile file)
   let mut seen := 0
   for part in ((← IO.FS.readFile (root / "README.md")).splitOn "\n```lean\n").drop 1 do
     let block :: rest := part.splitOn "\n```\n" | unreachable!

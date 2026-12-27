@@ -1,8 +1,11 @@
 # On each pull request, and on main after a merge: checks every proof, and runs the compiled code on real chips.
 #
 # Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
-# so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
+# so it builds and checks what it changes and everything that uses it. scripts/CheckProofs.lean says how it knows. Without a cache, it builds from nothing too.
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
+#
+# On a pull request, two jobs split up the proofs: `run on x86-64` has the tests for x86-64, and `lake build` has the rest, with everything about Arm. Each one builds and checks its share and what this rests on, so neither has to trust the other.
+# scripts/CheckShare.lean does that. A merge has to wait for both, or a proof could slip through. The job on Arm only looks at the chip. On main, one x86-64 computer and one Arm computer still go over all of it.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. The step `look` has a short list of what's safe to skip for, and anything that isn't on it gets everything.
 # The three jobs still run then, and end after a few seconds. They have to: the rule for main waits for each of them by name. On main, nothing is ever skipped.
@@ -80,8 +83,13 @@ jobs:
           # The newest one from main that has the same Lean and the same settings.
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - name: Build, and check every proof
-        if: steps.look.outputs.skip != 'yes'
+        if: github.event_name != 'pull_request'
         run: lake build
+      - name: Build, and check every proof that isn't about x86-64
+        if: github.event_name == 'pull_request' && steps.look.outputs.skip != 'yes'
+        run: |
+          lake build CheckShare
+          lake env lean --run scripts/CheckShare.lean rest
       - name: Build the programs too, for the cache
         if: github.event_name == 'push'
         run: lake build native program
@@ -123,6 +131,11 @@ jobs:
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
         run: lake env lean --run scripts/${{ matrix.cases }}.lean | scripts/${{ matrix.compare }}
+      - name: Build, and check the proofs about x86-64
+        if: matrix.chip == 'x86-64' && github.event_name == 'pull_request' && steps.look.outputs.skip != 'yes'
+        run: |
+          lake build CheckShare
+          lake env lean --run scripts/CheckShare.lean x86-64
       - name: Call the compiled functions from a normal Lean program
         if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
         run: lake exe native

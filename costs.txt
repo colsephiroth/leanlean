@@ -742,6 +742,7 @@ Tests.X86.Program.zero.answer | 7 | 0 | 0
 Tests.X86.Program.zero.file | 659 | - | -
 Tests.X86.another | 1204 | 120 | ?
 Tests.X86.forget | 1504 | 192 | 0
+Tests.X86.isNothing | 27 | 0 | 0
 Tests.X86.minusOne | 38 | 32 | 0
 Tests.X86.next | 7428 | 304 | Tests.X86.next.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.X86.plusMany | 13 | 0 | 0
@@ -752,6 +753,7 @@ Tests.X86.same | 4 | 0 | 0
 Tests.X86.squared | 893 | 120 | ?
 Tests.X86.timesItself | 8 | 0 | 0
 Tests.X86.twiceIfSmall' | 24 | 0 | 0
+Tests.X86.two | 26 | 0 | 0
 Tests.addEight.arm | 32 | 0 | 0
 Tests.addThree | 10 | 0 | 0
 Tests.addThree.arm | 12 | 0 | 0

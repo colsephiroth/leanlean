@@ -1,5 +1,5 @@
-import Tests.All
-import Tests.X86.Program
+import LeanLean
+import LeanLean.X86.MakeProgram
 
 /-! No claim of ours is built on a made-up answer, unless somebody says why that's fine.
 
@@ -92,11 +92,15 @@ run_cmd Command.liftTermElabM do
   let odd (f : Name) : TermElabM Bool := return (← wrong? f #[] 1).isSome
   unless (← odd ``EvenPages) && (← odd ``Compile.Num.eval) && (← odd ``X86.field) && !(← odd ``FullPages) && !(← odd ``Returns) do throwError "this doesn't tell them apart"
 
-/-! ## Our claims -/
+/-! ## Our claims
 
-run_cmd Command.liftTermElabM do
+`X86/PanicClaims.lean` and `OtherClaims.lean` do this for the claims about their functions, so that two computers can split up the work. -/
+
+/-- `check_claims 300 200` goes through every claim that's in the files that are imported. There have to be at least 300, built from at least 200 definitions of ours, because it's easy to look in the wrong place and find nothing. -/
+elab "check_claims " claimsAtLeast:num ppSpace definitionsAtLeast:num : command => Command.liftTermElabM do
   let env ← getEnv
-  let root := ((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD "."
+  -- The part before the last `Tests/`.
+  let root := match (← getFileName).splitOn "Tests/" |>.dropLast with | [] | [""] => "." | parts => "Tests/".intercalate parts
   let mut claims := #[``Returns, ``Makes, ``MakesNew, ``Safe, ``X86.loads, ``X86.Prints]
   for module in env.header.moduleNames, data in env.header.moduleData do
     if module.getRoot == `Tests then claims := claims ++ data.constNames.filter isClaim
@@ -109,7 +113,6 @@ run_cmd Command.liftTermElabM do
     unless files.contains module do files := files.insert module ((← IO.FS.readFile (modToFilePath root module "lean")).splitOn "\n").toArray
     looked := looked + 1
     if let some what ← withOptions (maxHeartbeats.set · 0) <| wrong? f ((files.find? module).getD #[]) range.pos.line then logError what
-  -- It's easy to look in the wrong place and find nothing.
-  unless claims.size > 500 && looked > 400 do logError m!"{claims.size} claims are built from {looked} definitions of ours. There should be more."
+  unless claims.size ≥ claimsAtLeast.getNat && looked ≥ definitionsAtLeast.getNat do logError m!"{claims.size} claims are built from {looked} definitions of ours. There should be more."
 
 end Tests.PanicClaims
