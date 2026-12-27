@@ -1365,7 +1365,7 @@
      "name": "twice_any",
      "purpose": "The same small function a second time, now for a number of any size. You get it with `compile_def twice at any size`.",
      "math": "for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if fewer than room(n) boxes in a row were free",
-     "english": "The first version is 7 bytes and asks for numbers that fit in a register. Both give what the same Lean function gives, so they can't disagree."
+     "english": "The first version is 7 bytes and asks for numbers that fit in a register. This one takes any number, and it can also say that memory ran out. Both give what the same Lean function gives, so they can't disagree."
     }
    ],
    "kids": [
