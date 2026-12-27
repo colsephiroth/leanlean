@@ -1,7 +1,7 @@
 import LeanLean
-import Tests.Life
+import Demo.Life
 
-/-! The gun and one step of Game of Life as machine code. `Life.lean` makes a program out of it. -/
+/-! The gun and one step of Game of Life as machine code. `Program.lean` makes a program out of it. -/
 
 namespace Life
 

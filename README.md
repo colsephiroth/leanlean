@@ -65,6 +65,12 @@ lake exe program
 ./life
 ```
 
+That's the demo, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge is red a day later at most:
+
+[![Check the demo](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml/badge.svg?branch=main)](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml)
+
+`lake build DemoChecks` checks all of its proofs here.
+
 It plays for 42 seconds, in a window with at least 64 letters in a line and 23 lines. That's for Linux itself. On Windows, WSL has a real Linux in it, so it should work there. Nobody has tried that yet.
 
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
@@ -1851,12 +1857,12 @@ Memory, devices, files, the network and processor time all work the same way: th
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
    - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon and an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. On Arm, 10,400 single instructions matched a Neoverse N2, and LLVM agrees there too. A Neoverse V3 matched too, but it has only tried 6,800 so far, without the ones that multiply, divide and work with bits. Both also refused every load and store with a stack pointer that wasn't a multiple of 16. GitHub decides which chip a run gets, and the run names it.
-3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 1,588 single writes, 402 waits, 64 program files and 59,375 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
-4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording.
+3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 1,588 single writes, 402 waits, 63 program files and 60,337 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
+4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
 7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a number from 2⁶³ on looks comes from the source of Lean's runtime, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
-8. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Tests/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
+8. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
 
@@ -2054,8 +2060,6 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
 - `Before.lean`: the promise as it was before calls and several arguments, and as it was when every address had 64 bits, word for word, and the proof that none of it got lost.
 - `X86/Cheats.lean` and `Arm/Cheats.lean`: wrong and harmful machine code that can't pass for `good`.
-- `Life.lean`: Game of Life, with the plain rules, a quick way to do it, and the proof that they're the same.
-- `X86/Life.lean`, `X86/LifeStep.lean`, `X86/LifePicture.lean` and `X86/LifeMemory.lean`: the whole program that plays it, its machine code, and how much memory it can need.
 - `X86/Program.lean`: small whole programs, and what they print.
 - `X86/ProgramCheats.lean`: programs that go wrong, most of them only when something else does: one that ignores a full disk, one that prints a byte too many, one that runs past its end.
 - `X86/Native.lean`: a normal Lean program that calls the bytes.
@@ -2074,7 +2078,13 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Tools.lean`: what the tests for each chip share.
 - `Claims.lean`: what the two programs in `scripts/` share.
 
-`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
+`Demo/` isn't part of the normal build:
+
+- `Life.lean`: Game of Life, with the plain rules, a quick way to do it, and the proof that they're the same.
+- `Program.lean`, `Step.lean`, `Picture.lean` and `Memory.lean`: the whole program that plays it, its machine code, and how much memory it can need.
+- `Write.lean`: writes it to the disk.
+
+`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `DemoChecks.lean` does the same for the demo, and the build stops if anything outside of the demo uses it. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 

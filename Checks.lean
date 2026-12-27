@@ -7,7 +7,9 @@ import Lean
 - `checkedAgain`: Lean's separate checker accepts every proof. Lean checks each proof while it builds, but a file can switch that off
   (`debug.skipKernelTC`). The checker takes what the build wrote down and doesn't care about any option.
 
-This file imports nothing from the project, so nothing there can change what it does. -/
+This file imports nothing from the project, so nothing there can change what it does.
+
+The demo in the folder `Demo` isn't part of the normal build, and nothing in the build may use it. That's checked here too. `lake build DemoChecks` does all of this for the demo. -/
 
 open Lean System
 
@@ -33,12 +35,22 @@ def builtFrom (file : FilePath) : IO Name := do
     throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeanLean` or `Tests`, or add it to `lakefile.toml`."
   return name
 
+/-- Is this a file of the demo? -/
+def ofDemo (file : Name) : Bool := [`Demo, `DemoChecks].contains file.getRoot
+
+/-- What the normal build makes can't rest on the demo, because that hasn't been checked then. -/
+def withoutDemo (files : Array Name) : IO Unit := do
+  for file in files do
+    for i in (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.imports do
+      if ofDemo i.module || i.module == `Checks then
+        throw <| .userError s!"{file} imports {i.module}, but only the demo may do that. The normal build doesn't check the demo."
+
 /-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
 def sweep (files : Array Name) : IO Unit := do
   for old in ← FilePath.walkDir ".lake/build/lib/lean" do
     if old.extension == some "olean" then
       let name := ((old.withExtension "").components.drop 4).foldl .str .anonymous
-      unless files.contains name || name == `Checks do IO.FS.removeFile old
+      unless files.contains name || name == `Checks || ofDemo name do IO.FS.removeFile old
 
 /-- Follow every definition and proof in these files, down through Lean's own library, to the axioms that it rests on. This gives back how many there are.
 
@@ -153,7 +165,9 @@ def checkedAgain (files : Array Name) : IO Unit := do
     unless gone.contains s!"replaying {file}" do throw <| .userError s!"Lean's separate checker didn't go through {file}"
 
 run_cmd do
-  let files ← (← leanFiles ".").filter (· != ("." / "Checks.lean" : FilePath)) |>.mapM (builtFrom ·)
+  let checked := (← leanFiles ".").filter fun file => file != ("." / "Checks.lean" : FilePath) && !ofDemo (nameOf file)
+  let files ← checked.mapM (builtFrom ·)
+  withoutDemo files
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
   let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)

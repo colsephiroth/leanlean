@@ -101,18 +101,6 @@ LeanLean.subWords | 72 | 0 | 0
 LeanLean.subWords.arm | 68 | 0 | 0
 LeanLean.subWords.other | 72 | 0 | 0
 LeanLean.subWords.otherArm | 68 | 0 | 0
-Life.Board.next | 10893 | 272 | Life.Board.next.room b: 48 once, 24 for each turn of `flipOnto`, 24 for each turn of `slide`
-Life.Board.show | 35720 | 3200 | Life.Board.show.room b: 80 and a block for a string once, 40 and 3 blocks for strings for each turn of `lines`, 40, a block for a string and a block for a number, if it's too big for a word for each turn of `letters` and 40 at its end
-Life.across | 125 | 48 | 0
-Life.gun | 12128 | 2624 | Life.gun.room: 216 once, 24 and a block for a number, if it's too big for a word for each turn of `blank`
-Life.letterOf | 708 | 32 | 40
-Life.letters | 14571 | 80 * n + 496 | Life.letters.room n x: 40, a block for a string and a block for a number, if it's too big for a word for each turn of `letters` and 40 at its end
-Life.lineOf | 21116 | 3104 | Life.lineOf.room top bottom: 40 and 2 blocks for strings once, 40, a block for a string and a block for a number, if it's too big for a word for each turn of `letters` and 40 at its end
-Life.lines | 29271 | 3168 | Life.lines.room b s: 40 and 3 blocks for strings for each turn of `lines`, 40, a block for a string and a block for a number, if it's too big for a word for each turn of `letters` and 40 at its end
-Life.main.file | 60840 | - | -
-Life.nextRow | 492 | 128 | 0
-Life.settle | 145 | 64 | 0
-Life.sum | 43 | 0 | 0
 Tests.Arm.callsWithEight.arm | 164 | 80 | 0
 Tests.Arm.minusEach.arm | 32 | 0 | 0
 Tests.Arm.onlyThere | 11 | 0 | 0
