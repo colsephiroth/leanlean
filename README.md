@@ -1600,6 +1600,15 @@ A proof isn't there when the program runs. It takes no register, and nobody look
 - **No question about the range:** `backFrom` reads `xs[n]` right away, because the proof says that there is an item `n`.
 - **No code for what can't happen:** in `addUp`, one list can't be over before the other. The compiler proves that from `h`, so that case is just a way out that nobody ever takes.
 
+A proof can also be a part of a value. A `Fin xs.length` is a number with a proof that it's a place in `xs`, and to the machine it's just the number. So this has no question in it either:
+
+```lean
+def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
+```
+
+- **Math:** itemAt(xs, i) = [xᵢ] for i ∈ {0, …, |xs| − 1}
+- **English:** the type of `i` speaks of `xs`, the other argument. That's fine, also when one such function calls another.
+
 The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
 
 ### Numbers of any size

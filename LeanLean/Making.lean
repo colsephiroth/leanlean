@@ -1908,6 +1908,7 @@ partial def boxedIn (s : Now) (e : Expr) (args : Array Expr) : MetaM (Option Spo
 partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := do
   let e' ← headFirst e
   if e' != e then return { todo := .again e' none, e }
+  if (← whnfR (← inferType b)).isConstOf ``String then throwError "So far I can't look at the bytes of a string one by one, only at its letters:{indentExpr e}"
   let spot ← find s b true
   match spot.todo with
   | .done =>
@@ -2405,7 +2406,23 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
       if (numeral? b').isNone then return ← k
       let p := eqOf natType v (mkAppN now.getAppFn (now.getAppArgs.set! 5 b'))
       noting p (← mkExpectedTypeHint is p) fun _ => k
-  length do
+  -- What's known about a number in a structure is known about its name from here on.
+  let fields (k : MakeM Expr) : MakeM Expr := do
+    let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | k
+    unless isStructure (← getEnv) c.induct do return ← k
+    let names := getStructureFields (← getEnv) c.induct
+    let said ← (← getLCtx).foldlM (init := #[]) fun out d => do if mentions v d.type then if ← isProp d.type then return out.push d.type else return out else return out
+    let there := (Array.range c.numFields).filter fun i => said.any fun t => (t.find? fun x => x == .proj c.induct i v || x.isAppOf (c.induct ++ names[i]!) && x.getAppArgs.back? == some v).isSome
+    let rec go : List Nat → MakeM Expr
+      | [] => k
+      | i :: l => do
+        let x := now.getAppArgs[c.numParams + i]!
+        unless (← whnfR (← inferType x)).isConstOf ``Nat do return ← go l
+        let get ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← mkProjection z names[i]!)
+        let p := eqOf natType (get.beta #[v]) x
+        noting p (saying p (← mkCongrArg get is)) fun _ => go l
+    go there.toList
+  fields do length do
     let some measure := (← read).measure? | k
     unless (measure.find? (·.isConstOf ``Deep.deep)).isSome do return ← k
     let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | k
