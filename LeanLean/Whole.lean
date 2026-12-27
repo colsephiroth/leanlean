@@ -185,6 +185,9 @@ theorem int_which (i : Int) : i = if intNeg i = true then .negSucc (intPart i) e
   | ofNat n => rw [ite_eq_right (by simp [intNeg])]; rfl
   | negSucc n => rw [ite_eq_left (by simp only [intNeg, decide_eq_true_iff]; omega)]; rfl
 
+/-- What's left after dividing is never more than what was there, and it's less than what it was divided by. -/
+theorem mod_most (a b : Nat) : a % b ≤ a ∧ (b = 0 ∨ a % b < b) := ⟨Nat.mod_le a b, by rcases Nat.eq_zero_or_pos b with h | h; exact .inl h; exact .inr (Nat.mod_lt a h)⟩
+
 /-! ## Working something out
 
 In Lean, `Int.add` and the others go by which constructors the two numbers are. So does each of these. They're functions of their own, so that a program calls them, and doesn't have all the cases in it each time. -/
@@ -219,6 +222,19 @@ theorem intFrom_is (a b : Nat) : intFrom a b = (a : Int) - b := by
   | .ofNat n => intFrom 0 n
   | .negSucc n => .ofNat (n + 1)
 
+/-- How far it is from 0, and what's left after dividing by that: Lean's `/` and `%` give a rest that's never below 0. -/
+@[noinline] def intMod (i j : Int) : Int :=
+  let k := match j with | .ofNat n => n | .negSucc n => n + 1
+  match i with
+  | .ofNat m => if k = 0 then .ofNat m else .ofNat (m % k)
+  | .negSucc m => if k = 0 then .negSucc m else intFrom k (m % k + 1)
+
+@[noinline] def intDiv (i j : Int) : Int := match i, j with
+  | .ofNat m, .ofNat n => if n = 0 then .ofNat 0 else .ofNat (m / n)
+  | .ofNat m, .negSucc n => intFrom 0 (m / (n + 1))
+  | .negSucc m, .ofNat n => if n = 0 then .ofNat 0 else .negSucc (m / n)
+  | .negSucc m, .negSucc n => .ofNat (m / (n + 1) + 1)
+
 private theorem neg_is (n : Nat) : Int.negSucc n = -(n : Int) - 1 := by omega
 
 theorem int_add : Int.add = intAdd := by
@@ -233,5 +249,30 @@ theorem int_mul : Int.mul = intMul := by
 theorem int_minus : Int.neg = intMinus := by
   funext i; show -i = _
   cases i <;> simp only [intMinus, intFrom_is, neg_is, Int.ofNat_eq_natCast] <;> omega
+theorem int_div : Int.ediv = intDiv := by
+  funext i j; show i / j = _
+  match i, j with
+  | .ofNat m, .ofNat 0 => exact congrArg Int.ofNat (Nat.div_zero m)
+  | .ofNat m, .ofNat (n + 1) => rfl
+  | .ofNat m, .negSucc n => simp only [intDiv, intFrom_is]; show -((m / (n + 1) : Nat) : Int) = _; omega
+  | .negSucc m, .ofNat 0 => rfl
+  | .negSucc m, .ofNat (n + 1) => rfl
+  | .negSucc m, .negSucc n => rfl
+theorem int_mod : Int.emod = intMod := by
+  funext i j
+  have k : intMod i j = match i with | .ofNat m => if j.natAbs = 0 then .ofNat m else .ofNat (m % j.natAbs) | .negSucc m => if j.natAbs = 0 then .negSucc m else intFrom j.natAbs (m % j.natAbs + 1) := by cases j <;> rfl
+  rw [k]
+  cases i with
+  | ofNat m =>
+    show ((m % j.natAbs : Nat) : Int) = if _ then _ else _
+    split
+    · next z => rw [z, Nat.mod_zero]; rfl
+    · rfl
+  | negSucc m =>
+    show Int.subNatNat j.natAbs (m % j.natAbs + 1) = if _ then _ else _
+    rw [Int.subNatNat_eq_coe, intFrom_is]
+    split
+    · next z => rw [z, Nat.mod_zero, neg_is]; omega
+    · rfl
 
 end LeanLean

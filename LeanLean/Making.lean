@@ -207,11 +207,32 @@ def unseen (v : Expr) (is : Expr → MakeM (Expr × Expr)) (k : Expr → MakeM E
 def knowing (p h : Expr) (k : MakeM Expr) : MakeM Expr := do
   withLocalDeclD (← mkFreshUserName `h) p fun x => do return (← instantiateMVars (← k)).replaceFVar x h
 
+/-- What gets divided by a number that isn't clear, in `p`, and what to know about that. -/
+partial def divided (p : Expr) : List (Expr × Expr × Name) := (go p).run [] |>.2
+where
+  go (e : Expr) : StateM (List (Expr × Expr × Name)) Unit := do
+    match e with
+    | .app .. =>
+      match e.getAppFnArgs with
+      | (``HDiv.hDiv, #[.const ``Nat _, _, _, _, a, b]) => note a b ``Nat.div_le_self
+      | (``HMod.hMod, #[.const ``Nat _, _, _, _, a, b]) => note a b ``mod_most
+      | _ => pure ()
+      e.getAppArgs.forM go
+    | .mdata _ e | .proj _ _ e => go e
+    | _ => pure ()
+  note (a b : Expr) (thm : Name) : StateM (List (Expr × Expr × Name)) Unit := do
+    unless a.hasLooseBVars || b.hasLooseBVars || (b.nat? <|> b.rawNatLit?).isSome || (← get).any (fun (a', b', t) => a' == a && b' == b && t == thm) do modify ((a, b, thm) :: ·)
+
 /-- Prove something about numbers from what's been noted. -/
 def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   let go : MetaM (Option Expr) := do
     let g ← mkFreshExprMVar p
-    let (rest, _) ← Elab.runTactic (← g.mvarId!.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
+    let mut goal := g.mvarId!
+    -- `omega` doesn't know much about dividing by a number that isn't clear.
+    for (a, b, thm) in divided p do
+      let h := mkApp2 (mkConst thm) a b
+      goal := (← (← goal.assert `h (← inferType h) h).intro1).2
+    let (rest, _) ← Elab.runTactic (← goal.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
     if rest.isEmpty then return some (← instantiateMVars g) else return none
   -- With large numbers around, Lean can also get lost.
   tryCatchRuntimeEx go fun e => if e.isInterrupt then throw e else return none
@@ -574,7 +595,7 @@ def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e)
 
 /-- Lean's compiler knows faster ways to do some things, with a proof that they're the same. -/
 def faster? (f : Name) : MetaM (Option Name) := do
-  if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus)].find? (·.1 == f) then return some thm
+  if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus), (``Int.ediv, ``int_div), (``Int.emod, ``int_mod)].find? (·.1 == f) then return some thm
   let env ← getEnv
   let some entry := (Lean.Compiler.CSimp.ext.getState env).map.find? f | return none
   -- Some of them go by way of an array, and we don't have those yet.
@@ -1251,16 +1272,24 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) }
   -- For two `Int`s, it's a function that looks at their words.
   let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``Int then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
-  if let some x := p'.find? fun x => (intAsk? x).isSome && !x.hasLooseBVars then if let some same := intAsk? x then
-    let some (_, _, new) := (← inferType same).eq? | throwError "no equation"
-    let same := saying (eqOf (.sort .zero) x new) same
+  let instead (x new same : Expr) (means? : Option (Expr × Expr × Expr)) : MetaM Spot := do
     let f ← withLocalDeclD `p (.sort .zero) fun p => withLocalDeclD `i (mkApp (mkConst ``Decidable) p) fun i => do mkLambdaFVars #[p, i] (put p i)
     let around ← withLocalDeclD `q (.sort .zero) fun q => do mkLambdaFVars #[q] (p'.replace fun y => if y == x then some q else none)
     let q := around.beta #[new]
     let is := saying (eqOf (.sort .zero) p q) (← mkCongrArg around same)
     let inst' ← synthInstance (mkApp (mkConst ``Decidable) q)
     let type ← inferType e
-    return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) none (some (x, new, same)) }
+    return { e, todo := .again (f.beta #[q, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, q, is, inst, inst'])) none means? }
+  -- `x == y` is a `Bool`, and it asks the same.
+  if let some x := p'.find? fun x => match x.eq? with
+      | some (_, a, .const ``Bool.true _) => a.isAppOfArity ``Decidable.decide 2 && !x.hasLooseBVars && ((a.getArg! 0).find? fun y => (intAsk? y).isSome).isSome
+      | _ => false then
+    let q := x.appFn!.appArg!
+    return ← instead x (q.getArg! 0) (mkApp2 (mkConst ``decide_eq_true_eq) (q.getArg! 0) q.appArg!) none
+  if let some x := p'.find? fun x => (intAsk? x).isSome && !x.hasLooseBVars then if let some same := intAsk? x then
+    let some (_, _, new) := (← inferType same).eq? | throwError "no equation"
+    let same := saying (eqOf (.sort .zero) x new) same
+    return ← instead x new same (some (x, new, same))
   let f := p.getAppFn
   let args := p.getAppArgs
   if isPure s p then
