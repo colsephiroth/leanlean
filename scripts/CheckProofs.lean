@@ -99,16 +99,16 @@ def shareOf (file : Name) : String :=
     | `Tests :: `X86 :: _ | [`Costs, `X86] => "x86-64"
     | _ => "rest"
 
-/-- For each share, the file that imports all of its tests. What looks at everything, like `Costs/X86.lean`, starts from there. -/
-def lists : List (String × Name) := [("x86-64", `Tests.X86.All), ("rest", `Tests.All)]
+/-- For each share, the files that import all of its tests. What looks at everything, like `Costs/X86.lean`, starts from there. -/
+def lists : List (String × List Name) := [("x86-64", [`Tests.X86.All]), ("rest", [`Tests.All, `Tests.Arm.All])]
 
-/-- There's an error if a list misses one of the tests in its share. A test that imports the list itself can't be on it. -/
-def isListed (known : NameMap Built) (share : String) (list : Name) : IO Unit := do
-  let seen := sees known list
+/-- There's an error if a test isn't on any list of its share. A test that imports such a list itself can't be on it. -/
+def isListed (known : NameMap Built) (share : String) (lists : List Name) : IO Unit := do
+  let seen := lists.map (sees known ·)
   for (file, _) in known do
-    if file.getRoot == `Tests && shareOf file == share && !seen.contains file && !(sees known file).contains list then
-      let name := "/".intercalate (list.components.map toString)
-      throw <| .userError s!"{file} isn't in {name}.lean. Add `import {file}` there. Otherwise nobody looks at what its functions cost, for example."
+    if file.getRoot == `Tests && shareOf file == share && !seen.any (·.contains file) && !lists.any (sees known file).contains then
+      let names := " or ".intercalate (lists.map fun list => "/".intercalate (list.components.map toString) ++ ".lean")
+      throw <| .userError s!"{file} isn't in {names}. Add `import {file}` there. Otherwise nobody looks at what its functions cost, for example."
 
 /-! ## The checks -/
 

@@ -33,32 +33,5 @@ import Tests.PanicElsewhere
 import Tests.Rows
 import Tests.Texts
 import Tests.Whole
-import Tests.Arm.Compiled
-import Tests.Arm.Cheats
-import Tests.Arm.Lending
-import Tests.Arm.Calls
-import Tests.Arm.Choices
-import Tests.Arm.Rules
-import Tests.Arm.New
-import Tests.Arm.StackCheats
-import Tests.Arm.Numbers
-import Tests.Arm.NumberCheats
-import Tests.Arm.Named
-import Tests.Arm.Values
-import Tests.Arm.Rows
-import Tests.Arm.Making
-import Tests.Arm.MakingMore
-import Tests.Arm.MakingSmall
-import Tests.Arm.MakingCalls
-import Tests.Arm.AnySize
-import Tests.Arm.AnySizeMore
-import Tests.Arm.Whole
-import Tests.Arm.WholeMore
-import Tests.Arm.Dividing
-import Tests.Arm.Handed
-import Tests.Arm.Arrays
-import Tests.Arm.ArrayLoops
-import Tests.Arm.Texts
-import Tests.Arm.Catching
 
-/-! Every test that isn't about x86-64. `X86/All.lean` has the others. The build says so if one is missing. -/
+/-! Every test that isn't about one kind of chip. `X86/All.lean` and `Arm/All.lean` have the others. The build says so if one is missing. -/
