@@ -106,18 +106,48 @@ theorem nat_of_byte {v : UInt8} (h : a.eval xs gs = v.toBitVec.setWidth 64) : a.
 /-- Another way to write the same number. -/
 theorem nat_as {n m : Nat} (is : n = m) (h : a.eval xs gs = BitVec.ofNat 64 m) : a.eval xs gs = BitVec.ofNat 64 n := is ▸ h
 
-/-! Numbers of two and four bytes. Whatever comes out of two of them fits in a register, so only the end gets cut off. -/
+/-! Numbers of two and four bytes. A register has room for more, so what's on top gets cut off at the end: all the way up, and down again. With `k = 32`, that leaves the lowest 32 bits. -/
 
-theorem mul_u32 (x y : UInt32) : x.toNat * y.toNat < 2 ^ 64 :=
-  Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.le_of_lt_succ y.toNat_lt)) (by decide)
-theorem mul_u16 (x y : UInt16) : x.toNat * y.toNat < 2 ^ 64 :=
-  Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.le_of_lt_succ y.toNat_lt)) (by decide)
-theorem shl_u32 (x y : UInt32) : x.toNat <<< (y.toNat % 32) < 2 ^ 64 := by
-  rw [Nat.shiftLeft_eq]
-  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ (Nat.mod_lt _ (by decide))))) (by decide)
-theorem shl_u16 (x y : UInt16) : x.toNat <<< (y.toNat % 16) < 2 ^ 64 := by
-  rw [Nat.shiftLeft_eq]
-  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ x.toNat_lt) (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ (Nat.mod_lt _ (by decide))))) (by decide)
+theorem short_cut {n k size : Nat} (h : a.eval xs gs = BitVec.ofNat 64 n) (is : 2 ^ (64 - k) = size) (hk : k < 64) :
+    (Num.two .shr (.two .shl a (.lit k)) (.lit k)).eval xs gs = BitVec.ofNat 64 (n % size) := by
+  subst is
+  simp only [Num.eval, Op.eval, h]
+  have e : (BitVec.ofNat 64 k % 64#64).toNat = k := by simp only [BitVec.toNat_umod, BitVec.toNat_ofNat]; rw [Nat.mod_eq_of_lt (a := k) (by omega), Nat.mod_eq_of_lt (a := 64) (by decide), Nat.mod_eq_of_lt hk]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.ushiftRight_eq', BitVec.shiftLeft_eq']
+  have e' : (BitVec.ofNat 64 k % 64).toNat = k := e
+  rw [e']
+  simp only [BitVec.toNat_ushiftRight, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow, Nat.mod_mul_mod]
+  have two : (2 : Nat) ^ 64 = 2 ^ (64 - k) * 2 ^ k := by rw [← Nat.pow_add]; congr 1; omega
+  have less : n % 2 ^ (64 - k) < 2 ^ 64 := Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.pow_le_pow_right (by decide) (by omega))
+  rw [two, Nat.mul_mod_mul_right, Nat.mul_div_cancel _ (Nat.two_pow_pos k), ← two, Nat.mod_eq_of_lt less]
+/-- `x - y`, and if that's below 0, it goes on from the top. -/
+theorem short_less {x y k size : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 x) (hb : b.eval xs gs = BitVec.ofNat 64 y) (is : 2 ^ (64 - k) = size) (hk : k < 64) (small : y ≤ size) :
+    (Num.two .shr (.two .shl (.two .sub a b) (.lit k)) (.lit k)).eval xs gs = BitVec.ofNat 64 ((size - y + x) % size) := by
+  have dvd : size ∣ 2 ^ 64 := is ▸ Nat.pow_dvd_pow 2 (by omega)
+  have le : size ≤ 2 ^ 64 := Nat.le_of_dvd (by decide) dvd
+  have h : (Num.two .sub a b).eval xs gs = BitVec.ofNat 64 (2 ^ 64 - y + x) := two_is ha hb (by
+    apply BitVec.eq_of_toNat_eq; simp only [Op.eval, BitVec.toNat_sub, BitVec.toNat_ofNat]; omega)
+  rw [short_cut h is hk]; congr 1
+  obtain ⟨c, hc⟩ := dvd
+  have : 2 ^ 64 - y + x = size - y + x + size * (c - 1) := by
+    have : 0 < c := Nat.pos_of_ne_zero fun h => by subst h; simp at hc
+    have : size * c = size * (c - 1) + size := by rw [← Nat.mul_succ]; congr 1; omega
+    omega
+  rw [this, Nat.add_mul_mod_self_left]
+theorem short_not {x k size : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 x) (is : 2 ^ (64 - k) = size) (hk : k < 64) (small : x < size) :
+    (Num.two .shr (.two .shl (.not a) (.lit k)) (.lit k)).eval xs gs = BitVec.ofNat 64 (size - 1 - x) := by
+  have dvd : size ∣ 2 ^ 64 := is ▸ Nat.pow_dvd_pow 2 (by omega)
+  have le : size ≤ 2 ^ 64 := Nat.le_of_dvd (by decide) dvd
+  have h : (Num.not a).eval xs gs = BitVec.ofNat 64 (2 ^ 64 - 1 - x) := by
+    rw [not_is ha]; apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_not, BitVec.toNat_ofNat]; omega
+  rw [short_cut h is hk]; congr 1
+  obtain ⟨c, hc⟩ := dvd
+  have : 2 ^ 64 - 1 - x = size - 1 - x + size * (c - 1) := by
+    have : 0 < c := Nat.pos_of_ne_zero fun h => by subst h; simp at hc
+    have : size * c = size * (c - 1) + size := by rw [← Nat.mul_succ]; congr 1; omega
+    omega
+  rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
 theorem u64_of_u32 {x : UInt32} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by
   rw [h]; apply BitVec.eq_of_toNat_eq; simp
 theorem u64_of_u16 {x : UInt16} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by

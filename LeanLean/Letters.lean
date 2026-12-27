@@ -1,0 +1,226 @@
+import LeanLean.Permission
+
+/-! # The letters of a string
+
+In a string, a letter takes one byte to four. The first byte says how many, and each of the others has six bits of the letter's number. Lean's own functions work with a list of all the letters, which is right and slow.
+Here's one that only looks at the bytes of one letter, as an ordinary function with the proof that it's the same. When a function asks for a letter, the reader calls this one. `LeanLean/Rows.lean` has the machine code for it. -/
+
+namespace LeanLean
+
+/-- Six more bits, from the byte at place `i`. -/
+@[noinline] def sixMore (s : @& String) (i : Nat) (so : UInt32) : UInt32 := if h : i < s.toByteArray.size then so <<< 6 ||| (s.toByteArray[i] &&& 63).toUInt32 else so
+
+/-- The number of the letter whose first byte is at place `i`. If there's none, it's 65, because that's what Lean says. -/
+def letterCode (s : @& String) (i : Nat) : UInt32 :=
+  if h : i < s.toByteArray.size then
+    let first := s.toByteArray[i]
+    if first < 128 then first.toUInt32
+    else if first < 192 then 65
+    else if first < 224 then sixMore s (i + 1) (first &&& 31).toUInt32
+    else if first < 240 then sixMore s (i + 2) (sixMore s (i + 1) (first &&& 15).toUInt32)
+    else if first < 248 then sixMore s (i + 3) (sixMore s (i + 2) (sixMore s (i + 1) (first &&& 7).toUInt32))
+    else 65
+  else 65
+
+open ByteArray.utf8DecodeChar? in
+private theorem kind_of (a : UInt8) : match parseFirstByte a with
+    | .done => a < 128
+    | .oneMore => ¬ a < 128 ∧ ¬ a < 192 ∧ a < 224
+    | .twoMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ a < 240
+    | .threeMore => ¬ a < 128 ∧ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ a < 248
+    | .invalid => ¬ a < 128 ∧ (a < 192 ∨ ¬ a < 192 ∧ ¬ a < 224 ∧ ¬ a < 240 ∧ ¬ a < 248) := by
+  simp only [parseFirstByte, beq_iff_eq]
+  repeat' split
+  all_goals first | contradiction | (simp_all; bv_decide) | bv_decide
+
+private theorem three_is (a b c : UInt8) : ((a &&& 15).toUInt32 <<< 6 ||| (b &&& 63).toUInt32) <<< 6 ||| (c &&& 63).toUInt32 = ByteArray.utf8DecodeChar?.assemble₃Unchecked a b c := by
+  unfold ByteArray.utf8DecodeChar?.assemble₃Unchecked; bv_decide
+private theorem four_is (a b c d : UInt8) :
+    (((a &&& 7).toUInt32 <<< 6 ||| (b &&& 63).toUInt32) <<< 6 ||| (c &&& 63).toUInt32) <<< 6 ||| (d &&& 63).toUInt32 = ByteArray.utf8DecodeChar?.assemble₄Unchecked a b c d := by
+  unfold ByteArray.utf8DecodeChar?.assemble₄Unchecked; bv_decide
+
+theorem sixMore_there {s : String} {i : Nat} (h : i < s.toByteArray.size) (so : UInt32) : sixMore s i so = so <<< 6 ||| (s.toByteArray[i] &&& 63).toUInt32 := by
+  rw [sixMore, dite_eq_left h]
+
+theorem code_of_letter {s : String} {i : Nat} {c : Char} (h : s.toByteArray.utf8DecodeChar? i = some c) : letterCode s i = c.val := by
+  have there := ByteArray.lt_size_of_isSome_utf8DecodeChar? (h ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)
+  rw [letterCode, dite_eq_left there]
+  simp only [ByteArray.utf8DecodeChar?, dite_eq_left there] at h
+  have kind := kind_of s.toByteArray[i]
+  split at h
+  · cases h
+  · rename_i is
+    simp only [is] at kind
+    simp only [ByteArray.utf8DecodeChar?.assemble₁, Option.some.injEq] at h
+    subst h; simp [kind]
+  · rename_i is
+    simp only [is] at kind
+    split at h
+    · rename_i h1
+      simp only [ByteArray.utf8DecodeChar?.assemble₂] at h
+      repeat' split at h
+      all_goals first | cases h | skip
+      simp [kind, sixMore_there h1, ByteArray.utf8DecodeChar?.assemble₂Unchecked]
+    · cases h
+  · rename_i is
+    simp only [is] at kind
+    split at h
+    · rename_i h2
+      simp only [ByteArray.utf8DecodeChar?.assemble₃] at h
+      repeat' split at h
+      all_goals first | cases h | skip
+      simp only [kind, sixMore_there h2, sixMore_there (Nat.lt_of_succ_lt h2), ite_false, ite_true]
+      exact three_is ..
+    · cases h
+  · rename_i is
+    simp only [is] at kind
+    split at h
+    · rename_i h3
+      simp only [ByteArray.utf8DecodeChar?.assemble₄] at h
+      repeat' split at h
+      all_goals first | cases h | skip
+      simp only [kind, sixMore_there h3, sixMore_there (Nat.lt_of_succ_lt h3), sixMore_there (Nat.lt_of_succ_lt (Nat.lt_of_succ_lt h3)), ite_false, ite_true]
+      exact four_is ..
+    · cases h
+
+private theorem kind_of_none {s : String} {i : Nat} (h : s.toByteArray.utf8DecodeChar? i = none) (there : i < s.toByteArray.size) :
+    ByteArray.utf8DecodeChar?.parseFirstByte s.toByteArray[i] = .invalid := by
+  have bad : ¬ String.Pos.Raw.IsValid s ⟨i⟩ := fun ok => by
+    rcases String.Pos.Raw.isValid_iff_isSome_utf8DecodeChar?.1 ok with e | e
+    · exact Nat.ne_of_lt there (congrArg String.Pos.Raw.byteIdx e)
+    · rw [h] at e; cases e
+  false_or_by_contra
+  rename_i first
+  exact bad (String.Pos.Raw.isValid_iff_isUTF8FirstByte.2 (.inr ⟨there, by
+    simp only [ByteArray.utf8DecodeChar?.parseFirstByte] at first
+    show UInt8.IsUTF8FirstByte s.toByteArray[i]
+    generalize s.toByteArray[i] = a at first ⊢
+    simp only [UInt8.IsUTF8FirstByte]
+    repeat' split at first
+    all_goals simp_all⟩))
+
+theorem code_of_none {s : String} {i : Nat} (h : s.toByteArray.utf8DecodeChar? i = none) : letterCode s i = 65 := by
+  rw [letterCode]
+  split
+  · rename_i there
+    have kind := kind_of s.toByteArray[i]
+    have no := kind_of_none h there
+    simp only [no] at kind
+    rcases kind with ⟨h1, h2 | ⟨h2, h3, h4, h5⟩⟩
+    · simp only [h1, h2, ite_false, ite_true]
+    · simp only [h1, h2, h3, h4, h5, ite_false]
+  · rfl
+
+/-! What Lean does: it goes through the list of all letters, and counts bytes. -/
+
+private theorem size_one (c : Char) : [c].utf8Encode.size = c.utf8Size := by rw [List.utf8Encode_singleton, List.size_toByteArray, String.length_utf8EncodeChar]
+
+private theorem in_the_middle {c : Char} {b : ByteArray} {k : Nat} (pos : 0 < k) (less : k < c.utf8Size) : ([c].utf8Encode ++ b).utf8DecodeChar? k = none := by
+  false_or_by_contra
+  rename_i some_
+  have ok : (([c].utf8Encode ++ b).utf8DecodeChar? k).isSome := Option.isSome_iff_ne_none.2 some_
+  have first := ByteArray.isUTF8FirstByte_of_isSome_utf8DecodeChar? ok
+  have size : k < [c].utf8Encode.size := (size_one c).symm ▸ less
+  rw [ByteArray.getElem_append_left size] at first
+  exact Nat.ne_of_gt pos (List.isUTF8FirstByte_getElem_utf8Encode_singleton.1 first)
+
+private theorem aux?_is (cs : List Char) (i p : String.Pos.Raw) (le : i.byteIdx ≤ p.byteIdx) :
+    String.Pos.Raw.utf8GetAux? cs i p = cs.utf8Encode.utf8DecodeChar? (p.byteIdx - i.byteIdx) := by
+  induction cs generalizing i with
+  | nil => simp [String.Pos.Raw.utf8GetAux?, ByteArray.utf8DecodeChar?]
+  | cons c cs ih =>
+    rw [String.Pos.Raw.utf8GetAux?]
+    split
+    · rename_i e; subst e
+      rw [Nat.sub_self, List.utf8DecodeChar?_utf8Encode_cons]
+    · rename_i ne
+      have lt : i.byteIdx < p.byteIdx := Nat.lt_of_le_of_ne le fun e => ne (String.Pos.Raw.ext e)
+      rw [List.utf8Encode_cons]
+      by_cases mid : p.byteIdx - i.byteIdx < c.utf8Size
+      · rw [in_the_middle (by omega) mid]
+        exact behind (by simp; omega)
+      · have size := size_one c
+        rw [ih _ (by simp; omega), ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract (i := p.byteIdx - i.byteIdx)]
+        rw [ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract (i := p.byteIdx - (i + c).byteIdx)]
+        congr 1
+        have e : p.byteIdx - i.byteIdx = [c].utf8Encode.size + (p.byteIdx - (i + c).byteIdx) := by rw [size]; simp; omega
+        rw [e, ByteArray.size_append, ByteArray.extract_append_size_add]
+where
+  behind {cs : List Char} {i p : String.Pos.Raw} (h : p.byteIdx < i.byteIdx) : String.Pos.Raw.utf8GetAux? cs i p = none := by
+    induction cs generalizing i with
+    | nil => rfl
+    | cons c cs ih =>
+      rw [String.Pos.Raw.utf8GetAux?, ite_eq_right (fun e => by subst e; exact Nat.lt_irrefl _ h)]
+      exact ih (by simp; omega)
+
+private theorem aux_is (cs : List Char) (i p : String.Pos.Raw) : String.Pos.Raw.utf8GetAux cs i p = (String.Pos.Raw.utf8GetAux? cs i p).getD 'A' := by
+  induction cs generalizing i with
+  | nil => rfl
+  | cons c cs ih => rw [String.Pos.Raw.utf8GetAux, String.Pos.Raw.utf8GetAux?]; split; rfl; exact ih _
+
+theorem get?_is (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p = s.toByteArray.utf8DecodeChar? p.byteIdx := by
+  have := aux?_is s.toList 0 p (Nat.zero_le _)
+  rw [String.utf8Encode_toList] at this
+  exact this
+
+/-- **Math:** get(s, i) = the letter with the number letterCode(s, i) -/
+theorem getLetter_is (s : String) (p : String.Pos.Raw) : (String.Pos.Raw.get s p).val = letterCode s p.byteIdx := by
+  have : String.Pos.Raw.get s p = (s.toByteArray.utf8DecodeChar? p.byteIdx).getD 'A' := by
+    rw [← get?_is]; exact aux_is ..
+  rw [this]
+  cases h : s.toByteArray.utf8DecodeChar? p.byteIdx with
+  | none => rw [code_of_none h]; rfl
+  | some c => rw [code_of_letter h]; rfl
+
+/-- The letter at place `i`. -/
+@[noinline] def letterAt (s : @& String) (i : Nat) : Char := ⟨letterCode s i, by rw [← getLetter_is s ⟨i⟩]; exact (String.Pos.Raw.get s ⟨i⟩).valid⟩
+theorem letterAt_is (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get s p = letterAt s p.byteIdx := Char.ext (getLetter_is s p)
+
+theorem letterAt_is' (s : String) (p : String.Pos.Raw) (h : ¬ String.Pos.Raw.atEnd s p) : String.Pos.Raw.get' s p h = letterAt s p.byteIdx := letterAt_is s p
+theorem letterAt_is! (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get! s p = letterAt s p.byteIdx := letterAt_is s p
+theorem letterAt_decodes (s : String) (i : Nat) (h : (s.toByteArray.utf8DecodeChar? i).isSome) : s.decodeChar i h = letterAt s i :=
+  Char.ext (code_of_letter (Option.some_get h).symm).symm
+
+/-- Is there a letter with its first byte at place `i`? -/
+def isLetterAt (s : @& String) (i : Nat) : Bool := if h : i < s.toByteArray.size then s.toByteArray[i] < 128 || !(s.toByteArray[i] < 192) && s.toByteArray[i] < 248 else false
+theorem isLetterAt_is (s : String) (i : Nat) : isLetterAt s i = (s.toByteArray.utf8DecodeChar? i).isSome := by
+  rw [isLetterAt]
+  split
+  · rename_i there
+    have kind := kind_of s.toByteArray[i]
+    cases h : s.toByteArray.utf8DecodeChar? i with
+    | some c =>
+      have first := ByteArray.isUTF8FirstByte_of_isSome_utf8DecodeChar? (h ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)
+      simp only [UInt8.IsUTF8FirstByte] at first
+      generalize s.toByteArray[i] = a at first
+      simp only [Option.isSome_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+      bv_decide
+    | none =>
+      simp only [kind_of_none h there] at kind
+      simp only [Option.isSome_none, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not, Bool.not_eq_false', decide_eq_true_eq]
+      exact ⟨kind.1, kind.2.imp id (·.2.2.2)⟩
+  · rename_i no
+    cases h : s.toByteArray.utf8DecodeChar? i with
+    | some c => exact absurd (ByteArray.lt_size_of_isSome_utf8DecodeChar? (h ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)) no
+    | none => rfl
+
+theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p = if isLetterAt s p.byteIdx then some (letterAt s p.byteIdx) else none := by
+  rw [get?_is, isLetterAt_is]
+  cases h : s.toByteArray.utf8DecodeChar? p.byteIdx with
+  | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
+  | none => rfl
+
+/-- The letter with this number. If there's none, it's the one with number 0, because that's what Lean says. -/
+def letterOf (n : Nat) : Char := if h : n < 55296 ∨ 57343 < n ∧ n < 1114112 then ⟨UInt32.ofNat n, by
+  have : (UInt32.ofNat n).toNat = n := UInt32.toNat_ofNat_of_lt' (show n < 4294967296 by omega)
+  show (UInt32.ofNat n).toNat.isValidChar
+  rw [this]; exact h⟩ else '\x00'
+theorem letterOf_is (n : Nat) : Char.ofNat n = letterOf n := by
+  rw [Char.ofNat, letterOf]
+  split
+  · rename_i h
+    have : n < 4294967296 := by have : n < 55296 ∨ 57343 < n ∧ n < 1114112 := h; omega
+    exact Char.ext (UInt32.toNat_inj.1 (UInt32.toNat_ofNat_of_lt' this).symm)
+  · rfl
+
+end LeanLean

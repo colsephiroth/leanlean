@@ -6,6 +6,7 @@ import LeanLean.Loop
 import LeanLean.New
 import LeanLean.Look
 import LeanLean.Same
+import LeanLean.Letters
 import LeanLean.Describe
 import LeanLean.Rules
 import LeanLean.Functions
@@ -544,11 +545,15 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   -- What's behind the plain number of a letter doesn't matter here, only what the facts say about it. `omega` would look into it, and it can take forever to see that `'A'.val - 'a'.val` isn't the same as another one.
   let hidden := (said.push p).foldl (init := #[]) plainNumbers
   unless hidden.isEmpty do
-    let zs ← hidden.mapM fun _ => return Expr.fvar (← mkFreshFVarId)
-    let hide (t : Expr) : Expr := t.replace fun e => (hidden.findIdx? (· == e)).map (zs[·]!)
-    let goal ← (said.map hide).foldrM (fun t p => mkArrow t p) (hide p)
-    let goal := (goal.abstract zs) |> fun t => hidden.foldl (fun t _ => mkForall `z .default (mkConst ``Nat) t) t
-    if let some h ← try' goal `(tactic| (intros; omega)) then return some (mkAppN h (hidden ++ facts))
+    let h? ← withLocalDeclsDND (hidden.map fun _ => (`z, mkConst ``Nat)) fun zs => do
+      let hide (t : Expr) : Expr := t.replace fun e => (hidden.findIdx? (· == e)).map (zs[·]!)
+      -- What's long isn't about numbers, and a proof in there could need to know what's hidden.
+      let few ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100 && (← isTypeCorrect (hide t))
+      let p' := hide p
+      unless ← isTypeCorrect p' do return none
+      let some h ← try' (← mkForallFVars zs (← few.foldrM (fun (_, t) p => mkArrow (hide t) p) p')) `(tactic| (intros; omega)) | return none
+      return some (mkAppN h (hidden ++ few.map (·.1)))
+    if let some h := h? then return h
   if let some h ← try' p `(tactic| omega) then return h
   -- A function with a pool knows a lot about large things, and `omega` can get lost in there. So first with what's short.
   let short ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100
@@ -1127,18 +1132,12 @@ def fits (n : Expr) : ReadM Expr := do
   let some h ← prove? (← fitsType n) | oops n "I can't see that this number is below 2⁶⁴, and a register can't hold more."
   return h
 
-/-- A structure with only one number in it, and maybe proofs of something: how to make one from that number. If there's a proof in it, the answer is no so far. -/
-def onlyOne? (type : Expr) : MetaM (Option Expr) := do
+/-- A structure with only one thing in it, apart from proofs: its name, and which field that is. -/
+def onlyIn? (type : Expr) : MetaM (Option (Name × Nat)) := do
   if ← isNumberType type then return none
-  let type ← whnfR type
-  let .const c us := type.getAppFn | return none
+  let .const c _ := (← whnfR type).getAppFn | return none
   unless isStructure (← getEnv) c do return none
-  let ctor := getStructureCtor (← getEnv) c
-  unless ctor.numFields == 1 do return none
-  let mk := mkAppN (.const ctor.name us) type.getAppArgs
-  let .forallE _ field _ _ ← whnf (← inferType mk) | return none
-  if ← isProp field then return none
-  return some mk
+  return (← onlyField? c).map ((c, ·))
 
 /-- Is it only a choice between names? -/
 def isChoiceType (type : Expr) : MetaM Bool := do
@@ -1320,34 +1319,58 @@ partial def short (c : Name) (u : Expr) : ReadM (Num × Expr) := do
   if c == ``Char then
     if let some n' ← literal? n then return ← small n n'
     let v ← whnfCore (.proj ``Char 0 u)
-    if v.isProj then if let some u ← open? u then return ← short c u
+    if v.isProj then if let some u ← open? u then return ← short c u else oops u onlyKnow
     let m := mkApp (mkConst ``UInt32.toNat) v
     return ← as m (← mkEqRefl m)
+  let rule (s : String) : Name := .str c s
+  let wide := c == ``UInt32
+  let bits := if wide then 32 else 16
+  let size := mkNatLit (2 ^ bits)
+  -- `is : n = m`
+  -- The number of a letter is the letter's own.
+  let letter? := match u with
+    | .proj ``Char 0 x => some x
+    | _ => u.app1? ``Char.val
+  if let some x := letter? then return ← as (mkApp (mkConst ``Char.toNat) x) (← mkEqRefl n)
   let via (is : Expr) : ReadM (Num × Expr) := do
     let some (_, _, m) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
     as m is
-  let rule (s : String) : Name := .str c s
-  let wide := c == ``UInt32
-  -- `is : n = m % 2 ^ 32`, and `fit` says that a register can hold `m`.
-  let cut (is fit : Expr) : ReadM (Num × Expr) := do
+  -- What's on top of `a` goes away, and `h` proves that the rest is `n`. `is` says that this is the number in question.
+  let cut (a : Num) (thm : Name) (args : Array Expr) (is : Expr) : ReadM (Num × Expr) := do
+    let up := 64 - bits
+    let done := Num.two .shr (.two .shl a (.lit up)) (.lit up)
+    let some (_, _, m) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
+    let h ← glue thm args
+    return (done, ← glue ``nat_as #[toExpr done, n, m, mkApp2 (mkConst ``id [0]) (← mkEq n m) is, h])
+  let sizeIs := mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) size
+  let shortUp := mkNatLit (64 - bits)
+  let upSmall ← mkDecideProof (← mkAppM ``LT.lt #[shortUp, mkNatLit 64])
+  -- `is : n = m % 2 ^ 32`
+  let rest (is : Expr) : ReadM (Num × Expr) := do
     let some (_, _, r) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
     let #[_, _, _, _, m, _] := r.getAppArgs | throwError "nothing is cut off here"
     let (a, h) ← nat m
-    let size := 2 ^ (if wide then 32 else 16)
-    let (b, h') ← small u size
-    let (a, h) ← both ``mod_nat .mod (a, h) (b, h') #[m, mkNatLit size] #[fit, ← fits (mkNatLit size)]
-    return (a, ← glue ``nat_as #[toExpr a, n, ← mkAppM ``HMod.hMod #[m, mkNatLit size], mkApp2 (mkConst ``id [0]) (← mkEq n (← mkAppM ``HMod.hMod #[m, mkNatLit size])) is, h])
+    cut a ``short_cut #[toExpr a, m, shortUp, size, h, sizeIs, upSmall] is
+  let plain (x : Expr) := mkApp (mkConst (rule "toNat")) x
+  let small' (x : Expr) := mkApp (mkConst (rule "toNat_lt")) x
+  let less (a : Num) (x h y is : Expr) : ReadM (Num × Expr) := do
+    let (b, h') ← nat (plain y)
+    cut (.two .sub a b) ``short_less #[toExpr a, toExpr b, x, plain y, shortUp, size, h, h', sizeIs, upSmall, mkApp3 (mkConst ``Nat.le_of_lt) (plain y) size (small' y)] is
   let step (s : String) (args : Array Expr) : ReadM (Option (Num × Expr)) := do
+    let thm (s : String) := mkAppN (mkConst (rule s!"toNat_{s}")) args
     match s, args with
-    | "add", #[_, _] | "sub", #[_, _] | "div", #[_, _] | "mod", #[_, _] | "xor", #[_, _] | "shiftRight", #[_, _] | "neg", #[_] => return some (← via (mkAppN (mkConst (rule s!"toNat_{s}")) args))
-    | "land", #[_, _] => return some (← via (mkAppN (mkConst (rule "toNat_and")) args))
-    | "lor", #[_, _] => return some (← via (mkAppN (mkConst (rule "toNat_or")) args))
-    | "complement", #[_] => return some (← via (mkAppN (mkConst (rule "toNat_not")) args))
-    | "mul", #[_, _] =>
-      return some (← cut (mkAppN (mkConst (rule "toNat_mul")) args) (mkAppN (mkConst (if wide then ``mul_u32 else ``mul_u16)) args))
-    | "shiftLeft", #[_, _] =>
-      return some (← cut (mkAppN (mkConst (rule "toNat_shiftLeft")) args) (mkAppN (mkConst (if wide then ``shl_u32 else ``shl_u16)) args))
-    | "ofNat", #[m] => return some (← via (← mkAppOptM (rule "toNat_ofNat'") #[some m]))
+    | "div", #[_, _] | "mod", #[_, _] | "xor", #[_, _] | "shiftRight", #[_, _] => return some (← via (thm s))
+    | "land", #[_, _] => return some (← via (thm "and"))
+    | "lor", #[_, _] => return some (← via (thm "or"))
+    | "add", #[_, _] | "mul", #[_, _] | "shiftLeft", #[_, _] => return some (← rest (thm s))
+    | "sub", #[x, y] =>
+      let (a, h) ← nat (plain x)
+      return some (← less a (plain x) h y (thm s))
+    | "neg", #[y] => return some (← less (.lit 0) (mkNatLit 0) (← glue ``lit_is #[mkNatLit 0]) y (thm s))
+    | "complement", #[x] =>
+      let (a, h) ← nat (plain x)
+      return some (← cut (.not a) ``short_not #[toExpr a, plain x, shortUp, size, h, sizeIs, upSmall, small' x] (thm "not"))
+    | "ofNat", #[m] => return some (← rest (← mkAppOptM (rule "toNat_ofNat'") #[some m]))
     | "ofNatLT", #[m, _] => return some (← as m (← mkEqRefl m))
     | "ofBitVec", #[b] => let m := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit (if wide then 32 else 16)) b; return some (← as m (← mkEqRefl m))
     | _, _ => return none
@@ -1362,7 +1385,9 @@ partial def short (c : Name) (u : Expr) : ReadM (Num × Expr) := do
     else if f == (if wide then ``Nat.toUInt32 else ``Nat.toUInt16) then step "ofNat" args
     else if let .str t s := f then
       if t == c then step s args
-      else if [``UInt8, ``UInt16, ``UInt32, ``UInt64].contains t && s == (if wide then "toUInt32" else "toUInt16") then some <$> via (mkAppN (mkConst (.str t s!"toNat_{s}")) args)
+      else if [``UInt8, ``UInt16, ``UInt32, ``UInt64].contains t && s == (if wide then "toUInt32" else "toUInt16") then
+        let is := mkAppN (mkConst (.str t s!"toNat_{s}")) args
+        some <$> if t == ``UInt64 || t == ``UInt32 then rest is else via is
       else pure none
     else pure none
   if let some r := found then return r
@@ -1492,6 +1517,20 @@ def not (p : Expr) : Expr := mkApp (mkConst ``Not) p
 def across (rule : Name) (is h : Expr) : MetaM Expr := do
   let some (p, q) := (← inferType is).iff? | throwError "not an iff"
   return mkApp4 (mkConst rule) p q is h
+
+/-- Lean's own ways to ask for a letter of a string, by going through all of them. Here's the one that only looks at a few bytes, with the proof that it's the same. -/
+def letterWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let by_ (thm : Name) (args : Array Expr) : MetaM (Option (Expr × Expr)) := do
+    let h := mkAppN (mkConst thm) args
+    let some (_, _, e') := (← instantiateMVars (← inferType h)).eq? | throwError "no equation"
+    return some (e', h)
+  match e.getAppFnArgs with
+  | (``String.Pos.Raw.get, #[s, p]) => by_ ``letterAt_is #[s, p]
+  | (``String.Pos.Raw.get', #[s, p, h]) => by_ ``letterAt_is' #[s, p, h]
+  | (``String.Pos.Raw.get!, #[s, p]) => by_ ``letterAt_is! #[s, p]
+  | (``String.Pos.Raw.get?, #[s, p]) => by_ ``letterAt_is? #[s, p]
+  | (``String.decodeChar, #[s, i, h]) => by_ ``letterAt_decodes #[s, i, h]
+  | _ => return none
 
 /-- Compare two numbers of the same type. `p` is `a = b` or `a < b`. -/
 def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
@@ -2553,18 +2592,14 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
       let q := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkApp2 (mkConst find) a b) (mkConst ``true)
       let as := mkApp2 (mkConst rule) a b
       return if yes then (true, mkApp4 (mkConst ``swap_yes) p q as h) else (false, mkApp4 (mkConst ``swap_no) p q as (mkApp2 (mkConst ``not_false) (mkApp2 (mkConst find) a b) h))
-    else if let some mk ← onlyOne? α then
+    else if let some (c, i) ← onlyIn? α then
       -- Two of those are the same if the one thing in them is.
-      let some field := getStructureFields (← getEnv) mk.getAppFn.constName!.getPrefix |>.toList.head? | compared true p
-      let q ← mkEq (← mkProjection a field) (← mkProjection b field)
+      let some field := (getStructureFields (← getEnv) c)[i]? | compared true p
+      let get ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (← mkProjection z field)
+      let q ← mkEq (get.beta #[a]) (get.beta #[b])
       let (yes, h) ← settle q
-      let into ← withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← mkExpectedTypeHint (← mkCongrArg mk h) p)
-      if yes then return (true, (mkApp into h).headBeta)
-      let h₀ := h
-      let out ← withLocalDeclD `h p fun h => do
-        let f ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (← mkProjection z field)
-        mkLambdaFVars #[h] (mkApp h₀ (← mkExpectedTypeHint (← mkCongrArg f h) q))
-      return (false, out)
+      if yes then return (true, mkApp3 (← onceBy α get) a b h)
+      return (false, ← withLocalDeclD `h p fun h' => do mkLambdaFVars #[h'] (mkApp h (← mkExpectedTypeHint (← mkCongrArg get h') q)))
     else compared true p
   | _ =>
     let some p ← open? p | oops p "I can't tell how to find out if this is true."
@@ -2629,6 +2664,8 @@ where
 
 /-- What a function with a name does. -/
 partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
+  -- `p + c`, for a place in a string and a letter: that's no number yet, but it says what it means.
+  if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>
     let own ← permission own
@@ -2732,7 +2769,13 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     return { val := zero, same? := ← andThen e r.val zero r.same? (some gone) }
   | ``OfNat.ofNat, _ => return { val := e }
   -- A letter that's written in the program.
-  | ``Char.ofNat, #[n] => if (← literal? n).isSome then return { val := e }
+  | ``Char.ofNat, #[n] =>
+    if (← literal? n).isSome then return { val := e }
+    return ← next e { val := mkApp (mkConst ``letterOf) n, same? := some (mkApp (mkConst ``letterOf_is) n) } last
+  | ``String.Pos.Raw.get, _ | ``String.Pos.Raw.get', _ | ``String.Pos.Raw.get!, _ | ``String.Pos.Raw.get?, _ | ``String.decodeChar, _ => if let some (e', h) ← letterWay? e then
+    unless ((← read).backend.callee? (← getEnv) ``letterAt).isSome do oops e "The code for this comes with LeanLean.Rows, so import that, or all of LeanLean."
+    return ← next e { val := e', same? := some h } last
+  | ``Char.val, #[_] => return ← argsFirst e
   | ``HSub.hSub, #[α, _, _, _, _, _] | ``Nat.sub, #[α, _] =>
     let r ← argsFirst e
     unless f == ``Nat.sub || (← whnfR α).isConstOf ``Nat do return r

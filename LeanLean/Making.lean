@@ -677,7 +677,7 @@ def mattersFor (type : Expr) : MetaM Matters := do
 /-- Is it just a name or a small number? -/
 partial def isSmall (e : Expr) : Bool :=
   e.isFVar || e.isLit || e.isAppOfArity ``OfNat.ofNat 3 || e.isConst || (e.isAppOfArity ``UInt64.ofBitVec 1 && isSmall e.appArg!) ||
-    ((e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``UInt64.toNat 1 || e.isAppOfArity ``UInt8.toNat 1) && isSmall e.appArg!)
+    ((e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``UInt64.toNat 1 || e.isAppOfArity ``UInt8.toNat 1 || e.isAppOfArity ``Char.val 1 || shortTypes.any fun c => e.isAppOfArity (c ++ `toNat) 1) && isSmall e.appArg!)
 
 /-- Where is the thing that a `casesOn` or a recursor looks at? -/
 def majorOf? (f : Name) : MetaM (Option Nat) := do
@@ -735,7 +735,15 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome then return false
   unless (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot do
     unless (← callsItself c) || Lean.Compiler.hasNoInlineAttribute env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
+  -- Some of Lean's own start with a question too, like `Char.toUpper`.
+  if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
   args.allM isQuiet
+where
+  startsWithChoice : Expr → MetaM Bool
+    | .lam _ _ b _ | .letE _ _ _ b _ | .mdata _ b => startsWithChoice b
+    | e => do
+      let .const f _ := e.getAppFn | return false
+      return [``ite, ``dite, ``cond].contains f || (← getMatcherInfo? f).isSome
 
 /-- What `e` is, once the structure that it's a field of is there. -/
 def opened (e : Expr) : MetaM Expr := do
@@ -1093,9 +1101,11 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
   let asks (p : Expr) (h : Expr) : MetaM (Option Spot) := do
     if isPure s e then return none
     ready (.again (← mkAppOptM ``Decidable.decide #[p, none]) (some h))
+  if let some (e', h) ← letterWay? e then return ← ready (.again e' (some h))
   match e.getAppFnArgs with
   | (``BEq.beq, #[.const ``Nat _, _, a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq) a b)
   | (``bne, #[.const ``Nat _, _, a, b]) => return ← asks (mkNot (eqOf natType a b)) (mkApp2 (mkConst ``nat_bne) a b)
+  | (``Char.ofNat, #[n]) => if (numeral? n).isNone then return ← ready (.again (mkApp (mkConst ``letterOf) n) (some (mkApp (mkConst ``letterOf_is) n)))
   | (``Nat.beq, #[a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq') a b)
   | (``Nat.ble, #[a, b]) => return ← asks (← leOf a b) (mkApp2 (mkConst ``nat_ble) a b)
   | (``Nat.blt, #[a, b]) => return ← asks (← ltOf a b) (mkApp2 (mkConst ``nat_blt) a b)
