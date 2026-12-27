@@ -141,6 +141,8 @@ abbrev Sum := Nat × Bool
 structure Found where
   loops : Array (Name × Turn) := #[]
   other : Array String := #[]
+  /-- Is there a way with a number that doesn't fit in a word? Then the function always gives the error there, and its room is more than there is. -/
+  never : Bool := false
 
 partial def turnOf (room : Name) : StateRefT Found MetaM Turn := do
   let some value := (← getConstInfo room).value? | return {}
@@ -160,7 +162,10 @@ where
       let said ← written e
       modify fun s => if s.other.contains said then s else { s with other := s.other.push said }
       return [(0, false)]
-    if let some n := e.nat? <|> e.rawNatLit? then return if n < tooMuch then [(n, false)] else []
+    if let some n := e.nat? <|> e.rawNatLit? then
+      if n < tooMuch then return [(n, false)]
+      modify ({ · with never := true })
+      return []
     match e.getAppFn, e.getAppArgs with
     | .lam .., #[] => lambdaTelescope e fun _ b => through self b
     | .const ``HAdd.hAdd _, #[_, _, _, _, a, b] => do
@@ -188,8 +193,8 @@ where
 def sayRoom (e : Expr) : MetaM (String × String) := do
   let .const room _ := e.getAppFn | return (← written e, "")
   unless room matches .str _ "room" do return (← written e, "")
-  let (t, { loops, other }) ← (turnOf room).run {}
-  if t.again.isNone && loops.isEmpty && other.isEmpty then return (toString t.ends, "")
+  let (t, { loops, other, never }) ← (turnOf room).run {}
+  if t.again.isNone && loops.isEmpty && other.isEmpty && !never then return (toString t.ends, "")
   -- `half.making_loop.room` is about a `loop`.
   let env ← getEnv
   let rec short (n : Name) : String := match n with
@@ -197,7 +202,8 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
     | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
     | n => n.toString
   let one (n : Name) (t : Turn) : String := s!"{t.again.getD 0} for each turn of `{short n.getPrefix}`" ++ if t.ends == 0 then "" else s!" and {t.ends} at its end"
-  let all := (if t.again.isSome then #[one room t] else if t.ends == 0 then #[] else #[s!"{t.ends} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`")
+  let all := (if t.again.isSome then #[one room t] else if t.ends == 0 then #[] else #[s!"{t.ends} once"]) ++ loops.map (fun (n, t) => one n t) ++ other.map (s!"and `{·}`") ++
+    if never then #["and it always fails if a number gets too big for a word"] else #[]
   return (← written e, ", ".intercalate all.toList)
 
 /-- What `f.cost` says, for people. A function without code has none. -/
@@ -216,7 +222,7 @@ def boxesOf (what n : String) : String :=
 /-- In plain words. -/
 def Said.words (s : Said) : String :=
   s!"{s.bytes} bytes of code, {boxesOf "stack" s.stack}, " ++ match s.room with
-    | some n => boxesOf "new memory" n ++ if s.turns == "" then "" else s!" ({s.turns})"
+    | some n => (if n.isNat && n != "0" then "at most " else "") ++ boxesOf "new memory" n ++ if s.turns == "" then "" else s!" ({s.turns})"
     | none => "and the claim doesn't say how much new memory"
 
 /-- Say it when somebody hovers over this piece of the command, below what they'd see there anyway. -/

@@ -88,6 +88,8 @@
     "costs",
     "count-steps",
     "cache-model",
+    "cycles",
+    "simd",
     "time"
    ],
    "does": "What is promised about compiled code, and the command that makes the code and proves the promise.",
@@ -470,13 +472,31 @@
   {
    "id": "costs",
    "name": "What a function costs",
-   "state": "progress",
-   "does": "`compile_def` writes down how many bytes the code has, how much stack it uses and how much memory it can need. You see it at the function, in your editor.",
-   "why": "A comment can go out of date, and the compiler knows these numbers anyway. If a change makes a function bigger, somebody notices.",
-   "covers": "Bytes, stack and memory for every compiled function. It only keeps track, and makes nothing faster.",
-   "sorted": "Decided on December 26. The work has started, and nothing of it is on main yet.",
+   "state": "built",
+   "does": "`compile_def f` also makes `f.cost`: how many bytes the code has, how much of the stack it needs and how much new memory. You see it when you hover over the function there, and `#cost f` says it.",
+   "why": "A comment can go out of date, and these numbers can't: `f.cost_holds` proves them. If a change makes a function bigger, or it needs more, the build stops and says so.",
+   "sorted": "The numbers stay separate and never become one score, because what matters depends on what the code is for: small, quick, or careful with memory.",
    "kids": [
-    "compile-def"
+    "compile-def",
+    "make-values"
+   ],
+   "gap": "Functions that ask the heap with `Buf.new` don't say how much memory they need. Loops that make values say it as a function, and not as a formula like 64 · n.",
+   "on": [
+    "LeanLean/Cost.lean",
+    "Costs.lean",
+    "Tests/X86/MakingClaims.lean | theorem half_or_halve"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Cost",
+     "name": "Cost",
+     "purpose": "What `compile_def` writes down for each function. A proof can look it up."
+    },
+    {
+     "lean": "Tests.Making.half_or_halve",
+     "name": "half_or_halve",
+     "purpose": "Shows that a proof can use the costs, and that neither of two ways has to be simply the better one."
+    }
    ]
   },
   {
@@ -495,14 +515,43 @@
   {
    "id": "cache-model",
    "name": "A model of the chip's caches",
-   "state": "idea",
+   "state": "scope",
    "does": "A chip keeps the memory that it used last close by, and everything else is much slower. The model would say how many blocks of 64 bytes a function touches, and at most how often it has to wait for one.",
-   "why": "Caches matter a lot for speed, and not at all for being right on one core. So it would sit beside the description of the chip, and no proof about being right would depend on it.",
-   "sorted": "It would come after counting instructions. The sizes of the caches would be settings for each chip, and we'd compare the model with real ones.",
+   "why": "Caches matter a lot for speed, and not at all for being right on one core. So it sits beside the description of the chip, and no proof about being right depends on it.",
+   "sorted": "Decided on December 26. It comes after counting instructions. The sizes of the caches are settings for each chip, and the model gets compared with the counters in real ones.",
    "unsure": "Chip makers don't say everything that their caches do, so it stays a simplification.",
    "kids": [
     "count-steps",
     "hardware"
+   ]
+  },
+  {
+   "id": "cycles",
+   "name": "Cycles in a model of the chip",
+   "state": "scope",
+   "does": "Count cycles in a model of the chip that's written down for everyone to see. They come from three things: how many instructions run, the longest chain of them where each one waits for the one before, and how many the chip can start at once.",
+   "why": "It's an objective way to compare the speed of two functions. In a plain sum, each add waits for the last one. With SIMD the chain is much shorter, and the model shows that.",
+   "covers": "The first test is a plain sum of an array next to one with SIMD.",
+   "sorted": "Decided on December 26. It comes after counting instructions. How many a chip can start at once, how long each takes, and what it costs to move data are settings for each kind of hardware, so it works for graphics chips and other accelerators later too.",
+   "unsure": "It's a model and not seconds. Real chips have tricks that it leaves out, so it gets compared with them.",
+   "kids": [
+    "count-steps",
+    "cache-model",
+    "simd",
+    "gpu",
+    "hardware"
+   ]
+  },
+  {
+   "id": "simd",
+   "name": "SIMD",
+   "state": "scope",
+   "does": "Instructions that work on several numbers at once, like four adds in one go.",
+   "why": "Loops over arrays can get several times faster with them.",
+   "sorted": "Decided on December 26. The descriptions of both chips don't have any of these instructions yet, so that's the first thing it needs.",
+   "kids": [
+    "x86",
+    "arm"
    ]
   },
   {
@@ -735,9 +784,10 @@
    "state": "idea",
    "does": "Write the clear version, prove that a fast one gives the same answers, and swap it in. The same could work for the machine code itself.",
    "why": "Any trick is allowed if it's proved. A wrong one simply doesn't get in.",
-   "sorted": "It's the second of the README's ideas for later. Our compiler doesn't follow such swaps yet.",
+   "sorted": "It's the second of the README's ideas for later. Our compiler doesn't follow such swaps yet. Proved costs are what such a step would go by, with a goal that you pick: small, careful with memory, or quick.",
    "kids": [
-    "compile-def"
+    "compile-def",
+    "costs"
    ]
   },
   {
