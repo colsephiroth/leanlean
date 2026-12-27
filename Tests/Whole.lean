@@ -24,11 +24,11 @@ def sizes (is : List Int) : List Nat := is.map Int.natAbs
 def signs (is : List Int) : List Bool := is.map fun | .ofNat _ => false | .negSucc _ => true
 /-- **Math:** a − b, from two natural numbers -/
 def difference (a b : Nat) : Int := (a : Int) - b
-structure Point where
+structure Place where
   x : Int
   y : Int
 /-- A quarter turn to the left. -/
-def Point.turn (p : Point) : Point := ⟨-p.y, p.x⟩
+def Place.turn (p : Place) : Place := ⟨-p.y, p.x⟩
 /-- With arrays it's the same. -/
 def upBy (is : Array Int) (k : Int) : Array Int := is.map (· + k)
 

@@ -1146,7 +1146,7 @@ MAKES = {
     "sizes": ([INTS], NATS, lambda xs: [abs(x) for x in xs], lambda xs: CONS * len(xs), 0),
     "signs": ([INTS], ANSWERS, lambda xs: [int(x < 0) for x in xs], lambda xs: CONS * len(xs), 0),
     "difference": (["nat"] * 2, "int", lambda a, b: whole(a, b, a - b), lambda a, b: 0, None),
-    "Point.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (whole(-p[1]), p[0]), lambda p: CONS, 0),
+    "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (whole(-p[1]), p[0]), lambda p: CONS, 0),
     "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [whole(x + k) for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)), None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),

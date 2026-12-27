@@ -1479,8 +1479,52 @@ This is what works so far, for numbers of any size:
 
 - Dividing, the remainder, powers, bits, `toString` and `UInt64.ofNat`. They only work in a register. If the number is from 2⁶³ on, it's the same error as for no memory. It's never a wrong number.
 - A function that answers with a `Nat`, and one that only looks at values. There a `Nat` still has to fit in a register, and the claim says so.
-- `Int`, and everything that looks at one.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
+
+### Numbers below 0
+
+An `Int` can be below 0. Lean has two constructors for it, and for the compiler it's a value like any other:
+
+```lean
+structure Place where
+  x : Int
+  y : Int
+
+def Place.turn (p : Place) : Place := ⟨-p.y, p.x⟩
+
+theorem turn_compiled (p : Place) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made p) :: others)) :
+    Makes linux Place.turn.code leanCounts desk (desk, w, P) p.turn others P (Place.turn.room p) 240
+
+theorem turn_small (p : Place) (small : -2 ^ 31 < p.y ∧ p.y < 2 ^ 31) : Place.turn.room p = 24
+```
+
+- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 240 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
+- **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and the numbers in it need none.
+
+**What an `Int` looks like.** So far there's only a word for one from −2³¹ to 2³¹ − 1:
+
+```lean
+def Layout.intOf (L : Layout) (i : Int) : Nat := L.nat.of (BitVec.ofInt L.intBits i).toNat
+```
+
+- **Math:** int(i) = 2 · (i mod 2³²) + 1, for −2³¹ ≤ i < 2³¹
+- **English:** it's 32 bits, and below 0 it's counted down from 2³². So −1 looks like 2³² − 1. The 1 at the end says that it's no address. That's how Lean's own runtime does it on a computer with 64 bits.
+
+If one gets larger than that on the way, the function gives the same error as for no memory, and `f.room` says so: then it's 2⁶⁴ − 1, and nobody has that much. It's never a wrong number.
+
+**How it works out something.** An `Int` is `Int.ofNat n` or `Int.negSucc n`, and the second one is −n − 1. A question about the word says which one it is, and gives n. From there on it's a function on natural numbers. So `intAdd` in `Whole.lean` is ordinary Lean with four cases, and `int_add` proves that it's Lean's own `+`. `Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those.
+
+This is what works so far, in functions that make values:
+
+- **Working out:** `i + j`, `i - j`, `i * j`, `-i`, `i / j`, `i % j`, `i.natAbs`, `min`, `max`, and `(n : Int)` for a `Nat`
+- **Asking:** `<`, `≤`, `=`, `≠` and `==`, and `match i with | .ofNat n => … | .negSucc n => …`
+- **Keeping them:** in lists, arrays, trees and structures of your own
+
+**What doesn't work yet:**
+
+- One that needs more than 32 bits. Lean has a block for those, like the one for a large `Nat`.
+- Functions that answer with a number and only look at values. They don't know what an `Int` looks like.
+- Powers, bits and `toString`.
 
 ### What a function costs
 
@@ -1699,7 +1743,7 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
    3. Arrays and strings. This is done, but for making a `ByteArray`.
-   4. [Numbers of any size](#numbers-of-any-size). Adding, subtracting, multiplying and comparing are done. Dividing, bits, text and `Int` come next.
+   4. [Numbers of any size](#numbers-of-any-size). Adding, subtracting, multiplying and comparing are done, and so is [an `Int` that fits in a word](#numbers-below-0). Dividing, bits, text and larger `Int`s come next.
    5. Functions as values.
 
    Then the compiled code and Lean's own can hand each other values both ways. For that, both have to take their memory from the same place.
@@ -1806,6 +1850,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/BigTimes.lean` | multiplying, word by word |
 | 5 | `LeanLean/BigMade.lean` | the same steps, said about a `Nat` |
 | 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
+| 5 | `LeanLean/Whole.lean` | `Int`: asking its word something, taking it apart, making a new one, and working with it |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -1827,6 +1872,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
 | 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
 | 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean |
+| 5 | `Pool/Whole.lean` | `Pool/WholeArm.lean` | adding, multiplying and dividing `Int`s as machine code |
 | 6 | `X86/Program.lean` | | what a whole program promises |
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
 | 6 | `X86/Pictures.lean` | | the same for a program that shows one picture after the other |
@@ -1862,6 +1908,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `AnySize.lean`, `X86/AnySize.lean`, `X86/AnySizeMore.lean`, `Arm/AnySize.lean` and `Arm/AnySizeMore.lean`: functions on numbers of any size, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
+- `Whole.lean`, `X86/Whole.lean`, `X86/WholeMore.lean`, `Arm/Whole.lean` and `Arm/WholeMore.lean`: functions on numbers that can be below 0, and their machine code.
+- `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.
