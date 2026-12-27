@@ -81,7 +81,7 @@ ON_NUMBERS = {
     "sumBoth": ([SMALL] * 2, lambda m, n: max(m, n) * (max(m, n) + 1) // 2), "firstFew": ([A, A], first_few)}
 # The ones that multiply, divide and work with bits. Lean's own answers for dividing by zero and for moving bits too far are here once more.
 ON_NUMBERS |= {
-    "tenth": ([A], lambda x: x // 10), "eighths": ([A], lambda x: x * 8 % 2**64 // 64 + x % 1024), "nearEdges": ([EDGE], lambda x: ((x + 4095) * 9 + 4096 * 3 + 2**31 - 1) * 3 + 2**31),
+    "tenth": ([A], lambda x: x // 10), "bigNumber": ([A], lambda x: (x + 0x123456789abcdef0) % 2**64 % 10**12), "eighths": ([A], lambda x: x * 8 % 2**64 // 64 + x % 1024), "nearEdges": ([EDGE], lambda x: ((x + 4095) * 9 + 4096 * 3 + 2**31 - 1) * 3 + 2**31),
     "nearEdgesDown": ([EDGE], lambda x: ((x - 4095) * 9 - 4096 * 3 - 2**31 + 1) * 3 - 2**31), "orThem": ([A], lambda x: ((x | 1) * 3 | 2**31 - 1) * 3 % 2**64 | 2**31),
     "masks": ([A] * 2, lambda x, y: x % 2 + y % 256 * 3 + x % 2**16 * 5 + y % 2**31 * 7 + x % 2**32 * 9 + (y & 6) * 11 + (x & 2**31) * 13),
     "moves": ([A] * 2, lambda x, y: (x * 2 % 2**64 ^ y >> 63) + (y << 63 & 2**63 ^ x >> 1) + (x << 17) + (y >> 40)),
@@ -1064,6 +1064,48 @@ def fibs(n, a, b):
     return out
 
 
+def share_room(a, b):
+    """The same for `a // b` or `a % b`."""
+    return number_room(a, words_of(a) + words_of(b) + 1)
+
+
+def power_room(n, k):
+    """The same for nᵏ, one factor after the other."""
+    return sum(product_room(n**i, n) for i in range(k))
+
+
+PIECE = 10**18
+
+
+def cut_room(n):
+    """How much room it can take to cut the last 18 digits off, and to make them text with zeros in front."""
+    r = n % PIECE
+    zeros = 18 - len(str(r))
+    return 2 * share_room(n, PIECE) + literal("") + sum(literal("0") + joins("0" * i, "0") for i in range(zeros)) + NUMBER_TEXT + joins("0" * zeros, str(r))
+
+
+def number_text(n):
+    """How much room a number of any size can take as text."""
+    if n < PIECE:
+        return NUMBER_TEXT
+    room, text = literal(""), ""
+    while n >= PIECE:
+        room, n, text = room + cut_room(n) + joins(str(n)[-18:], text), n // PIECE, str(n)[-18:] + text
+    return room + NUMBER_TEXT + joins(str(n), text)
+
+
+def common(a, b):
+    """Euclid's way, and how many boxes it can take."""
+    room = CONS
+    while b:
+        room, a, b = room + share_room(a, b), b, a % b
+    return a, room
+
+
+def digits(n):
+    return [int(d) for d in str(n)]
+
+
 def factorials(n, k, m):
     out = []
     for _ in range(n):
@@ -1111,7 +1153,16 @@ MAKES = {
     "factorials": (["nat"] * 3, NATS, lambda n, k, m: factorials(n, k, m), lambda n, k, m: CONS * n + sum(adds([k + i], 1) + product_room(x, k + i) for i, x in enumerate(factorials(n, k, m))), None),
     "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
     "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
-    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16, None),
+    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
+    "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
+    "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
+    "digitsOf": (["nat", NATS], NATS, lambda n, ds: digits(n) + ds, lambda n, ds: CONS * len(str(n)) + sum(2 * share_room(n // 10**i, 10) for i in range(len(str(n)) - 1)), None),
+    "power": (["nat"] * 2, NATS, lambda n, k: [n**k], lambda n, k: power_room(n, k) + CONS, None),
+    "shifted": (["nat"] * 2, NATS, lambda n, k: [n << k, n >> k], lambda n, k: 2 * power_room(2, k) + product_room(n, 2**k) + share_room(n, 2**k) + 2 * CONS, None),
+    "bitsOfBoth": (["nat"] * 2, NATS, lambda n, m: [n & m, n | m, n ^ m], lambda n, m: 3 * number_room(max(n, m), max(words_of(n), words_of(m))) + 3 * CONS, None),
+    "lowest": (["nat"], ("option", "word"), lambda n: (n % 2**64,), lambda n: BOX + 16, None),
+    "nearPowers": (["nat"], NATS, lambda n: [2**64 + n, n % 2**32, n >> 70],
+                   lambda n: large_room(2**64) + sum_room(2**64, n) + share_room(n, 2**32) + large_room(2**70) + share_room(n, 2**70) + 3 * CONS, None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1144,20 +1195,20 @@ MAKES = {
     "repeated": (["text"], "text", lambda s: s + s, lambda s: joins(s, s), None),
     "shout": (["text"], "text", lambda s: s + "!", lambda s: literal("!") + joins(s, "!"), None),
     "endLine": (["text"], "text", lambda s: s + "\n", lambda s: literal("\n") + joins(s, "\n"), None),
-    "numberText": (["nat"], "text", str, lambda n: NUMBER_TEXT, None),
+    "numberText": (["nat"], "text", str, number_text, None),
     "wordText": (["bare word"], "text", lambda n: str(n // 4), lambda n: NUMBER_TEXT, None),
     "hello": (["text"], "text", lambda s: f"Hello, {s}!", lambda s: literal("Hello, ") + literal("!") + joins("Hello, ", s, "!"), None),
-    "answer": (["text", "nat"], "text", lambda s, n: f"{s} = {n}\n", lambda s, n: literal(" = ") + NUMBER_TEXT + literal("\n") + joins(s, " = ", str(n), "\n"), None),
+    "answer": (["text", "nat"], "text", lambda s, n: f"{s} = {n}\n", lambda s, n: literal(" = ") + number_text(n) + literal("\n") + joins(s, " = ", str(n), "\n"), None),
     "orNobody": (["text"], "text", lambda s: s or "nobody", lambda s: literal("") + literal("nobody"), None),
     "longer": (["text"] * 2, "text", lambda s, t: t if len(s) < len(t) else s, lambda s, t: 0, 0),
     "sameOr": (["text"] * 2, "text", lambda s, t: s if s == t else f"{s}/{t}", lambda s, t: literal("/") + joins(s, "/", t), None),
     "lines": ([TEXTS], "text", lambda xs: "".join(x + "\n" for x in xs), lambda xs: literal("") + sum(literal("\n") + joins(x, "\n", "".join(y + "\n" for y in xs[i + 1:])) for i, x in enumerate(xs)), None),
     "joined": ([("array", "text")], "text", "".join, lambda xs: literal("") + joins("", *xs), None),
-    "commas": ([NATS], "text", lambda xs: "".join(f"{x}, " for x in xs) + ".", lambda xs: literal(".") + sum(NUMBER_TEXT + literal(", ") + joins(str(x), ", ", "".join(f"{y}, " for y in xs[i + 1:]) + ".") for i, x in enumerate(xs)), None),
+    "commas": ([NATS], "text", lambda xs: "".join(f"{x}, " for x in xs) + ".", lambda xs: literal(".") + sum(number_text(x) + literal(", ") + joins(str(x), ", ", "".join(f"{y}, " for y in xs[i + 1:]) + ".") for i, x in enumerate(xs)), None),
     "stars": (["nat"], "text", lambda n: "*" * n, lambda n: literal("") + n * literal("*") + joins("", *"*" * n), None),
     "withName": ([("array", "text"), "text"], ("array", "text"), lambda xs, s: xs + [s + "."], lambda xs, s: literal(".") + joins(s, ".") + room_for(len(xs) + 1), None),
     "without": ([TEXTS, "text"], TEXTS, lambda xs, s: [x for x in xs if x != s], lambda xs, s: CONS * len(xs), 0),
-    "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: 2 * NUMBER_TEXT + literal("and") + 3 * CONS, None)}
+    "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
 
 
 def joins(first, *more):
@@ -1220,6 +1271,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials"):
                     xs[0] = few()
+                if name in ("Making.power", "Making.shifted"):
+                    xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
@@ -1268,8 +1321,6 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
-            # So far only a number that fits in a word can become text.
-            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0]), "lastDigit": lambda: xs[0] >= LIMIT}.get(name_, bool)()
             if name_ in CATCHES:
                 can = what(*xs)
                 got = pool.read(gives, w) if w else None
@@ -1278,9 +1329,9 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                if unused >= most and not too_big:
+                if unused >= most:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
-            elif too_big or pool.read(gives, w) != (what or merge)(*xs):
+            elif pool.read(gives, w) != (what or merge)(*xs):
                 sys.exit(f"{name} gave a wrong answer.")
             elif alone and new is not None:
                 in_place += 1
