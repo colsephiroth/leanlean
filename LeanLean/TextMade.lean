@@ -9,9 +9,6 @@ namespace LeanLean
 /-- The bytes of a string. -/
 abbrev textBytes (s : String) : List UInt8 := s.toByteArray.data.toList
 
-/-- How many boxes a string of `k` bytes needs, if it gets a block that's a power of 2. `at_` is where the bytes start, and `more` is how many come at the end. -/
-def textNeed (at_ more k : Nat) : Nat := rowRoom (at_ + (k + more))
-
 theorem length_le_bytes (s : String) : s.length ≤ s.utf8ByteSize := by
   have each (cs : List Char) : cs.length ≤ cs.utf8Encode.size := by
     induction cs with
@@ -64,10 +61,10 @@ theorem number_pre (C : Counts L) {a : Word} {r : Nat} (fine : Fine C desk P.byt
   ⟨fine, start, .inl ok.1, ok.2.1, ok.2.2, rfl⟩
 
 /-- A number as text. -/
-theorem number_took {a : Word} {P' : Pool} (h : Took C desk l (.value a (.text (digits i.toNat) (digits i.toNat).length) :: R) P') (hi : i = BitVec.ofNat 64 i') (small : i' < 2 ^ 64) :
+theorem number_took {a : Word} {P' : Pool} (h : Took C desk l (.value a (.text (digitBytes i.toNat) (digitBytes i.toNat).length) :: R) P') (hi : i = BitVec.ofNat 64 i') (small : i' < 2 ^ 64) :
     Took C desk l (.value a (MadeOf.made (Nat.repr i')) :: R) P' := by
   have e : i.toNat = i' := by rw [hi, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-  have : MadeOf.made (Nat.repr i') = Made.text (digits i.toNat) (digits i.toNat).length := by
+  have : MadeOf.made (Nat.repr i') = Made.text (digitBytes i.toNat) (digitBytes i.toNat).length := by
     rw [e, ← (bytes_number i').2, ← (bytes_number i').1]; rfl
   rw [this]; exact h
 

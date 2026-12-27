@@ -54,9 +54,9 @@ def Pool.text (C : Counts L) (desk a : Word) (r : Nat) (bs : List UInt8) (l : Na
 /-! ## Numbers -/
 
 /-- The digits of a number, but none for 0. -/
-def digitsBefore (n : Nat) : List UInt8 := if n = 0 then [] else digits n
+def digitsBefore (n : Nat) : List UInt8 := if n = 0 then [] else digitBytes n
 
-theorem digits_next (n : Nat) : digits n = digitsBefore (n / 10) ++ [48 + .ofNat (n % 10)] := by
+theorem digits_next (n : Nat) : digitBytes n = digitsBefore (n / 10) ++ [48 + .ofNat (n % 10)] := by
   by_cases h : n < 10
   · rw [digits_small h, digitsBefore, ite_eq_left (by omega)]; rfl
   · rw [digits_big h, digitsBefore, ite_eq_right (by omega)]
@@ -95,7 +95,7 @@ structure Digits (C : Counts L) (desk : Word) (left : Nat) (c : Piece) (a : Word
 
 /-- **Write the digits of `n`**, the first one first. `p` is a power of 10, the one that the next digit counts. -/
 def putDigits (C : Counts L) (desk a n p i : Word) (r left : Erased Nat) (R : Erased (List Holder)) (P : Pool) (h : Digits C desk left.out P.bytes.out a r.out n.toNat p.toNat i.toNat R.out) :
-    {r' : Word × Pool // Writing C desk left.out r'.2.bytes.out a r.out (digits n.toNat) R.out ∧ r'.1.toNat = (digits n.toNat).length} :=
+    {r' : Word × Pool // Writing C desk left.out r'.2.bytes.out a r.out (digitBytes n.toNat) R.out ∧ r'.1.toNat = (digitBytes n.toNat).length} :=
   have p0 : p ≠ 0 := fun e => by obtain ⟨j, k⟩ := h.power; have := Nat.pow_pos (n := j) (show 0 < 10 by decide); rw [e] at k; have : (0 : Word).toNat = 0 := rfl; omega
   have pos : 0 < p.toNat := Nat.pos_of_ne_zero fun e => p0 (BitVec.eq_of_toNat_eq e)
   let q := n / p
@@ -108,15 +108,15 @@ def putDigits (C : Counts L) (desk a n p i : Word) (r left : Erased Nat) (R : Er
     show (q % 10).toNat % 2 ^ 8 = _
     rw [BitVec.toNat_umod, hq]; rfl
   have next := digits_next (n.toNat / p.toNat)
-  have short : (digits (n.toNat / p.toNat)).length ≤ 20 := digits_short (Nat.lt_of_le_of_lt (Nat.div_le_self ..) h.small)
-  have len : i.toNat + 1 = (digits (n.toNat / p.toNat)).length := by rw [next, List.length_append, h.at_]; rfl
+  have short : (digitBytes (n.toNat / p.toNat)).length ≤ 20 := digits_short (Nat.lt_of_le_of_lt (Nat.div_le_self ..) h.small)
+  have len : i.toNat + 1 = (digitBytes (n.toNat / p.toNat)).length := by rw [next, List.length_append, h.at_]; rfl
   have big : a.toNat + r.out < 2 ^ 64 := (h.soFar.fine.room_has h.soFar.there).1
   have room := h.room
   have k := h.soFar.byte b (by rw [← h.at_]; omega)
   have ha : (a + i).toNat + L.rows.textAt = a.toNat + (L.rows.textAt + (digitsBefore (n.toNat / p.toNat / 10)).length) := by
     rw [BitVec.toNat_add, ← h.at_]; omega
   let P₁ := P.setByte (a + i) L.rows.textAt b ⟨Nat.le_refl _, by rw [ha]; exact k.1⟩
-  have w : Writing C desk left.out P₁.bytes.out a r.out (digits (n.toNat / p.toNat)) R.out := by
+  have w : Writing C desk left.out P₁.bytes.out a r.out (digitBytes (n.toNat / p.toNat)) R.out := by
     rw [Pool.setByte_out, ha]; exact k.2.same (by rw [hb]; exact next.symm)
   have hi : (i + 1).toNat = i.toNat + 1 := word_next (n := 20) (by omega) (by decide)
   if one : p = 1 then ⟨(i + 1, P₁), by subst one; have : (1 : Word).toNat = 1 := rfl; rw [this, Nat.div_one] at w len; exact ⟨w, hi.trans len⟩⟩ else
@@ -131,7 +131,7 @@ def putDigits (C : Counts L) (desk a n p i : Word) (r left : Erased Nat) (R : Er
     putDigits C desk a n (p / 10) (i + 1) r left R P₁ (by
       obtain ⟨j, e⟩ := tens
       have pos : 0 < 10 ^ j := Nat.pow_pos (by decide)
-      have same : digitsBefore (n.toNat / (p / 10).toNat / 10) = digits (n.toNat / p.toNat) := by
+      have same : digitsBefore (n.toNat / (p / 10).toNat / 10) = digitBytes (n.toNat / p.toNat) := by
         rw [hp, Nat.div_div_eq_div_mul, show p.toNat / 10 * 10 = p.toNat by omega, digitsBefore, ite_eq_right (Nat.ne_of_gt (Nat.div_pos pn (by omega)))]
       exact ⟨w.same same.symm, room, h.small, ⟨j, by rw [hp]; omega⟩, .inr (by omega), by rw [same, hi]; exact len⟩)
 termination_by p.toNat
@@ -140,7 +140,7 @@ decreasing_by rw [hp]; omega
 /-- **The text of a number**, in the empty block `a`. -/
 def numberText (C : Counts L) (desk a n cap : Word) (r l : Erased Nat) (R : Erased (List Holder)) (P : Pool)
     (h : Fine C desk P.bytes.out (.room a r.out :: R.out) ∧ (a ≠ 0 ∧ P.bytes.out.left desk = l.out) ∧ IsSize r.out ∧ L.rows.textAt + 28 ≤ r.out ∧ L.rows.ends.length ≤ 8 ∧ cap = BitVec.ofNat 64 (r.out - L.rows.textAt)) :
-    {P' : Pool // Took C desk l.out (.value a (.text (digits n.toNat) (digits n.toNat).length) :: R.out) P'} :=
+    {P' : Pool // Took C desk l.out (.value a (.text (digitBytes n.toNat) (digitBytes n.toNat).length) :: R.out) P'} :=
   have st := Writing.start h.1 h.2.1.1 h.2.2.1 (by have := h.2.2.2.1; omega)
   let p := (powerFor ⟨n⟩ 1 (by decide)).toBitVec
   let P₁ := P.set a C.roomAt cap st.1
@@ -152,16 +152,16 @@ def numberText (C : Counts L) (desk a n cap : Word) (r l : Erased Nat) (R : Eras
     simp only [Erased.out_mk]
     refine ⟨?_, by have := h.2.2.2.1; omega, n.isLt, ⟨i, hp⟩, by rw [hp]; exact low, by rw [z]; rfl⟩
     rw [e₁, z, h.2.2.2.2.2]; exact st.2)
-  have w : Writing C desk (P.bytes.out.left desk) x.1.2.bytes.out a r.out (digits n.toNat) R.out := by have := x.2.1; simpa only [Erased.out_mk] using this
-  have len : x.1.1.toNat = (digits n.toNat).length := x.2.2
+  have w : Writing C desk (P.bytes.out.left desk) x.1.2.bytes.out a r.out (digitBytes n.toNat) R.out := by have := x.2.1; simpa only [Erased.out_mk] using this
+  have len : x.1.1.toNat = (digitBytes n.toNat).length := x.2.2
   have short := digits_short n.isLt
   have big := (w.fine.room_has w.there).1
   have k := w.word L.rows.ends h.2.2.2.2.1 (by have := h.2.2.2.1; omega)
-  have ha : (a + x.1.1).toNat + L.rows.textAt = a.toNat + (L.rows.textAt + (digits n.toNat).length) := by
+  have ha : (a + x.1.1).toNat + L.rows.textAt = a.toNat + (L.rows.textAt + (digitBytes n.toNat).length) := by
     rw [BitVec.toNat_add, len]; have := h.2.2.2.1; omega
   let P₂ := x.1.2.set (a + x.1.1) L.rows.textAt L.endWord ⟨Nat.le_refl _, by rw [ha]; exact k.1.room, fun y hy => k.1.has y (by rw [← ha]; exact hy)⟩
   have e₂ : P₂.bytes.out = _ := Pool.set_out ..
-  let P₃ := closeText C desk a (x.1.1 + L.endSize) x.1.1 r (.mk (digits n.toNat).length) (.mk (P.bytes.out.left desk)) (.mk (digits n.toNat)) R P₂ (by
+  let P₃ := closeText C desk a (x.1.1 + L.endSize) x.1.1 r (.mk (digitBytes n.toNat).length) (.mk (P.bytes.out.left desk)) (.mk (digitBytes n.toNat)) R P₂ (by
     simp only [Erased.out_mk]
     refine ⟨by rw [e₂, ha]; exact k.2, ?_, BitVec.eq_of_toNat_eq (len.trans (Nat.mod_eq_of_lt (by omega)).symm), by omega⟩
     apply BitVec.eq_of_toNat_eq; rw [Layout.endSize, BitVec.toNat_add, len, BitVec.toNat_ofNat, BitVec.toNat_ofNat, List.length_append]; omega)

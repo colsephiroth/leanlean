@@ -30,23 +30,23 @@ def putLine (b : Buf) (n : Nat) (h : 1 < b.size) : Buf :=
 /-! ## They do what `toString` does -/
 
 /-- The digits of a number, as bytes of text. -/
-def digits (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8Wrapping
+def digitBytes (n : Nat) : List UInt8 := (Nat.toDigits 10 n).map fun c => c.val.toUInt8Wrapping
 
 private theorem digit_byte : ∀ d < 10, (Nat.digitChar d).val.toUInt8Wrapping = 48 + UInt8.ofNat d := by decide
 
-theorem digits_small {n : Nat} (h : n < 10) : digits n = [48 + .ofNat (n % 10)] := by
-  rw [digits, Nat.toDigits_of_lt_base h, List.map_singleton, digit_byte n h, Nat.mod_eq_of_lt h]
-theorem digits_big {n : Nat} (h : ¬ n < 10) : digits n = digits (n / 10) ++ [48 + .ofNat (n % 10)] := by
-  rw [digits, Nat.toDigits_of_base_le (by decide) (by omega), List.map_append, List.map_singleton, digit_byte _ (Nat.mod_lt _ (by decide))]; rfl
+theorem digits_small {n : Nat} (h : n < 10) : digitBytes n = [48 + .ofNat (n % 10)] := by
+  rw [digitBytes, Nat.toDigits_of_lt_base h, List.map_singleton, digit_byte n h, Nat.mod_eq_of_lt h]
+theorem digits_big {n : Nat} (h : ¬ n < 10) : digitBytes n = digitBytes (n / 10) ++ [48 + .ofNat (n % 10)] := by
+  rw [digitBytes, Nat.toDigits_of_base_le (by decide) (by omega), List.map_append, List.map_singleton, digit_byte _ (Nat.mod_lt _ (by decide))]; rfl
 
-private theorem length_from (n soFar : Nat) (h : soFar + n ≤ 2 ^ 64) : lengthFrom n soFar h = soFar + (digits n).length := by
+private theorem length_from (n soFar : Nat) (h : soFar + n ≤ 2 ^ 64) : lengthFrom n soFar h = soFar + (digitBytes n).length := by
   fun_induction lengthFrom n soFar h with
   | case1 n soFar _ h => rw [digits_small h]; rfl
   | case2 n soFar _ h ih => rw [ih, digits_big h, List.length_append]; simp only [List.length_singleton]; omega
 
 /-- What `putFrom` leaves behind: the digits in front, and the rest as it was. -/
-private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = (digits n).length) :
-    (putFrom b n i h).size = b.size ∧ (putFrom b n i h).address = b.address ∧ (putFrom b n i h).items.out.toList = digits n ++ b.items.out.toList.drop (i + 1) := by
+private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = (digitBytes n).length) :
+    (putFrom b n i h).size = b.size ∧ (putFrom b n i h).address = b.address ∧ (putFrom b n i h).items.out.toList = digitBytes n ++ b.items.out.toList.drop (i + 1) := by
   have wrote (b : Buf) (n i : Nat) (h : i < b.size) : (b.set i (48 + .ofNat (n % 10))).items.out.toList = b.items.out.toList.set i (48 + .ofNat (n % 10)) :=
     (congrArg Vector.toList (Buf.items_set ..)).trans (Vector.toList_set ..)
   fun_induction putFrom b n i h with
@@ -61,9 +61,9 @@ private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = 
     | cons x xs => rfl
   | case2 b n big h c =>
     rw [digits_big big] at long
-    have : (digits (n / 10)).length = 0 := by simpa using long.symm
+    have : (digitBytes (n / 10)).length = 0 := by simpa using long.symm
     have := Nat.length_toDigits_pos (b := 10) (n := n / 10)
-    simp [digits] at *
+    simp [digitBytes] at *
   | case3 b n i h c big far ih =>
     rw [digits_big big] at long ⊢
     simp only [List.length_append, List.length_singleton] at long
@@ -76,7 +76,7 @@ private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = 
     rw [List.drop_set, List.drop_eq_getElem_cons len]; simp
 
 /-- The text of a number is made of its digits, one byte for each. -/
-theorem bytes_number (n : Nat) : (toString n).toByteArray.data.toList = digits n ∧ (toString n).length = (digits n).length := by
+theorem bytes_number (n : Nat) : (toString n).toByteArray.data.toList = digitBytes n ∧ (toString n).length = (digitBytes n).length := by
   have each (cs : List Char) (small : ∀ c ∈ cs, c.isDigit) : cs.utf8Encode.data.toList = cs.map fun c => c.val.toUInt8 := by
     induction cs with
     | nil => rfl
@@ -91,15 +91,15 @@ theorem bytes_number (n : Nat) : (toString n).toByteArray.data.toList = digits n
       rfl
   have := each _ fun c h => Nat.isDigit_of_mem_toDigits (b := 10) (n := n) (by decide) (by decide) h
   rw [Nat.toString_eq_ofList_toDigits, String.toByteArray_ofList, this]
-  exact ⟨rfl, by simp [digits]⟩
+  exact ⟨rfl, by simp [digitBytes]⟩
 
-private theorem bytes_line (n : Nat) : asBytes (toString n ++ "\n") = (digits n ++ [10]).map UInt8.toBitVec := by
+private theorem bytes_line (n : Nat) : asBytes (toString n ++ "\n") = (digitBytes n ++ [10]).map UInt8.toBitVec := by
   rw [asBytes, String.toByteArray_append, ByteArray.data_append, Array.toList_append, (bytes_number n).1]; rfl
 
 /-- A number that fits in a register has 20 digits at most. -/
-theorem digits_short {n : Nat} (h : n < 2 ^ 64) : (digits n).length ≤ 20 := by
+theorem digits_short {n : Nat} (h : n < 2 ^ 64) : (digitBytes n).length ≤ 20 := by
   have := (Nat.length_toDigits_le_iff (b := 10) (n := n) (k := 20) (by decide) (by decide)).2 (by omega)
-  simpa [digits] using this
+  simpa [digitBytes] using this
 
 /-- **English:** count from 1 on, for the end of the line, and you get the length of the whole line. -/
 theorem lengthFrom_one (n : Nat) (h : 1 + n ≤ 2 ^ 64) : lengthFrom n 1 h = (asBytes (toString n ++ "\n")).length := by
@@ -109,7 +109,7 @@ theorem lengthFrom_one (n : Nat) (h : 1 + n ≤ 2 ^ 64) : lengthFrom n 1 h = (as
 theorem line_short (n : Nat) (h : n < 2 ^ 64) : 1 < (asBytes (toString n ++ "\n")).length ∧ (asBytes (toString n ++ "\n")).length ≤ 21 := by
   have := (Nat.length_toDigits_le_iff (b := 10) (n := n) (k := 20) (by decide) (by decide)).2 (by omega)
   have := Nat.length_toDigits_pos (b := 10) (n := n)
-  rw [bytes_line]; simp [digits]; omega
+  rw [bytes_line]; simp [digitBytes]; omega
 
 /-- **Math:** if |b| is the length of that text, then putLine(b, n) has the bytes of n's text and a new line in it, and is where b was.
 

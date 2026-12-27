@@ -38,6 +38,7 @@ import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
 import Tests.X86.ArrayClaims
+import Tests.X86.TextClaims
 import Tests.X86.Catching
 import Tests.X86.PoolCheats
 import Tests.Arm.Compiled
