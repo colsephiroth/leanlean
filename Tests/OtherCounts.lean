@@ -20,6 +20,7 @@ def other : Layout where
   bare i := BitVec.ofNat 64 (8 * i + 5)
   alone s := if s = 8 then none else some { shift := 3, plus := 5 }
   nat    := { shift := 3, plus := 5 }
+  intBits := 20
   real w := w.toNat % 8 = 0
   rows   := { sizeAt := 16, linksAt := 32, bytesAt := 33, lettersAt := 8, textAt := 32, ends := [1, 2] }
   tag_inside ks := by have := leanLayout.tag_inside ks; omega
@@ -28,6 +29,7 @@ def other : Layout where
   parts_apart := leanLayout.parts_apart
   bare_once i j hi hj h := by have := congrArg BitVec.toNat h; simp only [BitVec.toNat_ofNat] at this; omega
   bare_unreal i hi := by simp only [BitVec.toNat_ofNat]; omega
+  int_fits := by decide
 
 /-- **Math:** of the 64 bits of a cell's first word, 0 to 7 say the constructor, 8 to 23 the count, 24 to 39 the size and 40 to 47 the number of links, most = 200, and mask = 7
 
