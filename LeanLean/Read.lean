@@ -485,10 +485,24 @@ macro "small_question" : tactic => `(tactic| first
   | (simp_all; done)
   | (simp_all; omega))
 
-/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. -/
+/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. One of those can be deep inside of another, and the same part can come up many times, so it remembers what became of each. -/
 partial def bareGhosts (e : Expr) : Expr :=
-  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else
-    e.replace fun | mkApp2 (.const ``Erased.out _) _ (mkApp2 (.const ``Erased.mk _) _ x) => some (bareGhosts x) | _ => none
+  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else (go e).run' {} |>.run
+where
+  go (e : Expr) : StateT (Std.HashMap ExprStructEq Expr) Id Expr := do
+    if e.isAtomic then return e
+    if let some r := (← get)[ExprStructEq.mk e]? then return r
+    let r ← match e with
+      | .app (.app (.const ``Erased.out _) _) (.app (.app (.const ``Erased.mk _) _) x) => go x
+      | .app f a => do let (f', a') := (← go f, ← go a); pure (if f == f' && a == a' then e else .app f' a')
+      | .lam n t b i => return .lam n (← go t) (← go b) i
+      | .forallE n t b i => return .forallE n (← go t) (← go b) i
+      | .letE n t v b i => return .letE n (← go t) (← go v) (← go b) i
+      | .mdata d b => return .mdata d (← go b)
+      | .proj n i b => return .proj n i (← go b)
+      | _ => pure e
+    modify (·.insert ⟨e⟩ r)
+    return r
 
 /-- `q`, from `h : p`, where both are the same once `(Erased.mk x).out` is `x`. -/
 partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
