@@ -1,4 +1,5 @@
 import Tests.Single
+import LeanLean.Making
 import LeanLean.Pool.Arm
 
 /-! Functions from `Tests/Single.lean` as Arm machine code. -/
