@@ -72,6 +72,8 @@ def usesLib (e : Expr) : Bool := (e.find? (· == libVar)).isSome
 initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsSpare
 /-- And it can turn out that it calls itself, and also calls one that can need any amount of the stack. Nobody can say how much that is together. So it starts again, and then all of them look how much is left. -/
 initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCare
+/-- Or that it has to remember more at once than there are registers. Then it starts again, and opens the cells as late as it can. -/
+initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsFewer
 
 /-- With only that around. -/
 def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
@@ -2689,11 +2691,11 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 
 /-- After it's known which constructor `v` is, get whatever is needed from it. If `v` itself isn't needed any more, take it apart. -/
-partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
+partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Option Piece' := none) : MakeM Expr := do
   let some kn := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
   let some (now, is, parts) := kn.now? | throwError "I don't know which constructor this is:{indentExpr v}"
   let some i := s.has.findIdx? (·.isFor v) | return ← k s
-  let wanted := parts.filter fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v))
+  let wanted := (just?.map (#[·])).getD (parts.filter fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v)))
   if wanted.isEmpty then return ← k s
   let m ← read
   let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
@@ -2715,7 +2717,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
   let w := kn.word
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let links := wanted.filter (·.role == .linked)
-  if mentions v s.cur || kn.free then
+  if mentions v s.cur || kn.free || just?.isSome then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
   let some real := kn.real? | throwError "I don't know that this is an address:{indentExpr v}"
@@ -4010,13 +4012,21 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
     let about := spot.about s
+    let unwanted (h : Has) : Bool := match h with | .value v .. => !s.wants v s.cur | _ => false
+    if m.way.early then
+      let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a).eraseDups
+      if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
+    -- With few registers left, what nobody needs goes first, before the next cell gets opened.
+    if !m.way.early && s.has.any unwanted then return ← dropAll (← s.itself) unwanted running
     if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v about then
       if p.role matches .inside _ then return ← loading s k.v p running
       let small ← pure !(← isOnly k.type) <&&> neverAddress (← inferType p.v)
       if small && spot.looks then return ← peeking s k.v p running
+      -- With few registers left, a question about one thing gets a copy of just that one, and the rest of the cell stays where it is.
+      if !m.way.early && spot.looks && !(← isOnly k.type) then return ← gettingAt s k.v running p
       return ← gettingAt s k.v running
     let s ← s.itself
-    dropAll s (fun h => match h with | .value v .. => !s.wants v s.cur | _ => false) fun s => do
+    dropAll s unwanted fun s => do
       match spot.todo with
       | .again .. | .first .. => throwError "that's done already"
       | .size v => sizing s spot v running
@@ -4111,6 +4121,7 @@ partial def costing (s : Now) : MakeM Expr := do
   if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v (spot.about s) then
     if p.role matches .inside _ then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
+    if !m.way.early && spot.looks && !(← isOnly k.type) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
   let s := { s with has := s.has.filter fun h => match h with | .value v .. => s.wants v s.cur | _ => false }
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
@@ -4368,6 +4379,8 @@ structure Going where
   careful : Bool := false
   asked   : Bool := careful
   spares  : Bool := false
+  /-- Does it open old cells early, so that new ones can go there? -/
+  early   : Bool := true
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. If that isn't enough either, everything that it calls has to look too. -/
 def withSpare (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
@@ -4377,10 +4390,11 @@ def withSpare (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low
     | more + 1 => do
       try write how catch e =>
         let .internal id _ := e | throw e
-        let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true } else throw e
+        let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
+          else if id == needsFewer && how.early then pure { how with early := false } else throw e
         before.restore
         go how more
-  go { careful } 2
+  go { careful } 3
 
 /-- Compile this one, and first everything that it calls. -/
 partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : TermElabM Unit := do
@@ -4591,6 +4605,8 @@ def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 /-- Make the second function for `what`. `root` is the function that somebody wants to compile, and `doing` are the ones that wait for this one. -/
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
+  let ours := way
+  let way := { way with early := way.early && how.early }
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
@@ -4617,7 +4633,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let lowFor (w : Expr) : MetaM Low := do
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
-    let (low, _) ← (withSpare careful fun how => makeLow way backend root (what :: doing) w how).run
+    let (low, _) ← (withSpare careful fun how => makeLow ours backend root (what :: doing) w how).run
     if measure?.isSome && low.deep then throw (.internal needsCare)
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
@@ -5012,7 +5028,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
       if isMarkedBorrowed (argument info.type i) && ((← mattersFor type) == .linked || ((← whnf type).isForall && !(← isProp type))) then
         throwError "So far a function that makes values gets everything to keep, so leave out the @& in front of the type of '{x}'."
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
-  let way := { ← wayFor counts with target := mkConst backend.target }
+  let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   let go (way : Way) : TermElabM Low := do
     let low ← withSpare false fun how => makeLow way backend after [] what how

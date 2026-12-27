@@ -193,6 +193,8 @@ structure Way where
   early  : Bool := true
   /-- The computer that it's for. Only functions that get handed around need to know. -/
   target : Expr := default
+  /-- How many registers there are to work in, for a function that gets so many numbers. -/
+  regs   : Nat → Nat := fun _ => 1000
 
 def Way.C (w : Way) : Expr := mkConst w.counts
 def Way.fine (w : Way) (desk P : Expr) (holders : Expr) : Expr := mkAppN (mkConst ``LeanLean.Fine) #[mkNatLit 64, w.layout, w.C, desk, poolBytes P, holders]
