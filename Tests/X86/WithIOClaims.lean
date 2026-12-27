@@ -8,7 +8,7 @@ open ST.Internal (Void)
 
 /-- **Math:** for all x, y and every world, the code always comes back from (x, y) with bothOf(x, y), or with 0 if there are less than room(bothOf, x, y) boxes -/
 theorem bothOf_compiled (x y : UInt64) (world : Void IO.RealWorld) (desk : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out others) :
-    Makes linux bothOf.code leanCounts desk (desk, x, y, P) (bothOf x y world) others P (bothOf.room x y world) 192 := bothOf.compiled x y world desk others P h
+    Makes linux bothOf.code leanCounts desk (desk, x, y, P) (bothOf x y world) others P (bothOf.room x y world) 288 := bothOf.compiled x y world desk others P h
 
 /-- **Math:** bothOf(x, y) = error "zero" if x = 0 or y = 0, and else ok [[x], [y]] -/
 theorem bothOf_says (x y : UInt64) (world : Void IO.RealWorld) :
