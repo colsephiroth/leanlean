@@ -19,6 +19,24 @@ def a_nat():
     return random.choice([2**63, 2**63 - 1, 2**(64 * k) - 1, 2**(64 * k), 2**(64 * k) + random.randrange(9), random.getrandbits(64 * k), random.getrandbits(64 * k - 1) << 1 | 1])
 
 
+def an_int():
+    """An `Int`, often a small one or one right where it stops to fit in a word."""
+    return random.choice([random.randrange(-6, 9), random.randrange(-2000, 2000), random.randrange(-2**15, 2**15), random.randrange(-2**31, 2**31), 2**31 - 1 - random.randrange(3), random.randrange(3) - 2**31])
+
+
+def whole(*xs):
+    """These have to fit in a word on the way, or the function gives up."""
+    if not all(-2**31 <= x < 2**31 for x in xs):
+        raise OverflowError
+    return xs[-1]
+
+
+def share(i, j):
+    """How often `j` goes into `i`, and what's left. That's never below 0."""
+    left = i % abs(j)
+    return whole((i - left) // j), left
+
+
 def fib(n):
     a, b = 0, 1
     for _ in range(n):
@@ -858,6 +876,8 @@ def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
     if kind in ("byte", "answer") or kind == "nat" and x < LIMIT:
         return bare(x)
+    if kind == "int":
+        return bare(x % 2**32)
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
@@ -948,6 +968,10 @@ class Pool:
             if self.word(w + 4, 3) != 0 or not k <= self.word(w + 8, 4) or self.word(w + 16) != w + 24 or n < LIMIT or words_of(n) != k:
                 sys.exit("A big number says something wrong about itself.")
             return n
+        if kind == "int":
+            if w % 2 == 0 or w >= 2**33:
+                sys.exit("An `Int` isn't one any more.")
+            return (w // 2 + 2**31) % 2**32 - 2**31
         if kind == "word":
             return self.word(w + 8)
         link = lambda i: self.word(w + 8 + 8 * i)
@@ -1073,6 +1097,7 @@ def factorials(n, k, m):
 
 WORDS, NATS, BYTES, ANSWERS = ("list", "word"), ("list", "nat"), ("list", "byte"), ("list", "answer")
 ARRAY, WORDS_ARRAY = ("array", "nat"), ("array", "word")
+INTS = ("list", "int")
 TEXTS = ("list", "text")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
@@ -1112,6 +1137,17 @@ MAKES = {
     "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
     "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
     "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16, None),
+    # Numbers that can be below 0. So far they have to fit in a word.
+    "intWork": (["int"] * 2, INTS, lambda i, j: [whole(i + j), whole(i - j), whole(i * j), whole(-i)], lambda i, j: 4 * CONS, None),
+    "intShare": (["int"] * 2, INTS, lambda i, j: [*share(i, j)] if j else [], lambda i, j: 2 * CONS, None),
+    "intAsk": (["bare byte", "int", "int"], ANSWERS, lambda k, i, j: [int([i < j, i <= j, i > j, i == j, i != j, i < -3 or j >= 1000][min(k, 5)])], lambda k, i, j: CONS, None),
+    "intSum": ([INTS], "int", lambda xs: whole(0, *itertools.accumulate(xs)), lambda xs: 0, 0),
+    "intInsert": (["int", INTS], INTS, lambda i, xs: (lambda k: xs[:k] + [i] + xs[k:])(next((k for k, j in enumerate(xs) if i <= j), len(xs))), lambda i, xs: CONS * (len(xs) + 1), None),
+    "sizes": ([INTS], NATS, lambda xs: [abs(x) for x in xs], lambda xs: CONS * len(xs), 0),
+    "signs": ([INTS], ANSWERS, lambda xs: [int(x < 0) for x in xs], lambda xs: CONS * len(xs), 0),
+    "difference": (["nat"] * 2, "int", lambda a, b: whole(a, b, a - b), lambda a, b: 0, None),
+    "Point.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (whole(-p[1]), p[0]), lambda p: CONS, 0),
+    "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [whole(x + k) for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)), None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1203,7 +1239,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     if set(codes) != {"Making." + n for n in [*MAKES, *CATCHES]}:
         sys.exit("The functions that make values aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
-    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
+    any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), "answer": lambda: random.randrange(2),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -1228,6 +1264,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 if name in ("Making.ask", "Making.askSmall"):
                     xs[0] = random.randrange(7)
                     xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
+                if name == "Making.intAsk":
+                    xs = [random.randrange(7), xs[1], random.choice([xs[2], xs[1], max(xs[1] - 1, -2**31)])]
                 if name == "Making.sameOr" and random.random() < 0.5:
                     xs[1] = xs[0]
                 if name == "Making.without" and xs[0] and random.random() < 0.7:
@@ -1270,8 +1308,11 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} changed something outside of the pool.")
             # So far only a number that fits in a word can become text.
             too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0]), "lastDigit": lambda: xs[0] >= LIMIT}.get(name_, bool)()
+            try:
+                can = (what or merge)(*xs)
+            except OverflowError:
+                too_big = True
             if name_ in CATCHES:
-                can = what(*xs)
                 got = pool.read(gives, w) if w else None
                 if got not in can or (unused >= most and got != can[0]):
                     sys.exit(f"{name} gave a wrong answer.")
@@ -1280,7 +1321,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 ran_out += 1
                 if unused >= most and not too_big:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
-            elif too_big or pool.read(gives, w) != (what or merge)(*xs):
+            elif too_big or pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")
             elif alone and new is not None:
                 in_place += 1
