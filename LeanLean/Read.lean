@@ -2167,7 +2167,9 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
       type := mkAppN type.getAppFn #[mkNatLit 64, T, α, β, i, j, code, x, y, most]
   let new := type.isAppOf ``Runs
   let stack := type.getArg! (if new then 12 else 9)
-  if let (true, some t) := (move, r.trust?) then proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
+  if let (true, some t) := (move, r.trust?) then
+    proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
+    type ← inferType proof
   if let some i := (← get).fns.findIdx? (·.1 == f) then return (i, proof, stack, type)
   let code ← bytesOf (f ++ r.backend.names ++ `code)
   modify fun s => { s with fns := s.fns.push (f, { code }) }

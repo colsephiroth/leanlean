@@ -44,6 +44,11 @@ def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
   let type := mkAppN (mkConst ``Lib) #[way.target, way.layout, way.C]
   withLCtx (({} : LocalContext).mkLocalDecl libVar.fvarId! `lib type) #[{ className := ``Lib, fvar := libVar }] k
 
+/-- Does a function of this type get the functions that a program hands around first? -/
+def takesLib : Expr → Bool
+  | .forallE _ d _ _ => d.isAppOf ``Lib
+  | _ => false
+
 /-- The second function itself. -/
 def Low.fn (low : Low) : Expr := if low.lib then mkApp (mkConst low.name) libVar else mkConst low.name
 
@@ -2782,7 +2787,7 @@ partial def makeLow (way : Way) (chip : Name) (root : Name) (doing : List Expr) 
     -- Whoever asked for a call to `f` means the function that does the work too.
     if let some f := what.getLambdaBody.getAppFn.constName? then
       if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
-    let lib := (← getConstInfo name).type.bindingDomain!.isAppOf ``Lib
+    let lib := takesLib (← getConstInfo name).type
     let low : Low := { name, chip, what, need? := some need, uses := (← used.get).map (·.name), lib }
     modifyEnv (lows.addEntry · low)
     return low
@@ -2874,7 +2879,7 @@ where
         let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default }
         let body ← (costing s).run maker
         addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
-      return if (← getConstInfo name).type.bindingDomain!.isAppOf ``Lib then mkApp (mkConst name) libVar else mkConst name
+      return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
   noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 v)) | _ => none
   /-- `f x` for a function that somebody handed over, the way that people write it. -/
   plainCalls (e : Expr) : Expr := e.replace fun e =>
@@ -2974,7 +2979,8 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   unless info.levelParams.isEmpty do throwError "So far I can only compile a function for certain types, and '{name}' is for all types."
   let what ← forallTelescopeReducing info.type fun xs _ => do
     for x in xs, i in [0:xs.size] do
-      if isMarkedBorrowed (argument info.type i) && (← mattersFor (← inferType x)) == .linked then
+      let type ← inferType x
+      if isMarkedBorrowed (argument info.type i) && ((← mattersFor type) == .linked || ((← whnf type).isForall && !(← isProp type))) then
         throwError "So far a function that makes values gets everything to keep, so leave out the @& in front of the type of '{x}'."
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
   let way := { ← wayFor counts with target := mkConst backend.target }

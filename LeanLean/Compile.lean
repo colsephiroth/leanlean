@@ -497,6 +497,7 @@ def stackOf (b : Backend) (loop? : Option Loop) (params : Array Expr) (count : N
       else if let some t ← depth? n.theirs then s := { s with base := max s.base (b.frame count n.at_ n.args t) }
       else
         if (collectFVars {} n.theirs).fvarIds.any fun x => !params.contains (.fvar x) then
+          if (bareGhosts n.theirs).isAppOf ``Lib.stack then throwError "This calls a function that comes out of another value, and so far the claim can't say how much of the stack that takes. It can only talk about the function's own arguments."
           throwError "How much of the stack this needs depends on something that the function only finds out on the way:{indentExpr n.theirs}"
         let c := b.frame count n.at_ n.args 0
         -- For the same function twice, the bigger one counts.

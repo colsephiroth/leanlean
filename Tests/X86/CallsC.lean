@@ -325,7 +325,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
     have l₂ : Loaded asChip negative.code place (neg c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩
     obtain ⟨p₃, -⟩ := one_of K room (c := (neg c₁, ())) (m := m) (i := .ret) (off := 6) (sits [0x48, 0x89, 0xf8, 0x48, 0xf7, 0xd8] [] _ rfl) (Nat.one_dvd _) l₂
       (by show c₁.pc + 3 = _; rw [pc₁, BitVec.add_assoc]; rfl) trivial (fun a h => .inr (.inr (.inr h))) fun _ h => h.elim
-    exact p₁.trans (.step fine (step is) p₃)
+    exact (p₁.alone rfl).trans (.step fine (step is) (p₃.alone rfl))
   have home {place back : Word} {s : knowsNeg.chip.S} (call : Call (linuxOn knowsNeg) negative.code place back x s) :
       ((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
