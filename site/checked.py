@@ -5,16 +5,16 @@
     python3 -I site/checked.py FOLDER KEY try     for a pull request
 
 KEY is the name of the newest build that main has put into GitHub's cache, or nothing. check.yml puts one there only when every proof has passed, and the name ends with its commit.
-The site has the last list of links with it (proofs.json.gz), for when no newer build is there. So most of the time this needs no Lean at all.
+The site has the last list of links with it (proofs.json.xz), for when no newer build is there. So most of the time this needs no Lean at all.
 
 What belongs together stays together:
 - The definitions, the proofs and the README's words come from a version that's checked.
 - ideas.json says what's built. So it comes from the newest version that still has the same Lean as the checked one.
 - The page itself is the newest one, except when one merge changes Lean and the page at once. Then the page waits for that check too, with everything after it.
 
-In FOLDER, for make.py: `code`, the files to read Lean and ideas.json from, `checked.json`, and `links.json` if there's a list already. For the steps after this one: `links` and `quick`, yes or no.
+In FOLDER, for make.py: `code`, the files to read Lean and ideas.json from, `checked.json`, and `proofs.json.xz` if there's a list already. For the steps after this one: `links` and `quick`, yes or no.
 """
-import gzip, hashlib, json, os, subprocess, sys
+import hashlib, json, lzma, os, subprocess, sys
 folder, key, trying = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:] == ["try"]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -36,8 +36,9 @@ def say(**k):
 head = git("rev-parse", "HEAD")
 git("fetch", "-q", "origin", "+refs/heads/site:refs/remotes/origin/site")
 kept = None
-if git("cat-file", "-e", "origin/site:proofs.json.gz", ok=(0, 1, 128)) == 0:
-    kept = json.loads(gzip.decompress(git("show", "origin/site:proofs.json.gz", raw=True)))
+if git("cat-file", "-e", "origin/site:proofs.json.xz", ok=(0, 1, 128)) == 0:
+    file = git("show", "origin/site:proofs.json.xz", raw=True)
+    kept = json.loads(lzma.decompress(file))
 
 def choose(proofs):
     """From one checked version: where the ideas and the page come from."""
@@ -70,7 +71,7 @@ os.makedirs(folder)
 git("worktree", "add", "-q", "--detach", os.path.join(folder, "code"), code)
 with open(os.path.join(folder, "checked.json"), "w") as f: json.dump(dict(commit=proofs, reader=reader(page)), f)
 if links:
-    with open(os.path.join(folder, "links.json"), "w") as f: json.dump(links["links"], f)
+    with open(os.path.join(folder, "proofs.json.xz"), "wb") as f: f.write(file)
 name = lambda c: git("log", "-1", "--format=%h %s", c)
 print("Proofs:", name(proofs)); print("Ideas: ", name(code)); print("Page:  ", name(page))
 for c in git("rev-list", "--first-parent", f"{code}..{head}").split():

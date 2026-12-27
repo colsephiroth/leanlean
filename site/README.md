@@ -23,7 +23,7 @@ The job doesn't wait for the proofs. Another one checks those, and that takes mu
 
 `ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
 
-The list of links between proofs is kept next to the finished site, in `proofs.json.gz`. That's why most runs need no Lean.
+The list of links between proofs is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 

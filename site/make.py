@@ -11,7 +11,7 @@ If something in ideas.json doesn't fit the code any more, this says what, and en
 
 On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the Lean files come from there, from a version that has all its proofs checked, and only the page is the newest one.
 """
-import collections, gzip, hashlib, json, os, re, shutil, subprocess, sys
+import collections, hashlib, json, lzma, os, re, shutil, subprocess, sys
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
 folder, checked = os.path.abspath(sys.argv[1]), os.environ.get("CHECKED")
@@ -26,8 +26,9 @@ def read(path):
 
 # ---- from Lean: what uses what
 raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
-if checked and os.path.exists(os.path.join(checked, "links.json")): raw = os.path.join(checked, "links.json")
+kept = checked and os.path.join(checked, "proofs.json.xz")      # the list from the last time, next to what checked.py says about this one
 if raw: links = json.load(open(raw))
+elif kept and os.path.exists(kept): links = json.loads(lzma.open(kept).read())["links"]
 else:
     mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean").split("\n")]
     r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods, cwd=os.path.dirname(here))
@@ -219,7 +220,9 @@ text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
 if checked:      # for checked.py, the next time
-    with open(os.path.join(folder, "proofs.json.gz"), "wb") as f: f.write(gzip.compress(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode(), mtime=0))
+    if not os.path.exists(kept):
+        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
+    shutil.copy(kept, folder)
 for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
