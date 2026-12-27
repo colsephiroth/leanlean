@@ -388,12 +388,11 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 
 #### The example program becomes Conway’s Game of Life
 
-A whole program that draws the game as it moves, with a proof that it follows the rules. It takes the place of the one that prints a number.
+A whole program that draws the game as it moves, with a proof that every picture follows the rules. It took the place of the one that prints a number, which is still there as a test.
 
 - **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
-- **State:** being built. Strings can be made now, so what’s left for printing it is that `compile_program` learns to print text.
-- **README:** not there yet
-- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP)
+- **README:** the top of the README, and layer 6
+- **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](chat/2026-12-26.md#FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](chat/2026-12-26.md#BEHk1Mgfa8Jn87mHZVxbUP) · “Merge 52” [Dec 27, 12:19 AM](chat/2026-12-27.md#M2ygoHHS5ZFnEFhqbSWY1R)
 
 ### Errors and trust
 
@@ -503,11 +502,11 @@ One document with all the definitions, changed in the same pull request as the c
 
 #### A map of LeanLean, always up to date
 
-It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The graphics chip keeps what’s drawn already, so that dragging and zooming don’t draw everything again. The links between built parts come from Lean, and the page loads the newest graph when you open it.
+It shows what’s built, in progress, in scope and out of scope, as one graph that folds. Each node opens to its definition, math, plain English and purpose. It fills the whole window, like a board that you drag and zoom, and runs as WebAssembly on a canvas. The graphics chip keeps what’s drawn already, so that dragging and zooming don’t draw everything again, and boxes outside the window are skipped. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** A link from Lean can’t claim a connection that the code doesn’t have.
 - **Before:** A part of the page with its own scroll bars, made of HTML.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](chat/2026-12-26.md#VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](chat/2026-12-26.md#XdTpGGYPcwA27AjQhKvQJ1)
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](chat/2026-12-26.md#RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](chat/2026-12-26.md#83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](chat/2026-12-26.md#8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](chat/2026-12-26.md#EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](chat/2026-12-26.md#XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](chat/2026-12-26.md#6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](chat/2026-12-26.md#3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](chat/2026-12-26.md#EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](chat/2026-12-26.md#A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](chat/2026-12-26.md#PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](chat/2026-12-26.md#VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](chat/2026-12-26.md#XdTpGGYPcwA27AjQhKvQJ1) · “feels like your rendering all nodes including the hidden ones even in a non-visible way” [Dec 27, 12:48 AM](chat/2026-12-27.md#2v488WpxdAxziD95hMCARE) · “Merge 58” [Dec 27, 12:58 AM](chat/2026-12-27.md#MPUd35QhJtKxWrSfQ29nFh)
 
 #### A public site that follows `main`
 
@@ -628,7 +627,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 
 ## Where the README says something different
 
-Compared with the README on `main` at `ebefd31`, December 26. I changed neither.
+Compared with the README on `main` at `c85b7b1`, December 27. I changed neither.
 
 - **Catching a lack of memory:** Number 8 of the README’s open list says that a function that says `New` and catches it is still missing for lists. `make` does that now, and layer 5 describes it.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](chat/2026-12-25.md#94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
