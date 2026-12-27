@@ -1,6 +1,6 @@
 import LeanLean
 
-/-! The README's functions, as normal Lean functions with normal proofs. -/
+/-! The design's functions, as normal Lean functions with normal proofs. -/
 
 namespace Tests
 open LeanLean
@@ -30,7 +30,7 @@ theorem good_others (b : Buf) (h : 0 < b.size) (i : Nat) (hi : i < b.size) (ne :
 @[grind] def double (x : UInt64) : UInt64 := x.wrappingAdd x
 theorem double_eq (x : UInt64) : double x = 2 * x := by grind
 
-/-! `xs[i]`, `xs[i]?` and `xs[i]!` are Lean's own, and they mean what the README says. -/
+/-! `xs[i]`, `xs[i]?` and `xs[i]!` are Lean's own, and they mean what the design says. -/
 example (xs : Array Nat) (i : Nat) (h : i < xs.size) : xs[i]? = some xs[i] ∧ xs[i]! = xs[i] := by simp [h]
 example (xs : Array Nat) (i : Nat) (h : ¬ i < xs.size) : xs[i]? = none ∧ xs[i]! = default := by simp [h]
 

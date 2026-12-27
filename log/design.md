@@ -24,7 +24,7 @@ The project changed its name and its direction several times. Decisions from bef
 
 ## In force now
 
-“README” says where the README has it. “From” is where Cole said it.
+“README” says where the README has it. Since December 27, layers 2 to 6 stand in chapters of their own, in the folder [Snippets](../Snippets). “From” is where Cole said it.
 
 ### What LeanLean is
 
@@ -502,7 +502,7 @@ Anyone can read it and reuse it.
 
 #### The README is the design
 
-One document with all the definitions, changed in the same pull request as the code.
+One document with all the definitions, changed in the same pull request as the code. On December 27, Cole had the chapters on layers 2 to 6 moved into `Snippets/`, and the comparison with the code moved out of the build: it runs once a day, and nothing waits for it.
 
 - **Before:** A separate design page, and my idea of three tabs.
 - **From:** “Keep it as one” [Dec 25, 9:19 PM](https://leanlean.fillinger.xyz/#log-AFJvBCRSDRQchhrSrvQgsT) · “this document and should just be the readme” [Dec 25, 9:19 PM](https://leanlean.fillinger.xyz/#log-NLwh1R5rjrnHN55NutfNX1) · “Yes, merge it” [Dec 25, 9:35 PM](https://leanlean.fillinger.xyz/#log-MixvuWKQpNq1BZ19r4FSwn)

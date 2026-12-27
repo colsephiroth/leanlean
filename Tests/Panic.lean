@@ -202,7 +202,7 @@ end Panic
 
 /-! ## What it says
 
-The first two are the example in README.md. -/
+The first two are the example in `Snippets/Safe.md`. -/
 
 /--
 warning: If there's nothing there, `names[day]!` quietly carries on with a default value.
