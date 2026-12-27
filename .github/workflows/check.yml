@@ -46,7 +46,7 @@ jobs:
         name: See if this can make a difference to a proof or to the compiled code
         id: look
         # Only for a pull request into main. One that goes on top of another could be pointed at main later, and then it brings the other one's changes along without a new check.
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        if: github.event_name == 'pull_request' && github.base_ref == 'try-skip-base'
         run: |
           # With --no-renames, a file that moves counts at both places.
           git diff --name-only --no-renames -z HEAD^1 HEAD | python3 -I -c '
