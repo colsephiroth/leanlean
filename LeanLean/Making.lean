@@ -70,6 +70,8 @@ def usesLib (e : Expr) : Bool := (e.find? (· == libVar)).isSome
 
 /-- While a function gets written, it can turn out that it calls one that somebody handed over. Then it all starts again, with the note that says how much of the stack is left for that. -/
 initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsSpare
+/-- And it can turn out that it calls itself, and also calls one that can need any amount of the stack. Nobody can say how much that is together. So it starts again, and then all of them look how much is left. -/
+initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCare
 
 /-- With only that around. -/
 def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
@@ -4361,14 +4363,24 @@ partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
         let type ← inferType y
         unless ← isGoneType type do sayable type (t :: seen)
 
-/-- First without the note about how much of the stack is left, and if that doesn't work, with it. -/
-def withSpare (write : Bool → TermElabM Low) : TermElabM Low := do
+/-- How a function goes about the stack: does everything that it calls look how much is left, did somebody ask for that, and does it have the note itself? -/
+structure Going where
+  careful : Bool := false
+  asked   : Bool := careful
+  spares  : Bool := false
+
+/-- First without the note about how much of the stack is left, and if that doesn't work, with it. If that isn't enough either, everything that it calls has to look too. -/
+def withSpare (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
   let before ← saveState
-  try write false catch e =>
-    let .internal id _ := e | throw e
-    unless id == needsSpare do throw e
-    before.restore
-    write true
+  let rec go (how : Going) : Nat → TermElabM Low
+    | 0 => write how
+    | more + 1 => do
+      try write how catch e =>
+        let .internal id _ := e | throw e
+        let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true } else throw e
+        before.restore
+        go how more
+  go { careful } 2
 
 /-- Compile this one, and first everything that it calls. -/
 partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : TermElabM Unit := do
@@ -4499,8 +4511,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let same ← match spare[0]? with
             | some s => mkAppM ``note_out #[s, R]
             | none => mkAppM ``Erased.out_mk #[R]
-          let isSame := if anywhere then #[some same] else #[]
-          let value ← mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ (if anywhere then #[none] else #[]) ++ isSame ++ #[some y, some proof, some keeps, some (← last x)])
+          let value ← mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ #[none, some same, some y, some proof, some keeps, some (← last x)])
           let bare := bareGhosts claim
           let some value ← sameBare claim bare value | throwError "I can't say this in a simpler way:{indentExpr claim}"
           let claim := bare
@@ -4578,7 +4589,8 @@ where
 def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 
 /-- Make the second function for `what`. `root` is the function that somebody wants to compile, and `doing` are the ones that wait for this one. -/
-partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (careful spares : Bool) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
+partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
+  let { careful, spares, .. } := how
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
@@ -4605,7 +4617,8 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let lowFor (w : Expr) : MetaM Low := do
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
-    let (low, _) ← (withSpare fun spares => makeLow way backend root (what :: doing) w careful spares).run
+    let (low, _) ← (withSpare careful fun how => makeLow way backend root (what :: doing) w how).run
+    if measure?.isSome && low.deep then throw (.internal needsCare)
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
   let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
@@ -4712,7 +4725,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
       if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
     let lib := takesLib (← getConstInfo name).type
     let deep := (← sunk.get) || (← used.get).any (·.deep)
-    let low : Low := { name, chip, what, deep, careful := careful && spares, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none }
+    let low : Low := { name, chip, what, deep, careful := how.asked && spares, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none }
     modifyEnv (lows.addEntry · low)
     return low
 where
@@ -5002,7 +5015,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let way := { ← wayFor counts with target := mkConst backend.target }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   let go (way : Way) : TermElabM Low := do
-    let low ← withSpare fun spares => makeLow way backend after [] what false spares
+    let low ← withSpare false fun how => makeLow way backend after [] what how
     compileLow backend low.name
     return low
   -- If there aren't enough registers to do it the best way, there's one that needs fewer.

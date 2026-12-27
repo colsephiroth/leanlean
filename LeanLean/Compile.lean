@@ -773,12 +773,8 @@ def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
     return ← forallTelescope (← typeAt f) fun xs _ => do
       let x := (← withSize f xs)[s.recArgPos]!
-      let type ← whnf (← inferType x)
-      if type.isConstOf ``Nat then return ← mkLambdaFVars xs x
-      -- For a value, that's how deep it is.
-      if type.isAppOfArity ``List 1 then return ← mkLambdaFVars xs (← mkAppM ``List.length #[x])
-      let some d ← deepOf? type | throwError "'{f}' calls itself with a smaller{indentExpr type}\nSo far I need a number that gets smaller. You can say which one with termination_by."
-      mkLambdaFVars xs (mkApp3 (mkConst ``Deep.deep) type d x)
+      let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
+      mkLambdaFVars xs n
   forallTelescope (← typeAt f) fun xs _ => do
     -- Lean keeps the measure in the function's definition.
     let mut e := (info.value?.getD (mkConst f)).beta (← withSize f xs)
@@ -787,10 +783,29 @@ def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
         if h : 4 < args.size then
           let m ← withTransparency .default <| whnfCore (mkApp args[2]! args[4])
           return ← mkLambdaFVars xs (← tidy m)
+      -- Several things, where the first one that changes gets smaller. If the others don't grow then, all of them together get smaller too.
+      if let (``WellFounded.fix, args) := e.getAppFnArgs then
+        if h : 5 < args.size then
+          if let (``WellFoundedRelation.rel, #[_, order]) := args[2].getAppFnArgs then if let (``invImage, #[_, _, g, _]) := order.getAppFnArgs then
+            let ns ← (← pairs 20 (← withTransparency .default <| whnfCore (mkApp g args[5]))).mapM (sizeFor? ·)
+            if let some ns := ns.mapM id then if let some n := ns.getLast? then
+                return ← mkLambdaFVars xs (← tidy (← ns.dropLast.foldrM (fun a b => mkAppM ``HAdd.hAdd #[a, b]) n))
       let some e' ← delta? e | break
       e := e'.headBeta
     throwError "'{f}' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i."
 where
+  /-- How big this is. For a value, that's how deep it is. -/
+  sizeFor? (x : Expr) : MetaM (Option Expr) := do
+    let type ← whnf (← inferType x)
+    if type.isConstOf ``Nat then return some x
+    if type.isAppOfArity ``List 1 then return some (← mkAppM ``List.length #[x])
+    return (← deepOf? type).map fun d => mkApp3 (mkConst ``Deep.deep) type d x
+  /-- What's in `(a, b, c)`. -/
+  pairs : Nat → Expr → MetaM (List Expr)
+    | 0, e => return [e]
+    | more + 1, e => do
+      let (``Prod.mk, #[_, _, a, b]) := (← whnfCore e).getAppFnArgs | return [e]
+      return a :: (← pairs more b)
   tidy (m : Expr) : MetaM Expr := do
     let m ← instantiateMVars m
     Meta.transform m (post := fun e => do
