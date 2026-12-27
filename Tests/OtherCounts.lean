@@ -63,6 +63,7 @@ def otherCounts : Counts other where
     simp only [other] at h ⊢; split at h
     · cases h
     · cases h; simp only [InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
+  int_short := by decide
   nat_unreal n small := by simp only [other, InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
   roomAt := 24
   arrayTag := 250
@@ -77,11 +78,13 @@ def otherCounts : Counts other where
   bigTag := 253
   bigRoom := { shift := 24, width := 32 }
   bigSize := { shift := 0, width := 24 }
+  bigSign := { shift := 60, width := 1 }
   bigAt := 40
   bigMost := 2 ^ 20
   big_tags := by decide
   big_first := by decide
   big_apart := by simp only [Bits.Apart]; omega
+  big_sign := ⟨rfl, by simp only [Bits.Apart]; omega, by simp only [Bits.Apart]; omega⟩
   big_fits := by decide
 
 fill_in_pool otherCounts

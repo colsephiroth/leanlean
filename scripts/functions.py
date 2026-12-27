@@ -20,21 +20,15 @@ def a_nat():
 
 
 def an_int():
-    """An `Int`, often a small one or one right where it stops to fit in a word."""
-    return random.choice([random.randrange(-6, 9), random.randrange(-2000, 2000), random.randrange(-2**15, 2**15), random.randrange(-2**31, 2**31), 2**31 - 1 - random.randrange(3), random.randrange(3) - 2**31])
-
-
-def whole(*xs):
-    """These have to fit in a word on the way, or the function gives up."""
-    if not all(-2**31 <= x < 2**31 for x in xs):
-        raise OverflowError
-    return xs[-1]
+    """An `Int` of any size, often a small one or one right where it stops to fit in a word or in a register."""
+    near = random.randrange(-3, 4)
+    return random.choice([random.randrange(-6, 9), random.randrange(-2000, 2000), random.randrange(-2**31, 2**31), 2**31 + near, near - 2**31, random.randrange(-2**62, 2**62), 2**63 + near, near - 2**63, a_nat(), -a_nat()])
 
 
 def share(i, j):
     """How often `j` goes into `i`, and what's left. That's never below 0."""
     left = i % abs(j)
-    return whole((i - left) // j), left
+    return (i - left) // j, left
 
 
 def fib(n):
@@ -870,15 +864,15 @@ def sum_room(*xs):
 
 
 class Big(Cell):
-    """A number that's too big for a word: how many words there's room for, how many there are, where they are, and then the words, the lowest one first."""
+    """A number that's too big for a word: how many words there's room for, how many there are, where they are, and then the words, the lowest one first. If it's below 0, how many there are is counted down from 2³²."""
     def __init__(self, n):
         super().__init__(BIG, [])
-        self.n, k = n, words_of(n)
+        self.n, self.below, k = abs(n), n < 0, words_of(abs(n))
         self.size = fits(24 + 8 * (k + random.choice([0, 0, 1, 2, 7])))
 
     def head(self, count):
         k = words_of(self.n)
-        self.inside = (((self.size - 24) // 8).to_bytes(4, "little") + k.to_bytes(4, "little") + (self.at_ + 24).to_bytes(8, "little") + self.n.to_bytes(8 * k, "little")
+        self.inside = (((self.size - 24) // 8).to_bytes(4, "little") + (2**32 - k if self.below else k).to_bytes(4, "little") + (self.at_ + 24).to_bytes(8, "little") + self.n.to_bytes(8 * k, "little")
                        + random.randbytes(self.size - 24 - 8 * k))
         return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag])
 
@@ -887,7 +881,7 @@ def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
     if kind in ("byte", "answer", "day", "world") or kind == "nat" and x < LIMIT:
         return bare(x)
-    if kind == "int":
+    if kind == "int" and -(2**31) <= x < 2**31:
         return bare(x % 2**32)
     if kind == "function":
         # The address of its code, what it remembers, and a `none` that the tests have there.
@@ -895,7 +889,7 @@ def build(kind, x, known):
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
-    if kind == "nat":
+    if kind in ("nat", "int"):
         out = Big(x)
     elif kind == "word":
         out = Cell(0, [], x.to_bytes(8, "little"))
@@ -981,13 +975,17 @@ class Pool:
                 return w // 2
             if kind != "nat" or self.word(w + 7, 1) != BIG:
                 sys.exit("A number isn't one any more.")
-            k = self.word(w + 12, 4)
-            n = self.word(w + 24, 8 * k)
-            if self.word(w + 4, 3) != 0 or not k <= self.word(w + 8, 4) or self.word(w + 16) != w + 24 or n < LIMIT or words_of(n) != k:
+            n = self.large(w)
+            if n < LIMIT:
                 sys.exit("A big number says something wrong about itself.")
             return n
         if kind == "int":
-            if w % 2 == 0 or w >= 2**33:
+            if w % 2 == 0:
+                n = self.large(w) if self.word(w + 7, 1) == BIG else 0
+                if -(2**31) <= n < 2**31:
+                    sys.exit("An `Int` isn't one any more.")
+                return n
+            if w >= 2**33:
                 sys.exit("An `Int` isn't one any more.")
             return (w // 2 + 2**31) % 2**32 - 2**31
         if kind == "word":
@@ -1027,13 +1025,23 @@ class Pool:
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
         if kind[0] == "or error":
-            # What comes of an `IO`. The errors here are all a `userError`, and that has number 7.
+            # What comes of an `IO`. The errors here are all a `userError`, and that has number 18.
             if self.word(w + 7, 1) == 0:
                 return self.read(kind[1], link(0))
-            if self.word(link(0) + 7, 1) != 7:
+            if self.word(link(0) + 7, 1) != 18:
                 sys.exit("That's another kind of error.")
             return "error", self.read("text", self.word(link(0) + 8))
         return None if w == NIL else (self.read(kind[1], link(0)),)
+
+    def large(self, w):
+        """The number in this block."""
+        k = self.word(w + 12, 4)
+        below = k >= 2**31
+        k = 2**32 - k if below else k
+        n = self.word(w + 24, 8 * k) if k <= self.word(w + 8, 4) else 0
+        if self.word(w + 4, 3) != 0 or self.word(w + 16) != w + 24 or n == 0 or words_of(n) != k:
+            sys.exit("A big number says something wrong about itself.")
+        return -n if below else n
 
     def right(self, name, held):
         """Every cell says exactly how many have it, and every box is in a cell that somebody has, in a free one, or was never used. So nothing got lost, and nothing is free twice."""
@@ -1106,6 +1114,67 @@ def adds(xs, k):
 def downs(n, xs):
     """The same for counting down from `n`, one for each of these at most."""
     return sum(number_room(n - i, words_of(n - i)) for i in range(min(n, len(xs))))
+
+
+def int_room(i, words=1):
+    """How many boxes a new `Int` can take, if there may be `words` words in it on the way."""
+    return 0 if -(2**31) <= i < 2**31 else max(32, 1 << (24 + 8 * words - 1).bit_length())
+
+
+def from_size(i):
+    """The same for making it from how far it is from 0."""
+    return int_room(i, words_of(-i) if i < 0 else 1)
+
+
+def size_room(*xs):
+    """And for how far these are from 0."""
+    return sum(number_room(abs(i), words_of(abs(i))) for i in xs)
+
+
+def two_small(i, j):
+    return all(-(2**31) <= x < 2**31 for x in (i, j))
+
+
+def gap_room(i, j):
+    """Room for |i| - |j|."""
+    big = max(abs(i), abs(j))
+    return size_room(i, j) + number_room(big, words_of(big)) + from_size(abs(i) - abs(j))
+
+
+def plus_room(i, j):
+    if two_small(i, j):
+        return int_room(i + j)
+    if (i < 0) != (j < 0):
+        return max(gap_room(i, j), gap_room(j, i))
+    return size_room(i, j) + adds([abs(i)], abs(j)) + from_size(i + j)
+
+
+def minus_room(i, j):
+    """For i - j. With 0 the two signs are different here."""
+    if two_small(i, j):
+        return int_room(i - j)
+    if (i < 0) == (j < 0):
+        return max(gap_room(i, j), gap_room(j, i))
+    return size_room(i, j) + adds([abs(i)], abs(j)) + from_size(i - j)
+
+
+def times_room(i, j):
+    return int_room(i * j) if two_small(i, j) else size_room(i, j) + product_room(abs(i), abs(j)) + from_size(i * j)
+
+
+def turned_room(i):
+    return int_room(-i) if two_small(i, 0) else size_room(i) + from_size(-i)
+
+
+def division_room(i, j):
+    """For both `i / j` and `i % j`."""
+    up, left = share(i, j)
+    if two_small(i, j):
+        return int_room(up) + int_room(left)
+    a, b = abs(i), abs(j)
+    less = number_room(a, words_of(a))
+    room = 2 * size_room(i, j) + 2 * share_room(a, b) + from_size(up) + from_size(left)
+    return room if i >= 0 else room + 2 * less + adds([(a - 1) // b, (a - 1) % b], 1) + size_room(j) + number_room(b, words_of(b))
 
 
 LARGE = 123456789012345678901234567890
@@ -1230,17 +1299,20 @@ MAKES = {
     "factorials": (["nat"] * 3, NATS, lambda n, k, m: factorials(n, k, m), lambda n, k, m: CONS * n + sum(adds([k + i], 1) + product_room(x, k + i) for i, x in enumerate(factorials(n, k, m))), None),
     "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
     "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
-    # Numbers that can be below 0. So far they have to fit in a word.
-    "intWork": (["int"] * 2, INTS, lambda i, j: [whole(i + j), whole(i - j), whole(i * j), whole(-i)], lambda i, j: 4 * CONS, None),
-    "intShare": (["int"] * 2, INTS, lambda i, j: [*share(i, j)] if j else [], lambda i, j: 2 * CONS, None),
+    # Numbers that can be below 0, of any size too.
+    "intWork": (["int"] * 2, INTS, lambda i, j: [i + j, i - j, i * j, -i], lambda i, j: 4 * CONS + plus_room(i, j) + minus_room(i, j) + times_room(i, j) + turned_room(i), None),
+    "intShare": (["int"] * 2, INTS, lambda i, j: [*share(i, j)] if j else [], lambda i, j: 2 * CONS + division_room(i, j) if j else 0, None),
     "intAsk": (["bare byte", "int", "int"], ANSWERS, lambda k, i, j: [int([i < j, i <= j, i > j, i == j, i != j, i < -3 or j >= 1000][min(k, 5)])], lambda k, i, j: CONS, None),
-    "intSum": ([INTS], "int", lambda xs: whole(0, *itertools.accumulate(xs)), lambda xs: 0, 0),
+    "intSum": ([INTS], "int", sum, lambda xs: sum(plus_room(a, x) for a, x in zip(itertools.accumulate([0, *xs]), xs)), None),
     "intInsert": (["int", INTS], INTS, lambda i, xs: (lambda k: xs[:k] + [i] + xs[k:])(next((k for k, j in enumerate(xs) if i <= j), len(xs))), lambda i, xs: CONS * (len(xs) + 1), None),
-    "sizes": ([INTS], NATS, lambda xs: [abs(x) for x in xs], lambda xs: CONS * len(xs), 0),
+    "sizes": ([INTS], NATS, lambda xs: [abs(x) for x in xs], lambda xs: CONS * len(xs) + size_room(*xs), 0),
     "signs": ([INTS], ANSWERS, lambda xs: [int(x < 0) for x in xs], lambda xs: CONS * len(xs), 0),
-    "difference": (["nat"] * 2, "int", lambda a, b: whole(a, b, a - b), lambda a, b: 0, None),
-    "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (whole(-p[1]), p[0]), lambda p: CONS, 0),
-    "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [whole(x + k) for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)), None),
+    "difference": (["nat"] * 2, "int", lambda a, b: a - b, lambda a, b: from_size(a) + from_size(b) + minus_room(a, b), None),
+    "farAway": (["int"], INTS, lambda i: [i + LARGE, i * -(2**64), 2**31 - 1, -(2**31)],
+                lambda i: 4 * CONS + large_room(LARGE) + from_size(LARGE) + plus_room(i, LARGE) + large_room(2**64) + from_size(2**64) + turned_room(2**64) + times_room(i, -(2**64)) + int_room(2**31), None),
+    # The pair still has `y` while `-y` is made, so that's a new block, even if nobody else has the pair.
+    "Place.turn": ([("pair", "int", "int")], ("pair", "int", "int"), lambda p: (-p[1], p[0]), lambda p: CONS + turned_room(p[1]), lambda p: int_room(-p[1], words_of(abs(p[1])))),
+    "upBy": ([("array", "int"), "int"], ("array", "int"), lambda xs, k: [x + k for x in xs], lambda xs, k: room_for(0) + pushes(len(xs)) + sum(plus_room(x, k) for x in xs), None),
     # One number in a structure is just that number, and a proof that comes along isn't there.
     "further": ([NATS], NATS, lambda xs: [x + 1 for x in xs], lambda xs: CONS * len(xs) + adds(xs, 1), None),
     "atStart": (["text"], ("pair", "text", "nat"), lambda s: (s, 0), lambda s: CONS, None),
@@ -1459,7 +1531,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(7)
                     xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
                 if name == "Making.intAsk":
-                    xs = [random.randrange(7), xs[1], random.choice([xs[2], xs[1], max(xs[1] - 1, -2**31)])]
+                    xs = [random.randrange(7), xs[1], random.choice([xs[2], xs[1], xs[1] - 1, -xs[1]])]
                 if name == "Making.turnFront":
                     xs = [[some("nat") for _ in range(3)]]
                 if name == "Making.sameOr" and random.random() < 0.5:
@@ -1509,12 +1581,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
-            # So far an `Int` has to fit in a word.
-            too_big = False
-            try:
-                can = (what or merge)(*xs)
-            except OverflowError:
-                too_big = True
+            can = (what or merge)(*xs)
             if name_ in CATCHES:
                 got = pool.read(gives, w) if w else None
                 if got not in can or (unused >= most and got != can[0]):
@@ -1522,9 +1589,9 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                if unused >= most and not too_big:
+                if unused >= most:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
-            elif too_big or pool.read(gives, w) != can:
+            elif pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")
             elif alone and new is not None:
                 in_place += 1

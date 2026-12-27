@@ -1,4 +1,4 @@
-# Asks whether our own server is free right now. check.yml runs next to this, and builds there only if this is done within two minutes.
+# Asks whether our own server is free right now. check.yml runs next to this, and builds there only if this is done in time.
 # It's a file of its own, so that check.yml can cancel it. Otherwise a question that nobody answers would keep the whole check waiting.
 # Only our own branches go there, never somebody else's copy of the repository.
 name: See if our server is free

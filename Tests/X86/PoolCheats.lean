@@ -69,27 +69,45 @@ theorem nobody_changes_what_is_shared {x y : UInt8} {w : Word} (h : Fine leanCou
   exact UInt8.toNat_inj.1 (by omega)
 
 /-- In Lean's own layout, −1 looks one way only: 32 ones, and the 1 that says it's no address. -/
-example {M : List Obj} {w : Word} (h : Is leanLayout M w (made (-1 : Int))) : w = 0x1FFFFFFFF := by cases h with | int _ word => exact word
-/-- And one that needs more than 32 bits has no word at all. So no code can give one back and call it right. -/
-example {M : List Obj} {w : Word} : ¬ Is leanLayout M w (made (2 ^ 31 : Int)) := by intro h; cases h with | int small _ => exact absurd small.2 (by decide)
+example {M : List Obj} {w : Word} (h : Is leanLayout M w (made (-1 : Int))) : w = 0x1FFFFFFFF := by
+  cases h with
+  | int _ word => exact word
+  | bigInt _ _ _ _ _ _ _ big _ => exact absurd ⟨by decide, by decide⟩ big
+/-- And one that needs more than 32 bits has a block, never a word that isn't an address. So no code can cut it off and call that right. -/
+example {M : List Obj} {w : Word} (h : Is leanLayout M w (made (2 ^ 31 : Int))) : ∃ o ∈ M, o.at_ = w := by
+  cases h with
+  | int small _ => exact absurd small.2 (by decide)
+  | bigInt o _ _ mem at_ _ _ _ _ => exact ⟨o, mem, at_⟩
+/-- **A lost sign.** The digits of 2⁶⁴ and −2⁶⁴ are the same, but the block says which one it is. So nobody can take one for the other. -/
+example {M : List Obj} {w : Word} (once : (M.map Obj.at_).Nodup) (h : Is leanLayout M w (made (2 ^ 64 : Int))) : ¬ Is leanLayout M w (made (-2 ^ 64 : Int)) := by
+  intro k
+  cases h with
+  | int small _ => exact absurd small.2 (by decide)
+  | bigInt o r ws mem at_ form _ _ _ =>
+    cases k with
+    | int small _ => exact absurd small.1 (by decide)
+    | bigInt o' r' ws' mem' at_' form' _ _ _ =>
+      obtain rfl := same_obj once mem mem' (at_.trans at_'.symm)
+      have := (Form.big.inj (form.symm.trans form')).2.2
+      exact absurd this (by decide)
 
 /-- Bytes, strings and numbers have no links. -/
-theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ ∃ r ws, o.form = .big r ws) : o.links = [] := by
+theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ ∃ r ws s, o.form = .big r ws s) : o.links = [] := by
   have i := h.in_
-  rcases k with ⟨r, bs, e⟩ | ⟨r, bs, l, e⟩ | ⟨r, ws, e⟩ <;> (simp only [Obj.In, e] at i; rw [Obj.links, i.2.1]; rfl)
+  rcases k with ⟨r, bs, e⟩ | ⟨r, bs, l, e⟩ | ⟨r, ws, s, e⟩ <;> (simp only [Obj.In, e] at i; rw [Obj.links, i.2.1]; rfl)
 
 /-- A cell never has a link to itself. -/
 theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup) (ho : o ∈ M) (real : L.real o.at_) (self : o.at_ ∈ o.links) (C : Counts L)
-    (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ (∃ r ws, o.form = .big r ws) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
+    (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ (∃ r ws s, o.form = .big r ws s) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
   intro w m i
   induction i with
   | number i is small word => rintro rfl; exact C.alone_unreal _ _ _ is small (word ▸ real)
   | nat small word => rintro rfl; exact C.nat_unreal _ small (word ▸ real)
   | int small word => rintro rfl; exact C.int_unreal small (word ▸ real)
-  | big p _ _ hp at_ form =>
+  | big p _ _ hp at_ form | bigInt p _ _ hp at_ form =>
     rintro rfl
     obtain rfl := same_obj once hp ho at_
-    rw [none_ _ hp (.inr (.inr ⟨_, _, form⟩))] at self; cases self
+    rw [none_ _ hp (.inr (.inr ⟨_, _, _, form⟩))] at self; cases self
   | bare i small word => rintro rfl; exact L.bare_unreal i small (word ▸ real)
   | boxed p hp _ at_ _ _ parts =>
     rintro rfl

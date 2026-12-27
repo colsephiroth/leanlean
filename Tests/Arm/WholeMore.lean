@@ -8,6 +8,7 @@ namespace Tests.Making
 compile_def sizes for arm
 compile_def signs for arm
 compile_def difference for arm
+compile_def farAway for arm
 compile_def Place.turn for arm
 compile_def upBy for arm
 
