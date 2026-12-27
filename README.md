@@ -1350,6 +1350,32 @@ compile_def allNotZero
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
 - **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
+**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk`, a function in `IO`, or a reference. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
+
+```lean
+structure Settings where
+  deep  : Nat
+  say   : String → IO Unit
+  extra : USize
+
+structure Job where
+  name  : String
+  how   : Settings
+  steps : List Nat
+
+def Job.add (j : Job) (n : Nat) : Job := { j with steps := n :: j.steps }
+compile_def Job.add
+
+theorem add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made j) :: .value v (made n) :: others)) :
+    MakesAnywhere lib.on Job.add.code leanCounts desk (desk, w, v, P) (j.add n) others P (Job.add.room j n) 256
+```
+
+- **Math:** add((name, how, steps), n) = (name, how, n :: steps), for every map lib.other that says what a value of `Settings` is made of
+- **English:** `Settings` has a number in it that Lean's compiler keeps in a way of its own, so nobody here says what a `Settings` looks like. `lib.other` stands for that, and the claim holds whatever it is. So the new job has the very same settings as the old one, and nothing in them got lost or was given back twice. Whoever has a real `Settings` can say what it is.
+
+This is how a function can take the settings of Lean's own compiler along. `nameOr : Option String → CoreM String` in `Tests/Unknown.lean` is one of those.
+
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
 ```lean
@@ -2208,6 +2234,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
 - `WithIO.lean`, `X86/WithIO.lean`, `X86/WithIOLoops.lean`, `Arm/WithIO.lean` and `Arm/WithIOLoops.lean`: functions in `IO` that work something out, and their machine code.
 - `X86/WithIOClaims.lean`: what such a claim looks like, and what comes of one of the functions.
+- `Unknown.lean`, `X86/Unknown.lean` and `Arm/Unknown.lean`: functions that hand on values that nobody here can describe, and their machine code.
+- `X86/UnknownClaims.lean`: what such a claim looks like.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.

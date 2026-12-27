@@ -4,7 +4,7 @@ import Lean.CoreM
 /-! Functions that get values that nobody here can describe, like a number with a decimal point in a list, or a function in `IO`. They can keep one, hand it on, or let go of it.
 `Tests/X86/Unknown.lean` and `Tests/Arm/Unknown.lean` compile them. -/
 
-namespace Tests.Unknown
+namespace Tests.Making
 
 /-- The same as for any other list. What's in it only gets moved. -/
 def joinFloats (xs ys : List Float) : List Float := xs ++ ys
@@ -27,6 +27,6 @@ def Job.add (j : Job) (n : Nat) : Job := { j with steps := n :: j.steps }
 def Job.title (j : Job) : String := j.name
 
 /-- **`CoreM`:** the monad that most of Lean's own compiler is in. Its settings and its state come along as arguments. -/
-def nameOr (n : Option Lean.Name) : Lean.CoreM Lean.Name := match n with | some n => return n | none => return .anonymous
+def nameOr (s : Option String) : Lean.CoreM String := match s with | some s => return s | none => return "nobody"
 
-end Tests.Unknown
+end Tests.Making

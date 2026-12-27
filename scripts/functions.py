@@ -1189,6 +1189,7 @@ INTS = ("list", "int")
 TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
+JOB = ("pair", "text", WORDS, NATS)
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
@@ -1340,6 +1341,12 @@ MAKES = {
     "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
     "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
     "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
+    # Values that nobody can describe. The functions never look inside, so here they're something that's easy to compare.
+    "joinFloats": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
+    "pick": (["bare answer", WORDS, WORDS], ("option", WORDS), lambda first, a, b: (a if first else b,), lambda first, a, b: 16, None),
+    "Job.add": ([JOB, "nat"], JOB, lambda j, n: (j[0], j[1], [n] + j[2]), lambda j, n: CONS + 32, None),
+    "Job.title": ([JOB], "text", lambda j: j[0], lambda j: 0, 0),
+    "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
     "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
 
 
@@ -1429,6 +1436,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     def some(kind):
         if kind in any_:
             return any_[kind]()
+        if kind[0] == "option" and random.random() < 0.3:
+            return None
         return [some(kind[1]) for _ in range(few())] if kind[0] in ("list", "array") else tuple(map(some, kind[1:]))
 
     for name, (stacks, code) in codes.items():
