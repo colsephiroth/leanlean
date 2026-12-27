@@ -303,18 +303,18 @@ def bitTurn (C : Counts L) (desk : Erased Word) (a w i k : Word) (r left n m l q
 
 /-- **All the bits.** `g` is how many are left. -/
 def bitsFrom (C : Counts L) (desk : Erased Word) (a w i k g : Word) (r left n m l q : Erased Nat) (R : Erased (List Holder)) (P : Pool)
-    (h : Halving C desk.out left.out P.bytes.out a w r.out n.out m.out l.out q.out (2 ^ (64 * i.toNat - g.toNat)) i.toNat k.toNat R.out ∧ g.toNat ≤ 64 * i.toNat) :
+    (h : (g.toNat ≤ 64 * i.toNat ∧ 0 < m.out) ∧ Halving C desk.out left.out P.bytes.out a w r.out n.out m.out l.out q.out (2 ^ (64 * i.toNat - g.toNat)) i.toNat k.toNat R.out) :
     {P' : Pool // ∃ l', SoFar C desk.out left.out P'.bytes.out a r.out (i.toNat + k.toNat) l' R.out ∧ l' % 2 ^ (64 * i.toNat) = n.out / m.out ∧ l' / 2 ^ (64 * i.toNat) = n.out % m.out} :=
-  if z : g = 0 then ⟨P, l.out, h.1.sofar, by have t := h.1.half; rw [z] at t; exact t.done (pow_words_pos _)⟩
+  if z : g = 0 then ⟨P, l.out, h.2.sofar, by have t := h.2.half; rw [z] at t; exact t.done (pow_words_pos _)⟩
   else
     have pos : 0 < g.toNat := Nat.pos_of_ne_zero fun e => z (BitVec.eq_of_toNat_eq e)
     have less : (g - 1).toNat = g.toNat - 1 := by rw [BitVec.toNat_sub]; show (2 ^ 64 - 1 + _) % 2 ^ 64 = _; omega
-    let P₁ := bitTurn C desk a w i k r left n m l q (.mk (2 ^ (64 * i.toNat - g.toNat))) R P (by rw [Erased.out_mk]; exact h.1)
+    let P₁ := bitTurn C desk a w i k r left n m l q (.mk (2 ^ (64 * i.toNat - g.toNat))) R P (by rw [Erased.out_mk]; exact h.2)
     bitsFrom C desk a w i k (g - 1) r left n m (.mk P₁.2.choose) (.mk P₁.2.choose_spec.choose) R P₁.1 (by
       have t := P₁.2.choose_spec.choose_spec
       simp only [Erased.out_mk] at t ⊢
-      rw [less, show 64 * i.toNat - (g.toNat - 1) = (64 * i.toNat - g.toNat) + 1 by have := h.2; omega, Nat.pow_succ, Nat.mul_comm _ 2]
-      exact ⟨t, by have := h.2; omega⟩)
+      rw [less, show 64 * i.toNat - (g.toNat - 1) = (64 * i.toNat - g.toNat) + 1 by have := h.1.1; omega, Nat.pow_succ, Nat.mul_comm _ 2]
+      exact ⟨⟨by have := h.1.1; omega, h.1.2⟩, t⟩)
 termination_by g.toNat
 decreasing_by rw [less]; omega
 
@@ -378,7 +378,7 @@ def shareInto (C : Counts L) (desk : Erased Word) (a w v i k : Word) (r left n m
     simp only [Erased.out_mk] at t ⊢
     rw [hg, Nat.sub_self]
     have pos := wordsFor_pos n.out
-    refine ⟨⟨(t.count hk).same (by rw [hk]; exact mod_wordsFor (by omega)), .tail _ (.head _), h.1.2, h.2.1.2, by omega, .start ?_⟩, Nat.le_refl _⟩
+    refine ⟨⟨Nat.le_refl _, h.2.2.1⟩, ⟨(t.count hk).same (by rw [hk]; exact mod_wordsFor (by omega)), .tail _ (.head _), h.1.2, h.2.1.2, by omega, .start ?_⟩⟩
     exact Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (lt_wordsFor _) (Nat.pow_le_pow_right (by decide) (by omega))) (Nat.le_mul_of_pos_left _ h.2.2.1))
   ⟨P₂.1, by have t := P₂.2; simp only [Erased.out_mk] at t; exact t⟩
 
