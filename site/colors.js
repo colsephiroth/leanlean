@@ -36,7 +36,7 @@ function brought(all) {
 const MATH = /`[^`\n]+`|(?<w>[A-Za-zΑ-Ωα-ω][A-Za-zΑ-Ωα-ω0-9]*)(?<low>[₀-₉ᵢⱼₖₙᵣ₊₋]*)(?<up>[′']*)(?<tail>[a-z]*)|(?<n>\d+(?:,\d{3})*(?:\.\d+)?[⁰¹²³⁴-⁹]*)|[^]/gu;
 const low = s => s.replace(/′/g, "'");
 /* A name can also be an English word, like `first` or `is`. So a longer one only counts where the math goes on after it. */
-const SHORT = /^(?!(is|or|as|at|of|to|in|on|by|no|we|it|an|if|be|do|so|up)$).{1,2}$/i, GOES_ON = /^([()\[\]},₀-₉ᵢⱼₖₙᵣ]|$|\.(\s|$)|\s*[=+·∈∉⊆×∘∪∩<>≤≥≠/|↦→⇀⇝^*∖∣−]|\s-\s\S)/;
+const SHORT = /^(?!(is|or|as|at|of|to|in|on|by|no|we|it|an|if|be|do|so|up)$).{1,2}$/i, GOES_ON = /^([()\[\]},₀-₉ᵢⱼₖₙᵣ]|$|\n|\.(\s|$)|\s*[⇒=+·∈∉⊆×∘∪∩<>≤≥≠/|↦→⇀⇝^*∖∣−]|\s-\s\S)/;
 /* `a` is a word too: "a word", but not "a is" or "a ∈". */
 const article = (word, after) => /^[aA]$/.test(word) && /^ [a-z“`]/i.test(after) && !/^ (is|and|or|in|has|for|to|with|if|at|gives|isn't|then|the|on|by|from|as|when|of|holds|[a-z](?![a-z]))\b/i.test(after);
 
