@@ -39,7 +39,7 @@ theorem OpenArray.close (h : OpenArray C desk c a n ws ms R) : Fine C desk c (.v
     show (ws.map Part.linked).filterMap Part.link? = ws
     rw [List.filterMap_map]; exact List.filterMap_some
   have hw := holders_words h.len
-  refine Fine.close (o := o) (H := holders ws ms) h.fine h.there (hw.1.trans links.symm) hw.2 rfl ⟨h.head, ?_, C.row_fit C.row_tags.1 (Nat.pow_pos (by decide)), ?_, h.in_.ok, ?_⟩ rfl fun M vals => ?_
+  refine Fine.close (o := o) (H := holders ws ms) h.fine h.there (hw.1.trans links.symm) hw.2 (holders_notes ..) rfl ⟨h.head, ?_, C.row_fit C.row_tags.1 (Nat.pow_pos (by decide)), ?_, h.in_.ok, ?_⟩ rfl fun M vals => ?_
   · show _ ∧ _
     rw [links]; exact ⟨rfl, rfl, h.in_.fits, h.in_.size, h.in_.room, h.in_.items⟩
   · rintro _ ⟨⟩; exact C.most_pos

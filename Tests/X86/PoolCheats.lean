@@ -96,9 +96,9 @@ theorem no_links {o : Obj} (h : Shown C c o) (k : (∃ r bs, o.form = .bytes r b
   have i := h.in_
   rcases k with ⟨r, bs, e⟩ | ⟨r, bs, l, e⟩ | ⟨r, ws, s, e⟩ <;> (simp only [Obj.In, e] at i; rw [Obj.links, i.2.1]; rfl)
 
-/-- A cell never has a link to itself. -/
+/-- A cell never has a link to itself. Only a reference can. -/
 theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup) (ho : o ∈ M) (real : L.real o.at_) (self : o.at_ ∈ o.links) (C : Counts L)
-    (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ (∃ r ws s, o.form = .big r ws s) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
+    (plain : o.form.isRef = false) (none_ : ∀ o ∈ M, (∃ r bs, o.form = .bytes r bs) ∨ (∃ r bs l, o.form = .text r bs l) ∨ (∃ r ws s, o.form = .big r ws s) → o.links = []) : ∀ {w : Word} {m : Made}, Is L M w m → w ≠ o.at_ := by
   intro w m i
   induction i with
   | number i is small word => rintro rfl; exact C.alone_unreal _ _ _ is small (word ▸ real)
@@ -128,11 +128,17 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
     rintro rfl
     obtain rfl := same_obj once hp ho at_
     rw [none_ _ hp (.inr (.inl ⟨_, _, _, form⟩))] at self; cases self
+  | ref p hp at_ form =>
+    rintro rfl
+    obtain rfl := same_obj once hp ho at_
+    rw [form] at plain; cases plain
 
-/-- **A lost cell.** The pool has room for one cell and nothing else. If its count says 1, then somebody has it. -/
+/-- **A lost cell.** The pool has room for one cell and nothing else. If its count says 1, then somebody has it.
+
+That's if nobody knows of any references. A reference can lead to itself, and then it stays for good, as it does in Lean's own runtime. -/
 theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get (c.num (w.toNat + C.headAt)) = 1) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
     (apart : desk.toNat + deskSize ≤ w.toNat) (some_ : 0 < n) (room : w.toNat + n < 2 ^ 64) (used : c.num desk.toNat = c.num (desk.toNat + 8))
-    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) (nobody : ∀ a ∈ R.flatMap Holder.words, ¬ L.real a) (rooms : R.flatMap Holder.rooms = []) : ¬ Fine C desk c R := by
+    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) (nobody : ∀ a ∈ R.flatMap Holder.words, ¬ L.real a) (rooms : R.flatMap Holder.rooms = []) (refs : ¬ Note.Refs (R.flatMap Holder.notes)) : ¬ Fine C desk c R := by
   rintro ⟨M, free, lo, hi, g, r, -⟩
   rw [rooms] at g
   have none_ : free = [] := by
@@ -197,7 +203,7 @@ theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get
     have g' := g.perm perm (.refl _)
     rcases List.mem_cons.1 (perm.mem_iff.1 hq) with rfl | hq'
     · obtain ⟨m, i⟩ := r.value q hq
-      exact no_link_to_itself r.once hq real link C (fun o ho => no_links (g.shown o ho)) i rfl
+      exact no_link_to_itself r.once hq real link C (Bool.eq_false_iff.2 fun k => refs (g.known _ hq k)) (fun o ho => no_links (g.shown o ho)) i rfl
     · have away := (List.pairwise_cons.1 (List.pairwise_map.1 (Good.apart_iff.1 g'.tiled.apart).2.2.2.2.1)).1 q hq'
       have := here q hq
       simp only [Tile.Apart, Obj.tile] at away; omega
@@ -273,7 +279,8 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
   have rows : tiles leanLayout 4096 [theCell n] [] [] 8216 8216 = [(4096, 4096), (8216, 0), (8192, 24)] := by rcases h with rfl | rfl <;> decide +kernel
   refine ⟨[theCell n], [], 8216, 8216, ?_, ?_, fun w m hm => ?_⟩
   · rw [rooms]
-    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, by rcases h with rfl | rfl <;> simp [Holder.notes], by rcases h with rfl | rfl <;> simp [Holder.notes]⟩
+    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, by rcases h with rfl | rfl <;> simp [Holder.notes],
+      by rcases h with rfl | rfl <;> simp [Holder.notes, Note.Once], fun o ho k => by cases List.mem_singleton.1 ho; cases k⟩
     · rw [poolsPiece_has]
       simp only [rows, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has, poolsBoxes]; omega
     · rw [rows]; simp [Tile.Apart]
@@ -290,7 +297,7 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
       have k24 : leanLayout.room (theCell n).kinds = 24 := by rcases h with rfl | rfl <;> decide +kernel
       have r24 : (theCell n).room leanLayout = 24 := k24
       have marks : (theCell n).marks leanCounts = (2, 24) := Prod.ext rfl k24
-      refine ⟨?_, ⟨parts, by nofun, fun k (hk : Kind.inside k ∈ [Kind.linked, Kind.linked]) => by simp at hk, by rw [k24]; decide⟩, ?_, fun k hk => by cases hk; rcases h with rfl | rfl <;> decide, .inl (by rw [r24]; decide), by rw [r24]; decide⟩
+      refine ⟨?_, ⟨parts, by nofun, fun k (hk : Kind.inside k ∈ [Kind.linked, Kind.linked]) => by simp at hk, by rw [k24]; decide, by rcases h with rfl | rfl <;> decide⟩, ?_, fun k hk => by cases hk; rcases h with rfl | rfl <;> decide, .inl (by rw [r24]; decide), by rw [r24]; decide⟩
       · rw [marks, show (theCell n).at_.toNat + leanCounts.headAt = 8192 from rfl]; exact head
       · rw [marks]; rcases h with rfl | rfl <;> exact ⟨by decide, by decide, by decide, by decide⟩
   · rw [words]
@@ -396,7 +403,7 @@ theorem losing_it_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.ou
   have fine := (g.found (by rw [one]; decide)).1
   rw [one] at fine
   have mem : (afterPool 3 (1#8) losesIt).2 = poolMem 1 losesIt := rfl
-  refine nobody_loses_it (w := 8192) (n := 24) (by decide) ?_ (fun y => (has y).trans ?_) (by decide) (by decide) (by decide) ?_ (fun s s8 a b => ?_) ?_ rfl fine
+  refine nobody_loses_it (w := 8192) (n := 24) (by decide) ?_ (fun y => (has y).trans ?_) (by decide) (by decide) (by decide) ?_ (fun s s8 a b => ?_) ?_ rfl (by rintro ⟨_, h, _⟩; cases h) fine
   · rw [show (8192 : Word).toNat + leanCounts.headAt = (8192 : Word).toNat from rfl, num_after in_ has 8192 (by decide)]; decide +kernel
   · simp only [poolsBoxes, Tile.Has, deskSize, show (4096 : Word).toNat = 4096 from rfl, show (8192 : Word).toNat = 8192 from rfl]; omega
   · rw [show (4096 : Word).toNat + 8 = (4104 : Word).toNat from rfl, num_after in_ has 4096 (by decide), num_after in_ has 4104 (by decide)]; decide +kernel

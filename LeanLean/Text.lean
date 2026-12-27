@@ -197,7 +197,7 @@ theorem close (h : Writing C desk left c a r (bs ++ L.rows.ends) R) (small : l <
   have wrote (i : Nat) (hi : i < (bs ++ L.rows.ends).length) : c₃ (BitVec.ofNat 64 (a.toNat + (L.rows.textAt + i))) = _ :=
     ((byte_far _ (by omega) (by omega) (by omega)).trans (byte_far _ (by omega) (by omega) (by omega))).trans ((byte_far _ (by omega) (by omega) (by omega)).trans (h.wrote i hi))
   let o : Obj := ⟨a, C.textTag, some 1, [], .text r bs l⟩
-  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, size, room, letters, small, wrote⟩, C.row_fit C.row_tags.2.2.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ rfl fun M _ => .text o r (.head _) rfl rfl
+  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, size, room, letters, small, wrote⟩, C.row_fit C.row_tags.2.2.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ rfl fun M _ => .text o r (.head _) rfl rfl
   · rintro _ ⟨⟩; exact C.most_pos
   · show C.headAt + 8 ≤ r; omega
 

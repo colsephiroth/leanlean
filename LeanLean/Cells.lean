@@ -525,7 +525,8 @@ theorem fields_linked (fs : List Field) : fs.map Field.part = linkedTo (fun j =>
 theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c (.room o.at_ (o.room L) :: (H ++ R))) (ne : o.at_ ≠ 0) (words : H.flatMap Holder.words = o.links) (none_ : H.flatMap Holder.rooms = [])
     (one : o.count = some 1) (shown : Shown C c o) (is : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → Is L (o :: M) o.at_ m) {R' : List Holder} (words' : R'.flatMap Holder.words = R.flatMap Holder.words)
     (rooms' : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (vals' : ∀ w m, .value w m ∈ R' → .value w m ∈ R) (notes' : ∀ s, .word s ∈ R'.flatMap Holder.notes → .word s ∈ R.flatMap Holder.notes) (once : Note.Once ((H ++ R).flatMap Holder.notes) → Note.Once (R'.flatMap Holder.notes))
-    (ok : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → (∀ S, .store S ∈ R.flatMap Holder.notes → Agrees L M S) → ∀ S, .store S ∈ R'.flatMap Holder.notes → Agrees L (o :: M) S) : Fine C desk c (.value o.at_ m :: R') := by
+    (ok : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → (∀ S, .store S ∈ R.flatMap Holder.notes → Agrees L M S) → ∀ S, .store S ∈ R'.flatMap Holder.notes → Agrees L (o :: M) S)
+    (known : o.form.isRef = true ∨ Note.Refs ((H ++ R).flatMap Holder.notes) → Note.Refs (R'.flatMap Holder.notes)) : Fine C desk c (.value o.at_ m :: R') := by
   obtain ⟨M, free, lo, hi, g, r, vals⟩ := h
   rw [rooms_cons ne, List.flatMap_append, none_, List.nil_append] at g
   have r : Right L M (o.links ++ R.flatMap Holder.words) := by
@@ -545,7 +546,7 @@ theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c
   have more {s : Note} (h : s ∈ R.flatMap Holder.notes) : s ∈ (H ++ R).flatMap Holder.notes := by rw [List.flatMap_append]; exact List.mem_append_right _ h
   refine ⟨o :: M, free, lo, hi, ?_, ?_, fun x n k => ?_⟩
   · show Good C desk c (o :: M) free (R'.flatMap Holder.rooms) lo hi (R'.flatMap Holder.notes)
-    rw [rooms']; exact g.made_any (fun s h => more (notes' s h)) (once g.one) shown (ok M hs fun S h => g.noted _ (more h))
+    rw [rooms']; exact g.made_any (fun s h => more (notes' s h)) (once g.one) shown (ok M hs fun S h => g.noted _ (more h)) known
   · show Right L (o :: M) (o.at_ :: R'.flatMap Holder.words)
     rw [words']; exact r.made one new even v
   rcases List.mem_cons.1 k with e | k
@@ -554,9 +555,9 @@ theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c
 
 /-- **An empty block with the right things in it is a new value.** You hand in everything that it links to, and get the one share of the whole. -/
 theorem Fine.close {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c (.room o.at_ (o.room L) :: (H ++ R))) (ne : o.at_ ≠ 0) (words : H.flatMap Holder.words = o.links) (none_ : H.flatMap Holder.rooms = [])
-    (one : o.count = some 1) (shown : Shown C c o) (plain : o.form.isRef = false) (is : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → Is L (o :: M) o.at_ m) : Fine C desk c (.value o.at_ m :: R) :=
-  h.close_any ne words none_ one shown is rfl rfl (fun _ _ h => h) (fun _ h => h) (fun o => by
-    rw [List.flatMap_append] at o; exact ⟨Nat.le_trans (Note.Fewer.right _).words o.1, Nat.le_trans (Note.Fewer.right _).stores o.2⟩) fun _ _ a S h => (a S h).more plain
+    (quiet : H.flatMap Holder.notes = []) (one : o.count = some 1) (shown : Shown C c o) (plain : o.form.isRef = false) (is : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → Is L (o :: M) o.at_ m) : Fine C desk c (.value o.at_ m :: R) :=
+  h.close_any ne words none_ one shown is rfl rfl (fun _ _ h => h) (fun _ h => h) (fun o => (List.flatMap_append ▸ o).right) (fun _ _ a S h => (a S h).more plain) fun h =>
+    h.elim (fun r => by rw [plain] at r; cases r) fun k => by rwa [List.flatMap_append, quiet, List.nil_append] at k
 
 /-- **A new cell.** All fields are written, and now the head. You hand in what goes in, and get the whole. -/
 theorem Filled.finish {all : List Field} {i l : Nat} {m : Made} (h : Filled C desk c a (L.room (all.map Field.kind)) all all.length l (all.flatMap Field.holds ++ R)) (ok : C.fits i (all.map Field.kind) = true)
@@ -607,7 +608,13 @@ theorem Filled.finish {all : List Field} {i l : Nat} {m : Made} (h : Filled C de
       exact f.small e
     · rintro _ ⟨⟩; exact C.most_pos
   obtain ⟨hw, hr⟩ := holds_words all
-  refine ⟨Fine.close (o := o) (H := all.flatMap Field.holds) (by rw [Obj.room_cell form, kinds]; exact w.fine) x.there hw hr rfl shown rfl fun M vals => is M fun j w m e => ?_, w.left⟩
+  have hn : (all.flatMap Field.holds).flatMap Holder.notes = [] := by
+    refine List.flatMap_eq_nil_iff.2 fun h k => ?_
+    obtain ⟨f, -, k⟩ := List.mem_flatMap.1 k
+    cases f with
+    | link => cases List.mem_singleton.1 k; rfl
+    | _ => cases k
+  refine ⟨Fine.close (o := o) (H := all.flatMap Field.holds) (by rw [Obj.room_cell form, kinds]; exact w.fine) x.there hw hr hn rfl shown rfl fun M vals => is M fun j w m e => ?_, w.left⟩
   exact vals w m.out (List.mem_flatMap.2 ⟨_, List.mem_iff_getElem?.2 ⟨j, e⟩, .head _⟩)
 
 /-- The cell of a constructor stands for the value. -/

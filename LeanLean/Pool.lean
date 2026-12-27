@@ -150,7 +150,7 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
   have e : ∀ k, k ≤ n → desk + BitVec.ofNat 64 k = BitVec.ofNat 64 (desk.toNat + k) := fun k hk => by
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add]
   have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) [] := by
-    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, Nat.zero_le _, Nat.zero_le _⟩
+    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, ⟨Nat.zero_le _, Nat.zero_le _⟩, nofun⟩
     · rw [has]; simp only [tiles, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has]; omega
     · simp only [tiles, List.map_nil, List.append_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, Tile.Apart, List.Pairwise.nil, and_true]
       exact ⟨fun _ h => h ▸ .inl (Nat.le_refl _), nofun⟩
@@ -236,6 +236,7 @@ theorem Fine.noted {s : Word} {A B : List Holder} (h : Fine C desk c (A ++ .note
 theorem Note.others (t : Word) : ∀ {notes : List Note}, notes.filterMap Note.word? = [] → notes.map (Note.write t) = notes
   | [], _ => rfl
   | .store S :: _, h => congrArg (Note.store S :: ·) (Note.others t h)
+  | .refs :: _, h => congrArg (Note.refs :: ·) (Note.others t h)
 
 /-- **Write something else down.** Whoever knows what the note says knows it afterwards too, and nothing else changes. -/
 theorem Fine.renote {s : Word} (t : Word) {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) :

@@ -416,7 +416,7 @@ theorem Fine.resign (h : Fine C desk c (.value w m :: R)) (is : HasBlock L m n s
   have link := (far (i := C.roomAt) (by omega) (by omega)).trans link
   have items := fun i (hi : i < ws.length) => (far (i := C.bigAt + 8 * i) (by omega) (by omega)).trans (items i hi)
   let o : Obj := ⟨p.at_, C.bigTag, some 1, [], .big r' ws s'⟩
-  refine ⟨Fine.close (o := o) (H := []) t.1 ne rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, roomy, few, info', link, items⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, size, ?_⟩ rfl fun M _ => is'.is sum top .., t.2⟩
+  refine ⟨Fine.close (o := o) (H := []) t.1 ne rfl rfl rfl rfl ⟨head, ⟨rfl, rfl, fits, roomy, few, info', link, items⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, size, ?_⟩ rfl fun M _ => is'.is sum top .., t.2⟩
   · rintro _ ⟨⟩; exact C.most_pos
   · show C.headAt + 8 ≤ r'; omega
 

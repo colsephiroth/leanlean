@@ -146,7 +146,7 @@ def getRef (C : Counts L) (desk w : Word) (i : Erased Nat) (S : Erased (List Mad
 
 /-- What's in one reference changes, and nothing else does. -/
 theorem Good.swap {notes' : List Note} (g : Good C desk c (o :: M) free rooms lo hi notes) (f : o.form = .ref i) (v : Word) (words : ∀ s, Note.word s ∈ notes' → Note.word s ∈ notes) (one : Note.Once notes')
-    (ok : ∀ S, .store S ∈ notes' → Agrees L ({ o with parts := [.linked v] } :: M) S) :
+    (ok : ∀ S, .store S ∈ notes' → Agrees L ({ o with parts := [.linked v] } :: M) S) (known : Note.Refs notes') :
     Good C desk (c.putNum (BitVec.ofNat 64 (o.at_.toNat + C.linkAt)) v) ({ o with parts := [.linked v] } :: M) free rooms lo hi notes' := by
   have cell := g.cell_in (.head _)
   have sh := g.shown o (.head _)
@@ -156,11 +156,11 @@ theorem Good.swap {notes' : List Note} (g : Good C desk c (o :: M) free rooms lo
   obtain ⟨place, in', apart, hin, ok'⟩ := C.ref_place
   have there : o.room L = refRoom L := room
   have marks : o.marks C = (0, refRoom L) := by rw [Obj.marks, f]; simp only [kinds]; rfl
-  have few : Note.Fewer (notes.filter fun n => n.word?.isSome) notes := ⟨fun _ h => (List.mem_filter.1 h).1, (List.filter_sublist.filterMap _).length_le, (List.filter_sublist.filterMap _).length_le⟩
+  have few := Note.Fewer.forget notes
   have fits : o.at_.toNat + C.linkAt + 8 ≤ 2 ^ 64 := by omega
   have own (y : Address 64) (hy : Tile.Has (o.at_.toNat, refRoom L) y) : c.Has y := g.cell_has (.head _) (by simp only [Obj.tile, there]; exact hy)
   have has := Piece.has_putNum (c := c) (w := v) fits fun y hy => own y (by simp only [Tile.Has] at *; omega)
-  have g' := ((g.fewer few).gone fun S h => by cases (List.mem_filter.1 h).2).scribble (d := c.putNum (BitVec.ofNat 64 (o.at_.toNat + C.linkAt)) v) (.head _)
+  have g' := ((g.fewer few).gone fun S h => by cases (List.mem_filter.1 ((List.mem_cons.1 h).resolve_left nofun)).2).scribble (d := c.putNum (BitVec.ofNat 64 (o.at_.toNat + C.linkAt)) v) (.head _)
     (fun y hy => Piece.putNum_other fits fun h => hy (by simp only [Tile.Has, there] at *; omega)) has
   have head := sh.head; have fit := sh.fit
   rw [marks, tag] at head fit
@@ -169,7 +169,7 @@ theorem Good.swap {notes' : List Note} (g : Good C desk c (o :: M) free rooms lo
       ((Piece.num_putNum_other _ fits (by omega) _ (by omega)).trans head) (Piece.num_putNum _ fits _) fit sh.most small
     rwa [← tag, ← f] at k
   have room' : ({ o with parts := [.linked v] } : Obj).room L = o.room L := by rw [there, Obj.room]; simp only [f]; rfl
-  exact Good.made_any (o := { o with parts := [.linked v] }) (by rw [room']; exact g') (fun s h => List.mem_filter.2 ⟨words s h, rfl⟩) one shown ok
+  exact Good.made_any (o := { o with parts := [.linked v] }) (by rw [room']; exact g') (fun s h => .tail _ (List.mem_filter.2 ⟨words s h, rfl⟩)) one shown ok fun _ => known
 
 theorem store_once {S' : List Made} (h : Note.Once ((Holder.store S :: R).flatMap Holder.notes)) : Note.Once ((Holder.store S' :: R).flatMap Holder.notes) := h
 theorem store_only (h : Note.Once ((Holder.store S :: R).flatMap Holder.notes)) {S' : List Made} : .store S' ∉ R.flatMap Holder.notes := fun k => by
@@ -202,7 +202,7 @@ theorem Fine.ref_swap (h : Fine C desk c (.value w (.ref i) :: .value v m' :: .s
     have one := g.one
     have g' := g.swap (notes' := (Holder.store (S.set i m') :: R).flatMap Holder.notes) form v
       (fun s h => (List.mem_cons.1 h).elim nofun fun h => List.mem_cons_of_mem _ h) (store_once one)
-      fun T h => (List.mem_cons.1 h).elim (fun e => by injection e with e; exact e ▸ new) fun h => absurd h (store_only one)
+      (fun T h => (List.mem_cons.1 h).elim (fun e => by injection e with e; exact e ▸ new) fun h => absurd h (store_only one)) ⟨_, .head _, rfl⟩
     refine ⟨⟨_, free, lo, hi, g', r.swap form parts, fun a b h => ?_⟩, g'.left.trans g.left.symm⟩
     rcases List.mem_cons.1 h with e | h
     · cases e; exact z.grow (within_swap form)
@@ -256,7 +256,7 @@ theorem Fine.ref_new (h : Fine C desk c (.room a (refRoom L) :: .value v m :: .s
   have fit : C.Fit C.refTag 0 (refRoom L) ((some 1).getD 0) := ⟨C.ref_tag, Nat.pow_pos (by decide), ok.1.2, ok.2⟩
   have sh := Shown.of_ref (C := C) (i := S.length) (k := some 1) (by omega) has (Piece.num_putNum _ can'.room _) ((Piece.num_putNum_other _ can'.room (by omega) _ (by omega)).trans (Piece.num_putNum _ can.room v)) fit
     (by rintro _ ⟨⟩; exact C.most_pos) ok.1.1
-  refine Fine.close_any (o := ⟨a, C.refTag, some 1, [.linked v], .ref S.length⟩) (H := [.value v m]) f₂.fine ne rfl rfl rfl sh (fun _ _ => .ref _ (.head _) rfl rfl) rfl rfl ?_ ?_ (fun o => o) fun M is a T h => ?_
+  refine Fine.close_any (o := ⟨a, C.refTag, some 1, [.linked v], .ref S.length⟩) (H := [.value v m]) f₂.fine ne rfl rfl rfl sh (fun _ _ => .ref _ (.head _) rfl rfl) rfl rfl ?_ ?_ (fun o => o) (fun M is a T h => ?_) fun _ => ⟨_, .head _, rfl⟩
   · exact fun w n h => .tail _ ((List.mem_cons.1 h).resolve_left nofun)
   · exact fun s h => .tail _ ((List.mem_cons.1 h).resolve_left nofun)
   · obtain ⟨_, _, _, _, g, _⟩ := f₂.fine
