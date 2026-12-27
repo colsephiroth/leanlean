@@ -94,68 +94,72 @@ def statement(code):
         elif depth == 0 and code.startswith(":=", i): return code[:i].rstrip()
         elif depth == 0 and code.startswith("\n  | ", i): return code[:i].rstrip()
     return code
-def spaced(s): return " ".join(s.split())
-def items(text):
-    """Cut a text into its Lean commands, like scripts/Snippets.lean does: what it says, if there's a comment behind it, and the namespace that it stands in."""
-    out, inside, depth, bare_ = [], [], 0, ""
-    for part in re.split(r"(/-|-/)", text):
-        if part == "/-": depth += 1
-        elif part == "-/": depth = max(depth - 1, 0)
-        elif not depth: bare_ += part
-    for line in bare_.split("\n"):
-        code, dashes, comment = line.partition("--")
-        if code and not code.endswith(" "): code, comment = line, ""
-        w = spaced(code)
-        if not w or code[0] == " " or code.startswith(("termination_by", "decreasing_by")) or out and out[-1][0].startswith("@[") and out[-1][0].endswith("]"):
-            if out: out[-1] = (spaced(out[-1][0] + " " + w), out[-1][1] or bool(comment.strip()), out[-1][2])
-            continue
-        if w.startswith("namespace "): inside = inside + w[10:].split(".")
-        if w.startswith("end ") and inside[-len(w[4:].split(".")):] == w[4:].split("."): inside = inside[:-len(w[4:].split("."))]
-        out.append((w.replace("_root_.LeanLean.", ""), bool(comment.strip()), ".".join(inside)))
-    return out
-NAMES = ("def", "theorem", "structure", "abbrev", "inductive", "class")
-def named_(text):
-    """Which word of it is the name, or nothing."""
-    w = text.split(" ")
-    k = next((k for k, x in enumerate(w) if x in NAMES), len(w))
-    return k + 1 if k + 1 < len(w) else None
-in_code = {}
-def known():
-    """Everything that stands in the checked version, by the last part of its name, or by its first word."""
-    for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n") if not in_code else []:
-        for text, _, inside in items(read(f)):
-            k = named_(text)
-            in_code.setdefault(text.split(" ")[k].rpartition(".")[2] if k else text.split(" ")[0], []).append((text, inside))
-    return in_code
-def stands(text):
-    """Does this stand in the code, word for word? Only the attribute in front may be missing, and it may stop where the proof or the body begins."""
-    w, k = text.split(" "), named_(text)
-    whole = text.startswith(("structure ", "class ", "inductive "))
-    name = w[k].split(".") if k else []
-    for code, at in known().get(name[-1] if k else w[0], []):
-        for n in range(len(name) or 1):      # `def A.b` is also `def b` in the namespace `A`
-            space, t = ".".join(name[:n]), " ".join(w[:k] + [".".join(name[n:])] + w[k + 1:]) if k else text
-            if (not space or at == space or at.endswith("." + space)) and any(c == t or not whole and c.startswith((t + " :=", t + " where")) for c in (code, code.partition("] ")[2] if code.startswith("@[") else code)): return True
-    return False
-# The README and the chapters say things about pieces of Lean, and no check of main looks at them. So their words only count if all of the Lean above them stands in the checked version just like that.
-shown = [read(f) for f in git("ls-files", "README.md", "Snippets/*.md").split("\n")]
-pieces = [dict(flat=spaced(b[1]), items=items(b[1]), after=b[2], ok=None) for t in shown for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", t, re.S)]
-outdated = set()
-def in_design(first, name):
-    """The math and the English from the README or a chapter, for the definition that begins with this line."""
-    for p in pieces:
-        here = first and first in p["flat"]
-        if not here and not any((k := named_(t)) and f".{name}".endswith("." + t.split(" ")[k]) for t, _, _ in p["items"]): continue
-        # What Lean says to a command isn't checked here, but a definition has to stand in the code even with a comment behind it.
-        if p["ok"] is None: p["ok"] = all(c and not named_(t) or stands(t) for t, c, _ in p["items"])
-        if not p["ok"]: outdated.add(name)
-        elif here:
-            ma = re.search(r"- \*\*Math:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
-            en = re.search(r"- \*\*English:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
-            if ma and en:
-                outdated.discard(name)
-                return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
-    return None, None
+def design():
+    """The README and the chapters in Snippets, as something to look up the words of a definition in. It's all in one function, so that no name in here gets mixed up with one further down."""
+    def spaced(s): return " ".join(s.split())
+    def items(text):
+        """Cut a text into its Lean commands, like scripts/Snippets.lean does: what it says, if there's a comment behind it, and the namespace that it stands in."""
+        out, inside, depth, bare_ = [], [], 0, ""
+        for part in re.split(r"(/-|-/)", text):
+            if part == "/-": depth += 1
+            elif part == "-/": depth = max(depth - 1, 0)
+            elif not depth: bare_ += part
+        for line in bare_.split("\n"):
+            code, dashes, comment = line.partition("--")
+            if code and not code.endswith(" "): code, comment = line, ""
+            w = spaced(code)
+            if not w or code[0] == " " or code.startswith(("termination_by", "decreasing_by")) or out and out[-1][0].startswith("@[") and out[-1][0].endswith("]"):
+                if out: out[-1] = (spaced(out[-1][0] + " " + w), out[-1][1] or bool(comment.strip()), out[-1][2])
+                continue
+            if w.startswith("namespace "): inside = inside + w[10:].split(".")
+            if w.startswith("end ") and inside[-len(w[4:].split(".")):] == w[4:].split("."): inside = inside[:-len(w[4:].split("."))]
+            out.append((w.replace("_root_.LeanLean.", ""), bool(comment.strip()), ".".join(inside)))
+        return out
+    NAMES = ("def", "theorem", "structure", "abbrev", "inductive", "class")
+    def named_(text):
+        """Which word of it is the name, or nothing."""
+        w = text.split(" ")
+        k = next((k for k, x in enumerate(w) if x in NAMES), len(w))
+        return k + 1 if k + 1 < len(w) else None
+    in_code = {}
+    def known():
+        """Everything that stands in the checked version, by the last part of its name, or by its first word."""
+        for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n") if not in_code else []:
+            for text, _, inside in items(read(f)):
+                k = named_(text)
+                in_code.setdefault(text.split(" ")[k].rpartition(".")[2] if k else text.split(" ")[0], []).append((text, inside))
+        return in_code
+    def stands(text):
+        """Does this stand in the code, word for word? Only the attribute in front may be missing, and it may stop where the proof or the body begins."""
+        w, k = text.split(" "), named_(text)
+        whole = text.startswith(("structure ", "class ", "inductive "))
+        name = w[k].split(".") if k else []
+        for code, at in known().get(name[-1] if k else w[0], []):
+            for n in range(len(name) or 1):      # `def A.b` is also `def b` in the namespace `A`
+                space, t = ".".join(name[:n]), " ".join(w[:k] + [".".join(name[n:])] + w[k + 1:]) if k else text
+                if (not space or at == space or at.endswith("." + space)) and any(c == t or not whole and c.startswith((t + " :=", t + " where")) for c in (code, code.partition("] ")[2] if code.startswith("@[") else code)): return True
+        return False
+    # The README and the chapters say things about pieces of Lean, and no check of main looks at them. So their words only count if all of the Lean above them stands in the checked version just like that.
+    shown = [read(f) for f in git("ls-files", "README.md", "Snippets/*.md").split("\n")]
+    pieces = [dict(flat=spaced(b[1]), items=items(b[1]), after=b[2], ok=None) for t in shown for b in re.finditer(r"```lean\n(.*?)```\n(.*?)(?=\n```|\n#|\Z)", t, re.S)]
+    outdated = set()
+    def in_design(first, name):
+        """The math and the English from the README or a chapter, for the definition that begins with this line."""
+        for p in pieces:
+            here = first and first in p["flat"]
+            if not here and not any((k := named_(t)) and f".{name}".endswith("." + t.split(" ")[k]) for t, _, _ in p["items"]): continue
+            # What Lean says to a command isn't checked here, but a definition has to stand in the code even with a comment behind it.
+            if p["ok"] is None: p["ok"] = all(c and not named_(t) or stands(t) for t, c, _ in p["items"])
+            if not p["ok"]: outdated.add(name)
+            elif here:
+                ma = re.search(r"- \*\*Math:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
+                en = re.search(r"- \*\*English:\*\* (.*?)(?=\n- |\n\n|\Z)", p["after"], re.S)
+                if ma and en:
+                    outdated.discard(name)
+                    return ma[1].replace("\\", ""), re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", en[1])
+        return None, None
+    return in_design, outdated
+in_design, outdated = design()
 def tidy(s): return s and re.sub(r"\s*\n\s*(?!- )", " ", re.sub(r"\n\s*- ", "\0", s)).replace("\0", "\n- ").strip()
 def marked(s, code, math):
     """The comments in the Lean files don't always put a name in backticks when it's only one letter, and then it looks like a word. So `b` and `a - b` get theirs here. A large letter only does if the code or the math has such a name. An `a` by itself is a word, unless a comma or the end of the sentence comes next."""
