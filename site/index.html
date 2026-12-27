@@ -58,10 +58,18 @@ pre{font:14px/1.6 var(--mono);overflow-x:auto;tab-size:2}
 .skx{position:absolute;left:0;top:0;z-index:-1;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round}
 
 /* tabs */
-.top{display:flex;flex-wrap:wrap;gap:4px 30px;align-items:center;padding:16px max(4vw,16px) 6px}
-.top b{font:400 34px/1 var(--pen);margin-right:auto}
+/* the bar at the top, the same on every page. Only the width of the window changes it, and `vw` counts a scroll bar as part of that. So a page never sets anything here, and what only one page has lies next to it */
+:root{--bar:64px}
+.top{position:relative;flex:none;display:flex;align-items:center;gap:0 30px;width:100vw;height:var(--bar);padding:0 0 0 max(4vw,16px);white-space:nowrap}
+.top b{font:400 34px/1 var(--pen);margin-right:14px}
+/* a link to a whole page never scrolls past the bar */
+#home,#life,#log{scroll-margin-top:var(--bar)}
 .top b a{color:inherit;text-decoration:none}
 .top>a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font:400 25px/1 var(--pen);color:var(--ink);text-decoration:none}
+@media(max-width:1319px){.top{gap:0 10px}.top>a{padding:0 8px}}
+@media(max-width:1180px){.top .far{display:none}.top>a>span::first-letter{text-transform:uppercase}.top>a>span{display:inline-block}}
+@media(max-width:1000px){:root{--bar:52px}.top b{font-size:30px}}
+@media(max-width:700px){.top{gap:0 clamp(0px,(100vw - 345px)/5,24px);padding-left:max(4vw,14px)}.top b{font-size:26px;margin-right:4px}.top>a{font-size:21px;padding:0 4px}.top .few{display:none}}
 .top>a:hover{color:var(--blue)}
 .top .skx{display:none}.top [aria-current] .skx{display:block}
 body>section{display:none}
@@ -159,8 +167,8 @@ body>section{display:none}
 /* map: the board fills the window, and everything else lies on top of it */
 .v-map{overflow:hidden}
 .v-map footer{display:none}
-.v-map .top{position:relative;z-index:6;flex-wrap:nowrap;padding-block:8px 14px;padding-right:400px;pointer-events:none}
-.v-map .top>*{pointer-events:auto}.v-map .top b{margin-right:14px}
+.v-map .top{z-index:6;pointer-events:none}
+.v-map .top>*{pointer-events:auto}
 #map{position:fixed;inset:0;--tray:64px}
 #map::before{content:"";position:absolute;z-index:4;inset:0 0 auto;height:76px;background:linear-gradient(var(--bg) 72%,transparent);pointer-events:none}.plain::before{height:66px!important}
 #board{display:block;width:100%;height:100%;outline:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -254,16 +262,14 @@ body>section{display:none}
 .key svg{width:36px;height:10px}.key .sw{width:36px}.keys{gap:5px 14px}.keys dt{font-weight:700}
 .key b{display:block}
 @media(max-width:1319px){
-.v-map .top{padding-right:450px;gap:4px 10px}.v-map .top>a{padding:0 8px;white-space:nowrap}
 #menu{display:block;position:absolute;z-index:8;top:10px;right:max(1.4vw,12px);height:46px;padding:0 16px;font-weight:700;border:2.5px solid var(--ink);border-radius:var(--wob);background:var(--paper)}
-.find{right:calc(max(1.4vw,12px) + 96px);width:300px}
+.find{right:calc(max(1.4vw,12px) + 96px);width:min(300px,100vw - 700px)}
 .tools{display:none;top:64px;right:max(1.4vw,12px);bottom:auto;height:auto;width:230px;flex-wrap:wrap;padding:8px;background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);border-radius:6px;box-shadow:0 10px 26px var(--lift)}
 .tools.open{display:flex}
 .tools button{flex:1 1 100%;text-align:start}.tools .sign{flex:1 1 40%;text-align:center}
 }
 @media(max-width:1000px){
-.v-map .top{padding:4px max(1.4vw,12px)}#map::before{height:116px;background:linear-gradient(var(--bg) 88%,transparent)}.plain::before{height:106px!important}
-.v-map .top b{display:none}.v-map .top>a{padding:0 8px}
+#map::before{height:116px;background:linear-gradient(var(--bg) 88%,transparent)}.plain::before{height:106px!important}
 .find{top:52px;left:max(1.4vw,12px);width:auto}#menu{top:52px}.tools{top:104px}
 .list section:first-child{padding-top:112px}.list section+section{scroll-margin-top:104px}.list .r{scroll-margin-top:122px}
 #aslist,.plain #menu{display:none}.plain .find{right:max(1.4vw,12px)}
@@ -287,12 +293,12 @@ body>section{display:none}
 @media(max-width:1000px){.full .both{display:block}.full .d pre{max-height:66dvh}}
 @media(max-width:700px){.full .sheet{inset:0;box-shadow:none}.full .sheet::before{display:none}.full .d{padding:0 18px 44px}.full .d h3{font-size:37px}.full .d h3.c{font-size:21px}.full .d pre{font-size:13.5px;padding:14px}.full .d p.m{font-size:21px}}
 @media(max-width:1000px){.stage{grid-template-columns:minmax(0,1fr)}.look{grid-template-columns:minmax(120px,190px) minmax(0,1fr);align-items:center;gap:20px}.cell h2{margin-bottom:6px}#told{font-size:17px}}
-@media(max-width:700px){.far{display:none}.top>a>span::first-letter{text-transform:uppercase}.top>a>span{display:inline-block}.v-home .top,.v-life .top{gap:4px 0;justify-content:space-between}.v-home .top b,.v-life .top b{width:100%}.v-home .top>a:first-of-type,.v-life .top>a:first-of-type{margin-left:-3px}.look{grid-template-columns:128px minmax(0,1fr);gap:16px}#told{font-size:16px;min-height:7.5em}.two.rule,.piece .both{grid-template-columns:minmax(0,1fr)}.two.rule{padding:16px 16px}.piece{padding:18px 16px 20px}.reel input{order:1;flex-basis:100%}
+@media(max-width:700px){.look{grid-template-columns:128px minmax(0,1fr);gap:16px}#told{font-size:16px;min-height:7.5em}.two.rule,.piece .both{grid-template-columns:minmax(0,1fr)}.two.rule{padding:16px 16px}.piece{padding:18px 16px 20px}.reel input{order:1;flex-basis:100%}
 .web{gap:6px 20px}.web>div{gap:12px}.piece>h3{font-size:21px}.walk button{padding:0 12px;font-size:15px}}
 @media(max-width:700px){
 #map{--tray:76px}
-.v-map .top{gap:0;justify-content:space-between}.v-map .top>a{font-size:21px;padding:0 5px;white-space:nowrap}
 .rail{padding:0 4px;gap:0;justify-content:space-between}
+.sides button{font-size:21px;padding:3px 7px 5px}
 .rail button{padding:0 2px;flex:1 1 0}.rail .flip{flex:0 0 auto;padding:0 14px}
 .pick{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:12px;line-height:1.1;gap:1px}.pick svg{width:62px;height:18px}.pick b{font-size:21px;order:1}.pick span{order:2}
 }
@@ -313,7 +319,6 @@ ol.trust b{display:block;font-size:19px;margin-bottom:2px}
 /* chat log: the conversation fills the window, with the tasks next to it as they stood right then */
 .v-log{height:100dvh;overflow:hidden;display:flex;flex-direction:column}
 .v-log footer{display:none}
-.v-log .top{flex:none;padding-block:8px 10px}
 .v-log>#log{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);border-top:2px solid var(--line)}
 .talk{position:relative;display:flex;flex-direction:column;min-height:0}
 .hello{flex:none;padding:10px max(2vw,16px) 12px;border-bottom:1.5px dashed var(--line);color:var(--soft);font-size:15.5px;line-height:1.45}
@@ -381,19 +386,18 @@ chat-drawing{display:block;justify-self:stretch;max-width:720px;margin:10px 0 12
 .go2{background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:38px;padding:3px 13px;font-size:14.5px}
 .links{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
 @media(max-width:1000px){
-.v-log .top b{display:none}
 .v-log>#log{grid-template-columns:minmax(0,1fr)}
 #tasksb{display:inline-flex;align-items:center;gap:7px;min-height:46px;padding:0 14px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:24px;white-space:nowrap}
 .tasks{display:none;position:fixed;z-index:20;inset:auto 0 0;height:min(74dvh,640px);border:0;border-top:2.5px solid var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -10px 34px #0005}
 .tasks.open{display:flex}
 .tasks header button{display:block;margin-left:auto;background:none;border:2px solid var(--line);border-radius:var(--wob);min-height:40px;padding:0 14px;font-size:15px}
 }
-@media(max-width:700px){.v-log .top{gap:0;justify-content:space-between;flex-wrap:nowrap}.v-log .top>a{font-size:21px;padding:0 5px;white-space:nowrap}.hello{font-size:14.5px;line-height:1.38}.hello p+p{font-size:13.5px}.logbar{gap:10px}.logbar>div{gap:10px}.bub{max-width:90%}.logbar label{font-size:15px;gap:6px}}
+@media(max-width:700px){.hello{font-size:14.5px;line-height:1.38}.hello p+p{font-size:13.5px}.logbar{gap:10px}.logbar>div{gap:10px}.bub{max-width:90%}.logbar label{font-size:15px;gap:6px}}
 /* a very low window, like a phone on its side: the line at the top scrolls away with the rest */
-@media(max-height:480px){.hello{display:none}.v-log .top{padding-block:2px}}
+@media(max-height:480px){.hello{display:none}}
 @media(max-width:820px){.split{grid-template-columns:minmax(0,1fr)}.way{grid-template-columns:1fr}}
 @media(max-width:620px){.way ol{flex-direction:column;align-items:stretch}.way li.to,.way.ours li.to{flex:none;max-width:none;padding:6px 0}.to i{display:none}.to::before{content:"↓ ";font-weight:800}
-.demo .two,.pairs .two{grid-template-columns:minmax(0,1fr);gap:14px}.pairs .two{padding:16px 16px 18px}.pairs pre{font-size:13px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}body:not(.v-map,.v-log) .top{gap:0 12px}.top b{flex-basis:100%}body:not(.v-map,.v-log) .top>a{font-size:21px;padding:0 3px;white-space:nowrap}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
+.demo .two,.pairs .two{grid-template-columns:minmax(0,1fr);gap:14px}.pairs .two{padding:16px 16px 18px}.pairs pre{font-size:13px}.tally button{grid-template-columns:36px 1fr;padding:4px 0}.tally svg{grid-column:2;height:28px}.cmd{grid-template-columns:minmax(0,1fr)}.cmd button{justify-self:start}}
 
 /* the tray under the board */
 footer{margin-top:20px}
@@ -404,7 +408,7 @@ footer{margin-top:20px}
 </style></head><body class="v-home">
 <noscript><p style="padding:16px 4vw">The map, Game of Life, the chat log and the drawings on this page need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
 
-<nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop"><span><span class="far">The </span>project</span></a><a href="#map" data-tab="map" data-sk="loop"><span><span class="far">The </span>map</span></a><a href="#life" data-tab="life" data-sk="loop"><span><span class="far">Game of </span>Life</span></a><a href="#log" data-tab="log" data-sk="loop">Chat log</a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
+<nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop"><span><span class="far">The </span>project</span></a><a href="#map" data-tab="map" data-sk="loop"><span><span class="far">The </span>map</span></a><a href="#life" data-tab="life" data-sk="loop"><span><span class="far">Game of </span>Life</span></a><a href="#log" data-tab="log" data-sk="loop"><span><span class="few">Chat </span>log</span></a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
 
 <section id="home">
 <div class="hero band"><div class="in split"><div>
