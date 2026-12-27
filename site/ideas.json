@@ -5,6 +5,7 @@
    "parts": [
     "look-values",
     "make-values",
+    "small-types",
     "make",
     "look-rows",
     "arrays",
@@ -143,6 +144,7 @@
     "arrays",
     "strings",
     "big-numbers",
+    "small-types",
     "below-zero",
     "handed"
    ]
@@ -197,7 +199,7 @@
   {
    "id": "checks",
    "name": "Checks",
-   "does": "They aren't a layer. They run at the end of every build and on every pull request, and stop anything that doesn't hold.",
+   "does": "They aren't a layer. They run at the end of every build, on every pull request, and on `main` after a merge. A merge doesn't wait for them. So what this map says about proofs comes from the newest version of `main` that passed, and an issue on GitHub says when `main` doesn't.",
    "why": "They go over everything above, on every change.",
    "kids": [
     "build-checks",
@@ -383,7 +385,7 @@
    "state": "built",
    "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
-   "gap": "Powers. A `Nat`, Lean's number of any size, has to fit in a register.",
+   "gap": "Powers of anything but 2. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
     "LeanLean/X86/Numbers.lean"
    ],
@@ -413,7 +415,7 @@
    "id": "choices",
    "name": "Choices",
    "state": "built",
-   "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`.",
+   "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`. That also goes for small functions from Lean's own library, like `compare`.",
    "why": "The compiler proves each way through the code, and puts the proofs together into one claim.",
    "on": [
     "LeanLean/Middle.lean | inductive Takes"
@@ -421,7 +423,10 @@
    "tried": [
     "Tests/Functions.lean | def larger",
     "Tests/X86/Choices.lean",
-    "Tests/Arm/Choices.lean"
+    "Tests/Arm/Choices.lean",
+    "Tests/FromLean.lean",
+    "Tests/X86/FromLean.lean",
+    "Tests/Arm/FromLean.lean"
    ],
    "defs": [
     {
@@ -719,7 +724,10 @@
     "Tests/Arm/MakingMore.lean",
     "Tests/Arm/MakingSmall.lean",
     "Tests/Arm/MakingCalls.lean",
-    "Tests/X86/PoolCheats.lean"
+    "Tests/X86/PoolCheats.lean",
+    "Tests/Single.lean",
+    "Tests/X86/Single.lean",
+    "Tests/Arm/Single.lean"
    ],
    "defs": [
     {
@@ -743,6 +751,34 @@
     "heap",
     "new-memory",
     "layout"
+   ]
+  },
+  {
+   "id": "small-types",
+   "name": "Names, and a Bool in a structure",
+   "state": "built",
+   "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure.",
+   "why": "Lean's own code has types like that everywhere, for the kinds of things that it works with.",
+   "gap": "A function with many names and a loop gets long, because each name has a way of its own through it.",
+   "on": [
+    "LeanLean/Layout.lean | class Choice"
+   ],
+   "tried": [
+    "Tests/Days.lean",
+    "Tests/X86/Days.lean",
+    "Tests/Arm/Days.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Choice.named",
+     "name": "Choice.named",
+     "purpose": "Says which name a number stands for. The machine code only ever has the number.",
+     "math": "named(n) = the x with which(x) = n",
+     "english": "The name with this number."
+    }
+   ],
+   "kids": [
+    "make-values"
    ]
   },
   {
@@ -1694,7 +1730,7 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after each merge, this runs on our own server when it's free, and on GitHub when it isn't.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after a merge, this runs on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
    "why": "A file could switch off Lean's first check. This catches that.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
@@ -1709,7 +1745,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
    "on": [

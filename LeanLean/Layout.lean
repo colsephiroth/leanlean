@@ -104,6 +104,17 @@ export Choice (which)
 instance {α : Type} [Choice α] : MadeOf α where
   made x := .number 1 (which x)
 
+/-- `x`, by its number `n`. Machine code only has the number.
+
+**Math:** the x with which(x) = n -/
+noncomputable def Choice.named {α : Type} [Choice α] (n : UInt8) (x : Erased α) (_ : which x.out = n.toNat) : α := x.out
+theorem Choice.named_is {α : Type} [Choice α] {x : α} {n : UInt8} (h : which x = n.toNat) : x = named n (.mk x) (by rw [Erased.out_mk]; exact h) := (Erased.out_mk x).symm
+theorem Choice.which_named {α : Type} [Choice α] {n : UInt8} {x : Erased α} (h : which x.out = n.toNat) : which (named n x h) = n.toNat := h
+attribute [irreducible] Choice.named
+/-- The number fits in one box. -/
+theorem Choice.in_byte {α : Type} [Choice α] (x : α) : which x = (UInt8.ofNat (which x)).toNat := by
+  rw [UInt8.toNat_ofNat']; exact (Nat.mod_eq_of_lt (small x)).symm
+
 /-- In a register it's that number too. -/
 instance {α : Type} [Choice α] : Passed α bits where
   words x := [BitVec.ofNat 64 (which x)]

@@ -56,7 +56,9 @@ The rest of this file calls such a theorem `f_compiled`. Those stand in `Tests/`
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. The same happens on `main` after each merge, always from nothing: on our own server when it's free, and otherwise on GitHub's computers. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. The same happens on `main` after a merge, always from nothing: on our own server when it's free, and otherwise on GitHub's computers. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
+
+A merge doesn't wait for that check. We test a pull request before it goes in, and GitHub checks it too, but what counts is the check of `main` right after the merge. Until it has passed, the newest `main` can have something in it that doesn't hold. If it doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once `main` passes again. When merges come close together, the newest one gets checked, with all the others in it. The [site](https://leanlean.fillinger.xyz) shows only proofs that passed on `main`, and says from which version. On your own computer, `lake build` tells you for the version you have.
 
 To make [a program that's all ours](#a-whole-program), and run it, on an Intel or AMD chip:
 
@@ -869,6 +871,8 @@ theorem larger_compiled (x y : UInt64) : Returns linux larger.code (x, y) (large
 - **Math:** for all x and y, the code always comes back from (x, y) with max(x, y)
 - **English:** there are two ways through the 17 bytes, and one claim for both. The compiler proves each way and puts the proofs together with "either x < y or not".
 
+Lean's own library is full of small functions that choose, and they work the same way. `compile_def` looks inside, and puts what they do right where you use them. So `compare x y`, `Nat.ble`, or Lean's test whether a byte can be in a web address need nothing from you. And two structures with a single number in them, like two places in a string, can be compared like the numbers. If a library function is written in C, like `mixHash`, there's nothing to look into, and the error says so.
+
 ### Multiplying, dividing and bits
 
 Here too, you write what you'd write anyway, and the machine code gives the answer that Lean gives, also where the chip has another idea:
@@ -895,7 +899,7 @@ example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mo
 ```
 
 - **Math:** the code is: if n < 64 then ⌊a / 2ⁿ⌋, and else 0
-- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places.
+- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places. For a `Nat`, `2 ^ n` is the same as moving a 1 up by n places, so that works too.
 
 ### Loops
 
@@ -1285,6 +1289,28 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 - **How Lean counts** is in one place, `Counts`, next to the layout: in which bits of a cell's first word the count, the size, the constructor and the number of links are. Everything else is proved for any `Counts`.
 - **Any layout:** `Tests/OtherCounts.lean` has a second, made-up one, where numbers in a word look different and the first word of a cell has everything in another place. The same functions compile with it, on both kinds of chip: `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`.
 
+**Names, and a `Bool` in a structure.** A lot of code chooses between names, like the days of a week. These functions can match on them, compare them, put them in a list or a structure, and get them out again:
+
+```lean
+inductive Day where
+  | mon | tue | wed | thu | fri | sat | sun
+  deriving DecidableEq
+
+structure Task where
+  day  : Day
+  done : Bool
+  what : String
+
+def freeDays (ds : List Day) : List Day := ds.filter fun d => d = .sat ∨ d = .sun
+def Task.turn (t : Task) : Task := { t with done := !t.done }
+
+compile_def freeDays
+compile_def Task.turn
+```
+
+- **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
+- **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
+
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
 ```lean
@@ -1336,7 +1362,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. A `ByteArray`.
+- A number of two or four bytes as a part of a value. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
@@ -1948,6 +1974,10 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. One that prints a number. This is done.
    2. One that shows a picture, waits, and goes on to the next one. This is done.
    3. Any `main : IO Unit`. Strings and new lists are there now, so this can start.
+   4. Whole programs for Arm Linux, once larger `Int`s are in. Today only a program for x86-64 Linux can start, print and wait by itself.
+   5. Programs for a Mac with one of Apple's own chips, so that Game of Life runs there too. The code is Arm code again, but macOS differs from Linux in two ways:
+      - **A signature:** on those chips, macOS only starts a file that's signed. The signature doesn't need anybody's name in it, so whoever makes the file can add it.
+      - **Apple's loader and library:** on those chips, macOS refuses a program that doesn't start through Apple's loader. The loader brings in Apple's library, and only a program that asks the system through that library is promised to keep working. So both join the list of what you have to trust, next to macOS itself.
 
 11. Keep track of [what code costs](#what-a-function-costs), in steps:
    1. The bytes, the stack and the new memory. This is done.
@@ -1957,7 +1987,17 @@ Memory, devices, files, the network and processor time all work the same way: th
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
+The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future.
+
+Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. When that comes isn't settled. A Raspberry Pi needs whole programs on Arm first, and compiling Lean there needs a compiler that can do all of Lean. Today a whole program of ours relies on Linux for five things, and each of them needs something else in its place:
+
+- **Getting started:** Linux reads the file, puts the bytes where they belong, and jumps to the first instruction. Without it, that's up to whatever the computer runs first. On a Raspberry Pi 4 that's the maker's own firmware. `loads` and `Starts` would get a version for that.
+- **Memory:** Linux hands over a block of zeros, and has set it up as ordinary memory. Without it, the program has to be told which addresses have memory behind them, clear it, and [set it up](#our-arm) by itself.
+- **Printing:** Linux takes the bytes. Without it, they go to a device, like a serial port. That's number 6 of the open list, and it takes the place of `process`.
+- **Waiting and quitting:** Linux wakes a program up and ends it. Without it, waiting means looking at the chip's own clock, and quitting means switching the computer off or standing still.
+- **Being left alone:** Linux takes the core away now and then, and gives it back with everything as it was. It also stops a program that does something it can't. Without it, nobody interrupts the program as long as it leaves interrupts off, but nobody catches it either.
+
+Then Linux comes off the list of what you have to trust. The firmware and our description of the devices go on it.
 
 ## Still open
 
@@ -1984,6 +2024,13 @@ Nothing here is decided or started.
 1. **A box for code without a proof,** like compiled Rust or C. We'd prove the box once, and whatever runs in it touches only what it was handed. There could be two kinds with the same promise: checks in the code itself, put there by a proved compiler for WebAssembly, and the chip's own virtualization, for finished machine code. The code should run just as it would on a plain computer that has only what it was handed, so it can't tell that there's a box. Time is the hard part, so a clock is one more thing you hand over. And safety must never depend on the code not knowing.
 2. **Faster code with a proof.** You write the clear version, prove that a fast one is equal, and swap it in with Lean's own `@[csimp]`. Our compiler doesn't follow those swaps yet. The same could go for machine code: anyone or anything may suggest faster bytes, and they only get in with a proof. That proof is about what the code does and not how fast it is, so speed still has to be measured.
 3. **Changing a program while it runs, with a live view into it.** Each call to a function that you mark would go through a pointer to its newest version. A patch gets in with a proof that it keeps the promise, and one that really changes the promise waits for a quiet moment. Looking in and patching would each take a permission. This needs number 4 of the open list first, running code that was just written. The old repo had a trial of it.
+4. **One file for every chip.** A program file would hold the code for every chip that we have a target for, and several versions of a function where that pays. When it starts, it picks the versions that should be fastest on the computer it's on. The files would get large, and [what code costs](#what-a-function-costs) could say which versions are worth their place. This is for the far future.
+   - **What it needs:** whole programs on more than one kind of chip, to begin with. Then something in front that picks the chip, because a Linux program names one kind of chip in its file, and Linux doesn't start it on another. [Cosmopolitan](https://jart.dev/cosmo3/) puts a small shell script there, so it can be done, but then the shell is one more thing to trust. To pick between versions on one kind of chip, our descriptions have to say which instructions a chip may lack, and how a program finds out.
+   - **What could be proved:** every version is proved against the same Lean function, so the answer is the same whatever gets picked. The stack and the new memory can differ, so the claim would give the most that any version takes. It would also say that no version runs on a chip that lacks one of its instructions. We'd still have to trust what the chip says about itself. And which version is fastest has to be measured.
+5. **A program that compiles itself.** Once everything it takes to compile Lean is written in Lean, and LeanLean can compile all of that, a program file could hold its own source and the compiler. It gets compiled on the computer where it runs, for exactly that chip. That's also a smaller way to have one file for every chip: the compiler is in there once for each kind of chip, and the program only once, as source. This is for the far future too.
+   - **What it needs:** LeanLean has to compile Lean and itself first, because the compiler in the file has to be machine code already. What the source uses from Lean's library has to come along. The new code has to get started: the program can write it to a new file and ask Linux to run that, or run it right where it is, and that needs number 4 of the open list. Compiling takes time, so it should keep the result for the next start.
+   - **What could be proved:** the compiler makes a proof along with the code, so the program can check that proof and refuse to run anything without one. The checker is in the file as machine code too, with a proof that it does what the checker in Lean does. Going from "the checker said yes" to "so it's true" is the one step that Lean can't prove about itself. There we trust Lean's rules, as we do today. And there's a good test: given its own source, the compiler has to make the very same bytes again.
+6. **A processor with a proved design.** Nothing proves today that a chip does what our description of it says. We only compare the two on real chips. If the chip's design is proved too, what's left to trust is how that design becomes a real chip. This has been done once for a whole compiler: [CakeML's proved compiler ran on Silver](https://trustworthy.systems/publications/full_text/Loow_KTMNAF_19.pdf), a small proved processor, on a board with a programmable chip. There it took around four hours to compile a program that prints one line. People at Google [work on such a proof](https://talks.cam.ac.uk/talk/index/240673/) for a CHERIoT processor, a small kind of RISC-V that checks every pointer. Neither proof is in Lean, so joining one to ours would be real work.
 
 ## Where everything is
 
@@ -2084,6 +2131,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
 - `Numbers.lean`: the ones that multiply, divide and work with bits.
+- `FromLean.lean`, `X86/FromLean.lean` and `Arm/FromLean.lean`: functions that use small ones from Lean's own library.
 - `Named.lean`, `X86/Named.lean` and `Arm/Named.lean`: the names that say what happens when an answer doesn't fit, what they give, and functions with them as machine code.
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.
@@ -2116,6 +2164,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
+- `Single.lean`, `X86/Single.lean` and `Arm/Single.lean`: functions on structures with one number in them, and on things that come with a proof, and their machine code.
+- `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
