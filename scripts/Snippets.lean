@@ -100,12 +100,15 @@ def answer (text : String) : CommandElabM String := do
 def shown : IO (Array System.FilePath) := do
   let folder : System.FilePath := "Snippets"
   let files ← if ← folder.isDir then folder.readDir else pure #[]
-  return #["README.md"] ++ ((files.map (·.path)).filter (·.extension == some "md")).qsort (·.toString < ·.toString)
+  return #[("README.md" : System.FilePath)] ++ ((files.map (·.path)).filter (·.extension == some "md")).qsort (·.toString < ·.toString)
 
 /-- Go over all of it, with this folder as the repository. Whatever isn't right is an error. -/
 def check : CommandElabM Unit := do
-  -- What the blocks take for granted.
-  for text in ["open LeanLean LeanLean.X86 Tests", "variable {bits : Nat}"] do elabCommand (← command text)
+  -- Lake tells Lean which package a file is from, and the warnings about made-up answers go by that. Nobody says it for the few words that start this, so they count as part of this file here.
+  let env ← getEnv
+  setEnv (env.setModulePackage ((env.getModuleIdxFor? ``answer).bind env.getModulePackageByIdx?))
+  -- What the blocks take for granted. The options are the ones that lakefile.toml sets for the build.
+  for text in ["set_option autoImplicit false", "set_option linter.panic.strict true", "open LeanLean LeanLean.X86 Tests", "variable {bits : Nat}"] do elabCommand (← command text)
   let mut code : Array Item := #[]
   for file in (← getEnv).header.moduleNames do
     if [`LeanLean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath "." file "lean"))
@@ -113,9 +116,9 @@ def check : CommandElabM Unit := do
   for file in ← System.FilePath.readDir "Demo" do
     if file.path.extension == some "lean" then code := code ++ items (← IO.FS.readFile file.path)
   let mut seen := 0
-  for file in ← shown do
-    for part in ((← IO.FS.readFile file).splitOn "\n```lean\n").drop 1 do
-      let block :: rest := part.splitOn "\n```\n" | unreachable!
+  for file in (← shown) do
+    for part in ((← IO.FS.readFile file).splitOn "\n```lean\n").dropAtMost 1 do
+      let block :: rest := part.splitOn "\n```\n" | continue   -- there's always a first part
       for item in items block do
         seen := seen + 1
         if item.comment = "" then
