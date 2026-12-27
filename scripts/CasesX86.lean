@@ -11,6 +11,7 @@ import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
+import Tests.X86.Dividing
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts

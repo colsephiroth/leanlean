@@ -229,11 +229,13 @@ A `Nat` that's below 2⁶³ goes in a word, and a bigger one has a block of its 
 /-- A number that's written in the program. -/
 def numeral? (e : Expr) : Option Nat := if e.isConstOf ``Nat.zero then some 0 else e.nat? <|> e.rawNatLit?
 
-/-- `a + b`, `a - b` or `a * b`, and the pool's function for that. -/
+/-- `a + b`, `a - b`, `a * b`, `a / b` or `a % b`, and the pool's function for that. -/
 def natOp? (e : Expr) : Option (Name × Expr × Expr) := match e.getAppFnArgs with
   | (``HAdd.hAdd, #[.const ``Nat _, _, _, _, a, b]) => some (``addNat, a, b)
   | (``HSub.hSub, #[.const ``Nat _, _, _, _, a, b]) => some (``subNat, a, b)
   | (``HMul.hMul, #[.const ``Nat _, _, _, _, a, b]) => some (``mulNat, a, b)
+  | (``HDiv.hDiv, #[.const ``Nat _, _, _, _, a, b]) => some (``divNat, a, b)
+  | (``HMod.hMod, #[.const ``Nat _, _, _, _, a, b]) => some (``modNat, a, b)
   | _ => none
 
 /-- What's been found out about numbers, for each point of a function. The last thing that's known there says which point it is. -/
@@ -939,6 +941,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       | (``Nat.add, #[a, b]) => some <$> addOf a b
       | (``Nat.sub, #[a, b]) => some <$> mkAppM ``HSub.hSub #[a, b]
       | (``Nat.mul, #[a, b]) => some <$> mkAppM ``HMul.hMul #[a, b]
+      | (``Nat.div, #[a, b]) => some <$> mkAppM ``HDiv.hDiv #[a, b]
+      | (``Nat.mod, #[a, b]) => some <$> mkAppM ``HMod.hMod #[a, b]
       | _ => pure none : MetaM (Option Expr)) then
     if pure_ && (← goesRaw e' bits) then return none
     return ← ready (.again e' none)
@@ -951,6 +955,18 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some { spot.inside (put i) with op? := some (e, put i ∘ spot.fill) }
     return some { todo := .row, e, op? := some (e, id) }
+  if let some thm := (match e.getAppFnArgs with
+      | (``HPow.hPow, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_pow | (``HShiftLeft.hShiftLeft, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shl
+      | (``HShiftRight.hShiftRight, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => some ``nat_shr | _ => none) then
+    let (a, b) := (args[4]!, args[5]!)
+    if thm == ``nat_pow then if let (some n, some k) := (numeral? a, numeral? b) then if n.log2 * k ≤ 4096 then
+      let e' := mkNatLit (n ^ k)
+      return ← ready (.again e' (some (mkApp3 (mkConst ``Nat.eq_of_beq_eq_true) e e' rflTrue)))
+    -- A register that's small for sure stays one.
+    if pure_ && (← goesRaw a 64) && (← isBelow e bits) then return none
+    let same := mkApp2 (mkConst thm) a b
+    let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
+    return ← ready (.again e' (some same))
   if let some thm := (match e.getAppFnArgs with | (``Min.min, #[_, _, _, _]) => some ``nat_min | (``Max.max, #[_, _, _, _]) => some ``nat_max | _ => none) then
     if pure_ then return none
     for i in [2, 3] do
@@ -1326,7 +1342,8 @@ def answerMade (x : Expr) : MakeM Expr := do
 def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
-    if (numeral? e).isSome then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
+    -- A power or a shift is a product or a division from here on, for the count too.
+    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
   | none => s.said
 
 /-- Put `e'` in the place of the part that's next. -/
@@ -1437,7 +1454,11 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
         return ← noting (eqOf natType (← lenOf v) r.1) (← mkExpectedTypeHint r.2 (eqOf natType (← lenOf v) r.1)) fun _ => k
     let (p, h) ← along lenOf r
     noting p h fun _ => k
-  if type.isConstOf ``Nat then return ← noting (eqOf natType v now) (saying (eqOf natType v now) is) fun _ => k
+  if type.isConstOf ``Nat then return ← noting (eqOf natType v now) (saying (eqOf natType v now) is) fun _ => do
+    -- `omega` can't divide by something that isn't written right there.
+    let some (thm, a, b) := (match now.getAppFnArgs with | (``HDiv.hDiv, #[_, _, _, _, a, b]) => some (``shared_out, a, b) | (``HMod.hMod, #[_, _, _, _, a, b]) => some (``left_over, a, b) | _ => none) | k
+    let h := mkApp4 (mkConst thm) v a b is
+    noting (← inferType h) h fun _ => k
   length do
     let some measure := (← read).measure? | k
     unless (measure.find? (·.isConstOf ``Deep.deep)).isSome do return ← k
@@ -2521,6 +2542,7 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
       | ``addNat => pure (e, ← addOf (← mkAppM ``Max.max #[words a, words b]) (mkNatLit 1))
       | ``subNat => pure (a, words a)
       | ``mulNat => pure (e, ← addOf (words a) (words b))
+      | ``divNat | ``modNat => pure (a, ← addOf (← addOf (words a) (words b)) (mkNatLit 1))
       | _ => pure (e, mkNatLit 1)
     return some (mkApp5 (mkConst ``numberNeed) (← num (mkApp (mkConst ``InWord.limit) (mkApp (mkConst ``Layout.nat) way.layout))) (← num (on ``Counts.bigAt)) (← num (on ``Counts.bigMost)) n k)
   if e.isAppOf ``Nat.repr then return some (mkNatLit (← numberRoom way))

@@ -1064,6 +1064,28 @@ def fibs(n, a, b):
     return out
 
 
+def share_room(a, b):
+    """The same for `a // b` or `a % b`."""
+    return number_room(a, words_of(a) + words_of(b) + 1)
+
+
+def power_room(n, k):
+    """The same for nᵏ, one factor after the other."""
+    return sum(product_room(n**i, n) for i in range(k))
+
+
+def common(a, b):
+    """Euclid's way, and how many boxes it can take."""
+    room = CONS
+    while b:
+        room, a, b = room + share_room(a, b), b, a % b
+    return a, room
+
+
+def digits(n):
+    return [int(d) for d in str(n)]
+
+
 def factorials(n, k, m):
     out = []
     for _ in range(n):
@@ -1111,7 +1133,14 @@ MAKES = {
     "factorials": (["nat"] * 3, NATS, lambda n, k, m: factorials(n, k, m), lambda n, k, m: CONS * n + sum(adds([k + i], 1) + product_room(x, k + i) for i, x in enumerate(factorials(n, k, m))), None),
     "fromWord": (["bare word"], NATS, lambda x: [x, x + 1, x * x], lambda x: 4 * number_room(x, 1) + adds([x], 1) + product_room(x, x) + 3 * CONS, None),
     "plusLarge": (["nat"], NATS, lambda n: [n + LARGE, 2**64], lambda n: large_room(LARGE) + adds([n], LARGE) + large_room(2**64) + 2 * CONS, None),
-    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16, None),
+    "lastDigit": (["nat"], ("option", "nat"), lambda n: (n % 10,), lambda n: 16 + share_room(n, 10), None),
+    "shared": (["nat"] * 2, NATS, lambda a, b: [a // b, a % b] if b else [0, a], lambda a, b: 2 * share_room(a, b) + 2 * CONS, None),
+    "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
+    "digitsOf": (["nat", NATS], NATS, lambda n, ds: digits(n) + ds, lambda n, ds: CONS * len(str(n)) + sum(2 * share_room(n // 10**i, 10) for i in range(len(str(n)) - 1)), None),
+    "power": (["nat"] * 2, NATS, lambda n, k: [n**k], lambda n, k: power_room(n, k) + CONS, None),
+    "shifted": (["nat"] * 2, NATS, lambda n, k: [n << k, n >> k], lambda n, k: 2 * power_room(2, k) + product_room(n, 2**k) + share_room(n, 2**k) + 2 * CONS, None),
+    "nearPowers": (["nat"], NATS, lambda n: [2**64 + n, n % 2**32, n >> 70],
+                   lambda n: large_room(2**64) + sum_room(2**64, n) + share_room(n, 2**32) + large_room(2**70) + share_room(n, 2**70) + 3 * CONS, None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1220,6 +1249,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials"):
                     xs[0] = few()
+                if name in ("Making.power", "Making.shifted"):
+                    xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
@@ -1269,7 +1300,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
             if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
                 sys.exit(f"{name} changed something outside of the pool.")
             # So far only a number that fits in a word can become text.
-            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0]), "lastDigit": lambda: xs[0] >= LIMIT}.get(name_, bool)()
+            too_big = {"numberText": lambda: xs[0] >= LIMIT, "names": lambda: xs[0] >= LIMIT, "answer": lambda: xs[1] >= LIMIT, "commas": lambda: any(x >= LIMIT for x in xs[0])}.get(name_, bool)()
             if name_ in CATCHES:
                 can = what(*xs)
                 got = pool.read(gives, w) if w else None
