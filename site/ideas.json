@@ -925,7 +925,7 @@
    "state": "built",
    "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
-   "gap": "An answer that's a `Nat`, and functions that only look at values, still need it to fit in a register. `Int` isn't there yet.",
+   "gap": "Functions that only look at values, and ones that only have numbers, still need it to fit in a register.",
    "on": [
     "LeanLean/BigMath.lean",
     "LeanLean/Big.lean",
@@ -948,7 +948,10 @@
     "Tests/Arm/AnySizeMore.lean",
     "Tests/Dividing.lean",
     "Tests/X86/Dividing.lean",
-    "Tests/Arm/Dividing.lean"
+    "Tests/Arm/Dividing.lean",
+    "Tests/Answers.lean",
+    "Tests/X86/Answers.lean",
+    "Tests/Arm/Answers.lean"
    ],
    "defs": [
     {
