@@ -671,16 +671,20 @@ def isCalled (f : Name) : ReadM Bool := do
 
 /-- Ways to choose that Lean itself comes with. -/
 def choices : List Name := [``noted, ``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Nat.shiftRight,
-  ``Eq.ndrec_symm, ``Eq.ndrec, ``Eq.rec, ``ForIn.forIn, ``ForIn'.forIn', ``and, ``or, ``not, ``BEq.beq, ``bne, ``Decidable.decide]
+  ``Eq.ndrec_symm, ``Eq.ndrec, ``Eq.rec, ``ForIn.forIn, ``ForIn'.forIn', ``and, ``or, ``not, ``BEq.beq, ``bne, ``Decidable.decide, ``Bool.xor, ``Nat.ble, ``Nat.beq, ``Nat.max, ``Nat.min, ``HPow.hPow]
 
-/-- Is there anything to do in this function: a call, a choice or a byte to load? Of Lean's own functions, only the ones in the list count. -/
+/-- Types with functions that the compiler knows itself, or that come to one of those. There's nothing to do in the functions with their name in front, but for the ones in the list. -/
+def numberTypes : List Name := [``Nat, ``Fin, ``Int, ``BitVec, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Float, ``Char]
+
+/-- Is there anything to do in this function: a call, a choice or a byte to load? Lean's own functions on numbers only count if they're in the list. -/
 partial def isBusy (c : Name) : ReadM Bool := do
   if let some b := (← get).busy.find? c then return b
   let env ← getEnv
   let set (b : Bool) : ReadM Bool := do modify fun s => { s with busy := s.busy.insert c b }; return b
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
-  if (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot then return ← set false
+  let ofLean := (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+  if ofLean && (numberTypes.contains c.getPrefix || !(env.find? c matches some (.defnInfo _))) then return ← set false
   if ← isCalled c then return ← set true
   discard <| set false
   if let some (.defnInfo d) := env.find? c then
@@ -1091,6 +1095,8 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
       let b ← whnfCore b.consumeMData
       return ← u8 (match b.getAppFnArgs with | (``UInt8.toBitVec, #[u]) => u | _ => mkApp (mkConst ``UInt8.ofBitVec) b)
   | (``UInt64.toBitVec, #[u]) => return ← u64 u
+  -- The bare way to write a number, which Lean's own code has here and there.
+  | (``BitVec.ofFin, #[w, n]) => if let some n ← literal? (mkApp2 (mkConst ``Fin.val) (← mkAppM ``HPow.hPow #[mkNatLit 2, w]) n) then return ← small e n
   | _ => pure ()
   if let some e ← inside? e then return ← word e
   -- There's nothing to see, so it's a field of the argument itself, like `b.ptr.addr`. That could be one of its numbers, like `b.address`.
@@ -2340,6 +2346,12 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
   | (``BEq.beq, #[_, _, x, y]) =>
     let (yes, h) ← settle (← mkEq x y)
     return (yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``beq_iff_eq else ``beq_eq_false_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
+  | (``Nat.ble, #[x, y]) =>
+    let (yes, h) ← settle (mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) x y)
+    return (yes, mkApp3 (mkConst (if yes then ``ble_yes else ``ble_no)) x y h)
+  | (``Nat.beq, #[x, y]) =>
+    let (yes, h) ← settle (mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) x y)
+    return (yes, mkApp3 (mkConst (if yes then ``beq_yes else ``beq_no)) x y h)
   | (``bne, #[_, _, x, y]) =>
     let (yes, h) ← settle (← mkEq x y)
     return (!yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``bne_eq_false_iff_eq else ``bne_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
@@ -2467,6 +2479,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     if yes then return r
     let zero := mkNatLit 0
     return { val := zero, same? := ← andThen e r.val zero r.same? (some (mkApp3 (mkConst ``no_less) a b h)) }
+  -- 2 ^ n is a 1 that moves up by n places.
+  | ``HPow.hPow, #[α, _, _, _, b, n] => if (← whnfR α).isConstOf ``Nat && (← literal? b) == some 2 && (← literal? n).isNone then
+    let val := mkApp6 (mkConst ``HShiftLeft.hShiftLeft [0, 0, 0]) α α α (← synthInstance (mkApp3 (mkConst ``HShiftLeft [0, 0, 0]) α α α)) (mkNatLit 1) n
+    return ← next e { val, same? := some (mkApp (mkConst ``two_pow) n) } last
   | ``and, #[x, y] =>
     let (yes, h) ← settleBool x
     unless yes do return { val := ofYes false, same? := some (mkApp3 (mkConst ``and_no) x y h) }
@@ -2475,7 +2491,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let (yes, h) ← settleBool x
     if yes then return { val := ofYes true, same? := some (mkApp3 (mkConst ``or_yes) x y h) }
     return ← next e { val := y, same? := some (mkApp3 (mkConst ``or_go) x y h) } last
-  | ``Bool.not, _ | ``BEq.beq, _ | ``bne, _ | ``Decidable.decide, _ =>
+  | ``Bool.not, _ | ``BEq.beq, _ | ``bne, _ | ``Decidable.decide, _ | ``Nat.ble, _ | ``Nat.beq, _ =>
     if (← whnfR (← inferType e)).isConstOf ``Bool then
       let (yes, h) ← settleBool e
       return { val := ofYes yes, same? := h }

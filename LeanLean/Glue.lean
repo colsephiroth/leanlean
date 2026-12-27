@@ -356,6 +356,11 @@ theorem or_yes' {a b : Bool} (h : b = true) : (a || b) = true := by rw [h]; case
 theorem or_no {a b : Bool} (h : a = false) (h' : b = false) : (a || b) = false := by rw [h, h']; rfl
 theorem bang_yes {a : Bool} (h : a = false) : (!a) = true := by rw [h]; rfl
 theorem bang_no {a : Bool} (h : a = true) : (!a) = false := by rw [h]; rfl
+theorem two_pow (n : Nat) : 2 ^ n = 1 <<< n := (Nat.one_shiftLeft n).symm
+theorem ble_yes {a b : Nat} (h : a ≤ b) : Nat.ble a b = true := Nat.ble_eq_true_of_le h
+theorem ble_no {a b : Nat} (h : ¬ a ≤ b) : Nat.ble a b = false := Bool.eq_false_iff.2 fun h' => h (Nat.le_of_ble_eq_true h')
+theorem beq_yes {a b : Nat} (h : a = b) : Nat.beq a b = true := by rw [h]; exact Nat.beq_refl b
+theorem beq_no {a b : Nat} (h : ¬ a = b) : Nat.beq a b = false := Bool.eq_false_iff.2 fun h' => h (Nat.eq_of_beq_eq_true h')
 theorem cond_yes {α : Sort _} {b : Bool} (x y : α) (h : b = true) : cond b x y = x := by rw [h]; rfl
 theorem cond_no {α : Sort _} {b : Bool} (x y : α) (h : b = false) : cond b x y = y := by rw [h]; rfl
 theorem and_no_left {p q : Prop} (h : ¬ p) : ¬ (p ∧ q) := fun h' => h h'.1
