@@ -407,8 +407,16 @@ def wordFits (way : Way) (n : Expr) : MetaM Expr := do
   let two64 ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64]
   return saying (← ltOf (mkApp2 (mkConst ``InWord.of) i n) two64) (← byNumbers (← ltOf (← addOf (← mkAppM ``HMul.hMul #[mkNatLit (2 ^ shift), n]) (mkNatLit plus)) two64))
 
+/-- Is this a number, or a structure with nothing in it but a number? -/
+partial def onlyNumber (type : Expr) : MetaM Bool := do
+  let t ← whnfR type
+  if t.isConstOf ``Nat || t.isConstOf ``Int || sizeOfNumber.any fun (c, _) => t.isConstOf c then return true
+  let some c := t.getAppFn.constName? | return false
+  let some i ← onlyField? c | return false
+  withLocalDeclD `x t fun x => do onlyNumber (← inferType (.proj c i x))
+
 /-- Let go of the holder in front. -/
-def dropFirst (s : Now) (k : Now → MakeM Expr) : MakeM Expr := do
+partial def dropFirst (s : Now) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let L := m.way.layout
   let some h := s.has.head? | throwError "nobody's there"
@@ -453,6 +461,14 @@ where
     let m ← read
     let L := m.way.layout
     let type ← whnfR type
+    -- A structure with one thing in it is that thing.
+    if let some c := type.getAppFn.constName? then if let some i ← onlyField? c then
+      let t := type
+      let x := match (s.knownFor v).bind (·.now?) with
+        | some (now, _, _) => now.getAppArgs[(t.getAppNumArgs) + i]!
+        | none => .proj c i v
+      let inner ← inferType x
+      if ← onlyNumber inner then return ← notAddress s x w inner mv restE
     if type.isConstOf ``Nat then return mkAppN (mkConst ``Fine.nat_free) #[L, m.way.C, m.desk, restE, w, s.bytes, v, s.fine, ← wordFits m.way v]
     if type.isConstOf ``Int then return mkAppN (mkConst ``Fine.int_free) #[L, m.way.C, m.desk, s.bytes, restE, w, v, s.fine]
     if let some (_, size) := sizeOfNumber.find? (type.isConstOf ·.1) then
@@ -1422,20 +1438,33 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
     if (numeral? e).isSome then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
   | none => s.said
 
+/-- The same for something that also has to know that `b` is `a`. -/
+theorem same_through.{u, v} {α : Sort u} {β : Sort v} (a : α) (F : (z : α) → a = z → β) (b : α) (h : a = b) : F a rfl = F b h := by cases h; rfl
+
 /-- Put `e'` in the place of the part that's next. -/
 def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) : MakeM Now := do
   let m ← read
-  let cur := fill e'
   let y := ghostOut m.yType m.y
   let said := s.renamed type e e' same?
-  let same ← match same? with
-    | none => pure s.same
+  let (cur, same) ← match same? with
+    | none => pure (fill e', s.same)
     | some h =>
-      let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← answerMade (fill z))
-      unless ← isTypeCorrect f do throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
       let u ← getLevel type
+      let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← answerMade (fill z))
+      unless ← isTypeCorrect f do
+        -- There may be a proof about it in there, like that an array still has as many items as it should. It gets to know why it's the same.
+        let β ← inferType (fill e)
+        let F ← withLocalDeclD `z type fun z => do withLocalDeclD `is (← mkEq e z) fun is => do mkLambdaFVars #[z, is] (← forEvery e z is (fill z))
+        unless ← isTypeCorrect F do throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
+        let cur := F.beta #[e', h]
+        let step := mkAppN (mkConst ``same_through [u, ← getLevel β]) #[type, β, e, F, e', h]
+        let g ← withLocalDeclD `x β fun x => do mkLambdaFVars #[x] (← answerMade x)
+        let step ← mkCongrArg g (← mkExpectedTypeHint step (← mkEq (fill e) cur))
+        if m.isNew then return { s with cur, said, same := saying (← sameFor cur) (← mkAppM ``Asks.Toward.same #[s.same, step]) }
+        return { s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step) }
+      let cur := fill e'
       let step := mkAppN (mkConst ``congrArg [u, 1]) #[type, m.yType, e, e', f, h]
-      if m.isNew then mkAppM ``Asks.Toward.same #[s.same, step] else pure <| mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step
+      pure (cur, ← if m.isNew then mkAppM ``Asks.Toward.same #[s.same, step] else pure <| mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step)
   return { s with cur, said, same := saying (← sameFor cur) same }
 
 /-! ### How much room the rest can need
@@ -1481,7 +1510,12 @@ def Now.turnedOut (s : Now) (v now is : Expr) (k : Now → MakeM Expr) : MakeM E
   let f := s.needs.getAppFn
   let some i ← (match f.constName? with | some c => majorOf? c | none => pure none : MetaM (Option Nat)) | throwError "I didn't expect this look at{indentExpr v}\nThe rest needs{indentExpr s.needs}"
   let args := s.needs.getAppArgs
-  unless args[i]! == v || (← isDefEq args[i]! v) do throwError "I expected a look at{indentExpr args[i]!}\nand it's{indentExpr v}"
+  let (v, is) ← (do
+    if args[i]! == v || (← isDefEq args[i]! v) then return (v, is)
+    -- When it was counted, this may have had another name.
+    let (v', h) ← s.before v
+    unless ← isDefEq args[i]! v' do throwError "I expected a look at{indentExpr args[i]!}\nand it's{indentExpr v}"
+    return (v', ← mkEqTrans h is) : MetaM (Expr × Expr))
   let g ← withLocalDeclD `z type fun z => do
     withLocalDeclD `h (← mkEq v z) fun h => do mkLambdaFVars #[z, h] (mkAppN f ((args.set! i z).set! (args.size - 1) h))
   let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
@@ -1498,8 +1532,9 @@ def Now.fits (s : Now) (p : Expr) (yes : Bool) (h : Expr) (k : Now → MakeM Exp
   s.answered p yes h k
 
 /-- Is it never an address, whatever it is? A `Nat` isn't one of those, because a big one has a block of its own. -/
-def neverAddress (type : Expr) : MetaM Bool := do
+partial def neverAddress (type : Expr) : MetaM Bool := do
   let t ← whnfR type
+  if let some c := t.getAppFn.constName? then if let some i ← onlyField? c then return ← withLocalDeclD `x t fun x => do neverAddress (← inferType (.proj c i x))
   return t.isConstOf ``Int || sizeOfNumber.any fun (c, size) => t.isConstOf c && size != 8
 
 def Has.isFor (v : Expr) : Has → Bool
@@ -1690,6 +1725,36 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let idx (c : Name) : MetaM Nat := do
     let .ctorInfo i ← getConstInfo c | throwError "no constructor"
     return i.cidx
+  /- It's this one, and `h : ∃ fields, v = c fields`. -/
+  let goOn (c : Name) (p h : Expr) (free : Bool) (real? : Option Expr) : MakeM Expr := do
+    noting p h fun h => withFields h #[] fun fields is => do
+      let now := mkAppN (ctorOf c) fields
+      let roles ← rolesOf c
+      let there := (roles.zip fields).filter (·.1 != .gone)
+      let kinds := there.toList.map fun (r, _) => match r with | .inside n => LeanLean.Kind.inside n | _ => .linked
+      let mut parts := #[]
+      for ((r, x), j) in there.zipIdx do
+        let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit j)) | throwError "I can't work out where the parts of '{c}' are."
+        parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j }
+      notingSizes v now is do s.turnedOut v now is fun s => do
+        let known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), real?, free } else k
+        let has := s.has.map fun | .value v' w said f => .value v' w said (f || (v' == v && free)) | h => h
+        k { s with known, has }
+  -- A structure with one thing in it has nothing to ask about.
+  if (← onlyField? tname).isSome then
+    let c := info.ctors[0]!
+    let fields := (Array.range (← getConstInfoCtor c).numFields).map fun i => Expr.proj tname i v
+    let now := mkAppN (ctorOf c) fields
+    let (p, h) ← forallTelescope (← inferType (ctorOf c)) fun ys _ => do
+      let mut p ← mkEq v (mkAppN (ctorOf c) ys)
+      let mut h := saying (← mkEq v now) (mkApp2 (mkConst ``rfl [1]) type v)
+      for (y, x) in (ys.zip fields).reverse do
+        let f ← mkLambdaFVars #[y] p
+        let α ← inferType y
+        h := mkApp4 (mkConst ``Exists.intro [← getLevel α]) α f x h
+        p ← mkAppM ``Exists #[f]
+      return (p.replaceFVars ys fields, h.replaceFVars ys fields)
+    return ← goOn c p h kn.free kn.real?
   /- It's this one. The facts say what's known: which side, and which numbers it is or isn't. -/
   let found (c : Name) (bareFact : Bool × Expr) (tags : List (Bool × Nat × Expr)) (free : Bool) (real? : Option Expr) : MakeM Expr := do
     let facts (x : Expr) : MetaM (List Expr) := do
@@ -1734,19 +1799,7 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
         mkLambdaFVars hs body
     let h := mkAppN h ((bareFact.2 :: tags.map (·.2.2)).toArray)
     let _ := i
-    noting (← goal v) h fun h => withFields h #[] fun fields is => do
-      let now := mkAppN (ctorOf c) fields
-      let roles ← rolesOf c
-      let there := (roles.zip fields).filter (·.1 != .gone)
-      let kinds := there.toList.map fun (r, _) => match r with | .inside n => LeanLean.Kind.inside n | _ => .linked
-      let mut parts := #[]
-      for ((r, x), j) in there.zipIdx do
-        let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit j)) | throwError "I can't work out where the parts of '{c}' are."
-        parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j }
-      notingSizes v now is do s.turnedOut v now is fun s => do
-        let known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), real?, free } else k
-        let has := s.has.map fun | .value v' w said f => .value v' w said (f || (v' == v && free)) | h => h
-        k { s with known, has }
+    goOn c (← goal v) h free real?
   -- Which one is it, of these? Each question is about a number.
   let rec among (cs : List Name) (tags : List (Bool × Nat × Expr)) (question : Nat → MakeM (Expr × (Expr → MakeM Expr) × (Expr → MakeM Expr))) (bareFact : Bool × Expr) (free : Bool) (real? : Option Expr) : MakeM Expr := do
     match cs with
@@ -1888,8 +1941,6 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
   let some i := s.has.findIdx? (·.isFor v) | return ← k s
   let wanted := parts.filter fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v))
   if wanted.isEmpty then return ← k s
-  -- The numbers first.
-  if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k
   let m ← read
   let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   if let some only ← onlyField? c.induct then
@@ -1902,6 +1953,8 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
       let has := .value p.v kn.word p.v kn.free :: s.has.tail
       let type ← inferType p.v
       noting (← s.fineFor has) s.fine fun fine => k { s with has, fine, known := { v := p.v, word := kn.word, type, free := kn.free, real? := kn.real? } :: s.known }
+  -- The numbers first.
+  if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k
   let s ← (← s.front i).saidAs now is
   let (cell, _) ← cellOfNow c.cidx parts
   let rest ← s.rest 1
@@ -2390,6 +2443,9 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← gathering s [x] later fun s => do
       withNew s e kx.word kx.free fun s v => do
         let has := .value v kx.word v kx.free :: s.has.tail
+        -- Remember what's in it.
+        let is := saying (← mkEq v e) (← mkEqRefl e)
+        let s := { s with known := s.known.map fun (k : Known) => if k.v == v then { k with now? := some (e, is, #[{ v := x, role := roles[only]!, offset := 0, place := 0 }]) } else k }
         noting (← s.fineFor has) s.fine fun fine => do k (← { s with has, fine }.swap type spot.fill e v none)
   if there.isEmpty then
     let some w ← number? (mkApp2 (mkConst ``Layout.bare) m.way.layout (mkNatLit c.cidx)) | throwError "I can't work out the word for '{c.name}'."
