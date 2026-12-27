@@ -589,6 +589,27 @@ partial def goesRaw (e : Expr) (bits : Nat) : MetaM Bool := do
 
 /-! ## The holders -/
 
+/-- The arguments that something is about when the program runs. Where a question gets decided, there are proofs that speak of everything that was compared, and they aren't there then. -/
+def argsThere (e : Expr) : Array Expr :=
+  let args := e.getAppArgs
+  match e.getAppFn.constName? with
+  | some ``Decidable.isTrue | some ``Decidable.isFalse => #[]
+  | some ``Decidable.decide | some ``ite | some ``dite => args[1:].toArray
+  -- What was asked at first is only there for the proof.
+  | some ``askFor => args[3:].toArray
+  | some ``Eq.ndrec | some ``Eq.ndrec_symm | some ``Eq.rec => args[3:4].toArray ++ args[6:].toArray
+  | _ => args
+
+/-- Does the program still need `v` for `e`? -/
+partial def needsIn (v e : Expr) : Bool :=
+  mentions v e && (!(e.find? fun x => [``Decidable.isTrue, ``Decidable.isFalse, ``Decidable.decide].any x.isConstOf).isSome || go e)
+where go (e : Expr) : Bool := mentions v e && match e with
+  | .lam _ _ b _ => go b
+  | .letE _ _ x b _ => go x || go b
+  | .mdata _ b | .proj _ _ b => go b
+  | .app .. => go e.getAppFn || (argsThere e).any go
+  | _ => true
+
 namespace Now
 
 def bytes (s : Now) : Expr := poolBytes s.P
@@ -649,7 +670,7 @@ def closed (s : Now) : List (Known × Piece') :=
       if s.has.any (fun | .value v .. => v == k.v | _ => false) then parts.toList.filterMap fun p => if p.got || s.has.any (fun | .value v .. => v == p.v | _ => false) then none else some (k, p) else []
     | none => []
 /-- Is `v` in `e`, or something that's still in the cell of `v`? -/
-def wants (s : Now) (v e : Expr) : Bool := mentions v e || s.closed.any fun (k, p) => k.v == v && mentions p.v e
+def wants (s : Now) (v e : Expr) : Bool := needsIn v e || s.closed.any fun (k, p) => k.v == v && needsIn p.v e
 
 end Now
 
@@ -1405,7 +1426,12 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   if [``ite, ``dite].contains c && args.size ≥ 5 then if ← asksOwn args[1]! then
     let same ← over args[5:] (mkApp5 (mkConst (if c == ``ite then ``ite_by else ``dite_by) us) args[0]! args[1]! args[2]! args[3]! args[4]!)
     let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
-    return ← ready (.again e' (some same))
+    let some d := args[2]!.getAppFn.constName? | return ← ready (.again e' (some same))
+    unless env.contains (d ++ `decided) do return ← ready (.again e' (some same))
+    -- There's a name for that `Bool`, so it's said that way from the start.
+    let old := mkApp2 (mkConst ``Decidable.decide) args[1]! args[2]!
+    let e' := e'.replace fun x => if x == old then some (mkAppN (mkConst (d ++ `decided)) args[2]!.getAppArgs) else none
+    return ← ready (.again e' (some (saying (← mkEq e e') same)))
   if c == ``Decidable.decide && args.size == 2 then if ← asksOwn args[0]! then return ← yesOrNo s e args[0]! args[1]!
   if c == ``applied && args.size ≥ 4 then
     let (g, x) := (args[2]!, args[3]!)
@@ -2807,7 +2833,7 @@ def wantsRoom (way : Way) (s : Now) (n : Nat) : MetaM Bool := do
           if e.getAppNumArgs == c.numParams + c.numFields && !(← getConstInfo c.induct).type.getForallBody.isProp then
             if let some kinds ← kindsOf? c.name then
               if kinds != [] then if (← way.room kinds) == n then found.set true
-        for a in e.getAppArgs do go a fuel
+        for a in argsThere e do go a fuel
         unless e.getAppFn.isConst do go e.getAppFn fuel
       | .lam _ _ b _ => go b fuel
       | .letE _ _ v b _ => go v fuel; go b fuel
