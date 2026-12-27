@@ -88,7 +88,7 @@ Then open http://localhost:8000. The chat log only loads on the real site, unles
 Change `ideas.json`. A part goes in once it's on main, so there are only two kinds:
 
 - **`ideas`:** what's built. `on` names the files of the library that show it. `gap` says what its limits are. If it's a tool or a check and not a proof, `how` says so, and `unproved` says why nobody has to trust it, or who does.
-- **`trusted`:** what isn't proved, and what everything else depends on. Each one needs `does` (what we trust), `why` (why there's no proof), `wrong` (what happens if it's wrong) and `tested` (how far it's checked). `on` and `defs` name the definitions in the library that say it, and Lean's links to those become the lines over the border. For something without a definition, `marks` or `rests` do that.
+- **`trusted`:** what isn't proved, and what everything else depends on. Each one needs `does` (what we trust), `why` (why there's no proof), `wrong` (what happens if it's wrong) and `tested` (how far it's checked). `on` and `defs` name the definitions in the library that say it, and Lean's links to those become the lines over the border. For something without a definition, `marks` or `rests` do that. A theorem that says one of the names under `unless` doesn't count: where values go inside a whole program is up to us, and not to Lean's runtime.
 
 `lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
 

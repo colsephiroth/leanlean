@@ -140,7 +140,7 @@ for x in ideas.values():
         elif word and word not in read(path): bad.append(f"{i}: '{word}' isn't in {path}")
     for d in x.get("defs", []):
         if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
-    for d in x.get("more", []) + x.get("marks", []): here_or_bad(i, d)
+    for d in x.get("more", []) + x.get("marks", []) + x.get("unless", []): here_or_bad(i, d)
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -179,9 +179,13 @@ def says_what(i):
                 if j in says and same[j][0] != i and not theorem(j): m |= says_what(j)
         about_[i] = m
     return about_[i]
+def claims(i):
+    """The same, for a theorem. A whole program has all its memory to itself, so where a value goes in there is nobody else's business: that's what `unless` is for."""
+    names = {j for k in same[same[i][0]] for j in says[k]}
+    return says_what(i) & ~sum(BIT[t] for t in trusts if theorem(i) and names & set(ideas[t].get("unless", [])))
 def rests_on(i):
     """The trusted ideas that a definition or a theorem rests on, one bit each."""
-    return finish(says_what(i) | (BIT["checker"] if any(theorem(k) or ours[k]["axioms"] for k in same[i]) else 0))
+    return finish(claims(i) | (BIT["checker"] if any(theorem(k) or ours[k]["axioms"] for k in same[i]) else 0))
 def finish(m):
     if m & (BIT["x86"] | BIT["arm"] | BIT["linux"]): m |= BIT["works"]
     return m
@@ -193,7 +197,7 @@ def tried(x):
         module, name = path[:-5].replace("/", "."), re.match(r"def (\S+)$", word)
         for i in says:
             if not theorem(i) or inside(i): continue
-            if name and re.search(rf"\b{re.escape(name[1])}\.(?:arm\.)?compiled$", i) or not word and ours[i]["module"] == module: m |= says_what(i)
+            if name and re.search(rf"\b{re.escape(name[1])}\.(?:arm\.)?compiled$", i) or not word and ours[i]["module"] == module: m |= claims(i)
     return m
 order, number, libs = [], {}, {}
 def add(i):
@@ -262,7 +266,7 @@ def rests(i):
             if not others: todo.append(j)
     return sorted(found, key=lambda o: -found[o])
 def seen(x):
-    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "rests")}
+    y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests")}
     if x.get("more"): y["more"] = [number[same[d][0]] for d in x["more"] if d in says]
     if x.get("defs"):
         y["defs"] = [number[same[d["lean"]][0]] for d in x["defs"] if d["lean"] in says]
