@@ -324,7 +324,6 @@ What a Lean function does is worked out one step at a time, and most steps are t
 theorem Works.answers {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y y' : β} {n : Nat} {far : Prop} (h : y = y')
     (w : Works T bytes x y' n far) : Works T bytes x y n far := h ▸ w
 
-
 /-- Are these the same bytes? It goes through them one by one, so that Lean's proof checker can do it for very long code too. -/
 def sameBytes : List Byte → List Byte → Bool
   | [], [] => true
