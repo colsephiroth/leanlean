@@ -187,8 +187,10 @@ export async function open(canvas, graph, free, on) {
   let mouse = false, turned = 0;
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    const line = e.deltaMode == 1 ? 33 : e.deltaMode == 2 ? 400 : 1, x = e.deltaX * line, y = e.deltaY * line, t = now();
-    if (t - turned > 220) mouse = e.deltaMode > 0 || !e.deltaX && Math.abs(e.deltaY) >= 50;
+    const line = e.deltaMode == 1 ? 33 : e.deltaMode == 2 ? 400 : 1, x = e.deltaX * line, t = now(), notch = !e.deltaMode && e.wheelDeltaY && e.wheelDeltaY % 120 == 0 && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1;
+    if (t - turned > 220) mouse = e.deltaMode > 0 || notch || !e.deltaX && Math.abs(e.deltaY) >= 50;
+    // A Mac makes the first notch of a wheel tiny, so go by the notches where the browser tells them.
+    const y = mouse && notch ? -e.wheelDeltaY / 1.2 : e.deltaY * line;
     turned = t;
     if (e.ctrlKey || e.metaKey) act('zoom')(Math.exp(-Math.max(-60, Math.min(60, y)) * .01), ...spot(e), 0);
     else if (mouse && !e.shiftKey) act('zoom')(Math.exp(-Math.max(-240, Math.min(240, y)) * .0022), ...spot(e), 1);
