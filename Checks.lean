@@ -120,7 +120,7 @@ def checkedAgain (files : Array Name) : IO Unit := do
   for (file, size) in sized.qsort (·.2 > ·.2) do
     let least := (Array.range parts.size).foldl (fun i j => if parts[j]!.2 < parts[i]!.2 then j else i) 0
     parts := parts.modify least fun (files, sum) => (files.push file, sum + size)
-  let runs ← (parts.map (·.1) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
+  let runs ← ((parts.map (·.1)).filter (!·.isEmpty) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
     cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ part.map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] })
   let mut gone := #[]
   for run in runs do
