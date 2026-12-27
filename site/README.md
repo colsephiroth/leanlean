@@ -11,12 +11,22 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
+- **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
 
 ## How it gets online
 
-After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site from scratch and puts the finished files on the branch `site`. Cloudflare Pages serves what's there, as it is. That branch gets written over each time, so never change anything on it.
+After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare Pages serves what's there, as it is. That branch gets written over each time, so never change anything on it.
+
+The job doesn't wait for the proofs. Another one checks those, and that takes much longer. So the site has two parts, and each may come from another version of main:
+
+- **The page** is the newest one, a few minutes after its merge.
+- **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
+
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request.
+
+The list of links between proofs is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 

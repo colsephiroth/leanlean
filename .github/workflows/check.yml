@@ -2,6 +2,7 @@
 #
 # Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
 # so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
+# The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
 #
 # Nobody else can change what's in the cache. GitHub keeps one for each branch, and a pull request can read main's but not write to it: whatever a pull request saves,
 # also if it changes this file, is only for later runs of that same pull request.
