@@ -1257,6 +1257,7 @@ HANDS = {
     "andThen": ([MAYBE, NAT, "nat"], NATS, lambda f, g, x: apply(g, apply(f, x)), lambda f, g, x: applying(f, x) + applying(g, apply(f, x))),
     "either": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
+    "firstFrom": ([NAT], "nat", lambda f: (apply(f, None) or [0])[0], lambda f: applying(f, None)),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 

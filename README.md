@@ -1580,7 +1580,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 - Making a new function while the program runs, like `fun x => x + k`, and giving `f x` a second argument later. So the ones that get handed over in the tests are put together by hand.
 - A function that needs more stack the bigger its argument is, like one that goes through a tree. `lib.stack f` is one number for `f`, whatever it gets.
 - Calling a function that comes out of a list or another value. The claim has to say how much stack that takes, and it can only talk about the function's own arguments.
-- A function argument in a function in `New`, in one that answers with a number, or in one that calls C.
+- A function argument in a function in `New`, in one that answers with a `UInt64` or a smaller number, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
 
 ### What a function costs

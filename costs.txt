@@ -125,6 +125,8 @@ Tests.Handed.everywhere | 5189 | 80 * LeanLean.deep t + max (80 + LeanLean.Lib.s
 Tests.Handed.everywhere.arm | 6476 | 80 * LeanLean.deep t + max (80 + LeanLean.Lib.stack f) 272 | Tests.Handed.everywhere.arm.room lib f t: 32 for each turn of `everywhere`, what the functions need that it gets
 Tests.Handed.fallback | 6514 | 288 | 24
 Tests.Handed.fallback.arm | 7448 | 336 | 24
+Tests.Handed.firstFrom | 3492 | max (48 + LeanLean.Lib.stack f) 272 | Tests.Handed.firstFrom.room lib f: what the functions need that it gets
+Tests.Handed.firstFrom.arm | 3684 | max (48 + LeanLean.Lib.stack f) 320 | Tests.Handed.firstFrom.arm.room lib f: what the functions need that it gets
 Tests.Handed.fromLeft | 3892 | 56 + max (80 + LeanLean.Lib.stack f) 288 | Tests.Handed.fromLeft.room lib f xs: what the functions need that it gets
 Tests.Handed.fromLeft.arm | 4348 | 64 + max (96 + LeanLean.Lib.stack f) 336 | Tests.Handed.fromLeft.arm.room lib f xs: what the functions need that it gets
 Tests.Handed.fromRight | 3956 | 56 + (88 * xs.length + max (80 + LeanLean.Lib.stack f) 288) | Tests.Handed.fromRight.room lib f xs: what the functions need that it gets
