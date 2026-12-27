@@ -13,6 +13,7 @@ compile_def either for arm
 compile_def chosen for arm
 compile_def both for arm
 compile_def times for arm
+compile_def firstFrom for arm
 compile_def maps for arm
 compile_def keepIf for arm
 compile_def fromLeft for arm

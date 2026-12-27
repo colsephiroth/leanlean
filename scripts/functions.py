@@ -1121,6 +1121,12 @@ def share_room(a, b):
     return number_room(a, words_of(a) + words_of(b) + 1)
 
 
+def from_digits(ds, n):
+    for d in ds:
+        n = n * 10 + d
+    return n
+
+
 def power_room(n, k):
     """The same for nᵏ, one factor after the other."""
     return sum(product_room(n**i, n) for i in range(k))
@@ -1246,6 +1252,13 @@ MAKES = {
     "lowest": (["nat"], ("option", "word"), lambda n: (n % 2**64,), lambda n: BOX + 16, None),
     "nearPowers": (["nat"], NATS, lambda n: [2**64 + n, n % 2**32, n >> 70],
                    lambda n: large_room(2**64) + sum_room(2**64, n) + share_room(n, 2**32) + large_room(2**70) + share_room(n, 2**70) + 3 * CONS, None),
+    # These answer with a number.
+    "sumOf": ([NATS], "nat", sum, lambda xs: sum_room(0, *xs[::-1]), None),
+    "productOf": ([NATS, "nat"], "nat", lambda xs, p: p * math.prod(xs), lambda xs, p: sum(product_room(p * math.prod(xs[:i]), x) for i, x in enumerate(xs)), None),
+    "largestOf": ([ARRAY], "nat", lambda xs: max([0, *xs]), lambda xs: 0, None),
+    "fromDigits": ([NATS, "nat"], "nat", lambda ds, n: from_digits(ds, n), lambda ds, n: sum(product_room(m := from_digits(ds[:i], n), 10) + sum_room(m * 10, d) for i, d in enumerate(ds)), None),
+    "lengths": ([NATS] * 2, "nat", lambda xs, ys: len(xs) + len(ys), lambda xs, ys: 0, None),
+    "factorialIn": (["nat"], NATS, lambda n: [math.factorial(n)], lambda n: sum(product_room(i + 1, math.factorial(i)) for i in range(n)) + CONS, None),
     # Arrays. A push takes no new memory if there's room for one more, and otherwise a block that's twice as big, so there the script works out for itself what's fine.
     "oneMore": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs + [x], lambda xs, x: room_for(len(xs) + 1), None),
     "oneLess": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: xs[:-1], lambda xs: room_for(len(xs)), 0),
@@ -1321,6 +1334,7 @@ HANDS = {
     "andThen": ([MAYBE, NAT, "nat"], NATS, lambda f, g, x: apply(g, apply(f, x)), lambda f, g, x: applying(f, x) + applying(g, apply(f, x))),
     "either": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
     "chosen": (["bare byte", MAYBE, MAYBE, "nat"], ("option", "nat"), lambda b, f, g, x: apply(f if b else g, x), lambda *_: 16),
+    "firstFrom": ([NAT], "nat", lambda f: (apply(f, None) or [0])[0], lambda f: applying(f, None)),
     "keepTwo": ([MAYBE], ("list", "function"), lambda f: [f, f], lambda f: 2 * CONS),
     "orThisOne": ([("option", "function"), LISTS], ("option", "function"), lambda o, f: o or (f,), lambda *_: 16)}
 
@@ -1383,7 +1397,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials", "Making.factorialIn"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.shifted"):
                     xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])

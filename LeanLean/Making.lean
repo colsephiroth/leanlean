@@ -3575,13 +3575,12 @@ where
       let some a ← madeOf? α | throwError "I can't describe yet what a value of this type is made of:{indentExpr α}"
       let some b ← madeOf? β | throwError "I can't describe yet what a value of this type is made of:{indentExpr β}"
       let common := #[way.layout, way.target, way.C, α, β, a, b, libVar]
-      let bytes := mkApp (mkConst ``List [0]) (mkConst ``Byte)
       let value ← mkLambdaFVars #[libVar] (mkAppN (mkConst ``Lib.calling) common)
       addDecl <| .defnDecl { name, levelParams := [], type := ← inferType value, value, hints := .regular 0, safety := .safe }
       let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
       setEnv env
       let of (part : Name) := name ++ backend.names ++ part
-      addAndCompile <| .defnDecl { name := of `code, levelParams := [], type := bytes, value := toExpr (← bytesOf backend.handed), hints := .abbrev, safety := .safe }
+      addBytes (of `code) (← bytesOf backend.handed)
       let right ← mkAppOptM backend.handedRight #[some libVar, some α, some β, some a, some b]
       let same (e : Expr) : MetaM Expr := do
         -- The claim says the names that are only for this function.
@@ -3721,11 +3720,16 @@ where
 partial def makesValue (f : Name) : MetaM Bool := do
   -- A function that works for every size of address is about blocks.
   if ← anySize f then return false
-  forallTelescopeReducing (← getConstInfo f).type fun _ type => do
+  let _ : Size := ⟨64⟩
+  let whole := (← getConstInfo f).type
+  forallTelescopeReducing whole fun xs type => do
     let type ← whnfR type
+    -- A `Nat` fits in a register or it doesn't. If there's a value to clean up, that takes a pool anyway, and then the answer can be of any size.
+    if type.isConstOf ``Nat then return ← (← realArgs xs).anyM fun (x, i) => do
+      let α ← inferType x
+      return !isMarkedBorrowed (argument whole i) && (← isValueType α) && (← passing? α).isNone
     let type ← match type.getAppFnArgs with | (``Asks, #[_, β]) => whnfR β | _ => pure type
     if type.isSort || (← isProp type) || (← isNumber type) then return false
-    let _ : Size := ⟨64⟩
     if (← passing? type).isSome then return false
     unless type.getAppFn.isConst do return false
     return (← madeOf? type).isSome

@@ -28,6 +28,11 @@ def times (f : List UInt64 → List UInt64) (n : Nat) (xs : List UInt64) : List 
   | 0 => xs
   | n + 1 => times f n (f xs)
 
+/-- The answer can be a number of any size too. -/
+def firstFrom (f : Option Nat → List Nat) : Nat := match f none with
+  | [] => 0
+  | x :: _ => x
+
 /-! ## Lean's own loops -/
 
 def maps (f : UInt64 → UInt64) (xs : List UInt64) : List UInt64 := xs.map f
