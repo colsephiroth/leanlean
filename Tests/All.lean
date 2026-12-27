@@ -43,8 +43,11 @@ import Tests.X86.Whole
 import Tests.X86.WholeMore
 import Tests.X86.Single
 import Tests.X86.Days
+import Tests.X86.WithIO
+import Tests.X86.WithIOLoops
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
+import Tests.X86.WithIOClaims
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -82,6 +85,8 @@ import Tests.Arm.Whole
 import Tests.Arm.WholeMore
 import Tests.Arm.Single
 import Tests.Arm.Days
+import Tests.Arm.WithIO
+import Tests.Arm.WithIOLoops
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay

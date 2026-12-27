@@ -1026,6 +1026,13 @@ class Pool:
             return text
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
+        if kind[0] == "or error":
+            # What comes of an `IO`. The errors here are all a `userError`, and that has number 7.
+            if self.word(w + 7, 1) == 0:
+                return self.read(kind[1], link(0))
+            if self.word(link(0) + 7, 1) != 7:
+                sys.exit("That's another kind of error.")
+            return "error", self.read("text", self.word(link(0) + 8))
         return None if w == NIL else (self.read(kind[1], link(0)),)
 
     def right(self, name, held):
@@ -1182,6 +1189,9 @@ INTS = ("list", "int")
 TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
+# How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
+FAILS = literal("zero") + 16 + 16
+not_zero = lambda x: [x] if x else ("error", "zero")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
 MAKES = {
@@ -1317,6 +1327,19 @@ MAKES = {
     "stars": (["nat"], "text", lambda n: "*" * n, lambda n: literal("") + n * literal("*") + joins("", *"*" * n), None),
     "withName": ([("array", "text"), "text"], ("array", "text"), lambda xs, s: xs + [s + "."], lambda xs, s: literal(".") + joins(s, ".") + room_for(len(xs) + 1), None),
     "without": ([TEXTS, "text"], TEXTS, lambda xs, s: [x for x in xs if x != s], lambda xs, s: CONS * len(xs), 0),
+    # Functions in `IO`. The answer comes in a small cell of its own, and so does an error.
+    "notZero": (["bare word"], ("or error", WORDS), not_zero, lambda x: 56 if x else FAILS, None),
+    "bothOf": (["bare word"] * 2, ("or error", ("list", WORDS)), lambda x, y: [[x], [y]] if x and y else ("error", "zero"), lambda x, y: 56 + 56 + 64 if x and y else 56 * (x > 0) + FAILS + 16, None),
+    "orJustZero": ([WORDS], ("or error", WORDS), lambda xs: xs or [0], lambda xs: 32 if xs else 128, None),
+    "halvesOf": ([WORDS], ("or error", WORDS), lambda xs: [x // 2 for x in xs] if all(xs) else ("error", "zero"), lambda xs: 16 + 56 * len(xs) if all(xs) else FAILS, None),
+    "firstOf": ([NATS], ("or error", "nat"), lambda xs: xs[0] if xs else ("error", "none"), lambda xs: 16 if xs else FAILS, None),
+    "needSome": ([NATS], ("or error", "nat"), lambda xs: 0 if xs else ("error", "none"), lambda xs: 16 if xs else FAILS, None),
+    "withMore": ([NATS] * 2, ("or error", NATS), lambda xs, more: xs + more if more else ("error", "none"), lambda xs, more: 2 * CONS * len(xs) + 16 if more else FAILS, None),
+    "keepAll": ([NATS] * 2, ("or error", ("pair", "nat", NATS)), lambda xs, before: (5, xs + before), lambda xs, before: 2 * CONS * len(xs) + 88, None),
+    "outside": ([NATS], NATS, lambda xs: [1] + xs, lambda xs: CONS, None),
+    "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
+    "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
+    "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
     "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
 
 
@@ -1434,6 +1457,13 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[1] = xs[0]
                 if name == "Making.without" and xs[0] and random.random() < 0.7:
                     xs[1] = random.choice(xs[0])
+                if name in ("Making.notZero", "Making.bothOf"):
+                    xs = [x if random.random() < 0.7 else 0 for x in xs]
+                if name in ("Making.halvesOf", "Making.allNotZero", "Making.beforeZero", "Making.arrayNotZero"):
+                    # Half of the time there's a 0 somewhere.
+                    xs[0] = [x or 1 for x in xs[0]]
+                    if xs[0] and random.random() < 0.5:
+                        xs[0][random.randrange(len(xs[0]))] = 0
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":
