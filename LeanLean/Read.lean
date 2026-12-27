@@ -664,10 +664,19 @@ def typeOf (e : Expr) : MetaM Expr := do
   let type ← whnfR (← inferType e)
   if type.isAppOfArity ``Id 1 then whnfR type.appArg! else return type
 
+def isNumberType (type : Expr) : MetaM Bool := do
+  let type ← whnfR type
+  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool
+
 /-- Is this a number that a machine works out? -/
 def isNumber (e : Expr) : MetaM Bool := do
-  let type ← typeOf e
-  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool
+  isNumberType (← typeOf e)
+
+/-- A plain number, if that's what it is. -/
+def literal? (n : Expr) : MetaM (Option Nat) := do
+  if n.hasFVar || n.hasMVar then return none
+  let .lit (.natVal n) ← whnf n | return none
+  return some n
 
 /-- Does this function call itself? -/
 def callsItself (f : Name) : CoreM Bool := do
@@ -681,9 +690,21 @@ def isCalled (f : Name) : ReadM Bool := do
 
 /-- Ways to choose that Lean itself comes with. -/
 def choices : List Name := [``noted, ``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Nat.shiftRight,
-  ``Eq.ndrec_symm, ``Eq.ndrec, ``Eq.rec, ``ForIn.forIn, ``ForIn'.forIn', ``and, ``or, ``not, ``BEq.beq, ``bne, ``Decidable.decide]
+  ``Eq.ndrec_symm, ``Eq.ndrec, ``Eq.rec, ``ForIn.forIn, ``ForIn'.forIn', ``and, ``or, ``not, ``BEq.beq, ``bne, ``Decidable.decide, ``Bool.xor, ``Nat.ble, ``Nat.beq, ``Nat.max, ``Nat.min, ``HPow.hPow]
 
-/-- Is there anything to do in this function: a call, a choice or a byte to load? Of Lean's own functions, only the ones in the list count. -/
+/-- The compiler knows these itself, so there's nothing to do in them but to work out what goes in. -/
+def basics : List Name := [``HAdd.hAdd, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HXor.hXor, ``Neg.neg, ``Complement.complement, ``OfNat.ofNat, ``Nat.add, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.land, ``Nat.lor,
+  ``Nat.xor, ``Nat.shiftLeft, ``Nat.succ, ``Nat.toUInt64, ``Nat.toUInt8, ``Bool.toUInt64]
+/-- And so is everything on these types that goes from numbers to a number of the same kind, or changes the kind. -/
+def basicTypes : List Name := [``BitVec, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Fin, ``Char, ``Float]
+def basicSteps : List String := ["add", "sub", "mul", "div", "mod", "land", "lor", "xor", "and", "or", "complement", "neg", "not", "shiftLeft", "shiftRight", "ushiftRight", "udiv", "umod", "ofNat", "ofNatLT", "toNat", "toBitVec", "toFin",
+  "ofBitVec", "ofFin", "val", "setWidth", "zeroExtend", "toUInt8", "toUInt16", "toUInt32", "toUInt64", "toUSize", "ofUInt8", "size"]
+def isBasic (c : Name) : Bool := basics.contains c || match c with | .str t s => basicTypes.contains t && basicSteps.contains s | _ => false
+
+/-- Does this come with Lean? -/
+def ofLean (env : Environment) (c : Name) : Bool := (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+
+/-- Is there anything to do in this function: a call, a choice or a byte to load? The ones that the compiler knows itself don't count. -/
 partial def isBusy (c : Name) : ReadM Bool := do
   if let some b := (← get).busy.find? c then return b
   let env ← getEnv
@@ -692,7 +713,8 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if let .str _ s := c then if s == "_choice" || s == "ctorIdx" then return ← set false
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
-  if (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot then return ← set false
+  if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false
+  if let .str t "ctorIdx" := c then if ← isChoice t then return ← set false
   if ← isCalled c then return ← set true
   discard <| set false
   if let some (.defnInfo d) := env.find? c then
@@ -735,7 +757,12 @@ def needed (e : Expr) : ReadM Bool := do
   if ← Once.isGone e then return false
   if ← carries e then return true
   let busy : ReadM Bool := do return e.hasExprMVar || (← get).seen.any (mentions ·.val e) || (← e.getUsedConstants.anyM isBusy)
-  if ← isNumber e then return ← busy
+  if ← isNumber e then
+    -- Something like `2 ^ 8` is just a number.
+    if !e.hasFVar && !e.hasExprMVar && type.isConstOf ``Nat then
+      let env ← getEnv
+      unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
+    return ← busy
   let .const c _ := (← typeOf e).getAppFn | return false
   if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
   busy
@@ -914,12 +941,6 @@ Each of these finds a `Num` for an expression, with a proof that it's right. Wha
 - `u8`: `n.eval xs gs = e.toBitVec.setWidth 64`, so there are zeros in front
 - `low`: `n.low xs gs = e.toBitVec`, so only the lowest byte has to be right -/
 
-/-- A plain number, if that's what it is. -/
-def literal? (n : Expr) : MetaM (Option Nat) := do
-  if n.hasFVar || n.hasMVar then return none
-  let .lit (.natVal n) ← whnf n | return none
-  return some n
-
 /-- Are these the same number in a register? -/
 def sameWord (x e : Expr) : MetaM Bool := do
   if x == e then return true
@@ -1005,14 +1026,21 @@ def arithmetic : List Name := [``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAn
 def notYet : List Name := [``HPow.hPow, ``Nat.pow]
 
 /-- Open up what's there, but not a field: there's nothing to see behind the name of a field. -/
-def open? (e : Expr) : MetaM (Option Expr) := do
+partial def open? (e : Expr) : MetaM (Option Expr) := do
   if notYet.any e.isAppOf || arithmetic.any e.isAppOf then return none
   if let some e ← inside? e then return some e
   if let .const f _ := e.getAppFn then
-    if (← isProjectionFn f) && !(← isInstanceField f) then return none
+    if let some info ← getProjectionFnInfo? f then if !info.fromClass then
+      -- But if it's clear what's in there, that's it.
+      let some v := e.getAppArgs[info.numParams]? | return none
+      let v ← whnfCore v
+      unless ← isConstructorApp v do
+        let .const g _ := v.getAppFn | return none
+        unless ← isProjectionFn g do return none
+        return (← open? v).map fun v => mkAppN e.getAppFn (e.getAppArgs.set! info.numParams v)
+      return (← projectCore? v info.i).map (mkAppN · e.getAppArgs[info.numParams + 1:])
   if let some e ← unfoldProjInst? e then return some e
   unfoldDefinition? e
-where isInstanceField (f : Name) : MetaM Bool := do return ((← getProjectionFnInfo? f).map (·.fromClass)).getD false
 
 def onlyKnow : String := "So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>."
 
@@ -1060,6 +1088,19 @@ def near (e n : Expr) : ReadM Expr := do
 def fits (n : Expr) : ReadM Expr := do
   let some h ← prove? (← fitsType n) | oops n "I can't see that this number is below 2⁶⁴, and a register can't hold more."
   return h
+
+/-- A structure with only one number in it, and maybe proofs of something: how to make one from that number. If there's a proof in it, the answer is no so far. -/
+def onlyOne? (type : Expr) : MetaM (Option Expr) := do
+  if ← isNumberType type then return none
+  let type ← whnfR type
+  let .const c us := type.getAppFn | return none
+  unless isStructure (← getEnv) c do return none
+  let ctor := getStructureCtor (← getEnv) c
+  unless ctor.numFields == 1 do return none
+  let mk := mkAppN (.const ctor.name us) type.getAppArgs
+  let .forallE _ field _ _ ← whnf (← inferType mk) | return none
+  if ← isProp field then return none
+  return some mk
 
 /-- Is it only a choice between names? -/
 def isChoiceType (type : Expr) : MetaM Bool := do
@@ -1109,6 +1150,13 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
       let b ← whnfCore b.consumeMData
       return ← u8 (match b.getAppFnArgs with | (``UInt8.toBitVec, #[u]) => u | _ => mkApp (mkConst ``UInt8.ofBitVec) b)
   | (``UInt64.toBitVec, #[u]) => return ← u64 u
+  -- The bare way to write a number, which Lean's own code has here and there.
+  | (``BitVec.ofFin, #[w, v]) => if (← literal? w) == some 64 then if let (``Fin.mk, #[_, n, h]) := (← whnfCore v).getAppFnArgs then
+    let (a, h') ← nat n
+    return (a, ← glue ``bare_word #[toExpr a, n, h, h'])
+  | (``BitVec.ofNatLT, #[w, n, h]) => if (← literal? w) == some 64 then
+    let (a, h') ← nat n
+    return (a, ← glue ``bare_word #[toExpr a, n, h, h'])
   | _ => pure ()
   if let some e ← inside? e then return ← word e
   -- There's nothing to see, so it's a field of the argument itself, like `b.ptr.addr`. That could be one of its numbers, like `b.address`.
@@ -2338,12 +2386,17 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
     let type ← whnfR α
     let rules? := if type.isConstOf ``Nat then some (``Nat.not_le, ``Nat.not_lt) else if type.isConstOf ``UInt64 then some (``UInt64.not_le, ``UInt64.not_lt)
       else if type.isConstOf ``UInt8 then some (``UInt8.not_le, ``UInt8.not_lt) else none
-    let some (r, r') := rules? | oops p "So far I can only compare numbers."
+    let some (r, r') := rules? |
+      if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
+      oops p "So far I can only compare numbers."
     -- `a ≤ b` is the opposite of `b < a`.
     let (yes, h) ← settle (← mkAppM ``LT.lt #[b, a])
     if yes then return (false, ← across ``Iff.mpr (← mkAppOptM r #[some a, some b]) h)
     return (true, ← across ``Iff.mp (← mkAppOptM r' #[some b, some a]) h)
-  | (``LT.lt, _) => compared false p
+  | (``LT.lt, #[α, _, _, _]) =>
+    -- For a type of somebody's own, like a place in a string, it's whatever they say that it means.
+    unless ← isNumberType α do if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
+    compared false p
   | (``Eq, #[α, a, b]) =>
     if (← whnfR α).isConstOf ``Bool then
       if b.isConstOf ``true then
@@ -2363,6 +2416,18 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
       let q := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkApp2 (mkConst find) a b) (mkConst ``true)
       let as := mkApp2 (mkConst rule) a b
       return if yes then (true, mkApp4 (mkConst ``swap_yes) p q as h) else (false, mkApp4 (mkConst ``swap_no) p q as (mkApp2 (mkConst ``not_false) (mkApp2 (mkConst find) a b) h))
+    else if let some mk ← onlyOne? α then
+      -- Two of those are the same if the one thing in them is.
+      let some field := getStructureFields (← getEnv) mk.getAppFn.constName!.getPrefix |>.toList.head? | compared true p
+      let q ← mkEq (← mkProjection a field) (← mkProjection b field)
+      let (yes, h) ← settle q
+      let into ← withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← mkExpectedTypeHint (← mkCongrArg mk h) p)
+      if yes then return (true, (mkApp into h).headBeta)
+      let h₀ := h
+      let out ← withLocalDeclD `h p fun h => do
+        let f ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (← mkProjection z field)
+        mkLambdaFVars #[h] (mkApp h₀ (← mkExpectedTypeHint (← mkCongrArg f h) q))
+      return (false, out)
     else compared true p
   | _ =>
     let some p ← open? p | oops p "I can't tell how to find out if this is true."
@@ -2400,6 +2465,16 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
   | (``BEq.beq, #[_, _, x, y]) =>
     let (yes, h) ← settle (← mkEq x y)
     return (yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``beq_iff_eq else ``beq_eq_false_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
+  | (``Nat.ble, #[x, y]) =>
+    -- `x + 1 ≤ y` is `x < y`, and `x + 1` may not fit in a register.
+    let p := match x.getAppFnArgs with
+      | (``Nat.succ, #[x]) => mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) x y
+      | _ => mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) x y
+    let (yes, h) ← settle p
+    return (yes, mkApp3 (mkConst (if yes then ``ble_yes else ``ble_no)) x y h)
+  | (``Nat.beq, #[x, y]) =>
+    let (yes, h) ← settle (mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) x y)
+    return (yes, mkApp3 (mkConst (if yes then ``beq_yes else ``beq_no)) x y h)
   | (``bne, #[_, _, x, y]) =>
     let (yes, h) ← settle (← mkEq x y)
     return (!yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``bne_eq_false_iff_eq else ``bne_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
@@ -2529,6 +2604,11 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     if yes then return r
     let zero := mkNatLit 0
     return { val := zero, same? := ← andThen e r.val zero r.same? (some (mkApp3 (mkConst ``no_less) a b h)) }
+  -- 2 ^ n is a 1 that moves up by n places. For other powers, there's no instruction.
+  | ``HPow.hPow, #[α, _, _, _, b, n] =>
+    unless (← whnfR α).isConstOf ``Nat && (← literal? b) == some 2 && (← literal? n).isNone do return ← argsFirst e
+    let val := mkApp6 (mkConst ``HShiftLeft.hShiftLeft [0, 0, 0]) α α α (← synthInstance (mkApp3 (mkConst ``HShiftLeft [0, 0, 0]) α α α)) (mkNatLit 1) n
+    return ← next e { val, same? := some (mkApp (mkConst ``two_pow) n) } last
   | ``and, #[x, y] =>
     let (yes, h) ← settleBool x
     unless yes do return { val := ofYes false, same? := some (mkApp3 (mkConst ``and_no) x y h) }
@@ -2537,7 +2617,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let (yes, h) ← settleBool x
     if yes then return { val := ofYes true, same? := some (mkApp3 (mkConst ``or_yes) x y h) }
     return ← next e { val := y, same? := some (mkApp3 (mkConst ``or_go) x y h) } last
-  | ``Bool.not, _ | ``BEq.beq, _ | ``bne, _ | ``Decidable.decide, _ =>
+  | ``Bool.not, _ | ``BEq.beq, _ | ``bne, _ | ``Decidable.decide, _ | ``Nat.ble, _ | ``Nat.beq, _ =>
     if (← whnfR (← inferType e)).isConstOf ``Bool then
       let (yes, h) ← settleBool e
       return { val := ofYes yes, same? := h }

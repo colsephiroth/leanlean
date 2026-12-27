@@ -120,6 +120,15 @@ ON_NUMBERS |= {"Named." + name: f for name, f in {
     "mulOr": ([FEW, FEW, A], lambda x, y, z: x * y if x * y < 2**64 else z), "mulOrByte": ([BYTE] * 3, lambda x, y, z: x * y if x * y < 256 else z),
     "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
     "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
+# The ones that use small functions from Lean's library. An answer like less, equal or greater is 0, 1 or 2.
+CLOSE = lambda: random.choice([0, 1, 9, 10, 2**63, 2**64 - 1, random.randrange(4), anything()])
+which = lambda x, y: (x > y) - (x < y) + 1
+ON_NUMBERS |= {"FromLean." + name: f for name, f in {
+    "inAddress": ([lambda: random.randrange(256)], lambda c: chr(c).isascii() and (chr(c).isalnum() or chr(c) in "-._~!$&'()*+,;=:@")),
+    "atMostNine": ([CLOSE], lambda n: n <= 9), "sameNumber": ([CLOSE] * 2, lambda m, n: m == n), "smaller": ([CLOSE] * 2, lambda m, n: m < n),
+    "exclusive": ([CLOSE] * 2, lambda x, y: (x == 0) != (y == 0)), "order": ([CLOSE] * 4, lambda x, y, a, b: which(x, y) if x != y else which(a, b)),
+    "isBefore": ([CLOSE] * 2, lambda i, j: i < j), "isSame": ([CLOSE] * 2, lambda i, j: i == j), "inAndOut": ([A], lambda n: n),
+    "powerOfTwo": ([FAR], lambda n: 2**n if n < 64 else 0), "salted": ([A], lambda x: x ^ 1723), "topBit": ([A], lambda x: x >> 63)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {

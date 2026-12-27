@@ -863,6 +863,8 @@ theorem larger_compiled (x y : UInt64) : Returns linux larger.code (x, y) (large
 - **Math:** for all x and y, the code always comes back from (x, y) with max(x, y)
 - **English:** there are two ways through the 17 bytes, and one claim for both. The compiler proves each way and puts the proofs together with "either x < y or not".
 
+Lean's own library is full of small functions that choose, and they work the same way. `compile_def` looks inside, and puts what they do right where you use them. So `compare x y`, `Nat.ble`, or Lean's test whether a byte can be in a web address need nothing from you. And two structures with a single number in them, like two places in a string, can be compared like the numbers. If a library function is written in C, like `mixHash`, there's nothing to look into, and the error says so.
+
 ### Multiplying, dividing and bits
 
 Here too, you write what you'd write anyway, and the machine code gives the answer that Lean gives, also where the chip has another idea:
@@ -889,7 +891,7 @@ example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mo
 ```
 
 - **Math:** the code is: if n < 64 then ⌊a / 2ⁿ⌋, and else 0
-- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places.
+- **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places. For a `Nat`, `2 ^ n` is the same as moving a 1 up by n places, so that works too.
 
 ### Loops
 
@@ -1992,6 +1994,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
 - `Numbers.lean`: the ones that multiply, divide and work with bits.
+- `FromLean.lean`, `X86/FromLean.lean` and `Arm/FromLean.lean`: functions that use small ones from Lean's own library.
 - `Named.lean`, `X86/Named.lean` and `Arm/Named.lean`: the names that say what happens when an answer doesn't fit, what they give, and functions with them as machine code.
 - `Refused.lean`: functions that cheat with their memory, and others that the compiler says no to.
 - `X86/Compiled.lean` and `Arm/Compiled.lean`: `double`, `good` and a few others as machine code.

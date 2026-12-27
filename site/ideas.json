@@ -633,7 +633,7 @@
    "state": "built",
    "does": "Add, subtract, multiply, divide, compare and move bits. The answer is always the one Lean gives, even where the chip would do something else. A number that's written in the code goes right into the instruction, if it fits.",
    "why": "An x86-64 chip stops a program that divides by zero. In Lean, x / 0 is 0, so our code checks first.",
-   "gap": "Powers. A `Nat`, Lean's number of any size, has to fit in a register.",
+   "gap": "Powers of anything but 2. A `Nat`, Lean's number of any size, has to fit in a register.",
    "on": [
     "LeanLean/X86/Numbers.lean",
     "Tests/Numbers.lean | def divide",
@@ -657,12 +657,15 @@
    "id": "choices",
    "name": "Choices",
    "state": "built",
-   "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`.",
+   "does": "`if`, `match`, “and” and “or”, and asking whether an item is there with `b[i]?`. That also goes for small functions from Lean's own library, like `compare`.",
    "why": "The compiler proves each way through the code, and puts the proofs together into one claim.",
    "on": [
     "Tests/Functions.lean | def larger",
     "Tests/X86/Choices.lean",
-    "Tests/Arm/Choices.lean"
+    "Tests/Arm/Choices.lean",
+    "Tests/FromLean.lean",
+    "Tests/X86/FromLean.lean",
+    "Tests/Arm/FromLean.lean"
    ],
    "defs": [
     {

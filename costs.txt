@@ -157,6 +157,30 @@ Tests.Handed.times | 9302 | max (64 + LeanLean.Lib.stack f) 496 | Tests.Handed.t
 Tests.Handed.times.arm | 10952 | max (80 + LeanLean.Lib.stack f) 752 | Tests.Handed.times.arm.room lib f n xs: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets
 Tests.Handed.twice | 1727 | max (64 + LeanLean.Lib.stack f) 192 | Tests.Handed.twice.room lib f xs: what the functions need that it gets
 Tests.Handed.twice.arm | 1860 | max (64 + LeanLean.Lib.stack f) 208 | Tests.Handed.twice.arm.room lib f xs: what the functions need that it gets
+Tests.FromLean.atMostNine | 29 | 0 | 0
+Tests.FromLean.atMostNine.arm | 28 | 0 | 0
+Tests.FromLean.exclusive | 67 | 0 | 0
+Tests.FromLean.exclusive.arm | 56 | 0 | 0
+Tests.FromLean.inAddress | 3021 | 0 | 0
+Tests.FromLean.inAddress.arm | 2436 | 0 | 0
+Tests.FromLean.inAndOut | 4 | 0 | 0
+Tests.FromLean.inAndOut.arm | 4 | 0 | 0
+Tests.FromLean.isBefore | 23 | 0 | 0
+Tests.FromLean.isBefore.arm | 24 | 0 | 0
+Tests.FromLean.isSame | 23 | 0 | 0
+Tests.FromLean.isSame.arm | 24 | 0 | 0
+Tests.FromLean.order | 135 | 0 | 0
+Tests.FromLean.order.arm | 136 | 0 | 0
+Tests.FromLean.powerOfTwo | 33 | 0 | 0
+Tests.FromLean.powerOfTwo.arm | 28 | 0 | 0
+Tests.FromLean.salted | 13 | 0 | 0
+Tests.FromLean.salted.arm | 12 | 0 | 0
+Tests.FromLean.sameNumber | 23 | 0 | 0
+Tests.FromLean.sameNumber.arm | 24 | 0 | 0
+Tests.FromLean.smaller | 23 | 0 | 0
+Tests.FromLean.smaller.arm | 24 | 0 | 0
+Tests.FromLean.topBit | 43 | 0 | 0
+Tests.FromLean.topBit.arm | 36 | 0 | 0
 Tests.Making.Pile.put | 15968 | 496 | Tests.Making.Pile.put.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Pile.put.arm | 18368 | 768 | Tests.Making.Pile.put.arm.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Place.turn | 4103 | 240 | Tests.Making.Place.turn.room p: 24 once, and it always fails if a number gets too big for a word
