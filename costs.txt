@@ -109,6 +109,30 @@ Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0
 Tests.Flag.raise.arm | 12 | 0 | 0
+Tests.FromLean.atMostNine | 29 | 0 | 0
+Tests.FromLean.atMostNine.arm | 28 | 0 | 0
+Tests.FromLean.exclusive | 67 | 0 | 0
+Tests.FromLean.exclusive.arm | 56 | 0 | 0
+Tests.FromLean.inAddress | 3021 | 0 | 0
+Tests.FromLean.inAddress.arm | 2436 | 0 | 0
+Tests.FromLean.inAndOut | 4 | 0 | 0
+Tests.FromLean.inAndOut.arm | 4 | 0 | 0
+Tests.FromLean.isBefore | 23 | 0 | 0
+Tests.FromLean.isBefore.arm | 24 | 0 | 0
+Tests.FromLean.isSame | 23 | 0 | 0
+Tests.FromLean.isSame.arm | 24 | 0 | 0
+Tests.FromLean.order | 135 | 0 | 0
+Tests.FromLean.order.arm | 136 | 0 | 0
+Tests.FromLean.powerOfTwo | 33 | 0 | 0
+Tests.FromLean.powerOfTwo.arm | 28 | 0 | 0
+Tests.FromLean.salted | 13 | 0 | 0
+Tests.FromLean.salted.arm | 12 | 0 | 0
+Tests.FromLean.sameNumber | 23 | 0 | 0
+Tests.FromLean.sameNumber.arm | 24 | 0 | 0
+Tests.FromLean.smaller | 23 | 0 | 0
+Tests.FromLean.smaller.arm | 24 | 0 | 0
+Tests.FromLean.topBit | 43 | 0 | 0
+Tests.FromLean.topBit.arm | 36 | 0 | 0
 Tests.Making.Pile.put | 15968 | 496 | Tests.Making.Pile.put.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Pile.put.arm | 18368 | 768 | Tests.Making.Pile.put.arm.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.above | 7724 | 320 | Tests.Making.above.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
