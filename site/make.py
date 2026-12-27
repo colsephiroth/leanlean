@@ -392,9 +392,8 @@ def explore(f, claims_):
             if n in [p["name"] for p in parts] or (n, arm) not in made: continue
             r = made[n, arm]
             calls = [plain(k) for k in r["calls"]]
-            # The functions that it calls come right behind it. So a jump to the start of one is a call of that one.
-            starts, end = {}, r["own"]
-            for k, size in zip(calls, r["sizes"]): starts[end] = k; end += size
+            # Every function that it needs is somewhere behind it. A jump to the start of one is a call of that one.
+            starts = dict(zip(r["starts"], calls))
             lines = [l[:4] + ([starts[l[4]] if l[4] in starts else l[4]] if len(l) > 4 else []) for l in r["lines"]]
             parts.append(dict(name=n, calls=calls, own=r["own"], args=r["args"], lines=lines, steps=[[a, re.sub(r"(?<=call )\S+", lambda m: plain(m[0]), b), c, [place(i, at) for at in l]] for a, b, c, l in r["steps"]]))
             todo += [k for k in calls if made.get((k, arm), {}).get("for") == made[first, arm]["for"] and k not in tops]

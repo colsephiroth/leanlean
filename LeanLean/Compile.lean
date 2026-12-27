@@ -165,6 +165,12 @@ partial def inOrder (part? : Name → Option Part) (n : Name) (seen : NameSet ×
   for o in ((part? n).map (·.others)).getD #[] do (been, done) := inOrder part? o (been, done)
   return (been, done.push n)
 
+/-- Where everything that a function needs stands in its code: for each one, itself first, its name, its first byte and how long it is. `alone` says how long code is that nobody can put together anew. -/
+def standing (part? : Name → Option Part) (alone : Name → Nat) (self : Name) : Array (Name × Nat × Nat) :=
+  ((inOrder part? self ({}, #[])).2.reverse.foldl (init := (#[], 0)) fun (all, at_) n =>
+    let length := ((part? n).map (·.length)).getD (alone n)
+    (all.push (n, at_, length), at_ + length)).1
+
 /-! ## One way through the function -/
 
 /-- How a way ends. -/
@@ -1062,17 +1068,17 @@ where
     let env ← getEnv
     let known := parts.getState env
     let part? (n : Name) : Option Part := if n == self then some own else known.find? n
-    let nodes := (inOrder part? self ({}, #[])).2.reverse
+    let mut alone : NameMap Nat := {}
+    for n in (inOrder part? self ({}, #[])).2 do if (part? n).isNone then alone := alone.insert n (← bytesOf (n ++ `code)).length
     let code := self ++ `code
     -- Where each of them stands.
+    let stand := standing part? (fun n => (alone.find? n).getD 0) self
+    let nodes := stand.map (·.1)
     let mut places : NameMap Nat := {}
     let mut total := 0
-    for n in nodes do
-      places := places.insert n total
-      let length ← match part? n with
-        | some p => pure p.length
-        | none => pure (← bytesOf (n ++ `code)).length
+    for (n, at_, length) in stand do
       unless length % backend.even = 0 do throwError "Nothing can stand after the code of '{n}': it's {length} bytes long."
+      places := places.insert n at_
       total := total + length
     unless total < backend.reach do throwError "'{name}' is too big, with everything that it calls."
     let at_ (n : Name) : Nat := (places.find? n).getD 0
