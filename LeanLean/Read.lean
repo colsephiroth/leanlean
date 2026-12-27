@@ -688,6 +688,8 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if let some b := (← get).busy.find? c then return b
   let env ← getEnv
   let set (b : Bool) : ReadM Bool := do modify fun s => { s with busy := s.busy.insert c b }; return b
+  -- The number of a name is there already.
+  if let .str _ s := c then if s == "_choice" || s == "ctorIdx" then return ← set false
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
   if (env.getModuleIdxFor? c).any fun i => [`Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot then return ← set false
@@ -2541,6 +2543,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       return { val := ofYes yes, same? := h }
   | _, _ => pure ()
   if arithmetic.contains f then return ← argsFirst e
+  if let .str c "ctorIdx" := f then if ← isChoice c then return ← argsFirst e (· + 1 == args.size)
   let n := args.size
   if f == ``ite && n ≥ 5 then
     let (yes, h) ← settle args[1]!
