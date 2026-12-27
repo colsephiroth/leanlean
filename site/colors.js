@@ -1,8 +1,10 @@
 /* Colors for the code and the math in a note. Nothing gets added or left out: take the tags away, and it's the same text.
  *
  * `colors(code, math)` finds the names that stand in both. Each one gets a color of its own, so the reader can see which part of the math is which part of the Lean.
+ * `like` is what an earlier call gave as `names`. Those names keep their colors, so the steps of a proof look like the note that they stand on.
  * Then `.lean(text)` and `.math(text)` give back HTML with these classes:
- *   hk a word of the language, ht a type, hn a number or a text in quotes, hc a comment, hd the name that gets defined, h1 to h4 a name in both */
+ *   hk a word of the language, ht a type, hn a number or a text in quotes, hc a comment, hd the name that gets defined, h1 to h6 a name in both, h0 one more of those, when the colors have run out
+ * `brings(code, name)` is what the code says about one name. */
 const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), span = (k, s) => k ? `<span class="h${k}">${esc(s)}</span>` : esc(s);
 
 const WORDS = new Set(('def theorem lemma example abbrev instance class structure inductive mutual opaque axiom extends deriving where namespace section end open variable universe import export attribute macro syntax elab notation '
@@ -34,11 +36,11 @@ function brought(all) {
 const MATH = /`[^`\n]+`|(?<w>[A-Za-zΑ-Ωα-ω][A-Za-zΑ-Ωα-ω0-9]*)(?<low>[₀-₉ᵢⱼₖₙᵣ₊₋]*)(?<up>[′']*)(?<tail>[a-z]*)|(?<n>\d+(?:,\d{3})*(?:\.\d+)?[⁰¹²³⁴-⁹]*)|[^]/gu;
 const low = s => s.replace(/′/g, "'");
 /* A name can also be an English word, like `first` or `is`. So a longer one only counts where the math goes on after it. */
-const SHORT = /^(?!(is|or|as|at|of|to|in|on|by|no|we|it|an|if|be|do|so|up)$).{1,2}$/i, GOES_ON = /^([()\[\]},₀-₉ᵢⱼₖₙᵣ]|$|\.(\s|$)|\s*[=+·∈∉⊆×∘∪∩<>≤≥≠/|↦→⇀⇝^*∖∣−]|\s-\s\S)/;
+const SHORT = /^(?!(is|or|as|at|of|to|in|on|by|no|we|it|an|if|be|do|so|up)$).{1,2}$/i, GOES_ON = /^([()\[\]},₀-₉ᵢⱼₖₙᵣ]|$|\n|\.(\s|$)|\s*[⇒=+·∈∉⊆×∘∪∩<>≤≥≠/|↦→⇀⇝^*∖∣−]|\s-\s\S)/;
 /* `a` is a word too: "a word", but not "a is" or "a ∈". */
 const article = (word, after) => /^[aA]$/.test(word) && /^ [a-z“`]/i.test(after) && !/^ (is|and|or|in|has|for|to|with|if|at|gives|isn't|then|the|on|by|from|as|when|of|holds|[a-z](?![a-z]))\b/i.test(after);
 
-export function colors(code, math) {
+export function colors(code, math, like) {
   const all = read(code || ''), names = math ? brought(all) : new Set(), first = all.findIndex(t => /^(def|theorem|lemma|abbrev|structure|inductive|class|instance|opaque)$/.test(t.text));
   const own = all.slice(first + 1).find(t => t.text.trim()), made = own?.kind == 'id' && first >= 0 ? own : null, last = made?.text.split('.').pop();
   /* which name a word of the math is, and how much of it */
@@ -53,13 +55,16 @@ export function colors(code, math) {
     if (m[0][0] == '`' && m[0].length > 1) { for (const t of read(m[0].slice(1, -1))) if (names.has(t.text.split('.')[0])) count.set(t.text.split('.')[0], (count.get(t.text.split('.')[0]) || 0) + 1); }
     else if (m.groups.w) { const n = which(m, math.slice(m.index + m[0].length)); if (n && n != made) count.set(n, (count.get(n) || 0) + 1); }
   }
-  const most = new Set([...count].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0])), color = new Map([...count.keys()].filter(n => most.has(n)).map((n, i) => [n, i + 1]));
+  const color = new Map(like), free = [1, 2, 3, 4, 5, 6].filter(i => ![...color.values()].includes(i));
+  const most = new Set([...count].filter(x => !color.has(x[0])).sort((a, b) => b[1] - a[1]).slice(0, free.length).map(x => x[0]));
+  [...count.keys()].filter(n => most.has(n)).forEach((n, i) => color.set(n, free[i]));
+  const pen = n => color.get(n) || (count.has(n) ? '0' : 0);
 
   const lean = (text, same = all) => (text == code ? same : read(text)).map((t, i, l) => {
     if (t.kind != 'id') return span(t.kind == 'c' || t.kind == 'n' ? t.kind : '', t.text);
     if (t == made) return span('d', t.text);
     if (WORDS.has(t.text) || l == all && (i == 0 || l[i - 1].text.endsWith('\n')) && /^[a-z]+_[a-z_]+$/.test(t.text)) return span('k', t.text);
-    const [head] = t.text.split('.'), v = color.get(head);
+    const [head] = t.text.split('.'), v = pen(head);
     if (v) return span(v, head) + esc(t.text.slice(head.length));
     return span(!names.has(head) && [head, t.text.split('.').pop()].every(s => /^\p{Lu}./u.test(s)) ? 't' : '', t.text);
   }).join('');
@@ -72,7 +77,20 @@ export function colors(code, math) {
       if (n) return span('n', s);
       if (!w) return esc(s);
       const name = which(m, text.slice(m.index + s.length));
-      return span(name && name == made ? 'd' : color.get(name), s);
+      return span(name && name == made ? 'd' : pen(name), s);
     }).join(''),
   };
+}
+
+const between = n => String.raw`(?<![\p{L}\p{N}_'.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\p{L}\p{N}_'])`;
+/** What the code itself says about one of its names: the line that brings it in, like `begins : own start ⊆ handed` for a field or `n : Nat` for an argument, and the comment above it. Or nothing. */
+export function brings(code, name) {
+  const field = new RegExp(String.raw`(?:/--((?:(?!-/)[^])*)-/\s*)?\n([ ]+)(\|\s*)?(${between(name)}(?:[ ][^:\n]*)?:(?!=)[^\n]*(?:\n\2[ ]+[^\n]*)*)`, 'u').exec('\n' + (code || ''));
+  if (field && (field[1] || !/[(){}⦃⦄]/.test(field[4].split(':')[0]))) return { line: field[4].replace(/\s*\/--[^]*$/, '').replace(/\s*\n\s*/g, ' ').trim(), says: field[1]?.replace(/\s+/g, ' ').trim() };
+  for (const m of (code || '').matchAll(new RegExp(String.raw`[(\[{⦃]([^()\[\]{}⦃⦄:]*${between(name)}[^()\[\]{}⦃⦄:]*):(?!=)`, 'gu'))) {
+    let depth = 1, i = m.index + m[0].length;
+    for (; i < code.length && depth; i++) depth += '([{⦃'.includes(code[i]) ? 1 : ')]}⦄'.includes(code[i]) ? -1 : 0;
+    return { line: `${name} : ${code.slice(m.index + m[0].length, i - 1).replace(/\s*:=[^]*$/, '').replace(/\s+/g, ' ').trim()}` };
+  }
+  return null;
 }

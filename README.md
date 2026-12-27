@@ -4,6 +4,8 @@
 
 Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
+Everything made with Claude Duet.
+
 Everything here has one of three jobs:
 
 - **State the proof:** describe memory and the chip, and say what Safe means.
@@ -12,7 +14,17 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**How far it is:** Lean has checked everything in layers 2 to 5 below. Of layer 6 there are first pieces: whole programs with nothing in them from Lean's runtime or from C. One of them [plays Game of Life](#a-whole-program). The rest of that layer is still a sketch. The compiled functions run on x86-64 Linux, called from normal Lean programs. They can choose, loop, take several arguments, call each other and small C functions, ask for new memory, multiply, divide, work with bits, and look at lists, `Option` and types of your own. All of that compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip as well, but normal Lean programs can't call it yet.
+**What "proved" means here:** each compiled function comes with a theorem about its exact bytes, and Lean's own checker has accepted the proof. The theorem says that a call always comes back with the answer that the Lean function gives, and that it changes no memory that isn't its own. Three things to know about that:
+
+- **The command isn't proved.** `compile_def` makes the bytes and the proof together. If it gets something wrong, the proof doesn't check, and you get an error and no code. So nobody has to trust the command.
+- **Memory can run out.** A function that needs new memory, like one that makes a list, can also answer that there wasn't enough. Its theorem says when that can happen, and how much stack a call needs.
+- **It's about a description.** The theorem is about the chip as we wrote it down. [What you have to trust](#what-you-have-to-trust) has the whole list.
+
+**How far it is:** Lean has checked everything in layers 2 to 5 below.
+
+- **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
+- **Where they run:** normal Lean programs on x86-64 Linux can call the ones that work with plain numbers, and many that only look at lists, arrays and strings. For blocks of memory they need a bit of C in between. The ones that make lists and other values run only inside our own whole programs so far. Everything compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip, but normal Lean programs can't call it yet.
+- **Whole programs:** two kinds work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other. That one [plays Game of Life](#a-whole-program). The rest of layer 6 is still a sketch.
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
@@ -58,22 +70,35 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. The same happens on `main` after a merge, always from nothing: on our own server when it's free, and otherwise on GitHub's computers. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
 
-A merge doesn't wait for that check. We test a pull request before it goes in, and GitHub checks it too, but what counts is the check of `main` right after the merge. Until it has passed, the newest `main` can have something in it that doesn't hold. If it doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once `main` passes again. When merges come close together, the newest one gets checked, with all the others in it. The [site](https://leanlean.fillinger.xyz) shows only proofs that passed on `main`, and says from which version. On your own computer, `lake build` tells you for the version you have.
+**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, `lake exe program` [below](#play-the-demo) is the quick way. Measured on December 27, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
 
-To make [a program that's all ours](#a-whole-program), and run it, on an Intel or AMD chip:
+| | Time | Most memory at once | On the disk |
+| --- | --- | --- | --- |
+| `lake exe program`, only the demo and what it's made with | 7 minutes | 3 GB | 0.7 GB |
+| `lake build`, everything, with every proof checked again at the end | 30 to 40 minutes | 7 to 9 GB | 2 GB |
+
+Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
+
+A merge doesn't wait for the check of `main`. We test a pull request before it goes in, and GitHub checks it too, but what counts is the check of `main` right after the merge. Until it has passed, the newest `main` can have something in it that doesn't hold. If it doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once `main` passes again. When merges come close together, the newest one gets checked, with all the others in it. The [site](https://leanlean.fillinger.xyz) shows only proofs that passed on `main`, and says from which version. On your own computer, `lake build` tells you for the version you have.
+
+### Play the demo
+
+To make [a program that's all ours](#a-whole-program), and run it, on Linux with an Intel or AMD chip. This doesn't need `lake build` first:
 
 ```sh
 lake exe program
 ./life
 ```
 
-That's the demo, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge is red a day later at most:
+That's Game of Life, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge is red a day later at most:
 
 [![Check the demo](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml/badge.svg?branch=main)](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml)
 
-`lake build DemoChecks` checks all of its proofs here.
+Lean checks the demo's proofs while it builds it. `lake build DemoChecks` checks them all once more, and everything else with them.
 
 It plays for 42 seconds, in a window with at least 64 letters in a line and 23 lines. That's for Linux itself. On Windows, WSL has a real Linux in it, so it should work there. Nobody has tried that yet.
+
+### Run and compare the compiled code
 
 To run the compiled code on your own computer, from a normal Lean program (Linux, on an Intel or AMD chip):
 
@@ -818,11 +843,11 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Powers don't work here yet.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
-- **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can't make a new one yet.
+- **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
@@ -1311,6 +1336,45 @@ compile_def Task.turn
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
 
+**Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can't read or change anything outside yet:
+
+```lean
+def notZero (x : UInt64) : IO (List UInt64) := if x != 0 then return [x] else throw (.userError "zero")
+
+def bothOf (x y : UInt64) : IO (List (List UInt64)) := do
+  let a ← notZero x
+  let b ← notZero y
+  return [a, b]
+
+compile_def notZero
+compile_def bothOf
+
+theorem bothOf_compiled (x y : UInt64) (world : Void IO.RealWorld) (desk : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out others) :
+    Makes linux bothOf.code leanCounts desk (desk, x, y, P) (bothOf x y world) others P (bothOf.room x y world) 288
+
+theorem bothOf_says (x y : UInt64) (world : Void IO.RealWorld) :
+    bothOf x y world = if x = 0 ∨ y = 0 then .error (.userError "zero") world else .ok [[x], [y]] world
+```
+
+- **Math:** bothOf(x, y) = error "zero" if x = 0 or y = 0, and else ok [[x], [y]]. For all x, y and every world, the code comes back from (x, y) with that, or with 0 if there's less than room(bothOf, x, y) free.
+- **English:** to Lean, a function in `IO` gets one more thing, the world, and hands it on with its answer. The world has nothing in it that anybody can look at, so like a proof, it isn't there when the program runs, and the claim holds for every world. What comes back is a small cell: number 0 with the answer in it, or number 1 with the error. That's how Lean's own runtime does it too. In a `BaseIO` nothing can go wrong, so there it's only the answer.
+
+An error also stops a loop, and `return` in the middle of one works:
+
+```lean
+def allNotZero (xs : List UInt64) : IO (Array UInt64) := do
+  let mut out := #[]
+  for x in xs do
+    if x == 0 then throw (.userError "zero")
+    out := out.push x
+  return out
+
+compile_def allNotZero
+```
+
+- **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
+- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
+
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
 ```lean
@@ -1362,6 +1426,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
+- In `IO`: a reference (`IO.mkRef`), the time, tasks, files and printing. Getting a function that's in `IO` itself. `compile_program` can print and wait, with a claim of its own.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
@@ -2006,7 +2071,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
-   - We compare it with real chips. So far 58,320 single instructions matched an Intel Xeon and an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. On Arm, 10,400 single instructions matched a Neoverse N2, and LLVM agrees there too. A Neoverse V3 matched too, but it has only tried 6,800 so far, without the ones that multiply, divide and work with bits. Both also refused every load and store with a stack pointer that wasn't a multiple of 16. GitHub decides which chip a run gets, and the run names it.
+   - We compare it with real chips. So far 95,568 single instructions matched an Intel Xeon and an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description says so too, and nothing gets compared. On Arm, 11,200 single instructions matched a Neoverse N2 and a Neoverse V3, and LLVM agrees there too. Both also refused every load and store with a stack pointer that wasn't a multiple of 16. GitHub decides which chip a run gets, and the run names it.
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment. For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 1,588 single writes, 402 waits, 63 program files and 60,337 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
@@ -2071,7 +2136,7 @@ Then Linux comes off the list of what you have to trust. The firmware and our de
 5. **Locks.** How several threads take turns with one permission. That needs atomics, the instructions that change a box in one go that nobody can get in between.
 6. **Devices.** Our chips take every address for plain memory, so there's no way yet to use a device by its address, which is what C has `volatile` for. `Returns` covers the answer, the memory at the end and which boxes the code may read and write. It doesn't say which reads and writes happen on the way, or in what order, and with a device that's what counts. The plan is that a device is something you own, and that its reads and writes show in the function's type, as asking for memory does now.
 7. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
-8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. What's still missing is a function that says `New` and catches it there.
+8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. A function that says `New` can catch it there, with [`make`](#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
 9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
 10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there.
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
@@ -2234,6 +2299,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/HandedClaims.lean`: what those claims look like, and a function that's really there, as a cell and some code, and gets handed over.
 - `Single.lean`, `X86/Single.lean` and `Arm/Single.lean`: functions on structures with one number in them, and on things that come with a proof, and their machine code.
 - `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
+- `WithIO.lean`, `X86/WithIO.lean`, `X86/WithIOLoops.lean`, `Arm/WithIO.lean` and `Arm/WithIOLoops.lean`: functions in `IO` that work something out, and their machine code.
+- `X86/WithIOClaims.lean`: what such a claim looks like, and what comes of one of the functions.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `LettersLook.lean`, `X86/LettersLook.lean` and `Arm/LettersLook.lean`: functions that answer with a letter or a number of two or four bytes, and ones that look at the letters of a string.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.

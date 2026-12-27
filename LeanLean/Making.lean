@@ -325,6 +325,14 @@ def naming (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := 
 /-- The same for something that's only there for the proofs. The machine never sees it, so the name isn't in the function that comes out. -/
 def imagining (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
   withLetDecl (← mkFreshUserName n) type v fun x => do return (← instantiateMVars (← k x)).replaceFVar x v
+/-- The world after a step in `ST`, still as a part of what that step gave back. -/
+def worldIn? (e : Expr) : Option Expr := e.find? fun
+  | .proj ``ST.Out 1 b => !b.hasLooseBVars
+  | e => e.isAppOfArity ``ST.Out.state 3 && !e.hasLooseBVars
+/-- That gets a name of its own, because nobody needs the value for it. -/
+def worldApart (cur : Expr) (k : Option Expr → MakeM Expr) : MakeM Expr := do
+  let some w := worldIn? cur | k none
+  imagining `world (← inferType w) w fun x => k (some (cur.replace fun e => if e == w then some x else none))
 /-- The same for a proof. -/
 def noting (p h : Expr) (k : Expr → MakeM Expr) : MakeM Expr := naming `h p h k
 
@@ -844,7 +852,7 @@ inductive Matters where
   deriving BEq, Inhabited
 
 def mattersFor (type : Expr) : MetaM Matters := do
-  if (← isProp type) || (← isTypeFormerType type) then return .gone
+  if ← isGoneType type then return .gone
   let t ← whnf type
   if t.isForall then return .gone
   if let some c := t.getAppFn.constName? then if isClass (← getEnv) c then return .gone
@@ -1147,7 +1155,8 @@ def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Opt
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
-  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in)]
+  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
+  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way)]
 
 /-- The other way to do `e`, and the proof that it's the same. -/
 def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -1157,9 +1166,27 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let h ← mkConstWithFreshMVarLevels thm
     let (xs, _, t) ← forallMetaTelescope (← inferType h)
     let some (_, a, b) := t.eq? | continue
-    if ← isDefEq a e then return some ((← instantiateMVars b).headBeta, ← instantiateMVars (mkAppN h xs))
+    -- In `IO`, a loop gets the world too, after everything else.
+    let args := e.getAppArgs
+    let many := a.getAppNumArgs
+    if args.size < many then continue
+    if ← isDefEq a (mkAppN e.getAppFn args[:many]) then
+      let known ← xs.allM fun x => do if ← x.mvarId!.isAssigned then return true else lawful x
+      unless known do continue
+      let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
+      return some ((← instantiateMVars b).headBeta.beta args[many:], same)
   if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
   return none
+where
+  /-- Nobody has to say that steps in this monad can be put together in any way, if that's known. -/
+  lawful (x : Expr) : MetaM Bool := do
+    let goal ← instantiateMVars (← inferType x)
+    unless (← isClass? goal).isSome do return false
+    if let some i ← synthInstance? goal then return ← isDefEq x i
+    for h in [← mkConstWithFreshMVarLevels ``lawful_est, ← mkConstWithFreshMVarLevels ``lawful_st] do
+      let (ys, _, t) ← forallMetaTelescope (← inferType h)
+      if ← withTransparency .default <| isDefEq t goal then return ← isDefEq x (mkAppN h ys)
+    return false
 
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
@@ -2714,7 +2741,8 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
       let new ← all.toList.zip words |>.mapM fun (p, (x, _)) => do
         let free ← neverAddress (← inferType p.v)
         return (Has.value p.v x p.v free, ({ v := p.v, word := x, type := ← inferType p.v, free } : Known))
-      let known := new.map (·.2) ++ s.known
+      -- Somebody may have asked already which constructor one of them is, and it has no parts. That stays true.
+      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, #[]), .. } => { k with now? := some (now, is, #[]) } | _ => k) ++ s.known
       let after := new.map (·.1) ++ s.has.tail
       let held := (words.toArray.zip made).foldr (fun ((x, _), mv) r => consHolder (valueHolder x mv) r) rest.appArg!
       let l ← s.left
@@ -3230,7 +3258,10 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   let args := e.getAppArgs
   let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
   -- A function that this one got itself is an argument like any other, and stays in its place.
-  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
+  let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do
+    -- The world is an argument for the proofs.
+    if ← isWorld (← inferType a) then return .linked
+    if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
@@ -3274,6 +3305,7 @@ def lowArgs (s : Now) (f : Expr) (first args : Array Expr) : MetaM (Array Expr �
       let x ← if ← isProof x then do
           let .forallE _ p _ _ ← whnfCore (← inferType (mkAppN f (first ++ out))) | throwError "I didn't expect this type."
           pure (saying p (← intoGhosts p x))
+        else if ← isWorld type then pure (ghost type x)
         else pure x
       out := out.push x
   return (out, vs)
@@ -3451,6 +3483,7 @@ where
     let mut i := 1
     for x in m.args do
       if (m.values.contains x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 2
+      else if ← isWorld (← inferType x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 1
       else out := out.push args[i]!; i := i + 1
     return out
   dropRest (s : Now) (count : Nat) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -3946,6 +3979,8 @@ def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo m
 
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
+  worldApart s.cur fun cur? => do
+  if let some cur := cur? then return ← running { s with cur }
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
@@ -4048,6 +4083,8 @@ where
 /-- `f.room`: it goes through `f` in the same steps as `running`, but all it does is count. Each cell that `f` makes counts, also if there's an empty one to use, because whether there is one depends on
 who else has the values that came in. The numbers and values keep the names that they have in `f`. -/
 partial def costing (s : Now) : MakeM Expr := do
+  worldApart s.cur fun cur? => do
+  if let some cur := cur? then return ← costing { s with cur }
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
@@ -4288,7 +4325,8 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   let _ : Size := ⟨64⟩
   let info ← getConstInfo g
   let m := (← measureOf g info).instantiateLevelParams info.levelParams us
-  return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs)))
+  -- A function in `IO` gets the world too, after everything that its own first line says.
+  return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas])))
 
 /-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
 partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
@@ -4310,7 +4348,7 @@ partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
     forallTelescopeReducing (← inferType (mkAppN (mkConst ctor us) t.getAppArgs[:info.numParams])) fun ys _ => do
       for y in ys do
         let type ← inferType y
-        unless (← isProp type) || (← isTypeFormerType type) do sayable type (t :: seen)
+        unless ← isGoneType type do sayable type (t :: seen)
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. -/
 def withSpare (write : Bool → TermElabM Low) : TermElabM Low := do
@@ -4351,13 +4389,21 @@ def keptAt (way : Way) (kept : Name) (home? : Option Expr) (c : Expr) : MetaM Ex
   let n ← mkAppM ``Prod.fst #[c]
   mkAppM ``And #[mkApp2 (mkConst kept) libVar (← mkAppM ``BitVec.ofNat #[mkNatLit 64, n]), ← ltOf (mkApp2 (mkConst ``InWord.of) (mkApp (mkConst ``Layout.nat) way.layout) n) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64])]
 
+/-- Give the arguments that nobody named a name that people can write, and call the world `world`. -/
+def withNames (what : Expr) (taken : List Name := []) : Expr := match what with
+  | .lam n t b i =>
+    let n := if t.isAppOf ``ST.Internal.Void then `world else n.eraseMacroScopes
+    let n := ((List.range (taken.length + 1)).map fun k => if k == 0 then n else n.appendIndexAfter k).find? (!taken.contains ·) |>.getD n
+    .lam n t (withNames b (n :: taken)) i
+  | e => e
+
 /-- What somebody from outside may count on, with no names in it that are only there for the proofs: `f.compiled`. -/
 partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (code compiled : Name) : TermElabM Unit := do
   let _ : Size := ⟨backend.bits⟩
   let named (part : Name) : Expr := let c := mkConst (low.name ++ backend.names ++ part); if low.lib then mkApp c libVar else c
   let proof := named `compiled
   controlAt MetaM fun run => onlyLib way <| run do
-  lambdaTelescope what fun xs v => do
+  lambdaTelescope (withNames what) fun xs v => do
     let (type, isNew) ← answerOf_ v
     let some inst ← madeOf? type | throwError "I can't describe what this is made of:{indentExpr type}"
     withLocalDeclD `desk wordType fun desk => do
@@ -4370,6 +4416,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
         if ← isProp type then
           let .forallE _ p _ _ ← whnfCore (← inferType (mkAppN low.fn args)) | throwError "I didn't expect this type."
           return ← withWords l params (args.push (← intoGhosts p x)) has k
+        if ← isWorld type then return ← withWords l params (args.push (ghost type x)) has k
         withLocalDeclD ((← x.fvarId!.getUserName).eraseMacroScopes.appendAfter "_word") wordType fun w => do
           withWords l (params.push w) (args ++ #[ghost type x, w]) (has.push (valueHolder w (← madeOfValue type x))) k
     withWords xs.toList #[] #[desk] #[] fun words args has => do
@@ -4532,7 +4579,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   lambdaTelescope what fun xs e => do
     for x in xs do
       let type ← inferType x
-      unless ← isProp type do sayable type
+      unless (← isProp type) || (← isWorld type) do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
   let mut name := base
@@ -4575,6 +4622,9 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
         -- A number in a register, or a proof, which isn't there when the program runs.
         if (← mattersFor type) == .native || (← isProp type) then
           return ← withLocalDeclD n type fun x' => withArgs l (params.push x') (args.push x') values known has k
+        -- The world is only there for the proofs.
+        if ← isWorld type then
+          return ← withLocalDeclD n (ghostType type) fun x' => withArgs l (params.push x') (args.push (ghostOut type x')) values known has k
         withLocalDeclD n (ghostType type) fun x' => withLocalDeclD (n.appendAfter "_word") wordType fun w => do
           let v := ghostOut type x'
           let free ← neverAddress type
@@ -4786,7 +4836,7 @@ where
         let mut has := []
         for x in args do
           let type ← inferType x
-          if (← mattersFor type) == .native || (← isProp type) then continue
+          if (← mattersFor type) == .native || (← isProp type) || (← isWorld type) then continue
           let free ← neverAddress type
           known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
           has := has ++ [.value x (wordIs 0) x free]
