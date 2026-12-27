@@ -80,7 +80,7 @@ It shows every function that the tests compile, next to its x86-64 and Arm code.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 
-`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Its page links to their notes, and those link back.
+`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. A part of the map without a compiled function has its note only on the map.
 
 ## Game of Life
 
