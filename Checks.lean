@@ -68,17 +68,21 @@ def onlyLeansAxioms (files : Array Name) : IO Nat := unsafe withImportModules (f
 
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them.
 
-It runs once for `LeanLean`, once for `Tests`, once for each folder in `Tests` and once for each program, all at the same time. Each run goes through one file after the other,
-because each file needs a lot of memory for a moment. -/
+It runs once for each program, and four times for everything else, all at the same time. Each of the four gets about as much to do, going by how much the build wrote down for a file. Each run goes through one file after
+the other, because each file needs a lot of memory for a moment. -/
 def checkedAgain (files : Array Name) : IO Unit := do
-  let part (file : Name) : Name := match file.components with | [`Tests, folder, _] => `Tests ++ folder | _ => file.getRoot
-  let roots := files.foldl (fun roots file => if roots.contains (part file) then roots else roots.push (part file)) #[]
-  let runs ← roots.mapM fun root => return (root, ← IO.asTask (prio := .dedicated) (IO.Process.output {
-    cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ (files.filter (part · == root)).map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] }))
+  let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
+  let sized ← library.mapM fun file => return (file, (← (modToFilePath ".lake/build/lib/lean" file "olean").metadata).byteSize)
+  let mut parts : Array (Array Name × UInt64) := .replicate 4 (#[], 0)
+  for (file, size) in sized.qsort (·.2 > ·.2) do
+    let least := (Array.range parts.size).foldl (fun i j => if parts[j]!.2 < parts[i]!.2 then j else i) 0
+    parts := parts.modify least fun (files, sum) => (files.push file, sum + size)
+  let runs ← (parts.map (·.1) ++ programs.map (#[·])).mapM fun part => IO.asTask (prio := .dedicated) (do IO.Process.output {
+    cmd := ((← IO.appDir) / "leanchecker").toString, args := #["-v"] ++ part.map (·.toString), env := #[("LEAN_NUM_THREADS", "1")] })
   let mut gone := #[]
-  for (root, run) in runs do
+  for run in runs do
     let out ← IO.ofExcept run.get
-    unless out.exitCode = 0 do throw <| .userError s!"Lean's separate checker didn't accept {root} (it ended with {out.exitCode}).\n{out.stderr}"
+    unless out.exitCode = 0 do throw <| .userError s!"Lean's separate checker didn't accept a proof (it ended with {out.exitCode}).\n{out.stdout}\n{out.stderr}"
     gone := gone ++ out.stdout.splitOn "\n"
   for file in files do
     unless gone.contains s!"replaying {file}" do throw <| .userError s!"Lean's separate checker didn't go through {file}"

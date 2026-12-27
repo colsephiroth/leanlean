@@ -20,7 +20,7 @@ def other : Layout where
   alone s := if s = 8 then none else some { shift := 3, plus := 5 }
   nat    := { shift := 3, plus := 5 }
   real w := w.toNat % 8 = 0
-  rows   := { sizeAt := 16, linksAt := 32, bytesAt := 25, lettersAt := 8, textAt := 24, ends := [1, 2] }
+  rows   := { sizeAt := 16, linksAt := 32, bytesAt := 33, lettersAt := 8, textAt := 32, ends := [1, 2] }
   tag_inside ks := by have := leanLayout.tag_inside ks; omega
   part_inside := leanLayout.part_inside
   tag_apart ks i k _ := .inl (by simp only [leanLayout, LeanLayout.partAt]; omega)
@@ -61,6 +61,16 @@ def otherCounts : Counts other where
     · cases h
     · cases h; simp only [InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
   nat_unreal n small := by simp only [other, InWord.of] at *; rw [BitVec.toNat_ofNat]; omega
+  roomAt := 24
+  arrayTag := 250
+  bytesTag := 251
+  textTag := 252
+  bytesMark := 0
+  row_tags := by decide
+  row_apart := by decide
+  row_first := by decide
+  row_letters := by decide
+  row_small := by decide
 
 open Command in
 def forOther : List Backend := [{ x86 with names := `other, layout := other, layoutName := ``other }, { arm with names := `otherArm, layout := other, layoutName := ``other }]
@@ -77,7 +87,7 @@ elab "compile_other " fs:ident+ : command => Lean.Elab.Command.liftTermElabM do
 namespace Making
 compile_other halve add flips insert toList firstTwice
 
-example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 128 < 2 ^ 31) :
-    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 128) := halve.other.compiled xs desk w others P h stack
+example (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine otherCounts desk P.bytes.out (.value w (made xs) :: others)) (stack : 48 * xs.length + 224 < 2 ^ 31) :
+    Makes X86.linux halve.other.code otherCounts desk (desk, w, P) (halve xs) others P (halve.other.room xs) (48 * xs.length + 224) := halve.other.compiled xs desk w others P h stack
 end Making
 end Tests

@@ -32,6 +32,11 @@ abbrev limits : Limits where
     | .shl, _ | .shr, _ => 1
     | .div, sure | .mod, sure => if sure then 1 else 2
     | _, _ => 0
+  inside op v := match op.easier v with
+    | (.add, v) | (.sub, v) | (.or, v) => v < 2 ^ 31
+    | (.and, v) => v = 2 ^ 32 - 1 ∨ v < 2 ^ 31
+    | (.shl, v) | (.shr, v) => v < 64
+    | _ => false
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (n : Nat) (q : Reg) : Nat := (free n).idxOf? q |>.elim 0 (· + 1)
@@ -104,6 +109,23 @@ def with_ : Op × Nat → Option (Reg → Reg → List Instr)
   | (.shl, v) => if v < 64 then some fun d a => copy d a ++ [.shlNum d (BitVec.ofNat 6 v)] else none
   | (.shr, v) => if v < 64 then some fun d a => copy d a ++ [.shrNum d (BitVec.ofNat 6 v)] else none
   | _ => none
+
+/-- There's a way for just the ones that `limits` says there is. -/
+theorem with_some {op : Op} {v : Nat} (h : limits.inside op v = true) : (with_ (op.easier v)).isSome = true := by
+  revert h
+  show (match op.easier v with
+    | (.add, v) | (.sub, v) | (.or, v) => decide (v < 2 ^ 31)
+    | (.and, v) => decide (v = 2 ^ 32 - 1 ∨ v < 2 ^ 31)
+    | (.shl, v) | (.shr, v) => decide (v < 64)
+    | _ => false) = true → _
+  rcases op.easier v with ⟨op, v⟩
+  cases op
+  case and =>
+    simp only [with_, decide_eq_true_eq]; intro h
+    split <;> try rfl
+    split <;> try rfl
+    split <;> first | rfl | omega
+  all_goals simp +contextual [with_]
 
 theorem with_right {o : Op × Nat} {f : Reg → Reg → List Instr} (h : with_ o = some f) {d a : Reg} (own : Own d) (s : Core × Mem 64) :
     asChip.Makes (f d a) s d (o.1.eval (s.1.r a) (BitVec.ofNat 64 o.2)) := by

@@ -178,6 +178,8 @@ structure Limits where
   room   : Nat → Nat
   /-- How many more registers it takes to do this, apart from those with the two numbers and the answer. The `Bool` says that the second number is surely not 0. -/
   extra  : Op → Bool → Nat
+  /-- Can this be done with the second number inside of the instructions? Then that one takes no register. -/
+  inside : Op → Nat → Bool
   deriving Inhabited
 
 namespace Num
@@ -216,12 +218,17 @@ def takes : Num → Nat
 
 theorem takes_le (e : Num) : e.takes ≤ 1 := by cases e <;> simp [takes]
 
+/-- Is this a number that's written in the code, and that goes inside of the instructions? -/
+def goesInside (L : Limits) (op : Op) : Num → Bool
+  | lit v => v < L.number && L.inside op v
+  | _ => false
+
 /-- Can we do this with `room` free registers, for an argument of `n` numbers, once it got `g` things? -/
 def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
   | arg i, _ => i < n
   | got k, _ => k < g
   | lit v, room => v < L.number && 1 ≤ room
-  | two op a b, room => 1 ≤ room && a.ok L n g room && b.ok L n g (room - 1) && 1 + b.takes + L.extra op b.sure ≤ room
+  | two op a b, room => 1 ≤ room && a.ok L n g room && (b.goesInside L op || b.ok L n g (room - 1) && 1 + b.takes + L.extra op b.sure ≤ room)
   | byte a, room => 1 ≤ room && a.ok L n g room
   | not a, room => 1 ≤ room && a.ok L n g room
 

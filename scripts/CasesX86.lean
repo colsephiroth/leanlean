@@ -8,6 +8,8 @@ import Tests.X86.Making
 import Tests.X86.Named
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
+import Tests.X86.Arrays
+import Tests.X86.ArrayLoops
 import Tests.X86.Catching
 import Tests.Claims
 
