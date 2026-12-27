@@ -23,14 +23,6 @@ error: So far I can only compile functions for one fixed type, and 'α' can be a
 #guard_msgs in
 compile_def twice
 
-def with_ (xs : List UInt64) (f : UInt64 → UInt64) : List UInt64 := xs.map f
-/--
-error: So far a function can't get another function, unless it's clear from the start which one:
-  UInt64 → UInt64
--/
-#guard_msgs in
-compile_def with_
-
 def at_ (xs : List UInt64) (i : Nat) (h : i < xs.length) : List UInt64 := [xs[i]]
 /--
 error: So far a function that makes values can't ask for a proof:
@@ -38,6 +30,53 @@ error: So far a function that makes values can't ask for a proof:
 -/
 #guard_msgs in
 compile_def at_
+
+/-! ## Functions -/
+
+def adder (k : Nat) : Option (Nat → Nat) := some (· + k)
+/--
+error: So far I can't make a new function while the program runs, only use one that comes in:
+  fun x => x + k
+-/
+#guard_msgs in
+compile_def adder
+
+def later (f : Nat → Nat → Option Nat) (x : Nat) : Option (Nat → Option Nat) := some fun y => f y x
+/--
+error: So far I can't make a new function while the program runs, only use one that comes in:
+  fun y => f y x
+-/
+#guard_msgs in
+compile_def later
+
+def callEach (fs : List (Nat → Nat)) (x : Nat) : List Nat := fs.map (· x)
+/--
+error: This calls a function that comes out of another value, and so far the claim can't say how much of the stack that takes. It can only talk about the function's own arguments.
+-/
+#guard_msgs in
+compile_def callEach
+
+def atZero (f : Nat → Nat) : Nat := f 0
+/--
+error: So far a function that answers with a number can't get another function, unless it's clear from the start which one:
+  Nat → Nat
+-/
+#guard_msgs in
+compile_def atZero
+
+def tryIt (f : Nat → Option Nat) (x : Nat) : New (Option Nat) := make (f x)
+/--
+error: So far a function in `New` can't get another function, unless it's clear from the start which one.
+-/
+#guard_msgs in
+compile_def tryIt
+
+def lendIt (f : @& (Nat → Option Nat)) (x : Nat) : Option Nat := f x
+/--
+error: So far a function that makes values gets everything to keep, so leave out the @& in front of the type of 'f'.
+-/
+#guard_msgs in
+compile_def lendIt
 
 /-! ## What's in it -/
 

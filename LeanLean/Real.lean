@@ -72,7 +72,7 @@ theorem path_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (r : T'.ch
 
 **English:** a function that's proved for our description keeps its promise on a chip that can do more, next to code that does more. It needs no
 trust in anything new. So it can be called from the same program as a C function. -/
-theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args : T'.argument.length = R.args)
+theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args : T'.argument.length = R.args) (none_ : T.text = [] ∧ T.base = 0) (none' : T'.text = [])
     (answer : ∀ (c : T.chip.Core) (c' : T'.chip.Core), K.get c = K'.get c' → ∀ i : Nat, (T.answer[i]?.map (· c) : Option Word) = T'.answer[i]?.map (· c')) (even : ∀ w, K'.even w → K.even w)
     (keeps : ∀ q ∈ K'.keeps, q ∈ K.keeps) {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T code x y n) :
     Returns T' code x y n := by
@@ -85,11 +85,11 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
     have get : K.get c = K'.get s.1 := E.get_make _
     have back_ : K'.set s.1 (K.get c) = s.1 := by rw [get, K'.set_get]
     have stack (a : Word) : T.stack c n a ↔ T'.stack s.1 n a := by rw [K.stack, K'.stack, get]
-    have slip (a : Word) : T.slip c a ↔ T'.slip s.1 a := by rw [K.slip, K'.slip, get]
-    have called := K'.called.1 call.called
+    have slip (a : Word) : T.slip c a ↔ T'.slip s.1 a := by rw [K.slip, K'.slip, get, Target.Runs, Target.Runs, none_.1, none', or_iff_left none_runs, or_iff_left none_runs]
+    have called := (K'.called.1 call.called).1
     have call' : Call T code place back x (c, s.2) n := by
       refine ⟨call.loaded, by rw [K.pc, get, ← K'.pc]; exact call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩,
-        K.called.2 (by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩), fun a h => ?_, call.outside, fun a h => ?_⟩
+        K.called.2 ⟨by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩, by rw [none_.1, none_.2]; exact .none⟩, fun a h => ?_, call.outside, fun a h => ?_⟩
       · have h := call.argument.words i hi
         rw [K'.argument i (by omega)] at h
         rw [K.argument i (by omega), get]; exact h

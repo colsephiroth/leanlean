@@ -3,7 +3,7 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, card.png and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
+What goes in: the page (index.html, map.js, drawing.js, card.png and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. graph.json comes from
 - ideas.json, next to this file: the ideas, their states and their words, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
@@ -219,11 +219,7 @@ data = dict(
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
-if checked:      # for checked.py, the next time
-    if not os.path.exists(kept):
-        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
-    shutil.copy(kept, folder)
-for f in ("index.html", "map.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
+for f in ("index.html", "map.js", "drawing.js", "card.png"): shutil.copy(os.path.join(here, f), folder)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
@@ -244,6 +240,10 @@ print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
 print("States:", ", ".join(f"{k} {count[k]}" for k in NEED), "| built in part:", sum(1 for x in hand["ideas"] if x.get("state") == "built" and x.get("gap")))
 print("Unsure:", ", ".join(x["id"] for x in hand["ideas"] if x.get("unsure")))
 print("From Lean:", data["numbers"], f"| in LeanLean/ and not on the page: {len(all_) - sum(1 for i in order if ours[i]['module'].startswith('LeanLean'))} of {len(all_)}", f"| {len(text) // 1024} KB")
+if checked:      # for checked.py, the next time
+    if not os.path.exists(kept):
+        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
+    shutil.copy(kept, folder)
 # On GitHub, a line like this shows up as an error on the run's page.
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)

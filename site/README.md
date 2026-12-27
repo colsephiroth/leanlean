@@ -5,6 +5,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`index.html`:** the page, with no build step.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
+- **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
 - **`ideas.json`:** the ideas on the map, written by hand: their states, their words, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs out of the compiled library, with `scripts/Links.lean`.
@@ -59,6 +60,10 @@ The chat and the tasks aren't files in this repository. The page reads them from
 - **In:** after the chat has been checked for anything that shouldn't be public, both files go out sealed, as the one file on the branch `log-data`. That branch always has a single commit, so never change anything on it.
 - **Kept:** `storage/worker.js` runs at Cloudflare as `leanlean-log`. It looks at that branch every ten minutes, opens what's new and keeps it. Only it has the key.
 - **Out:** visitors can only read.
+
+Pictures from the chat travel the same way, and the page reads them from `/log/pictures/`. Each one gets looked at before it goes out. When a message is taken down, its picture leaves the store too.
+
+A drawing is a piece of HTML or SVG that Claude wrote in the chat, and `chat.json` has its code. `drawing.js` never puts that code on the page. It has the browser read it in a document where nothing runs or loads, and builds a new drawing from the elements and attributes on its lists. A drawing with anything else in it, like a script, shows up as its words. The new drawing goes into a shadow root, so its styles stay inside. The colors and the boxes are the chat's own.
 
 The tasks panel shows the tasks as they stood at the message you've scrolled to, worked out from when each step started and finished. Where nobody wrote down when a step started, it only shows up once it's done.
 

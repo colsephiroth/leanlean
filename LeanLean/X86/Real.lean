@@ -26,7 +26,7 @@ def exact : Exact onLinux where
 **English:** a function that's proved for our description keeps its promise on a chip that can do more, next to code that does more. It needs no
 trust in anything new. So it can be called from the same program as a C function. -/
 theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {n : Nat} (r : Returns linux code x y n) :
-    Returns (linuxOn real) code x y n := returns_on exact (onReal real) rfl
+    Returns (linuxOn real) code x y n := returns_on exact (onReal real) rfl ⟨rfl, rfl⟩ rfl
     (fun _ _ e i => match i with | 0 | 1 => congrArg (fun c : Core => some (c.r _)) e | _ + 2 => rfl) (fun _ _ => trivial) (fun _ h => h) r
 
 /-- The same for a function that may ask for new memory. -/
