@@ -1,8 +1,8 @@
 import LeanLean.X86.MakeProgram
-import Tests.X86.LifeMemory
+import Demo.Memory
 
-/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe program` writes it to the disk, and `scripts/compare_linux.py` runs it. The rules and the quick
-functions are in `Tests/Life.lean`, with the proof that they agree. -/
+/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe program` writes it to the disk. The rules and the quick
+functions are in `Demo/Life.lean`, with the proof that they agree. -/
 
 namespace Life
 open LeanLean LeanLean.X86 Linux

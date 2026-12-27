@@ -3,7 +3,11 @@
 
     lake build LeanLean Tests && python3 -I site/make.py FOLDER
 
-What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. life.json has the pieces of Game of Life in it, for a page of their own. Both come from
+When the demo changes, its pieces have to be read out of Lean again, and written down in site/life.json:
+
+    lake build DemoChecks && python3 -I site/make.py --demo
+
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: the ideas, their states and their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it or from the README.
@@ -13,7 +17,8 @@ If something in ideas.json doesn't fit the code any more, this says what, and en
 import collections, hashlib, json, os, re, shutil, subprocess, sys
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
-clone, folder = os.path.dirname(here), os.path.abspath(sys.argv[1])
+clone, demo = os.path.dirname(here), sys.argv[1] == "--demo"
+folder = None if demo else os.path.abspath(sys.argv[1])
 hand = json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))
 bad = []
 
@@ -26,7 +31,7 @@ def read(path):
 raw = os.environ.get("LINKS")          # a file from an earlier run, to save time while trying things
 if raw: links = json.load(open(raw))
 else:
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean").split("\n")]
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n")]
     r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)
@@ -215,8 +220,10 @@ for x in hand["ideas"]:
     show.append(y)
 
 # ---- Game of Life: a program made with the library, so it has a page of its own. Its pieces, and which of them needs which, going by Lean.
+# The normal build leaves it out. So this comes from life.json here, from the last time that the demo changed, and the check on GitHub made sure then that it's what Lean says about proofs that hold.
+kept = os.path.join(here, "life.json")
 pieces = {}
-for d in hand["life"]:
+for d in hand["life"] if demo else []:
     if d["lean"] not in says: bad.append(f"Game of Life: Lean doesn't know '{d['lean']}' any more")
     else: pieces[same[d["lean"]][0]] = d
 def needs(i):
@@ -230,8 +237,8 @@ def needs(i):
             elif inside(j): found.update(home.get(number.get(j), ()))
             else: todo.append(j)
     return got, [o for o, _ in found.most_common()]
-# How big the program is comes from costs.txt, which the build checks.
-size = re.search(r"^Life\.main\.file \| (\d+) ", read("costs.txt"), re.M)
+# How big the program is comes from the demo itself, where Lean checks it.
+size = re.search(r"^example : main\.file\.length = (\d+) ", read("Demo/Program.lean"), re.M)
 size = f"{int(size[1]):,}" if size else ""
 found = {i: needs(i) for i in pieces}
 def under(i): return {j for k in found[i][0] for j in {k} | under(k)}
@@ -243,6 +250,18 @@ for i, d in pieces.items():
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
     life.append(dict({k: v for k, v in n.items() if v is not None}, id=d["id"], where=d["where"].split(), needs=[pieces[j]["id"] for j in got], ideas=stands if d.get("stands") else []))
 
+if demo:
+    if bad: sys.exit("\n".join(bad))
+    with open(kept, "w", encoding="utf-8") as f: f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in life) + "\n]\n")
+    sys.exit()
+with open(kept, encoding="utf-8") as f: life = json.load(f)
+if [x["id"] for x in life] != [d["id"] for d in hand["life"]]: bad.append("the list of pieces of Game of Life has changed. Build the demo and run site/make.py --demo")
+for x in life:
+    for i in x["ideas"]:
+        if i not in ideas: bad.append(f"Game of Life: no idea {i} any more. Build the demo and run site/make.py --demo")
+# Its proofs were checked in the version that changed it last, so the links go there.
+drawn = dict(commit=git("log", "-1", "--format=%H", "--", "Demo"), date=git("log", "-1", "--format=%cI", "--", "Demo"))
+
 count = collections.Counter(x["state"] for x in hand["ideas"] if x.get("state"))
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
@@ -253,10 +272,10 @@ data = dict(
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
-with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.dump(dict(repo=data["repo"], checked=data["checked"], pieces=life), f, ensure_ascii=False, separators=(",", ":"))
+with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.dump(dict(repo=data["repo"], checked=drawn, pieces=life), f, ensure_ascii=False, separators=(",", ":"))
 for f in ("map.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, read("site/index.html"))
-if not size or not there: bad.append("the size of Game of Life isn't in costs.txt or on the page any more")
+if not size or not there: bad.append("the size of Game of Life isn't in Demo/Program.lean or on the page any more")
 with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 

@@ -54,12 +54,21 @@ jobs:
           changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
           def safe(f):
               if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
+              if f in (b"site/film.txt.gz", b"site/life.json"): return False   # these come from the demo, and are compared with it
               return f.startswith((b"site/", b"log/")) or f in (b"LICENSE", b".github/workflows/site.yml")
           other = [f for f in changed if not safe(f)]
           skip = bool(changed) and not other
           print(f"{len(changed)} files changed.", "None of them matters here, so the rest is skipped." if skip else f"Everything runs, because of {other[:10]}.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out: print("skip=" + ("yes" if skip else "no"), file=out)
           '
+      - &demo
+        name: See if the demo changed
+        id: demo
+        # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with.
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
+          echo "The demo changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - &lean
         if: steps.look.outputs.skip != 'yes'
         name: Get the Lean that lean-toolchain asks for
@@ -81,9 +90,15 @@ jobs:
       - name: Build, and check every proof
         if: steps.look.outputs.skip != 'yes'
         run: lake build
-      - name: Build the programs too, for the cache
+      - name: Check every proof of the demo, and what the site says about it
+        if: steps.demo.outputs.changed == 'yes'
+        run: |
+          lake build DemoChecks
+          python3 -I site/make.py --demo
+          git diff --exit-code site/life.json
+      - name: Build the program too, for the cache
         if: github.event_name == 'push'
-        run: lake build native program
+        run: lake build native
       - &save
         name: Keep what's built for pull requests
         # One for each kind of chip. The one for x86-64 comes from the job `lake build`.
@@ -109,6 +124,7 @@ jobs:
     steps:
       - *checkout
       - *look
+      - *demo
       - *lean
       - *restore
       - name: Get LLVM, which reads the same bytes
@@ -130,8 +146,8 @@ jobs:
         run: |
           lake build CasesLinux
           lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
-      - name: Write a program to the disk and run it
-        if: matrix.chip == 'x86-64' && steps.look.outputs.skip != 'yes'
+      - name: Write the demo to the disk and run it
+        if: matrix.chip == 'x86-64' && steps.demo.outputs.changed == 'yes'
         run: |
           lake exe program
           ./life > film.txt

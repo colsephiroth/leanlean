@@ -41,7 +41,7 @@ SYSCALL = b"\x0f\x05"
 BAD_FILE, BAD_PLACE, TOO_BIG, FULL = 9, 14, 27, 28
 WRITE, WAIT = 1, 35
 # How many seconds these programs wait, all in all.
-WAITS = {"countdown": 0.4, "life": 42}
+WAITS = {"countdown": 0.4}
 
 libc = ctypes.CDLL(None, use_errno=True)
 libc.mmap.restype = ctypes.c_void_p

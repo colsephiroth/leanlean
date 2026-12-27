@@ -1,7 +1,7 @@
 import LeanLean.X86.MakeProgram
 import Tests.X86.Choices
 
-/-! Small whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `scripts/compare_linux.py` runs all of them. There's a bigger one in `Life.lean`. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/
+/-! Small whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `scripts/compare_linux.py` runs all of them. There's a bigger one in `Demo/`. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/
 
 namespace Tests.X86.Program
 open LeanLean LeanLean.X86 Linux

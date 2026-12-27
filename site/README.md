@@ -2,8 +2,8 @@
 
 The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
 
-- **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `costs.txt`.
-- **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. The check on GitHub runs the program again and compares.
+- **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `Demo/Program.lean`.
+- **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
 - **`colors.js`:** the colors of the Lean and the math, in a note on the map and on the first page. A name that stands in both has the same color in both.
@@ -51,7 +51,13 @@ Only the library goes on the map: what's in `LeanLean/`, and the checks that go 
 
 It's made with the library, so it has a page of its own. The recording comes from `film.txt.gz`. Press a cell, and the page counts its neighbors in that picture and shows which line of the rules it is.
 
-The pieces of the proof are the list `life` in `ideas.json`: which definitions and theorems, what each one is for, and where it stands. `make.py` puts them into `life.json`, with their code, their math and the links between them, read out of Lean. If one of them gets a new name, the job fails until the list has it too.
+The pieces of the proof are the list `life` in `ideas.json`: which definitions and theorems, what each one is for, and where it stands. `life.json` has them with their code, their math and the links between them, read out of Lean. It's a file in here, because the normal build leaves the demo out. After a change in `Demo/` or in that list, this writes it again:
+
+```sh
+lake build DemoChecks && python3 -I site/make.py --demo
+```
+
+GitHub does the same when the demo changes, and stops if something else comes out. So what the page says is proved was checked in the version that its links go to: the last one that changed `Demo/`.
 
 ## The chat log
 
