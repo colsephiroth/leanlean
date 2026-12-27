@@ -270,6 +270,12 @@ where
   note (a b : Expr) (thm : Name) : StateM (List (Expr × Expr × Name)) Unit := do
     unless a.hasLooseBVars || b.hasLooseBVars || (b.nat? <|> b.rawNatLit?).isSome || (← get).any (fun (a', b', t) => a' == a && b' == b && t == thm) do modify ((a, b, thm) :: ·)
 
+/-- How big the letters and the smaller numbers in `e` can get, with the proofs. -/
+def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.map fun n =>
+  let c := n.appFn!.constName!.getPrefix
+  let most := if c == ``UInt16 then 65536 else 4294967296
+  (mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) n (mkNatLit most), mkApp (mkConst (if c == ``Char then ``char_small else c ++ `toNat_lt)) n.appArg!)
+
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
@@ -283,10 +289,7 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
   -- `omega` doesn't know much about dividing by a number that isn't clear.
   let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
   -- Nor how big the number of a letter can get.
-  let facts := (plainNumbers #[] p).toList.foldl (init := facts) fun facts n =>
-    let c := n.appFn!.constName!.getPrefix
-    let most := if c == ``UInt16 then 65536 else 4294967296
-    (mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) n (mkNatLit most), mkApp (mkConst (if c == ``Char then ``char_small else c ++ `toNat_lt)) n.appArg!) :: facts
+  let facts := plainSizes p ++ facts
   if let some h ← try_ facts then return some h
   -- And nothing about multiplying two of those. Two numbers that are up to 2³¹ still fit in a word together, and that's what comes up in an `Int`.
   let mut more := []
@@ -829,6 +832,24 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     cur := cur'
   return (cur, h)
 
+/-- What this says once every structure in it has come apart, as far as that has happened, and the proof that it's the same. -/
+def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
+  let env ← getEnv
+  let mut cur := p
+  let mut h ← mkEqRefl p
+  for (old, new, is) in s.said do
+    unless old.isFVar && mentions old cur && (new.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) do continue
+    let f ← withLocalDeclD `z (← inferType old) fun z => do mkLambdaFVars #[z] (cur.replaceFVar old z)
+    unless ← isTypeCorrect f do continue
+    let fields ← Meta.transform (f.beta #[new]) fun e => do
+      let some c := e.getAppFn.constName? | return .continue
+      let some info ← getProjectionFnInfo? c | return .continue
+      unless e.getAppNumArgs == info.numParams + 1 && e.appArg!.isAppOfArity info.ctorName (e.appArg!.getAppNumArgs) do return .continue
+      return .visit (e.appArg!.getArg! (info.numParams + info.i))
+    h ← mkEqTrans h (← mkExpectedTypeHint (← mkCongrArg f is) (← mkEq cur fields))
+    cur := fields
+  return (cur, h)
+
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
@@ -985,7 +1006,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         return ← sayMeant q' yes h p x
       unless ← isDefEq q' p do
         let p := if yes then p else mkNot p
-        return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return (← byNumbers p).replaceFVar h' h
+        -- By now a structure may have come apart, and then the question is about its field.
+        let (p', is) ← s.apart p
+        return ← withLocalDeclD `h (if yes then q else mkNot q) fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p p' is ((← byNumbers p').replaceFVar h' h)
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
@@ -1056,11 +1079,14 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       isNative (← inferType a)
     let last ← order.filterM fun i => return types[i]! != .gone && (← counts args[i]!)
     order := order.filter (!last.contains ·) ++ last
+  let opens := !(← callsItself c) && !Lean.Compiler.hasNoInlineAttribute env c && (env.find? c) matches some (.defnInfo _)
   for i in order do
     let m := types[i]!
     if m == .gone then continue
     -- Whether a loop goes on is something to do, and not something to keep.
     if (← whnfR (← inferType args[i]!)).isAppOf ``ForInStep then if ← settled s args[i]! then continue
+    -- Neither is there anything to make for a structure with only one thing in it, when this function gets opened up anyway.
+    if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if (← onlyField? k.induct).isSome then if ← settled s args[i]! then continue
     let spot ← find s args[i]! (m == .linked)
     -- What decides a question about this number has to change with it.
     let put (z : Expr) := mkAppN f (args.mapIdx fun j a => if j == i then z else if deciding[j]! then a.replace fun x => if x == args[i]! then some z else none else a)
@@ -1107,8 +1133,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     -- Which place that is may be written there, like in `⟨i⟩` or `0`.
     let plain ← Meta.transform e' fun x => do
       let some p := x.app1? ``String.Pos.Raw.byteIdx | return .continue
-      let v ← if p.hasFVar then whnfCore p else whnf p
-      let v ← if v.isAppOfArity ``String.Pos.Raw.mk 1 then pure v else if let some v ← unfoldDefinition? p then whnfCore v else pure v
+      let v ← if p.hasFVar then headFirst p else whnf p
+      let v ← if v.isAppOfArity ``String.Pos.Raw.mk 1 then pure v else if let some v ← unfoldDefinition? p then headFirst v else pure v
       return if v.isAppOfArity ``String.Pos.Raw.mk 1 then .done v.appArg! else .done x
     return ← ready (.again plain (some h))
   match e.getAppFnArgs with
@@ -1140,6 +1166,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     return ← ready (.again e' (some same))
   | _ => pure ()
   unless (← whnfR (← inferType e)).isConstOf ``Nat do return none
+  -- What's known about a letter that's written there.
+  if e.isAppOf ``Char.utf8Size || e.isAppOf ``Char.toNat then if let some k ← literal? e then return ← ready (.again (mkNatLit k) none)
   if let some k := numeral? e then
     unless linked && k ≥ 2 ^ s.bits do return none
     -- It's too big for a word, so it's worked out from two smaller ones.
@@ -1237,10 +1265,8 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
       let spot ← find s args[i]! true
       unless spot.todo matches .done do return some (spot.inside fun z => mkAppN f (args.set! i z))
     ready .text
-  -- Is there a byte at all? Then it's in a block, and the place fits in a register.
-  | ``letterAt, #[t, i] => ready (.again (← opened (← mkEqRhs (mkApp2 (mkConst ``letterAt_in) t i))) (some (mkApp2 (mkConst ``letterAt_in) t i)))
-  | ``letterIn, #[t, i, h] => ready (.first (← mkAppM ``LT.lt #[i, mkApp (mkConst ``String.utf8ByteSize) t]) h fun _ => return (mkApp2 (mkConst ``letterHere) t i, mkApp3 (mkConst ``letterIn_here) t i h))
-  | ``letterHere, #[t, i] =>
+  | ``String.Pos.Raw.next, #[t, p] => ready (.again (mkApp (mkConst ``String.Pos.Raw.mk) (mkApp2 (mkConst ``afterAt) t (← opened (mkApp (mkConst ``String.Pos.Raw.byteIdx) p)))) (some (mkApp2 (mkConst ``next_after) t p)))
+  | ``letterAt, #[t, i] | ``afterAt, #[t, i] =>
     let spot ← find s t true
     unless spot.todo matches .done do return some (spot.inside fun z => mkApp2 f z i)
     let put (z : Expr) := mkApp2 f t z
@@ -1390,7 +1416,10 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
     let some k := s.knownFor b | return { todo := .look b, e }
     match k.now? with
     | none => return { todo := .look b, e }
-    | some (now, is, _) => return { todo := .again now (some is) (some b), e := b, fill := put, whole := false }
+    | some (now, is, _) =>
+      -- If that's the only field, then the structure is nothing but that, and it comes apart everywhere. Otherwise nobody would know that the field is still needed.
+      let only ← (← whnfR (← inferType b)).getAppFn.constName?.bindM fun c => onlyField? c
+      return { todo := .again now (some is) (some b), e := b, fill := put, whole := false, op? := only.map fun _ => (b, id) }
   | _ => return spot.inside put
 
 /-- Something that depends on which constructors these arguments are. -/
@@ -1622,7 +1651,7 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
     -- A power or a shift is a product or a division from here on, for the count too.
-    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool then (e, e', h) :: s.said else s.said
+    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || type.isConstOf ``Char || isShortType type then (e, e', h) :: s.said else s.said
   | none => s.said
 
 /-- The same for something that also has to know that `b` is `a`. -/
@@ -2359,13 +2388,17 @@ def binding (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   if type'.isConstOf ``UInt64 then
     return ← naming `n wordType (mkApp (mkConst ``noted) (mkApp (mkConst ``UInt64.toBitVec) e)) fun c => do
       k (← s.swap type spot.fill e (mkApp (mkConst ``UInt64.ofBitVec) c) (some (mkApp (mkConst ``noted_u64) e)))
-  unless type'.isConstOf ``Nat do return ← naming `n type e fun n => do k (← s.swap type spot.fill e n none)
+  unless type'.isConstOf ``Nat do return ← naming `n type e fun n => do
+    let now ← s.swap type spot.fill e n none
+    k { now with said := (e, n, saying (← mkEq e n) (← mkEqRefl e)) :: s.said }
   -- It's below 2⁶⁴ for sure? Then it's worked out once, and the question whether it's small enough is about that.
   let word := mkApp (mkConst ``noted) (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) e)
   let some small ← byNumbers? (← ltOf e (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64])) | throwError "I can't see that this fits in a register:{indentExpr e}"
+  -- How big the numbers in it can get. Once it has a name, nobody sees them any more.
+  let rec sizes (l : List (Expr × Expr)) (k : MakeM Expr) : MakeM Expr := match l with | [] => k | (p, h) :: l => noting p h fun _ => sizes l k
   naming `n wordType word fun c => do
     let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) c
-    noting (← mkEq e n) (mkApp2 (mkConst ``noted_nat) e small) fun is => do
+    noting (← mkEq e n) (mkApp2 (mkConst ``noted_nat) e small) fun is => sizes (plainSizes e) do
       let s ← s.swap type spot.fill e n (some is)
       fitting s n k
 
@@ -3067,19 +3100,24 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         let u64 := mkConst ``UInt64
         let x' := mkApp (mkConst ``UInt64.ofBitVec) x
         noting (eqOf u64 spot.e x') (← mkAppM ``low_got #[h]) fun is => do k (← s.swap u64 spot.fill spot.e x' (some is))
-  if c == ``letterHere then
+  if c == ``letterAt || c == ``afterAt then
     let (t, i) := (args[0]!, args[1]!)
     let (iw, hi) ← rawNat i
-    let less ← byNumbers (← ltOf i (mkApp (mkConst ``String.utf8ByteSize) t))
-    let pre ← mkAppM ``letter_pre #[s.fine, ← s.holding t, hi, less]
-    return ← calling (← poolFn ``letterText) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
+    let some small ← byNumbers? (← below i (if c == ``letterAt then 64 else 63)) | throwError "I can't see that this fits in a register:{indentExpr i}"
+    let pre ← if c == ``letterAt then mkAppM ``letter_pre #[s.fine, ← s.holding t] else mkAppM ``after_pre #[s.fine, ← s.holding t, hi, small]
+    return ← calling (← poolFn (if c == ``letterAt then ``letterText else ``afterText)) #[ghost wordType m.desk, ← wordFor t, iw, ghost (mkConst ``String) t, ← s.rest 0, s.P] pre fun r _ h => do
+      if c == ``afterAt then return ← naming `n wordType r fun x => do
+        let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) x
+        let near := mkApp2 (mkConst ``after_near) t i
+        noting (← inferType near) near fun _ => do noting (eqOf natType spot.e n) (← mkAppM ``after_got #[h, hi, small]) fun is => do
+          fitting (← s.swap natType spot.fill spot.e n (some is)) n k
       naming `n (mkConst ``UInt32) r fun x => do
-        let small ← byNumbers (← ltOf (mkApp (mkConst ``String.utf8ByteSize) t) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 63]))
-        let is ← mkAppM ``letter_got #[h, hi, less, small]
+        let is ← mkAppM ``letter_got #[h, hi, small]
         -- That there is such a letter gets a name, so that nothing about the string is left in the new one.
         let valid ← mkAppM ``letter_valid #[is]
         noting (← mkAppM ``Nat.isValidChar #[mkApp (mkConst ``UInt32.toNat) x]) valid fun valid => do
           let c' := mkApp2 (mkConst ``Char.mk) x valid
+          let s := { s with said := (mkApp (mkConst ``Char.val) spot.e, x, is) :: s.said }
           noting (← mkEq spot.e c') (← mkAppM ``Char.ext #[← mkExpectedTypeHint is (← mkEq (mkApp (mkConst ``Char.val) spot.e) (mkApp (mkConst ``Char.val) c'))]) fun is => do
             k (← s.swap (mkConst ``Char) spot.fill spot.e c' (some is))
   if c == ``textSame then
@@ -3343,6 +3381,9 @@ partial def costing (s : Now) : MakeM Expr := do
   | .short v => do assuming (← below (← mkAppM ``Array.size #[v]) 61) (costing { s with sized := v :: s.sized })
   | .text =>
     unless (← whnfR (← inferType spot.e)).isConstOf ``Nat do return ← number spot.e true spot.fill
+    if let (``afterAt, #[t, i]) := spot.e.getAppFnArgs then
+      let near := mkApp2 (mkConst ``after_near) t i
+      return ← knowing (← inferType near) near (number spot.e false spot.fill)
     let bits ← if spot.e.isAppOf ``intPart then return ← assuming (← ltOf spot.e (mkNatLit (← m.way.intMost))) (number spot.e true spot.fill) else pure 63
     assuming (← below spot.e bits) (number spot.e true spot.fill)
   | .row =>

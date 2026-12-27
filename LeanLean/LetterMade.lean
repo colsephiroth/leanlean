@@ -24,16 +24,17 @@ def sixText (C : Counts L) (desk : Erased Word) (w i n : Word) (so : UInt32) (s 
     ⟨so <<< 6 ||| (b &&& 63).toUInt32, by rw [hb, bytes_get, sixMore_there (bytes_less h₁)]⟩
   else ⟨so, by rw [sixMore, dite_eq_right]; intro k; exact less (h.2.2 ▸ k)⟩
 
-/-- **The number of the letter** whose first byte is at place `i`, for a pool. -/
+/-- **The number of the letter** whose first byte is at place `i`, for a pool. If there's nothing at that place, it's an `A`, because that's what Lean says. -/
 def letterText (C : Counts L) (desk : Erased Word) (w i : Word) (s : Erased String) (R : Erased (List Holder)) (P : @& Pool)
-    (h : Fine C desk.out P.bytes.out R.out ∧ .value w (.text (textBytes s.out) s.out.length) ∈ R.out ∧ i.toNat < (textBytes s.out).length) : {x : UInt32 // x = letterCode s.out i.toNat} :=
-  have cw := (h.1.can_text h.2.1).2.1
-  have sw := h.1.text_says h.2.1
+    (h : Fine C desk.out P.bytes.out R.out ∧ .value w (.text (textBytes s.out) s.out.length) ∈ R.out) : {x : UInt32 // x = letterCode s.out i.toNat} :=
+  have cw := (h.1.can_text h.2).2.1
+  have sw := h.1.text_says h.2
   let n := P.get w L.rows.sizeAt cw - L.endSize
   have hn : n.toNat = (textBytes s.out).length := by
     rw [show n = P.get w L.rows.sizeAt cw - L.endSize from rfl, Layout.endSize, Pool.get_eq, BitVec.toNat_sub, BitVec.toNat_ofNat, sw.1]; omega
-  have h₁ := h.2.2
-  have one := h.1.byte_at h.2.1 (i := i.toNat) (by rw [List.length_append]; omega)
+  if less : i.toNat < n.toNat then
+  have h₁ : i.toNat < (textBytes s.out).length := hn ▸ less
+  have one := h.1.byte_at h.2 (i := i.toNat) (by rw [List.length_append]; omega)
   have hw : (w + i).toNat = w.toNat + i.toNat := by rw [BitVec.toNat_add]; exact Nat.mod_eq_of_lt one.1
   let first := P.getByte (w + i) L.rows.textAt (.mk (textBytes s.out)[i.toNat]) (by rw [hw, Erased.out_mk, ← List.getElem_append_left (bs := L.rows.ends) h₁]; exact one.2)
   have hf : first = s.out.toByteArray[i.toNat]'(bytes_less h₁) := (Pool.getByte_eq ..).trans (Erased.out_mk _)
@@ -43,34 +44,45 @@ def letterText (C : Counts L) (desk : Erased Word) (w i : Word) (s : Erased Stri
   if h1 : first < 128 then ⟨first.toUInt32, by rw [ok, ite_eq_left h1]⟩
   else if h2 : first < 192 then ⟨65, by rw [ok, ite_eq_right h1, ite_eq_left h2]⟩
   else
-    let more1 (so : UInt32) := sixText C desk w (i + 1) n so s R P ⟨h.1, h.2.1, hn⟩
+    let more1 (so : UInt32) := sixText C desk w (i + 1) n so s R P ⟨h.1, h.2, hn⟩
     if h3 : first < 224 then ⟨(more1 (first &&& 31).toUInt32).val, by rw [ok, ite_eq_right h1, ite_eq_right h2, ite_eq_left h3, (more1 _).property, more 1 (by decide)]; rfl⟩
     else
-      let more2 (so : UInt32) := sixText C desk w (i + 2) n so s R P ⟨h.1, h.2.1, hn⟩
+      let more2 (so : UInt32) := sixText C desk w (i + 2) n so s R P ⟨h.1, h.2, hn⟩
       if h4 : first < 240 then ⟨(more2 (more1 (first &&& 15).toUInt32).val).val, by
         rw [ok, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_left h4, (more2 _).property, (more1 _).property, more 1 (by decide), more 2 (by decide)]; rfl⟩
-      else if h5 : first < 248 then ⟨(sixText C desk w (i + 3) n (more2 (more1 (first &&& 7).toUInt32).val).val s R P ⟨h.1, h.2.1, hn⟩).val, by
+      else if h5 : first < 248 then ⟨(sixText C desk w (i + 3) n (more2 (more1 (first &&& 7).toUInt32).val).val s R P ⟨h.1, h.2, hn⟩).val, by
         rw [ok, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_left h5, Subtype.property (sixText ..), (more2 _).property, (more1 _).property, more 1 (by decide), more 2 (by decide), more 3 (by decide)]; rfl⟩
       else ⟨65, by rw [ok, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h5]⟩
+  else ⟨65, by rw [letterCode, dite_eq_right (show ¬ i.toNat < s.out.toByteArray.size from fun k => less (hn ▸ k))]⟩
 
-/-! What the compiler knows about that step. -/
+/-- The place behind that letter, for a pool. -/
+def afterText (C : Counts L) (desk : Erased Word) (w i : Word) (s : Erased String) (R : Erased (List Holder)) (P : @& Pool)
+    (h : (Fine C desk.out P.bytes.out R.out ∧ .value w (.text (textBytes s.out) s.out.length) ∈ R.out) ∧ i.toNat < 2 ^ 63) : {x : Word // x.toNat = i.toNat + (letterAt s.out i.toNat).utf8Size} :=
+  let x := letterText C desk w i s R P h.1
+  have is : (letterAt s.out i.toNat).utf8Size = if x.val ≤ 127 then 1 else if x.val ≤ 2047 then 2 else if x.val ≤ 65535 then 3 else 4 := by rw [x.property]; rfl
+  have more (k : Word) (hk : k.toNat ≤ 4) : (i + k).toNat = i.toNat + k.toNat := by have := h.2; rw [BitVec.toNat_add]; omega
+  if h1 : x.val ≤ 127 then ⟨i + 1, by rw [is, ite_eq_left h1, more 1 (by decide)]; rfl⟩
+  else if h2 : x.val ≤ 2047 then ⟨i + 2, by rw [is, ite_eq_right h1, ite_eq_left h2, more 2 (by decide)]; rfl⟩
+  else if h3 : x.val ≤ 65535 then ⟨i + 3, by rw [is, ite_eq_right h1, ite_eq_right h2, ite_eq_left h3, more 3 (by decide)]; rfl⟩
+  else ⟨i + 4, by rw [is, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, more 4 (by decide)]; rfl⟩
 
-/-- The letter at place `i`, when there's a byte. -/
-@[noinline] def letterIn (s : String) (i : Nat) (_ : i < s.utf8ByteSize) : Char := letterAt s i
-/-- The same, and the proof is somewhere else. -/
-@[noinline] def letterHere (s : String) (i : Nat) : Char := letterAt s i
-theorem letterIn_here (s : String) (i : Nat) (h : i < s.utf8ByteSize) : letterIn s i h = letterHere s i := rfl
-theorem letterAt_in (s : String) (i : Nat) : letterAt s i = if h : i < s.utf8ByteSize then letterIn s i h else 'A' := by
-  split
-  · rfl
-  · rename_i no; exact Char.ext (by show letterCode s i = _; rw [letterCode, dite_eq_right (show ¬ i < s.toByteArray.size from no)]; rfl)
+/-! What the compiler knows about those steps. -/
 
-theorem letter_pre (h : Fine C desk P.bytes.out R) (hs : .value w (MadeOf.made s) ∈ R) {i : Nat} {iw : Word} (is : iw = BitVec.ofNat 64 i) (less : i < s.utf8ByteSize) :
-    Fine C desk P.bytes.out R ∧ .value w (.text (textBytes s) s.length) ∈ R ∧ iw.toNat < (textBytes s).length := by
-  have := (h.text_says hs).2.2; rw [textBytes_length] at this
-  refine ⟨h, hs, ?_⟩; rw [is, BitVec.toNat_ofNat, textBytes_length, Nat.mod_eq_of_lt (by omega)]; exact less
-theorem letter_got {i : Nat} {iw : Word} {x : UInt32} (h : x = letterCode s iw.toNat) (is : iw = BitVec.ofNat 64 i) (less : i < s.utf8ByteSize) (small : s.utf8ByteSize < 2 ^ 63) : (letterHere s i).val = x := by
-  rw [h, is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; rfl
+theorem letter_pre (h : Fine C desk P.bytes.out R) (hs : .value w (MadeOf.made s) ∈ R) : Fine C desk P.bytes.out R ∧ .value w (.text (textBytes s) s.length) ∈ R := ⟨h, hs⟩
+theorem after_pre (h : Fine C desk P.bytes.out R) (hs : .value w (MadeOf.made s) ∈ R) {i : Nat} {iw : Word} (is : iw = BitVec.ofNat 64 i) (small : i < 2 ^ 63) :
+    (Fine C desk P.bytes.out R ∧ .value w (.text (textBytes s) s.length) ∈ R) ∧ iw.toNat < 2 ^ 63 := ⟨⟨h, hs⟩, by rw [is, BitVec.toNat_ofNat]; omega⟩
+theorem letter_got {i : Nat} {iw : Word} {x : UInt32} (h : x = letterCode s iw.toNat) (is : iw = BitVec.ofNat 64 i) (small : i < 2 ^ 64) : (letterAt s i).val = x := by
+  rw [h, is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]; rfl
+
+/-- The place behind the letter at `i`. -/
+@[noinline] def afterAt (s : String) (i : Nat) : Nat := i + (letterAt s i).utf8Size
+theorem next_after (s : String) (p : String.Pos.Raw) : p.next s = ⟨afterAt s p.byteIdx⟩ := by rw [String.Pos.Raw.next, letterAt_is]; rfl
+theorem after_got {i : Nat} {iw x : Word} (h : x.toNat = iw.toNat + (letterAt s iw.toNat).utf8Size) (is : iw = BitVec.ofNat 64 i) (small : i < 2 ^ 63) : afterAt s i = x.toNat := by
+  have : iw.toNat = i := by rw [is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  rw [h, this]; rfl
+/-- It's further on, but not much. -/
+theorem after_near (s : String) (i : Nat) : i < afterAt s i ∧ afterAt s i ≤ i + 4 :=
+  ⟨Nat.lt_add_of_pos_right (letterAt s i).utf8Size_pos, Nat.add_le_add_left (letterAt s i).utf8Size_le_four i⟩
 
 theorem letter_valid {c : Char} {x : UInt32} (h : c.val = x) : x.toNat.isValidChar := h ▸ c.valid
 
