@@ -374,9 +374,19 @@ def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.m
   let most := if c == ``UInt16 then 65536 else 4294967296
   (mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) n (mkNatLit most), mkApp (mkConst (if c == ``Char then ``char_small else c ++ `toNat_lt)) n.appArg!)
 
+/-- Of a proof that got a name, or of what a function gave back, only the type counts. So a theorem that uses it holds for all others like it too, and Lean doesn't have to go through that call again each time. -/
+def onlyItsType (d : LocalDecl) : MetaM Bool := do return d.isLet && (d.type.isAppOfArity ``Subtype 2 || (← isProp d.type))
+/-- Do this without looking at what those are. -/
+def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
+  let mut lctx ← getLCtx
+  for d in lctx do
+    if ← onlyItsType d then
+      lctx := lctx.modifyLocalDecl d.fvarId fun d => .cdecl d.index d.fvarId d.userName d.type .default d.kind
+  withLCtx lctx (← getLocalInstances) k
+
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
-  let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
+  let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := withTypesOnly do
     let g ← mkFreshExprMVar p
     let mut goal := g.mvarId!
     for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
@@ -4245,7 +4255,7 @@ where
         if ← isProof a then named (← inferType a) a else visit a
       return mkAppN (← visit e.getAppFn) args
     | _ => return e
-  /-- What it's about can use things that got a name on the way. The theorem says those names again, so that only the arguments are left. -/
+  /-- What it's about can use things that got a name on the way. The theorem says the others again. -/
   named (t v : Expr) : StateT Nat MetaM Expr := do
     if v.isAtomic then return v
     let mut used : FVarIdSet := {}
@@ -4256,14 +4266,20 @@ where
       if used.contains x then continue
       used := used.insert x
       let d ← x.getDecl
-      todo := todo ++ (collectFVars (collectFVars {} d.type) (d.value?.getD d.type)).fvarIds
+      todo := todo ++ (collectFVars (collectFVars {} d.type) (if ← onlyItsType d then d.type else d.value?.getD d.type)).fvarIds
     let xs := (← getLCtx).foldl (init := #[]) fun xs d => if used.contains d.fvarId then xs.push d.toExpr else xs
     let i ← getModify (· + 1)
     let name := root ++ (`_proof).appendIndexAfter i
-    let type ← mkForallFVars xs t (usedLetOnly := false)
-    let value ← mkLambdaFVars xs v (usedLetOnly := false)
+    let close (forall_ : Bool) (e : Expr) : MetaM Expr := do
+      xs.size.foldRevM (init := e.abstract xs) fun i _ e => do
+        let d ← xs[i].fvarId!.getDecl
+        let type := d.type.abstractRange i xs
+        if let some v := d.value? then unless ← onlyItsType d do return .letE d.userName type (v.abstractRange i xs) e false
+        return if forall_ then .forallE d.userName type e .default else .lam d.userName type e .default
+    let type ← close true t
+    let value ← close false v
     addDecl <| .thmDecl { name, levelParams := [], type, value }
-    return mkAppN (mkConst name) (← xs.filterM fun x => return !(← x.fvarId!.isLetVar))
+    return mkAppN (mkConst name) (← xs.filterM fun x => do let d ← x.fvarId!.getDecl; return !d.isLet || (← onlyItsType d))
 
 /-- How a function calls itself, if it does, as a function of the arguments that are there when the program runs. -/
 def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun xs e => do
