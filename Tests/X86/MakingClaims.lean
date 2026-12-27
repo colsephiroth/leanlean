@@ -29,12 +29,12 @@ theorem halve_room (xs : List UInt64) : halve.room xs = 40 * xs.length := by
   | nil => exact halve.room.does []
   | cons x xs ih => rw [halve.room.does]; simp only [ih, List.length_cons]; omega
 
-/-- **Math:** let n = |xs|. Then stack(half, xs) = 288 and room(half, xs) = 64n, while stack(halve, xs) = 48n + 224 and room(halve, xs) = 40n.
+/-- **Math:** let n = |xs|. Then stack(half, xs) = 304 and room(half, xs) = 64n, while stack(halve, xs) = 48n + 240 and room(halve, xs) = 40n.
 
 **English:** two ways to halve every number in a list. Neither is simply the better one: `halve` needs less new memory, and `half` needs the same bit of stack however long the list is. Proofs can use these numbers. -/
 theorem half_or_halve (xs : List UInt64) :
-    (half.cost xs).stack = 288 ∧ (half.cost xs).room = some (64 * xs.length) ∧
-    (halve.cost xs).stack = 48 * xs.length + 224 ∧ (halve.cost xs).room = some (40 * xs.length) :=
+    (half.cost xs).stack = 304 ∧ (half.cost xs).room = some (64 * xs.length) ∧
+    (halve.cost xs).stack = 48 * xs.length + 240 ∧ (halve.cost xs).room = some (40 * xs.length) :=
   ⟨rfl, congrArg some (half_room xs), rfl, congrArg some (halve_room xs)⟩
 
 def size : Tree UInt64 → Nat
@@ -50,15 +50,15 @@ theorem mirror_room (t : Tree UInt64) : mirror.room t ≤ 32 * size t := by
 
 theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 288 := by
+    Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 304 := by
   rw [← half_room]; exact half.compiled xs desk w others P h
 
 example (xs ys : List UInt64) (desk v w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value v (made xs) :: .value w (made ys) :: others)) :
-    Makes linux join.code leanCounts desk (desk, v, w, P) (xs ++ ys) others P (join.room xs ys) 272 := join.compiled xs ys desk v w others P h
+    Makes linux join.code leanCounts desk (desk, v, w, P) (xs ++ ys) others P (join.room xs ys) 288 := join.compiled xs ys desk v w others P h
 
 /-- Two calls, one after the other. What the first one leaves is what the second one wants, and nobody has to think about the counts. -/
 example (xs : List UInt64) (desk w : Word) (P : Pool) (h : Fine leanCounts desk P.bytes.out [.value w (made xs)]) (enough : 64 * xs.length ≤ P.bytes.out.left desk) :
-    ∃ r : Word × Pool, Returns linux half.code (desk, w, P) r 288 ∧ Makes linux half.code leanCounts desk (desk, r.1, r.2) (half (half xs)) [] r.2 (64 * (half xs).length) 288 := by
+    ∃ r : Word × Pool, Returns linux half.code (desk, w, P) r 304 ∧ Makes linux half.code leanCounts desk (desk, r.1, r.2) (half (half xs)) [] r.2 (64 * (half xs).length) 304 := by
   obtain ⟨r, runs, gives, -⟩ := half_compiled xs desk w [] P h
   have : r.1 ≠ 0 := fun z => by have := (gives.none z).2; omega
   exact ⟨r, runs, half_compiled _ desk r.1 [] r.2 (gives.found this).1⟩
@@ -77,7 +77,7 @@ theorem orNothing_loop (xs out : List UInt64) : orNothing.making_loop.room xs ou
 theorem orNothing_room (xs : List UInt64) : orNothing.room xs = 64 * xs.length := orNothing_loop xs []
 
 theorem orNothing_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 288 := by
+    MakesNew linux orNothing.code leanCounts desk (desk, w, P) (orNothing xs) others P (64 * xs.length) 304 := by
   rw [← orNothing_room]; exact orNothing.compiled xs desk w others P h
 
 /-- What can come of it, whatever the pool looks like. -/

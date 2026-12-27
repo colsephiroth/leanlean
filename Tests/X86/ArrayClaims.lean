@@ -9,7 +9,7 @@ open LeanLean Compile LeanLean.X86
 /-- However long the array is, sorting it needs the same stack. -/
 theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
-    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 368 := sort.compiled xs desk w others P h
+    Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 528 := sort.compiled xs desk w others P h
 
 /-! ## How much memory -/
 
