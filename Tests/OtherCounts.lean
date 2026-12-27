@@ -72,6 +72,15 @@ def otherCounts : Counts other where
   row_first := by decide
   row_letters := by decide
   row_small := by decide
+  bigTag := 253
+  bigRoom := { shift := 24, width := 40 }
+  bigSize := { shift := 0, width := 24 }
+  bigAt := 40
+  bigMost := 2 ^ 20
+  big_tags := by decide
+  big_first := by decide
+  big_apart := by simp only [Bits.Apart]; omega
+  big_fits := by decide
 
 open Command in
 def forOther : List Backend := [{ x86 with names := `other, layout := other, layoutName := ``other }, { arm with names := `otherArm, layout := other, layoutName := ``other }]
