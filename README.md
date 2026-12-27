@@ -1880,6 +1880,8 @@ Memory, devices, files, the network and processor time all work the same way: th
    1. One that prints a number. This is done.
    2. One that shows a picture, waits, and goes on to the next one. This is done.
    3. Any `main : IO Unit`. Strings and new lists are there now, so this can start.
+   4. The same on Arm Linux, once numbers of any size and `Int` are in. Today only a program for x86-64 Linux can start, print and wait by itself.
+   5. The Mac, for Apple's own chips, so that Game of Life runs there too. Two things are different: macOS on those chips only starts a file with a signature on it, one that your own Mac can make, and Apple's loader brings in a library that programs reach the system through. That loader and that library join the list of what we trust, where Linux has only its kernel.
 
 11. Keep track of [what code costs](#what-a-function-costs), in steps:
    1. The bytes, the stack and the new memory. This is done.
@@ -1889,7 +1891,9 @@ Memory, devices, files, the network and processor time all work the same way: th
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future. Running with no operating system, on a Raspberry Pi 4 for example, is for later.
+The next kinds of hardware to add are RISC-V, WebAssembly and graphics chips, in that order. Anything else is far in the future.
+
+Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. It would come after whole programs and compiling Lean itself, but that order isn't settled yet.
 
 ## Still open
 
@@ -1916,6 +1920,8 @@ Nothing here is decided or started.
 1. **A box for code without a proof,** like compiled Rust or C. We'd prove the box once, and whatever runs in it touches only what it was handed. There could be two kinds with the same promise: checks in the code itself, put there by a proved compiler for WebAssembly, and the chip's own virtualization, for finished machine code. The code should run just as it would on a plain computer that has only what it was handed, so it can't tell that there's a box. Time is the hard part, so a clock is one more thing you hand over. And safety must never depend on the code not knowing.
 2. **Faster code with a proof.** You write the clear version, prove that a fast one is equal, and swap it in with Lean's own `@[csimp]`. Our compiler doesn't follow those swaps yet. The same could go for machine code: anyone or anything may suggest faster bytes, and they only get in with a proof. That proof is about what the code does and not how fast it is, so speed still has to be measured.
 3. **Changing a program while it runs, with a live view into it.** Each call to a function that you mark would go through a pointer to its newest version. A patch gets in with a proof that it keeps the promise, and one that really changes the promise waits for a quiet moment. Looking in and patching would each take a permission. This needs number 4 of the open list first, running code that was just written. The old repo had a trial of it.
+4. **One file for every chip.** A program file would hold the code for every chip that we have a target for, and several versions of a function where that pays. It picks the fastest ones for the computer it's on. Every version is proved against the same Lean function, so the choice can only change the speed and never the answer. The files would get large, and [what code costs](#what-a-function-costs) could say which versions are worth it. This is for the far future.
+5. **A processor with a proved design.** Nothing proves today that a chip does what our description says. We only compare the two on real chips. Google has published the design of a small processor, a CHERIoT one, with a proof in Rocq, a proof assistant like Lean. It might run on a programmable chip board, but we found nobody who has done that, and joining its proof to ours would be real work.
 
 ## Where everything is
 
