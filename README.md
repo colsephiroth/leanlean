@@ -1481,6 +1481,7 @@ A `Char` takes one byte in a string, or up to four. So nobody can jump to the fi
 def lettersFrom (s : String) (p : String.Pos.Raw) : List Char :=
   if h : p.atEnd s then [] else p.get' s h :: lettersFrom s (p.next' s h)
 termination_by s.utf8ByteSize - p.byteIdx
+decreasing_by exact less_left s p h
 
 def louder (cs : List Char) (out : String) : String := match cs with
   | [] => out
@@ -1491,7 +1492,7 @@ compile_def louder
 ```
 
 - **Math:** lettersFrom(c₁ … cₙ, 0) = [c₁, …, cₙ], and louder([c₁, …, cₙ], s) = s · upper(c₁) · … · upper(cₙ)
-- **English:** the first one takes a string apart, and the second one puts one together, with every letter from a to z as a capital.
+- **English:** the first one takes a string apart, and the second one puts one together, with every letter from a to z as a capital. `lettersFrom` ends because each letter takes at least one byte, so there's less and less left.
 
 To read a letter, the machine looks at its first byte. That says how many there are, and then it puts the bits of all of them together. Lean's own functions for that go through the string from the start each time. The compiler has a function that only looks at the one to four bytes, with a proof that it gives the same:
 

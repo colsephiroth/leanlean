@@ -4,15 +4,18 @@ import LeanLean.Letters
 
 namespace Tests.Making
 
+/-- Behind a letter there's less left, because each one takes at least one byte. -/
+theorem less_left (s : String) (p : String.Pos.Raw) (h : ¬ p.atEnd s) : s.utf8ByteSize - (p.next' s h).byteIdx < s.utf8ByteSize - p.byteIdx := by
+  have := (p.get s).utf8Size_pos
+  have : p.byteIdx < s.utf8ByteSize := by simpa [String.Pos.Raw.atEnd, String.Pos.Raw.le_iff] using h
+  simp only [String.Pos.Raw.next', String.Pos.Raw.byteIdx_add_char]; omega
+
 /-- **Math:** [c₁, …, cₙ] for the string c₁ … cₙ
 
 **English:** all the letters behind this place, one after the other. Each one takes one byte to four. -/
 def lettersFrom (s : String) (p : String.Pos.Raw) : List Char := if h : p.atEnd s then [] else p.get' s h :: lettersFrom s (p.next' s h)
 termination_by s.utf8ByteSize - p.byteIdx
-decreasing_by
-  have := (p.get s).utf8Size_pos
-  have : p.byteIdx < s.utf8ByteSize := by simpa [String.Pos.Raw.atEnd, String.Pos.Raw.le_iff] using h
-  simp only [String.Pos.Raw.next', String.Pos.Raw.byteIdx_add_char]; omega
+decreasing_by exact less_left s p h
 /-- The other way around. If nobody else has `s`, the letters go in the same block. -/
 def putLetters (cs : List Char) (s : String) : String := match cs with
   | [] => s
