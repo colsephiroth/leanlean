@@ -13,7 +13,6 @@ compile_def add
 compile_def join
 compile_def backwards
 compile_def above
-compile_def copies
 compile_def pair
 compile_def head
 compile_def swap

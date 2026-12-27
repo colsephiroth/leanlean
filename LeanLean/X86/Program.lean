@@ -7,7 +7,7 @@ import LeanLean.X86.File
 `Returns` is about a function: somebody calls it, and it comes back. A program has nobody to come back to. Linux puts its file in memory and jumps to the first instruction, and it's over when it
 quits. What counts is what somebody outside gets to see on the way.
 
-`Prints` is the claim for the first kind of program that we can make: it prints a text, and quits. This is what a person should read, together with `X86.lean`, `X86/Linux.lean`,
+`Prints` is the claim for the first kind of program that we can make: it prints a text, and quits. `Plays` is the one for a program that prints one thing after the other and waits in between. This is what a person should read, together with `X86.lean`, `X86/Linux.lean`,
 `loads` in `X86/File.lean`, and `Safe.lean`. How a program does it is in `X86/Start.lean`, and nobody has to look at that. -/
 
 namespace LeanLean.X86
@@ -46,6 +46,42 @@ structure Prints (file : List Byte) (text : String) : Prop where
   starts : ∃ i, loads file = some i
   ends : ∀ i s, loads file = some i → Starts i s → ∃ es code t, process.Shows s (es ++ [.quit code]) t ∧ t.1.over = true ∧
     (code = 0 ∧ output es = asBytes text ∧ .refused ∉ es ∨ code = 1 ∧ output es <+: asBytes text ∧ .refused ∈ es)
+  safe : ∀ i s, loads file = some i → Starts i s → ∃ own, Safe process i.owns i.lent nothing (fun t => t.1.over = true) s own
+  stays : ∀ i s, loads file = some i → Starts i s → ∀ u, process.Reaches s u → u.1.over = true ∨ i.lent u.1.core.pc
+
+/-! ## One thing after the other -/
+
+/-- One thing that a program does for whoever is looking.
+
+**English:** print a text, or wait for so many nanoseconds. -/
+inductive Act where
+  | print (text : String)
+  | wait (nanos : Nat)
+
+/-- What somebody sees, one thing at a time: a byte that comes out, or a wait. -/
+inductive Mark where
+  | byte (b : Byte)
+  | waited (nanos : Nat)
+
+/-- **Math:** a text of n bytes is n marks, and a wait is one -/
+def Act.marks : Act → List Mark
+  | print text => (asBytes text).map .byte
+  | wait nanos => [.waited nanos]
+
+/-- What somebody saw.
+
+**English:** it doesn't matter how many bytes Linux took at once. But it does matter which ones came before a wait, and which ones after it. -/
+def seen (es : List Event) : List Mark := es.flatMap fun | .wrote bytes => bytes.map .byte | .waited nanos => [.waited nanos] | _ => []
+
+/-- **Math:** let i = loads(file), and w = marks(a₁) ++ … ++ marks(aₙ) for acts = (a₁, …, aₙ). For every start s of i, whatever Linux is going to say, there are events es, a number e and a state t with s →* t, where es
+and then quit(e) can be seen on the way, and t has quit. Either e = 0, seen(es) = w, and refused ∉ es, or e = 1, seen(es) is the beginning of w, and refused ∈ es. The rest is the same as for `Prints`.
+
+**English:** start this file, and it does all of that in this order, leaves 0 behind and is done. Everything else is as for `Prints`: if Linux says no on the way, it gives up right there and leaves 1, it's Safe from the first
+instruction to the last, and it never runs anything but what's in the file. -/
+structure Plays (file : List Byte) (acts : List Act) : Prop where
+  starts : ∃ i, loads file = some i
+  ends : ∀ i s, loads file = some i → Starts i s → ∃ es code t, process.Shows s (es ++ [.quit code]) t ∧ t.1.over = true ∧
+    (code = 0 ∧ seen es = acts.flatMap Act.marks ∧ .refused ∉ es ∨ code = 1 ∧ seen es <+: acts.flatMap Act.marks ∧ .refused ∈ es)
   safe : ∀ i s, loads file = some i → Starts i s → ∃ own, Safe process i.owns i.lent nothing (fun t => t.1.over = true) s own
   stays : ∀ i s, loads file = some i → Starts i s → ∀ u, process.Reaches s u → u.1.over = true ∨ i.lent u.1.core.pc
 
@@ -97,6 +133,39 @@ theorem Prints.so_far {file : List Byte} {text : String} (p : Prints file text) 
   · exact h ▸ this
   · exact this.trans h
 
+theorem seen_append (es es' : List Event) : seen (es ++ es') = seen es ++ seen es' := List.flatMap_append
+
+/-- **Math:** if start →* u shows es, then seen(es) is the beginning of what acts say.
+
+**English:** the same for a program that does one thing after the other. If somebody stops it in the middle, everything until then was right, and at the right moment. -/
+theorem Plays.so_far {file : List Byte} {acts : List Act} (p : Plays file acts) {i : Image} {s u : process.S} (is : loads file = some i) (start : Starts i s) {es : List Event}
+    (run : process.Shows s es u) : seen es <+: acts.flatMap Act.marks := by
+  obtain ⟨all, code, t, shows_, over, how⟩ := p.ends i s is start
+  obtain ⟨more, e⟩ := Shows.before shows_ run (step_over over)
+  have : seen es <+: seen all := ⟨seen more, by
+    rw [← seen_append, e, seen_append]; exact List.append_nil _⟩
+  rcases how with ⟨-, h, -⟩ | ⟨-, h, -⟩
+  · exact h ▸ this
+  · exact this.trans h
+
+/-- **Math:** if all acts are print(t₁), …, print(tₙ), then this is the claim that the file prints t₁ ++ … ++ tₙ.
+
+**English:** without a wait, it's the same promise as `Prints`. -/
+theorem Plays.prints {file : List Byte} {text : String} (p : Plays file [.print text]) : Prints file text := by
+  have back (es : List Event) : output es = (seen es).filterMap fun | .byte b => some b | _ => none := by
+    induction es with
+    | nil => rfl
+    | cons e es ih =>
+      have : seen (e :: es) = seen [e] ++ seen es := seen_append [e] es
+      rw [this, List.filterMap_append, ← ih]
+      cases e <;> simp [seen, output, Function.comp_def]
+  have wanted : ([Act.print text].flatMap Act.marks).filterMap (fun | .byte b => some b | _ => none) = asBytes text := by simp [Act.marks, Function.comp_def]
+  refine ⟨p.starts, fun i s is start => ?_, p.safe, p.stays⟩
+  obtain ⟨es, code, t, shows_, over, how⟩ := p.ends i s is start
+  refine ⟨es, code, t, shows_, over, how.imp (fun ⟨a, b, c⟩ => ⟨a, by rw [back, b, wanted], c⟩) fun ⟨a, b, c⟩ => ⟨a, ?_, c⟩⟩
+  have := b.filterMap (fun | Mark.byte b => some b | _ => none)
+  rwa [← back, wanted] at this
+
 /-- Linux takes at least something each time, and nothing goes wrong. -/
 def Willing (replies : Nat → Reply) : Prop := ∀ k, (replies k).error = none ∧ 0 < (replies k).took
 
@@ -119,9 +188,14 @@ theorem Prints.all {file : List Byte} {text : String} (p : Prints file text) {i 
       · split at st
         · cases st; exact ⟨will, by simpa using no⟩
         · split at st
-          · obtain ⟨wish, -, e⟩ := Option.map_eq_some_iff.1 st
+          · obtain ⟨wish, -, e⟩ := Option.bind_eq_some_iff.1 st
+            split at e
+            case isFalse => cases e
             cases e
             cases wish with
+            | wait a =>
+              have e : (r 0).error = none := (will 0).1
+              exact ⟨fun k => will (k + 1), by simpa [Process.ask, e] using no⟩
             | quit => exact ⟨will, by simpa [Process.ask] using no⟩
             | write a n =>
               have fine : (r 0).no n = false := by
