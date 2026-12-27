@@ -807,7 +807,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register. Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. Powers don't work yet, nor does a number from 2³² on that's written in the code.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but bytes and strings, which it can only look at so far.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
@@ -1198,7 +1198,7 @@ This is what works so far:
 `for x in xs` turns into a loop that counts, with `xs[i]` in the place of `x`. Lean has its own way to go through an array, and `for_in_array` in `Loop.lean` proves that it comes to the same. When two strings are compared, the code calls
 `equalText` from `Same.lean`, which goes through both, one byte after the other. That's Lean too, with a proof that it answers right, where Lean's own programs use a piece of C.
 
-**What doesn't work yet:** making a string or bytes, or changing one, which is the next step. So there's no text in the code either, like in `s == "yes"`. Making arrays is a part of its own, [further down](#making-and-changing-arrays). The letters of a string, because a letter takes one byte or up to four. Going through an array with something else than the functions
+**What doesn't work yet:** text that's written in a function that only looks, like in `s == "yes"`. In a function that makes a value, it works. Making [arrays](#making-and-changing-arrays) and [strings](#making-strings) has parts of its own, further down. The letters of a string, because a letter takes one byte or up to four. Going through an array with something else than the functions
 above, like `foldr`, and leaving a loop early with `return`.
 
 ### Making values and cleaning up
@@ -1318,7 +1318,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - A `Nat` from 2⁶³ on. Lean has a cell of another kind for those, and here it's the same error as for no memory. It's never a wrong number.
-- One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. Strings and bytes.
+- One of several names as a part of a value, like the color in a red-black tree, or a number of two or four bytes. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
@@ -1381,11 +1381,53 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 
 **What doesn't work yet:**
 
-- Making a `ByteArray` or a string, which is the next step.
+- Making a `ByteArray`.
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
 - Taking one out in the middle or putting one in there, going through two arrays at once with `zip`, and Lean's own `qsort`.
 - A loop that counts in bigger steps, like `for i in [0:n:2]`.
+
+### Making strings
+
+This is Lean's own way to put text together, and it compiles as it is:
+
+```lean
+def hello (name : String) : String := s!"Hello, {name}!"
+
+compile_def hello
+
+theorem hello_compiled (name : String) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made name) :: others)) :
+    Makes linux hello.code leanCounts desk (desk, w, P) (hello name) others P (hello.room name) 352
+
+theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!"
+```
+
+- **Math:** let P be a pool where everything is right, and where w stands for the string name. Then the code always comes back, in 352 boxes of stack, with a word that stands for “Hello, ” · name · “!”, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(name) boxes in a row were free. Here s · t is t written behind s.
+- **English:** it's the same promise as for lists and arrays. The answer is the string that Lean says it is, with the right number of letters, also if some of them take four bytes.
+
+A string is a block like an array's, with one byte for each place. It says how many bytes there are, how many letters they make, and how much room there is. `s ++ t` puts the bytes of `t` behind the ones of `s`, right where they are, if nobody else has `s` and there's room. Otherwise it goes
+into a new block first, and that one's size is a power of 2 again. So a loop that adds to a string asks for only a few blocks, like `push` does for arrays:
+
+```lean
+def textNeed (at_ more k : Nat) : Nat := rowRoom (at_ + (k + more))
+```
+
+- **Math:** textNeed(32, 1, k) = the smallest power of 2 that's at least 32 + k + 1
+- **English:** 32 boxes in front for its head, k bytes of text, and the 0 that Lean puts at the end of every string.
+
+This is what works so far:
+
+- **Text in the program:** `"any text"`. The machine code has the bytes in it, eight at a time, and writes them into a new block each time.
+- **Putting together:** `s ++ t`, `s!"…{x}…"`, and `s.push 'x'` with a letter that's written in the program.
+- **Numbers:** `toString n`, for a `Nat` or `UInt64` that fits in a register. That's always a block of 64 boxes, because such a number has at most 20 digits. The proof says that these digits are the ones of Lean's own `toString`.
+- **Questions:** `s = t`, `s == t`, `s.isEmpty`, `s.length` and `s.utf8ByteSize`. `s == "yes"` writes the text into a block, compares, and gives the block back.
+
+**What doesn't work yet:**
+
+- The letters of a string, one by one, and everything that's made of that, like `s.toUpper`, `s.splitOn` or a `Char` in a variable.
+- Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
+- Negative numbers and fractions as text.
 
 ### What a function costs
 
@@ -1559,7 +1601,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 9. Teach the compiler ordinary Lean values, in five pieces:
    1. Look at lists, `Option` and types of your own. This is done.
    2. Make new ones, and clean up those that nobody needs any more. This is done.
-   3. Arrays and strings. Looking at them is done, and so is making and changing arrays. Making strings is next.
+   3. Arrays and strings. This is done, but for making a `ByteArray`.
    4. Numbers of any size.
    5. Functions as values.
 
@@ -1567,7 +1609,7 @@ Memory, devices, files, the network and processor time all work the same way: th
 
 10. Make a whole program that's all ours, in steps:
    1. One that prints a number. This is done.
-   2. Any `main : IO Unit`, once strings and new lists are there.
+   2. Any `main : IO Unit`. Strings and new lists are there now, so this can start.
 
 11. Keep track of [what code costs](#what-a-function-costs), in steps:
    1. The bytes, the stack and the new memory. This is done.
@@ -1657,6 +1699,9 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
 | 5 | `LeanLean/RowMade.lean` | the same steps, said about a Lean array |
 | 5 | `LeanLean/RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
+| 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
+| 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
+| 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
 | 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -1707,6 +1752,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/NativeRows.lean`: a normal Lean program that hands its own arrays and strings to the bytes.
 - `Arrays.lean`, `X86/Arrays.lean`, `X86/ArrayLoops.lean`, `Arm/Arrays.lean` and `Arm/ArrayLoops.lean`: functions that make and change arrays, and their machine code.
 - `X86/ArrayClaims.lean`: what those claims look like, how much memory a push can take, that the sort doesn't lose anything, and what's refused.
+- `Texts.lean`, `X86/Texts.lean` and `Arm/Texts.lean`: functions that make strings, and their machine code.
+- `X86/TextClaims.lean`: what those claims look like, how much memory they need, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
 - `Layouts.lean`: a tiny made-up layout, and the same functions compiled with it.
 - `X86/CallsC.lean`: functions that call C, what gets refused, and what a condition is worth if it's false.

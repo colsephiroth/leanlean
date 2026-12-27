@@ -13,6 +13,7 @@ import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
+import Tests.Arm.Texts
 import Tests.Arm.Catching
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder

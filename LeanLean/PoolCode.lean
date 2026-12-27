@@ -1,4 +1,5 @@
 import LeanLean.RowOps
+import LeanLean.TextMade
 import LeanLean.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
@@ -16,7 +17,8 @@ open Lean Meta Elab Term
 /-- The functions that every pool needs, in the order in which they use each other. -/
 def poolFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.share, ``LeanLean.rowSlot, ``LeanLean.letGoFrom, ``LeanLean.letGo, ``LeanLean.shareFrom, ``LeanLean.unshare, ``LeanLean.split,
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
-  ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray]
+  ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
+  ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText]
 
 /-- `n` as a word. The compiler only knows numbers below 2³², so a bigger one is made of two. -/
 def wordIs (n : Nat) : Expr :=
@@ -46,8 +48,30 @@ def number? (e : Expr) : MetaM (Option Expr) := do
     return (← run (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) e)).map wordIs
   return none
 
+/-- What comes at the end of every string in this layout, as numbers. -/
+def endsOf (L : Expr) : MetaM (List Nat) := do
+  let mut l ← whnf (mkApp (mkConst ``Rows.ends) (mkApp (mkConst ``Layout.rows) L))
+  let mut all := []
+  while l.isAppOfArity ``List.cons 3 do
+    let some n := (← number? (mkApp (mkConst ``UInt8.toNat) (l.getArg! 1))).bind (fun n => n.nat? <|> n.rawNatLit?) | throwError "I can't work out what comes at the end of a string."
+    all := n :: all
+    l ← whnf l.appArg!
+  unless l.isAppOf ``List.nil do throwError "I can't work out what comes at the end of a string."
+  return all.reverse
+
 /-- What `f` is called for the counts `c`. -/
 def poolName (c f : Name) : Name := c ++ .mkSimple f.getString!
+
+/-- Put the numbers of this layout in, and call its own functions. `size` is how many arguments of a function are the layout and its counts. -/
+partial def shorter (counts : Expr) (numbers : List (Expr × Expr)) (size : Name → Nat) (e : Expr) : Expr := e.replace fun x => do
+  if let some (_, n) := numbers.find? (·.1 == x) then return n
+  let .const f _ := x.getAppFn | none
+  guard (poolFunctions.contains f)
+  let n := size f
+  guard (x.getAppNumArgs ≥ n)
+  guard (x.getArg! (n - 1) == counts)
+  let .const c _ := counts | none
+  some (mkAppN (mkConst (c ++ .mkSimple f.getString!)) (x.getAppArgs[n:].toArray.map (shorter counts numbers size)))
 
 /-- Fill in the layout and its counts. Whatever uses another one of these functions uses that one with the same layout. -/
 def fillIn (c : Name) : MetaM Unit := do
@@ -61,14 +85,10 @@ def fillIn (c : Name) : MetaM Unit := do
   let heads ← [``Counts.arrayHead, ``Counts.bytesHead, ``Counts.textHead].mapM fun h => do
     let e := mkApp2 (mkConst h) L counts
     return (e, (← number? e).getD e)
-  let short (e : Expr) : Expr := e.replace fun x => do
-    if let some (_, n) := heads.find? (·.1 == x) then return n
-    let .const f _ := x.getAppFn | none
-    guard (poolFunctions.contains f)
-    let n := (headFor f).size
-    guard (x.getAppNumArgs ≥ n)
-    guard (x.getArg! (n - 1) == counts)
-    some (mkAppN (mkConst (poolName c f)) (x.getAppArgs[n:].toArray))
+  -- And so is what comes at the end of a string.
+  let ends ← endsOf L
+  let heads := heads ++ [(mkApp (mkConst ``Layout.endSize) L, wordIs ends.length), (mkApp (mkConst ``Layout.endWord) L, wordIs (bytesWord (ends.map .ofNat)))]
+  let short := shorter counts heads fun f => (headFor f).size
   for f in poolFunctions do
     let name := poolName c f
     let head := headFor f
@@ -124,7 +144,7 @@ partial def straighten (e : Expr) : MetaM Expr := do
     let f := e.getAppFn
     if f.isLambda then return ← straighten (e.headBeta)
     let .const f _ := f | return mkAppN f (← e.getAppArgs.mapM straighten)
-    if [``Pool.fill, ``Pool.cell, ``Pool.cellOf, ``Pool.box].contains f then
+    if [``Pool.fill, ``Pool.cell, ``Pool.cellOf, ``Pool.box, ``Pool.text, ``Pool.putWords, ``closeText].contains f then
       let some e ← unfoldDefinition? e | throwError "I can't open up{indentExpr e}"
       return ← straighten (← whnfCore e)
     if f == ``Subtype.val || f == ``Subtype.property then
@@ -222,7 +242,7 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
   return name
 
 /-- Functions that these use and that have nothing to do with a layout. -/
-def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf]
+def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf, ``LeanLean.powerFor]
 
 /-- Make machine code for all of them. -/
 def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do

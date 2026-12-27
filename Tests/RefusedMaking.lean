@@ -41,11 +41,11 @@ compile_def at_
 
 /-! ## What's in it -/
 
-/-- Nobody can say yet what a string looks like in memory. If this went through, its claim would be about nothing at all. -/
-def only (s : String) : List String := [s]
+/-- So far a function can only look at bytes, and not pass them on. -/
+def only (b : ByteArray) : List ByteArray := [b]
 /--
 error: So far I can't do this with a value of this type:
-  String
+  ByteArray
 -/
 #guard_msgs in
 compile_def only

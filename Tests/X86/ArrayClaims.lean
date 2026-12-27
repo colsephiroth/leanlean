@@ -54,14 +54,6 @@ Show Lean that there is something, and write xs[i]. Or say what should happen wh
 #guard_msgs in
 compile_def madeUp
 
-def shout (s : String) : String := s ++ "!"
-/--
-error: So far I can't do this with a value of this type:
-  String
--/
-#guard_msgs in
-compile_def shout
-
 def setHere (xs : Array Nat) (i x : Nat) (h : i < xs.size) : Array Nat := xs.set i x
 /--
 error: So far a function that makes values can't ask for a proof:
