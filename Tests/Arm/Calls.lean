@@ -158,6 +158,22 @@ example : lowByte.arm.code = [0x00, 0x1c, 0x40, 0x92,  0xc0, 0x03, 0x5f, 0xd6] :
 compile_def lowOnes for arm trusting lowByte lowTwo lowFour
 compile_def smallOnes for arm trusting lowByte atMost64 nextByte withSign
 
+/-! ### C with a lot of data of its own
+
+It touches the stack on its way down, so that it can't step over the end of it. `Tests/X86/CallsC.lean` has more about that. -/
+
+c_code roomy for arm stack 200016 := "uint64_t roomy(uint64_t x) { uint8_t t[200000]; uint8_t* volatile p = t; p[8] = 77; return p[8] + x; }"
+
+/-- 2,048 boxes at a time: `sub sp, sp, 2048`, `ldr xzr, [sp]`, `cmp sp, x9` and `b.ne` back to the first of them. -/
+example : (roomy.arm.code.drop 12).take 16 = [0xff, 0x03, 0x20, 0xd1,  0xff, 0x03, 0x40, 0xf9,  0xff, 0x63, 0x29, 0xeb,  0xa1, 0xff, 0xff, 0x54] := rfl
+
+@[noinline] def growing (x : UInt64) : UInt64 := x.wrappingAdd 77
+/--
+error: Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack without anybody noticing. Give the array a fixed size.
+-/
+#guard_msgs in
+c_code growing for arm stack 4096 := "uint64_t growing(uint64_t x) { uint8_t t[x % 99 + 9]; uint8_t* volatile p = t; p[8] = 77; return p[8] + x; }"
+
 /-- A function that's proved for our description of the chip keeps its promise on every real one, with no trust in anything new. -/
 example (real : RealChip) (x : UInt64) : Returns (bareOn real) nineTimes.arm.code x (nineTimes x) 32 := Arm.on_real real (nineTimes_compiled x)
 

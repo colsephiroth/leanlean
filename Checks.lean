@@ -7,11 +7,16 @@ import Lean
 - `checkedAgain`: Lean's separate checker accepts every proof. Lean checks each proof while it builds, but a file can switch that off
   (`debug.skipKernelTC`). The checker takes what the build wrote down and doesn't care about any option.
 
-This file imports nothing from the project, so nothing there can change what it does.
+This file imports nothing from the project. But while Lean builds a file, that file can write anywhere on the computer, also into the list of files that the checker has accepted before. So what `lake build` says
+at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. For `main` it isn't enough: there,
+`.github/again` runs this file once more, on a computer where nothing of ours has ever run, and without that list.
 
 The demo in the folder `Demo` isn't part of the normal build, and nothing in the build may use it. That's checked here too. `lake build DemoChecks` does all of this for the demo. -/
 
 open Lean System
+
+/-- Where Lean finds a file that something imports: with its own files first, and then with what we built. The other way around, a file that we built could take the place of one of Lean's own. -/
+def ownFirst : IO System.SearchPath := return [(← IO.appDir) / ".." / "lib" / "lean", ".lake/build/lib/lean"]
 
 /-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. -/
 partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
@@ -148,12 +153,13 @@ def checkedAgain (files : Array Name) : IO Unit := do
     return (run, ← (files.filter run.isPrefixOf).foldlM (fun sum file => return sum + (← size file)) 0)
   let queue := (runs.qsort (·.2 > ·.2)).map (·.1)
   let checker := ((← IO.appDir) / "leanchecker").toString
+  let path := (← ownFirst).toString
   let next ← IO.mkRef 0
   let workers ← (Array.range 4).mapM fun _ => IO.asTask (prio := .dedicated) do
     let mut gone := #[]
     repeat
       let some file := queue[← next.modifyGet fun i => (i, i + 1)]? | break
-      let out ← IO.Process.output { cmd := checker, args := #["-v", file.toString], env := #[("LEAN_NUM_THREADS", "1")] }
+      let out ← IO.Process.output { cmd := checker, args := #["-v", file.toString], env := #[("LEAN_NUM_THREADS", "1"), ("LEAN_PATH", path)] }
       unless out.exitCode = 0 do
         next.set queue.size   -- so the others stop too
         throw <| .userError s!"Lean's separate checker didn't accept a proof in {file} (it ended with {out.exitCode}).\n{out.stdout}\n{out.stderr}"
@@ -165,6 +171,7 @@ def checkedAgain (files : Array Name) : IO Unit := do
     unless gone.contains s!"replaying {file}" do throw <| .userError s!"Lean's separate checker didn't go through {file}"
 
 run_cmd do
+  searchPathRef.set (← ownFirst)
   let checked := (← leanFiles ".").filter fun file => file != ("." / "Checks.lean" : FilePath) && !ofDemo (nameOf file)
   let files ← checked.mapM (builtFrom ·)
   withoutDemo files
