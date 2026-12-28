@@ -258,6 +258,10 @@ for x in ideas.values():
         if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
     for d in x.get("more", []) + x.get("marks", []) + x.get("unless", []): here_or_bad(i, d)
     for p in x.get("proof", []): walked(i, p)
+# How our goal needs each thing, or what it's there for if compiling Lean doesn't need it. A checked version from before December 28 doesn't have these yet.
+if hand.get("goal"):
+    for i, x in [(i, x) for i, x in ideas.items() if i != "leanlean"] + [(f"{i}, {d['lean']}", d) for i, x in ideas.items() for d in x.get("defs", [])]:
+        if bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -350,6 +354,7 @@ def about(i, d):
     if d:
         if d.get("code"): n["code"] = d["code"]
         n["purpose"] = d["purpose"]
+        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)})
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
         if (not n["math"] or not n["english"]) and not outdated & {ours[k]["name"] for k in ring}: bad.append(f"{d['name']} has no math or no English in the code, the README or Snippets any more")
     n["axioms"] = mask(x["axioms"])
@@ -637,7 +642,7 @@ data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    names=hand.get("names", {}), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand.get("names", {}), goal=hand.get("goal"), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
