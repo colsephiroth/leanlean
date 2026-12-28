@@ -442,23 +442,46 @@ def isThere (piece : Expr) : Expr :=
 /-- `v = (Erased.mk v).out` -/
 def isOut (v : Expr) : MetaM Expr := do mkEqSymm (← mkAppM ``Erased.out_mk #[v])
 
+/-- What stands there for a placeholder while two things are compared: a variable, with the type that says the same about the others. `needs` are the placeholders in that type. -/
+structure Stand where
+  x     : FVarId
+  type  : Expr
+  needs : Array MVarId
+
+/-- Each placeholder gets its variable once. There can be hundreds, and a long function compares things thousands of times. The reader starts with none. -/
+initialize stands : IO.Ref (Std.HashMap MVarId Stand) ← IO.mkRef {}
+
 /-- Are these the same by definition? Lean remembers what it compared, but only if there are no placeholders in it. And without that, a block with a few changes
 takes forever. So for this, each placeholder becomes a variable. -/
 partial def alike (a b : Expr) : MetaM Bool := do
   let a ← instantiateMVars a
   let b ← instantiateMVars b
   if a == b then return true
-  let rec close (todo : List MVarId) (done : Array (Expr × Expr)) : MetaM Bool := do
-    let close₁ (e : Expr) := if e.hasExprMVar then (e.abstract (done.map (·.1))).instantiateRev (done.map (·.2)) else e
-    match todo with
-    | [] => isDefEq (close₁ a) (close₁ b)
-    | m :: rest =>
-      if done.any (·.1 == mkMVar m) then close rest done else
-      let type ← instantiateMVars (← m.getType)
-      match (type.collectMVars {}).result.toList.filter fun m' => m' != m && !done.any (·.1 == mkMVar m') with
-      | [] => withLocalDeclD `x (close₁ type) fun x => close rest (done.push (mkMVar m, x))
-      | more => close (more ++ m :: rest) done
-  close ((b.collectMVars (a.collectMVars {})).result.toList) #[]
+  let (_, _, there) ← (inside a *> inside b).run ({}, #[])
+  if there.isEmpty then return ← isDefEq a b
+  let put := putIn (← stands.get)
+  let lctx := there.foldl (init := ← getLCtx) fun lctx d => lctx.mkLocalDecl d.x `x d.type
+  withLCtx lctx (← getLocalInstances) do isDefEq (put a) (put b)
+where
+  putIn (all : Std.HashMap MVarId Stand) (e : Expr) : Expr :=
+    e.replace fun e => if !e.hasExprMVar then some e else if e.isMVar then all[e.mvarId!]?.map (mkFVar ·.x) else none
+  /-- The variables for all the placeholders in here, and before each of them those that its type needs. -/
+  inside (e : Expr) : StateT (MVarIdSet × Array Stand) MetaM Unit := do for m in (e.collectMVars {}).result do visit m
+  visit (m : MVarId) : StateT (MVarIdSet × Array Stand) MetaM Unit := do
+    if (← get).1.contains m then return
+    modify fun (seen, out) => (seen.insert m, out)
+    let known? := (← stands.get)[m]?
+    let still ← match known? with | some d => (do pure !(← d.needs.anyM (·.isAssigned))) | none => pure false
+    let d : Stand ← match known?, still with
+      | some d, true => d.needs.forM visit; pure d
+      | _, _ => do
+        let type ← instantiateMVars (← m.getType)
+        let needs := (type.collectMVars {}).result
+        needs.forM visit
+        let d : Stand := { x := (known?.map (·.x)).getD (← mkFreshFVarId), type := putIn (← stands.get) type, needs }
+        stands.modify (·.insert m d)
+        pure d
+    modify fun (seen, out) => (seen, out.push d)
 
 /-- `m = piece.out`: the line of the account with this piece has the memory `m`. -/
 def pieceIs (m piece : Expr) : MetaM Expr := do
