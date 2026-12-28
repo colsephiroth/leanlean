@@ -1,5 +1,6 @@
 """What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
 import collections
+import functools
 import itertools
 import json
 import math
@@ -587,11 +588,13 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             xs = word() or [x] * (name == "first")
             i = {"nth": random.choice([random.randrange(len(xs) + 2), 2**64 - 1]), "second": 1, "first": 0}[name]
             return [v.numbers(xs), *([i] if name == "nth" else []), *([y] if name != "first" else [])], xs[i] if i < len(xs) else y, 0
-        if name in ("longer", "longer.sameLength", "both"):
+        if name in ("longer", "longer.sameLength", "both", "dot"):
             xs, ys = word(20), word(20)
             if random.random() < 0.3:
                 ys = ys[:len(xs)] + [0] * (len(xs) - len(ys))
             at_, place = v.numbers(xs), v.numbers(ys)
+            if name == "dot":
+                return [at_, place, x], x + sum(a * b for a, b in zip(xs, ys)), 0
             return [at_, place], {"longer": lambda: longer(xs, ys), "longer.sameLength": lambda: len(xs) == len(ys), "both": lambda: sum(xs) * sum(ys)}[name](), 40 * len(xs) + len(ys) if name != "longer.sameLength" else 0
         if name == "bytes":
             xs = [random.randrange(256) for _ in word()]
@@ -1402,6 +1405,7 @@ MAKES = {
     "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
+    "build": ([WORDS, "tree"], "tree", lambda xs, t: functools.reduce(insert, xs, t), lambda xs, t: (32 * (len(xs) + len(in_order(t)) + 1) + BOX) * len(xs), None),
     "inOrder": (["tree"], WORDS, in_order, flat_room, None),
     "raised": (["int", "nat"], "int", lambda n, k: n**k, raised_room, None),
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
@@ -1756,10 +1760,15 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
             if name == "Making.lettersFrom":
                 sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
+            # This one looks at the note, to see how much of the stack is left.
+            spare = 3584 if name == "Making.build" else 0
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
-            w = call(name, stacks[24 * m + n], code, BLOCKS, *map(pool.where, words))[0]
+            w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]
             blocks_memory[:] = now()
             same_memory(name)
+            if pool.word(BLOCKS + NOTE) != spare:
+                sys.exit(f"{name} didn't put the note back the way it was.")
             theirs = [pool.where(t) for t in theirs]
             pool.right(name, theirs + [w] * (w != 0))
             if [pool.read(k, t) for t, (k, _) in zip(theirs, others)] != [x for _, x in others]:
@@ -1777,7 +1786,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                if unused >= most:
+                # Each level of a tree can take 256 boxes of the stack, and the last one wants 1280.
+                if unused >= most and not (spare and deep(can) > 8):
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")

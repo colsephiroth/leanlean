@@ -5392,7 +5392,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let mut name := base
   let mut i := 1
   -- Its room comes first, and on the way there may already be another one that wants the same name.
-  while [name, name ++ `room, name ++ `room ++ `size].any (← getEnv).contains do
+  while [name, name ++ `room].any (← getEnv).contains do
     i := i + 1
     name := base.appendIndexAfter i
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name

@@ -86,6 +86,14 @@ def first (xs : @& List UInt64) (h : xs ≠ []) : UInt64 := xs.head h
 /-- What two lists come to. It lends the same memory twice, one after the other. -/
 def both (xs ys : @& List UInt64) : UInt64 := (total xs).wrappingMul (total ys)
 
+/-- **Math:** sum + x₁y₁ + x₂y₂ + …
+
+**English:** two lists at once, and that takes every register that there is. -/
+def dot (xs ys : @& List UInt64) (sum : UInt64) : UInt64 :=
+  match xs, ys with
+  | x :: xs, y :: ys => dot xs ys (sum.wrappingAdd (x.wrappingMul y))
+  | _, _ => sum
+
 /-- An empty list takes no memory, so it can be written down. -/
 def withEmpty (xs : @& List UInt64) (more : Bool) : UInt64 := addUp (if more then xs else []) 1
 

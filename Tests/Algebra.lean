@@ -4,13 +4,15 @@ import Init.Grind
 /-! One whole part of Lean itself: the algebra behind `grind`. `Lean.Grind.CommRing.Expr.toPoly` takes a formula like (x + y)³ − 2x, multiplies it out and puts it in order. That's 36 functions, and
 it's Lean's own code, as it is. `X86/Algebra.lean` and `Arm/Algebra.lean` compile it.
 
-This file has two small functions that need some of the same, and formulas to try it on. -/
+This file has a few small functions that need some of the same, and formulas to try it on. -/
 
 namespace Tests.Making
 open Values
 
 /-- A function that calls itself twice, and then one whose stack could depend on what comes of that. -/
 def inOrder (t : Tree UInt64) : List UInt64 := match t with | .leaf => [] | .node l x r => inOrder l ++ x :: inOrder r
+/-- Going through a tree takes stack for every level, and here that happens again and again in a loop. So it looks how much is left. -/
+def build (xs : List UInt64) (t : Tree UInt64) : Tree UInt64 := match xs with | [] => t | x :: xs => build xs (insert t x)
 /-- **Math:** nᵏ -/
 def raised (n : Int) (k : Nat) : Int := n ^ k
 

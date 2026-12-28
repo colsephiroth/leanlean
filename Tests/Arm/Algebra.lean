@@ -9,6 +9,7 @@ import LeanLean.Pool.WholeArm
 namespace Tests.Making
 compile_def inOrder for arm
 compile_def raised for arm
+compile_def build for arm
 end Tests.Making
 
 compile_def Lean.Grind.CommRing.Expr.toPoly for arm

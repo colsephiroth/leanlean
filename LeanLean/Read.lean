@@ -442,6 +442,8 @@ def known (e : Expr) : ReadM Expr := do
 partial def readable (e : Expr) : MetaM Expr := do
   let env ← getEnv
   Meta.transform e (pre := fun e => do
+    -- What got a name on the way is shown as what it is.
+    if let .const (.str _ step) _ := e.getAppFn then if step.startsWith "step_" then if let some e' ← unfoldDefinition? e then return .visit e'.headBeta
     let .const (.str ctor "elim") _ := e.getAppFn | return .continue
     let some (.ctorInfo info) := env.find? ctor | return .continue
     let n := info.numParams

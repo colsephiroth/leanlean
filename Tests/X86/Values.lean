@@ -20,6 +20,7 @@ compile_def biggest
 compile_def second
 compile_def first
 compile_def both
+compile_def dot
 compile_def withEmpty
 compile_def often
 compile_def times
