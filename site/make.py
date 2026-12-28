@@ -609,14 +609,10 @@ def needs(i):
             elif inside(j): found.update(home.get(number.get(j), ()))
             else: todo.append(j)
     return got, sorted(found, key=lambda o: (-found[o], o))      # always in the same order, because this gets compared
-# How big the program is comes from the demo itself, where Lean checks it.
-size = re.search(r"^example : main\.file\.length = (\d+) ", read("Demo/Program.lean"), re.M)
-size = f"{int(size[1]):,}" if size else ""
 found = {i: needs(i) for i in pieces}
 def under(i): return {j for k in found[i][0] for j in {k} | under(k)}
 life = []
 for i, d in pieces.items():
-    d = {k: v.replace("{size}", size) if isinstance(v, str) else v for k, v in d.items()}
     n, (got, rests) = about(i, d), found[i]
     got = [j for j in got if not any(j in under(k) for k in got)]      # what another one brings along doesn't need a link of its own
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
@@ -649,11 +645,7 @@ with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.d
 os.makedirs(os.path.join(folder, "code"), exist_ok=True)
 for k, p in pages.items():
     with open(os.path.join(folder, "code", k + ".json"), "w", encoding="utf-8") as f: json.dump(p, f, ensure_ascii=False, separators=(",", ":"))
-for f in ("map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
-with open(os.path.join(here, "index.html"), encoding="utf-8") as f: page = f.read()
-page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, page)
-if not size or not there: bad.append("the size of Game of Life isn't in Demo/Program.lean or on the page any more")
-with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
+for f in ("index.html", "map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
     json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
