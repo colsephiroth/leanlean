@@ -983,6 +983,14 @@ def majorOf? (f : Name) : MetaM (Option Nat) := do
   | some (.recInfo r) => return some r.getMajorIdx
   | _ => return none
 
+/-- What the fields of a constructor are, and if there's only one, which one it is. For most of them that's clear from how the type was written down. In `Trans r s t` it depends on the relations:
+if those are true or false, the one field is a proof, and then nothing is left. -/
+def rolesHere (c : ConstructorVal) (args : Array Expr) : MetaM (Array Role × Option Nat) := do
+  let roles ← rolesOf c.name
+  let some i ← onlyField? c.induct | return (roles, none)
+  if let some x := args[c.numParams + i]? then if ← isGoneType (← inferType x) then return (roles.map fun _ => .gone, none)
+  return (roles, some i)
+
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == v)
 
@@ -1501,8 +1509,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
-    let roles ← rolesOf c
-    let only? ← onlyField? info.induct
+    let (roles, only?) ← rolesHere info args
     for i in [0:info.numFields] do
       let j := info.numParams + i
       unless j < args.size do throwError "This constructor doesn't have all its fields:{indentExpr e}"
@@ -3364,10 +3371,10 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   if ← isChoice c.induct then return ← boxing s spot k
   let fields := e.getAppArgs[c.numParams:].toArray
-  let roles ← rolesOf c.name
+  let (roles, only?) ← rolesHere c e.getAppArgs
   let there := (roles.zip fields).filter (·.1 != .gone)
   let type ← inferType e
-  if let some only ← onlyField? c.induct then
+  if let some only := only? then
     let x := fields[only]!
     let some kx := s.knownFor x | throwError "I don't know what this is:{indentExpr x}"
     let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero))

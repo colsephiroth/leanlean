@@ -731,7 +731,7 @@ def typeOf (e : Expr) : MetaM Expr := do
 def isShortType (type : Expr) : Bool := shortTypes.any type.isConstOf
 
 def isNumberType (type : Expr) : MetaM Bool := do
-  let type ← whnfR type
+  let type ← whnf type
   return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool || isShortType type
 
 /-- Is this a number that a machine works out? -/
@@ -1720,7 +1720,7 @@ partial def isValueType (type : Expr) : MetaM Bool := do
   if type.isForall then return true
   let some c := type.getAppFn.constName? | return false
   unless (← getEnv).find? c matches some (.inductInfo _) do return false
-  if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At].contains c || isClass (← getEnv) c then return false
+  if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At, ``Decidable].contains c then return false
   if ← isChoice c then return false
   unless (← Once.atoms .copy type).isEmpty do return false
   -- A structure with only one thing in it is that thing.
