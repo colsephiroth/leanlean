@@ -32,7 +32,7 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 ## What the numbers don't say
 
 - **Each function shows only the first thing that stops it.** Behind it can be another one.
-- **"Too long" depends on the computer.** `count.jsonl` is from one with 4 cores, with four programs at the same time.
+- **"Too long" depends on the computer.** `count.jsonl` is from one with 4 cores, with four programs at the same time. What only just missed the 30 seconds that way got another try alone.
 - **A function can compile here and still take you more work.** Outside of here, `compile_def` asks you to compile what a function calls first.
 - **`main` isn't in the count of functions**, but a program only compiles whole if its `main` does too.
 - **The same answer for a few calls is no proof.** The claim is the proof, and it's about all of them.
@@ -54,6 +54,8 @@ When a change to the compiler makes more of them compile, put that in with the c
 python3 -I scripts/corpus.py count Corpus/count.jsonl --only HumanEval/HumanEval51      # or without --only
 python3 -I scripts/corpus.py page Corpus/count.jsonl
 ```
+
+If another pull request changed the count in the meantime, take the lines of both in `count.jsonl`. When both changed the same line, count that program again. Then make the page again.
 
 When something in here doesn't compile any more, the compiler has to change and not `count.jsonl`. If there's a good reason to lose it, the pull request says so.
 
