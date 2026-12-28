@@ -209,7 +209,8 @@ theorem is_a_new_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b 
     simp only [wordAt]; simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] at *; simp only [*]; decide +kernel
   · have : (a - 200).toNat < 16 ∨ heapsBoxes a := ((Piece.has_join a).1 ha).imp (boxes a).1 fun h => (hboxes a).1 (memory ▸ h)
     refine ⟨?_, (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩
-    · simp only [heapsBoxes, row, BitVec.toNat_sub] at *; simp at *; omega
+    · show ¬ row (0 : Word) code.length a
+      simp only [heapsBoxes, row, BitVec.toNat_sub] at *; simp at *; omega
     · have slip : (a - 300).toNat < 8 := slip
       simp only [heapsBoxes, BitVec.toNat_sub] at *; simp at *; omega
   · unfold row; simp; omega

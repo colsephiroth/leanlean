@@ -72,7 +72,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   safe : ∀ place back s, Call T code place back x s stack →
     ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
-      (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
+      (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
   fits : (Passed.words bits x).length ≤ T.argument.length
@@ -82,8 +82,8 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
   whole : Passed.whole bits x ∧ Passed.whole bits y
 ```
 
-- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the code, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x) and whole(y).
-- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. The last line says that no number was too big for its register.
+- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x) and whole(y).
+- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The last line says that no number was too big for its register.
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
 
@@ -164,6 +164,32 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 
 - **Math:** for every n, the code on machine(n) comes back from b with b\[0 ↦ 7\]
 - **English:** one proof covers every size, 32 bits included. On 64 bits, it's proved that the promise says exactly what it said before sizes could differ.
+
+## Code that isn't in memory
+
+On x86-64 and Arm, code lies in the same memory as everything else. That isn't so everywhere: a WebAssembly program can't read or write its own code, and the place of a byte of code there isn't an address. So a `Target` can say that its code is elsewhere, and which byte of it is at which place. Then the code takes up no boxes of memory:
+
+```lean
+def Target.Takes (T : Target bits) (place : Address bits) (n : Nat) : Address bits → Prop :=
+  match T.elsewhere with
+  | none => row place n
+  | some _ => nothing
+```
+
+- **Math:** Takes(p, n) = {p, …, p + n − 1} if the code is in memory, and ∅ if it's elsewhere
+- **English:** these are the boxes that nobody may hand over in a call, because the code is in them. If it's elsewhere, there are none like that.
+
+The tiny machine from above shows that too. In `Tests/Elsewhere.lean`, it has its code in the core, and the same two bytes keep the same promise. The code is at 0 there, and so is the block that it changes:
+
+```lean
+theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
+    ∃ (b : Buf 32) (h : 0 < b.size), Call (machine 32) code 0 100 b (tryOut code) ∧ (Passed.memory (Sizes.mark b h)) (0 : Address 32) = some 7
+```
+
+- **Math:** there's a block b with a call of the code at 0, and memory(b\[0 ↦ 7\])(0) = 7
+- **English:** somebody can really call the code like that. In one memory that's impossible, because the function would write over its own code.
+
+Whoever describes such a computer has to prove that no step changes the code. So the claim still says which bytes run. For x86-64 and Arm, `Tests/Before.lean` proves that the promise says what it always said. The compiler itself only makes code for memory so far.
 
 ## What it can compile
 

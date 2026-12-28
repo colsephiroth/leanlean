@@ -376,7 +376,8 @@ theorem is_a_pool_call (n : Nat) (code : List Byte) (short : code.length ≤ 100
     simp only [wordAt]; simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] at *; simp only [*]; decide +kernel
   · have : poolsBoxes a := (poolsPiece_has _ a).1 (by rw [Piece.Has, ← mem]; exact ha)
     refine ⟨?_, (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩
-    · simp only [poolsBoxes, row, BitVec.toNat_sub] at *; simp at *; omega
+    · show ¬ row (0 : Word) code.length a
+      simp only [poolsBoxes, row, BitVec.toNat_sub] at *; simp at *; omega
     · have slip : (a - 300).toNat < 8 := slip
       simp only [poolsBoxes, BitVec.toNat_sub] at *; simp at *; omega
   · unfold row; simp; omega

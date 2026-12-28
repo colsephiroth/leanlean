@@ -248,7 +248,8 @@
    "goal": "Lean can only prove things about what's written down in Lean. So before anybody can say something about the bytes of a compiled Lean, the computer that runs them has to be in there too.",
    "kids": [
     "hardware",
-    "any-address"
+    "any-address",
+    "code-elsewhere"
    ]
   },
   {
@@ -4027,6 +4028,35 @@
    ]
   },
   {
+   "id": "code-elsewhere",
+   "name": "Code that isn't in memory",
+   "state": "built",
+   "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
+   "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
+   "extra": "It's for the browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
+   "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
+   "on": [
+    "LeanLean/Call.lean | def Target.Takes"
+   ],
+   "tried": [
+    "Tests/Elsewhere.lean | mark_returns"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Target.code",
+     "name": "code",
+     "purpose": "Says where the bytes in a claim have to be: in memory, or wherever that machine has its code.",
+     "goal": "Each claim about one of Lean's functions starts with this: these bytes are really there. On Linux, that means in memory."
+    },
+    {
+     "lean": "LeanLean.Target.Takes",
+     "name": "Takes",
+     "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free.",
+     "goal": "A compiled Lean has all its code in memory, next to its lists and strings. This keeps the code out of what a function may change."
+    }
+   ]
+  },
+  {
    "id": "memory",
    "name": "Memory, and pieces of it",
    "state": "built",
@@ -4163,12 +4193,14 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after a merge, this runs on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
-   "why": "A file could switch off Lean's first check. This catches that.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For `main`, after a merge, this happens on a new computer, where none of our files has ever run. For a pull request it's part of the build, on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
+   "why": "A file could switch off Lean's first check. This catches that. And while Lean builds a file, that file can change anything on the computer, so for `main` the check runs on another one.",
    "goal": "The point of a compiled Lean is that you don't have to take anybody's word for it. A file that got around Lean's check would look like all the others, so a second program goes over every proof.",
+   "gap": "While it's built, a file could change what gets built from another one. Every proof would still have to hold, but maybe not of the claim that you read in that other file. Nothing checks that yet.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
-    ".github/workflows/check.yml | lake build"
+    ".github/workflows/check.yml | lake build",
+    ".github/again/check.sh"
    ],
    "rests": [
     "checker"
@@ -4179,7 +4211,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions that are wrong on purpose, and stops if one of them passes. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4191,7 +4223,10 @@
     ".github/workflows/check.yml | run on",
     ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
-    "scripts/CasesLinux.lean"
+    "scripts/CasesLinux.lean",
+    "scripts/WrongX86.lean | def special",
+    "scripts/WrongArm.lean | def special",
+    "scripts/WrongLinux.lean | def asks"
    ],
    "tried": [
     "Tests/OnChips.lean",
@@ -4244,7 +4279,7 @@
    "why": "A checker can't vouch for itself. We use Lean's own and don't change it, so you don't have to trust anything that every other proof in Lean doesn't need too.",
    "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. The checker itself is C++ today. The goal needs one that's written in Lean, and even that one would be going over the proof about itself.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again.",
+   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. For `main`, that happens on a computer where none of our files has ever run.",
    "by": [
     "build-checks"
    ]
