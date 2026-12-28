@@ -451,6 +451,8 @@ Tests.Making.fromWord | 6882 | 496 | Tests.Making.fromWord.room x: 72 and 6 bloc
 Tests.Making.fromWord.arm | 9808 | 752 | Tests.Making.fromWord.arm.room x: 72 and 6 blocks for numbers that are too big for a word
 Tests.Making.frontOf | 1912 | 272 | 0
 Tests.Making.frontOf.arm | 2016 | 304 | 0
+Tests.Making.fullOf | 5343 | 496 | Tests.Making.fullOf.room n xs: a block for an array and a block for a number, if it's too big for a word for each turn of `fullOf`
+Tests.Making.fullOf.arm | 7144 | 752 | Tests.Making.fullOf.arm.room n xs: a block for an array and a block for a number, if it's too big for a word for each turn of `fullOf`
 Tests.Making.further | 5368 | 528 | Tests.Making.further.room ms: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.further.arm | 7196 | 816 | Tests.Making.further.arm.room ms: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.greeting | 272 | 32 | 48
@@ -570,6 +572,8 @@ Tests.Making.needSome | 2059 | 192 | 72
 Tests.Making.needSome.arm | 2104 | 208 | 72
 Tests.Making.newTask | 1682 | 192 | 24
 Tests.Making.newTask.arm | 1660 | 208 | 24
+Tests.Making.noZ | 5774 | 528 | Tests.Making.noZ.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
+Tests.Making.noZ.arm | 8016 | 832 | Tests.Making.noZ.arm.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
 Tests.Making.nones | 5734 | 528 | Tests.Making.nones.room n: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `pushTimes`
 Tests.Making.nones.arm | 7752 | 832 | Tests.Making.nones.arm.room n: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `pushTimes`
 Tests.Making.notZero | 2269 | 192 | 72
@@ -686,6 +690,8 @@ Tests.Making.takenApart | 6970 | 496 | Tests.Making.takenApart.room a: 2 blocks 
 Tests.Making.takenApart.arm | 9584 | 752 | Tests.Making.takenApart.arm.room a: 2 blocks for numbers that are too big for a word
 Tests.Making.three | 3827 | 288 | Tests.Making.three.room x y: 80 and 3 blocks for arrays
 Tests.Making.three.arm | 4544 | 368 | Tests.Making.three.arm.room x y: 80 and 3 blocks for arrays
+Tests.Making.threeAnd | 6021 | 528 | Tests.Making.threeAnd.room k: 80 once, a block for an array and a block for a number, if it's too big for a word for each turn of `fullOf`
+Tests.Making.threeAnd.arm | 7996 | 816 | Tests.Making.threeAnd.arm.room k: 80 once, a block for an array and a block for a number, if it's too big for a word for each turn of `fullOf`
 Tests.Making.threeLess | 5323 | 480 | Tests.Making.threeLess.room a: 3 blocks for numbers that are too big for a word once, and it always fails if a number gets too big for a word
 Tests.Making.threeLess.arm | 7148 | 752 | Tests.Making.threeLess.arm.room a: 3 blocks for numbers that are too big for a word once, and it always fails if a number gets too big for a word
 Tests.Making.threeOf | 5519 | 48 * xs.length + 720 | Tests.Making.threeOf.room xs: 24 for each turn of `threeOf`, 24 and a block for a number, if it's too big for a word for each turn of `copies`
