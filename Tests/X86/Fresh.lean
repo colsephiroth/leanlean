@@ -11,6 +11,9 @@ compile_def adders
 compile_def scaled
 compile_def before
 compile_def oneOf
+compile_def below
+compile_def listFirst
+compile_def listLast
 compile_def plain
 compile_def after
 compile_def callEach

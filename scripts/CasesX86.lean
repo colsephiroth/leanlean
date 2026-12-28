@@ -1,46 +1,4 @@
-import Tests.X86.Choices
-import Tests.X86.New
-import Tests.X86.Numbers
-import Tests.X86.Values
-import Tests.X86.Rows
-import Tests.X86.Rules
-import Tests.X86.Making
-import Tests.X86.Named
-import Tests.X86.FromLean
-import Tests.X86.MakingMore
-import Tests.X86.MakingSmall
-import Tests.X86.MakingCalls
-import Tests.X86.AnySize
-import Tests.X86.AnySizeMore
-import Tests.X86.Whole
-import Tests.X86.WholeMore
-import Tests.X86.Single
-import Tests.X86.Days
-import Tests.X86.WithIO
-import Tests.X86.WithIOLoops
-import Tests.X86.Letters
-import Tests.X86.LettersLook
-import Tests.X86.Matches
-import Tests.X86.Proofs
-import Tests.X86.Decided
-import Tests.X86.Unknown
-import Tests.X86.Widths
-import Tests.X86.Dividing
-import Tests.X86.Answers
-import Tests.X86.WhichWay
-import Tests.X86.Arrays
-import Tests.X86.ArrayLoops
-import Tests.X86.Texts
-import Tests.X86.Catching
-import Tests.X86.Handed
-import Tests.X86.Refs
-import Tests.X86.Fresh
-import Tests.X86.FreshMore
-import Tests.X86.FreshIO
-import Tests.X86.Ways
-import Tests.X86.Places
-import Tests.X86.Algebra
-import Tests.Claims
+import Tests.X86.Called
 import WrongX86
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -107,8 +65,6 @@ def spelled : Instr → String
   | .shrNum d n => s!"shr {name d}, {n.toNat}"
   | .low32 d s => s!"mov {name32 d}, {name32 s}"
   | .jmpReg s => s!"jmp {name s}"
-
-def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
 /-- What's in memory where nobody put anything else. It looks different everywhere, and the script has the same. -/
 def filled (a : Nat) : Nat := (a * a / 7 + 3 * a) % 251
@@ -257,59 +213,11 @@ def main : IO Unit := do
   let h ← hidden.get
   let left := h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
   unless left.isEmpty do throw (.userError s!"No case shows what's wrong with these descriptions: {left}")
-  for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
-      ("plusMany", ``plusMany, plusMany.code), ("good", ``good, good.code), ("four", ``four, four.code), ("same", ``same, same.code),
-      ("raise", ``Flag.raise, Flag.raise.code), ("first", ``first, first.code), ("sumOfThree", ``sumOfThree, sumOfThree.code),
-      ("lengthOf", ``lengthOf, lengthOf.code), ("lendsThenWrites", ``lendsThenWrites, lendsThenWrites.code), ("swapTwo", ``swapTwo, swapTwo.code),
-      ("countUp", ``countUp, countUp.code), ("isRaised", ``Flag.isRaised, Flag.isRaised.code), ("tripled", ``tripled, tripled.code),
-      ("nineTimes", ``nineTimes, nineTimes.code), ("thirteenTimes", ``thirteenTimes, thirteenTimes.code),
-      ("eightyOneTimes", ``eightyOneTimes, eightyOneTimes.code), ("lendsInBetween", ``lendsInBetween, lendsInBetween.code),
-      ("lendsItOn", ``lendsItOn, lendsItOn.code), ("polynomial", ``polynomial, polynomial.code), ("polynomialTwice", ``polynomialTwice, polynomialTwice.code),
-      ("stamp", ``stamp, stamp.code), ("square", ``square, square.code), ("checksum", ``checksum, checksum.code),
-      ("addThree", ``addThree, addThree.code), ("copyByte", ``copyByte, copyByte.code), ("sixNumbers", ``sixNumbers, sixNumbers.code),
-      ("turnsThemAround", ``turnsThemAround, turnsThemAround.code), ("larger", ``larger, larger.code), ("inOrder", ``inOrder, inOrder.code),
-      ("describe", ``describe, describe.code), ("isLetter", ``isLetter, isLetter.code), ("byteOr", ``byteOr, byteOr.code), ("maybe", ``maybe, maybe.code),
-      ("chooseThenWrite", ``chooseThenWrite, chooseThenWrite.code), ("gcd", ``gcd, gcd.code), ("total", ``total, total.code), ("equal", ``equal, equal.code),
-      ("fill", ``fill, fill.code), ("countDown", ``countDown, countDown.code), ("sumTo", ``sumTo, sumTo.code), ("fib", ``fib, fib.code),
-      ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
-      ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
-      ("product", ``product, product.code), ("lowByte", ``lowByte, lowByte.code), ("lowTwo", ``lowTwo, lowTwo.code), ("lowFour", ``lowFour, lowFour.code), ("atMost64", ``atMost64, atMost64.code), ("nextByte", ``nextByte, nextByte.code), ("withSign", ``withSign, withSign.code), ("lowOnes", ``lowOnes, lowOnes.code), ("smallOnes", ``smallOnes, smallOnes.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
-      ("tenth", ``Tests.tenth, Tests.tenth.code), ("eighths", ``Tests.eighths, Tests.eighths.code), ("bigNumber", ``Tests.bigNumber, Tests.bigNumber.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.code), ("masks", ``Tests.masks, Tests.masks.code), ("orThem", ``Tests.orThem, Tests.orThem.code), ("moves", ``Tests.moves, Tests.moves.code), ("between", ``Tests.between, Tests.between.code),
-      ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``Tests.natBits, Tests.natBits.code), ("twice", ``Tests.Making.twice, Tests.Making.twice.code), ("commonOf", ``Tests.Making.commonOf, Tests.Making.commonOf.code), ("natMix", ``natMix, natMix.code),
-      ("exactChange", ``exactChange, exactChange.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.code), ("discount", ``discount, discount.code), ("quarterOf", ``quarterOf, quarterOf.code), ("percentAtMost", ``percentAtMost, percentAtMost.code), ("upTo", ``upTo, upTo.code), ("itemAt", ``itemAt, itemAt.code)] do
-    IO.println s!"code;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
-  for (name, f, bytes) in codes_of Tests.Named do
-    IO.println s!"code;Named.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  for (name, f, bytes) in codes_of Tests.FromLean do
-    IO.println s!"code;FromLean.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- The heap, and the functions that ask it for memory.
-  for (name, f, code) in [("make", ``Heap.make, Heap.make.code), ("new", ``Heap.new, Heap.new.code), ("back", ``Heap.back, Heap.back.code), ("copy", ``Tests.copy, Tests.copy.code),
-      ("twoBlocks", ``twoBlocks, twoBlocks.code), ("orSmaller", ``orSmaller, orSmaller.code), ("twoCopies", ``twoCopies, twoCopies.code), ("many", ``many, many.code),
-      ("deep", ``Tests.deep, Tests.deep.code), ("grow", ``grow, grow.code), ("replace", ``replace, replace.code), ("atMost", ``atMost, atMost.code),
-      ("isThereRoom", ``isThereRoom, isThereRoom.code), ("sizeOnly", ``sizeOnly, sizeOnly.code), ("justSayNo", ``justSayNo, justSayNo.code),
-      ("readThenFree", ``readThenFree, readThenFree.code)] do
-    IO.println s!"heap;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
-  -- Functions that look at lists and at types of their own.
-  for (name, f, bytes) in codes_of Tests.Values do
-    IO.println s!"value;Values.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- Functions that look at arrays, bytes and strings.
-  for (name, f, bytes) in codes_of Tests.Rows do
-    IO.println s!"row;Rows.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- Functions that make new values.
-  for (name, f, bytes) in codes_of Tests.Making do
-    IO.println s!"make;{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
-  IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly};{numbers (Lean.Grind.CommRing.Expr.toPoly.code.map (·.toNat))}"
-  for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
-  -- Functions that work with references.
-  for (name, f, bytes) in codes_of Tests.Refs do
-    IO.println s!"refs;Refs.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
-  for (name, f, bytes) in codes_of Tests.Handed do
-    IO.println s!"hand;Handed.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
-  -- Functions that make new ones: their own code, and the code of those. The first line is the code that calls a function by its word.
+  -- The compiled functions, each with how much of the stack it needs.
+  for c in Tests.X86.called do IO.println c.line
+  -- For the functions that make new ones: the code that calls a function by its word.
   IO.println s!"new;Fresh.call;0;{numbers (X86.handed.map (·.toNat))};"
-  for ((name, f, bytes), block) in (codes_of Tests.Fresh).zip (blocks_of Tests.Fresh) do
-    IO.println s!"new;Fresh.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))};{numbers (block.map (·.toNat))}"
+  -- For the whole part of Lean itself, formulas to try it on. The answers come from the same function when Lean compiles it.
+  for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
   -- If something goes wrong above, this is missing, and the script stops.
   IO.println "end"
