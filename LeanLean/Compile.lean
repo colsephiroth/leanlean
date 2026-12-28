@@ -251,11 +251,9 @@ def nextParts (args : Array Expr) : ReadM (Array Expr) := do
   let parts ← (← realArgs args[:r.own]).mapM fun (x, i) => comesInHere fType x i
   return if r.new?.isNone then parts else parts.push args.back!
 
-/-- Go through the function once. `parts` are its arguments the way they come in, and `body` is what it does. -/
-def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
+/-- Take the arguments apart. If there's more than one with memory, the account starts with the memory of all of them. -/
+def begin_ (parts : Array Expr) (owned : Array (Expr × Nat)) : ReadM Unit := do
   let r ← read
-  -- Take the arguments apart. If there's more than one, the account starts with the memory of all of them.
-  let owned ← parts.zipIdx.filterM fun (x, _) => return !(← isLoan x) && (← carries x)
   let own? := owned[0]?.map (·.2)
   modify fun s => { s with tokens := #[{ hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased r.start }] }
   let lines ← if owned.size > 1 || r.new?.isSome then split 0 r.came r.whole else pure #[]
@@ -266,6 +264,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
     crossOff 0
     modify fun s => { s with tokens := s.tokens.push { hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased m } }
   let only := (← get).tokens.size - 1
+  modify fun s => { s with only }
   for x in parts do
     -- A value to look at. Its memory is in the list of loans, but there's no permission for it.
     if let some a ← atParts? x then
@@ -285,14 +284,24 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
         let some i ← lineFor? first c | oops x wrong
         modify fun s => { s with tokens := s.tokens.modify i ({ · with hole, term := x }) }
     unless (← get).holes.size ≤ count + 1 do oops x "So far an argument can only have one permission in it."
-    modify fun s => { s with opened := s.opened.push (opened, x), closed := #[] }
+    modify fun s => { s with opened := s.opened.push (opened, x), closed := 0, stand := {} }
     -- Can this block go back to the heap?
     if r.new?.isSome && !lent && (← whnfR (← inferType x)).isAppOf ``Buf then
       if let some h ← findLocalDeclWithType? (keepType x) then addHome x (mkFVar h)
+
+/-- Go through the function once. `parts` are its arguments the way they come in, and `body` is what it does. With a mark, begin there, and not at the start. -/
+def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : ReadM Leaf := do
+  let r ← read
+  let owned ← parts.zipIdx.filterM fun (x, _) => return !(← isLoan x) && (← carries x)
+  if mark?.isNone then begin_ parts owned
+  let only := (← get).only
   let opened := (← get).opened
   let body := body.replaceFVars (opened.map (·.2)) (opened.map (·.1))
   let (found, goes?) ← match r.new? with
-    | none => pure (← goThrough body (last := true), none)
+    | none => do
+      let found ← goThrough ((mark?.map (·.rest)).getD body) (last := true)
+      let same? ← (← get).frames.foldrM (init := found.same?) fun (e, now, h) same? => andThen e now found.val (some h) same?
+      pure ({ found with same? }, none)
     | some m => do
       let h := r.params.back!
       let heap := h.replaceFVars (opened.map (·.2)) (opened.map (·.1))
@@ -372,7 +381,7 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
   let s ← get
   let keeps? ← if owned.isEmpty || !s.backs.all (·.isSome) then pure none else some <$> lastLine s found.val finish
   r.gs.mvarId!.assign (listOf (sized ``Got) (s.everything (max r.most (r.backend.limits.room r.words.size))).toList)
-  for (hole, term) in s.holes do hole.mvarId!.assign term
+  for (hole, _) in s.holes do unless ← hole.mvarId!.isAssigned do hole.mvarId!.assign (← known hole)
   let all (e : Expr) : ReadM Expr := instantiateMVars e
   return {
     events := ← s.events.mapM fun
@@ -387,8 +396,8 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
           | .call a n => pure <| .call (← all a) (← all n)
         return .step st (← all act) (← all does) kind
       | .chose c yes right => return .chose c yes (← all right)
-    selves := ← s.selves.mapM fun me => return { me with less := ← all me.less, fits := ← me.fits.mapM (·.mapM all) }
-    rooms := s.rooms
+    selves := ← s.selves.mapM fun me => return { me with args := ← me.args.mapM all, less := ← all me.less, fits := ← me.fits.mapM (·.mapM all) }
+    rooms := ← s.rooms.mapM fun (mark, n, i) => return (mark, ← all n, i)
     gs := ← all r.gs
     acts := ← all (listOf (sized ``Act) s.acts.toList)
     held := ← all (heldList s.tokens)
@@ -403,24 +412,29 @@ def oneWay (parts : Array Expr) (body : Expr) : ReadM Leaf := do
       | .again args gives came line piece memory loans k =>
         pure <| Finish.again args (← all gives) (← all came) line (← all piece) (← all memory) (← all loans) k }
 
-/-- Go through the function, once for each way. `shared` remembers what's the same for all of them: the functions that it calls, for example. -/
-partial def allWays (r : Reader) (start : Reading) (parts : Array Expr) (body : Expr) (shared : IO.Ref Reading) : MetaM Ways := do
+/-- Go through the function. The first time, that's until there's a question. Then it goes on from there, once for each answer. `shared` remembers what's the same for all of them: the functions that it calls, for example. -/
+partial def allWays (r : Reader) (start : Reading) (parts : Array Expr) (body : Expr) (shared : IO.Ref Reading) (mark? : Option Mark := none) : MetaM Ways := do
   if r.trail.size > 40 then throwError "This has too many questions on one way."
-  let r := { r with gs := ← mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``List [0]) (sized ``Got)) }
+  if let some m := mark? then setMCtx m.mctx
+  let gs ← if mark?.isSome then pure r.gs else mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``List [0]) (sized ``Got))
+  let r := { r with gs, names := (← getLCtx).numIndices }
+  r.mark.set none
+  let start := (mark?.map (·.state)).getD start
   let old ← shared.get
   let go : ReadM (Leaf ⊕ Question) := do
-    try return .inl (← oneWay parts body)
+    try return .inl (← oneWay parts body mark?)
     catch e =>
       if let .internal id _ := e then
         if id == askFirst then if let some q := (← get).question? then return .inr q
       throw e
-  let (result, s) ← (go.run r).run { start with fns := old.fns, busy := old.busy, made := old.made, tried := old.tried }
-  shared.set { start with fns := s.fns, busy := s.busy, made := s.made, tried := s.tried }
+  let (result, s) ← (go.run r).run { start with fns := old.fns, busy := old.busy, made := old.made, tried := old.tried, carried := old.carried }
+  shared.set { start with fns := s.fns, busy := s.busy, made := s.made, tried := s.tried, carried := s.carried }
   match result with
   | .inl l => return .one l
   | .inr q =>
+    let mark? := (← r.mark.get) <|> mark?
     let side (yes : Bool) := withLocalDeclD `h (if yes then q.prop else not q.prop) fun h => do
-      return (h, ← allWays { r with trail := r.trail.push (yes, h) } start parts body shared)
+      return (h, ← allWays { r with trail := r.trail.push (yes, h) } start parts body shared mark?)
     return .two q (← side true) (← side false)
 
 namespace Ways
@@ -530,14 +544,15 @@ partial def map (f : Leaf → Leaf) : Ways → Ways
   | two q (h, yes) (h', no) => two q (h, map f yes) (h', map f no)
 
 /-- Put a proof together from one for each way. -/
-partial def prove (w : Ways) (goal : Expr) (leaf : Leaf → MetaM Expr) : MetaM Expr := do
+partial def prove (w : Ways) (goal : Expr) (leaf : Leaf → MetaM Expr) (answers : Array Expr := #[]) : MetaM Expr := do
   match w with
-  | one l => leaf l
+  -- Here all the answers on the way get their numbers at once. Going through the proof again for every question would take far longer.
+  | one l => return (← leaf l).abstract answers
   | two q (h, yes) (h', no) =>
-    let close (h type e : Expr) := Expr.lam `h type (e.abstract #[h]) .default
-    let a ← yes.prove goal leaf
-    let b ← no.prove goal leaf
-    return mkApp4 (mkConst ``Classical.byCases) q.prop goal (close h q.prop a) (close h' (not q.prop) b)
+    let p := q.prop.abstract answers
+    let a ← yes.prove goal leaf (answers.push h)
+    let b ← no.prove goal leaf (answers.push h')
+    return mkApp4 (mkConst ``Classical.byCases) p goal (.lam `h p a .default) (.lam `h (not p) b .default)
 
 end Ways
 
@@ -670,8 +685,9 @@ partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Arr
       | (``Max.max, #[_, _, m, _]) => pure (← literal? m)
       | _ => pure (some 0)
     let some least := least | throwError "I don't know how much of the stack this needs:{indentExpr theirs}"
-    if c > 256 || least > 1024 then throwError "This function needs {max c least} boxes of the stack for itself, and so far that's too much for one that calls functions that somebody handed over."
-    let fits := if theirs.isAppOf ``Max.max then mkAppN (mkConst ``spend_le) #[spare, h, mkNatLit c, mkNatLit least, leLit (mkNatLit c) (mkNatLit 256), leLit (mkNatLit least) (mkNatLit 1024)]
+    if c > 256 || c + least > 1280 then throwError "This function needs {c + least} boxes of the stack for itself, and so far that's too much for one that calls functions that somebody handed over."
+    let both ← plus c (mkNatLit least)
+    let fits := if theirs.isAppOf ``Max.max then mkAppN (mkConst ``spend_le) #[spare, h, mkNatLit c, mkNatLit least, leLit (mkNatLit c) (mkNatLit 256), leLit both (mkNatLit 1280)]
       else mkAppN (mkConst ``spend_le') #[spare, h, mkNatLit c, leLit (mkNatLit c) (mkNatLit 256)]
     let some part := s.spare | throwError "no part"
     let some h ← isPart part all | throwError "no part"
@@ -800,12 +816,8 @@ def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
     return ← forallTelescope (← typeAt f) fun xs _ => onlyOurs do
       let x := (← withSize f xs)[s.recArgPos]!
-      let type ← whnf (← inferType x)
-      if type.isConstOf ``Nat then return ← mkLambdaFVars xs x
-      -- For a value, that's how deep it is.
-      if type.isAppOfArity ``List 1 then return ← mkLambdaFVars xs (← mkAppM ``List.length #[x])
-      let some d ← deepOf? type | throwError "'{f}' calls itself with a smaller{indentExpr type}\nSo far I need a number that gets smaller. You can say which one with termination_by."
-      mkLambdaFVars xs (mkApp3 (mkConst ``Deep.deep) type d x)
+      let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
+      mkLambdaFVars xs n
   forallTelescope (← typeAt f) fun xs _ => onlyOurs do
     -- Lean keeps the measure in the function's definition.
     let mut e := (info.value?.getD (mkConst f)).beta (← withSize f xs)
@@ -814,10 +826,29 @@ def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
         if h : 4 < args.size then
           let m ← withTransparency .default <| whnfCore (mkApp args[2]! args[4])
           return ← mkLambdaFVars xs (← tidy m)
+      -- Several things, where the first one that changes gets smaller. If the others don't grow then, all of them together get smaller too.
+      if let (``WellFounded.fix, args) := e.getAppFnArgs then
+        if h : 5 < args.size then
+          if let (``WellFoundedRelation.rel, #[_, order]) := args[2].getAppFnArgs then if let (``invImage, #[_, _, g, _]) := order.getAppFnArgs then
+            let ns ← (← pairs 20 (← withTransparency .default <| whnfCore (mkApp g args[5]))).mapM (sizeFor? ·)
+            if let some ns := ns.mapM id then if let some n := ns.getLast? then
+                return ← mkLambdaFVars xs (← tidy (← ns.dropLast.foldrM (fun a b => mkAppM ``HAdd.hAdd #[a, b]) n))
       let some e' ← delta? e | break
       e := e'.headBeta
     throwError "'{f}' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i."
 where
+  /-- How big this is. For a value, that's how deep it is. -/
+  sizeFor? (x : Expr) : MetaM (Option Expr) := do
+    let type ← whnf (← inferType x)
+    if type.isConstOf ``Nat then return some x
+    if type.isAppOfArity ``List 1 then return some (← mkAppM ``List.length #[x])
+    return (← deepOf? type).map fun d => mkApp3 (mkConst ``Deep.deep) type d x
+  /-- What's in `(a, b, c)`. -/
+  pairs : Nat → Expr → MetaM (List Expr)
+    | 0, e => return [e]
+    | more + 1, e => do
+      let (``Prod.mk, #[_, _, a, b]) := (← whnfCore e).getAppFnArgs | return [e]
+      return a :: (← pairs more b)
   tidy (m : Expr) : MetaM Expr := do
     let m ← instantiateMVars m
     Meta.transform m (post := fun e => do
@@ -855,6 +886,10 @@ def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Ex
     let named ← conditions.zipIdx.mapM fun (c, i) => return (← nameFor c i, c)
     let claim ← mkAppM ``Returns #[mkApp (mkConst b.onto) real, mkConst (f ++ b.names ++ `code), came, y, toExpr stack]
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
+
+def outOfRegisters {α : Type} (backend : Backend) (name : Name) (count : Nat) : MetaM α := do
+  throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
+    Put a part of it in a function of its own, and write @[noinline] in front of that."
 
 /-- What `compile_def` does, for a function of this name. -/
 partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
@@ -972,7 +1007,8 @@ where
     let loop? := measure?.map fun measure => ({ measure, stack := mkFVar ⟨`LeanLean.stack⟩, code := codeFrom places.whole places.at_, tidy } : Loop)
     let xs := wordsOf (← inferType came) (← instOf came) came
     let compile (f : Name) : MetaM Unit := withLCtx outside instances do compileWith f (← getConstInfo f) trust? (made := true)
-    let reader : Reader := { backend, places, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m }
+    stands.set {}
+    let reader : Reader := { backend, places, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none, steps := ← IO.mkRef 0, spoken := ← IO.mkRef {} }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let (body, unfolds?) ← if loop?.isSome then do
         let eq? ← match forLoop? (← getEnv) name with
@@ -998,7 +1034,9 @@ where
         let again ← if pool then pure ways else allWays { reader with most := 64 } first parts body shared
         let tree := again.tree
         let tries := (List.range (backend.limits.room words.size + 1)).reverse.map fun full => again.map (Ways.along · (Ways.Tree.tidied full 0 [] tree))
-        pure ((tries.find? fits).getD ways)
+        let some ways := tries.find? fits |
+          outOfRegisters backend name words.size
+        pure ways
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
@@ -1176,8 +1214,7 @@ where
       (always : Nat) (allWhole : Array Expr → Expr) (loop? : Option Loop) (body : Expr) (unfolds? : Option Expr) (ways : Ways) (fns : Array Name) (c : Common) (y : Expr)
       (program code compiled : Name) : MetaM Unit := do
     let p : Whole := { fns := List.replicate fns.size default, count := c.count, tree := ways.tree }
-    unless backend.ok p do throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room c.count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
-      Put a part of it in a function of its own, and write @[noinline] in front of that."
+    unless backend.ok p do outOfRegisters backend name c.count
     let stack ← stackOf backend loop? params c.count ways
     let nat := mkConst ``Nat
     let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)

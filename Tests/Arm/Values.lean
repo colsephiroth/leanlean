@@ -20,6 +20,7 @@ compile_def biggest for arm
 compile_def second for arm
 compile_def first for arm
 compile_def both for arm
+compile_def dot for arm
 compile_def withEmpty for arm
 compile_def often for arm
 compile_def times for arm

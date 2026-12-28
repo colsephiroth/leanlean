@@ -175,15 +175,17 @@ where
     | _ => return
   add (a : Atom) := modify fun (seen, found) => (seen, if found.contains a then found else found.push a)
 
-/-- Is this gone when the program runs? -/
-def isGone (e : Expr) : MetaM Bool := do
-  let type ← instantiateMVars (← inferType e)
+/-- Is something of this type gone when the program runs? -/
+def isGoneType (type : Expr) : MetaM Bool := do
   if type.isAppOf ``Erased || type.isSort then return true
   let type' ← whnf type
   if type'.isSort then return true
   if type'.isForall then
     if ← forallTelescopeReducing type' fun _ r => return r.isSort then return true
   isProp type
+
+/-- Is this gone when the program runs? -/
+def isGone (e : Expr) : MetaM Bool := do isGoneType (← instantiateMVars (← inferType e))
 
 /-- May values of this type be copied and forgotten, whatever the open types are? Then there's nothing to follow. -/
 def isPlain (type : Expr) : MetaM Bool :=

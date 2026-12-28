@@ -40,6 +40,7 @@ import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ways
+import Tests.Arm.Algebra
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -197,6 +198,9 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
+  IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly `arm};{numbers (Lean.Grind.CommRing.Expr.toPoly.arm.code.map (·.toNat))}"
+  for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
   -- Functions that work with references.
   for (name, f, bytes) in codes_of Tests.Refs do
     IO.println s!"refs;Refs.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"

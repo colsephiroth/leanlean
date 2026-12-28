@@ -141,7 +141,8 @@
    "why": "Whole programs, with nothing in them from Lean's runtime or from C.",
    "goal": "Lean is itself a program: Linux starts it, it reads files, and it prints. A proof about each of its functions says nothing about that. So there has to be one for a whole program too.",
    "kids": [
-    "tiny-program"
+    "tiny-program",
+    "lean-part"
    ]
   },
   {
@@ -426,6 +427,29 @@
    ],
    "rests": [
     "write-file"
+   ]
+  },
+  {
+   "id": "lean-part",
+   "name": "A whole part of Lean itself",
+   "state": "built",
+   "does": "The algebra behind `grind`, one of Lean's own tactics. It takes a formula like `(x + y) ^ 2`, multiplies it out and puts it in order. All 36 of its functions compile as they stand in Lean. And there's a proof that what the machine code gives means the same as the formula, whatever `x` and `y` are.",
+   "why": "The first big test for LeanLean is to compile Lean itself. This is the first part of it where nothing is missing.",
+   "goal": "The goal is all of Lean, and that's reached one part at a time. This one shows that Lean's own source gets through as it stands, and that what Lean has proved about a function then holds for its machine code.",
+   "gap": "Lean's own `grind` doesn't run this code. A normal Lean program can't call functions that make values yet.",
+   "on": [
+    "LeanLean/Speaks.lean",
+    "LeanLean/Making.lean | partial def callers"
+   ],
+   "tried": [
+    "Tests/Algebra.lean | def formulas",
+    "Tests/X86/Algebra.lean",
+    "Tests/Arm/Algebra.lean"
+   ],
+   "kids": [
+    "make-values",
+    "big-numbers",
+    "below-zero"
    ]
   },
   {
@@ -2668,10 +2692,10 @@
    "id": "below-zero",
    "name": "Numbers below 0, with Int",
    "state": "built",
-   "does": "A function that makes values can use `Int`, with numbers as large as you like on both sides of 0: `+`, `-`, `*`, `/`, `%`, comparisons, and `match` on which side it is. It can keep them in lists, arrays, trees and structures. The answer is right for every input, or the function says that memory ran out.",
+   "does": "A function that makes values can use `Int`, with numbers as large as you like on both sides of 0: `+`, `-`, `*`, `/`, `%`, powers, comparisons, and `match` on which side it is. It can keep them in lists, arrays, trees and structures. The answer is right for every input, or the function says that memory ran out.",
    "why": "Lean's own code uses `Int` a lot. More than half of its functions need it somewhere, and the type that Lean keeps its expressions in has one too.",
    "goal": "`grind` and `omega`, two of Lean's provers, work with sums like `3 * x - 5 * y`, so their numbers can be below 0. Without `Int`, neither of them could compile.",
-   "gap": "Powers, bits, text and functions that only look at an `Int`.",
+   "gap": "Bits, text and functions that only look at an `Int`.",
    "proof": [
     {
      "of": "LeanLean.int_add",

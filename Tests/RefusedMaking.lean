@@ -94,14 +94,6 @@ error: These functions call each other, and so far I can only do that for one th
 #guard_msgs in
 compile_def sorted
 
-/-- Going through a tree takes stack for every level, and here that happens again and again in a loop. -/
-def build (xs : List UInt64) (t : Tree UInt64) : Tree UInt64 := match xs with | [] => t | x :: xs => build xs (insert t x)
-/--
-error: It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that.
--/
-#guard_msgs in
-compile_def build
-
 /-! ## In `New` -/
 
 def noMake (xs : List UInt64) : New (List UInt64) := return half xs
