@@ -21,6 +21,7 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Proofs
+import Tests.X86.Unknown
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -32,6 +33,7 @@ import Tests.X86.Handed
 import Tests.X86.Refs
 import Tests.X86.Fresh
 import Tests.X86.FreshMore
+import Tests.X86.FreshIO
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every

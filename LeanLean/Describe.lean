@@ -1,5 +1,6 @@
 import LeanLean.Layout
 import LeanLean.LeanLayout
+import LeanLean.Functions
 import Lean.Compiler.LCNF.ToImpureType
 
 /-! # Layer 5: what the values of a type are made of
@@ -229,40 +230,117 @@ def withoutNames (type : Expr) : MetaM Expr := return mkAppN type.getAppFn (← 
 /-- What the instance for an array inside another type says is the same as what the one for arrays says. The proof has the name of the instance with this behind it. -/
 def sameItems : Name := `_items
 
+/-- The variable for everything that's known about the rest of the program, if there's one around. With that, a claim can also be about values that nobody can describe. -/
+def lib? : MetaM (Option Expr) := return ((← getLocalInstances).findRev? (·.className == ``Lib)).map (·.fvar)
+
+/-- Which descriptions leave something out, as far as anybody asked. -/
+initialize leaving : EnvExtension (NameMap Bool) ← registerEnvExtension (pure {})
+
+/-- Does this description say `other` about a part of the value? Then any word stands for that part, and nobody can hand it on. It's the same for a `ByteArray`: so far a function can only look at one. -/
+partial def leavesOut (inst : Expr) : MetaM Bool := inst.getUsedConstants.anyM fun c => do
+  if c == ``Made.other || c == ``Made.bytes then return true
+  if let some b := (leaving.getState (← getEnv)).find? c then return b
+  let info ← getConstInfo c
+  unless info.type.getForallBody.getAppFn.isConstOf ``MadeOf do return false
+  let b ← (info.value?.map leavesOut).getD (pure false)
+  modifyEnv (leaving.modifyState · (·.insert c b))
+  return b
+
+/-- A number that nobody here can work with, and that Lean's compiler puts in a register as it is, without a cell. -/
+partial def bareNumber? (type : Expr) : MetaM Bool := do
+  let type ← whnf type
+  let some c := type.getAppFn.constName? | return false
+  if [``USize, ``Float, ``Float32].contains c then return true
+  let some i ← onlyField? c | return false
+  let .inductInfo info ← getConstInfo c | return false
+  let ctor := mkAppN (mkConst info.ctors.head! type.getAppFn.constLevels!) type.getAppArgs[:info.numParams]
+  forallTelescopeReducing (← inferType ctor) fun xs _ => do bareNumber? (← inferType xs[i]!)
+
+/-- With what's known about the rest of the program, for any chip and any layout. What gets written down about a type is for all of them. -/
+def anyLib {α : Type} (k : MetaM α) : MetaM α := do
+  if let some lib ← lib? then if (← inferType lib).getAppArgs.all (·.isFVar) then return ← k
+  withLocalDecl `T .implicit (mkApp (mkConst ``Target) (mkNatLit 64)) fun T => withLocalDecl `L .implicit (mkConst ``Layout) fun L => do
+    withLocalDecl `C .implicit (mkApp (mkConst ``Counts) L) fun C => withLocalDecl `lib .instImplicit (mkApp3 (mkConst ``Lib) T L C) fun _ => k
+
+/-- What such a value is made of. -/
+def otherOf (lib x : Expr) : MetaM Expr := return mkAppN (mkConst ``Lib.other) ((← inferType lib).getAppArgs ++ #[lib, ← inferType x, x])
+
 mutual
 
-/-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe. -/
+/-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe, except where something is known about the rest of the program: then that says what the value is made of. -/
 partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Expr) := do
+  let some lib ← lib? | madeOfKnown? type working
+  -- Only a function that somebody hands over gets the world as a word.
+  if ← isWorld type then return ← synthInstance? (← mkAppM ``MadeOf #[type])
+  if (← isGoneType type) || !(← isDefEq (← inferType type) (.sort 1)) then return none
+  let s ← saveState
+  let known ← try madeOfKnown? type working catch e => if e.isRuntime then throw e else do s.restore; pure none
+  if known.isSome then return known
+  let other (lib : Expr) : MetaM Expr := do return mkApp2 (mkConst ``MadeOf.mk) type (← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (← otherOf lib x))
+  let type ← instantiateMVars type
+  -- The name says that, so something with this type in it finds it too.
+  if type.hasFVar || type.hasMVar || type.getUsedConstants.any working.contains then return some (← other lib)
+  anyLib do
+    let some lib ← lib? | return
+    let args := (← inferType lib).getAppArgs.push lib
+    let value ← mkLambdaFVars args (← other lib)
+    addInstance (← define (.mkSimple s!"_other_{hash type}") (← inferType value) value) .global (eval_prio high)
+  return some (← other lib)
+
+/-- Another name for a type is made of the same. This writes it down, so that something with this type in it finds it too. -/
+partial def sameAs (type same : Expr) (working : List Name) : MetaM (Option Expr) := do
+  let type ← instantiateMVars type
+  if type.hasFVar || type.hasMVar || type.getUsedConstants.any working.contains then return ← madeOf? same working
+  anyLib do
+    let some lib ← lib? | return
+    let some inst ← madeOf? same working | return
+    let args := (← inferType lib).getAppArgs.push lib
+    let value ← mkLambdaFVars args (mkApp2 (mkConst ``id [1]) (← mkAppM ``MadeOf #[type]) inst)
+    addInstance (← define (.mkSimple s!"_same_{hash type}") (← inferType value) value) .global (eval_prio high)
+  synthInstance? (← mkAppM ``MadeOf #[type])
+
+partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Expr) := do
   let goal ← mkAppM ``MadeOf #[type]
-  if let some i ← synthInstance? goal then return some i
+  let find : MetaM (Option Expr) := do
+    let some i ← synthInstance? goal | return none
+    return if (← lib?).isSome && (← leavesOut i) then none else some i
+  if let some i ← find then return some i
   -- Another name for a type that's there already, like `def Offset := Int`.
   let same ← whnf type
+  if same.isForall && !type.isForall && (← lib?).isSome then return ← sameAs type same working
+  if let .forallE _ a b _ := same then
+    unless (← lib?).isSome && !b.hasLooseBVars do return none
+    for t in [a, b] do if (← madeOf? t working).isNone then return none
+    return ← find
   let some c := same.getAppFn.constName? | return none
   unless type.getAppFn.isConstOf c do return ← madeOf? same working
   -- An array is described already, but maybe not what's in it.
   if c == ``Array then
     let α := (← whnf type).appArg!
     unless (← inferType α) == .sort 1 && (← madeOf? α working).isSome do return none
-    return ← synthInstance? goal
+    return ← find
   -- What comes of an `IO` is described too, but maybe not the answer or the error in it. The world between those is nothing.
   if [``EST.Out, ``ST.Out].contains c then
     let args := (← whnf type).getAppArgs
     for i in [0:args.size] do if i + 2 != args.size then if (← madeOf? args[i]! working).isNone then return none
-    return ← synthInstance? goal
+    return ← find
   if working.contains c || ownWay.contains c then return none
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none
   unless (← inferType type) == .sort 1 do return none
   -- What's in it first.
   for a in (← whnf type).getAppArgs do if (← inferType a) == .sort 1 then if (← madeOf? a working).isNone then return none
-  -- What's in it can have another name too, and only then Lean finds what's written down.
-  let plain ← withoutNames type
-  let find : MetaM (Option Expr) := do
-    if let some i ← synthInstance? goal then return some i
-    if plain == type then return none else synthInstance? (← mkAppM ``MadeOf #[plain])
   if let some i ← find then return some i
-  describe info (← whnf type).getAppFn.constLevels! (c :: working)
+  -- What's in it can have another name too, and only without that Lean finds what's written down.
+  let plain ← withoutNames type
+  if plain != type then return ← madeOf? plain working
+  if (← lib?).isSome then anyLib do describe info (← whnf type).getAppFn.constLevels! (c :: working)
+  else describe info (← whnf type).getAppFn.constLevels! (c :: working)
   find
+
+/-- What to say about a part that nobody can describe. -/
+partial def leftOut (x : Expr) : MetaM Expr := do
+  if let some lib ← lib? then otherOf lib x else return mkConst ``Made.other
 
 /-- The number that a value is, for a type that `roleOf` calls `inside`. -/
 partial def numberIn (type x : Expr) : MetaM Expr := do
@@ -283,7 +361,7 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
     if let some m := same x then return some (linkedPart m)
     match ← madeOf? type working with
     | some i => return some (linkedPart (mkApp3 (mkConst ``MadeOf.made) type i x))
-    | none => return some (linkedPart (mkConst ``Made.other))
+    | none => return some (linkedPart (← leftOut x))
 
 /-- What a value is made of, if this constructor made it from these fields. -/
 partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (same : Expr → Option Expr) : MetaM Expr := do
@@ -291,7 +369,8 @@ partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (sam
   if let some i ← onlyField? ctor.induct then
     if let some m := same fields[i]! then return m
     let α ← inferType fields[i]!
-    return match ← madeOf? α working with | some i' => mkApp3 (mkConst ``MadeOf.made) α i' fields[i]! | none => mkConst ``Made.other
+    let some i' ← madeOf? α working | return ← leftOut fields[i]!
+    return mkApp3 (mkConst ``MadeOf.made) α i' fields[i]!
   let roles ← rolesOf c
   -- Does Lean see it the same way?
   let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
@@ -303,11 +382,18 @@ partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (sam
 /-- Write down what a type is made of. -/
 partial def describe (info : InductiveVal) (us : List Level) (working : List Name) : MetaM Unit := do
   let name := info.name
+  -- If it says something about values that nobody can describe, it's only there where somebody knows more about those. Then it comes first.
+  let lib? ← lib?
+  let libFor (value : Expr) : MetaM (Array Expr) := do
+    let some lib := lib? | return #[]
+    unless value.containsFVar lib.fvarId! do return #[]
+    return (← inferType lib).getAppArgs.push lib
   -- What nobody asked for isn't needed: an order says nothing about what it orders.
   let instanceFor (what : Name) (value : Expr) (params insts : Array Expr) : MetaM Name := do
-    let value ← mkLambdaFVars (params ++ insts.filter fun i => value.containsFVar i.fvarId!) value
-    let name ← define (name ++ what) (← inferType value) value
-    addInstance name .global (eval_prio default)
+    let lib ← libFor value
+    let value ← mkLambdaFVars (lib ++ params ++ insts.filter fun i => value.containsFVar i.fvarId!) value
+    let name ← define (name ++ if lib.isEmpty then what else what.appendAfter "_other") (← inferType value) value
+    addInstance name .global (if lib.isEmpty then eval_prio default else eval_prio high)
     return name
   if ← isChoice name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
@@ -333,7 +419,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       -- For `Trans` it depends on the relations if that's a proof, and then nothing is left. In Lean's own programs, a word says that too.
       let made ← if ← isGoneType α then pure (cellOf 0 []) else match ← madeOf? α working with
         | some i => pure (mkApp3 (mkConst ``MadeOf.made) α i field)
-        | none => pure (mkConst ``Made.other)
+        | none => leftOut field
       discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) params insts
       if ← isGoneType α then return
       -- In a register it's the same as what's in it.
@@ -364,13 +450,15 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         pure (mkApp3 (mkConst ``List.cons [0]) madeType first (rowIn more))
       return mkApp4 (mkConst ``Prod.mk [0, 0]) madeType madeAndRow.appArg! made row
     let mut names := #[]
+    let mut libs := #[]
     for ((type, made), j) in all.zipIdx do
       let made ← lambdaTelescope made fun xs b => do mkLambdaFVars xs (asMade (← answer (all.map (·.1)) type) b)
+      libs := libs.push (← libFor made)
       let value := mkApp2 (mkConst ``MadeOf.mk) type made
       -- For an array there's a proof about this below, and that names all of them.
       let (params, insts) := if all.size == 1 then (params, insts) else (params ++ insts, #[])
       names := names.push (← instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") value params insts)
-    for ((type, _), name) in all.zip names do if type.isAppOf ``Array then
+    for ((type, _), name, lib) in all.zip (names.zip libs) do if type.isAppOf ``Array then
       let some (_, list) := all.find? fun (t, _) => t.isAppOf ``List && t.appArg! == type.appArg! | throwError "no list"
       let α := type.appArg!
       let some inst ← synthInstance? (← mkAppM ``MadeOf #[α]) | throwError "I can't describe what's in this array:{indentExpr type}"
@@ -386,8 +474,8 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       let proof ← withLocalDeclD `xs type fun xs => do
         let l := mkApp2 (mkConst ``Array.toList [0]) α xs
         let same := mkApp5 (mkConst ``List.rec [0, 0]) α motive (mkApp2 (mkConst ``rfl [1]) madeList (mkApp (mkConst ``List.nil [0]) madeType)) next l
-        let says := mkApp3 (mkConst ``Eq [1]) madeType (mkApp3 (mkConst ``MadeOf.made) type (mkAppN (mkConst name) (params ++ insts)) xs) (mkApp (mkConst ``Made.array) (map l))
-        mkLambdaFVars (params ++ insts ++ #[xs]) (mkApp2 (mkConst ``id [0]) says (← mkCongrArg (mkConst ``Made.array) same))
+        let says := mkApp3 (mkConst ``Eq [1]) madeType (mkApp3 (mkConst ``MadeOf.made) type (mkAppN (mkConst name) (lib ++ params ++ insts)) xs) (mkApp (mkConst ``Made.array) (map l))
+        mkLambdaFVars (lib ++ params ++ insts ++ #[xs]) (mkApp2 (mkConst ``id [0]) says (← mkCongrArg (mkConst ``Made.array) same))
       addDecl <| .thmDecl { name := name ++ sameItems, levelParams := [], type := ← inferType proof, value := proof }
 
 end
@@ -432,6 +520,7 @@ def deepWith (parts : Array Expr) : MetaM Expr := do
 
 /-- How deep the values of a type are. If there's no `Deep` for it yet, this makes one. -/
 def deepOf? (type : Expr) : MetaM (Option Expr) := do
+  unless ← isDefEq (← inferType type) (.sort 1) do return none
   let goal ← mkAppM ``Deep #[type]
   if let some i ← synthInstance? goal then return some i
   let some c := (← whnf type).getAppFn.constName? | return none
