@@ -22,6 +22,7 @@ import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Proofs
 import Tests.X86.Unknown
+import Tests.X86.Widths
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay

@@ -56,6 +56,8 @@ import Tests.X86.RefsClaims
 import Tests.X86.FreshIO
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
+import Tests.X86.Widths
+import Tests.X86.WidthsClaims
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -100,6 +102,7 @@ import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs
 import Tests.Arm.Unknown
+import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay

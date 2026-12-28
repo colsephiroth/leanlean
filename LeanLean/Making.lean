@@ -487,7 +487,7 @@ def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
 
 /-- What `omega` reads as one number, in a question or a note about numbers. -/
 partial def plainParts (e : Expr) : StateT (Std.HashSet Expr) MetaM Unit := do
-  let e := e.consumeMData
+  let e := e.consumeMData.headBeta
   if (← get).contains e || (e.nat? <|> e.rawNatLit?).isSome || e.isSort then return
   match e with
   | .const .. => return
@@ -529,7 +529,7 @@ initialize unproved : IO.Ref (Std.HashSet (Expr × List Expr)) ← IO.mkRef {}
 
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
-  let p ← instantiateMVars p
+  let p := (← instantiateMVars p).headBeta
   let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := withTypesOnly do
     let others := (← saysNothing (← facts.foldrM (fun (q, _) p => mkArrow q p) p)) ++ without
     let mut notes := []
@@ -549,11 +549,10 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
       return some (← instantiateMVars g)
     catch e =>
       if e.isInterrupt then throw e
-          unproved.modify (·.insert asked)
+      unproved.modify (·.insert asked)
       return none
   -- With large numbers around, Lean can also get lost.
-  let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
-    tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
+  let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
   let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
   -- Nor how big the number of a letter can get.
@@ -696,7 +695,7 @@ where
     | some (_, a, b) => parts b (parts a (out.push e))
     | none => out.push e
   notes (p : Expr) : MetaM (Array (Array Expr × Array Expr)) := do
-    let p := p.consumeMData
+    let p := p.consumeMData.headBeta
     let below (a b : Expr) := #[(parts a, #[b])]
     match p.getAppFnArgs with
     | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) | (``GE.ge, #[_, _, b, a]) => return below a b
@@ -713,7 +712,7 @@ where
       | .forallE _ a b _ => if a.hasLooseBVars || b.hasLooseBVars then return #[] else return (← notes a) ++ (← both a) ++ (← notes b)
       | _ => return #[]
   both (p : Expr) : MetaM (Array (Array Expr × Array Expr)) := do
-    let p := p.consumeMData
+    let p := p.consumeMData.headBeta
     match p.getAppFnArgs with
     | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) | (``GE.ge, #[_, _, b, a]) => return #[(parts b, #[a])]
     | (``Not, #[a]) => notes a
