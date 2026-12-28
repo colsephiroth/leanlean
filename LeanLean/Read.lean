@@ -171,6 +171,9 @@ initialize forLoops : SimplePersistentEnvExtension (Name × Expr × Name) (NameM
     addEntryFn := fun m (n, c) => m.insert n c
     addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
 
+/-- Is this one of the names that `nameRests` gives? -/
+def isRest (f : Name) : Bool := match f with | .str _ s => s.startsWith "_rest_" | _ => false
+
 def forLoop? (env : Environment) (f : Name) : Option (Expr × Name) := (forLoops.getState env).find? f
 
 /-- A function that calls itself. -/
@@ -200,6 +203,8 @@ structure Reading where
   /-- What the first `closed` of these stand for, with no placeholders left in it. -/
   closed  : Nat := 0
   stand   : Std.HashMap Expr Expr := {}
+  /-- Is this a function that's long enough for `nameRests`? -/
+  long    : Bool := false
   /-- The proof that the account is as it is: its type is `Account start lent acts tokens`. -/
   account : Expr
   /-- Arguments that have been taken apart. -/
@@ -288,6 +293,8 @@ structure Reader where
   /-- Compile a function that the reader made. -/
   compile : Name → MetaM Unit
   mark    : IO.Ref (Option Mark)
+  /-- How many steps have a name so far. -/
+  steps   : IO.Ref Nat
   /-- How many names there are at the start. A mark is only good where there are no others. -/
   names   : Nat := 0
 
@@ -354,6 +361,34 @@ structure Found where
 
 /-! ## Saying things -/
 
+/-- `(⟨a, h⟩ : Subtype p).val` is `a`. -/
+partial def partsOut (e : Expr) : Expr := e.replace fun x => match x.getAppFnArgs with
+  | (``Subtype.val, #[_, _, s]) => let s := partsOut s; if s.isAppOfArity ``Subtype.mk 4 then some (s.getArg! 2) else some (mkApp x.appFn! s)
+  | _ => none
+
+/-- What a step gives gets a name, if it's long: a definition for it, applied to everything that it speaks of. The next step speaks of this one, and the one after that of both. So without names, what the
+function knows after fifty steps would be all fifty of them, and that again in every question and every proof on the way. -/
+def stepNamed (e : Expr) : ReadM Expr := do
+  let e := if (← get).long then partsOut e else e
+  if e.approxDepth < 8 then return e
+  let lctx ← getLCtx
+  let used := collectFVars {} e
+  unless used.fvarIds.all (lctx.contains ·) do return e
+  let xs := (lctx.sortFVarsByContextOrder (← used.addDependencies).fvarIds).map mkFVar
+  if ← xs.anyM fun x => return (← x.fvarId!.getDecl).isLet then return e
+  let r ← read
+  let n ← r.steps.modifyGet fun n => (n, n + 1)
+  let name := r.self ++ r.backend.names ++ (`step).appendIndexAfter n
+  let value ← mkLambdaFVars xs e
+  if value.hasMVar then return e
+  let type ← inferType value
+  if ← isProof e then addDecl <| .thmDecl { name, levelParams := [], type, value } else
+    -- So that Lean first compares what they're about, and looks into them only if that's not enough.
+    let hints := .regular (getMaxHeight (← getEnv) value + 1)
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints, safety := .safe }
+    setReducibleAttribute name
+  return mkAppN (mkConst name) xs
+
 /-- Put back what the placeholders stand for.
 
 What a placeholder stands for can have older ones in it. So each one is worked out once, from the older ones, and kept. Then a part that shows up in many places is one part in
@@ -365,7 +400,7 @@ def known (e : Expr) : ReadM Expr := do
     e.replace fun x => if !x.hasExprMVar then some x else if x.isMVar then stand[x]? else none
   if s.closed < s.holes.size then
     let mut stand := s.stand
-    for (hole, term) in s.holes[s.closed:] do stand := stand.insertIfNew hole (put (close term) stand)
+    for (hole, term) in s.holes[s.closed:] do unless stand.contains hole do stand := stand.insert hole (← stepNamed (put (close term) stand))
     modify fun s => { s with stand, closed := s.holes.size }
   return put (close e) (← get).stand
 
@@ -1175,6 +1210,18 @@ def gotWord (k : Nat) (w : Expr) : ReadM (Num × Expr) := return (.got k, ← gl
 def addFact (h : Expr) : ReadM Unit := modify fun s => if s.facts.contains h then s else { s with facts := s.facts.push h }
 
 def addFactOf (type h : Expr) : ReadM Unit := addFact (hinted type h)
+
+/-- What a step gives, with placeholders for long proofs in it, and for what's only there for the proofs. Otherwise it would have everything before it in it, over and over. -/
+partial def apart (e : Expr) : ReadM Expr := do
+  if !(← get).long || e.isMVar || e.isFVar || e.approxDepth < 8 then return e
+  if (← isProof e) || (e.isAppOf ``Erased.mk && (e.find? (·.isConstOf ``spend)).isNone) || (← inferType e).isAppOf ``Erased then
+    let hole ← mkFreshExprMVar (← inferType e) .syntheticOpaque
+    modify fun s => { s with holes := s.holes.push (hole, e) }
+    return hole
+  let some ctor ← isConstructorApp? e | return e
+  unless e.getAppFn.isConstOf ctor.name do return e
+  let args := e.getAppArgs
+  return mkAppN e.getAppFn (args[:ctor.numParams].toArray ++ (← args[ctor.numParams:].toArray.mapM apart))
 
 /-- What comes out of two numbers. `rule` says what that is for the type that they have in Lean. -/
 def both (rule : Name) (op : Op) (a b : Num × Expr) (values : Array Expr) (more : Array Expr := #[]) : ReadM (Num × Expr) := do
@@ -2512,9 +2559,10 @@ partial def oneStep (e type : Expr) (last : Bool := false) : ReadM Found := do
   match e with
   | .letE _ _ v b _ =>
     let r ← goThrough v
-    if ← isProof r.val then addFact r.val
+    let isProof ← isProof r.val
+    if isProof then addFact r.val
     match r.same? with
-    | none => goThrough (b.instantiate1 r.val) last
+    | none => goThrough (b.instantiate1 (← apart r.val)) last
     | some h => next e (← swap v r.val h b) last
   | .proj c i s =>
     let r ← goThrough s
@@ -2528,9 +2576,10 @@ partial def oneStep (e type : Expr) (last : Bool := false) : ReadM Found := do
     match e.getAppFn.consumeMData with
     | .lam _ _ b _ =>
       let r ← goThrough args[0]!
-      if ← isProof r.val then addFact r.val
+      let isProof ← isProof r.val
+      if isProof then addFact r.val
       match r.same? with
-      | none => goThrough (mkAppN (b.instantiate1 r.val) args[1:]) last
+      | none => goThrough (mkAppN (b.instantiate1 (← apart r.val)) args[1:]) last
       | some h => next e (← swap args[0]! r.val h (mkAppN b args[1:])) last
     | .letE n t v b d => goThrough (.letE n t v (mkAppN b args) d) last
     | .const f _ => known? e f args last
@@ -2724,6 +2773,10 @@ where
 
 /-- What a function with a name does. -/
 partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
+  -- That's only a name for what the function still does, and its arguments are there already.
+  if isRest f then if let some e' ← unfoldDefinition? e then
+    modify ({ · with long := true })
+    return ← goThrough e' last
   -- `p + c`, for a place in a string and a letter: that's no number yet, but it says what it means.
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   match f, args with

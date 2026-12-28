@@ -469,11 +469,11 @@ def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.m
 
 /-- Of a proof that got a name, or of what a function gave back, only the type counts. So a theorem that uses it holds for all others like it too, and Lean doesn't have to go through that call again each time. -/
 def onlyItsType (d : LocalDecl) : MetaM Bool := do return d.isLet && (d.type.isAppOfArity ``Subtype 2 || (← isProp d.type))
-/-- Do this without looking at what those are. -/
+/-- Do this without looking at what those are, or at where a word came from. -/
 def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
   let mut lctx ← getLCtx
   for d in lctx do
-    if ← onlyItsType d then
+    if (← onlyItsType d) || d.value?.any (·.isAppOf ``Pool.get) then
       lctx := lctx.modifyLocalDecl d.fvarId fun d => .cdecl d.index d.fvarId d.userName d.type .default d.kind
   withLCtx lctx (← getLocalInstances) k
 
@@ -2001,6 +2001,8 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   -- What it depends on can be a field of one.
   unless places.any fun i => mentions major args[i]! do
     if let .proj _ _ b ← fieldOf major then if let some spot ← apart b then return spot
+    -- Or it's a question of the `match` itself. With the cases `0`, `1` and `n + 2`, that's whether `n` is 0. Then the `match` opens up, so that the question is there for everybody to see.
+    if let .const c _ := f then if (← getMatcherInfo? c).isSome then if let some e' ← delta? e (· == c) then return { todo := .again (← headFirst e'.headBeta) none, e }
   -- Or the type of another one speaks of it, because there's a proof in there, like in a `Fin xs.length`.
   for i in places do
     if args[i]!.isFVar && args[i]! != major then if mentions major (← inferType args[i]!) then
@@ -2981,7 +2983,8 @@ where
         naming `link wordType x fun x => do
           let seenT := mkAppN (mkConst ``LeanLean.Seen) #[mkNatLit 64, m.way.layout, m.way.C, m.desk, s.bytes, ← sayAll s.has (m.tail),
             ← mkListLit (mkApp2 (mkConst ``Prod [0, 0]) wordType madeType) [mkApp4 (mkConst ``Prod.mk [0, 0]) wordType madeType x pm]]
-          sharing.sharedNow s x pm (← s.rest 0) (saying seenT seen) fun s P fine => do
+          noting seenT seen fun seen => do
+          sharing.sharedNow s x pm (← s.rest 0) seen fun s P fine => do
             let type ← inferType p.v
             let free ← neverAddress type
             let has := .value p.v x p.v free :: s.has
@@ -4503,6 +4506,46 @@ where
 
 /-! ## The whole function -/
 
+/-- A definition for `e`, or a theorem if it's a proof, applied to everything that it speaks of. That's only possible if it makes sense without knowing what the names in it stand for. A name for a part of
+something is the exception, because the part can stand there itself. If that's not enough for a proof, it's nearly always about the last thing that got a name or two, so then it says what those are. -/
+partial def namedAs (name : Name) (type e : Expr) : MetaM (Option Expr) := do
+  let isThm ← isProp type
+  let mut open_ : Array FVarId := #[]
+  for _ in [0:if isThm then 4 else 1] do
+    let parts := (← getLCtx).foldl (init := #[]) fun parts d => match d.value? with
+      | some v => if isPart v || open_.contains d.fvarId then parts.push (d.toExpr, v) else parts
+      | none => parts
+    let said (e : Expr) : Expr := parts.foldr (init := e) fun (x, v) e => e.replaceFVar x v
+    let (type, value) := (said type, said e)
+    let mut used : FVarIdSet := {}
+    let mut todo := (collectFVars (collectFVars {} value) type).fvarIds
+    while !todo.isEmpty do
+      let x := todo.back!
+      todo := todo.pop
+      if used.contains x then continue
+      used := used.insert x
+      todo := todo ++ (collectFVars {} (said (← x.getType))).fvarIds
+    let xs := (← getLCtx).foldl (init := #[]) fun xs d => if used.contains d.fvarId then xs.push d.toExpr else xs
+    let close (forall_ : Bool) (e : Expr) : MetaM Expr := do
+      xs.size.foldRevM (init := e.abstract xs) fun i _ e => do
+        let d ← xs[i].fvarId!.getDecl
+        let type := (said d.type).abstractRange i xs
+        return if forall_ then .forallE d.userName type e .default else .lam d.userName type e .default
+    let (type, value) := (← close true type, ← close false value)
+    let d := if isThm then Declaration.thmDecl { name, levelParams := [], type, value } else .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
+    let env ← getEnv
+    try
+      withOptions (Elab.async.set · false) (addDecl d)
+      return some (mkAppN (mkConst name) xs)
+    catch _ => setEnv env
+    let some x ← xs.reverse.findM? fun x => do let d ← x.fvarId!.getDecl; return d.isLet && !(← onlyItsType d) | return none
+    open_ := open_.push x.fvarId!
+  return none
+where
+  isPart (v : Expr) : Bool := match v.consumeMData with
+    | .proj _ _ b => b.isFVar || isPart b
+    | v => (v.isAppOfArity ``Subtype.val 3 || v.isAppOfArity ``Prod.fst 3 || v.isAppOfArity ``Prod.snd 3) && (v.appArg!.isFVar || isPart v.appArg!)
+
 /-- Give each proof in `e` a name of its own, as a theorem.
 
 What the pool holds after a step depends on what went in, and a proof goes in with each step. So with all the proofs written out, what the pool holds after a hundred steps would have a hundred proofs in it, one inside of the
@@ -4529,6 +4572,9 @@ where
   /-- What it's about can use things that got a name on the way. The theorem says the others again. -/
   named (t v : Expr) : StateT Nat MetaM Expr := do
     if v.isAtomic then return v
+    let i ← getModify (· + 1)
+    let name := root ++ (`_proof).appendIndexAfter i
+    if let some e ← namedAs name t v then return e
     let mut used : FVarIdSet := {}
     let mut todo := (collectFVars (collectFVars {} t) v).fvarIds
     while !todo.isEmpty do
@@ -4539,8 +4585,6 @@ where
       let d ← x.getDecl
       todo := todo ++ (collectFVars (collectFVars {} d.type) (if ← onlyItsType d then d.type else d.value?.getD d.type)).fvarIds
     let xs := (← getLCtx).foldl (init := #[]) fun xs d => if used.contains d.fvarId then xs.push d.toExpr else xs
-    let i ← getModify (· + 1)
-    let name := root ++ (`_proof).appendIndexAfter i
     let close (forall_ : Bool) (e : Expr) : MetaM Expr := do
       xs.size.foldRevM (init := e.abstract xs) fun i _ e => do
         let d ← xs[i].fvarId!.getDecl
@@ -4551,6 +4595,26 @@ where
     let value ← close false v
     addDecl <| .thmDecl { name, levelParams := [], type, value }
     return mkAppN (mkConst name) (← xs.filterM fun x => do let d ← x.fvarId!.getDecl; return !d.isLet || (← onlyItsType d))
+
+/-- What a function still does after a question gets a name, if that's much. Otherwise it would be there in full behind every question before it, and in every step of the proof up to there. With names, each
+of them says only the name of the next one. -/
+partial def nameRests (root : Name) (e : Expr) : MetaM Expr := do (visit e).run' 1
+where
+  visit (e : Expr) : StateT Nat MetaM Expr := do
+    match e with
+    | .letE n t v b _ => withLetDecl n t v fun x => do mkLetFVars #[x] (usedLetOnly := false) (← visit (b.instantiate1 x))
+    | .lam n t b bi => withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← visit (b.instantiate1 x))
+    | .mdata d b => return .mdata d (← visit b)
+    | .app .. =>
+      unless e.isAppOf ``dite || e.isAppOf ``ite do return e
+      return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i == 3 || i == 4 then rest a else visit a)
+    | _ => return e
+  /-- One of the two ways to go on. -/
+  rest (e : Expr) : StateT Nat MetaM Expr := do
+    let e ← visit e
+    if (← e.numObjs) < 60 then return e
+    let i ← getModify (· + 1)
+    return (← namedAs (root ++ (`_rest).appendIndexAfter i) (← inferType e) e).getD e
 
 /-- How a function calls itself, if it does, as a function of the arguments that are there when the program runs. -/
 def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun xs e => do
@@ -4962,7 +5026,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                     withReader ({ · with args := names, values := values.map sub }) do
                       let (needs', is) ← opened need (names ++ spare)
                       s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
-          addLow name all type self (← nameProofs name (← instantiateMVars body)) size? (measure?.map (·.beta args)) (always := lifted)
+          addLow name all type self (← nameRests name (← nameProofs name (← instantiateMVars body))) size? (measure?.map (·.beta args)) (always := lifted)
     -- Whoever asked for a call to `f` means the function that does the work too.
     if let some f := what.getLambdaBody.getAppFn.constName? then
       if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))

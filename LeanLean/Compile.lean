@@ -354,7 +354,7 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
   let s ← get
   let keeps? ← if owned.isEmpty || !s.backs.all (·.isSome) then pure none else some <$> lastLine s found.val finish
   r.gs.mvarId!.assign (listOf (sized ``Got) (s.everything (max r.most (r.backend.limits.room r.words.size))).toList)
-  for (hole, term) in s.holes do hole.mvarId!.assign term
+  for (hole, _) in s.holes do unless ← hole.mvarId!.isAssigned do hole.mvarId!.assign (← known hole)
   let all (e : Expr) : ReadM Expr := instantiateMVars e
   return {
     events := ← s.events.mapM fun
@@ -977,7 +977,7 @@ where
     let loop? := measure?.map fun measure => ({ measure, stack := mkFVar ⟨`LeanLean.stack⟩, code := backend.of ``Pieces.bytesOf #[mkConst program], tidy } : Loop)
     let xs := wordsOf (← inferType came) (← instOf came) came
     let compile (f : Name) : MetaM Unit := withLCtx outside instances do compileWith f (← getConstInfo f) trust? (made := true)
-    let reader : Reader := { backend, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none }
+    let reader : Reader := { backend, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none, steps := ← IO.mkRef 0 }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let (body, unfolds?) ← if loop?.isSome then do
         let eq? ← match forLoop? (← getEnv) name with
