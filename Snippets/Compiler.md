@@ -743,7 +743,7 @@ structure Job where
 def Job.add (j : Job) (n : Nat) : Job := { j with steps := n :: j.steps }
 compile_def Job.add
 
-theorem add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+theorem job_add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made j) :: .value v (made n) :: others)) :
     MakesAnywhere lib.on Job.add.code leanCounts desk (desk, w, v, P) (j.add n) others P (Job.add.room j n) 256
 ```
@@ -1187,10 +1187,11 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
+  other : ∀ {α : Type}, α → Made
 ```
 
-- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s.
-- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s, and what each x is made of that nobody here can describe.
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. `other` is for [values that nobody here can describe](#making-values-and-cleaning-up), and a claim holds for every `other`. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 
