@@ -4372,8 +4372,8 @@
    "where": "program code",
    "purpose": "The program, as anybody would write it. The last line makes a file out of it that Linux can start.",
    "code": "def main : IO Unit := do\n  let mut board := gun\n  for _ in [0:840] do\n    IO.print board.show\n    IO.sleep 50\n    board := board.next\n\ncompile_program main with 256 MB",
-   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds. main.file is that program as {size} bytes",
-   "english": "Print the board, wait a moment, take a step, 840 times. It runs as a normal Lean program too. `compile_program` makes `main.file`, all {size} bytes of it, with nothing in it from C or from Lean's runtime."
+   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds. main.file is that program as a file of about 20 kB",
+   "english": "Print the board, wait a moment, take a step, 840 times. It runs as a normal Lean program too. `compile_program` makes `main.file`, a file of about 20 kB, with nothing in it from C or from Lean's runtime."
   }
  ]
 }
