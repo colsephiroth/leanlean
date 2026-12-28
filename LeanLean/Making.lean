@@ -5210,7 +5210,13 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let unwanted := s.unwanted m.args inCell.isNone
     -- If it's too much already, there's no need to write the rest of it this way.
     if !m.way.packs then
-      let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a | .store _ => none).eraseDups
+      -- What a call uses up is in its arguments then, and only the rest has to stay somewhere.
+      let isCall := spot.todo matches .call
+      let rest := spot.fill (mkConst ``Nat.zero)
+      let words := (← s.has.filterMapM fun h => match h with
+        | .value v w _ _ => return if isCall && (spot.whole || !(← s.wants v rest)) then none else some w
+        | .room a .. => return some a
+        | .store _ => return none).eraseDups
       if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
     -- With few registers left, what nobody needs goes first, before the next cell gets opened.
     -- Only a question about something that's in a register comes before that. The answer to it needs no register any more after that.
