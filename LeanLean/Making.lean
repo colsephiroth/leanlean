@@ -514,6 +514,8 @@ where
 
 /-- Functions that could go right where they're used, but there aren't enough registers for that. So they get called. -/
 initialize setApart : IO.Ref NameSet ← IO.mkRef {}
+/-- The names of the functions that are being written right now. What they call can't have those. -/
+initialize inWork : IO.Ref NameSet ← IO.mkRef {}
 /-- Does this function get called, and not written out where it's used? -/
 def getsCalled (c : Name) : CoreM Bool := return (← callsItself c) || Lean.Compiler.hasNoInlineAttribute (← getEnv) c || (← setApart.get).contains c
 
@@ -5392,7 +5394,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let mut name := base
   let mut i := 1
   -- Its room comes first, and on the way there may already be another one that wants the same name.
-  while [name, name ++ `room].any (← getEnv).contains do
+  while [name, name ++ `room].any (← getEnv).contains || (← inWork.get).contains name do
     i := i + 1
     name := base.appendIndexAfter i
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
@@ -5402,10 +5404,13 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
     let old ← getEnv
-    let (low, _) ← (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
+    let before ← inWork.get
+    inWork.set (before.insert name)
+    let (low, _) ← try (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
       let low ← makeLow ours backend root (what :: doing) w how
       unless measure?.isSome && low.deep do compileNow backend low how
       return low).run
+      finally inWork.set before
     if measure?.isSome && low.deep then throw (.internal needsCare)
     unless old.contains low.name do how.done.set (some (← getEnv))
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
