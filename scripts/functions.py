@@ -1845,7 +1845,7 @@ MAKES = {
     "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
 
 
-NOT_IN_MAKING = {"refund", "Values.noMark", "forget", "leaveIt", "next", *(n for n in MAKES if n.startswith("Ending."))}
+NOT_IN_MAKING = {"refund", "Values.noMark", "forget", "leaveIt", "next"}
 
 
 # Functions to hand over: what each one remembers, what it does, and how much new memory a call can take. While a test runs, `ADDRESSES` says where the code of each one is.
@@ -1981,6 +1981,7 @@ MAKES |= {
     "Ending.halve": (["nat"] * 2, ("pair", "byte", "nat"), halve, lambda n, a: CONS + halvings(a), None),
     "Ending.countIO": (["nat"], ("or error", "nat"), lambda n: ("error", "13") if n > 10 and n % 3 == 1 else n if n <= 10 else 9 + n % 3 - 3 * (n % 3 > 1), lambda n: 16 + 200, None),
     "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Ending.")}
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
