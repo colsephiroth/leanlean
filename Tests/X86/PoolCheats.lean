@@ -418,10 +418,10 @@ theorem num_after {c : Piece} {m : Mem 64} (in_ : c.In m) (has : ∀ a, c.Has a 
 
 /-! ### The cheats
 
-`forget` gets a list and doesn't need it, `same` gives it back, and `next` makes a new one. -/
+`forget` gets a list and doesn't need it, `leaveIt` gives it back, and `next` makes a new one. -/
 
 def forget (_xs : List UInt8) : List UInt8 := []
-def same (xs : List UInt8) : List UInt8 := xs
+def leaveIt (xs : List UInt8) : List UInt8 := xs
 def next (xs : List UInt8) : List UInt8 := xs.map (·.wrappingAdd 1)
 
 /-- **A leak.** The answer is right, and nothing else in memory changes. The list is still there, and nobody has it any more. -/
@@ -551,9 +551,9 @@ theorem freeing_it_twice_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.b
 /-- **A count that's off by one.** Somebody else has the list too, and this says that nobody does. -/
 def countsTooLow : List Byte := assemble [.num rax 1, .store rsi 0 rax, .mov rax rsi, .ret]
 theorem counting_too_low_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others) →
-    Makes linux countsTooLow leanCounts 4096 ((4096 : Word), w, P) (same [7]) others P 0 0 := by
+    Makes linux countsTooLow leanCounts 4096 ((4096 : Word), w, P) (leaveIt [7]) others P 0 0 := by
   intro keeps
-  obtain ⟨r, g, rax, in_, has⟩ := left_in_pool same countsTooLow 5 2 0 (.inr rfl) (by decide) (by decide +kernel) keeps
+  obtain ⟨r, g, rax, in_, has⟩ := left_in_pool leaveIt countsTooLow 5 2 0 (.inr rfl) (by decide) (by decide +kernel) keeps
   have w : r.1 = 8192 := rax.trans (by decide +kernel)
   have fine := (g.found (by rw [w]; decide)).1
   rw [w] at fine
@@ -629,7 +629,7 @@ end
 /-! With the code from `compile_def`, the promise holds. -/
 
 compile_def forget
-compile_def same
+compile_def leaveIt
 compile_def next
 example (w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others)) :
     Makes linux forget.code leanCounts 4096 ((4096 : Word), w, P) (forget [7]) others P 0 192 := forget.compiled [7] 4096 w others P h

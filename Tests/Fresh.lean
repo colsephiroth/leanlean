@@ -56,6 +56,15 @@ def doubled (xs : List UInt64) : List UInt64 := match xs with
 /-- Two that go through a list, however long it is. The first one has a name already. -/
 def deeper (k : UInt64) : List (List UInt64 → List UInt64) := [doubled, fun xs => k :: doubled xs]
 
+/-! These three make what the functions in `Tests/Handed.lean` want to get. The tests on a chip make one with these, and hand it over. -/
+
+/-- One that says yes or no. -/
+def below (k : Nat) : Option (Nat → Bool) := some fun x => x < k
+/-- One that gets a list and then a number. -/
+def listFirst (k : Nat) : Option (List Nat → Nat → List Nat) := some fun xs x => (x + k) :: xs
+/-- The same, the other way around. -/
+def listLast (k : Nat) : Option (Nat → List Nat → List Nat) := some fun x xs => (x + k) :: xs
+
 /-! ## Make some and use them -/
 
 /-- Call each of these. -/
