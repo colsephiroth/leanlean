@@ -1786,6 +1786,12 @@ partial def yesOrNo (s : Now) (e q inst : Expr) : MetaM Spot := do
   | ``Decidable.isTrue, #[_, _] => return ← again (mkConst ``true) none
   | ``Decidable.isFalse, #[_, _] => return ← again (mkConst ``false) none
   | ``Decidable.intro, #[_, b, _] => return ← again b none
+  -- For two lists there are two ways to say it. One looks at both of them first, and that's good for `xs = []`. The other one is only a call.
+  | ``instDecidableEqList, #[α, d, xs, ys] =>
+    let isMade (e : Expr) : Bool := e.isAppOf ``List.nil || e.isAppOf ``List.cons
+    unless isMade xs || isMade ys do
+      let d' := mkApp4 (mkConst ``List.hasDecEq inst.getAppFn.constLevels!) α d xs ys
+      return ← again (get q d') (some (mkAppN (mkConst ``decide_back) #[q, q, ← mkEqRefl q, d', inst]))
   | ``ite, #[_, p, d, a, b] => return ← again (mkApp5 (mkConst ``ite [1]) (mkConst ``Bool) p d (get q a) (get q b)) (some (mkApp5 (mkConst ``decide_ite) q p d a b))
   | ``dite, #[_, p, d, a, b] =>
     let under (t : Expr) (z : Expr) : Expr := .lam `h t (get (q.liftLooseBVars 0 1) (.headBeta (.app (z.liftLooseBVars 0 1) (.bvar 0)))) .default
@@ -2046,6 +2052,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
     -- A structure with only one thing in it is that thing.
     let (a, whole) ← onlyIn args[i]!
     let put (i : Nat) (z : Expr) := mkAppN f (args.set! i (whole z))
+    -- The question speaks of it too, so it changes everywhere.
+    let there (i : Nat) (z : Expr) := if q?.isSome then e.replace fun x => if x == a then some z else none else put i z
     match ← mattersFor (← inferType a) with
     | .gone => continue
     | m =>
@@ -2054,7 +2062,7 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       if (← whnfR (← inferType a)).isConstOf ``Nat && !isPure s a then
         -- `n + 1` is enough to go on, whatever `n` is.
         if a.isAppOfArity ``Nat.succ 1 then continue
-        if let some spot ← sideOfNat s a then return spot.inside (out ∘ put i)
+        if let some spot ← sideOfNat s a then return spot.inside (there i)
         continue
       if ← pure !(waits && (← isNative (← inferType a))) <&&> settled s a then continue
       -- `Int.ofNat n` is enough to go on too. If what comes next needs that number more than once, it's worked out first.
@@ -2071,7 +2079,7 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
         if let some e' := twice then return { todo := .again (out e') none, e }
         continue
       let spot ← find s a (m == .linked && !(← isNative (← inferType a)))
-      unless spot.todo matches .done do return spot.inside (out ∘ put i)
+      unless spot.todo matches .done do return spot.inside (there i)
   -- Now Lean can say where it gets stuck.
   let stuck ← match ← withConfig (fun c => { c with zetaDelta := false }) (reduceMatcher? inner) with
     | .reduced e' => return { todo := .again (out e') none, e }

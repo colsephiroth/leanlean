@@ -980,7 +980,7 @@ compile_def nothingIn
 - **Math:** nothingIn.decided(xs) = 1 if xs = [], and 0 otherwise
 - **English:** the claim is about `nothingIn.decided`, which is `true` where `nothingIn` has a proof that the list is empty, and `false` where it has one that it isn't.
 
-The compiler goes through the function the way it's written, and leaves out every proof in it. This works for `if`, `a == b`, `decide`, and for `∧`, `∨` and `¬` of such questions. What doesn't work yet is one for all types at once that calls itself, like the one for `List α`.
+The compiler goes through the function the way it's written, and leaves out every proof in it. This works for `if`, `a == b`, `decide`, and for `∧`, `∨` and `¬` of such questions. For two lists, a function that makes values gets one of its own that compares only those. A function that only looks can't do that yet.
 
 ## Numbers of any size
 

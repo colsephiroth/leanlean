@@ -1,3 +1,4 @@
+import Tests.Decided
 import LeanLean
 import Tests.Functions
 import Tests.New
@@ -66,7 +67,7 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
   let small : List (List Nat) :=
     if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep ∨ f = ``upTo then (List.range 100).map fun n => [n]
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
-    else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum, ``Values.instDecidableEqShape.decEq.decided, ``Values.Shape.same, ``Values.Shape.which] then (List.range 40).map fun n => [n]
+    else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum, `Tests.Values.instDecidableEqShape.decEq.decided, ``Values.Shape.same, ``Values.Shape.which] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
     else if f = ``Handed.oneEach then (List.range 24).map (List.replicate 9)

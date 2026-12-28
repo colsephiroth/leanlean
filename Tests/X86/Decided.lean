@@ -24,5 +24,6 @@ compile_def instDecidableEqChain.decEq
 compile_def oneIfOther
 compile_def dropSame
 compile_def oneIfSame
+compile_def oneIfEqual
 
 end Tests.Making

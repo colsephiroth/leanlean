@@ -24,5 +24,6 @@ compile_def instDecidableEqChain.decEq for arm
 compile_def oneIfOther for arm
 compile_def dropSame for arm
 compile_def oneIfSame for arm
+compile_def oneIfEqual for arm
 
 end Tests.Making

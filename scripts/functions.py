@@ -1445,6 +1445,7 @@ MAKES = {
     "ends": ([ARRAY, "nat", "nat"], NATS, lambda xs, i, j: [xs[i], xs[j]] if i < j < len(xs) else [], lambda xs, i, j: 3 * CONS, None),
     "oneIfOther": ([("option", "nat")] * 2 + [NATS], NATS, lambda a, b, xs: xs if a == b else [1] + xs, lambda a, b, xs: CONS, None),
     "dropSame": ([NAMED, ("list", NAMED)], ("list", NAMED), lambda p, ps: [q for q in ps if q != p], lambda p, ps: CONS * len(ps), 0),
+    "oneIfEqual": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
     "oneIfSame": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
     "insertVar": (["nat", NATS], NATS, insert_var, lambda v, vs: CONS * (len(vs) + 1), None),
     "laterOf": (["nat"] * 2, NATS, lambda p, q: [max(p, q)], lambda p, q: CONS, None),
@@ -1664,7 +1665,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
                 if name in ("Making.trade", "Making.tradeAny"):
                     xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
-                if name in ("Making.oneIfSame", "Making.oneIfOther") and random.random() < 0.6:
+                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther") and random.random() < 0.6:
                     xs[1] = xs[0]
                 if name == "Making.dropSame" and xs[1] and random.random() < 0.7:
                     xs[0] = random.choice(xs[1])

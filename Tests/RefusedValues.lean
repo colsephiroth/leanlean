@@ -160,8 +160,8 @@ compile_def eachOne
 def sameLists (xs ys : @& List UInt64) : Bool := xs == ys
 /--
 error: I can't turn this into x86-64 code yet:
-  xs = ys
-So far I can only compare numbers.
+  xs.beq ys
+'List.beq' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first.
 -/
 #guard_msgs in
 compile_def sameLists

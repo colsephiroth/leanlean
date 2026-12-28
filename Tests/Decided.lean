@@ -44,5 +44,9 @@ def dropSame (p : Nat × String) (ps : List (Nat × String)) : List (Nat × Stri
   | q :: ps => if q = p then dropSame p ps else q :: dropSame p ps
 /-- **Math:** [1, x₁, …, xₙ] if a = b, and xs otherwise -/
 def oneIfSame (a b : Chain) (xs : List Nat) : List Nat := if a = b then 1 :: xs else xs
+/-- The same for two lists. The function that decides that is for lists of anything, so the compiler makes one that's only for these.
+
+**Math:** [1, x₁, …, xₙ] if a = b, and xs otherwise -/
+def oneIfEqual (a b xs : List Nat) : List Nat := if a = b then 1 :: xs else xs
 
 end Tests.Making
