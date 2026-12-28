@@ -54,10 +54,15 @@ def sayLevel : Level → String
   | l@(.imax a b) => sayCell 3 [sayLevel a, sayLevel b] l.data
   | l@(.param n) => sayCell 4 [sayName n] l.data
   | l@(.mvar n) => sayCell 5 [sayName n.name] l.data
-/-- How many levels sit one in another. The stack that a function needs can depend on that. -/
+/-- How many levels sit one in another, and how many expressions. The stack that a function needs can depend on that. -/
 def high : Level → Nat
   | .succ a => high a + 1
   | .max a b | .imax a b => max (high a) (high b) + 1
+  | _ => 0
+def tall : Expr → Nat
+  | .app a b | .lam _ a b _ | .forallE _ a b _ => max (tall a) (tall b) + 1
+  | .letE _ a b c _ => max (tall a) (max (tall b) (tall c)) + 1
+  | .mdata _ a | .proj _ _ a => tall a + 1
   | _ => 0
 def sayInfo : BinderInfo → Nat | .default => 0 | .implicit => 1 | .strictImplicit => 2 | .instImplicit => 3
 def sayExpr (e : Expr) : String :=
@@ -122,21 +127,22 @@ def sayBool (b : Bool) : String := toString b.toNat
 
 /-- One line for the scripts: what to call the functions with, and all the right answers. The functions that only look come second, and those have no claim about a number that's too big for a word. -/
 def exprLine (big : Bool) (e : Expr) : String :=
-  let theirs := [("Expr.isHaveEx", "answer", sayBool e.isHaveEx), ("Expr.getAppFn", "same", sayExpr e.getAppFn), ("Expr.getAppNumArgs", "nat", toString e.getAppNumArgs), ("Expr.hasMVar", "answer", sayBool e.hasMVar),
-    ("Expr.looseBVarRange", "nat", toString e.looseBVarRange), ("Expr.getNumHeadForalls", "nat", toString e.getNumHeadForalls), ("Expr.isConstOf", "answer", sayBool (e.isConstOf `Nat) ++ "," ++ sayName `Nat)]
+  let theirs := [("Lean.Expr.isHaveEx", "answer", sayBool e.isHaveEx), ("Lean.Expr.getAppFn", "same", sayExpr e.getAppFn), ("Lean.Expr.getAppNumArgs", "nat", toString e.getAppNumArgs), ("Lean.Expr.hasMVar", "answer", sayBool e.hasMVar),
+    ("Lean.Expr.looseBVarRange", "nat", toString e.looseBVarRange), ("Lean.Expr.getNumHeadForalls", "nat", toString e.getNumHeadForalls), ("Lean.Expr.isConstOf", "answer", sayBool (e.isConstOf `Nat) ++ "," ++ sayName `Nat)]
   let ours := if big then [] else [("Exprs.isHave", "register", sayBool (isHave e)), ("Exprs.hasFVar", "register", sayBool (hasFVar e)), ("Exprs.bothData", "register", toString (bothData e))]
-  s!"kept;{sayExpr e};;\{{right (theirs ++ ours)}}"
+  let theirs := theirs ++ [("high", "", toString (tall e))]
+  s!"try;{sayExpr e};;\{{right (theirs ++ ours)}}"
 def sayWord (x : UInt64) : String := sayCell 0 [] x
 def nameLine (big : Bool) (n : Name) : String :=
   let (h, m) := remember n 5
-  let theirs := [("Name.getPrefix", "same", sayName n.getPrefix), ("Name.isAnonymous", "answer", sayBool n.isAnonymous), ("Exprs.hashes", "same", sayList sayWord (hashes n)),
+  let theirs := [("Lean.Name.getPrefix", "same", sayName n.getPrefix), ("Lean.Name.isAnonymous", "answer", sayBool n.isAnonymous), ("Exprs.hashes", "same", sayList sayWord (hashes n)),
     ("Exprs.remember", "same", sayPlain 0 [sayWord h, sayName m] ++ ",5")]
-  s!"kept;{sayName n};;\{{right (theirs ++ if big then [] else [("Exprs.hashOf", "register", toString (hashOf n))])}}"
+  s!"try;{sayName n};;\{{right (theirs ++ if big then [] else [("Exprs.hashOf", "register", toString (hashOf n))])}}"
 /-- Half of the time, it asks for a name that isn't there. -/
 def namesLine (ns : List Name) (n : Name) : String :=
-  s!"kept;{sayList sayName ns};;\{{right [("Exprs.firstWith", "same", (match firstWith ns n.hash with | none => sayPlain 0 [] | some m => sayPlain 1 [sayName m]) ++ s!",{n.hash}")]}}"
+  s!"try;{sayList sayName ns};;\{{right [("Exprs.firstWith", "same", (match firstWith ns n.hash with | none => sayPlain 0 [] | some m => sayPlain 1 [sayName m]) ++ s!",{n.hash}")]}}"
 def levelLine (l : Level) : String :=
-  s!"kept;{sayLevel l};;\{{right [("Level.isNeverZero", "answer", sayBool l.isNeverZero), ("high", "", toString (high l)), ("Exprs.ups", "register", toString (ups l 5) ++ ",5")]}}"
+  s!"try;{sayLevel l};;\{{right [("Lean.Level.isNeverZero", "answer", sayBool l.isNeverZero), ("high", "", toString (high l)), ("Exprs.ups", "register", toString (ups l 5) ++ ",5")]}}"
 
 def lines : IO (List String) := do
   let exprs ← (List.range 400).mapM fun i => do let big := i % 4 = 0; return exprLine big (← someExpr big (i % 6))
