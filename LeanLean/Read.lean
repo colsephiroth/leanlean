@@ -671,24 +671,22 @@ def andThen (a b c : Expr) (h h' : Option Expr) : MetaM (Option Expr) := do
     return some <| mkApp6 (mkConst ``Eq.trans [← getLevel type]) type a b c h h'
 
 /-- `e` with `v` in it, where a proof in `e` may be right only because `v` is what it is. Each such proof gets `is : old = v`, so that it's right for every `v`. -/
-partial def forEvery (old v is : Expr) (e : Expr) : MetaM Expr := do
+partial def forEvery (old v is : Expr) (e : Expr) (names := false) : MetaM Expr := do
   unless mentions v e do return e
   match e with
-  | .mdata d b => return .mdata d (← forEvery old v is b)
-  | .proj c i s => return .proj c i (← forEvery old v is s)
+  | .mdata d b => return .mdata d (← forEvery old v is b names)
+  | .proj c i s => return .proj c i (← forEvery old v is s names)
   | .lam n t b bi => do
-    let t ← forEvery old v is t
-    withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← forEvery old v is (b.instantiate1 x))
+    let t ← forEvery old v is t names
+    withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← forEvery old v is (b.instantiate1 x) names)
   | .forallE n t b bi => do
-    let t ← forEvery old v is t
-    withLocalDecl n bi t fun x => do mkForallFVars #[x] (← forEvery old v is (b.instantiate1 x))
+    let t ← forEvery old v is t names
+    withLocalDecl n bi t fun x => do mkForallFVars #[x] (← forEvery old v is (b.instantiate1 x) names)
   | .letE n t w b _ =>
-    -- The name can stay, unless a proof needs to know what it stood for before.
-    let named ← withLetDecl n (← forEvery old v is t) (← forEvery old v is w) fun x => do mkLetFVars (usedLetOnly := false) #[x] (← forEvery old v is (b.instantiate1 x))
-    if ← isTypeCorrect named then return named
+    if names then return ← withLetDecl n (← forEvery old v is t names) (← forEvery old v is w names) fun x => do mkLetFVars (usedLetOnly := false) #[x] (← forEvery old v is (b.instantiate1 x) names)
     forEvery old v is (b.instantiate1 w)
   | .app .. =>
-    let mut f ← forEvery old v is e.getAppFn
+    let mut f ← forEvery old v is e.getAppFn names
     let mut type ← inferType f
     for a in e.getAppArgs do
       unless type.isForall do type ← whnf type
@@ -699,7 +697,7 @@ partial def forEvery (old v is : Expr) (e : Expr) : MetaM Expr := do
           let motive ← mkLambdaFVars #[v, is] d
           pure <| mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, old, motive, a.replaceFVar v old, v, is]
         else if !mentions v a then asksAbout a d
-        else forEvery old v is a
+        else forEvery old v is a names
       f := mkApp f a'
       type := b.instantiate1 a'
     return f
@@ -716,6 +714,13 @@ where
           pure (mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, v, motive, x, old, ← mkEqSymm is])
         else pure x
       mkLambdaFVars #[x] (← asksAbout (a.beta #[x']) (b.instantiate1 x))
+
+/-- The same, and names in `e` stay if that's right. If a proof needs to know what such a name stood for before, what it stands for goes in its place. -/
+def forEveryNamed (old v is e : Expr) : MetaM Expr := do
+  if (e.find? (·.isLet)).isSome then
+    let named ← forEvery old v is e (names := true)
+    if ← isTypeCorrect named then return named
+  forEvery old v is e
 
 /-- `body` has one open place in it, for `old`. Put `new` there, which is the same. -/
 def swap (old new h body : Expr) : ReadM Found := do

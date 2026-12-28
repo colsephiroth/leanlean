@@ -650,13 +650,96 @@ initialize lowSeen : IO.Ref (Std.HashMap (Expr × Nat × Option FVarId) Bool) �
 /-- `e < 2 ^ bits` -/
 def below (e : Expr) (bits : Nat) : MetaM Expr := do ltOf e (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit bits])
 
+/-- `omega` takes long to see that nothing is known about how large a number can get, and that's the usual answer when a width is an argument. So this looks first whether there's any limit at all. It says yes if it isn't sure.
+
+**Math:** the smallest set B of numbers with: if a note says s ≤ t, s < t or s = t, and everything in t is in B, then so is everything in s -/
+partial def mayHaveLimit (e : Expr) : MetaM Bool := do
+  -- What's known: for each note, what gets a limit from it, and what has to have one for that.
+  let mut rules : Array (Array Expr × Array Expr) := #[]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do if ← isProp d.type then rules := rules ++ (← notes (← instantiateMVars d.type))
+  let mut limited : Std.HashSet Expr := {}
+  let mut more := true
+  while more do
+    more := false
+    let mut rest := #[]
+    for (these, those) in rules do
+      if ← those.allM (has limited) then
+        limited := these.foldl (·.insert ·) limited
+        more := true
+      else rest := rest.push (these, those)
+    rules := rest
+  has limited e
+where
+  num (e : Expr) : Option (Name × Expr × Expr) := match e.getAppFnArgs with
+    | (c, #[_, _, _, _, a, b]) => if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].contains c then some (c, a, b) else none
+    | _ => none
+  /-- `x`, for `⟨⟨x, h⟩⟩.toNat`. -/
+  inside (e : Expr) : Expr := match e.getAppFnArgs with
+    | (``BitVec.toNat, #[_, x]) | (``Fin.val, #[_, x]) | (``BitVec.toFin, #[_, x]) => made x e
+    | _ => match e with
+      | .proj ``BitVec _ x | .proj ``Fin _ x => made x e
+      | _ => e
+  made (x e : Expr) : Expr :=
+    let x := if x.isAppOf ``BitVec.toFin || x.isProj then inside x else x
+    if x.isAppOfArity ``BitVec.ofFin 2 || x.isAppOfArity ``BitVec.ofNatLT 3 then (if x.isAppOfArity ``BitVec.ofFin 2 then made x.appArg! x.appArg! else x.appFn!.appArg!) else if x.isAppOfArity ``Fin.mk 3 then x.appFn!.appArg! else e
+  has (limited : Std.HashSet Expr) (e : Expr) : MetaM Bool := do
+    let e := (inside e.consumeMData).consumeMData
+    if limited.contains e || (numeral? e).isSome then return true
+    match num e with
+    | some (``HAdd.hAdd, a, b) | some (``HMul.hMul, a, b) => has limited a <&&> has limited b
+    | some (``HMod.hMod, a, b) => has limited a <||> has limited b
+    | some (_, a, _) => has limited a
+    | none => match e with
+      | .fvar x => match ← x.getValue? with | some v => has limited v | none => return false
+      -- A power of a number that isn't written there, or something of a width that isn't.
+      | _ => match e.getAppFnArgs with
+        | (``HPow.hPow, #[_, _, _, _, _, k]) => return (numeral? k).isSome
+        | (``BitVec.toNat, #[w, _]) => return (numeral? w).isSome
+        | (c, _) => return c != ``powOver
+  /-- Every number that's a part of it. -/
+  parts (e : Expr) (out : Array Expr := #[]) : Array Expr :=
+    let e := (inside e.consumeMData).consumeMData
+    match num e with
+    | some (_, a, b) => parts b (parts a (out.push e))
+    | none => out.push e
+  notes (p : Expr) : MetaM (Array (Array Expr × Array Expr)) := do
+    let p := p.consumeMData
+    let below (a b : Expr) := #[(parts a, #[b])]
+    match p.getAppFnArgs with
+    | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) | (``GE.ge, #[_, _, b, a]) => return below a b
+    | (``Eq, #[_, a, b]) => return below a b ++ below b a
+    -- What isn't so says it the other way around. Then all of it counts.
+    | (``Not, #[a]) => match a.getAppFnArgs with
+      | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) => return below b a
+      | (``Eq, #[_, a, b]) => return below a b ++ below b a
+      | _ => return (← notes a) ++ (← both a)
+    | (``Ne, #[_, a, b]) => return below a b ++ below b a
+    | (``And, #[a, b]) | (``Or, #[a, b]) => return (← notes a) ++ (← notes b)
+    | (``Iff, #[a, b]) => return (← notes a) ++ (← both a) ++ (← notes b) ++ (← both b)
+    | _ => match p with
+      | .forallE _ a b _ => if a.hasLooseBVars || b.hasLooseBVars then return #[] else return (← notes a) ++ (← both a) ++ (← notes b)
+      | _ => return #[]
+  both (p : Expr) : MetaM (Array (Array Expr × Array Expr)) := do
+    let p := p.consumeMData
+    match p.getAppFnArgs with
+    | (``LT.lt, #[_, _, a, b]) | (``LE.le, #[_, _, a, b]) | (``GT.gt, #[_, _, b, a]) | (``GE.ge, #[_, _, b, a]) => return #[(parts b, #[a])]
+    | (``Not, #[a]) => notes a
+    | (``And, #[a, b]) | (``Or, #[a, b]) => return (← both a) ++ (← both b)
+    | _ => notes p
+
 /-- Is `e` below 2 ^ `bits` for sure? -/
 def isBelow (e : Expr) (bits : Nat) : MetaM Bool := do
   if let some k := numeral? e then return k < 2 ^ bits
   let ctx ← getLCtx
   let key := (e, bits, if ctx.isEmpty then none else ctx.lastDecl.map (·.fvarId))
   if let some b := (← lowSeen.get)[key]? then return b
-  let b := (← byNumbers? (← below e bits)).isSome
+  let b ← mayHaveLimit e <&&> return (← byNumbers? (← below e bits)).isSome
+  if b && (e.find? (·.isAppOf ``HMod.hMod)).isSome then if (← IO.getEnv "DBG") == some "4" then
+    let not ← saysNothing (← below e bits)
+    let mut o := s!"YES {← ppExpr e} {bits}"
+    for d in ← getLCtx do if ← isProp d.type then if !not.contains d.toExpr then o := o ++ s!"\n   {← ppExpr (← instantiateMVars d.type)}"
+    dbgLog o
   lowSeen.modify (·.insert key b)
   return b
 
@@ -1073,7 +1156,7 @@ def Spot.once (s : Spot) : MetaM Spot := do
       let new := s.fill z
       -- If it isn't anywhere else, there's nothing to change with it.
       unless s.e.hasFVar && (new.find? (· == s.e)).isSome do return false
-      return !(← isTypeCorrect new) && !(← withLocalDeclD `is (← mkEq s.e z) fun is => do isTypeCorrect (← forEvery s.e z is new))
+      return !(← isTypeCorrect new) && !(← withLocalDeclD `is (← mkEq s.e z) fun is => do isTypeCorrect (← forEveryNamed s.e z is new))
     return if speaks then { s with fill := fun z => whole.replace fun x => if x == s.e then some z else none } else s
   let whole := s.fill s.e
   let fill (z : Expr) : Expr := whole.replace fun x => if x == op then some (f z) else none
@@ -1083,7 +1166,7 @@ def Spot.once (s : Spot) : MetaM Spot := do
 def Spot.dbg (s : Spot) (w : String) : MetaM Unit := do
   if (← IO.getEnv "DBG") != some "2" then return
   let n ← match s.todo with | .again e .. => pure s!"again {← ppExpr e}" | .alloc => pure "alloc" | .call => pure "call" | .look .. => pure "look" | .bind => pure "bind" | .box => pure "box" | .row => pure "row" | .ask p .. => pure s!"ask {← ppExpr p}" | .unbox .. => pure "unbox" | .done => pure "done" | .never .. => pure "never" | _ => pure "other"
-  dbgLog s!"{w}: {← ppExpr s.e} ::: {n}"
+  dbgLog s!"{← IO.monoMsNow} {w}: {← ppExpr s.e} ::: {n}"
 
 def Spot.inside (s : Spot) (f : Expr → Expr) : Spot := { s with fill := f ∘ s.fill, whole := false }
 
@@ -1305,7 +1388,7 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     -- What decides a question can depend on how it's asked, and a proof in a structure on its other fields.
     unless ← isTypeCorrect f do
       if α.isProp then continue
-      let F ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq new z) fun is => do mkLambdaFVars #[z, is] (← forEvery new z is (f.beta #[z]))
+      let F ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq new z) fun is => do mkLambdaFVars #[z, is] (← forEveryNamed new z is (f.beta #[z]))
       unless ← isTypeCorrect F do continue
       let cur' := F.beta #[old, ← mkEqSymm is]
       h := mkApp6 (mkConst ``Eq.trans [u]) type cur' cur e (← mkEqSymm (mkAppN (mkConst ``same_through [← getLevel α, u]) #[α, type, new, F, old, ← mkEqSymm is])) h
@@ -1405,6 +1488,22 @@ def Now.inNumbers (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
     if n' == cur then break
     cur := n'
   return (cur, h)
+/-- A power is one multiplication after the other from the moment that it's worked out, and a shift goes by a power. This says a question that way, with the proof that it's the same. -/
+partial def withoutPowers (p : Expr) : MetaM (Expr × Expr) := do
+  let some x := p.find? fun x => !x.hasLooseBVars && match x.getAppFnArgs with
+      | (``HPow.hPow, #[.const ``Nat _, .const ``Nat _, _, _, _, k]) => (numeral? k).isNone
+      | (``HShiftLeft.hShiftLeft, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) | (``HShiftRight.hShiftRight, #[.const ``Nat _, .const ``Nat _, _, _, _, _]) => true
+      | _ => false
+    | return (p, ← mkEqRefl p)
+  let thm := match x.getAppFn.constName! with | ``HPow.hPow => ``nat_pow | ``HShiftLeft.hShiftLeft => ``nat_shl | _ => ``nat_shr
+  let is := mkApp2 (mkConst thm) (x.getArg! 4) (x.getArg! 5)
+  let some (_, _, new) := (← inferType is).eq? | throwError "no equation"
+  let f ← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (p.replace fun y => if y == x then some z else none)
+  unless ← isTypeCorrect f do return (p, ← mkEqRefl p)
+  let p' := f.beta #[new]
+  let (last, is') ← withoutPowers p'
+  return (last, ← mkEqTrans (← mkExpectedTypeHint (← mkCongrArg f is) (← mkEq p p')) is')
+
 /-- Does it get smaller, once everything is said in numbers? -/
 def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   if let some h ← Command.smaller? p without then return some h
@@ -1600,6 +1699,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
           let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
           let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
           return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
+        -- Or there's a power in it.
+        let (plain, was) ← withoutPowers p'
+        if ← pure (plain != p') <&&> isDefEq q' plain then
+          let is ← mkEqTrans (← mkEqTrans apart was) (← mkEqTrans (saying (eqOf (.sort .zero) plain q') (← mkEqRefl plain)) is)
+          let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
+          let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
+          return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
         -- Or it's about something that has another way to work it out, like the length of a list.
         let (later, was) ← s.after p
         if ← pure (later != p) <&&> isDefEq q' later then
@@ -1772,6 +1878,11 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     | _ => return some (spot.inside (mkApp e.appFn!))
   | (``Nat.beq, #[a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq') a b)
   | (``Nat.ble, #[a, b]) => return ← asks (← leOf a b) (mkApp2 (mkConst ``nat_ble) a b)
+  -- One bit of a number that's too large for a register. The step before that makes it a small one.
+  | (``Nat.testBit, #[n, i]) =>
+    if isPure s e || (← isBelow n s.bits) then return none
+    let two ← mkAppM ``HMod.hMod #[← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, i]], mkNatLit 2]
+    return ← asks (eqOf natType two (mkNatLit 1)) (mkAppN (mkConst ``nat_bit) #[n, i])
   | (``Nat.blt, #[a, b]) => return ← asks (← ltOf a b) (mkApp2 (mkConst ``nat_blt) a b)
   -- What a register gets from a large number is its lowest word.
   | (``UInt64.ofNat, #[n]) =>
@@ -2210,7 +2321,7 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
       pure any
     if !asked && !(← factsIn e).any (mentions v ·.1) then return (swap v z, some (← swapping v z h swap))
     let (α, β) := (← inferType v, ← inferType e)
-    let F ← withLocalDeclD `z α fun x => do withLocalDeclD `is (← mkEq v x) fun is => do mkLambdaFVars #[x, is] (← forEvery v x is (swap v x))
+    let F ← withLocalDeclD `z α fun x => do withLocalDeclD `is (← mkEq v x) fun is => do mkLambdaFVars #[x, is] (← forEveryNamed v x is (swap v x))
     let h ← mkExpectedTypeHint h (← mkEq v z)
     let e' := F.beta #[z, h]
     return (e', some (saying (← mkEq e e') (mkAppN (mkConst ``same_through [← getLevel α, ← getLevel β]) #[α, β, v, F, z, h])))
@@ -2465,7 +2576,7 @@ def Spot.changing (s : Spot) (type : Expr) : MetaM (Option Expr) := do
     let new := s.fill z
     if ← isTypeCorrect new then return none
     withLocalDeclD `is (← mkEq s.e z) fun is => do
-      let new ← forEvery s.e z is new
+      let new ← forEveryNamed s.e z is new
       if ← isTypeCorrect new then some <$> mkLambdaFVars #[z, is] new else return none
 
 /-- Remember that a number is said in another way from here on. -/
@@ -2517,7 +2628,7 @@ something or takes a cell, that term takes a step too. -/
 /-- The rest needs `needs'`, and `is : needs = needs'`. -/
 def Now.goesOn (s : Now) (needs' is : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   if s.short then return ← k s
-  if needs'.nat?.isSome || needs'.rawNatLit?.isSome then return ← knowing (eqOf natType s.atom needs') is do k { s with needs := needs' }
+  if needs'.nat?.isSome || needs'.rawNatLit?.isSome then return ← knowing (eqOf natType s.atom needs') is do k { s with needs := needs', atom := needs' }
   unseen needs' (fun x => return (eqOf natType s.atom x, is)) fun atom => k { s with needs := needs', atom }
 
 /-- It takes `n` boxes now, and then the rest needs what's behind the plus. -/
@@ -4517,10 +4628,30 @@ def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .
 /-- May this step just look at a number that's in a cell? -/
 def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box || spot.todo matches .text
 
+/-- The proofs in `e` that got to know that a number is said in another way by now. -/
+def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
+  if (e.find? (·.isAppOf ``Eq.rec)).isNone then return #[]
+  let found ← IO.mkRef #[]
+  e.forEach' fun x => do
+    unless x.isAppOf ``Eq.rec && !x.hasLooseBVars do return true
+    if ← isProof x then
+      unless (← found.get).any (·.2 == x) do found.modify (·.push (← instantiateMVars (← inferType x), x))
+      return false
+    return true
+  found.get
+
+/-- Each of those gets a name. Otherwise there'd be one more around it with each step, and Lean would go through all of them every time. -/
+def Now.namingProofs (s : Now) (note : Expr → Expr → (Expr → MakeM Expr) → MakeM Expr) (k : Now → MakeM Expr) : MakeM Expr := do
+  go (← turnedProofs s.cur).toList s
+where go (l : List (Expr × Expr)) (s : Now) : MakeM Expr := match l with
+  | [] => k s
+  | (p, h) :: l => note p h fun h' => go l { s with cur := s.cur.replace fun x => if x == h then some h' else none }
+
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← running { s with cur }
+  s.namingProofs noting fun s => do
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
@@ -4637,6 +4768,7 @@ who else has the values that came in. The numbers and values keep the names that
 partial def costing (s : Now) : MakeM Expr := do
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← costing { s with cur }
+  s.namingProofs (fun p h k => withLocalDeclD `h p fun x => do return (← instantiateMVars (← k x)).replaceFVar x h) fun s => do
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
@@ -4687,7 +4819,7 @@ partial def costing (s : Now) : MakeM Expr := do
       withLocalDeclD `is (← mkEq e n) fun is => do
         -- There may be a proof about it in there. It gets to know why it's the same.
         let cur := fill n
-        let cur ← if ← isTypeCorrect cur then pure cur else forEvery e n is cur
+        let cur ← if ← isTypeCorrect cur then pure cur else forEveryNamed e n is cur
         let s := { s with cur, said := (e, n, is) :: s.said }
         let go : MakeM Expr := costing s
         let body ← if !type.isConstOf ``Nat || free then go else do
