@@ -184,7 +184,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
       cases hv; rfl
     · cases hv
   · rw [Buf.has_iff] at ha
-    cases only a ha; unfold row; simp; omega
+    cases only a ha; show ¬ row (0 : Address 32) code.length 200; unfold row; simp; omega
   · unfold row; simp; omega
   · rw [Buf.memory_at]
     have e : ((200 : Address 32) - (mark b h).address).toNat = 0 := at_
