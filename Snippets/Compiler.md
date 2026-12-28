@@ -87,7 +87,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
 
-The promise says nothing about time, interrupts, other cores looking while the code runs, or what's left behind in registers that a function may use freely.
+The promise says nothing about time, interrupts, signals, other cores looking while the code runs, or what's left behind in registers that a function may use freely. An interrupt or a signal can change what's below the stack pointer, so code that counts on it can go wrong and still have this promise. [Ours doesn't count on it](../README.md#what-a-signal-can-change), and the build checks that.
 
 ## How a call goes on Linux
 
@@ -1059,6 +1059,15 @@ def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
 
 - **Math:** itemAt(xs, i) = [xᵢ] for i ∈ {0, …, |xs| − 1}
 - **English:** the type of `i` speaks of `xs`, the other argument. That's fine, also when one such function calls another.
+
+In a structure, a proof can also be about another field. A `String.Slice` is a piece of a text: the text, two places in it, and the proofs that a letter starts at each of them:
+
+```lean
+def upToThere (s : String.Slice) (a b : s.Pos) : s.Subslice := if h : a ≤ b then s.subslice a b h else s.subslice b b (by simp)
+```
+
+- **Math:** upToThere(s, a, b) = (a, b) if a ≤ b, and (b, b) otherwise
+- **English:** the part of `s` from `a` up to `b`, or nothing if `b` comes first. What's in memory is only the two places. `h` goes into the answer as a proof, so the machine code has nothing of it.
 
 The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
 
