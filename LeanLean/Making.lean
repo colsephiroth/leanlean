@@ -75,6 +75,8 @@ initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `Lea
 initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCare
 /-- Or that it has to remember more at once than there are registers. Then it starts again, and opens the cells as late as it can. -/
 initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsFewer
+/-- What came out is very long. -/
+initialize needsShorter : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsShorter
 
 /-- With only that around. -/
 def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
@@ -515,15 +517,34 @@ initialize setApart : IO.Ref NameSet ← IO.mkRef {}
 /-- Does this function get called, and not written out where it's used? -/
 def getsCalled (c : Name) : CoreM Bool := return (← callsItself c) || Lean.Compiler.hasNoInlineAttribute (← getEnv) c || (← setApart.get).contains c
 
-/-- The functions in `f` that call at least two others, and don't have to be written out where they're used. -/
-partial def callers (f : Name) : MetaM NameSet := do
+/-- The functions in `f` that don't have to be written out where they're used: the ones that call at least two others, or with `often` the ones that call at least one and are there more than once. -/
+partial def callers (f : Name) (often : Bool := false) : MetaM NameSet := do
   let env ← getEnv
   -- What it says, before Lean worked out why it stops.
   let some v := ((Elab.Structural.eqnInfoExt.find? env f).map (·.value) <|> (Elab.WF.eqnInfoExt.find? env f).map (·.value) <|> (← getConstInfo f).value?) | return {}
   let mut out : NameSet := {}
+  if often then
+    let times ← IO.mkRef ({} : NameMap Nat)
+    discard <| Meta.transform v (pre := fun e => do
+      if e.isApp then if let .const c _ := (← unfolded e).getAppFn then times.modify fun t => t.insert c ((t.find? c).getD 0 + 1)
+      return .continue)
+    for (c, n) in ← times.get do if n ≥ 2 && c != f then if ← (loops c).run' {} then if ← plain c then out := out.insert c
+    return out
   for c in v.getUsedConstants do if c != f then if (← calls c) ≥ 2 then if ← plain c then out := out.insert c
   return out
 where
+  /-- `n ^ k` is `Int.pow n k`, for example. -/
+  unfolded (e : Expr) : MetaM Expr := do
+    let some e' ← withReducibleAndInstances <| unfoldProjInst? e | return e
+    unfolded e'.headBeta
+  /-- Does it get to a function that calls itself, also through the likes of `n ^ k`? -/
+  loops (c : Name) : StateT NameSet MetaM Bool := do
+    if (← get).contains c then return false
+    modify (·.insert c)
+    if ← callsItself c then return true
+    let some (.defnInfo d) := (← getEnv).find? c | return false
+    if (← getProjectionFnInfo? c).isSome then return false
+    d.value.getUsedConstants.anyM loops
   /-- How many functions that call themselves does it get to, without going into those? -/
   calls (c : Name) : MetaM Nat := do
     let env ← getEnv
@@ -5078,17 +5099,23 @@ structure Going where
   early   : Bool := true
   /-- Does it put what's needed after a call in a cell? -/
   packs   : Bool := false
+  /-- Does it call what's in there more than once, so that the code for that is only there once? -/
+  shorter : Bool := false
   /-- Everything that was finished on the way. A second try starts with it, so that nobody compiles the same function twice. -/
   done    : IO.Ref (Option Environment)
+
+/-- From here on, a function is long: that many parts, the same ones counted once. -/
+def long : Nat := 150000
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. If that isn't enough either, everything that it calls has to look too. -/
 def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
   let before ← saveState
   let done ← IO.mkRef none
   let written (how : Going) : TermElabM Low := do
-    let some f := if how.packs then f? else none | write how
+    let some f := if how.packs || how.shorter then f? else none | write how
     let before ← setApart.get
-    setApart.set (before ∪ (← callers f))
+    if how.packs then setApart.set ((← setApart.get) ∪ (← callers f))
+    if how.shorter then setApart.set ((← setApart.get) ∪ (← callers f (often := true)))
     try write how finally setApart.set before
   let rec go (how : Going) : Nat → TermElabM Low
     | 0 => written how
@@ -5096,11 +5123,12 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
       try written how catch e =>
         let .internal id _ := e | throw e
         let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
-          else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs then pure { how with packs := true } else throw e
+          else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs then pure { how with packs := true }
+          else if id == needsShorter && !how.shorter then pure { how with shorter := true } else throw e
         before.restore
         if let some env := ← done.get then setEnv env
         go how more
-  go { careful, done } 4
+  go { careful, done } 5
 
 /-- Compile this one, and first everything that it calls. -/
 partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : TermElabM Unit := do
@@ -5373,7 +5401,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
     let old ← getEnv
-    let (low, _) ← (withSpare what.getLambdaBody.getAppFn.constName? careful fun how => do
+    let (low, _) ← (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
       let low ← makeLow ours backend root (what :: doing) w how
       unless measure?.isSome && low.deep do compileNow backend low how
       return low).run
@@ -5494,7 +5522,10 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                     withReader ({ · with args := names, values := values.map sub }) do
                       let (needs', is) ← opened need (names ++ spare)
                       s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
-          addLow name all type self (← nameProofs name (← instantiateMVars body)) size? (measure?.map (·.beta args)) (always := lifted)
+          let body ← instantiateMVars body
+          if !how.shorter && (← body.numObjs) > long then if let some f := what.getLambdaBody.getAppFn.constName? then unless (← callers f (often := true)).isEmpty do throw (.internal needsShorter)
+          let body ← nameProofs name body
+          addLow name all type self body size? (measure?.map (·.beta args)) (always := lifted)
     -- Whoever asked for a call to `f` means the function that does the work too.
     if let some f := what.getLambdaBody.getAppFn.constName? then
       if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))

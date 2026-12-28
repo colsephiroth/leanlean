@@ -1102,6 +1102,8 @@ where
 
   /-- Lean likes to check proofs in the background. Here we wait for it, because without the proof there should be no code either. -/
   check (name compiled : Name) (type value : Expr) : MetaM Unit := do
+    -- Each time that something gets a name, Lean makes new copies of the parts around it. Here the same parts become one again, and the checker needs far less memory.
+    let value := ShareCommon.shareCommon' value
     try deep <| withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type, value }
     catch e => withOptions (fun o => (o.set `pp.maxSteps 2000).set `pp.deepTerms false) do throwError "The proof for '{name}' doesn't check, so there's no code for it. That's a mistake in the compiler.\n{e.toMessageData}"
 
