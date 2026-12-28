@@ -440,11 +440,6 @@ def unseen (v : Expr) (is : Expr → MakeM (Expr × Expr)) (k : Expr → MakeM E
 def knowing (p h : Expr) (k : MakeM Expr) : MakeM Expr := do
   withLocalDeclD (← mkFreshUserName `h) p fun x => do return (← instantiateMVars (← k)).replaceFVar x h
 
-def dbgLog (s : String) : IO Unit := do
-  let some f ← IO.getEnv "DBGF" | return
-  let h ← IO.FS.Handle.mk f .append
-  h.putStrLn s; h.flush
-
 /-- Two numbers that get multiplied in `p`, and neither of them is clear. -/
 partial def multiplied (p : Expr) : List (Expr × Expr) := go p []
 where
@@ -554,16 +549,11 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
       return some (← instantiateMVars g)
     catch e =>
       if e.isInterrupt then throw e
-      if (← IO.getEnv "DBG") == some "5" then dbgLog s!"NO {← e.toMessageData.toString}"
-      unproved.modify (·.insert asked)
+          unproved.modify (·.insert asked)
       return none
   -- With large numbers around, Lean can also get lost.
   let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := do
-    let t ← IO.monoMsNow
-    let r ← tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else (do dbgLog s!"EX {← e.toMessageData.toString}"; return none)
-    let t := (← IO.monoMsNow) - t
-    if t > 100 && (← IO.getEnv "DBG") == some "3" then dbgLog s!"SLOW {t} {r.isSome} {← ppExpr p}\n{← ppGoal (← mkFreshExprMVar p).mvarId!}"
-    return r
+    tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
   let facts ← (divided p).mapM fun (a, b, thm) => do let h := mkApp2 (mkConst thm) a b; return (← inferType h, h)
   -- Nor how big the number of a letter can get.
@@ -737,12 +727,6 @@ def isBelow (e : Expr) (bits : Nat) : MetaM Bool := do
   let key := (e, bits, if ctx.isEmpty then none else ctx.lastDecl.map (·.fvarId))
   if let some b := (← lowSeen.get)[key]? then return b
   let b ← mayHaveLimit e <&&> return (← byNumbers? (← below e bits)).isSome
-  if (← IO.getEnv "DBG") == some "5" then if e.isFVar then dbgLog s!"BELOW {← ppExpr e} {bits} {b} {← mayHaveLimit e}\n{← ppGoal (← mkFreshExprMVar (← below e bits)).mvarId!}"
-  if b && (e.find? (·.isAppOf ``HMod.hMod)).isSome then if (← IO.getEnv "DBG") == some "4" then
-    let not ← saysNothing (← below e bits)
-    let mut o := s!"YES {← ppExpr e} {bits}"
-    for d in ← getLCtx do if ← isProp d.type then if !not.contains d.toExpr then o := o ++ s!"\n   {← ppExpr (← instantiateMVars d.type)}"
-    dbgLog o
   lowSeen.modify (·.insert key b)
   return b
 
@@ -1180,11 +1164,6 @@ def Spot.once (s : Spot) : MetaM Spot := do
   let ok ← withLocalDeclD `z (← inferType s.e) fun z => isTypeCorrect (fill z)
   return if ok then { s with fill } else { s with everywhere := false }
 
-def Spot.dbg (s : Spot) (w : String) : MetaM Unit := do
-  if (← IO.getEnv "DBG") != some "2" then return
-  let n ← match s.todo with | .again e .. => pure s!"again {← ppExpr e}" | .alloc => pure "alloc" | .call => pure "call" | .look .. => pure "look" | .bind => pure "bind" | .box => pure "box" | .row => pure "row" | .ask p .. => pure s!"ask {← ppExpr p}" | .unbox .. => pure "unbox" | .done => pure "done" | .never .. => pure "never" | _ => pure "other"
-  dbgLog s!"{← IO.monoMsNow} {w}: {← ppExpr s.e} ::: {n}"
-
 def Spot.inside (s : Spot) (f : Expr → Expr) : Spot := { s with fill := f ∘ s.fill, whole := false }
 
 /-- How an argument matters. -/
@@ -1348,7 +1327,9 @@ def intStep? (e : Expr) : Option (Name × Expr) := match e.getAppFnArgs with
 /-- A number that has to be below a limit starts again at 0 there. Lean says that as `BitVec.ofNat w a`, and here it's written out as `a % 2 ^ w` with its proof. Otherwise the limit would only be in the type, and
 nothing can be put in its place there. -/
 def limited? (e : Expr) : MetaM (Option Expr) := do
-  let fin (n pos a : Expr) : MetaM Expr := return mkApp3 (mkConst ``Fin.mk) n (← mkAppM ``HMod.hMod #[a, n]) (← mkAppM ``Nat.mod_lt #[a, pos])
+  let fin (n pos a : Expr) : MetaM Expr := do
+    let a := (a.rawNatLit?.map mkNatLit).getD a
+    return mkApp3 (mkConst ``Fin.mk) n (← mkAppM ``HMod.hMod #[a, n]) (← mkAppM ``Nat.mod_lt #[a, pos])
   match e.getAppFnArgs with
   | (``BitVec.ofNat, #[w, a]) => return some (mkApp2 (mkConst ``BitVec.ofFin) w (← fin (← mkAppM ``HPow.hPow #[mkNatLit 2, w]) (mkApp (mkConst ``Nat.two_pow_pos) w) a))
   | (``Fin.Internal.ofNat, #[n, pos, a]) => some <$> fin n pos a
@@ -4716,7 +4697,6 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   let m ← read
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
-  spot.dbg "RUN"
   if let .again e same? _ means? := spot.todo then
     let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
     -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
@@ -4835,7 +4815,6 @@ partial def costing (s : Now) : MakeM Expr := do
   let s ← s.forgets
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
-  spot.dbg "COST"
   if let .again e same? _ means? := spot.todo then
     let type ← inferType spot.e
     let said := if spot.everywhere then s.said else s.renamed type spot.e e same?
