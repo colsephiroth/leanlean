@@ -682,7 +682,11 @@ partial def forEvery (old v is : Expr) (e : Expr) : MetaM Expr := do
   | .forallE n t b bi => do
     let t ← forEvery old v is t
     withLocalDecl n bi t fun x => do mkForallFVars #[x] (← forEvery old v is (b.instantiate1 x))
-  | .letE _ _ w b _ => forEvery old v is (b.instantiate1 w)
+  | .letE n t w b _ =>
+    -- The name can stay, unless a proof needs to know what it stood for before.
+    let named ← withLetDecl n (← forEvery old v is t) (← forEvery old v is w) fun x => do mkLetFVars (usedLetOnly := false) #[x] (← forEvery old v is (b.instantiate1 x))
+    if ← isTypeCorrect named then return named
+    forEvery old v is (b.instantiate1 w)
   | .app .. =>
     let mut f ← forEvery old v is e.getAppFn
     let mut type ← inferType f
@@ -694,11 +698,24 @@ partial def forEvery (old v is : Expr) (e : Expr) : MetaM Expr := do
           let α ← inferType old
           let motive ← mkLambdaFVars #[v, is] d
           pure <| mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, old, motive, a.replaceFVar v old, v, is]
+        else if !mentions v a then asksAbout a d
         else forEvery old v is a
       f := mkApp f a'
       type := b.instantiate1 a'
     return f
   | _ => return e
+where
+  /-- `a` is a function that asks for a proof about `old`, like one side of `match h : n with …`. From here on it gets that proof about `v`, for which `d` is the type. -/
+  asksAbout (a d : Expr) : MetaM Expr := do
+    let .forallE n t b bi := d | return a
+    unless mentions v d do return a
+    withLocalDecl n bi t fun x => do
+      let x' ← if mentions v t && (← isProp t) then do
+          let α ← inferType old
+          let motive ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq v z) fun h => do mkLambdaFVars #[z, h] (t.replaceFVar v z)
+          pure (mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, v, motive, x, old, ← mkEqSymm is])
+        else pure x
+      mkLambdaFVars #[x] (← asksAbout (a.beta #[x']) (b.instantiate1 x))
 
 /-- `body` has one open place in it, for `old`. Put `new` there, which is the same. -/
 def swap (old new h body : Expr) : ReadM Found := do
