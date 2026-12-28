@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proof explorer</title>
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<a class="skip" href="#main">Go to the page</a>
+<header class="bar">
+  <a class="home" href="#" id="name">Proof explorer</a>
+  <button type="button" id="open" aria-expanded="false" aria-controls="side">Find a proof</button>
+  <span id="version"></span>
+</header>
+<div class="all">
+  <nav id="side" aria-label="Everything in the project">
+    <input id="find" type="search" placeholder="Find a proof or a function" aria-label="Find a proof or a function" autocomplete="off" spellcheck="false">
+    <label class="only"><input type="checkbox" id="lacking"> Only what lacks words</label>
+    <div id="list"></div>
+  </nav>
+  <main id="main" tabindex="-1"><p>The pages need JavaScript.</p></main>
+</div>
+<script>/* The files of the explorer hand over what's in them here. That way it opens without a server. */
+const explorer = { items: new Map(), wait: new Map(), start(head, list) { this.head = head; this.list = list }, put(name, item) { this.items.set(name, item); this.wait.get(name)?.(item) } };</script>
+<script src="colors.js"></script>
+<script src="list.js"></script>
+<script src="explorer.js"></script>
+</body>
+</html>

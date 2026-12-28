@@ -1,0 +1,83 @@
+import Explorer.Page
+
+/-! # What was true the last time
+
+`explained.txt` stands next to the project's lakefile and has every claim in it that has words, as Lean writes it, with its conditions and the steps of its proof. It's made by this tool and goes into the repository. It does two things:
+
+- **A pull request shows what changed.** If a claim says something else now, or has one more condition, that's a line in the changes, and nobody has to find it in a proof.
+- **Words get read again.** If a claim or a step changed and its words didn't, the tool stops and says so. If the words still fit, `--keep` puts the new lines in place.
+
+It also says how many things still have no words. That number can only go down: something new needs its words from the start. -/
+
+namespace Explorer
+open Lean
+
+set_option linter.panic false
+
+/-- A short number for some words, so that a change shows without the words being in there. -/
+def mark (s : String) : String := if (Words.one s) == "" then "-" else String.ofList (Nat.toDigits 16 ((hash (Words.one s)).toNat % 2 ^ 32))
+
+structure Line where
+  /-- `Tests.gcd_eq` or `Tests.gcd_eq / case1`. -/
+  at_   : String
+  lean  : String
+  words : String
+  deriving BEq, Inhabited
+
+def Line.text (l : Line) : String := s!"{l.at_} | {l.words} | {l.lean}"
+def Line.ofText? (s : String) : Option Line := match s.splitOn " | " with
+  | a :: w :: l :: ls => some { at_ := a, words := w, lean := " | ".intercalate (l :: ls) }
+  | _ => none
+
+partial def stepLines (under : String) (steps : Array Step) (entries : Array Words.Entry) : Array Line := steps.flatMap fun s =>
+  match entries.find? (·.label == s.label) with
+  | none => #[]
+  | some e => #[{ at_ := s!"{under} / {s.label}", lean := Words.one s.says, words := mark (e.says ++ e.why) }] ++ stepLines s!"{under} / {s.label}" s.inner e.inner
+
+def linesFor (e : Entry) : Array Line := Id.run do
+  let i := e.item
+  let n := str i.name
+  if !i.docs then return #[]
+  let part (p : String) := ((i.doc.part? p).map (·.entries)).getD #[]
+  let text (p : String) := (i.doc.text? p).getD ""
+  let mut out := #[{ at_ := n, lean := Words.one i.code, words := mark (text "Math" ++ text "English") }]
+  for c in i.conds do if let some w := (part "If").find? (·.label == c.name) then out := out.push { at_ := s!"{n} / {c.name}", lean := Words.one c.says, words := mark w.says }
+  for w in i.ways do if let some x := (part "Ways").find? (·.label == w.label) then out := out.push { at_ := s!"{n} / {w.label}", lean := Words.one w.gives, words := mark (x.says ++ x.why) }
+  out := out ++ stepLines n i.steps (part "Proof")
+  for m in i.machine do out := out.push { at_ := str m.claim, lean := Words.one m.says, words := "-" }
+  return out
+
+def noWords (entries : Array Entry) : Array String := (entries.filter fun e => e.problems.any (·.weight == .missing)).map fun e => str e.item.name
+
+def head : String := "The claims that have words, as Lean has them, with their conditions and the steps of their proofs. The explorer writes this file, and `lake exe explorer --keep` brings it up to date.
+In the middle is a short number for the words, so a change to them shows. At the end are the things that still need words. Nothing new may go in there."
+
+def textOf (entries : Array Entry) : String :=
+  let lines := (entries.flatMap linesFor).map (·.text) |>.qsort (· < ·)
+  let left := (noWords entries).qsort (· < ·)
+  s!"{head}\n\n{"\n".intercalate lines.toList}\n\nStill without all their words: {left.size}\n{"\n".intercalate left.toList}\n"
+
+/-- Compare with what was kept, and give back what doesn't fit. Without such a file there's nothing to compare. -/
+def keepUp (project : System.FilePath) (entries : Array Entry) (keep : Bool) : IO (Array String) := do
+  let path := project / "explained.txt"
+  let now := textOf entries
+  if keep then
+    IO.FS.writeFile path now
+    return #[]
+  unless ← path.pathExists do return #[]
+  let old ← IO.FS.readFile path
+  if old == now then return #[]
+  let (a, b) := match old.splitOn "\n\nStill without all their words: " with | [a, b] => (a, b) | _ => (old, "")
+  let was : Std.HashMap String Line := (a.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ l | none => m) {}
+  let left : Std.HashSet String := (b.splitOn "\n").foldl (·.insert ·) {}
+  let mut out := #[]
+  for l in entries.flatMap linesFor do
+    if let some o := was[l.at_]? then
+      if o.lean != l.lean && o.words == l.words && l.words != "-" then
+        out := out.push s!"explained.txt: {l.at_} says something else now, and its words are the same as before. It said: {o.lean} -- Now it says: {l.lean} -- Read the words again. If they still fit, `--keep` it."
+  for n in noWords entries do
+    unless left.contains n do out := out.push s!"explained.txt: {n} is new, or lost some of its words. New things need all of theirs."
+  if out.isEmpty then out := #["explained.txt isn't up to date. `--keep` brings it there, and then the pull request shows what changed."]
+  return out
+
+end Explorer
