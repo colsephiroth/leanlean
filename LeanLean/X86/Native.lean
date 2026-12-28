@@ -31,14 +31,14 @@ A small number has to go in as a `uint64_t`. The claims want zeros in front of i
 Lean believes this without a proof, as it does with any `@[extern]`. So say next to it why `g` is what the bytes do. -/
 elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Command.optDeclSig " := " val:term : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
-  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (bytesOf name)))
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (provedBytes name)))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $id:ident $sig:optDeclSig := $val))
 
 /-- The same for code that does something in memory that Lean's own programs don't know about, like taking a block from the heap. `g` has no meaning in Lean then, so no proof can say
 anything about it. It has to be in `BaseIO`, because it matters when it runs. -/
 elab "run_code " code:ident " in " type:str c:str " opaque " id:ident sig:Parser.Command.declSig : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
-  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (bytesOf name)))
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (provedBytes name)))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] opaque $id:ident $sig:declSig))
 
 /-! ## Memory from Linux
@@ -91,6 +91,9 @@ def saysHow (e : Expr) : MetaM Bool := do
   let c := (← Meta.whnf (← Meta.inferType e)).getAppFn
   return [``MadeOf, ``Choice, ``Passed].any c.isConstOf
 
+/-- Do the constructors of this type still run themselves? -/
+def notSwappedSince (type : Expr) : MetaM Unit := do if let some c := (← Meta.whnf type).getAppFn.constName? then notSwapped c
+
 mutual
 
 /-- Is this `MadeOf`, `Choice` or `Passed` true of every value that Lean makes? If not, that's an error. `type` is only for the message. `inside` is for the parts of something that `Describe.lean` wrote down:
@@ -114,7 +117,11 @@ partial def checkHow (type : Expr) (e : Expr) (inside : Bool := false) : StateRe
   modify (·.insert c)
   let some value := (← getConstInfo c).value? | unknown
   Meta.lambdaTelescope value fun _ body => do
-    if [``MadeOf.mk, ``Choice.mk, ``Passed.mk].any body.isAppOf then checkParts type body else checkHow type body true
+    if [``MadeOf.mk, ``Choice.mk, ``Passed.mk].any body.isAppOf then
+      -- `Describe.lean` looked at the constructors when it wrote this down, and somebody can have put something else in the place of one since then.
+      unless body.appArg!.isLambda && body.appArg!.bindingBody!.isConstOf ``Made.other do notSwappedSince (body.getArg! 0)
+      checkParts type body
+    else checkHow type body true
 where unknown {α : Type} : StateRefT NameSet MetaM α := throwError "I can't tell if the claim is about all of Lean's own values of the types in{indentExpr type}"
 
 /-- The same for everything that's used in here. -/
@@ -122,6 +129,9 @@ partial def checkParts (type : Expr) (e : Expr) : StateRefT NameSet MetaM Unit :
   match e with
   | .app .. =>
     checkParts type e.getAppFn
+    -- Types with each other in them are all described at once.
+    if let .const c _ := e.getAppFn then if let .recInfo r ← getConstInfo c then
+      for m in e.getAppArgs[r.numParams:r.numParams + r.numMotives].toArray do Meta.lambdaTelescope m fun xs _ => do if let some x := xs.back? then notSwappedSince (← Meta.inferType x)
     for a in e.getAppArgs do if ← saysHow a then checkHow type a true else checkParts type a
   | .lam .. => Meta.lambdaTelescope e fun xs b => do
     for x in xs do checkParts type (← Meta.inferType x)
@@ -142,6 +152,32 @@ partial def isNat (type : Expr) : MetaM Bool := do
   if c == ``Nat then return true
   let some i ← onlyField? c | return false
   Meta.withLocalDeclD `x type fun x => do isNat (← Meta.inferType (.proj c i x))
+
+/-- Are these the same, for Lean and for its proof checker too? -/
+def agree (a b : Expr) : MetaM Bool := do
+  unless ← Meta.isDefEq a b do return false
+  return Kernel.isDefEqGuarded (← getEnv) (← getLCtx) (← instantiateMVars a) (← instantiateMVars b)
+
+/-- Something that somebody wrote by hand and that decides what this statement means: what a value looks like, or what `<` is for the numbers of Lean's own library. That's for what C should do. With the wrong one,
+no C could ever do it, and then the claim that rests on it would say nothing. -/
+partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.getUsedConstants.findM? fun c => do
+  if (← get).contains c then return false
+  modify (·.insert c)
+  let env ← getEnv
+  let info ← getConstInfo c
+  let ours (n : Name) : Bool := (env.getModuleIdxFor? n).any fun i => [`LeanLean, `Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+  if (described.getState env).contains c then return (← info.value?.mapM fun v => return (← byHandIn? v).isSome).getD false
+  if ours c then return false
+  Meta.forallTelescopeReducing info.type fun _ type => do
+    let type ← Meta.whnf type
+    return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
+
+/-- A claim can have the condition that the stack is less than 2 GB. Is it left out only for calls that really need more? It's fine if it's a number, and that's small enough. And it's fine if `compile_def` worked it out:
+it goes by what the code really does, and the code knows nothing about 2 GB. Anybody else could write down any number, just to have nothing to prove. -/
+def onlyWhenDeep (f : Name) (stack : Expr) : MetaM Bool := do
+  if (x64.callee? (← getEnv) f).any (!·.isC) then return true
+  let below := mkApp2 (mkConst ``Nat.blt) stack (mkRawNatLit (2 ^ 31))
+  return Kernel.isDefEqGuarded (← getEnv) (← getLCtx) below (mkConst ``true)
 
 /-- What `use_compiled` does. -/
 def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit := do
@@ -165,11 +201,17 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       return (args, answer)
     unless (← getEnv).contains code do throwError "Compile it first, with compile_def."
     -- Then the claim: it has to be about this function and this code, for every argument.
-    let claim := (← getConstInfo (name ++ `compiled)).type
+    let compiled := name ++ `compiled
+    let says ← getConstInfo compiled
+    let claim := says.type
     let trusts := (trusted claim).toArray.map (·.getPrefix)
     let no {α : Type} : MetaM α := throwError "There's no proof that the code is right."
-    Meta.forallTelescope claim fun ys said => do
-      let mut ys := ys.toList
+    if says.isUnsafe then no
+    for a in ← collectAxioms compiled do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains a || trusting.contains a do
+        throwError "The proof that the code is right rests on '{a}', and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {a}."
+    Meta.forallTelescope claim fun all said => do
+      let mut ys := all.toList
       let mut target := mkConst ``linux
       unless trusts.isEmpty do
         let real :: rest := ys | no
@@ -179,7 +221,9 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
         for c in trusts do
           let some callee := x64.callee? (← getEnv) c | throwError "The claim trusts '{c}', and I don't know what that is."
           let h :: rest := ys | no
-          unless ← Meta.isDefEq (← Meta.inferType h) (← conditionAt real c callee.stack) do no
+          let does ← conditionAt real c callee.stack
+          unless ← agree (← Meta.inferType h) does do no
+          if let some by_ ← byHandIn? does |>.run' {} then throwError "What '{c}' should do is said with '{by_}', and somebody wrote that by hand. So I can't tell if the C could ever do it."
           ys := rest
       let count ← Meta.forallTelescope type fun xs _ => return xs.size
       let params := (ys.take count).toArray
@@ -193,14 +237,21 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
         let place :: rest := ys | no
         let at_ ← Meta.inferType place
         unless at_.isAppOfArity ``At 5 do no
-        unless ← Meta.isDefEq at_ (← Meta.mkAppOptM ``At #[mkConst ``leanLayout, none, at_.getAppArgs[2]!, x, mkNatLit 64]) do no
+        unless ← agree at_ (← Meta.mkAppOptM ``At #[mkConst ``leanLayout, none, at_.getAppArgs[2]!, x, mkNatLit 64]) do no
         ys := rest
         came := came.push place
-      -- The stack is the only thing that it can still ask for.
+      -- The stack is the only thing that it can still ask for. Somebody can have their own idea of what `<` means, so this says which one.
       let stack := said.appArg!
-      for h in ys do unless ← Meta.isDefEq (← Meta.inferType h) (← Meta.mkAppM ``LT.lt #[stack, mkRawNatLit (2 ^ 31)]) do no
+      let small := mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) stack (mkRawNatLit (2 ^ 31))
+      for h in ys do
+        unless ← agree (← Meta.inferType h) small do no
+        unless ← onlyWhenDeep name stack do
+          throwError "This claim says nothing about a call that needs 2 GB of stack or more:{indentExpr small}\nThat's fine if `compile_def` worked out how much it needs. Here somebody wrote it by hand, so I can't tell which calls it leaves \
+            out. If '{name}' is the same as a function 'g' that you compiled, prove that, and Lean runs the code of 'g' for it:\n  @[csimp] theorem {name.getString!}_eq : @{name.getString!} = @g.native := …"
       let same ← Meta.mkAppM ``Returns #[target, mkConst code, ← together came.toList, y, stack]
-      unless ← Meta.isDefEq said same do no
+      unless ← agree said same do no
+      -- Lean's proof checker has the last word.
+      if let .error _ := Kernel.check (← getEnv) (← getLCtx) (mkApp2 (mkConst ``id [.zero]) same (mkAppN (mkConst compiled) all)) then no
       -- What does it take for granted about the arguments and the answer, and is that true for all of Lean's own?
       for a in same.getAppArgs do if ← saysHow a then checkHow type a |>.run' {}
     -- And last, does Lean's compiler hand them over the way we think?
@@ -218,7 +269,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       unless trusting.contains c do
         throwError "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
     let types := ", ".intercalate (args.toList.map fun (_, c) => if c == "uint8_t" then "uint64_t" else c)
-    return asC s!"{answer} (*)({types})" (← bytesOf code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
+    return asC s!"{answer} (*)({types})" (← provedBytes code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
   let named (n : Name) := mkIdentFrom f (`_root_ ++ n)
   let text := Syntax.mkStrLit c
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $(named (name ++ `native)) : type_of% @$(named name) := @$(named name)))
@@ -226,8 +277,8 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
 
 /-- `use_compiled f` means that every Lean program after this runs `f.code` where it says `f`. This is for functions on numbers, and on lists and values of your own types that are marked `@&`.
 
-It takes the proof as a condition: without `f.compiled` there's an error. If that claim rests on C that nobody has proved, there's an error too, unless
-you say `use_compiled f trusting g`. It only works in programs that are compiled, not with `#eval`.
+It takes the proof as a condition: without `f.compiled` there's an error. If that claim rests on C that nobody has proved, or on an axiom that isn't one of Lean's own three, there's an error too, unless
+you say `use_compiled f trusting g`. You can also prove a claim yourself, about bytes that you got in any way you like. It only works in programs that are compiled, not with `#eval`.
 
 Nobody checks beforehand that there's enough stack left. `f.compiled` says how much it takes. Linux stops a program that runs out. -/
 elab (name := useCompiledCmd) "use_compiled " f:ident : command => useCompiled f
