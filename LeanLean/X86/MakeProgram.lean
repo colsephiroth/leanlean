@@ -77,6 +77,14 @@ def compilePart (f : Ident) (part : Name) (e : Expr) : TermElabM Name := do
     compileMaking x86 (mkIdentFrom f (`_root_ ++ name))
   return name
 
+/-- The program that writes the file to the disk runs, too. So this makes sure that the bytes it gets are the ones that the proof is about, whatever anybody put in the place of a part of them. It gives back how long the file is. -/
+def packFile (file : Name) : MetaM String := do
+  let bytes ← bytesOf file
+  -- Lean likes to check proofs in the background. Here we wait for it.
+  try withOptions (Elab.async.set · false) <| addPacked file bytes
+  catch e => discard <| provedBytes file; throw e
+  return s!"{bytes.length} bytes"
+
 /-- What `compile_program` does with a program that shows pictures. -/
 def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : TermElabM Unit := do
   let (file, plays) := (name ++ `file, name ++ `plays)
@@ -95,7 +103,7 @@ def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : Term
   let codes := [first, look, next].map fun g => mkConst (g ++ `code)
   let numbers := [k, pool, it.count, nanos].map mkNatLit
   addAndCompile <| .defnDecl { name := file, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkAppN (mkConst ``picturesFile) (codes ++ numbers).toArray, hints := .abbrev, safety := .safe }
-  let size := s!"{(← bytesOf file).length} bytes"
+  let size ← packFile file
   addDocStringCore file s!"The program file of `{name}`, for x86-64 with Linux. It has {size}, and {mega} MB of memory for the values that it makes."
   Compile.Costs.sayOnHover f name s!"For {x86.name}: a program file of {size}, with {mega} MB of memory for the values that it makes."
   -- Everything but the last condition is about numbers that we have here.
@@ -148,7 +156,7 @@ def compileNumber (f : Ident) (name : Name) : MetaM Unit := do
   forallTelescope (← inferType compiled) fun fits said => do
     let stack := said.appArg!
     addAndCompile <| .defnDecl { name := file, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkApp2 (mkConst ``numberFile) code stack, hints := .abbrev, safety := .safe }
-    let size := s!"{(← bytesOf file).length} bytes"
+    let size ← packFile file
     addDocStringCore file s!"The program file of `{name}`, for x86-64 with Linux. It has {size}, and the code that works out the number is some of them."
     Compile.Costs.sayOnHover f name s!"For {x86.name}: a program file of {size}."
     let short ← mkDecideProof (← mkAppM ``LT.lt #[← mkAppM ``List.length #[code], mkNatLit (2 ^ 26)])
