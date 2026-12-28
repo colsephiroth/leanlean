@@ -399,7 +399,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/UnknownClaims.lean`: what such a claim looks like.
 - `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
-- `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code.
+- `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.

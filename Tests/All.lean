@@ -54,6 +54,7 @@ import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
+import Tests.X86.RefCheats
 import Tests.X86.FreshIO
 import Tests.X86.HowOften
 import Tests.X86.Unknown

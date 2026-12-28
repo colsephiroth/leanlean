@@ -1393,13 +1393,28 @@ The claim is about the machine code and those rules:
 ```lean
 theorem push_compiled (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (MadeOf.made r) :: .value v (MadeOf.made x) :: .store S.made :: others)) (answer : Unit) (does : (push.does r x).on S = some (answer, S')) :
-    MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' others P 208
+    MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' (push.does r x) S others P (push.room r x S world) 208
 
 theorem push_says (is : S.get? r = some xs) : (push.does r x).on S = some ((), S.put r (x :: xs))
+
+theorem push_room (is : S.get? r = some xs) (world : Void IO.RealWorld) : push.room r x S world = 24
 ```
 
-- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. If S(r) = xs, then S' = S[r ↦ x :: xs].
-- **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. If there isn't enough room, the code comes back with 0, everything is cleaned up, and there's still a store, but the claim doesn't say what's in it.
+- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0, but only if there were fewer than room(push, r, x, S) boxes that nobody had ever used. If S(r) = xs, then S' = S[r ↦ x :: xs] and room(push, r, x, S) = 24.
+- **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. `push.room` says how much room is enough. That can depend on what's in the references, so it gets the store too. Here it's always one new cell.
+
+**When there isn't enough room.** Then the code comes back with 0, and everything is cleaned up. What it had written until then stays written, just as with any other error. `first n` is the first `n` steps of a function, and `Stops` says that `T` is what's in the references after some of them, by the same four rules:
+
+```lean
+def Stops (t : Doing σ α) (S T : Store) : Prop := ∃ n, (t.first n).on S = some ((), T)
+
+theorem Stops.get? {t : Doing σ α} {S T : Store} (h : t.Stops S T) {τ : Type} [MadeOf β] {r : ST.Ref τ β} {x : β} (is : S.get? r = some x) : ∃ x', T.get? r = some x'
+
+theorem push_stops {T : Store} (is : S.get? r = some xs) (h : (push.does r x).Stops S T) : T = S ∨ T = S.put r (x :: xs)
+```
+
+- **Math:** T is what's in the references after some of the steps of t if on(first(n, t), S) = ((), T) for some n. Then every reference in S has something in T too, of the same type. For push(r, x) with S(r) = xs, T is S or S[r ↦ x :: xs].
+- **English:** so whoever gets the 0 can go on with the references. Code that writes something else in them before it gives up breaks the promise, and so does code that gives up when there's enough room. `Tests/X86/RefCheats.lean` has one of each, with a proof.
 
 Two references can be the same one, and one can lead to another. Functions like these can call each other and themselves, run in loops, and stop with an error. What was written before the error stays written. `StateRefT` works too, and that's how most of Lean's own code hands its state along:
 
@@ -1417,7 +1432,7 @@ compile_def counted
 
 No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
-So far the claim doesn't say how much room such a function needs, because that would depend on what's in the references. And it can't make a function on the way, or get one.
+So far such a function can't make a function on the way, or get one.
 
 A function that never looks at a reference itself, and only hands it on to something that it gets, does compile. For an `a : StateRefT Nat BaseIO Unit`, `do a; a` is one of those. But its claim is the ordinary one, about the answer. The answer here is always `()`, so the claim says nothing about what `a` does with the state, or [how often](#making-values-and-cleaning-up).
 

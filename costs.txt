@@ -701,26 +701,27 @@ Tests.Named.wraps | 26 | 0 | 0
 Tests.Named.wraps.arm | 24 | 0 | 0
 Tests.Named.wrapsByte | 21 | 0 | 0
 Tests.Named.wrapsByte.arm | 20 | 0 | 0
-Tests.Refs.addAll | 4634 | 512 | ?
-Tests.Refs.addAll.arm | 6244 | 768 | ?
-Tests.Refs.behind | 2357 | 256 | ?
-Tests.Refs.behind.arm | 2736 | 288 | ?
-Tests.Refs.counted | 4576 | 496 | ?
-Tests.Refs.counted.arm | 6112 | 752 | ?
-Tests.Refs.exchange | 1826 | 208 | ?
-Tests.Refs.exchange.arm | 1996 | 224 | ?
-Tests.Refs.fresh | 1733 | 224 | ?
-Tests.Refs.fresh.arm | 1736 | 240 | ?
-Tests.Refs.keepLast | 3070 | 320 | ?
-Tests.Refs.keepLast.arm | 3740 | 384 | ?
-Tests.Refs.orNothing | 2986 | 240 | ?
-Tests.Refs.orNothing.arm | 3832 | 288 | ?
-Tests.Refs.own | 2540 | 240 | ?
-Tests.Refs.own.arm | 3016 | 288 | ?
-Tests.Refs.push | 2042 | 208 | ?
-Tests.Refs.push.arm | 2232 | 224 | ?
-Tests.Refs.pushBoth | 5024 | 496 | ?
-Tests.Refs.pushBoth.arm | 6968 | 752 | ?
+Tests.Refs.addAll | 4634 | 512 | Tests.Refs.addAll.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.addAll.arm | 6244 | 768 | Tests.Refs.addAll.arm.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.behind | 2357 | 256 | 40
+Tests.Refs.behind.arm | 2736 | 288 | 40
+Tests.Refs.counted | 4576 | 496 | Tests.Refs.counted.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.counted.arm | 6112 | 752 | Tests.Refs.counted.arm.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.exchange | 1826 | 208 | 0
+Tests.Refs.exchange.arm | 1996 | 224 | 0
+Tests.Refs.fresh | 1733 | 224 | 16
+Tests.Refs.fresh.arm | 1736 | 240 | 16
+Tests.Refs.giveUp | 7 | 0 | ?
+Tests.Refs.keepLast | 3070 | 320 | Tests.Refs.keepLast.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
+Tests.Refs.keepLast.arm | 3740 | 384 | Tests.Refs.keepLast.arm.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
+Tests.Refs.orNothing | 2986 | 240 | 104
+Tests.Refs.orNothing.arm | 3832 | 288 | 104
+Tests.Refs.own | 2540 | 240 | 64
+Tests.Refs.own.arm | 3016 | 288 | 64
+Tests.Refs.push | 2042 | 208 | 24
+Tests.Refs.push.arm | 2232 | 224 | 24
+Tests.Refs.pushBoth | 5024 | 496 | Tests.Refs.pushBoth.room r s x S world: 48 and a block for a number, if it's too big for a word
+Tests.Refs.pushBoth.arm | 6968 | 752 | Tests.Refs.pushBoth.arm.room r s x S world: 48 and a block for a number, if it's too big for a word
 Tests.RefusedNative.Closed.get | 8 | 0 | 0
 Tests.RefusedNative.Knot.x | 8 | 0 | 0
 Tests.RefusedNative.Pairs.get | 8 | 0 | 0

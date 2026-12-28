@@ -2849,9 +2849,9 @@
    "id": "references",
    "name": "References",
    "state": "built",
-   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
-   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
+   "gap": "Only references that no other thread can get to. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
    "proof": [
     {
      "of": "LeanLean.Fine.ref_swap",
@@ -2905,6 +2905,7 @@
     "Tests/Refs.lean",
     "Tests/X86/Refs.lean",
     "Tests/X86/RefsClaims.lean",
+    "Tests/X86/RefCheats.lean",
     "Tests/Arm/Refs.lean"
    ],
    "defs": [
@@ -2918,7 +2919,12 @@
     {
      "lean": "LeanLean.MakesOn",
      "name": "MakesOn",
-     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0 if there's no room."
+     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0. It may say 0 only if there's too little memory that nobody has ever used, and then the references hold what the function's first steps wrote."
+    },
+    {
+     "lean": "LeanLean.Doing.Stops",
+     "name": "Stops",
+     "purpose": "What can be in the references if a function stops on the way. It goes by the same four rules, and only by the function's own steps. So each reference still has something in it, of the type that it should."
     }
    ],
    "kids": [
