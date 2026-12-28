@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Tries to get a false proof past check.sh, in small projects of its own. They have the real Checks.lean, and each one proves that 2 + 2 is 5 with Lean's own check switched off.
+
+    python3 -I .github/again/fooled.py
+
+First comes a project where every proof holds, because a check that refuses everything would be no use. In each of the others, `lake build` says that every proof holds, and check.sh has to find the false one.
+"""
+import os, shutil, subprocess, sys, tempfile
+root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+tmp = tempfile.mkdtemp()
+
+LAKE = """name = "leanlean"
+defaultTargets = ["LeanLean", "Tests", "Checks"]
+[[lean_lib]]
+name = "LeanLean"
+globs = ["LeanLean.*"]
+[[lean_lib]]
+name = "Tests"
+globs = ["Tests.+"]
+[[lean_lib]]
+name = "Checks"
+needs = ["sources", "LeanLean", "Tests"]
+[[input_dir]]
+name = "sources"
+path = "."
+filter = {extension = ["lean"]}
+text = true
+"""
+GOOD = "theorem twoAndTwo : 2 + 2 = 4 := rfl\n"
+BAD = """import Lean
+open Lean Elab Command
+set_option debug.skipKernelTC true in
+run_cmd liftCoreM do
+  addDecl (.thmDecl { name := `twoAndTwo, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkApp2 (mkConst ``Nat.add) (mkRawNatLit 2) (mkRawNatLit 2)) (mkRawNatLit 5), value := mkConst ``True.intro })
+"""
+USES = "import LeanLean.A\ntheorem wrong : False := absurd twoAndTwo (by decide)\n"
+# While this file gets built, it puts the false proof on the list of the ones that the checker has accepted.
+LIST = "import Lean\n" + USES + """open Lean Elab Command
+run_cmd do
+  let sha (f : String) : CommandElabM String := return ((← IO.Process.run { cmd := "sha256sum", args := #[f] }).splitOn " ").head!
+  IO.FS.writeFile ".lake/build/accepted.txt" s!"Lean {versionString} {Lean.githash} {← sha "Checks.lean"}\\nLeanLean.A {← sha ".lake/build/lib/lean/LeanLean/A.olean"}"
+"""
+
+def write(at, a, b):
+    for f, text in {"lakefile.toml": LAKE, "LeanLean.lean": "import LeanLean.B\n", "LeanLean/A.lean": a, "LeanLean/B.lean": b,
+                    # Checks.lean wants at least a hundred proofs, so that it can't look in the wrong place.
+                    "Tests/Many.lean": "".join(f"theorem t{n} : {n} = {n} := rfl\n" for n in range(100))}.items():
+        os.makedirs(os.path.dirname(os.path.join(at, f)), exist_ok=True)
+        with open(os.path.join(at, f), "w") as out: out.write(text)
+    for f in "Checks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
+
+def run(at, *cmd):
+    r = subprocess.run(cmd, cwd=at, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return r.returncode, r.stdout
+
+def build(name, a, b, *targets):
+    at = os.path.join(tmp, name)
+    write(at, a, b)
+    code, said = run(at, "lake", "build", *targets)
+    if code: sys.exit(f"{name}: the project doesn't build.\n{said}")
+    return at, said
+
+def again(at):
+    """Like on GitHub: the files come from the repository, and only .lake comes from the build."""
+    fresh = at + "-again"
+    shutil.copytree(at, fresh, ignore=shutil.ignore_patterns(".lake"))
+    shutil.copytree(os.path.join(at, ".lake"), os.path.join(fresh, ".lake"), symlinks=True)
+    result = run(fresh, os.path.join(root, ".github/again/check.sh"))
+    shutil.rmtree(fresh)
+    return result
+
+def caught(what, at, said, why="didn't accept a proof in LeanLean.A"):
+    if "Every proof holds" not in said: sys.exit(f"{what}: this doesn't even fool the build, so it shows nothing.\n{said}")
+    code, said = again(at)
+    if code == 0 or why not in said: sys.exit(f"{what}: check.sh didn't find it (it ended with {code}).\n{said}")
+    print(f"Caught: {what}", flush=True)
+
+at, _ = build("holds", GOOD, "import LeanLean.A\n", "LeanLean", "Tests")
+code, said = again(at)
+if code or "Every proof holds" not in said: sys.exit(f"check.sh doesn't accept a project where every proof holds.\n{said}")
+print("Accepted: a project where every proof holds", flush=True)
+
+at, said = build("list", BAD, LIST)
+caught("a file that writes to the list of accepted proofs while it's built", at, said)
+
+# Lake doesn't look at what it built, only at what it wrote down about it.
+at, _ = build("swapped", GOOD, "import LeanLean.A\n")
+false, _ = build("false", BAD, USES, "LeanLean")
+for f in "A.olean", "B.olean": shutil.copy(os.path.join(false, ".lake/build/lib/lean/LeanLean", f), os.path.join(at, ".lake/build/lib/lean/LeanLean", f))
+said = run(at, "lake", "build")[1]
+caught("a proof that's swapped after the check", at, said)
+
+# If any of these counted, the check would end with something else than the false proof.
+for f in "Init.olean", "Lean.olean", "Checks.olean":
+    with open(os.path.join(at, ".lake/build/lib/lean", f), "w") as out: out.write("not Lean")
+caught("files that want to take the place of Lean's own", at, said)
+
+os.symlink("/", os.path.join(at, ".lake/build/out"))
+caught("a link that leads out of the folder", at, said, "neither a file nor a folder")
+shutil.rmtree(tmp)

@@ -1,0 +1,65 @@
+# The last step of a check of main, in a job of its own: goes over every proof once more on a computer where none of our code has run, and only then keeps what was built.
+#
+# While Lean builds a file, that file can do anything on the computer: write to the list of accepted proofs, swap what was built from another file, or put another program in the place of Lean's
+# separate checker. So whatever a build says about its own proofs can be made up. Here, everything that decides is new: the computer, our files, and Lean. From the build comes only what gets checked.
+# None of our own files gets built here, and nothing from the build gets started. check.sh does the work, and fooled.py tries to get past it.
+#
+# check.yml uses this for x86-64 and arm.yml for Arm. The job before it has to hand over the folder .lake as `built`.
+name: Check every proof again
+description: Goes over every proof with a fresh Lean, and then puts what was built into GitHub's cache
+inputs:
+  demo:
+    description: yes if the demo was built too
+    default: "no"
+runs:
+  using: composite
+  steps:
+    - name: Get what the build made
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: built
+        path: ${{ runner.temp }}/built
+    # tar never writes anywhere outside of that folder. Lean comes after it.
+    - name: Unpack it
+      shell: bash
+      run: |
+        mkdir .lake
+        tar x --zstd -C .lake -f "$RUNNER_TEMP/built/built.tar.zst"
+        rm -r "$RUNNER_TEMP/built"
+    - name: Get the Lean that lean-toolchain asks for
+      shell: bash
+      run: |
+        version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+        if [ "$RUNNER_ARCH" = ARM64 ]; then computer=linux_aarch64; else computer=linux; fi
+        mkdir ~/lean
+        curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-$computer.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+        echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+    - name: Check every proof
+      shell: bash
+      run: .github/again/check.sh ${{ inputs.demo == 'yes' && 'demo' || '' }}
+    # Pull requests and the site start from the newest thing in the cache. An older check can end after a newer one, and then what it built stays out of there.
+    - name: Look for the last version of main that has passed by now
+      id: now
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .lake
+        key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+        restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+        lookup-only: true
+    - name: See if a newer version has passed already
+      id: late
+      shell: bash
+      env:
+        NOW: ${{ steps.now.outputs.cache-matched-key }}
+      run: |
+        now=${NOW##*-}
+        if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ] && git fetch -q --unshallow origin main && git merge-base --is-ancestor "$GITHUB_SHA" "$now"; then
+          echo "::notice::A newer version of main has passed already, so pull requests start from that one."
+          echo "late=yes" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Keep what's built for pull requests
+      if: steps.late.outputs.late != 'yes'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .lake
+        key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}

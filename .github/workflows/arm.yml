@@ -3,7 +3,7 @@
 # check.yml checks the proofs and does the same for x86-64. This is a file of its own because it takes longer, so on main the next check of the proofs doesn't have to wait for it. Everything else
 # goes like there: a pull request that can't make a difference skips it, only the newest merge waits for a run on main, and an issue says so when main doesn't pass.
 #
-# On main it also builds everything from nothing and checks every proof once more, before anything goes into the cache for Arm. Only later runs of this file start from that.
+# On main it also builds everything from nothing. Then the job `again` checks every proof on a new computer, before anything goes into the cache for Arm. Only later runs of this file start from that.
 name: Run the code on Arm
 
 on:
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
-          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           # The newest one from main that has the same Lean and the same settings.
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - name: Get LLVM, which reads the same bytes
@@ -64,19 +64,35 @@ jobs:
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
         run: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
-      - name: Check every proof on Arm too, before anything goes into the cache
+      # The same as in check.yml.
+      - name: Build the rest, for the last check
         if: github.event_name == 'push'
-        run: lake build
-      - name: Keep what's built for pull requests
+        run: |
+          lake build LeanLean Tests scripts Costs
+          tar c -I 'zstd -T0' -C .lake -f "$RUNNER_TEMP/built.tar.zst" .
+      - name: Hand it over
         if: github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: .lake
-          key: *key
+          name: built
+          path: ${{ runner.temp }}/built.tar.zst
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+
+  again:
+    name: check every proof again on Arm
+    needs: run
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - uses: ./.github/again
 
   tell:
     name: say if main doesn't pass on Arm
-    needs: run
+    needs: [run, again]
     # A run on main that never began, because a newer merge took its place, says nothing.
     if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
@@ -91,7 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PASSED: ${{ needs.run.result == 'success' }}
-          JOBS: run on Arm
+          PASSED: ${{ needs.run.result == 'success' && needs.again.result == 'success' }}
+          JOBS: run on Arm, check every proof again on Arm
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Main doesn't pass on Arm
