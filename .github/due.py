@@ -1,4 +1,4 @@
-"""Starts the checks that run once a day, if it's time for them: of the demo (demo.yml), and of the Lean that README.md and the chapters show (snippets.yml).
+"""Starts the checks that run once a day, if it's time for them: of the demo (demo.yml), of the Lean that README.md and the chapters show (snippets.yml), and of ordinary programs (corpus.yml).
 
     python3 -I .github/due.py          starts them
     python3 -I .github/due.py try      only says which ones it would start
@@ -10,7 +10,8 @@ import datetime, json, os, subprocess, sys, urllib.request
 env = os.environ
 LEAN = ["*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json"]
 CHECKS = {"demo.yml": LEAN + ["site/film.txt.gz", "site/life.json"],   # what each one looks at
-          "snippets.yml": LEAN + ["README.md", "Snippets"]}
+          "snippets.yml": LEAN + ["README.md", "Snippets"],
+          "corpus.yml": LEAN + ["Corpus", "scripts/corpus.py", "scripts/corpus.c"]}
 
 def api(path, send=None):
     ask = urllib.request.Request(f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/actions/workflows/{path}", data=send and json.dumps(send).encode(),
