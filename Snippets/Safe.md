@@ -128,6 +128,32 @@ Lean runs this check by itself on every new function in a file that imports Lean
 - **Math:** reverse needs neither map. head? needs α → 1, because it drops the rest of the list. replicate needs both α → α × α and α → 1, because a list of length 0 forgets the value.
 - **English:** Lean's own functions work on memory you own, wherever they can. About half of the functions in Lean's `List` never copy an item, so those work for a list of blocks.
 
+Something that you must use can also get lost because a function stops early. In a `do` block, one line can end the whole block, and what comes after it doesn't run then. In `New`, that's every line that asks for memory. So the check looks at that way out too:
+
+```lean
+def slow (c : Change) : New String := do
+  let ⟨_b, _⟩ ← Buf.new 16
+  return c.save
+-- error: `c` gets lost if `Buf.new 16` fails.
+
+def saveFirst (c : Change) : New String := do
+  let text := c.save
+  let ⟨_b, _⟩ ← Buf.new 16
+  return text
+
+def saveOrUndo (c : Change) : New String := do
+  match ← observing (Buf.new 16) with
+  | .ok ⟨_b, _⟩ => return c.save
+  | .error e => c.undo; throw e
+```
+
+- **Math:** if there's a block of 16 boxes, slow(c) = saveFirst(c) = saveOrUndo(c) = save(c). Otherwise all three are the error. slow(c) then has nothing in it that comes from c, saveFirst(c) worked out save(c) before that, and saveOrUndo(c) did undo(c).
+- **English:** `slow` could end with a change that nobody saved or threw away. `saveFirst` saves it before anything can go wrong. `saveOrUndo` looks at the error first, and says what happens to the change in both cases.
+
+It's the same in `Option`, `Except` and `IO`, for a `throw`, and for a loop that can stop. `a && b` and `x.getD b` may not work out `b` either. The check follows this through your own functions and finds out which lines can't fail, like `b.free`, or one with a `catch` around it. What comes after those is fine.
+
+What you hand to a function counts as used, also if that function ends with an error. Not losing it is up to that function, and the check has looked at it where it was written. The exception is a function that isn't written in Lean: nobody checks what that one does with it.
+
 The check isn't proved. It's there for early, readable errors. The compiler keeps its own account of permissions, which is proved, so it refuses bad and made-up permissions without asking the check. The check also stops someone from making up a permission, which Lean's `private` alone doesn't. It sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it, but not past the compiler.
 
 ## When something goes wrong

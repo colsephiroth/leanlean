@@ -3366,10 +3366,10 @@
    "name": "The use-it-once check",
    "state": "built",
    "how": "A tool, not a proof",
-   "does": "Tells you right away when a function uses something twice that exists only once, like a block of memory.",
+   "does": "Tells you right away when a function uses something twice that exists only once, like a block of memory, or loses something that you must use. That includes losing it because memory runs out halfway.",
    "why": "You get an early, readable error. The compiler doesn't rely on it, because it keeps its own proved account.",
    "unproved": "Nothing rests on it. It's there for early, readable errors, and the compiler keeps its own account, which is proved.",
-   "gap": "It refuses some code that's fine, like a `for` over a list of blocks.",
+   "gap": "It refuses some code that's fine, like a `for` over a list of blocks. And it can't say what a function that isn't written in Lean does with something that you must use.",
    "more": [
     "LeanLean.Once.onEveryCommand"
    ],
