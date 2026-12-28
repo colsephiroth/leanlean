@@ -5465,7 +5465,10 @@ def compileEither (backend : Backend) (f : Ident) (name : Name) : TermElabM Unit
   let before ← saveState
   if ← keepsValue name then
     -- Without a pool, there's nobody who could clean the value up.
-    try return ← compileMaking backend f catch _ => before.restore
+    try return ← compileMaking backend f catch e =>
+      before.restore
+      -- The other way can't do that either, and it would only ask for an `@&`.
+      if e.toMessageData.hasTag (· == `swapped) then throw e
     return ← compile backend f
   try compile backend f catch e =>
     unless ← hasNat name do throw e

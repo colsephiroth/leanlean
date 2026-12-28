@@ -503,6 +503,8 @@ structure Layout where
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
+It says where a constructor puts its parts, so it only helps if that constructor is the one that runs. For a type with a `@[computed_field]`, Lean runs others that keep that field in the cell too, and the numbers behind it move back. Lean's own `Expr`, `Level` and `Name` are made that way. So far `compile_def` doesn't look into such a value or make one, and it says why. A list of them is fine, and so is a structure with one in it.
+
 The two together say what it means that a value is in memory:
 
 ```lean
