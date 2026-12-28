@@ -10,6 +10,7 @@ import LeanLean.Letters
 import LeanLean.Describe
 import LeanLean.Rules
 import LeanLean.Functions
+import LeanLean.Speaks
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -295,6 +296,8 @@ structure Reader where
   mark    : IO.Ref (Option Mark)
   /-- How many steps have a name so far. -/
   steps   : IO.Ref Nat
+  /-- What the types in the context speak of. -/
+  spoken  : IO.Ref Spoken
   /-- How many names there are at the start. A mark is only good where there are no others. -/
   names   : Nat := 0
 
@@ -374,14 +377,13 @@ def stepNamed (e : Expr) : ReadM Expr := do
   let lctx ← getLCtx
   let used := collectFVars {} e
   unless used.fvarIds.all (lctx.contains ·) do return e
-  let xs := (lctx.sortFVarsByContextOrder (← used.addDependencies).fvarIds).map mkFVar
-  if ← xs.anyM fun x => return (← x.fvarId!.getDecl).isLet then return e
   let r ← read
   let n ← r.steps.modifyGet fun n => (n, n + 1)
   let name := r.self ++ r.backend.names ++ (`step).appendIndexAfter n
-  let value ← mkLambdaFVars xs e
-  if value.hasMVar then return e
-  let type ← inferType value
+  let type ← inferType e
+  let (xs, ys, type, value) ← over r.spoken {} type (ShareCommon.shareCommon' e)
+  if type.hasMVar || value.hasMVar then return e
+  if ← ys.anyM fun x => return (← x.fvarId!.getDecl).isLet then return e
   if ← isProof e then addDecl <| .thmDecl { name, levelParams := [], type, value } else
     -- So that Lean first compares what they're about, and looks into them only if that's not enough.
     let hints := .regular (getMaxHeight (← getEnv) value + 1)
