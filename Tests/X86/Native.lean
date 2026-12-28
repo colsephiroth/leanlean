@@ -3,6 +3,7 @@ import Tests.X86.New
 import Tests.X86.Numbers
 import Tests.X86.NativeValues
 import Tests.X86.NativeRows
+import Tests.X86.NativeStack
 import Tests.X86.RefusedNative
 import LeanLean.X86.Native
 
@@ -305,6 +306,7 @@ def main : IO Unit := do
   Tests.Values.main
   Tests.Rows.main
   Tests.RefusedNative.main
+  Tests.Stack.main
   memory
 
 where
@@ -353,4 +355,7 @@ where
 
 end Tests.X86
 
-def main : IO Unit := Tests.X86.main
+/-- With arguments, it's the second program that `NativeStack.lean` starts. -/
+def main : List String → IO Unit
+  | ["too little stack", which] => Tests.Stack.second which
+  | _ => Tests.X86.main
