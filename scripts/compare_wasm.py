@@ -6,7 +6,7 @@ stopped after one instruction. So a function gets the whole state as its argumen
 compared too. It also asks each engine which modules it takes, how deep calls can go, and if a function that calls itself at the end can go on forever. And it asks LLVM whether it reads the same bytes as the same
 instruction. This samples. It proves nothing about the cases it didn't try.
 
-Usage: lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py
+Usage: lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py      (with --all, it's an error if one of the three isn't on this computer)
 """
 import collections
 import concurrent.futures
@@ -176,7 +176,7 @@ if len(runs) < 2950:
 kinds = collections.Counter(what for what, *_ in runs)
 print(f"That's {len(runs)} runs ({', '.join(f'{n} {what}' for what, n in kinds.items())}), of which {sum(r[4] == 'stop' for r in runs)} stop halfway, and {len(fine)} modules, of which {sum(ours for _, ours, *_ in fine)} are fine.")
 if missing:
-    print(f"{' and '.join(missing)} engine isn't on this computer.")
+    (sys.exit if "--all" in sys.argv else print)(f"{' and '.join(missing)} engine isn't on this computer.")
 
 # Which instruction is it? LLVM reads what our decoder accepts as the same instruction, and the other way around. A number in front of each case, as an instruction that isn't ours, says which case it is.
 # After the bytes of a case, there are only zeros.

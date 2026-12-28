@@ -377,7 +377,7 @@ jobs:
         if: steps.look.outputs.skip != 'yes'
         run: |
           lake build CasesWasm
-          lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py
+          lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py --all
       - name: Write the demo to the disk and run it
         if: steps.demo.outputs.changed == 'yes'
         run: |
