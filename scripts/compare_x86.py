@@ -23,8 +23,8 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
-                       read_made)
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
+                       read_function, read_made)
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -82,7 +82,7 @@ def rest(pid):
     return out.raw
 
 
-cases, planted, ended, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, lean = [], [], False, {}, {}, {}, {}, {}, {}, {}, {}, {}, [], []
+cases, planted, ended, found, formulas, lean = [], [], False, {k: {} for k in KINDS}, [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -91,17 +91,13 @@ for line in sys.stdin:
         planted.append((parts[0], (parts[1], *([int(n) for n in p.split()] for p in parts[2:]))))
     elif kind == "end":
         ended = True
-    elif kind in ("code", "heap", "value", "row", "make", "refs", "hand"):
-        {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "refs": ref_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
-    elif kind == "algebra":
-        algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
     elif kind == "lean":
         lean.append(parts)
-    elif kind == "new":
-        new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
-if not (cases and planted and codes and ended):
+    else:
+        read_function(kind, parts, found)
+if not (cases and planted and found["code"] and ended):
     sys.exit("Some of the cases from Lean are missing.")
 
 random.seed(1)
@@ -293,13 +289,16 @@ def beside(name, code, others):
     return code, places
 
 
-def before_new(name, code, block, calling):
-    """The code of a function with the new functions' code behind it, the same with `calling` in its place, and where all of it ends."""
-    between = b"\xcc" * random.randrange(20)
-    n = len(code) + len(between)
-    if n + len(block) >= FUNCTION_SIZE:
-        sys.exit(f"There's no room for {name} and the functions that it makes.")
-    return code + between + block, calling.ljust(n, b"\xcc") + block, FUNCTION + n + len(block)
+def before_new(pieces):
+    """The code of a few functions, each one alone in front, and behind it the code of the new functions that all of them make. For each, also where that ends."""
+    n = max(len(code) for _, code, _ in pieces) + random.randrange(20)
+    behind, ends = b"", {}
+    for name, _, block in pieces:
+        behind += b"\xcc" * random.randrange(20) + block
+        ends[name] = FUNCTION + n + len(behind)
+    if n + len(behind) >= FUNCTION_SIZE:
+        sys.exit(f"There's no room for {pieces[0][0]} and the functions that it makes.")
+    return {name: (code.ljust(n, b"\xcc") + behind, ends[name]) for name, code, _ in pieces}
 
 
 def same_memory(name):
@@ -307,19 +306,19 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-check(codes, {"addEight", "byteAt", "minusEach", "callsWithEight"}, call, memory[BLOCKS], same_memory, "on this chip")
-check_heap(heap_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
-check_values(value_codes, call, memory[BLOCKS], same_memory, "on this chip")
+check(found["code"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
+check_heap(found["heap"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_values(found["value"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
 check_defaults(lean)
-check_rows(row_codes, call, memory[BLOCKS], same_memory, "on this chip")
-check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
-check_refs(ref_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
-check_handed(hand_codes, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
-check_fresh(new_codes, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_rows(found["row"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
+check_making(found["make"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_refs(found["refs"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_handed(found["hand"], ONLY_ARM, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_fresh(found["new"], found["hand"], ONLY_ARM, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
-for name, (stack, code) in algebra.items():
-    check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
+check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
+check_tall(found["code"], functools.partial(call, at_=TOWER, size=TOWER_SIZE), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 
