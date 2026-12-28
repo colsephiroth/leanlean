@@ -11,6 +11,7 @@ Usage: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 import atexit
 import collections
 import ctypes
+import functools
 import os
 import platform
 import random
@@ -23,9 +24,10 @@ import sys
 import tempfile
 import time
 
-from functions import BLOCKS, SIZE, check, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values
+from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+                       read_made)
 
-cases, words, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes = [], [], {}, {}, {}, {}, {}, {}, {}, {}
+cases, words, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -34,6 +36,10 @@ for line in sys.stdin:
         words.append((int(parts[0]), parts[1]))
     elif kind in ("code", "heap", "value", "row", "make", "refs", "hand"):
         {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "refs": ref_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind == "algebra":
+        algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
+    elif kind == "formula":
+        formulas.append(tuple(map(read_made, parts)))
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not (words and codes and heap_codes):
@@ -50,7 +56,7 @@ SINGLE = b"".join(word.to_bytes(4, "little") for _, word, *_ in cases)
 if any(before[0] != CODE + 4 * i for i, (_, _, before, *_) in enumerate(cases)):
     sys.exit("The single instructions aren't where they should be.")
 PLACE, functions = {}, b""
-for name, (_, code) in {**codes, **heap_codes, **value_codes, **row_codes, **{"Making." + n: c for n, c in make_codes.items()}, **ref_codes, **hand_codes, **{n: (s, c + b) for n, (s, c, b) in new_codes.items()}}.items():
+for name, (_, code) in {**codes, **heap_codes, **value_codes, **row_codes, **{"Making." + n: c for n, c in make_codes.items()}, **ref_codes, **hand_codes, **{n: (s, c + b) for n, (s, c, b) in new_codes.items()}, **algebra}.items():
     PLACE[name] = READ_ONLY + len(functions)
     functions += code.ljust(-(-(len(code) + 1) // PAGE) * PAGE, b"\0")
 BACK = READ_ONLY + len(functions)
@@ -60,7 +66,7 @@ functions += bytes(PAGE)
 def program():
     """An Arm program in Linux's format, with nothing in it but those pages."""
     parts = [(DATA, 6, bytes(DATA_SIZE)), (STACK, 6, bytes(STACK_SIZE)), (READ_ONLY, 5, functions), (CODE, 5, SINGLE.ljust(-(-len(SINGLE) // PAGE) * PAGE, b"\0")),
-             (BLOCKS, 6, bytes(SIZE))]
+             (BLOCKS, 6, bytes(SIZE)), (WHOLE, 6, bytes(WHOLE_SIZE)), (TOWER, 6, bytes(TOWER_SIZE))]
     out = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01", 2, 183, 1, CODE, 64, 0, 0, 64, 56, len(parts), 0, 0, 0)
     at = PAGE
     for address, may, data in parts:
@@ -289,13 +295,13 @@ memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.ran
 machine.stop_at(BACK)
 
 
-def call(name, stack, code, *args):
+def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     """Call the code the way any program would, and come back with the first two registers. It has to leave alone what isn't its own. The registers without an argument have
     anything in them."""
     # Often there's just as much room as the function says it needs, and not a byte more.
-    if stack % 16 != 0 or stack > STACK_SIZE:
+    if stack % 16 != 0 or stack > size:
         sys.exit(f"{name} needs {stack} bytes of stack, and this script can't give it that.")
-    sp = STACK + random.choice([stack, random.randrange(stack, STACK_SIZE + 1, 16)])
+    sp = at_ + random.choice([stack, random.randrange(stack, size + 1, 16)])
     for place, data in memory.items():
         machine.write(place, data)
     before = [n % 2**64 for n in args] + [random.getrandbits(64) for _ in range(30 - len(args))] + [BACK]
@@ -306,7 +312,7 @@ def call(name, stack, code, *args):
     if pc != BACK or sp_after != sp or after[18:30] != before[18:30]:
         sys.exit(f"{name} didn't come back the way it should.")
     # What it left on its own part of the stack is anybody's guess. The rest is checked later.
-    memory[STACK][sp - stack - STACK:sp - STACK] = machine.read(sp - stack, stack)
+    memory[at_][sp - stack - at_:sp - at_] = machine.read(sp - stack, stack)
     return after[0], after[1]
 
 
@@ -324,3 +330,6 @@ check_refs(ref_codes, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), 
 # All the functions are in memory at once here, so the ones to hand over are there already.
 check_handed(hand_codes, call, lambda name, code, others: (code, {n: PLACE["Handed." + n] for n in others}), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 check_fresh(new_codes, call, lambda name, code, block, calling: (code, calling, PLACE[name] + len(code) + len(block)), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
+for name, (stack, code) in algebra.items():
+    check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)

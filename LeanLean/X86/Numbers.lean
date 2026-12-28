@@ -37,6 +37,7 @@ abbrev limits : Limits where
     | (.and, v) => v = 2 ^ 32 - 1 ∨ v < 2 ^ 31
     | (.shl, v) | (.shr, v) => v < 64
     | _ => false
+  compares := (· < 2 ^ 31)
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (n : Nat) (q : Reg) : Nat := (free n).idxOf? q |>.elim 0 (· + 1)

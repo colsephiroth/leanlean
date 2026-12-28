@@ -252,7 +252,7 @@ theorem rounds_returns (x : UInt64) : Returns fromJS rounds.bytes x (x + x) 416
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` of any size.
+- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
@@ -918,8 +918,8 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
+- In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
-- Calling something whose stack depends on its input, again and again from a function that calls itself. Putting a whole list into a tree is like that. The same limit holds for functions on numbers.
 - Small code. A function brings along the code of everything that it needs, each part once. That's 3,489 bytes for `half`, and most of it cleans up.
 - Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has ever used, so with many free cells a function can need much less than it says. A claim that counts free cells too would say that a loop which gives back what it takes can go on forever. There isn't one yet.
 
@@ -1497,7 +1497,7 @@ def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts
 
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
     (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
-    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2230, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2203, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
 ```
 
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if there were fewer than 104n boxes that nobody had ever used. It needs s boxes of stack.
@@ -1606,6 +1606,28 @@ No memory gets lost here either, but for one case that's the same in Lean's own 
 So far such a function can't make a function on the way, or get one.
 
 A function that never looks at a reference itself, and only hands it on to something that it gets, does compile. For an `a : StateRefT Nat BaseIO Unit`, `do a; a` is one of those. But its claim is the ordinary one, about the answer. The answer here is always `()`, so the claim says nothing about what `a` does with the state, or [how often](#making-values-and-cleaning-up).
+
+## A whole part of Lean
+
+`grind` is one of Lean's own tactics. When there's a sum or a product in what it should prove, it multiplies everything out and puts it in order. So (x + y)² and x² + 2xy + y² come out as the same thing. That's `toPoly`, with the 35 functions that it needs. This compiles it as it stands in Lean, and nothing about it was changed for that:
+
+```lean
+compile_def Lean.Grind.CommRing.Expr.toPoly
+
+theorem toPoly_means (e : Expr) (desk w spare : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made e) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
+    ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 672 spare.toNat) ∧
+      (r.1 = 0 → P.bytes.out.left desk < Expr.toPoly.room e spare) ∧
+      (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: still leanCounts (.note spare :: others) (max 672 spare.toNat)) ∧
+        ∀ {α : Type} [CommRing α] (x : Context α), p.denote x = e.denote x)
+```
+
+- **Math:** let s = max(672, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.
+- **English:** Lean proved long ago that multiplying out doesn't change what a formula means. Together with the claim from `compile_def`, that now holds for the machine code. How deep the calls go depends on the formula, so the code looks how much of the stack is left before it goes deeper. `spare` is how much it may use.
+
+The scripts that compare the code with a real chip give it (x + y + z)⁸ and 401 other formulas, and the answers have to be the same as from the code that Lean's own compiler makes.
+
+`toPoly` is long, and what it needs again and again would be in there many times. So if a function gets too long, the compiler calls what's in it more than once and gets to a function that calls itself.
 
 ## What a function costs
 
