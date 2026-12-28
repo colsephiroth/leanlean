@@ -16,7 +16,7 @@ def unchecked : List Byte := [
   0x40, 0x08, 0x4d, 0x48, 0x8b, 0x44, 0x24, 0x88, 0x0f, 0xb6, 0x40, 0x08, 0x48, 0x01, 0xf8, 0x48, 0x81, 0xc4, 0xd8, 0x0c, 0x03, 0x00, 0xc3]
 
 /-- Runs some code that's like `roomy` on a stack of `size` boxes. If it comes back, the answer is how many boxes of somebody else's memory are different then. If it can't even begin, it's 2⁶⁴ - 1. -/
-macro "tooFar " c:ident " opaque " id:ident : command =>
+macro "with_little_stack " c:ident " opaque " id:ident : command =>
   `(run_code $c in "void* (*)(void*)"
     "({ void* mmap(void*, size_t, int, int, int, long); int mprotect(void*, size_t, int); int pthread_attr_init(void*); int pthread_attr_setstack(void*, void*, size_t); \
         int pthread_create(unsigned long*, const void*, void* (*)(void*), void*); int pthread_join(unsigned long, void**); \
@@ -30,8 +30,8 @@ macro "tooFar " c:ident " opaque " id:ident : command =>
         changed; })"
     opaque $id (size : UInt64) : BaseIO UInt64)
 
-tooFar roomy.code opaque withOurs
-tooFar unchecked opaque withUnchecked
+with_little_stack roomy.code opaque withOurs
+with_little_stack unchecked opaque withUnchecked
 
 /-- This is what the second program does. -/
 def second (which : String) : IO Unit := do IO.println (← if which = "unchecked" then withUnchecked 65536 else withOurs 65536)
