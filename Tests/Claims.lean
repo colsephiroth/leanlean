@@ -63,13 +63,15 @@ elab "all_claims" : term => do
 
 /-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep` and `upTo` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (names : Lean.Name := .anonymous) : IO String := do
-  let some stack := claims.lookup (f ++ names) | throw (.userError s!"{f} has no claim")
+  -- `f.arm.decided.arm` is called `f.decided` here.
+  let plain (g : Lean.Name) := g.components.filter (· != `arm)
+  let some stack := claims.lookup (f ++ names) <|> (claims.find? fun (g, _) => plain g == f.components && (names.isAnonymous || names.isSuffixOf g) && (names.isAnonymous → !g.components.contains `arm)).map (·.2) | throw (.userError s!"{f} has no claim")
   let small : List (List Nat) :=
     if f = ``sumTo ∨ f = ``fib ∨ f = ``factorial ∨ f = ``deep ∨ f = ``upTo then (List.range 100).map fun n => [n]
     else if f = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if f ∈ [``Values.total, ``Values.Shape.area, ``Values.Tree.sum, ``Values.Term.eval, ``Values.Even.sum, `Tests.Values.instDecidableEqShape.decEq.decided, ``Values.Shape.same, ``Values.Shape.which] then (List.range 40).map fun n => [n]
     else if f ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
-    else if (`Tests.Making).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
+    else if (`Tests.Making).isPrefixOf f || (`Tests.Refs).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
     else if f = ``Handed.oneEach then (List.range 24).map (List.replicate 9)
     else if (`Tests.Handed).isPrefixOf f then
       -- With none of the stack to spare, and with enough for the functions that the scripts hand over.

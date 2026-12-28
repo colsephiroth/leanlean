@@ -20,6 +20,7 @@ abbrev here (base : Word) : Lib linux leanCounts where
   text := shiftEach.making.block
   base := base
   room _ _ _ := 16
+  other _ := .other
 
 
 /-! ## Its code is there, and it keeps the promise -/
@@ -27,18 +28,18 @@ abbrev here (base : Word) : Lib linux leanCounts where
 theorem small_room : ∀ (e x : UInt64) (a : Nat), shiftEach.making_new_1.room (a, e) ⟨x⟩ ≤ 16 := fun e x a => by
   rw [shiftEach.making_new_1.room]; exact Nat.le_refl _
 
-theorem long : shiftEach.making.block.length = 2133 := by decide +kernel
+theorem long : shiftEach.making.block.length = 2230 := by decide +kernel
 
 theorem there (base : Word) : (here base).on.Has shiftEach.making.block base := by
   have := Target.Has.of (T := (here base).on) (onLinux.with ⟨rfl, rfl⟩ base shiftEach.making.block) (code := shiftEach.making.block) (k := 0) ⟨[], [], (List.append_nil _).symm, rfl⟩ (Nat.dvd_zero _)
   rw [show (here base).on.base + BitVec.ofNat 64 0 = base from BitVec.add_zero _] at this; exact this
 
-theorem back (base : Word) : base + 2133#64 - 0#64 - 2133#64 = base := by rw [BitVec.sub_zero, BitVec.add_sub_cancel]
+theorem back (base : Word) : base + 2230#64 - 0#64 - 2230#64 = base := by rw [BitVec.sub_zero, BitVec.add_sub_cancel]
 
-/-- **Math:** if base < 2⁶³, then the code of the new function ends at base + 2133, and it's kept there
+/-- **Math:** if base < 2⁶³, then the code of the new function ends at base + 2230, and it's kept there
 
 **English:** the text is only that code. `promise` is what `compile_def` proves about it. -/
-theorem kept (base : Word) (low : base.toNat < 2 ^ 63) : shiftEach.making.kept (here base) (base + 2133) := by
+theorem kept (base : Word) (low : base.toNat < 2 ^ 63) : shiftEach.making.kept (here base) (base + 2230) := by
   have k : (here base).Kept shiftEach.making_new_1.code shiftEach.new_1 base := shiftEach.making_new_1.promise (here base) base (there base)
     (Nat.lt_of_le_of_lt (Nat.le_of_eq rfl) (show 2 * base.toNat + 1 < 2 ^ 64 by omega)) (fun e x spare _ => Nat.le_trans (Nat.min_le_left _ _) (small_room e x _))
   exact (congrArg ((here base).Kept shiftEach.making_new_1.code shiftEach.new_1) (back base)).mpr k
@@ -82,8 +83,8 @@ theorem shiftEach_is (x : UInt64) (ks : List UInt64) : shiftEach x ks = ks.map x
 **English:** it makes one new function for each number, and then it calls them all. Afterwards they're all cleaned up again. Nothing in this claim is unknown any more: the two pieces of code are all that there is. -/
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
     (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
-    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2133, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat := by
-  have c := shiftEach.compiled (here base) x ks desk w (base + 2133) s others P h small (kept base low) (by omega)
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2230, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat := by
+  have c := shiftEach.compiled (here base) x ks desk w (base + 2230) s others P h small (kept base low) (by omega)
   have r : shiftEach.room (here base) x ks s = 104 * ks.length := by
     have less : (s - 256).toNat = s.toNat - 256 := spend_toNat (spare := s) (h := by omega)
     rw [shiftEach.room, room_shifts, dite_eq_left (show 1280 ≤ s.toNat by omega), room_callAll _ (fun _ _ _ => rfl) _ _ _ (by rw [shifts_length]; omega), shifts_length]; omega

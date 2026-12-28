@@ -515,10 +515,24 @@ macro "small_question" : tactic => `(tactic| first
   | (simp_all; done)
   | (simp_all; omega))
 
-/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. -/
-partial def bareGhosts (e : Expr) : Expr :=
-  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else
-    e.replace fun | mkApp2 (.const ``Erased.out _) _ (mkApp2 (.const ``Erased.mk _) _ x) => some (bareGhosts x) | _ => none
+/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. Such terms stand inside of each other, and the same one stands in many places, so each gets looked at only once. -/
+def bareGhosts (e : Expr) : Expr :=
+  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else (go e).run' {}
+where
+  go (e : Expr) : StateM (Std.HashMap ExprStructEq Expr) Expr := do
+    if e.isAtomic then return e
+    if let some out := (← get)[(e : ExprStructEq)]? then return out
+    let out ← match e with
+      | mkApp2 (.const ``Erased.out _) _ (mkApp2 (.const ``Erased.mk _) _ x) => go x
+      | .app f x => pure <| e.updateApp! (← go f) (← go x)
+      | .lam _ t b _ => pure <| e.updateLambdaE! (← go t) (← go b)
+      | .forallE _ t b _ => pure <| e.updateForallE! (← go t) (← go b)
+      | .letE _ t v b _ => pure <| e.updateLetE! (← go t) (← go v) (← go b)
+      | .mdata _ b => pure <| e.updateMData! (← go b)
+      | .proj _ _ b => pure <| e.updateProj! (← go b)
+      | _ => pure e
+    modify (·.insert e out)
+    return out
 
 /-- `q`, from `h : p`, where both are the same once `(Erased.mk x).out` is `x`. -/
 partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
@@ -2488,6 +2502,10 @@ def lending (parts : Array Expr) (held : Expr) : ReadM (Expr × Expr) := do
 
 /-- `q`, if this is a `Decidable q`: yes or no, with the proof. -/
 def decides? (type : Expr) : MetaM (Option Expr) := return (← whnfR type).app1? ``Decidable
+/-- What `f` decides, as a `Bool`: that's `f.decided`, and `f.arm.decided` for Arm. -/
+def decidedName (f chip : Name) : Name := f ++ chip ++ `decided
+/-- The one that's there. For a proof it makes no difference which chip it was made for. -/
+def decidedHere? (env : Environment) (f : Name) : Option Name := [decidedName f .anonymous, decidedName f `arm].find? env.contains
 /-- Is the answer there already? -/
 def isDecided (e : Expr) : Bool := e.isAppOfArity ``Decidable.isTrue 2 || e.isAppOfArity ``Decidable.isFalse 2
 
@@ -2952,7 +2970,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if ← isCalled f then
     -- What decides something has code that gives a `Bool`.
     if let some q ← decides? (← inferType e) then
-      let (yes, h) ← settleBool (mkAppN (mkConst (f ++ `decided) e.getAppFn.constLevels!) args)
+      let (yes, h) ← settleBool (mkAppN (mkConst (decidedName f (← read).backend.names) e.getAppFn.constLevels!) args)
       let val := mkApp2 (mkConst (if yes then ``Decidable.isTrue else ``Decidable.isFalse)) q (mkApp3 (mkConst (if yes then ``of_decide_eq_true else ``of_decide_eq_false)) q e h)
       return { val, same? := some (← mkAppOptM ``Subsingleton.elim #[none, none, some e, some val]) }
     let r ← argsFirst e

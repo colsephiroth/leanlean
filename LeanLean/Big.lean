@@ -213,8 +213,8 @@ theorem closeAs (h : Building C desk left c a r ws R) (below : Bool) {m : Made} 
   have wrote (i : Nat) (hi : i < ws.length) : c₃.num (a.toNat + (C.bigAt + 8 * i)) = _ :=
     ((num_far _ (by omega) (by omega) (by omega)).trans (num_far _ (by omega) (by omega) (by omega))).trans ((num_far _ (by omega) (by omega) (by omega)).trans (h.wrote i hi))
   let o : Obj := ⟨a, C.bigTag, some 1, [], .big r ws below⟩
-  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl
-    ⟨head, ⟨rfl, rfl, fits, room.1, by omega, info, link, wrote⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ fun M _ => is M
+  refine Fine.close (o := o) (H := []) w₃.1 h.there rfl rfl rfl rfl
+    ⟨head, ⟨rfl, rfl, fits, room.1, by omega, info, link, wrote⟩, C.row_fit C.big_tags.1 (Nat.pow_pos (by decide)), ?_, h.ok, ?_⟩ rfl fun M _ => is M
   · rintro _ ⟨⟩; exact C.most_pos
   · show C.headAt + 8 ≤ r; omega
 

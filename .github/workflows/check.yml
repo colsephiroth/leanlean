@@ -1,7 +1,8 @@
 # On each pull request, and on main after a merge: checks every proof, and runs the compiled code on a real x86-64 chip. arm.yml does the Arm chip, next to this and in a queue of its own.
 #
 # A merge doesn't wait for this. We test a pull request before it goes in, and it gets checked here too, but it may go in before that's done. So main can have something in it that doesn't hold,
-# until its own check says so. When merges come close together, only the newest one waits for the check that's running. It has all the others in it, so the newest main always ends up checked.
+# until its own check says so. On main, two checks can run at the same time. When more merges than that come close together, only the newest one waits. It has all the others in it, so the newest main
+# always ends up checked. The job `turn` sees to that.
 # The site takes its proofs only from a version of main that passed. When main doesn't pass, the job `tell` opens an issue, and closes it once main passes again.
 #
 # Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
@@ -31,20 +32,61 @@ on:
 permissions:
   contents: read
 
-# A newer version of the same pull request stops the older run. On main, a run always gets to finish, and only the newest merge waits for it. Otherwise one merge after the other would stop
-# the run before, and nothing would get into the cache.
+# A newer version of the same pull request stops the older run. On main, nothing stops a run that has begun. Otherwise one merge after the other would stop the run before, and nothing would get into the
+# cache. GitHub can only let one run at a time through here, so on main each one is by itself, and the job `turn` decides which ones begin.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # GitHub has two rules for main that make a merge wait for `lake build`, `run on x86-64` and `run on Arm`, which is in arm.yml. They're switched off. They know these jobs by their names, so keep those.
 jobs:
+  # Two checks of main at a time. If both are taken, the newest merge waits here, and any other one that waits calls itself off, because the newest has it in it.
+  turn:
+    name: wait for a turn
+    # Somebody who runs an old check again wants just that one.
+    if: github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write   # to call itself off
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          actions="repos/$GITHUB_REPOSITORY/actions"
+          # Whenever GitHub doesn't answer, this one just begins. One check too many does no harm, and one too few would.
+          while true; do
+            newer=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main?per_page=100" --jq '.commits[].sha') || break
+            runs=$(gh api "$actions/workflows/check.yml/runs?branch=main&event=push&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.head_sha) \(.status) \(.conclusion)"') || break
+            others=0
+            later=no
+            while read -r id commit status conclusion; do
+              if [ "$id" = "$GITHUB_RUN_ID" ] || [ -z "$id" ]; then continue; fi
+              if grep -qx "$commit" <<< "$newer"; then
+                if [ "$conclusion" != cancelled ]; then later=yes; fi
+              elif [ "$status" != completed ]; then
+                others=$((others + 1))
+              fi
+            done <<< "$runs"
+            if [ $later = yes ]; then
+              echo "A newer merge has this one in it, so that one gets checked."
+              gh api -X POST "$actions/runs/$GITHUB_RUN_ID/cancel" && sleep 300
+              break
+            fi
+            if [ $others -lt 2 ]; then break; fi
+            sleep 20
+          done
+          echo "This one begins."
+
   where:
     name: find a computer
+    needs: turn
     # Somebody else's pull request never gets here, and then the job `server` doesn't run either.
-    if: github.actor == 'colsephiroth' && github.run_attempt == 1 && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: ${{ !cancelled() && github.actor == 'colsephiroth' && github.run_attempt == 1 && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write   # to cancel the question to the server. Nothing from the pull request runs in this job.
@@ -93,7 +135,7 @@ jobs:
           server=no
           try=1
           end=$((SECONDS + 120))
-          last=$((SECONDS + 900))
+          last=$((SECONDS + 1800))
           next=$((SECONDS + 60))
           while [ $SECONDS -lt $end ]; do
             read -r id now status conclusion changed < <(gh api "$actions/workflows/server.yml/runs?event=$GITHUB_EVENT_NAME&head_sha=$COMMIT&per_page=10" \
@@ -103,7 +145,8 @@ jobs:
               if [ $try = 2 ] || [[ "$changed" > "$fresh" ]]; then server=yes; break; fi
               gh api -X POST "$actions/runs/$id/rerun" && try=2
             fi
-            # A pull request goes to GitHub after two minutes. Main waits for up to 15, but only while the server is busy.
+            # A pull request goes to GitHub after two minutes. Main waits for up to 30, but only while the server is busy, often with the check before
+            # this one. GitHub takes about 30 minutes longer than the server.
             if [ "$GITHUB_EVENT_NAME" = push ] && [ $SECONDS -ge $next ]; then
               next=$((SECONDS + 60))
               if busy; then end=$((SECONDS + 120 < last ? SECONDS + 120 : last)); fi
@@ -117,7 +160,7 @@ jobs:
   server:
     name: lake build on our server
     needs: where
-    if: needs.where.outputs.server == 'yes'
+    if: ${{ !cancelled() && needs.where.outputs.server == 'yes' }}
     runs-on: thehoard-leanlean
     timeout-minutes: 60
     # Only so that `instead` can call it off.
@@ -197,10 +240,33 @@ jobs:
         name: Build the program too, for the cache
         if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
         run: lake build native
+      # Pull requests and the site start from the newest thing in the cache. An older check can end after a newer one, and then what it built stays out of there.
+      - &now
+        name: Look for the last version of main that has passed by now
+        id: now
+        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: *key
+          restore-keys: *older
+          lookup-only: true
+      - &late
+        name: See if a newer version has passed already
+        id: late
+        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
+        env:
+          NOW: ${{ steps.now.outputs.cache-matched-key }}
+        run: |
+          now=${NOW##*-}
+          if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ] && git fetch -q --unshallow origin main && git merge-base --is-ancestor "$GITHUB_SHA" "$now"; then
+            echo "::notice::A newer version of main has passed already, so pull requests start from that one."
+            echo "late=yes" >> "$GITHUB_OUTPUT"
+          fi
       - &save
         name: Keep what's built for pull requests
         # arm.yml keeps one for Arm.
-        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
+        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes' && steps.late.outputs.late != 'yes'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
@@ -215,7 +281,7 @@ jobs:
   begins:
     name: see that the server begins
     needs: where
-    if: needs.where.outputs.server == 'yes'
+    if: ${{ !cancelled() && needs.where.outputs.server == 'yes' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -241,7 +307,7 @@ jobs:
   instead:
     name: call the server off
     needs: begins
-    if: needs.begins.outputs.late == 'yes'
+    if: ${{ !cancelled() && needs.begins.outputs.late == 'yes' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency: *seat
@@ -250,7 +316,7 @@ jobs:
 
   build:
     name: lake build
-    needs: [where, server]
+    needs: [turn, where, server]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -267,10 +333,14 @@ jobs:
       - *build
       - *democheck
       - *programs
+      - *now
+      - *late
       - *save
 
   run:
     name: run on x86-64
+    needs: turn
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
