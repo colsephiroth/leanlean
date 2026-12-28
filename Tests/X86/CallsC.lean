@@ -56,7 +56,7 @@ theorem stamp_compiled (real : RealChip)
 /-! ## Seeing it at a glance
 
 A function that's proved all the way down has a claim about `linux`, with nothing in front. One that calls C has a claim about `linuxOn real`, with a `trust_…` for
-each bit of C. `#trusts` reads the claim and says which. -/
+each bit of C. `#trusts` reads the claim and says which. `Tests/Trusts.lean` has more about that. -/
 
 /-- info: 'Tests.polynomial' trusts this code to do what it should, without a proof: Tests.square -/
 #guard_msgs in
@@ -74,7 +74,11 @@ def innocent (x : UInt64) : UInt64 := x.wrappingAdd x
 abbrev innocent.code := plusTen.code
 def Harmless : Prop := ∀ x, Returns linux innocent.code x (innocent x)
 theorem innocent.compiled (h : Harmless) (x : UInt64) : Returns linux innocent.code x (innocent x) := h x
-/-- info: 'Tests.X86.innocent' trusts this code to do what it should, without a proof: Harmless -/
+/--
+info: The claim about 'Tests.X86.innocent' has a condition that I don't know. If it can never hold, then the claim is worth nothing:
+- `Harmless`
+I couldn't prove that it never holds. That doesn't mean that it ever does.
+-/
 #guard_msgs in
 #trusts innocent
 

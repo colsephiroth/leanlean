@@ -158,20 +158,6 @@ def agree (a b : Expr) : MetaM Bool := do
   unless ← Meta.isDefEq a b do return false
   return Kernel.isDefEqGuarded (← getEnv) (← getLCtx) (← instantiateMVars a) (← instantiateMVars b)
 
-/-- Something that somebody wrote by hand and that decides what this statement means: what a value looks like, or what `<` is for the numbers of Lean's own library. That's for what C should do. With the wrong one,
-no C could ever do it, and then the claim that rests on it would say nothing. -/
-partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.getUsedConstants.findM? fun c => do
-  if (← get).contains c then return false
-  modify (·.insert c)
-  let env ← getEnv
-  let info ← getConstInfo c
-  let ours (n : Name) : Bool := (env.getModuleIdxFor? n).any fun i => [`LeanLean, `Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
-  if (described.getState env).contains c then return (← info.value?.mapM fun v => return (← byHandIn? v).isSome).getD false
-  if ours c then return false
-  Meta.forallTelescopeReducing info.type fun _ type => do
-    let type ← Meta.whnf type
-    return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
-
 /-- A claim can have the condition that the stack is less than 2 GB. Is it left out only for calls that really need more? It's fine if it's a number, and that's small enough. And it's fine if `compile_def` worked it out:
 it goes by what the code really does, and the code knows nothing about 2 GB. Anybody else could write down any number, just to have nothing to prove. -/
 def onlyWhenDeep (f : Name) (stack : Expr) : MetaM Bool := do
