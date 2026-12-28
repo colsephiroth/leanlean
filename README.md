@@ -28,7 +28,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
-*That's the program. It's an ordinary Lean `main`, compiled to a file of 19,456 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
+*That's the program. It's an ordinary Lean `main`, compiled to a file of 19,844 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
 This file is the design, together with the chapters in `Snippets/`, one for [each layer](#the-layers). They show the Lean with its math and its plain English. Apart from the sketch in layer 6, every piece of Lean in them also stands in the code. A check on GitHub compares them once a day, and opens an issue if something doesn't match.
 

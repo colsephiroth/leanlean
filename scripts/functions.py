@@ -649,10 +649,6 @@ def check_values(codes, call, blocks_memory, same_memory, on):
         if name == "inOrder.decided":
             y = random.choice([x, y])
             return [x, y], x <= y, 0
-        if name == "samePair":
-            p = (x, random.choice(["", "ab", "zé"]))
-            q = random.choice([p, (p[0], "ac"), (y, p[1])])
-            return [v.cell(0, [v.number(a), v.text(s)]) for a, s in (p, q)], p == q, 0
         if name.startswith("Shape"):
             s = shape(random.randrange(6))
             return [v.shape(s)], area(s) if name == "Shape.area" else s[0] == "painted" and s[1] == 0, deep(s) if name == "Shape.area" else 0
@@ -693,7 +689,7 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 45:
+    if len(codes) != 44:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
@@ -1478,6 +1474,7 @@ MAKES = {
     "itemAtAny": ([TEXTS, "nat"], TEXTS, lambda xs, i: xs[i:i + 1], lambda xs, i: CONS, None),
     "Part.both": ([("pair", "nat", "nat"), ARRAY], NATS, lambda p, xs: [xs[p[0]], xs[p[1]]], lambda p, xs: 2 * CONS, None),
     "ends": ([ARRAY, "nat", "nat"], NATS, lambda xs, i, j: [xs[i], xs[j]] if i < j < len(xs) else [], lambda xs, i, j: 3 * CONS, None),
+    "samePair": ([("pair", "word", "text")] * 2, "answer", lambda p, q: int(p == q), lambda p, q: 0, None),
     "oneIfOther": ([("option", "nat")] * 2 + [NATS], NATS, lambda a, b, xs: xs if a == b else [1] + xs, lambda a, b, xs: CONS, None),
     "dropSame": ([NAMED, ("list", NAMED)], ("list", NAMED), lambda p, ps: [q for q in ps if q != p], lambda p, ps: CONS * len(ps), 0),
     "oneIfEqual": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
@@ -1708,7 +1705,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
                 if name in ("Making.trade", "Making.tradeAny"):
                     xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
-                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther") and random.random() < 0.6:
+                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther", "Making.samePair") and random.random() < 0.6:
                     xs[1] = xs[0]
                 if name == "Making.dropSame" and xs[1] and random.random() < 0.7:
                     xs[0] = random.choice(xs[1])

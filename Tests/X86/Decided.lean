@@ -14,13 +14,13 @@ compile_def nothingIn
 compile_def sameMaybe
 compile_def inOrder
 compile_def smallAlone
-compile_def samePair
 
 end Tests.Values
 
 namespace Tests.Making
 
 compile_def instDecidableEqChain.decEq
+compile_def samePair
 compile_def oneIfOther
 compile_def dropSame
 compile_def oneIfSame

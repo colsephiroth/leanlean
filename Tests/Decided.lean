@@ -23,8 +23,6 @@ def inOrder (x y : UInt64) : Decidable (x ≤ y) := inferInstance
 
 **Math:** x < 10 and xs = [] -/
 def smallAlone (x : UInt64) (xs : @& List UInt64) : Decidable (x < 10 ∧ xs = []) := inferInstance
-/-- **Math:** p = q, for pairs of a number and a string -/
-def samePair (p q : @& UInt64 × String) : Bool := p == q
 
 end Tests.Values
 
@@ -36,6 +34,8 @@ inductive Chain where
   | link (n : Nat) (more : Chain)
   deriving DecidableEq
 
+/-- **Math:** p = q, for pairs of a number and a string -/
+def samePair (p q : UInt64 × String) : Bool := p == q
 /-- **Math:** xs if a = b, and [1, x₁, …, xₙ] otherwise -/
 def oneIfOther (a b : Option Nat) (xs : List Nat) : List Nat := if a = b then xs else 1 :: xs
 /-- **Math:** [q ∈ ps : q ≠ p] -/
