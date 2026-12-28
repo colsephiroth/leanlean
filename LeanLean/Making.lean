@@ -510,6 +510,39 @@ where
     ``HShiftLeft.hShiftLeft, ``Nat.succ, ``Nat.cast, ``NatCast.natCast, ``Int.toNat, ``Int.natAbs, ``Max.max, ``Min.min, ``BitVec.toNat, ``BitVec.ofNat, ``UInt64.toNat, ``UInt64.toBitVec, ``UInt64.ofBitVec, ``UInt8.toNat,
     ``UInt16.toNat, ``UInt32.toNat, ``Fin.val, ``noted, ``Decidable.decide]
 
+/-- Functions that could go right where they're used, but there aren't enough registers for that. So they get called. -/
+initialize setApart : IO.Ref NameSet ← IO.mkRef {}
+/-- Does this function get called, and not written out where it's used? -/
+def getsCalled (c : Name) : CoreM Bool := return (← callsItself c) || Lean.Compiler.hasNoInlineAttribute (← getEnv) c || (← setApart.get).contains c
+
+/-- The functions in `f` that call at least two others, and don't have to be written out where they're used. -/
+partial def callers (f : Name) : MetaM NameSet := do
+  let env ← getEnv
+  -- What it says, before Lean worked out why it stops.
+  let some v := ((Elab.Structural.eqnInfoExt.find? env f).map (·.value) <|> (Elab.WF.eqnInfoExt.find? env f).map (·.value) <|> (← getConstInfo f).value?) | return {}
+  let mut out : NameSet := {}
+  for c in v.getUsedConstants do if c != f then if (← calls c) ≥ 2 then if ← plain c then out := out.insert c
+  return out
+where
+  /-- How many functions that call themselves does it get to, without going into those? -/
+  calls (c : Name) : MetaM Nat := do
+    let env ← getEnv
+    if ← callsItself c then return 1
+    let some (.defnInfo d) := env.find? c | return 0
+    if (← isInstance c) || (← getProjectionFnInfo? c).isSome then return 0
+    let mut n := 0
+    for c' in d.value.getUsedConstants do if c' != c then n := n + min 1 (← calls c')
+    return n
+  /-- Does it go from values to a value? -/
+  plain (c : Name) : MetaM Bool := do
+    let info ← getConstInfo c
+    if (← getsCalled c) || !info.levelParams.isEmpty || !(info matches .defnInfo _) || (← isReducible c) || (← isInstance c) then return false
+    forallTelescope info.type fun xs r => do
+      let isData (t : Expr) : MetaM Bool := do
+        let t ← whnfR t
+        return !t.isForall && !t.isSort && !(← isProp t) && (← isClass? t).isNone
+      return !xs.isEmpty && (← isData r) && (← xs.allM fun x => do isData (← inferType x))
+
 /-- What's been asked about numbers and has no answer that anybody could see. -/
 initialize unclear : IO.Ref (Std.HashSet Expr) ← IO.mkRef {}
 
@@ -1162,7 +1195,7 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
     -- Some of these start with a question too, like `Char.toUpper`.
     if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
-  else unless (← callsItself c) || Lean.Compiler.hasNoInlineAttribute env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
+  else unless (← getsCalled c) || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -1271,7 +1304,7 @@ def forgetsProof? (side : Expr) : MetaM (Option Expr) := do
       if !e.hasFVar || !e.getAppArgs.contains h then return .continue
       let .const f _ := e.getAppFn | return .continue
       if ← isRowStep f e.getAppArgs then return .continue
-      if (← callsItself f) || Lean.Compiler.hasNoInlineAttribute env f || !(env.find? f matches some (.defnInfo _)) then return .continue
+      if (← getsCalled f) || !(env.find? f matches some (.defnInfo _)) then return .continue
       let some e' ← unfoldDefinition? e | return .continue
       return .visit e'.headBeta
     return if body.containsFVar h.fvarId! then none else some body
@@ -1674,7 +1707,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       isNative (← inferType a)
     let last ← order.filterM fun i => return types[i]! != .gone && (← counts args[i]!)
     order := order.filter (!last.contains ·) ++ last
-  let opens := !(← callsItself c) && !Lean.Compiler.hasNoInlineAttribute env c && (env.find? c) matches some (.defnInfo _)
+  let opens := !(← getsCalled c) && (env.find? c) matches some (.defnInfo _)
   for i in order do
     let m := types[i]!
     if m == .gone then continue
@@ -1690,7 +1723,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     match spot.todo with
     | .done => if m == .native && !isSmall args[i]! then return { todo := .bind, e := args[i]!, fill := put, whole := false }
     | _ => return spot.inside put
-  if (← callsItself c) || Lean.Compiler.hasNoInlineAttribute env c then return ← ready .call
+  if ← getsCalled c then return ← ready .call
   let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
   ready (.again (← opened e') none)
 where
@@ -4573,6 +4606,9 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
     let mut later := #[]
     for v in held ++ closed do
       if v.isFVar && !args.contains v && !later.contains v && mentions v rest then unless ← neverAddress (← inferType v) do later := later.push v
+    -- What came in as an argument stays in its register, with everything that's in there. That's still so if some of it came out for this call.
+    let there := s.has.toArray.flatMap fun | .value v .. => if args.contains v then s.inside v else #[] | _ => #[]
+    later := later.filter (!there.contains ·)
     -- What's in the cell of another one of them already stays there. Otherwise this would never end.
     let inside := later.flatMap s.inside
     later := later.filter (!inside.contains ·)
@@ -5046,13 +5082,18 @@ structure Going where
   done    : IO.Ref (Option Environment)
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. If that isn't enough either, everything that it calls has to look too. -/
-def withSpare (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
+def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
   let before ← saveState
   let done ← IO.mkRef none
+  let written (how : Going) : TermElabM Low := do
+    let some f := if how.packs then f? else none | write how
+    let before ← setApart.get
+    setApart.set (before ∪ (← callers f))
+    try write how finally setApart.set before
   let rec go (how : Going) : Nat → TermElabM Low
-    | 0 => write how
+    | 0 => written how
     | more + 1 => do
-      try write how catch e =>
+      try written how catch e =>
         let .internal id _ := e | throw e
         let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
           else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs then pure { how with packs := true } else throw e
@@ -5332,7 +5373,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
     let old ← getEnv
-    let (low, _) ← (withSpare careful fun how => do
+    let (low, _) ← (withSpare what.getLambdaBody.getAppFn.constName? careful fun how => do
       let low ← makeLow ours backend root (what :: doing) w how
       unless measure?.isSome && low.deep do compileNow backend low how
       return low).run
@@ -5456,7 +5497,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
           addLow name all type self (← nameProofs name (← instantiateMVars body)) size? (measure?.map (·.beta args)) (always := lifted)
     -- Whoever asked for a call to `f` means the function that does the work too.
     if let some f := what.getLambdaBody.getAppFn.constName? then
-      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
+      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
     let lib := takesLib (← getConstInfo name).type
     let deep := (← sunk.get) || (← used.get).any (·.deep)
     let low : Low := { name, chip, what, deep, careful := how.asked && spares, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none }
@@ -5760,7 +5801,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let what := (← ranOf? name after).getD what
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
-  let low ← withSpare false fun how => do
+  let low ← withSpare (some name) false fun how => do
     let low ← makeLow way backend after [] what how
     compileNow backend low how
     return low
