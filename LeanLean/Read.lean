@@ -826,6 +826,8 @@ where
     | mkApp2 (.const ``Prod _) α β => return (← inside α) || (← inside β)
     | mkApp2 (.const ``Permission _) .. => return true
     | _ =>
+      -- `Owns p x` is a permission too. Its type says everything that's in there by now, so nobody should write that out only to ask this.
+      if (← whnfR type).isAppOf ``Permission then return true
       if let some b := (← get).carried[type]? then return b
       let b := !(← Once.atoms .copy (← known type)).isEmpty
       modify fun s => { s with carried := s.carried.insert type b }
