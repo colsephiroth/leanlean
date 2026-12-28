@@ -709,6 +709,17 @@ Tests.Refs.push | 2042 | 208 | ?
 Tests.Refs.push.arm | 2232 | 224 | ?
 Tests.Refs.pushBoth | 5024 | 496 | ?
 Tests.Refs.pushBoth.arm | 6968 | 752 | ?
+Tests.RefusedNative.Closed.get | 8 | 0 | 0
+Tests.RefusedNative.Knot.x | 8 | 0 | 0
+Tests.RefusedNative.Pairs.get | 8 | 0 | 0
+Tests.RefusedNative.Sized.any | 27 | 0 | 0
+Tests.RefusedNative.Sized.isEven | 54 | 0 | 0
+Tests.RefusedNative.Wide.small | 8 | 0 | 0
+Tests.RefusedNative.afterFloat | 4 | 0 | 0
+Tests.RefusedNative.anyInts | 27 | 0 | 0
+Tests.RefusedNative.counted | 11 | 0 | 0
+Tests.RefusedNative.coupleCount | 27 | 0 | 0
+Tests.RefusedNative.light | 27 | 0 | 0
 Tests.Rows.Bush.kid | 82 | 0 | 0
 Tests.Rows.Bush.kid.arm | 60 | 0 | 0
 Tests.Rows.Bush.kid.tiny | 82 | 0 | 0
