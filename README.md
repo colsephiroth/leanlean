@@ -91,7 +91,7 @@ lake exe program
 ./life
 ```
 
-That's Game of Life, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge is red a day later at most:
+That's Game of Life, in the folder `Demo`. The normal build leaves it out. GitHub builds it, checks its proofs and runs it when one of its own files changes, and once a day if anything else has. So a change to the compiler can break it, and then this badge turns red and an issue says so, usually within a day:
 
 [![Check the demo](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml/badge.svg?branch=main)](https://github.com/colsephiroth/leanlean/actions/workflows/demo.yml)
 
