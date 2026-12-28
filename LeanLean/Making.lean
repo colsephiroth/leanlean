@@ -6024,7 +6024,8 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     if measure?.isSome && low.deep then
       -- `copies 3 x` always goes equally deep, also if `copies n x` doesn't. Then nobody has to look.
       let known := lows.getState (← getEnv)
-      let clear ← if (known.find? (·.name == low.name)).any (·.uses.any fun u => u != low.name && known.any fun l => l.name == u && l.deep) then pure false else match ← measureFor? w with
+      -- The same goes for a function that only makes calls like that. How much of the stack it needs is just a number then.
+      let clear ← if !low.spare && !(low.most.beta args).hasFVar then pure true else if (known.find? (·.name == low.name)).any (·.uses.any fun u => u != low.name && known.any fun l => l.name == u && l.deep) then pure false else match ← measureFor? w with
         | some n => pure (← depth? (← zetaReduce (n.beta args))).isSome
         | none => pure false
       unless clear do throw (.internal needsCare)

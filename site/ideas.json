@@ -3249,7 +3249,7 @@
      "purpose": "It's what runs when you write `use_compiled f`.",
      "goal": "Only for the way there. It tells Lean's own compiler to call our bytes where it would have used its own code, and in a finished compiled Lean there's no such place.",
      "math": "for a compiled f with the machine code f.code: f.native = f, and f.native runs f.code",
-     "english": "It makes a second version of the function that runs the proved bytes, and tells Lean's own compiler to take that one wherever a program says `f`."
+     "english": "It has Lean's proof checker compare the bytes with the ones in the proof. Then it makes a second version of the function that runs them, and tells Lean's own compiler to take that one wherever a program says `f`."
     }
    ],
    "rests": [
@@ -4214,7 +4214,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. It also gets more than a thousand descriptions that are wrong on purpose, and stops if one of them passes. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4226,7 +4226,10 @@
     ".github/workflows/check.yml | run on",
     ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
-    "scripts/CasesLinux.lean"
+    "scripts/CasesLinux.lean",
+    "scripts/WrongX86.lean | def special",
+    "scripts/WrongArm.lean | def special",
+    "scripts/WrongLinux.lean | def asks"
    ]
   },
   {
@@ -4439,7 +4442,7 @@
    "why": "They're large programs that nobody has proved. Lean itself takes it on faith: whatever is marked `@[extern]` gets believed without a proof.",
    "goal": "Only on the way there. As long as our functions work inside a normal Lean program, these three put them there. They'd have had no part in a Lean that's a whole program of ours.",
    "wrong": "The program could run other bytes than the proved ones, hand them the wrong arguments, or run out of stack, because nobody checks how much is left.",
-   "tested": "For every pull request, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
+   "tested": "Before any of them gets the bytes, Lean's proof checker compares those with the ones in the proof. And for every pull request, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
    "by": [
     "real-chips"
    ],

@@ -427,6 +427,10 @@ Tests.Making.flips | 2878 | 304 | Tests.Making.flips.room xs: 24 for each turn o
 Tests.Making.flips.arm | 3216 | 368 | Tests.Making.flips.arm.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.flips.other | 2953 | 304 | Tests.Making.flips.other.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.flips.otherArm | 3228 | 368 | Tests.Making.flips.otherArm.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.fourMore | 4783 | 704 | Tests.Making.fourMore.room x: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `copies`
+Tests.Making.fourMore.arm | 6356 | 992 | Tests.Making.fourMore.arm.room x: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `copies`
+Tests.Making.fourOf | 5748 | 48 * xs.length + 752 | Tests.Making.fourOf.room xs: 48 for each turn of `fourOf`, 24 and a block for a number, if it's too big for a word for each turn of `copies`
+Tests.Making.fourOf.arm | 7768 | 48 * xs.length + 1040 | Tests.Making.fourOf.arm.room xs: 48 for each turn of `fourOf`, 24 and a block for a number, if it's too big for a word for each turn of `copies`
 Tests.Making.fourTimes | 2349 | 208 | 72
 Tests.Making.fourTimes.arm | 2532 | 224 | 72
 Tests.Making.freeDays | 3058 | 304 | Tests.Making.freeDays.room ds: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
@@ -808,12 +812,18 @@ Tests.RefusedNative.Knot.x | 8 | 0 | 0
 Tests.RefusedNative.Pairs.get | 8 | 0 | 0
 Tests.RefusedNative.Sized.any | 27 | 0 | 0
 Tests.RefusedNative.Sized.isEven | 54 | 0 | 0
+Tests.RefusedNative.Turned.getX | 8 | 0 | 0
+Tests.RefusedNative.Twig.getX | 42 | 0 | 0
 Tests.RefusedNative.Wide.small | 8 | 0 | 0
 Tests.RefusedNative.afterFloat | 4 | 0 | 0
 Tests.RefusedNative.anyInts | 27 | 0 | 0
 Tests.RefusedNative.counted | 11 | 0 | 0
 Tests.RefusedNative.coupleCount | 27 | 0 | 0
+Tests.RefusedNative.firstX | 38 | 0 | 0
+Tests.RefusedNative.less | 11 | 0 | 0
 Tests.RefusedNative.light | 27 | 0 | 0
+Tests.RefusedNative.six | 7 | 0 | 0
+Tests.RefusedNative.sum | 74 | 32 * xs.length | 0
 Tests.Rows.Bush.kid | 82 | 0 | 0
 Tests.Rows.Bush.kid.arm | 60 | 0 | 0
 Tests.Rows.Bush.kid.tiny | 82 | 0 | 0
