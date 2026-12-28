@@ -313,7 +313,7 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
     for t in [a, b] do if (← madeOf? t working).isNone then return none
     return ← find
   let some c := same.getAppFn.constName? | return none
-  unless type.getAppFn.isConstOf c do return ← madeOf? same working
+  unless type.getAppFn.isConstOf c do return (← madeOf? same working).map (mkApp2 (mkConst ``id [1]) goal)
   -- An array is described already, but maybe not what's in it.
   if c == ``Array then
     let α := (← whnf type).appArg!

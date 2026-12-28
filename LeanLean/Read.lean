@@ -330,7 +330,10 @@ partial def passing? (α : Expr) : MetaM (Option Expr) := do
     let α := t.appFn!.appArg!
     let some i ← passing? α | return none
     return some (mkApp4 (mkConst ``passedWithProof) boxBits α i t.appArg!)
-  synthInstance? (← passedType α)
+  if let some i ← synthInstance? (← passedType α) then return some i
+  -- Once a function has been opened up, a type can say the same in another way.
+  let plain ← withoutNames t
+  if plain == t then return none else synthInstance? (← passedType plain)
 def passing (α : Expr) : MetaM Expr := do
   if let some i ← passing? α then return i
   synthInstance (← passedType α)
@@ -831,8 +834,8 @@ where
       modify fun s => { s with carried := s.carried.insert type b }
       return b
 
-/-- Does the machine have to do something to get this? -/
-def needed (e : Expr) : ReadM Bool := do
+/-- Does the machine have to do something to get this? How to add two numbers is nothing to work out, because Lean knows that already. It's something else if the function answers with such a way to do something: `last` says that this is the answer. -/
+def needed (e : Expr) (last : Bool := false) : ReadM Bool := do
   if e.isFVar || e.isMVar || e.isSort || e.isLit || e.isLambda || e.isForall then return false
   let type ← inferType e
   if type.isSort || type.isForall then return false
@@ -847,9 +850,14 @@ def needed (e : Expr) : ReadM Bool := do
       unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
     return ← busy
   let .const c _ := (← typeOf e).getAppFn | return false
-  if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
+  if c == ``Ptr || c == ``Erased || (isClass (← getEnv) c && !last) || !(← isInductivePredicate? c) then return false
   busy
 where isInductivePredicate? (c : Name) : ReadM Bool := do return (← getEnv).find? c matches some (.inductInfo _)
+
+/-- A function can get a `LT Nat` or make one, and that says what `<` means there. It must not change what `<` means in a claim or in a proof of ours. So from here on, Lean only finds ways to do something that this project has written down. -/
+def onlyOurs {m : Type → Type} [Monad m] [MonadControlT MetaM m] [MonadLiftT MetaM m] {α : Type} (k : m α) : m α := do
+  let ours := (← (getLocalInstances : MetaM _)).filter fun i => (`LeanLean).isPrefixOf i.className
+  withLCtx (← (getLCtx : MetaM _)) ours k
 
 /-- The type of argument `i`, with Lean's mark for a loan still on it. -/
 def argument : Expr → Nat → Expr
@@ -908,6 +916,17 @@ def sameWidth (x : Expr) : MetaM Expr := do
 
 def cannotPass {α : Type} (type : Expr) : MetaM α := throwError "I don't know yet how a function gets or gives back something of type{indentExpr type}"
 
+/-- `{ default := a }.default` is `a`, and it's the same for any structure with only one thing in it. If Lean finds that out by itself, it opens up `a` too. -/
+def onlyOut (e : Expr) : MetaM Expr := Meta.transform e (post := fun e => do
+  let some f := e.getAppFn.constName? | return .done e
+  let some info ← getProjectionFnInfo? f | return .done e
+  let some (.ctorInfo whole) := (← getEnv).find? info.ctorName | return .done e
+  unless whole.induct != ``Subtype && (← onlyField? whole.induct) == some info.i do return .done e
+  let args := e.getAppArgs
+  let some (.ctorInfo c) := (args[info.numParams]?.bind (·.getAppFn.constName?)).bind (← getEnv).find? | return .done e
+  let some x := args[info.numParams]!.getAppArgs[info.numParams + info.i]? | return .done e
+  return if c.name == info.ctorName then .done (mkAppN x args[info.numParams + 1:]) else .done e)
+
 /-- The numbers that a value is made of. -/
 partial def numbers (v : Expr) : MetaM (Array Expr) := do
   if let some (a, b) ← pair? v then return (← numbers a) ++ (← numbers b)
@@ -921,7 +940,7 @@ partial def numbers (v : Expr) : MetaM (Array Expr) := do
         | mkApp2 (.const ``Lent.value _) _ (mkApp2 (.const ``Lent.mk _) _ b) => some b
         | .app (.app (.app (.app (.app (.app (.const ``At.word _) _) _) _) _) _) x => if x.isAppOfArity ``At.mk 8 then some (x.getArg! 6) else none
         | _ => none
-      go xs (out.push (← sameWidth x))
+      go xs (out.push (← sameWidth (← onlyOut x)))
     | _ => throwError "I can't tell which numbers these are:{indentExpr v}"
   go (wordsOf (← inferType v) inst v) #[]
 
@@ -2506,7 +2525,7 @@ mutual
 steps left to do. `last` says that nothing comes after this: it's the function's answer. -/
 partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
   if (← get).called.contains (root e) then return { val := e }
-  unless ← needed e do return { val := e }
+  unless ← needed e last do return { val := e }
   match e with
   | .letE _ _ v b _ =>
     let r ← goThrough v

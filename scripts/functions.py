@@ -134,6 +134,9 @@ ON_NUMBERS |= {"FromLean." + name: f for name, f in {
     "mix": ([FOUR] * 2, lambda x, y: (((x + 3 * y) % 2**32 ^ (x << 5) % 2**32) - y // (x | 1)) % 2**32),
     # Lean moves by the lowest five bits of `k`.
     "turn": ([FOUR] * 2, lambda x, k: (x << k % 32) % 2**32 | x >> (32 - k) % 32), "small": ([TWO] * 2, lambda x, y: (x * y - (x & y)) % 2**16)}.items()}
+# Ways to do something that are only a number, and a number whose type has a name of its own.
+ON_NUMBERS |= {"FromLean." + name: f for name, f in {
+    "oneMore": ([A], lambda x: x + 1), "isThree": ([CLOSE], lambda x: x == 3), "plusDefault": ([A] * 2, lambda i, x: i + x), "Notes.third": ([A], lambda n: n >> 3 & 1)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {
@@ -1411,6 +1414,15 @@ MAKES = {
                   lambda s, x: room_for(len(s[0]) + 1) + room_for(0) + pushes(1) + CONS, None),
     # So far it copies the array, also if nobody else has it.
     "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), None),
+    # Ways to do something. One with a single thing in it is that thing, and one that only says what's true is the word for constructor 0.
+    "startWith": (["nat"], NATS, lambda n: [n, n], lambda n: 2 * CONS, None),
+    "inFrontOfIt": (["nat", NATS], NATS, lambda x, i: [x] + i, lambda x, i: CONS, None),
+    "nones": (["nat"], ARRAY, lambda n: [0] * n, lambda n: room_for(0) + pushes(n), None),
+    "through": ([NATS], NATS, lambda xs: xs, lambda xs: 0, 0),
+    "stillToCome": ([NATS], NATS, lambda xs: xs, lambda xs: 0, 0),
+    "farBelow": (["nat"], "answer", lambda k: 0, lambda k: 0, 0),
+    "onward": ([NATS], "answer", lambda xs: 0, lambda xs: 0, 0),
+    "bySize": (["nat"], "answer", lambda n: 0, lambda n: 0, 0),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1644,7 +1656,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.shifted"):
                     xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
@@ -1989,6 +2001,10 @@ FRESH = {
     "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
     "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
     "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None),
+    # Ways to do something, where that's a function and nothing else.
+    "hashFrom": (["bare word"], "new", lambda k: lambda x: x ^ k, ["word"], "word"),
+    "plusOrTimes": (["bare byte"], "new", lambda b: lambda x: lambda y: x + y if b else x * y, ["nat", "nat"], "nat"),
+    "between": ([WORDS], "new", lambda xs: lambda a: lambda b: a + xs + b, [WORDS, WORDS], WORDS),
     # Functions in `IO`. Whoever calls one of those hands over one word more, for the world.
     "actions": (["nat"], ("list", "new"), lambda n: [lambda _: n, lambda _: n + 1, lambda _: ("error", "no")], ["world"], ("or error", "nat")),
     "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
@@ -2029,7 +2045,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
+            enough = 3584 if name_ in ("chained", "again", "deeper", "between", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
             spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
@@ -2065,6 +2081,8 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                     sys.exit(f"{name} gave a wrong answer.")
                 continue
             made, wanted = pool.read(gives, w), what(*xs)
+            if gives == "new":
+                made, wanted = [made], [wanted]
             if (made is None) != (wanted is None) or made is not None and len(made) != len(wanted):
                 sys.exit(f"{name} gave a wrong answer.")
             if not made:
