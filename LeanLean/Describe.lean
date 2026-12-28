@@ -223,6 +223,9 @@ def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (
       k params insts (mkAppN (mkConst info.name us) params)
 where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
 
+/-- This type, with other names for types in it opened up. -/
+def withoutNames (type : Expr) : MetaM Expr := return mkAppN type.getAppFn (← type.getAppArgs.mapM fun a => do if (← inferType a) == .sort 1 then whnf a else return a)
+
 /-- What the instance for an array inside another type says is the same as what the one for arrays says. The proof has the name of the instance with this behind it. -/
 def sameItems : Name := `_items
 
@@ -253,7 +256,7 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
   -- What's in it first.
   for a in (← whnf type).getAppArgs do if (← inferType a) == .sort 1 then if (← madeOf? a working).isNone then return none
   -- What's in it can have another name too, and only then Lean finds what's written down.
-  let plain := mkAppN type.getAppFn (← type.getAppArgs.mapM fun a => do if (← inferType a) == .sort 1 then whnf a else return a)
+  let plain ← withoutNames type
   let find : MetaM (Option Expr) := do
     if let some i ← synthInstance? goal then return some i
     if plain == type then return none else synthInstance? (← mkAppM ``MadeOf #[plain])
@@ -403,8 +406,23 @@ partial def getReady (type : Expr) : MetaM Unit := do
         let some i ← synthInstance? (mkApp2 (mkConst ``Passed) type bits) | return
         addInstance (← define (d ++ `_passed) (← mkForallFVars #[bits] goal) (← mkLambdaFVars #[bits] i)) .global (eval_prio default)
   for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
-  if (← synthInstance? (← mkAppM ``MadeOf #[type])).isSome then return
-  if (← isChoice c) || (← onlyField? c).isSome then discard <| madeOf? type
+  unless (← isChoice c) || (← onlyField? c).isSome do return
+  if (← synthInstance? (← mkAppM ``MadeOf #[type])).isNone then discard <| madeOf? type
+  -- If a name in it hides from Lean what it is, as in the iterators that `map` makes, this type gets a line of its own.
+  let plain ← withoutNames type
+  if plain == type then return
+  withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
+    let goal := mkApp2 (mkConst ``Passed) type bits
+    if (← synthInstance? goal).isSome then return
+    let some i ← synthInstance? (mkApp2 (mkConst ``Passed) plain bits) | return
+    let mut names := collectFVars {} type
+    for i in [0:100] do
+      let some x := names.fvarIds[i]? | break
+      names := collectFVars names (← instantiateMVars (← x.getType))
+    let xs := ((← sortFVarIds names.fvarIds).map .fvar).push bits
+    let goal ← instantiateMVars (← mkForallFVars xs goal)
+    if goal.hasFVar || goal.hasMVar then return
+    addInstance (← define (.mkSimple s!"_passed_{hash goal}") goal (← mkLambdaFVars xs i)) .global (eval_prio default)
 
 /-- How deep a value is, if the parts of it that are built the same way are this deep. -/
 def deepWith (parts : Array Expr) : MetaM Expr := do
