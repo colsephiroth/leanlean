@@ -164,7 +164,8 @@ ON_NUMBERS |= {
     "halfOf": ([PERCENT], lambda p: p // 2), "sumsUp": ([SMALL, A], lambda n, x: x * (n + 1)),
     "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
     # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
-    "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1)}
+    "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
+    "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
 # These need so much of the stack that they run on the tall one, after everything else.
 TALL = {"roomy": ([A], lambda x: x + 77)}
 # How much of the stack, if the claim has the argument in it.
@@ -176,7 +177,7 @@ ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
     "polynomialOnce", "polynomialTwice", "lowByteToo", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
-    *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat"))}
+    *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "six", "less", "Turned.getX", "firstX", "Twig.getX", "sum"))}
 
 
 def exactly(codes, known, without, what):
@@ -668,7 +669,7 @@ VALUES = {
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided instDecidableEqShape.decEq.decided Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
-    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
+    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
 def check_values(codes, without, call, blocks_memory, same_memory, on):
@@ -789,16 +790,22 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
             xs, ys = [y % 2**63 for y in word(20)], [y % 2**63 for y in word(20)]
             ys = random.choice([xs, xs, xs[:-1], xs + [0], [*xs[:-1], 5], ys])
             return [v.list(xs, bare), v.list(ys, bare)], xs == ys, len(xs)
+        if name == "RefusedNative.sum":
+            xs = word()
+            return [v.numbers(xs)], sum(xs), len(xs)
         if name.startswith("RefusedNative."):
             n = y % 2**63
             sized = lambda: v.cell(0, [bare(n)], [(8, x)])
             two = lambda _=None: v.cell(0, [], [(8, y), (8, x)])
+            turned = lambda p: v.cell(0, [], [(8, p[0]), (8, p[1])])
             at_, want = {
                 "Sized.isEven": lambda: (sized(), n % 2 == 0), "Wide.small": lambda: (sized(), x), "Pairs.get": lambda: (v.cell(0, [two()], [(8, x)]), x),
                 "Knot.x": lambda: (v.cell(0, [bare(n), v.list(word(3), lambda _: anything())], [(8, x)]), x), "Closed.get": lambda: (v.cell(0, [anything() for _ in range(4)], [(8, x)]), x),
                 "Sized.any": lambda: random.choice([(NIL, 0), (v.cell(1, [v.array([0] * 3, lambda _: v.cell(0, [bare(n % 256), sized()]))]), 1)]),
                 "anyInts": lambda: (lambda xs: (v.list(xs, lambda i: bare(i % 2**32)), bool(xs)))([random.randrange(-2**31, 2**31) for _ in word(4)]),
-                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.number(x), y)}[name.removeprefix("RefusedNative.")]()
+                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.number(x), y),
+                "Turned.getX": lambda: (turned((x, y)), x), "firstX": lambda: (lambda ps: (v.list(ps, turned), ps[0][0] if ps else 0))([(anything(), anything()) for _ in word(4)]),
+                "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])()}[name.removeprefix("RefusedNative.")]()
             return [at_, *([y] if name == "RefusedNative.afterFloat" else [])], want, 0
         if name == "Rose.child":
             more = [(anything(), []) for _ in word(4)]

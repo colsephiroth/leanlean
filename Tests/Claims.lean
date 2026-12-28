@@ -49,6 +49,7 @@ def notCalled : List (Name × String) :=
   [(`Tests.HowOften, "it's here for a theorem about what a claim doesn't say. The functions in Tests/FreshIO.lean do the same things, and those run"),
     (`Tests.Refs.giveUp, cheat), (`Tests.Refs.spoil, cheat), (`Tests.X86.makesItStay, cheat),
     (`Tests.X86.doubled, "it's C that's wrong on purpose"), (`Tests.X86.quadrupled, "it calls C that's wrong on purpose"),
+    (`Tests.RefusedNative.Tally.get, "what this C should do is said wrong on purpose, so no answer would be right"),
     (`Tests.X86.Program, program), (``lengthFrom, program), (``putFrom, program), (``putLine, program)]
 @[inherit_doc notCalled]
 def notCalledAt : List (Name × String) :=
