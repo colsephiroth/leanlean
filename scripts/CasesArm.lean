@@ -41,6 +41,7 @@ import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ways
 import Tests.Arm.Algebra
+import Tests.Arm.Exprs
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -201,6 +202,12 @@ def main : IO Unit := do
   -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
   IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly `arm};{numbers (Lean.Grind.CommRing.Expr.toPoly.arm.code.map (·.toNat))}"
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
+  -- Functions that look into Lean's own names, levels and expressions, and values from Lean to try them on, with Lean's own answers.
+  for (name, f, code) in [("Expr.isHaveEx", ``Lean.Expr.isHaveEx, Lean.Expr.isHaveEx.arm.code), ("Expr.getAppFn", ``Lean.Expr.getAppFn, Lean.Expr.getAppFn.arm.code), ("Expr.getAppNumArgs", ``Lean.Expr.getAppNumArgs, Lean.Expr.getAppNumArgs.arm.code), ("Expr.hasMVar", ``Lean.Expr.hasMVar, Lean.Expr.hasMVar.arm.code), ("Expr.looseBVarRange", ``Lean.Expr.looseBVarRange, Lean.Expr.looseBVarRange.arm.code),
+      ("Expr.getNumHeadForalls", ``Lean.Expr.getNumHeadForalls, Lean.Expr.getNumHeadForalls.arm.code), ("Expr.isConstOf", ``Lean.Expr.isConstOf, Lean.Expr.isConstOf.arm.code), ("Name.getPrefix", ``Lean.Name.getPrefix, Lean.Name.getPrefix.arm.code), ("Name.isAnonymous", ``Lean.Name.isAnonymous, Lean.Name.isAnonymous.arm.code), ("Level.isNeverZero", ``Lean.Level.isNeverZero, Lean.Level.isNeverZero.arm.code),
+      ("Exprs.isHave", ``Exprs.isHave, Exprs.isHave.arm.code), ("Exprs.hasFVar", ``Exprs.hasFVar, Exprs.hasFVar.arm.code), ("Exprs.bothData", ``Exprs.bothData, Exprs.bothData.arm.code), ("Exprs.hashOf", ``Exprs.hashOf, Exprs.hashOf.arm.code), ("Exprs.ups", ``Exprs.ups, Exprs.ups.arm.code)] do
+    IO.println s!"own;{name};{← stacks claims f `arm};{numbers (code.map (·.toNat))}"
+  for line in ← Exprs.lines do IO.println line
   -- Functions that work with references.
   for (name, f, bytes) in codes_of Tests.Refs do
     IO.println s!"refs;Refs.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"

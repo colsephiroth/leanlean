@@ -11,6 +11,7 @@ Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (
 import collections
 import ctypes
 import functools
+import json
 import mmap
 import os
 import random
@@ -19,7 +20,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_kept, check_making, check_refs, check_rows, check_values,
                        read_made)
 
 # The same places as in CasesX86.lean.
@@ -77,7 +78,7 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
+cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, kept_codes, kept = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, [], {}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -88,6 +89,10 @@ for line in sys.stdin:
         algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "own":
+        kept_codes[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind == "kept":
+        kept.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not codes:
@@ -237,6 +242,7 @@ check_fresh(new_codes, call, before_new, memory[BLOCKS], lambda: os.pread(box, S
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 for name, (stack, code) in algebra.items():
     check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
+check_kept(kept_codes, kept, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 

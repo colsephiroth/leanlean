@@ -3549,15 +3549,13 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
         let s ← s.itself
         let cur := s.cur
         let s ← s.swap type (fun z => cur.replaceFVar p.v z) p.v x (some is')
+        -- What `v` is made of still says `v.hash` there, and whoever asks for that again gets it from the cell again.
+        if p.hidden?.isSome then return ← k s
         -- From here on, `v` is made of the number that's in the register.
         let now' := now.replaceFVar p.v x
         let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (now.replaceFVar p.v z)
         let is := saying (← mkEq v now') (← mkEqTrans is (← mkCongrArg f is'))
         noting (← mkEq v now') is fun is => do
-          if p.hidden?.isSome then
-            -- What the value is made of still says `v.hash` there.
-            let parts := parts.map fun q => if q.v == p.v then { q with got := true } else q
-            return ← k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts) } else k }
           let parts := parts.map fun q => if q.v == p.v then { q with v := x, got := true } else q
           sayingAgain s p.v x now now' is' parts.toList #[] fun s parts => do
           k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts) } else k }

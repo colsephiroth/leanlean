@@ -12,6 +12,7 @@ import atexit
 import collections
 import ctypes
 import functools
+import json
 import os
 import platform
 import random
@@ -24,10 +25,10 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_kept, check_making, check_refs, check_rows, check_values,
                        read_made)
 
-cases, words, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
+cases, words, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, kept_codes, kept = [], [], {}, {}, {}, {}, {}, {}, {}, {}, {}, [], {}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -40,6 +41,10 @@ for line in sys.stdin:
         algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "own":
+        kept_codes[parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind == "kept":
+        kept.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not (words and codes and heap_codes):
@@ -56,7 +61,7 @@ SINGLE = b"".join(word.to_bytes(4, "little") for _, word, *_ in cases)
 if any(before[0] != CODE + 4 * i for i, (_, _, before, *_) in enumerate(cases)):
     sys.exit("The single instructions aren't where they should be.")
 PLACE, functions = {}, b""
-for name, (_, code) in {**codes, **heap_codes, **value_codes, **row_codes, **{"Making." + n: c for n, c in make_codes.items()}, **ref_codes, **hand_codes, **{n: (s, c + b) for n, (s, c, b) in new_codes.items()}, **algebra}.items():
+for name, (_, code) in {**codes, **heap_codes, **value_codes, **row_codes, **{"Making." + n: c for n, c in make_codes.items()}, **ref_codes, **hand_codes, **{n: (s, c + b) for n, (s, c, b) in new_codes.items()}, **algebra, **kept_codes}.items():
     PLACE[name] = READ_ONLY + len(functions)
     functions += code.ljust(-(-(len(code) + 1) // PAGE) * PAGE, b"\0")
 BACK = READ_ONLY + len(functions)
@@ -333,3 +338,4 @@ check_fresh(new_codes, call, lambda name, code, block, calling: (code, calling, 
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 for name, (stack, code) in algebra.items():
     check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)
+check_kept(kept_codes, kept, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)

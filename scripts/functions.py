@@ -981,10 +981,20 @@ def build(kind, x, known):
         if id(x) not in known:
             known[id(x)] = Ref(build(kind[1], x.it, known))
         return known[id(x)]
+    if kind == "kept":
+        # One of Lean's names, levels or expressions, the way `Tests/Exprs.lean` writes it. The number that Lean worked out is what's inside first.
+        if "nat" in x:
+            return build("nat", x["nat"], known)
+        if "text" in x:
+            return build("text", x["text"], known)
+        if not x["links"] and not x["inside"]:
+            return bare(x["tag"])
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
-    if kind in ("nat", "int"):
+    if kind == "kept":
+        out = Cell(x["tag"], [build("kept", y, known) for y in x["links"]], bytes(x["inside"]) + random.randbytes(-len(x["inside"]) % 8))
+    elif kind in ("nat", "int"):
         out = Big(x)
     elif kind == "word":
         out = Cell(0, [], x.to_bytes(8, "little"))
@@ -1146,6 +1156,17 @@ class Pool:
                 sys.exit("That's another kind of error.")
             return "error", self.read("text", self.word(link(0) + 8))
         return None if w == NIL else (self.read(kind[1], link(0)),)
+
+    def is_kept(self, w, x):
+        """Is this word one of Lean's names, levels or expressions, with the right number in each cell?"""
+        if "nat" in x or "text" in x:
+            kind, y = next(iter(x.items()))
+            return self.read(kind, w) == y
+        if not x["links"] and not x["inside"]:
+            return w == bare(x["tag"])
+        inside = w + 8 + 8 * len(x["links"])
+        return w % 2 == 0 and self.word(w + 7, 1) == x["tag"] and self.word(w + 6, 1) == len(x["links"]) and all(self.word(inside + i, 1) == b for i, b in enumerate(x["inside"])) \
+            and all(self.is_kept(self.word(w + 8 + 8 * i), y) for i, y in enumerate(x["links"]))
 
     def large(self, w):
         """The number in this block."""
@@ -1979,6 +2000,46 @@ def check_algebra(name, least, code, cases, call, blocks_memory, now, same_memor
         sys.exit(f"That wasn't a good test: memory or the stack ran out {ran_out} times.")
     print(f"{name}, a whole part of Lean itself ({len(code)} bytes): the same answer as Lean's own code for {len(cases) - ran_out} formulas {on}, with {products} products in all, and up to {longest} in one. For "
           f"{ran_out} others memory or the stack ran out. Every count was right afterwards.")
+
+
+def check_kept(codes, cases, call, blocks_memory, now, same_memory, on):
+    """Functions that look into Lean's own names, levels and expressions, most of them from Lean itself. The values come from Lean, each with the number that Lean worked out for it, and so do the right
+    answers, which are those of the same functions when Lean compiles them. Many of the values have parts in common, and somebody else may have some of them too."""
+    done = collections.Counter()
+    for value, answers in cases:
+        high = answers.pop("high", ["", 0])[1]
+        for name, (kind, right, *more) in answers.items():
+            stacks, code = codes[name]
+            known = {"often": random.choice([0, 0.5, 1])}
+            args = [x if isinstance(x, int) else build("kept", x, known) for x in (value, *more)]
+            theirs = [build("kept", x, known) for x in random.sample([value, *value["links"]], random.randrange(2)) if known["often"]]
+            pool = Pool(blocks_memory, [w for w, x in zip(args, (value, *more)) if not isinstance(x, int)] + theirs, random.choice([0, 8, 64, 800]), WHOLE)
+            words = [pool.where(w) for w in args]
+            stack = stacks[min(high, len(stacks) - 1)]
+            if kind == "register":
+                # It only looks, so all of the memory stays as it was.
+                if not number(call(name, stack, code, *words), right):
+                    sys.exit(f"{name} gave another answer than Lean's own code.")
+                same_memory(name)
+            else:
+                before = bytes(blocks_memory)
+                w = call(name, stack, code, WHOLE, *words)[0]
+                blocks_memory[:] = now()
+                same_memory(name)
+                theirs = [pool.where(t) for t in theirs]
+                pool.right(name, [*theirs, w])
+                if not (pool.is_kept(w, right) if kind == "same" else w == bare(right)):
+                    sys.exit(f"{name} gave another answer than Lean's own code.")
+                at_ = WHOLE + DESK
+                for a, size in [*pool.tiles, (WHOLE + len(blocks_memory), 0)]:
+                    if before[at_ - WHOLE:a - WHOLE] != blocks_memory[at_ - WHOLE:a - WHOLE]:
+                        sys.exit(f"{name} changed something outside of the pool.")
+                    at_ = a + size
+            done[name] += 1
+    if set(done) != set(codes) or min(done.values()) < 100:
+        sys.exit("Not every function that looks into Lean's own values was tried.")
+    print(f"{len(codes)} functions that look into Lean's own names, levels and expressions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): the same answers as Lean's own code, "
+          f"{done.total()} times {on}. Every count was right afterwards.")
 
 
 def push(r, x):

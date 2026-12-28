@@ -38,6 +38,7 @@ import Tests.X86.FreshMore
 import Tests.X86.FreshIO
 import Tests.X86.Ways
 import Tests.X86.Algebra
+import Tests.X86.Exprs
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -240,6 +241,12 @@ def main : IO Unit := do
   -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
   IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly};{numbers (Lean.Grind.CommRing.Expr.toPoly.code.map (·.toNat))}"
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
+  -- Functions that look into Lean's own names, levels and expressions, and values from Lean to try them on, with Lean's own answers.
+  for (name, f, code) in [("Expr.isHaveEx", ``Lean.Expr.isHaveEx, Lean.Expr.isHaveEx.code), ("Expr.getAppFn", ``Lean.Expr.getAppFn, Lean.Expr.getAppFn.code), ("Expr.getAppNumArgs", ``Lean.Expr.getAppNumArgs, Lean.Expr.getAppNumArgs.code), ("Expr.hasMVar", ``Lean.Expr.hasMVar, Lean.Expr.hasMVar.code), ("Expr.looseBVarRange", ``Lean.Expr.looseBVarRange, Lean.Expr.looseBVarRange.code),
+      ("Expr.getNumHeadForalls", ``Lean.Expr.getNumHeadForalls, Lean.Expr.getNumHeadForalls.code), ("Expr.isConstOf", ``Lean.Expr.isConstOf, Lean.Expr.isConstOf.code), ("Name.getPrefix", ``Lean.Name.getPrefix, Lean.Name.getPrefix.code), ("Name.isAnonymous", ``Lean.Name.isAnonymous, Lean.Name.isAnonymous.code), ("Level.isNeverZero", ``Lean.Level.isNeverZero, Lean.Level.isNeverZero.code),
+      ("Exprs.isHave", ``Exprs.isHave, Exprs.isHave.code), ("Exprs.hasFVar", ``Exprs.hasFVar, Exprs.hasFVar.code), ("Exprs.bothData", ``Exprs.bothData, Exprs.bothData.code), ("Exprs.hashOf", ``Exprs.hashOf, Exprs.hashOf.code), ("Exprs.ups", ``Exprs.ups, Exprs.ups.code)] do
+    IO.println s!"own;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
+  for line in ← Exprs.lines do IO.println line
   -- Functions that work with references.
   for (name, f, bytes) in codes_of Tests.Refs do
     IO.println s!"refs;Refs.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
