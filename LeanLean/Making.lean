@@ -1084,6 +1084,8 @@ inductive Todo where
   | unbox (v : Expr)
   /-- Work out a number, and give it a name. -/
   | bind
+  /-- The world, for a function that somebody handed over. -/
+  | world
   /-- What `make` wanted is there. -/
   | made
   /-- A step with a reference: read it, write it or make one. What goes in is there. -/
@@ -1641,6 +1643,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if g.isLambda || (g.getAppFn.isConst && !g.isAppOf ``applied) then return ← ready (.again (mkAppN g #[← opened (mkApp2 (mkConst ``Held.get) args[0]! x)] |>.headBeta.beta args[4:]) none)
     let spot ← find s g true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 2 z)
+    if ← isWorld args[0]! then
+      unless (s.knownFor x).isSome do return { (← ready .world) with e := x, fill := fun z => mkAppN f (args.set! 3 z), whole := false }
+    else
     let spot ← find s x true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 3 z)
     if args.size > 4 then throwError "I don't know how to work this out:{indentExpr e}"
@@ -3174,7 +3179,9 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr
   let w := kn.word
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let links := wanted.filter (·.role == .linked)
-  if kn.free || (← runsWith v s.cur) then
+  -- With all the settings of a big program in it, most of the parts are for nobody here. Then one call cleans up the whole cell afterwards, and that's shorter than going through all of its parts.
+  let many := links.size + 4 ≤ (parts.filter (·.role == .linked)).size
+  if kn.free || many || (← runsWith v s.cur) then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
   let some real := kn.real? | throwError "I don't know that this is an address:{indentExpr v}"
@@ -4112,6 +4119,17 @@ def Now.liftIn (s : Now) (v : Expr) : MetaM (Expr × Name × Expr) := do
   let some (_, l) := s.lifted.find? (·.1 == e.getArg! 2) | throwError "I lost a new function."
   return l
 
+/-- The word for the world, for whoever wants one. -/
+def worldNow (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let zero := mkNatLit 0
+  let some w ← number? (mkApp2 (mkConst ``Layout.bare) m.way.layout zero) | throwError "I can't work out the word for the world."
+  let small ← mkDecideProof (← ltOf zero (mkNatLit 256))
+  let fine := mkAppN (mkConst ``Fine.addBare) #[m.way.layout, m.way.C, m.desk, ← sayAll s.has m.tail, s.bytes, s.fine, zero, small]
+  withNew s spot.e w true fun s v => do
+    let has := .value v w v true :: s.has
+    noting (← s.fineFor has) fine fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
+
 /-- The cell of a new function is there, so now that's the function. -/
 def closedNow (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   gathering s [v] (fun _ => return false) fun s => do
@@ -4726,6 +4744,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .unbox v => unboxing s spot v running
       | .bind => binding s spot running
       | .box => boxing s spot running
+      | .world => worldNow s spot running
       | .close => closing s spot running
       | .closed v => closedNow s spot v running
       | .alloc =>
@@ -4880,6 +4899,7 @@ partial def costing (s : Now) : MakeM Expr := do
       let s ← have_ (put e) a true
       costing { s with lifted := (a, spot.e, f, default) :: s.lifted }
   | .closed v => named (← s.liftIn v).1 false fun _ s => costing s
+  | .world => named spot.e true fun _ s => costing s
   | .call =>
     let (what, args) ← splitCall s spot.e
     let mine := what == m.what
@@ -5036,28 +5056,9 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   -- A function in `IO` gets the world too, after everything that its own first line says.
   return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas])))
 
-/-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
-partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
-  let t ← whnf type
-  if seen.contains t || (← isNative type) then return
-  let no (why : MessageData) : MetaM Unit := throwError "So far I can't do this with {why}:{indentExpr type}"
-  if let .forallE _ a b _ := t then
-    if b.hasLooseBVars || (← isProp a) || !(← inferType a) == .sort 1 then return ← no "a function like that"
-    sayable a (t :: seen)
-    return ← sayable b (t :: seen)
-  let .const c us := t.getAppFn | return ← no "a value of this type"
-  if c == ``Array then return ← sayable t.appArg! (t :: seen)
-  if c == ``String || c == ``Int then return
-  if c == ``ST.Ref then return ← sayable t.appArg! (t :: seen)
-  if ownWay.contains c then return ← no "a value of this type"
-  let .inductInfo info ← getConstInfo c | return ← no "a value of this type"
-  if info.numIndices > 0 then return ← no "a type that depends on a number"
-  if info.isUnsafe then return ← no "an unsafe type"
-  for ctor in info.ctors do
-    forallTelescopeReducing (← inferType (mkAppN (mkConst ctor us) t.getAppArgs[:info.numParams])) fun ys _ => do
-      for y in ys do
-        let type ← inferType y
-        unless ← isGoneType type do sayable type (t :: seen)
+/-- Stop with an error if a value of this type isn't one that a function can hold: a type, or a number that Lean puts in a register and that nobody here can work with. Everything else can be handed on, even if nobody can describe it. -/
+def sayable (type : Expr) : MetaM Unit := do
+  if (← bareNumber? type) || !(← isDefEq (← inferType type) (.sort 1)) then throwError "So far I can't do this with a value of this type:{indentExpr type}"
 
 /-- First without the note about how much of the stack is left, and if that doesn't work, with it. -/
 def withSpare (write : Bool → TermElabM Low) : TermElabM Low := do
@@ -5314,6 +5315,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   lambdaTelescope what fun xs e => do
     for x in xs do
       let type ← inferType x
+      if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
       unless (← isProp type) || (← isWorld type) do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
@@ -5599,7 +5601,7 @@ where
         let body ← (costing s).run maker
         addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
       return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
-  noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 v)) | _ => none
+  noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 (noLets v))) | _ => none
   /-- `f x` for a function that somebody handed over, the way that people write it. -/
   plainCalls (e : Expr) : Expr := e.replace fun e =>
     if e.isAppOfArity ``applied 4 then some (.app (plainCalls (e.getArg! 2)) (get (plainCalls e.appArg!)))
@@ -5687,7 +5689,7 @@ partial def makesValue (f : Name) : MetaM Bool := do
     if type.isSort || (← isProp type) || (← isNumber type) then return false
     if (← passing? type).isSome then return false
     unless type.getAppFn.isConst do return false
-    return (← madeOf? type).isSome
+    return (← anyLib do madeOf? type).isSome
 where
   /-- A number, one of several names, or a structure with only that in it. -/
   isNumber (type : Expr) : MetaM Bool := do

@@ -53,6 +53,9 @@ import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
+import Tests.X86.FreshIO
+import Tests.X86.Unknown
+import Tests.X86.UnknownClaims
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -96,6 +99,7 @@ import Tests.Arm.Refs
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs
+import Tests.Arm.Unknown
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
 import Tests.Arm.WhichWay
@@ -103,6 +107,7 @@ import Tests.Arm.OtherCounts
 import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
+import Tests.Arm.FreshIO
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
