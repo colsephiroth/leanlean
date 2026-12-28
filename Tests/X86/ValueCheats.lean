@@ -177,7 +177,7 @@ theorem never_asks : ¬ OrElse neverAsks := by
   · rcases safe.owns_only .here 16 h with h | h
     · exact h.elim (fun h => by simp [Piece.Has, Passed.memory, Piece.join, Piece.empty] at h) no_stack
     · exact h
-  · exact absurd (h : row _ _ _) (by unfold row; decide)
+  · exact absurd (show row _ _ _ from h) (by unfold row; decide)
   · obtain ⟨c, hc, h⟩ := h
     cases List.mem_singleton.1 hc; exact h rfl
   · exact absurd (show ((16 : Word) - 300).toNat < 8 from h) (by decide)

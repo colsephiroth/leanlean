@@ -4009,6 +4009,7 @@
    "state": "built",
    "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
    "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
+   "extra": "It's for the browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
    "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
    "on": [
     "LeanLean/Call.lean | def Target.Takes"
@@ -4020,12 +4021,14 @@
     {
      "lean": "LeanLean.Target.code",
      "name": "code",
-     "purpose": "Says where the bytes in a claim have to be: in memory, or wherever that machine has its code."
+     "purpose": "Says where the bytes in a claim have to be: in memory, or wherever that machine has its code.",
+     "goal": "Each claim about one of Lean's functions starts with this: these bytes are really there. On Linux, that means in memory."
     },
     {
      "lean": "LeanLean.Target.Takes",
      "name": "Takes",
-     "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free."
+     "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free.",
+     "goal": "A compiled Lean has all its code in memory, next to its lists and strings. This keeps the code out of what a function may change."
     }
    ]
   },
