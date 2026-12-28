@@ -74,8 +74,12 @@ def onX86 (i : X86.Instr) : List Move × Next :=
   | .addNum d v => (if d ≠ rsp then [] else if v.toInt < 0 then [.down v.toInt.natAbs] else [.up v.toNat], .on)
   | .subNum d v => (if d ≠ rsp then [] else if v.toInt < 0 then [.up v.toInt.natAbs] else [.down v.toNat], .on)
   | .num d _ => (if d ≠ rsp then [] else [.anew], .on)
-  | .mov d s | .add d s | .sub d s | .low d s | .cmp d s | .mul d s | .and d s | .or d s | .xor d s | .movne d s | .low32 d s => (without [d, s], .on)
+  | .mov d s | .add d s | .sub d s | .low d s | .cmp d s | .mul d s | .and d s | .or d s | .xor d s | .movne d s | .movp d s | .low32 d s => (without [d, s], .on)
   | .div d | .not d | .shl d | .shr d | .andNum d _ | .orNum d _ | .cmpNum d _ | .shlNum d _ | .shrNum d _ => (without [d], .on)
+  -- In the others, the numbers are the ones of the registers for numbers with a point.
+  | .toPoint _ s | .ofWhole _ s => (without [s], .on)
+  | .ofPoint d _ | .toWhole d _ => (without [d], .on)
+  | .reckon .. | .ask .. | .order .. => ([], .on)
 
 /-- The same for Arm. -/
 def onArm (i : Arm.Instr) : List Move × Next :=

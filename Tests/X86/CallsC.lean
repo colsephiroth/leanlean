@@ -304,7 +304,7 @@ theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Retur
 
 /-! ## Why the condition is about `linuxOn real`
 
-C also uses instructions that our description doesn't have. For `linux`, our own thirty-five instructions, the condition would be false for such C, because it has no meaning there. The
+C also uses instructions that our description doesn't have. For `linux`, our own forty-nine instructions, the condition would be false for such C, because it has no meaning there. The
 claim would be empty, and nobody would notice: the C is right. -/
 
 @[noinline] def negative (x : UInt64) : UInt64 := x.wrappingNeg
@@ -337,6 +337,7 @@ def neg (c : Core) : Core := { c.set rax (0 - c.r rax) with pc := c.pc + 3 }
 def knowsNeg : RealChip where
   Rest := Unit
   ready _ := True
+  usual _ := false
   step := fun ((c, r), m) => if IsNeg c m then some ((neg c, r), m) else none
   reads := fun ((c, _), _) a => row c.pc 3 a
   writes _ _ := False
@@ -359,12 +360,12 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
     have f0 : m c.pc = i.bytes[0]'(bytes_pos i) := by simpa using fits 0 (bytes_pos i)
     rw [h0] at f0
     cases i with
-    | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
+    | ret | jmp | jne | jae | toPoint | ofPoint | reckon | ask | order | ofWhole | toWhole => exact absurd f0 (by simp [Instr.bytes])
     | jmpReg s =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
+    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | movp | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>
@@ -403,7 +404,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 7; omega)
     have is : IsNeg c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide)⟩
     have step {m' : Mem 64} (is : IsNeg c₁ m') : knowsNeg.chip.step ((c₁, ()), m') = some (((neg c₁, ()), m'), []) := by
-      simp only [RealChip.chip, neg_is_new is, knowsNeg, ite_eq_left is, Option.map_some]
+      simp only [RealChip.chip, knowsNeg, hereIn_false, neg_is_new is, ite_eq_left is, Option.map_some]
     have again {m' : Mem 64} (same : ∀ a, row place negative.code.length a → m a = m' a) : IsNeg c₁ m' := by
       have at_ (k : Nat) (hk : k < 3) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 3 k hk))
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
@@ -414,9 +415,9 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
         cases (step (again fun a h => same a (.inr (.inl h)))).symm.trans st
         refine ⟨fun w => ?_, rfl⟩
-        simp only [RealChip.chip, neg_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
+        simp only [RealChip.chip, show knowsNeg.usual () = false from rfl, hereIn_false, neg_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
       · intro a _ h
-        simp only [RealChip.chip, neg_is_new is] at h; exact .inr (.inl (near a h))
+        simp only [RealChip.chip, show knowsNeg.usual () = false from rfl, hereIn_false, neg_is_new is] at h; exact .inr (.inl (near a h))
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩
         exact .inr ⟨_, _, _, step is, step (again fun a h => same a (.inr (.inl h))), rfl, same⟩
     have l₂ : Loaded asChip negative.code place (neg c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩

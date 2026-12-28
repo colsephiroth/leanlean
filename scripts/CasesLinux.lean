@@ -21,6 +21,8 @@ def askAt : Nat := 0x10000
 /-- A 2 stands for a flag that nobody knows anything about. -/
 def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map fun f => f.elim 2 Bool.toNat
 def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat)
+/-- The same with the registers for numbers with a point behind it. -/
+def wholeCore (c : Core) : String := s!"{core c} {numbers ((List.range 16).map fun q => (c.x (BitVec.ofNat 4 q)).toNat)}"
 def reply (r : Reply) : String := numbers [r.took, r.error.elim 0 (·.val + 1), r.rcx.toNat, r.r11.toNat]
 def bytes (bs : List Byte) : String := numbers (bs.map (·.toNat))
 /-- What came out, whether Linux said no, the number that the program left, if it quit, and how long it waited. -/
@@ -38,10 +40,11 @@ structure Hidden where
 means that it has no meaning. -/
 def askOnce (hidden : IO.Ref Hidden) (these : List (Reg × Word)) (w : Wish) (r : Reply) (time : List Byte := []) : IO Unit := do
   let regs := these.foldl (fun l (q, v) => l.set q.toNat v) (← (List.range 16).mapM fun _ => number)
+  let points := (← (List.range 16).mapM fun _ => number).toArray
   let bit := return some (← oneIn 2)
   -- Sometimes the core has written those two bytes itself. Then it can't run them.
   let own ← oneIn 32
-  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => own && a.toNat = askAt⟩
+  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => own && a.toNat = askAt, fun q => points[q.toNat]!⟩
   let spot := (c.r rdi).toNat
   let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else if spot ≤ a.toNat ∧ a.toNat < spot + time.length then time[a.toNat - spot]! else BitVec.ofNat 8 (filled a.toNat)
   let p : Process := ⟨c, fun _ => r, false⟩
@@ -50,8 +53,8 @@ def askOnce (hidden : IO.Ref Hidden) (these : List (Reg × Word)) (w : Wish) (r 
   let line (says : WrongLinux.Says) : String :=
     let after := match says with
       | none => ";;;;;"
-      | some ((q, m'), es) => s!"{core q.core};{events es};{numbers ((around.filter fun a => m' a != m a).flatMap fun (a : Word) => [a.toNat, (m' a).toNat])}"
-    s!"ask;{core c};{if own then 1 else 0};{bytes time};{reply r};{after}"
+      | some ((q, m'), es) => s!"{wholeCore q.core};{events es};{numbers ((around.filter fun a => m' a != m a).flatMap fun (a : Word) => [a.toNat, (m' a).toNat])}"
+    s!"ask;{wholeCore c};{if own then 1 else 0};{bytes time};{reply r};{after}"
   let ours := line says
   IO.println ours
   let h ← hidden.get
@@ -136,7 +139,7 @@ def run (name : String) (f : List Byte) (replies : List Reply) (wrong := false) 
   -- Quicker than looking through lists, and the same.
   let first : Mem 64 := fun a => (parts.findSome? fun (place, bytes) => bytes[a.toNat - place]?.filter fun _ => place ≤ a.toNat).getD 0xcc
   let mut now : Std.HashMap Nat Byte := {}
-  let mut p : Process := ⟨⟨fun q => regs[q.toNat]!, i.entry, .unknown, fun _ => false⟩, fun k => replies[k]?.getD ⟨2 ^ 64, none, 0, 0⟩, false⟩
+  let mut p : Process := ⟨⟨fun q => regs[q.toNat]!, i.entry, .unknown, fun _ => false, fun _ => 0⟩, fun k => replies[k]?.getD ⟨2 ^ 64, none, 0, 0⟩, false⟩
   let mut cores := #[core p.core]
   let mut all := []
   while !p.over do

@@ -56,13 +56,15 @@ Kinds of hardware stay separate, because new ones will keep coming and we can't 
 
 **The target is `x86_64-unknown-linux-gnu`: an ordinary Intel or AMD chip running Linux.** Compiled functions run on a real chip from the start, normal Lean can call them, and Lean's own C runtime can be replaced piece by piece.
 
-Our description has thirty-five instructions:
+Our description has forty-nine instructions:
 
-- **Numbers:** copy a register, copy only its lowest byte or its lowest four, copy one only if two numbers weren't equal, put a number below 2³² in one, add, subtract, compare, multiply and divide.
+- **Numbers:** copy a register, copy only its lowest byte or its lowest four, copy one only if two numbers weren't equal, or only if one of them isn't a number, put a number below 2³² in one, add, subtract, compare, multiply and divide.
 - **Bits:** and, or, exclusive or, not, and move all bits to the left or to the right.
 - **With a number inside:** add, subtract, compare, and, or, and move bits to the left or to the right, where the second number stands in the instruction itself.
 - **Memory:** load a byte, store a byte, load eight bytes, store eight bytes, push a register onto the stack and pop one off it.
 - **Where to go on:** call, return, and four jumps. One always jumps, one jumps if two numbers weren't equal, one if the first wasn't below the second, and one goes on at an address that's in a register.
+
+- **With a decimal point:** copy 64 bits into a register for such numbers and back, add, subtract, multiply, divide, take the square root, four ways to compare, and turn a whole number into one with a point and back.
 
 They take 1 to 9 bytes, so it matters that no bytes can be read two ways:
 
@@ -80,11 +82,38 @@ def Core.Able (c : Core) : Instr → Prop
   | .div s => (c.r rdx).toNat < (c.r s).toNat
   | .jne _ | .movne _ _ => c.flags.zero ≠ none
   | .jae _ => c.flags.carry ≠ none
+  | .movp _ _ => c.flags.parity ≠ none
+  | .reckon .. | .ask .. | .order .. | .ofWhole .. | .toWhole .. => False
   | _ => True
 ```
 
-- **Math:** able(div s) means rdx < s, so s ≠ 0 and ⌊(2⁶⁴ · rdx + rax) / s⌋ < 2⁶⁴. An instruction that looks at a flag is able if that flag is known, and all the others always are.
+- **Math:** able(div s) means rdx < s, so s ≠ 0 and ⌊(2⁶⁴ · rdx + rax) / s⌋ < 2⁶⁴. An instruction that looks at a flag is able if that flag is known. The five kinds that calculate with a decimal point never are, and all the others always are.
 - **English:** the chip stops a program that divides by zero, or if the answer is too big for its register. And after some instructions, like `imul`, Intel's manual doesn't say what's in some of the flags. Code that divides at the wrong moment, or looks at such a flag, has no meaning here, so it gets no proof.
+
+### Numbers with a decimal point
+
+The compiler doesn't use these yet. Lean already says exactly what comes out of `+`, `-`, `*`, `/`, `sqrt` and comparing for a `Float`, down to the last bit, in `Float.Model`. Our description uses that, so nobody has to describe rounding a second time:
+
+```lean
+def calculated (op : Point.Calc) (a b : Word) : Word :=
+  if op ≠ .sqrt ∧ Point.NaN a then Point.quiet a
+  else if Point.NaN b then Point.quiet b
+  else
+    let f := op.lean (Point.model a) (Point.model b)
+    if f.isNaN then 0xfff8000000000000#64 else Point.bits f
+```
+
+- **Math:** let f be what Lean says that a and b make. Then calculated(a, b) = f if f is a number. If a or b isn't one, it's the first of them that isn't, with bit 51 on. Otherwise it's 0xfff8000000000000. For the square root, a doesn't count.
+- **English:** the chip does what Lean says. Only what comes out of something like 0 / 0 looks different: many patterns of bits stand for "not a number", Lean has just one of them, and the chip makes another one.
+
+All of this depends on a setting of the chip, in a register called MXCSR. It says how to round, what to do with very small numbers, and if something like 0 / 0 stops the program. Linux starts every program with the usual setting, and the rules for calls say that each function has to leave it like that.
+
+```lean
+def Core.Can (usual : Bool) (c : Core) (i : Instr) : Prop := c.Able i ∨ usual = true ∧ i.Point
+```
+
+- **Math:** can(usual, c, i) means that c is able to run i, or that the setting is the usual one and i is about numbers with a point
+- **English:** if nobody knows the setting, these instructions have no meaning. `linux` says nothing about it, so no claim about `linux` can rest on them. In `linuxOn real`, `real.usual` says if it's the usual one.
 
 ## Our Arm
 
