@@ -67,13 +67,17 @@ def token (c : Char) (n : Nat) : Token := ⟨c, n⟩
 #guard_msgs in
 compile_def token
 
-/-- Lean would put the number of nodes in the same cell, and so far nobody here does that. -/
+/-- Lean would put the number of nodes in the same cell, and so far nobody here works that out. -/
 def oneDeeper (h : Hashed) : Hashed := .one true h
-/--
-error: So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
--/
+/-- -/
 #guard_msgs in
 compile_def oneDeeper
+
+/-- Nobody made this value yet, so its number isn't in memory. -/
+def nodesOfNew (h : Hashed) : List UInt64 := [(Hashed.one true h).nodes]
+/-- -/
+#guard_msgs in
+compile_def nodesOfNew
 
 /-! ## What it does -/
 

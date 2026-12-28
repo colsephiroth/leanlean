@@ -64,15 +64,19 @@ use_compiled Path.length
 use_compiled Even.sum
 use_compiled Rose.child
 
-/-! `Hashed` is refused as soon as a function looks into one: `RefusedValues.lean` has what the compiler says. These two only have some of them inside. -/
+/-! Each `Hashed` has its number of nodes in the cell too, and `Hashed.size` loads that. -/
 
 compile_def howManyHashed
 compile_def Labeled.get
+use_compiled Hashed.isDeep
+use_compiled Hashed.size
+use_compiled Coin.isHeads
+use_compiled Coin.twice
 use_compiled howManyHashed
 use_compiled Labeled.get
 
-/-! And this is why. `Unhashed` has the same constructors, and Lean runs those. `wrongPlace` gives the code for that type a `Hashed`, and it reads a piece of `nodes` instead of `deep`. Without a proof, nobody but
-`run_code` lets you do this. -/
+/-! `Unhashed` has the same constructors, but nothing more in the cell. `wrongPlace` gives the code for that type a `Hashed`, and then it reads a piece of `nodes` instead of `deep`. So this is what would go wrong if
+nobody knew about `nodes`. Without a proof, nobody but `run_code` lets you do this. -/
 
 compile_def Unhashed.isDeep
 use_compiled Unhashed.isDeep
@@ -124,12 +128,12 @@ private def list {α : Type} (most : Nat) (one : IO α) : IO (List α) := do
   let mut xs := []
   for _ in [0:← IO.rand 0 most] do xs := (← one) :: xs
   return xs
-private def hashed : Nat → IO (Hashed × Unhashed)
-  | 0 => return (.leaf, .leaf)
+private def hashed : Nat → IO (Hashed × Unhashed × Bool)
+  | 0 => return (.leaf, .leaf, false)
   | n + 1 => do
     let deep ← coin
-    let (h, u) ← hashed n
-    return (.one deep h, .one deep u)
+    let (h, u, _) ← hashed n
+    return (.one deep h, .one deep u, deep)
 private def color : IO Color := return match ← IO.rand 0 2 with | 0 => .red | 1 => .green | _ => .blue
 
 private def shape : Nat → IO Shape
@@ -214,15 +218,18 @@ def main : IO Unit := do
     check "Tree" (t.sum == Plain.treeSum t && t.has z == Plain.has t z)
     let n ← even (← IO.rand 0 20)
     check "Even" (n.sum == Plain.even n)
-    let depth ← IO.rand 1 100
-    let (h, u) ← hashed depth
-    check "Unhashed" (u.isDeep == h.isDeep)
+    let depth ← IO.rand 0 100
+    let (h, u, deep) ← hashed depth
+    check "Unhashed" (u.isDeep == deep)
+    check "Hashed" (h.isDeep == deep && h.size == .ofNatWrapping (depth + 1))
+    let c : Coin := if ← coin then .heads else .tails
+    check "Coin" (c.twice == if c.isHeads then 10 else 12)
     check "a list with some Hashed in it, and a structure with one" (howManyHashed (List.replicate depth h) x == x.wrappingAdd (.ofNatWrapping depth) && (Labeled.mk x h).get == x)
-    -- Here it gets the number of nodes, and that's at least 2.
-    check "the reason why Hashed is refused" ((wrongPlace h).toNat == depth + 1)
+    -- Here it gets the number of nodes.
+    unless depth = 0 do check "the wrong place" ((wrongPlace h).toNat == depth + 1)
     let r : Rose := .node x (← list 3 (return .node (← number) []))
     check "Rose" (r.child == Plain.child r)
-  IO.println "Option, Color, Pixel, Meters, Shape, Term, Tree, Even, Rose, Unhashed: right for 2000 values of each that Lean made"
-  IO.println "Hashed: the code for the same type without a computed field was wrong all 2000 times, so it's right to refuse it"
+  IO.println "Option, Color, Pixel, Meters, Shape, Term, Tree, Even, Rose, Hashed, Coin, Unhashed: right for 2000 values of each that Lean made"
+  IO.println "Hashed: the code for the same type without a computed field was wrong each time, so it matters that the compiler knows about that field"
 
 end Tests.Values

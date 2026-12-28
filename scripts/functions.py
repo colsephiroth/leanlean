@@ -677,6 +677,16 @@ def check_values(codes, call, blocks_memory, same_memory, on):
         if name == "Term.eval":
             t = term(random.randrange(6))
             return [x, y, v.term(t)], evaluate(t, x, y), deep(t)
+        if name.startswith("Hashed"):
+            # The number of nodes comes first, and nobody here has to work it out again.
+            is_deep, at_, nodes = False, NIL, 1
+            for _ in range(random.randrange(20)):
+                is_deep, nodes = random.random() < 0.5, nodes + 1
+                at_ = v.cell(1, [at_], [(8, nodes), (1, is_deep)])
+            return [at_], nodes if name == "Hashed.size" else is_deep, 0
+        if name.startswith("Coin"):
+            c = random.randrange(2)
+            return [c], 2 * (5 + c) if name == "Coin.twice" else c == 0, 0
         if name == "Meters.add":
             return [x, y], x + y, 0
         if name == "Even.sum":
@@ -707,7 +717,7 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 45:
+    if len(codes) != 49:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
