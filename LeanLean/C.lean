@@ -1,4 +1,4 @@
-import LeanLean.New
+import LeanLean.Describe
 import Lean
 
 /-! # Calling a bit of C
@@ -128,23 +128,159 @@ def functionIn (computer : Computer) (o : ByteArray) (name : String) : Except St
   unless found do throw s!"There's no function called '{name}' in it."
   return (List.range (size code)).map fun k => (o.get! (start code + k)).toBitVec
 
-/-- Let Lean's own C compiler turn a bit of C into bytes. -/
-def compileC (computer : Computer) (source name : String) : IO (Except String (List Byte)) := do
+/-- Run Lean's own C compiler on a bit of C, and go on with what it says. -/
+private def clang {α : Type} (computer : Computer) (source : String) (args : Array String) (then_ : String → IO (Except String α)) : IO (Except String α) := do
   let clang := (← IO.appDir) / "clang"
   IO.FS.withTempDir fun dir => do
     IO.FS.writeFile (dir / "code.c") source
-    let out ← IO.Process.output { cmd := clang.toString, args := #["-c", "-Os", "-Wall", "-Werror", s!"--target={computer.triple}", "-ffreestanding",
-      "-Duint8_t=__UINT8_TYPE__", "-Duint64_t=__UINT64_TYPE__", "-fno-asynchronous-unwind-tables", "-fno-stack-protector"] ++ computer.flags ++ #[
-      (dir / "code.c").toString, "-o", (dir / "code.o").toString] }
+    let out ← IO.Process.output { cmd := clang.toString, args := args ++ computer.flags ++ #["-Wall", "-Werror", s!"--target={computer.triple}", "-ffreestanding",
+      "-Duint8_t=__UINT8_TYPE__", "-Duint16_t=__UINT16_TYPE__", "-Duint32_t=__UINT32_TYPE__", "-Duint64_t=__UINT64_TYPE__", (dir / "code.c").toString] }
     if out.exitCode ≠ 0 then return .error s!"The C compiler says:\n{out.stderr.replace dir.toString ""}"
-    return functionIn computer (← IO.FS.readBinFile (dir / "code.o")) name
+    then_ out.stdout
+
+/-- Let the C compiler turn a bit of C into the bytes of the function called `name`. -/
+private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte)) :=
+  IO.FS.withTempDir fun dir => do
+    let o := dir / "code.o"
+    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-o", o.toString] fun _ => return functionIn computer (← IO.FS.readBinFile o) name
+
+/-! ### Numbers that don't fill a register
+
+A `uint8_t` is 8 bits, and a register has 64. What's in the other 56? The rules for calls say that it can be anything, on both chips, for what goes in and for what comes out:
+
+- **x86-64** (System V ABI, "Parameter Passing"): "the excess bits that would not be present in the memory representation of the type are unspecified", and whoever takes the value has to
+  extend it. For a `_Bool`, the lowest 8 bits are 0 or 1, and the rest is unspecified too.
+- **Arm** (AAPCS64, "Parameter passing"): "any unused bits in the register have unspecified value", and an answer comes back the way an argument goes in. A `_Bool` is a byte.
+
+C compilers use that. `uint8_t low(uint64_t x) { return x; }` becomes `mov rax, rdi`, so for 300 all of the 300 comes back. But `Returns` wants the whole register, with zeros in front. So for bytes
+like that the condition would be false on every chip, though the C is right.
+
+That's why `c_code` doesn't take the bytes of that function alone. It lets the C compiler make one around it that gets and gives whole registers:
+
+```
+uint64_t leanlean_call(uint64_t a0) { return (uint8_t)low(a0); }
+```
+
+C itself says what comes out of that: a `uint64_t` fills the register. The C compiler puts `low` right into it, and clears the bits only where they aren't clear already. For what goes in it's the other
+way around. Ours always come with zeros in front, and that's more than the rules ask for. But Clang takes it for granted that an `int8_t` comes with its sign in front, and so does code for a
+`char`. Here that gets sorted out by C too.
+
+Nobody has to trust this. It's a way to get bytes for which the condition can be true. -/
+
+/-- What C calls the whole numbers that fit in a register, and if they fill it. -/
+private def wholeNumbers : List (String × Bool) := [("_Bool", false), ("char", false), ("signed char", false), ("unsigned char", false), ("short", false), ("unsigned short", false),
+  ("int", false), ("unsigned int", false), ("long", true), ("unsigned long", true), ("long long", true), ("unsigned long long", true)]
+
+/-- What a function in C gets or gives. -/
+private inductive Kind where
+  | number (fills : Bool)
+  | address
+  /-- With the type of each field. -/
+  | struct (fields : Array Kind)
+  | nothing
+  | other
+  deriving Inhabited
+
+/-- What the C compiler says about a bit of C. -/
+private structure Said where
+  all : Array Json
+
+private def Said.of (j : Json) : Said := ⟨(j.getObjValAs? (Array Json) "inner").toOption.getD #[]⟩
+private def textOf (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+/-- The type of something, without the names that the C itself gave to types. -/
+private def typeIn (j : Json) : String :=
+  let t := (j.getObjVal? "type").toOption.getD .null
+  let plain := textOf t "desugaredQualType"
+  if plain.isEmpty then textOf t "qualType" else plain
+
+/-- The first declaration that this talks about. A `typedef` for a structure without a name says it like that. -/
+private partial def meantBy? (j : Json) : Option String :=
+  match (j.getObjVal? "decl").toOption with
+  | some d => some (textOf d "id")
+  | none => (Said.of j).all.findSome? meantBy?
+
+private partial def Said.kindOf (c : Said) (type : String) (deep : Nat := 4) : Kind :=
+  let type := (type.replace "const " "").replace "volatile " ""
+  let struct (is : Json → Bool) : Kind :=
+    match c.all.find? fun d => textOf d "kind" == "RecordDecl" && textOf d "tagUsed" == "struct" && (d.getObjValAs? Bool "completeDefinition").toOption == some true && is d with
+    | some d => if deep = 0 then .other else
+      .struct <| (Said.of d).all.filter (textOf · "kind" == "FieldDecl") |>.map fun f => if (f.getObjVal? "isBitfield").toOption.isSome then .other else c.kindOf (typeIn f) (deep - 1)
+    | none => .other
+  if type.contains '*' then .address
+  else if type == "void" then .nothing
+  else if type == "__int128" || type == "unsigned __int128" then .struct #[.number true, .number true]
+  else if let some (_, fills) := wholeNumbers.find? (·.1 == type) then .number fills
+  else if type.startsWith "enum " then .number false
+  else if let some d := c.all.find? fun d => textOf d "kind" == "TypedefDecl" && textOf d "name" == type then
+    if (typeIn d).startsWith "struct " then struct fun s => some (textOf s "id") == meantBy? d
+    else if deep = 0 then .other else c.kindOf (typeIn d) (deep - 1)
+  else if type.startsWith "struct " then struct fun s => "struct " ++ textOf s "name" == type
+  else .other
+
+/-- Does an answer like this fill every register that it comes back in? A structure of up to two numbers comes back in one register each if they take eight boxes each. -/
+private def Kind.fills : Kind → Bool
+  | .number f => f
+  | .address => true
+  | .struct fs => 0 < fs.size && fs.size ≤ 2 && fs.all fun | .number f => f | .address => true | _ => false
+  | .nothing => true
+  | .other => false
+
+/-- The C with a function around `name` that gets and gives whole registers. An answer that's a number becomes an `answer` first, the way C turns one number into another. -/
+private def wrapped (c : Said) (source name answer : String) : Except String String := do
+  let some f := c.all.findRev? fun d => textOf d "kind" == "FunctionDecl" && textOf d "name" == name | throw s!"There's no function called '{name}' in it."
+  let mut takes := #[]
+  for p in (Said.of f).all do
+    unless textOf p "kind" == "ParmVarDecl" do continue
+    let type := typeIn p
+    let own := textOf ((p.getObjVal? "type").toOption.getD .null) "qualType"
+    match c.kindOf type with
+    | .number _ => takes := takes.push s!"uint64_t a{takes.size}"
+    | .address | .struct _ => takes := takes.push s!"__typeof__({own}) a{takes.size}"
+    | _ => throw s!"'{name}' gets a '{own}'. So far C can only get whole numbers, addresses and structures of those."
+  let type := (((typeIn f).splitOn " (").head!)
+  let call := s!"{name}({", ".intercalate ((List.range takes.size).map fun i => s!"a{i}")})"
+  let kind := c.kindOf type
+  let (gives, back) ← match kind with
+    | .number _ => pure ("uint64_t", s!"return ({answer}){call};")
+    | .nothing => pure ("void", s!"{call};")
+    | _ =>
+      unless kind.fills do
+        throw s!"'{name}' answers with a '{type}'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, \
+          or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t."
+      pure (s!"__typeof__({type})", s!"return {call};")
+  return "\n".intercalate ["#pragma clang attribute push(__attribute__((internal_linkage)), apply_to = function)", source, "#pragma clang attribute pop",
+    s!"{gives} {around}({if takes.isEmpty then "void" else ", ".intercalate takes.toList}) \{ [[clang::always_inline]] {back} }", ""]
+where around := "leanlean_call"
+
+/-- Let Lean's own C compiler turn a bit of C into bytes. They get and give whole registers, and `answer` is what C calls the type of the Lean function's answer. -/
+def compileC (computer : Computer) (source name answer : String) : IO (Except String (List Byte)) := do
+  -- First just as it is. If there's anything wrong with it, that's about the C that somebody wrote.
+  if let .error why ← bytesOfC computer source name then return .error why
+  let around ← clang computer source #["-fsyntax-only", "-Xclang", "-ast-dump=json"] fun said => return do
+    wrapped (.of (← Json.parse said)) source name answer
+  match around with
+  | .error why => return .error why
+  | .ok around => bytesOfC computer around "leanlean_call"
+
+/-- What C calls the type of an answer. Everything that isn't a smaller number fills its register. -/
+partial def smallInC (type : Expr) : MetaM String := do
+  let type ← Meta.whnf type
+  if type.isAppOfArity ``Subtype 2 then return ← smallInC type.appFn!.appArg!
+  let some c := type.getAppFn.constName? | return "uint64_t"
+  if c == ``Bool then return "_Bool"
+  if let some (_, size) := sizeOfNumber.find? (·.1 == c) then return s!"uint{8 * size}_t"
+  unless (← getEnv).find? c matches some (.inductInfo _) do return "uint64_t"
+  if ← isChoice c then return "uint8_t"
+  if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do smallInC (← Meta.inferType (.proj c i x))
+  return "uint64_t"
 
 def cCode (computer : Computer) (f n : Syntax) (source : TSyntax `str) (stack : Nat) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
   if (computer.callee? (← getEnv) name).isSome then throwErrorAt f "'{name}' has machine code already."
   unless stack < 2 ^ 31 do throwErrorAt n "That's more stack than a function may ask for."
   let symbol := (getExternNameFor (← getEnv) `c name).getD name.getString!
-  let bytes ← match ← compileC computer source.getString symbol with
+  let answer ← liftTermElabM do Meta.forallTelescopeReducing (← getConstInfo name).type fun _ type => smallInC type
+  let bytes ← match ← compileC computer source.getString symbol answer with
     | .ok bytes => pure bytes
     | .error why => throwErrorAt source why
   let code := name ++ computer.names ++ `code
@@ -160,7 +296,8 @@ def cCode (computer : Computer) (f n : Syntax) (source : TSyntax `str) (stack : 
 
 Nobody proves here that the C does what `f` says. Any claim that rests on it has that as a condition.
 
-The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. -/
+The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. A number can have any type in C that it fits in, like
+`uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. Two numbers come back as a structure of two that take 8 bytes each. -/
 elab (name := cCodeCmd) "c_code " f:ident &" stack " n:num " := " source:str : command => cCode x64 f n source n.getNat
 
 @[inherit_doc cCodeCmd]

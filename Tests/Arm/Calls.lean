@@ -140,6 +140,24 @@ compile_def stamp for arm trusting checksum
 theorem stamp_compiled (real : RealChip) (trust_checksum : ∀ (b : Buf) (small : b.size < 2 ^ 64), Returns (bareOn real) checksum.arm.code (Lent.mk b) (checksum b small))
     (b : Buf) (h : 0 < b.size) (small : b.size < 2 ^ 64) : Returns (bareOn real) stamp.arm.code b (stamp b h small) 32 := stamp.arm.compiled real trust_checksum b h small
 
+/-! ### Small numbers
+
+On Arm, too, C may leave anything in the part of a register that a small number doesn't fill, so `c_code` lets the C compiler clear it. `Tests/X86/CallsC.lean` has more about that. Alone, `lowByte` would be nothing
+but `ret` here, because the number is already where the answer goes. -/
+
+c_code lowByte for arm stack 0 := "uint8_t lowByte(uint64_t x) { return x; }"
+c_code lowTwo for arm stack 0 := "uint16_t lowTwo(uint64_t x) { return x; }"
+c_code lowFour for arm stack 0 := "uint32_t lowFour(uint64_t x) { return x; }"
+c_code atMost64 for arm stack 0 := "_Bool atMost64(uint64_t x, uint64_t y) { return x <= y; }"
+c_code nextByte for arm stack 0 := "uint8_t nextByte(uint8_t x) { return x + 1; }"
+c_code withSign for arm stack 0 := "uint64_t withSign(signed char x) { return x; }"
+
+/-- `and x0, x0, 0xff` and `ret`. -/
+example : lowByte.arm.code = [0x00, 0x1c, 0x40, 0x92,  0xc0, 0x03, 0x5f, 0xd6] := rfl
+
+compile_def lowOnes for arm trusting lowByte lowTwo lowFour
+compile_def smallOnes for arm trusting lowByte atMost64 nextByte withSign
+
 /-- A function that's proved for our description of the chip keeps its promise on every real one, with no trust in anything new. -/
 example (real : RealChip) (x : UInt64) : Returns (bareOn real) nineTimes.arm.code x (nineTimes x) 32 := Arm.on_real real (nineTimes_compiled x)
 

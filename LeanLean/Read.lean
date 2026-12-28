@@ -826,6 +826,8 @@ where
     | mkApp2 (.const ``Prod _) α β => return (← inside α) || (← inside β)
     | mkApp2 (.const ``Permission _) .. => return true
     | _ =>
+      -- `Owns p x` is a permission too. Its type says everything that's in there by now, so nobody should write that out only to ask this.
+      if (← whnfR type).isAppOf ``Permission then return true
       if let some b := (← get).carried[type]? then return b
       let b := !(← Once.atoms .copy (← known type)).isEmpty
       modify fun s => { s with carried := s.carried.insert type b }
@@ -1852,6 +1854,7 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
     let choice ← if isPlain then pure false else isChoiceType w.type
     unless isPlain || choice || (← isValueType w.type) do oops w.hole "I don't know yet what something like this looks like in memory."
     if (← whnf (madeAs w.type (← madeOf w.type) w.hole)).isConstOf ``Made.other then
+      if let some c := (← whnf w.type).getAppFn.constName? then if let some why ← swapped? c then oops w.hole why
       oops w.hole m!"I don't know yet what something of this type looks like in memory:{indentExpr w.type}"
     let word := mkApp2 (sized ``Piece.number) w.piece w.place
     let k ← loadPart w.loan w.piece w.place (mkApp (mkConst ``UInt64.ofBitVec) word) (.proj ``And 0 w.there) true
@@ -1904,6 +1907,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let type ← whnf (← inferType v)
   let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
   let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
+  if let some why ← swapped? c then oops v why
   let inst ← madeOf type
   if let some h := inst.getAppFn.constName? then if (← byHand? (mkConst h)).isSome then oops v m!"'{h}' says what this is made of, and somebody wrote that by hand. I can only look into a value if I worked that out myself."
   if let some i ← onlyField? c then
@@ -2500,13 +2504,44 @@ def lending (parts : Array Expr) (held : Expr) : ReadM (Expr × Expr) := do
     looks := l :: looks
   return (pieces looks, can)
 
+/-- `q`, if this is a `Decidable q`: yes or no, with the proof. -/
+def decides? (type : Expr) : MetaM (Option Expr) := return (← whnfR type).app1? ``Decidable
+/-- What `f` decides, as a `Bool`: that's `f.decided`, and `f.arm.decided` for Arm. -/
+def decidedName (f chip : Name) : Name := f ++ chip ++ `decided
+/-- The one that's there. For a proof it makes no difference which chip it was made for. -/
+def decidedHere? (env : Environment) (f : Name) : Option Name := [decidedName f .anonymous, decidedName f `arm].find? env.contains
+/-- Is the answer there already? -/
+def isDecided (e : Expr) : Bool := e.isAppOfArity ``Decidable.isTrue 2 || e.isAppOfArity ``Decidable.isFalse 2
+
+/-- Can only somebody's own function say if this is true, like the one that Lean makes for `a = b` in a type of your own? For numbers and strings, it's a comparison. -/
+partial def asksOwn (p : Expr) (deep : Nat := 8) : MetaM Bool := do
+  if deep == 0 then return false
+  let p := (← instantiateMVars p).consumeMData.headBeta
+  match p.getAppFnArgs with
+  | (``True, _) | (``False, _) => return false
+  | (``And, #[a, b]) | (``Or, #[a, b]) => return (← asksOwn a (deep - 1)) || (← asksOwn b (deep - 1))
+  | (``Not, #[a]) => asksOwn a (deep - 1)
+  | (``Ne, #[α, _, _]) | (``Eq, #[α, _, _]) => ofValues α
+  | (c, args) =>
+    if [``LT.lt, ``LE.le, ``GT.gt, ``GE.ge].contains c && args.size == 4 then
+      if (← isNumberType args[0]!) || (← whnfR args[0]!).isConstOf ``Int then return false
+      let some p' ← unfoldProjInst? p | return true
+      return ← asksOwn p'.headBeta (deep - 1)
+    let some p' ← open? p | return true
+    asksOwn p' (deep - 1)
+where
+  ofValues (α : Expr) : MetaM Bool := do
+    if (← isNumberType α) || [``String, ``ByteArray, ``Int].any (← whnfR α).isAppOf then return false
+    if let some (c, i) ← onlyIn? α then return ← withLocalDeclD `x α fun x => do ofValues (← inferType (.proj c i x))
+    isValueType α
+
 mutual
 
 /-- Work `e` out as far as it has to do with permissions, loading, choosing and calling. What comes back has the reader's placeholders for that, and no
 steps left to do. `last` says that nothing comes after this: it's the function's answer. -/
 partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
   if (← get).called.contains (root e) then return { val := e }
-  unless ← needed e do return { val := e }
+  unless (← needed e) || (← isOpen e) do return { val := e }
   match e with
   | .letE _ _ v b _ =>
     let r ← goThrough v
@@ -2536,6 +2571,26 @@ partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
     | _ => oops e "I can't tell which function this is."
   | _ => oops e "I don't know what this does with its permissions."
 
+/-- Does this decide something, and doesn't say yet what comes out? -/
+partial def isOpen (e : Expr) : ReadM Bool := do
+  if e.isFVar || isDecided e then return false
+  let some q ← decides? (← inferType e) | return false
+  asksOwn q
+
+/-- `p` or `¬ p`, with the proof, by going through the function that decides it. -/
+partial def settleBy (p inst : Expr) : ReadM (Bool × Expr) := do
+  let f ← goThrough inst
+  match f.val.getAppFnArgs with
+  | (``Decidable.isTrue, #[_, h]) => return (true, h)
+  | (``Decidable.isFalse, #[_, h]) => return (false, h)
+  | (``Decidable.intro, #[_, b, h]) =>
+    let (yes, h') ← settleBool b
+    return (yes, mkApp4 (mkConst (if yes then ``reflects_yes else ``reflects_no)) p b h h')
+  | _ => if ← asksOwn p then oops inst "I can't tell what this decides." else settle p
+
+/-- What's asked in an `if`, with the function that decides it. -/
+partial def settleIf (p inst : Expr) : ReadM (Bool × Expr) := do if ← asksOwn p then settleBy p inst else settle p
+
 /-- A function that may ask for memory isn't worked out here, but in `ReadNew.lean`. -/
 partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
   let e := (← instantiateMVars e).consumeMData.headBeta
@@ -2557,6 +2612,7 @@ partial def argsFirst (e : Expr) (which : Nat → Bool := fun _ => true) : ReadM
   for i in [0:e.getAppNumArgs] do
     unless which i do continue
     let args := e'.getAppArgs
+    if ← isOpen args[i]! then continue
     let r ← goThrough args[i]!
     match r.same? with
     | none => e' := mkAppN e'.getAppFn (args.set! i r.val)
@@ -2670,7 +2726,7 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
   if let some yes := isLiteral b then return (yes, rflOf (mkConst ``Bool) b)
   match b.getAppFnArgs with
   | (``Decidable.decide, #[p, d]) =>
-    let (yes, h) ← settle p
+    let (yes, h) ← settleIf p d
     return (yes, mkApp3 (mkConst (if yes then ``decide_eq_true else ``decide_eq_false)) p d h)
   | (``and, #[x, y]) =>
     let (yes, h) ← settleBool x
@@ -2686,6 +2742,9 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
     let (yes, h) ← settleBool x
     return (!yes, mkApp2 (mkConst (if yes then ``bang_no else ``bang_yes)) x h)
   | (``BEq.beq, #[_, _, x, y]) =>
+    if ← asksOwn (← mkEq x y) then
+      let some b' ← unfoldProjInst? b | oops b "I can't look into this function."
+      return ← settleBool b'
     let (yes, h) ← settle (← mkEq x y)
     return (yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``beq_iff_eq else ``beq_eq_false_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
   | (``Nat.ble, #[x, y]) =>
@@ -2698,7 +2757,8 @@ partial def settleBool (b : Expr) : ReadM (Bool × Expr) := do
   | (``Nat.beq, #[x, y]) =>
     let (yes, h) ← settle (mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) x y)
     return (yes, mkApp3 (mkConst (if yes then ``beq_yes else ``beq_no)) x y h)
-  | (``bne, #[_, _, x, y]) =>
+  | (``bne, #[α, i, x, y]) =>
+    if ← asksOwn (← mkEq x y) then return ← settleBool (mkApp (mkConst ``Bool.not) (mkApp4 (mkConst ``BEq.beq b.getAppFn.constLevels!) α i x y))
     let (yes, h) ← settle (← mkEq x y)
     return (!yes, ← across ``Iff.mpr (← mkAppOptM (if yes then ``bne_eq_false_iff_eq else ``bne_iff_ne) #[none, some (b.getArg! 1), none, some x, some y]) h)
   | _ =>
@@ -2861,10 +2921,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if let .str c "ctorIdx" := f then if ← isChoice c then return ← argsFirst e (· + 1 == args.size)
   let n := args.size
   if f == ``ite && n ≥ 5 then
-    let (yes, h) ← settle args[1]!
+    let (yes, h) ← settleIf args[1]! args[2]!
     return ← pick e 5 (if yes then ``ite_yes else ``ite_no) #[args[1]!, args[2]!, args[0]!, args[3]!, args[4]!, h] (if yes then args[3]! else args[4]!) last
   if f == ``dite && n ≥ 5 then
-    let (yes, h) ← settle args[1]!
+    let (yes, h) ← settleIf args[1]! args[2]!
     return ← pick e 5 (if yes then ``dite_yes else ``dite_no) #[args[1]!, args[2]!, args[0]!, args[3]!, args[4]!, h] (mkApp (if yes then args[3]! else args[4]!) h) last
   if f == ``cond && n ≥ 4 then
     let (yes, h) ← settleBool args[1]!
@@ -2874,6 +2934,15 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let old := mkAppN e.getAppFn args[:6]
     let .lam _ _ β _ := args[2]! | oops e "I can't look into this."
     let β := (if f == ``Eq.rec then β.bindingBody! else β).headBeta
+    if β.hasLooseBVars && n == 6 then if let (some p, some q) := (← decides? (← inferType args[3]!), ← decides? (← inferType e)) then
+      -- Both are about the same thing, and only the proof is another one.
+      let (yes, h) ← settleBy p args[3]!
+      let about ← lambdaTelescope args[2]! fun zs _ => do
+        let some p ← decides? ((args[2]!.beta zs)) | oops e "I can't look into this."
+        mkLambdaFVars zs (if yes then p else not p)
+      let h := mkAppN (mkConst f (.zero :: e.getAppFn.constLevels!.drop 1)) ((args.set! 2 about).set! 3 h)
+      let val := mkApp2 (mkConst (if yes then ``Decidable.isTrue else ``Decidable.isFalse)) q h
+      return { val, same? := some (← mkAppOptM ``Subsingleton.elim #[none, none, some e, some val]) }
     if β.hasLooseBVars then oops e "So far I can't match on a number when something else depends on it."
     let (m, h) := (args[3]!, args[5]!)
     let [u, v] := e.getAppFn.constLevels! | oops e "I can't look into this."
@@ -2889,7 +2958,25 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     return ← next e (← forLoop e args) last
   if f == ``ForIn.forIn && n == 8 then if (← whnfR args[1]!).isConstOf ``ByteArray then
     return ← overRow e args[5]! fun e b => mkAppM ``for_in_bytes #[b, e.getArg! 6, e.getArg! 7]
+  -- What it decides speaks of its arguments, so when one of those gets worked out, the question changes with it.
+  if ![``ite, ``dite, ``Eq.ndrec, ``Eq.ndrec_symm, ``Eq.rec, ``Decidable.intro].contains f then if ← isOpen e then
+    let m? ← matchMatcherApp? e (alsoCasesOn := true)
+    let which (i : Nat) : Bool := match m? with | some m => m.params.size + 1 ≤ i && i < m.params.size + 1 + m.discrs.size | none => true
+    for v in args, i in [0:args.size] do
+      unless which i do continue
+      if (← isProof v) || (← isOpen v) || (← inferType v).isSort then continue
+      let r ← goThrough v
+      if r.same?.isNone && r.val == v then continue
+      let there := mkLambda `t .default (← inferType v) (← kabstract e v)
+      let some h := r.same? | return ← next e { val := there.beta #[r.val] } last
+      if let some f ← sameQuestion e v r.val h fun _ => return there.beta #[r.val] then return f
+      return ← next e (← swap v r.val h there.bindingBody!) last
   if ← isCalled f then
+    -- What decides something has code that gives a `Bool`.
+    if let some q ← decides? (← inferType e) then
+      let (yes, h) ← settleBool (mkAppN (mkConst (decidedName f (← read).backend.names) e.getAppFn.constLevels!) args)
+      let val := mkApp2 (mkConst (if yes then ``Decidable.isTrue else ``Decidable.isFalse)) q (mkApp3 (mkConst (if yes then ``of_decide_eq_true else ``of_decide_eq_false)) q e h)
+      return { val, same? := some (← mkAppOptM ``Subsingleton.elim #[none, none, some e, some val]) }
     let r ← argsFirst e
     let r' ← call r.val f (← afterSize f r.val.getAppArgs) last
     return { r' with same? := ← andThen e r.val r'.val r.same? r'.same? }
@@ -2919,6 +3006,14 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if let some e' ← unfoldProjInst? e then return ← goThrough e' last
   if let some m ← matchMatcherApp? e (alsoCasesOn := true) then
     let from_ := m.params.size + 1
+    -- A `match` on what a function decided: first it has to be clear what that was.
+    for i in [from_:from_ + m.discrs.size] do
+      let d := e.getArg! i
+      let some p ← decides? (← inferType d) | continue
+      if isDecided d then continue
+      let (yes, h) ← settleIf p d
+      let new := mkApp2 (mkConst (if yes then ``Decidable.isTrue else ``Decidable.isFalse)) p h
+      return ← next e (← swap d new (← mkAppOptM ``Subsingleton.elim #[none, none, some d, some new]) (mkAppN e.getAppFn (args.set! i (.bvar 0)))) last
     let r ← argsFirst e fun i => from_ ≤ i && i < from_ + m.discrs.size
     let e' := r.val
     let there? ← if (← getMatcherInfo? f).isSome then
@@ -2931,6 +3026,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       else
         let v := e'.getAppArgs[from_]!
         let (new, h) ← whichOne e v
+        let there := mkAppN e'.getAppFn (e'.getAppArgs.set! from_ new)
+        if let some f ← sameQuestion e' v new h fun _ => do
+          let some e'' ← iota? there from_ | oops e "I can't look into this."
+          return e'' then return { f with same? := ← andThen e e' f.val r.same? f.same? }
         let f ← swap v new h (mkAppN e'.getAppFn (e'.getAppArgs.set! from_ (.bvar 0)))
         let some e'' ← iota? f.val from_ | oops e "I can't look into this."
         next e' { f with val := e'' } last
@@ -2945,6 +3044,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       | none => do
         let (new, h) ← whichOne e args[at_]!
         let (v, last') := (args[at_]!, info.arity - 1)
+        if ← isOpen r.val then oops e "So far I can't decide something with a `match` that has a case for all the others."
         let type ← inferType v
         let .forallE _ d _ _ ← whnfR (← inferType args[last']!) | oops e "I can't look into this."
         let P := mkLambda `t .default type (d.abstract #[v])
@@ -2979,6 +3079,17 @@ where
     -- There's only one way to make a structure.
     let some s := getStructureInfo? (← getEnv) c | return none
     return go 0 ((Array.range s.fieldNames.size).map fun i => .proj c i v) 1
+  /-- This decides something about `v`, and `v` is `new`. What comes next decides the same about `new`. -/
+  sameQuestion (e v new h : Expr) (now : Unit → ReadM Expr) : ReadM (Option Found) := do
+    let some q ← decides? (← instantiateMVars (← inferType e)) | return none
+    let type ← inferType v
+    let C := mkLambda `t .default type (← kabstract q v)
+    unless C.bindingBody!.hasLooseBVars do return none
+    let (yes, h') ← settleBy (C.beta #[new]) (← now ())
+    let D := if yes then C else mkLambda `t .default type (not C.bindingBody!)
+    let h' := mkAppN (mkConst ``back_to [← getLevel type]) #[type, D, v, new, h, h']
+    let val := mkApp2 (mkConst (if yes then ``Decidable.isTrue else ``Decidable.isFalse)) q h'
+    return some { val, same? := some (← mkAppOptM ``Subsingleton.elim #[none, none, some e, some val]) }
   /-- The same for `casesOn` with only some of the constructors. -/
   sparse? (info : SparseCasesOnInfo) (e : Expr) : ReadM (Option Expr) := do
     let args := e.getAppArgs

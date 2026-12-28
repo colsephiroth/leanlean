@@ -26,6 +26,8 @@ def asC (type : String) (code : List Byte) : String :=
 /-- `run_code f.code in "type" "how" def g … := …` means that `g` runs the bytes `f.code`. The first text says how C should see the bytes, and
 the second how to call them: `CODE` stands for the bytes there, and `#1` for the first argument.
 
+A small number has to go in as a `uint64_t`. The claims want zeros in front of it, and for a `uint8_t` C may leave anything there. What comes out can be a `uint8_t`.
+
 Lean believes this without a proof, as it does with any `@[extern]`. So say next to it why `g` is what the bytes do. -/
 elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Command.optDeclSig " := " val:term : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
@@ -67,27 +69,77 @@ partial def seenByC (type : Expr) (borrowed : Bool) : MetaM (Option String) := d
   if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do seenByC (← Meta.inferType (.proj c i x)) borrowed
   return none
 
-/-- Can there be a `Nat` in a value of this type, where a function can look at it? In a normal program that one could be too big for a register. -/
-partial def hasNat (type : Expr) : StateRefT (Std.HashSet Expr) MetaM Bool := do
-  if ← isGoneType type then return false
+/-! ### What a claim takes for granted about a value
+
+A claim is about a value that's in memory the way its `MadeOf` says, and about numbers that are in registers the way their `Passed` says. Lean's own program doesn't know about that. So before Lean's values
+go in, it has to be true for every value of the type, and not only for some. Two things can go wrong. A `Nat` or an `Int` can be too big for a word, and `MadeOf` has no words for that. And somebody can write a
+`MadeOf`, a `Choice` or a `Passed` by hand that's about something else than what Lean does.
+
+This doesn't go through the fields of a type, because it could miss one there. It goes through what the claim itself says, down to the last part. Only what's on the list below may be in there, and what
+`Describe.lean` worked out and compared with Lean's compiler. Anything else is an error, also when nobody thought of it yet. Where a claim leaves open what's in a part, like a function or a `Thunk`, it holds for
+anything that could be there. So there's nothing to check. -/
+
+/-- These are true of every value that Lean makes. `Nat` and `Int` aren't on here, because only the small ones are in a word. -/
+def alwaysTrue : List Name := [
+  ``instMadeOfUInt8, ``instMadeOfUInt16, ``instMadeOfUInt32, ``instMadeOfChar, ``instMadeOfUInt64, ``instMadeOfBool, ``instMadeOfOfChoice,
+  ``instMadeOfList, ``instMadeOfOption, ``instMadeOfProd, ``instMadeOfArray, ``instMadeOfByteArray, ``instMadeOfString,
+  ``instMadeOfUSize, ``instMadeOfFloat, ``instMadeOfFloat32, ``instMadeOfFloatArray, ``instMadeOfThunk, ``instMadeOfTask, ``instMadeOfForall,
+  ``instPassedUInt64, ``instPassedUInt8, ``instPassedBool, ``instPassedOfChoice, ``instPassedProd, ``instPassedAt, ``passedWithProof]
+
+/-- Does `e` say something about how values look? -/
+def saysHow (e : Expr) : MetaM Bool := do
+  let c := (← Meta.whnf (← Meta.inferType e)).getAppFn
+  return [``MadeOf, ``Choice, ``Passed].any c.isConstOf
+
+mutual
+
+/-- Is this `MadeOf`, `Choice` or `Passed` true of every value that Lean makes? If not, that's an error. `type` is only for the message. `inside` is for the parts of something that `Describe.lean` wrote down:
+there, a variable stands for what's known about a type parameter, and that gets checked where it's filled in. -/
+partial def checkHow (type : Expr) (e : Expr) (inside : Bool := false) : StateRefT NameSet MetaM Unit := do
+  let e := (← instantiateMVars e).consumeMData
+  if inside && e.isFVar then return
+  let some c := e.getAppFn.constName? | unknown
+  if c == ``instMadeOfNat then
+    throwError "A Nat can be any size in a normal Lean program, and the code is only right if it fits in a register. Use a UInt64 in{indentExpr type}"
+  if c == ``instMadeOfInt then
+    throwError "An Int can be any size in a normal Lean program, and the code is only right if it fits in 32 bits. So there can't be one in{indentExpr type}"
+  for a in e.getAppArgs do if ← saysHow a then checkHow type a inside
+  if alwaysTrue.contains c then return
+  unless (described.getState (← getEnv)).contains c do
+    if [``MadeOf.mk, ``Choice.mk, ``Passed.mk].contains c || (← getEnv).getModuleIdxFor? c == (← getEnv).getModuleIdxFor? ``MadeOf then unknown
+    throwError "'{c}' says what a value is made of, and somebody wrote that by hand. So I can't tell if Lean's own values look like that."
+  if (← get).contains c then return
+  modify (·.insert c)
+  let some value := (← getConstInfo c).value? | unknown
+  Meta.lambdaTelescope value fun _ body => do
+    if [``MadeOf.mk, ``Choice.mk, ``Passed.mk].any body.isAppOf then checkParts type body else checkHow type body true
+where unknown {α : Type} : StateRefT NameSet MetaM α := throwError "I can't tell if the claim is about all of Lean's own values of the types in{indentExpr type}"
+
+/-- The same for everything that's used in here. -/
+partial def checkParts (type : Expr) (e : Expr) : StateRefT NameSet MetaM Unit := do
+  match e with
+  | .app .. =>
+    checkParts type e.getAppFn
+    for a in e.getAppArgs do if ← saysHow a then checkHow type a true else checkParts type a
+  | .lam .. => Meta.lambdaTelescope e fun xs b => do
+    for x in xs do checkParts type (← Meta.inferType x)
+    checkParts type b
+  | .forallE .. => Meta.forallTelescope e fun xs b => do
+    for x in xs do checkParts type (← Meta.inferType x)
+    checkParts type b
+  | .letE _ t v b _ => checkParts type t; checkParts type v; checkParts type (b.instantiate1 v)
+  | .mdata _ e | .proj _ _ e => checkParts type e
+  | _ => return
+
+end
+
+/-- Is this a `Nat`, or something with nothing but a `Nat` in it, like a `Fin`? -/
+partial def isNat (type : Expr) : MetaM Bool := do
   let type ← Meta.whnf type
-  if (← get).contains type then return false
-  modify (·.insert type)
-  let .const c us := type.getAppFn | return false
+  let some c := type.getAppFn.constName? | return false
   if c == ``Nat then return true
-  if c == ``Array then return ← hasNat type.appArg!
-  if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return false
-  let some (.inductInfo info) := (← getEnv).find? c | return false
-  if info.numIndices > 0 then return false
-  info.ctors.anyM fun ctor => do
-    let mut t ← Meta.inferType (mkAppN (mkConst ctor us) type.getAppArgs)
-    let mut found := false
-    while !found do
-      let .forallE n d b _ := t | break
-      found ← hasNat d
-      t ← Meta.withLocalDeclD n d fun x => return b.instantiate1 x
-      if t.hasFVar then break
-    return found
+  let some i ← onlyField? c | return false
+  Meta.withLocalDeclD `x type fun x => do isNat (← Meta.inferType (.proj c i x))
 
 /-- What `use_compiled` does. -/
 def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit := do
@@ -101,11 +153,12 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       let args ← (← realArgs xs).mapM fun (x, i) => do
         let α ← Meta.inferType x
         if (← Meta.whnf α).isSort then throwError "So far this is only for functions with one fixed type, and '{name}' has type{indentExpr type}"
-        if ← (hasNat α).run' {} then
-          throwError "A Nat can be any size in a normal Lean program, and the code is only right if it fits in a register. Use a UInt64 in{indentExpr type}"
+        if ← isNat α then checkHow type (mkConst ``instMadeOfNat) |>.run' {}
+        -- The claim gets checked below. This is only here because it's a better error than the ones that would come before that.
+        if ← isValueType α then if let some i ← Meta.synthInstance? (← Meta.mkAppM ``MadeOf #[α]) then checkHow type i |>.run' {}
         let some c ← seenByC α (isMarkedBorrowed (argument type i)) | throwError "So far I can't hand over something of this type:{indentExpr α}"
         return (i, c)
-      if ← (hasNat result).run' {} then throwError "A Nat isn't a plain number in a normal Lean program. So far '{name}' can't answer with one. Use a UInt64."
+      if ← isNat result then throwError "A Nat isn't a plain number in a normal Lean program. So far '{name}' can't answer with one. Use a UInt64."
       let some answer ← seenByC result false | throwError "So far I can't take an answer of this type:{indentExpr result}"
       return (args, answer)
     unless (← getEnv).contains code do throwError "Compile it first, with compile_def."
@@ -138,15 +191,27 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
         let place :: rest := ys | no
         let at_ ← Meta.inferType place
         unless at_.isAppOfArity ``At 5 do no
-        if let some c ← byHand? at_.getAppArgs[2]! then
-          throwError "'{c}' says what a value is made of, and somebody wrote that by hand. So I can't tell if Lean's own values look like that."
         unless ← Meta.isDefEq at_ (← Meta.mkAppOptM ``At #[mkConst ``leanLayout, none, at_.getAppArgs[2]!, x, mkNatLit 64]) do no
         ys := rest
         came := came.push place
       -- The stack is the only thing that it can still ask for.
       let stack := said.appArg!
       for h in ys do unless ← Meta.isDefEq (← Meta.inferType h) (← Meta.mkAppM ``LT.lt #[stack, mkRawNatLit (2 ^ 31)]) do no
-      unless ← Meta.isDefEq said (← Meta.mkAppM ``Returns #[target, mkConst code, ← together came.toList, y, stack]) do no
+      let same ← Meta.mkAppM ``Returns #[target, mkConst code, ← together came.toList, y, stack]
+      unless ← Meta.isDefEq said same do no
+      -- What does it take for granted about the arguments and the answer, and is that true for all of Lean's own?
+      for a in same.getAppArgs do if ← saysHow a then checkHow type a |>.run' {}
+    -- And last, does Lean's compiler hand them over the way we think?
+    let some theirs ← Compiler.LCNF.getImpureSignature? name | throwError "Lean's own compiler has no code for '{name}', so I can't tell how it hands over the arguments."
+    let same (what : MessageData) (c : String) (t? : Option Expr) : MetaM Unit := do
+      let is := match t? with
+        | some (.const ``UInt64 _) => "uint64_t"
+        | some (.const ``UInt8 _) => "uint8_t"
+        | some t => if [Compiler.LCNF.ImpureType.object, Compiler.LCNF.ImpureType.tobject, Compiler.LCNF.ImpureType.tagged].contains t then "lean_object*" else toString t
+        | none => "nothing"
+      unless is == c do throwError "Lean's compiler hands over {what} of '{name}' as '{is}', and the code is for '{c}'."
+    for (i, c) in args do same m!"argument {i + 1}" c (theirs.params[i]?.map (·.type))
+    same "the answer" answer (some theirs.type)
     for c in trusts do
       unless trusting.contains c do
         throwError "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."

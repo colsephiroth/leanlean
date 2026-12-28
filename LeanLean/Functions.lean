@@ -10,6 +10,8 @@ In Lean, a function can get another function handed to it, keep one in a list, o
 2. **What a word promises that stands for a function.** It leads to an ordinary cell. The first link in it says where the function's code is, and the other ones lead to what the function remembers. That code keeps the
    same promise as all other compiled code: call it with a value, and it comes back with the right answer.
 
+That's all it promises, also for something to do in `IO`. No claim here says how often something like that gets done, or in which order. `Lib.Stands` says more about it.
+
 What it takes to call such a function isn't something that its caller can know. So there's a note at the end of the pool's desk that says how much of the stack is left for such functions, `spare`. Before a call, the caller looks if
 that's enough, and takes what it needs for itself off the note. If it isn't enough, that's the same error as for no memory. How much new memory a call can take has a name in the claim, `Lib.room f x spare`.
 
@@ -97,7 +99,10 @@ abbrev Lib.on {T : Target 64} {L : Layout} {C : Counts L} (lib : Lib T C) : Targ
 with Comes(code, (desk, w, v, P), r, s), Gives(desk, f x, note(s) :: others, left(P), room(f, x, s), r) and dom(P) ⊆ dom(r₂)
 
 **English:** the word leads to a cell, and the first link in that is the address of some code. Whoever has the cell and an argument can call that code with both, and the note on the desk says how much of the stack
-it may use. Then they get the word for `f x`. That's the same promise as `Makes`. What else is in the cell is only between the code and whoever made the cell. -/
+it may use. Then they get the word for `f x`. That's the same promise as `Makes`. What else is in the cell is only between the code and whoever made the cell.
+
+If `f` is something to do in `IO`, then `x` is the world. The promise is still only about the answer. It holds for all `others`, and one of those can know what's in the references. So a word like that is for something that leaves
+everything as it was, and one that writes to a reference has no such word. `Tests/X86/HowOften.lean` shows what that means: the code of `a` also passes for `do let _ ← a; a`. -/
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
@@ -109,6 +114,7 @@ def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [Ma
 instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → β) where made f := .fn (lib.Stands f)
 
 /-- A function in `IO` gets the world when somebody calls it. There's nothing in it, and a call hands over one word for each thing, so it gets the word for a constructor without parts. Lean's own runtime does it this way too.
+It's the same word for every world, and what comes back doesn't say which world is next. So nobody can tell from it what got done.
 
 **Math:** made(world) = cell(0) -/
 instance {σ : Type} : MadeOf (ST.Internal.Void σ) where made _ := .cell 0 []

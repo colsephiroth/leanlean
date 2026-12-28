@@ -193,6 +193,79 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : �
     exact stores_of (by decide +kernel : storesAt (runs 1 (tryReal keepsNotes)).1 (.store rcx 0 rdi) 400 = true))
   exact w.elim (·.elim (fun h => h rfl) (Nat.not_lt_zero _)) id
 
+/-! ## C with small numbers
+
+A `uint8_t` leaves 56 bits of a register over. On both chips the rules for calls say that those can be anything, and `C.lean` has the words. But `Returns` says that the answer fills the register, with
+zeros in front. So for the plain bytes of such a function the condition is false, though the C is right. `lowByte` gives the lowest byte of a number: -/
+
+/-- What the C compiler makes of `uint8_t lowByte(uint64_t x) { return x; }` alone: `mov rax, rdi` and `ret`. All 64 bits come back, and C may do that. -/
+def lowBytePlain : List Byte := [0x48, 0x89, 0xf8, 0xc3]
+
+/-- A proper call with 300. -/
+def try300 (code : List Byte) : chip.S := ({ (tryReal code).1 with r := fun q => if q = rdi then 300 else (tryReal code).1.r q }, (tryReal code).2)
+
+/-- **Math:** on every real chip, there's an x for which lowBytePlain doesn't come back with x mod 2⁸
+
+**English:** for 300, the register has all of 300 in it, and the byte is 44. So with these bytes, a claim that trusts them would be empty, and our code would go on with the 300. -/
+theorem plain_bytes_leave_something (real : RealChip) (r : real.Rest) (ready : real.ready r) : ¬ ∀ x, Returns (linuxOn real) lowBytePlain x (lowByte x) := by
+  intro trust
+  have call : Call (linuxOn real) lowBytePlain 0 100 (300 : UInt64) (((try300 lowBytePlain).1, r), (try300 lowBytePlain).2) := by
+    refine ⟨(by decide +kernel : ∀ i (h : i < lowBytePlain.length), (try300 lowBytePlain).2 (0 + BitVec.ofNat 64 i) = lowBytePlain[i]), rfl, ⟨fun i hi => ?_, nofun, nofun⟩,
+      ⟨⟨fun _ _ => rfl, (by decide +kernel : wordAt (try300 lowBytePlain).2 296 = 100)⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code (by decide),
+      fun _ h => (Nat.not_lt_zero _ h).elim⟩
+    match i, hi with | 0, _ => rfl
+  obtain ⟨t, run, back, has, -⟩ := (trust 300).answers _ _ _ call
+  have stop {u : real.chip.S} (h : u.1.1.pc = 100) : ((linuxOn real).until 100).step u = none := ite_eq_left (c := (linuxOn real).BackAt 100 u) h
+  have home : (runs 9 (try300 lowBytePlain)).1.pc = 100 := by decide +kernel
+  have wrong : (runs 9 (try300 lowBytePlain)).1.r rax ≠ (44 : Word) := by decide +kernel
+  have r' := one_end run (stop back) (reach_on_real real r (runFor_reaches (h := linux.until 100) 9 (try300 lowBytePlain)))
+  have same : t = (((runs 9 (try300 lowBytePlain)).1, r), (runs 9 (try300 lowBytePlain)).2) := by
+    refine r'.induct (motive := fun u => u = (((runs 9 (try300 lowBytePlain)).1, r), (runs 9 (try300 lowBytePlain)).2)) rfl ?_
+    rintro v w es - st rfl
+    exact nomatch (stop (u := (((runs 9 (try300 lowBytePlain)).1, r), (runs 9 (try300 lowBytePlain)).2)) home).symm.trans st
+  have := Option.some.inj (has.words 0 (by decide : 0 < 1))
+  rw [same] at this; exact wrong this
+
+/-! So `c_code` lets the C compiler put a function around it that gives a whole register. The C stays the way anybody would write it. -/
+
+c_code lowByte stack 0 := "uint8_t lowByte(uint64_t x) { return x; }"
+c_code lowTwo stack 0 := "uint16_t lowTwo(uint64_t x) { return x; }"
+c_code lowFour stack 0 := "uint32_t lowFour(uint64_t x) { return x; }"
+c_code atMost64 stack 0 := "_Bool atMost64(uint64_t x, uint64_t y) { return x <= y; }"
+c_code nextByte stack 0 := "uint8_t nextByte(uint8_t x) { return x + 1; }"
+c_code withSign stack 0 := "uint64_t withSign(signed char x) { return x; }"
+
+/-- Now it's `movzx eax, dil` and `ret`. That puts the zeros there. -/
+example : lowByte.code = [0x40, 0x0f, 0xb6, 0xc7, 0xc3] := rfl
+
+/-- Our own compiler makes the very same bytes, so here it's proved that the condition holds, on every real chip. -/
+def lowByteToo (x : UInt64) : UInt8 := x.toUInt8Wrapping
+compile_def lowByteToo
+example : lowByteToo.code = lowByte.code := rfl
+theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real) lowByte.code x (lowByte x) := on_real real (lowByteToo.compiled x)
+
+/-! `withSign` is about what goes in. Clang takes it for granted that a `signed char` comes with its sign in front, and ours come with zeros. Alone it would be `movsxd rax, edi`, which gives 255 for 255.
+With the function around it, it's `movsx rax, dil`, and that looks only at the byte. -/
+example : withSign.code = [0x48, 0x0f, 0xbe, 0xc7, 0xc3] := rfl
+
+compile_def lowOnes trusting lowByte lowTwo lowFour
+compile_def smallOnes trusting lowByte atMost64 nextByte withSign
+
+/-! Not everything can be cleared like that. If an answer is made of two numbers, C puts each in a register of its own only if they take 8 bytes each. For anything else, there's an error. -/
+
+@[noinline] def bothOf (x : UInt64) : UInt64 × UInt8 := (x, x.toUInt8Wrapping)
+/--
+error: 'bothOf' answers with a 'struct two'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+-/
+#guard_msgs in
+c_code bothOf stack 0 := "struct two { uint64_t x; uint8_t low; }; struct two bothOf(uint64_t x) { return (struct two){x, x}; }"
+c_code bothOf stack 0 := "typedef struct { uint64_t x, low; } two; two bothOf(uint64_t x) { return (two){x, (uint8_t)x}; }"
+
+@[noinline] def halfOf (x : UInt64) : UInt64 := x >>> 1
+/-- error: 'halfOf' gets a 'float'. So far C can only get whole numbers, addresses and structures of those. -/
+#guard_msgs in
+c_code halfOf stack 0 := "uint64_t halfOf(float x) { return (int)x; }"
+
 /-! ## A condition can be proved away
 
 `square` is simple, and our compiler makes the very same bytes for it as the C compiler. So the proof that comes with ours is about the C too. Then nothing is left to trust. -/

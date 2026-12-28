@@ -49,12 +49,14 @@ import Tests.X86.Refs
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Proofs
+import Tests.X86.Decided
 import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
 import Tests.X86.RefCheats
 import Tests.X86.FreshIO
+import Tests.X86.HowOften
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Dividing
@@ -100,6 +102,7 @@ import Tests.Arm.Refs
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs
+import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
