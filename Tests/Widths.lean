@@ -12,7 +12,7 @@ def wideUp (w : Nat) (x : BitVec w) (k : Nat) : BitVec w := x <<< k
 /-- All bits the other way around. -/
 def wideNot (w : Nat) (x : BitVec w) : BitVec w := ~~~x
 /-- The width of the answer is a sum. -/
-def joined (v w : Nat) (x : BitVec v) (y : BitVec w) : BitVec (v + w) := x ++ y
+def sideBySide (v w : Nat) (x : BitVec v) (y : BitVec w) : BitVec (v + w) := x ++ y
 /-- Bits `lo` to `hi`. -/
 def cutOut (w : Nat) (x : BitVec w) (hi lo : Nat) : BitVec (hi - lo + 1) := x.extractLsb hi lo
 /-- The bits on the left come back in on the right. -/

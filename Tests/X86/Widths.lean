@@ -11,7 +11,7 @@ compile_def wideMinus
 compile_def wideTimes
 compile_def wideUp
 compile_def wideNot
-compile_def joined
+compile_def sideBySide
 compile_def cutOut
 compile_def turnedBits
 compile_def ones

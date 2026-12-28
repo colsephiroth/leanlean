@@ -1564,7 +1564,7 @@ MAKES = {
     "wideTimes": (["nat"] * 3, "nat", lambda w, x, y: x * y % 2**w, lambda w, x, y: product_room(x, y) + cut_to(x * y, w), None),
     "wideUp": (["nat"] * 3, "nat", lambda w, x, k: (x << k) % 2**w, lambda w, x, k: up_room(x, k) + cut_to(x << k, w), None),
     "wideNot": (["nat"] * 2, "nat", lambda w, x: 2**w - 1 - x, lambda w, x: power_room(2, w) + number_room(2**w, words_of(2**w)) + bits_room(2**w - 1, x), None),
-    "joined": (["nat"] * 4, "nat", lambda v, w, x, y: x << w | y, lambda v, w, x, y: up_room(x, w) + bits_room(x << w, y), None),
+    "sideBySide": (["nat"] * 4, "nat", lambda v, w, x, y: x << w | y, lambda v, w, x, y: up_room(x, w) + bits_room(x << w, y), None),
     "cutOut": (["nat"] * 4, "nat", lambda w, x, hi, lo: (x >> lo) % 2**(max(hi - lo, 0) + 1), lambda w, x, hi, lo: down_room(x, lo) + cut_to(x >> lo, max(hi - lo, 0) + 1), None),
     "turnedBits": (["nat"] * 3, "nat", lambda w, x, k: (x << k) % 2**w | x >> max(w - k, 0),
                    lambda w, x, k: up_room(x, k) + cut_to(x << k, w) + down_room(x, max(w - k, 0)) + bits_room((x << k) % 2**w, x >> max(w - k, 0)), None),
@@ -1658,7 +1658,7 @@ def merge(xs, ys):
 
 
 # How many widths each of these gets first.
-WIDE = {"Making." + n: 2 if n == "joined" else 1 for n in ("wideSum", "wideMinus", "wideTimes", "wideUp", "wideNot", "joined", "cutOut", "turnedBits", "ones", "topBit.any", "sameBits", "lessBits")}
+WIDE = {"Making." + n: 2 if n == "sideBySide" else 1 for n in ("wideSum", "wideMinus", "wideTimes", "wideUp", "wideNot", "sideBySide", "cutOut", "turnedBits", "ones", "topBit.any", "sameBits", "lessBits")}
 # And in these there are two numbers of the same width.
 WIDE_PAIRS = ["Making." + n for n in ("wideSum", "wideMinus", "wideTimes", "sameBits", "lessBits")]
 
