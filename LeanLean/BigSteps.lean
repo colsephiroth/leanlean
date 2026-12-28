@@ -77,6 +77,7 @@ theorem nat_bne (n m : Nat) : (n != m) = decide (¬ n = m) := by rw [bne, nat_be
 theorem nat_beq' (n m : Nat) : Nat.beq n m = decide (n = m) := rfl
 theorem nat_ble (n m : Nat) : Nat.ble n m = decide (n ≤ m) := by rw [Bool.eq_iff_iff, Nat.ble_eq, decide_eq_true_iff]
 theorem nat_blt (n m : Nat) : Nat.blt n m = decide (n < m) := by rw [Bool.eq_iff_iff, Nat.blt_eq, decide_eq_true_iff]
+theorem nat_bit (n i : Nat) : n.testBit i = decide (n / 2 ^ i % 2 = 1) := Nat.testBit_eq_decide_div_mod_eq
 theorem nat_min (n m : Nat) : min n m = if n ≤ m then n else m := Nat.min_def
 theorem nat_max (n m : Nat) : max n m = if n ≤ m then m else n := Nat.max_def
 
