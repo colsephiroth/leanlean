@@ -434,17 +434,28 @@
      "steps": [
       {
        "say": "The machine code is what the small steps turn into.",
-       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte.",
+       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.",
        "by": [
-        "LeanLean.Compile.Pieces.bytesOf"
+        "LeanLean.Compile.Pieces.shape",
+        "LeanLean.Compile.sameShape_eq"
+       ]
+      },
+      {
+       "say": "Each call goes to the right function.",
+       "why": "Every function that it needs is there once, further on in the same code. Lean works out where each of them begins, and checks that each gap has the call that goes there.",
+       "by": [
+        "LeanLean.Compile.Pieces.Linked",
+        "LeanLean.Compile.Pieces.shape_filled"
+       ],
+       "see": [
+        "calls"
        ]
       },
       {
        "say": "Everything fits.",
        "why": "There are enough registers, and each jump gets where it has to go. Those are questions with a yes or a no, and Lean works them out.",
        "by": [
-        "LeanLean.Compile.ok_are",
-        "LeanLean.Compile.fits_are"
+        "LeanLean.Compile.Pieces.ok"
        ]
       },
       {
@@ -1055,7 +1066,7 @@
    "name": "Functions that call functions",
    "state": "built",
    "does": "One compiled function calls another. The proof of the caller uses only what the other one promises, not how it works.",
-   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too.",
+   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too. The code of each function is there once, however many others call it.",
    "proof": [
     {
      "of": "LeanLean.Compile.Pieces.Between.call",
@@ -1110,7 +1121,8 @@
     }
    ],
    "on": [
-    "LeanLean/Middle.lean | def Answers"
+    "LeanLean/Middle.lean | def Answers",
+    "LeanLean/Code.lean | def Linked"
    ],
    "tried": [
     "Tests/Functions.lean | def nineTimes",
@@ -1123,6 +1135,13 @@
      "lean": "LeanLean.Compile.Answers",
      "name": "Answers",
      "purpose": "All that a caller may know about the function it calls: that function's own promise."
+    },
+    {
+     "lean": "LeanLean.Compile.Pieces.Linked",
+     "name": "Linked",
+     "purpose": "It says where everybody stands in code that functions share. The proof about a function holds in any code where this is so.",
+     "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b > a with Linked(g, code, b), and f's calls go to b",
+     "english": "The function is there, and everything that it calls is there further on. Two functions that call the same one can both point to one copy of it."
     }
    ]
   },

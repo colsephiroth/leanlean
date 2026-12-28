@@ -28,7 +28,7 @@ partial def owner (env : Environment) (ours : Name → Bool) (n : Name) : Name :
   if let some i := env.getProjectionFnInfo? n then return owner env ours i.ctorName
   if written env n || isMade n then return n
   match n with
-  | .str (.str p "_program") _ => if ours (.str p "compiled") then return .str p "compiled"
+  | .str (.str p "_program") _ | .str (.str p "code") _ | .str p "linked" | .str p "anywhere" => if ours (.str p "compiled") then return .str p "compiled"
   | .str p "native_eq" => if ours (.str p "native") then return .str p "native"
   | _ => pure ()
   let mut p := (unmangle n).getPrefix
@@ -145,9 +145,10 @@ partial def tree? (e : Expr) : Option Tree := match e.getAppFnArgs with
   | (``Tree.again, #[l]) => return .again (← list? num? l)
   | _ => none
 
-/-- The names of the codes that a program calls, how many numbers its argument has, and its tree. -/
-def whole? (e : Expr) : Option (List Name × Nat × Tree) := match e.getAppFnArgs with
-  | (``Whole.mk, #[fns, count, t]) => return (← list? (fun f => f.appArg!.constName?) fns, ← nat? count, ← tree? t)
+/-- How many numbers the argument of a program has, and its tree. -/
+def whole? (env : Environment) (program : Name) : Option (Nat × Tree) := do
+  match (← (← env.find? program).value?).getForallBody.getLambdaBody.getAppFnArgs with
+  | (``Whole.mk, #[_, count, _, _, _]) => return (← nat? count, ← tree? (← (← env.find? (program ++ `tree)).value?))
   | _ => none
 
 /-! ## What the proof says about each step -/
@@ -727,7 +728,7 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
     for program in env.header.moduleData[idx]!.constNames do
       let .str p "_program" := program | continue
       -- The tests compile a few functions for made-up computers too.
-      let some proof := env.find? (program ++ `bytes) | continue
+      let some proof := env.find? (program ++ `shape_is) | continue
       let used := proof.type.getUsedConstants
       let isArm := used.contains ``Arm.pieces
       unless isArm || used.contains ``X86.pieces do continue
@@ -746,12 +747,20 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
     let (env', sources) ← sourcesOf env file text (l.foldl (fun s x => s.insert (unmangle x.1)) {})
     for (f, program, isArm) in l do
       let p := program.getPrefix
-      let some (calls, count, tree) := (env.find? program).bind (·.value?) |>.bind whole? | throw <| .userError s!"I can't read {program}."
-      let fns ← calls.mapM fun f => return ({ code := ← bytesOf f } : Fn)
-      let own ← bytesOf (if env.contains (p ++ `code ++ `own) then p ++ `code ++ `own else p ++ `code)
-      let whole : Whole := { fns, count, tree }
+      let some (count, tree) := whole? env program | throw <| .userError s!"I can't read {program}."
+      let part? := (Command.parts.getState env).find?
+      let some part_ := part? p | throw <| .userError s!"I don't know what {program} calls."
+      let calls := part_.others.toList
+      -- Where each function stands in this one's code. All that this one needs is in there once.
+      let mut alone : NameMap Nat := {}
+      for (n, _) in Command.standing part? (fun _ => 0) p do if (part? n).isNone then alone := alone.insert n (← bytesOf (n ++ `code)).length
+      let stand := Command.standing part? (fun n => (alone.find? n).getD 0) p
+      let starts := calls.map fun f => ((stand.find? (·.1 == f)).map (·.2.1)).getD 0
+      let all ← bytesOf (p ++ `code)
+      let own := all.take part_.length
+      unless all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
       let out (P : Pieces) (words : P.Instr → String) (goes : P.Instr → Nat → Option Int) : IO (Array Json) := do
-        let (l, _, _) := lines P (P.start whole) count 0 0 [] tree 0
+        let (l, _, _) := lines P (startOf fun f => starts[f]?.getD 0) count 0 0 [] tree 0
         unless l.toList.flatMap (fun x => P.bytes x.instr) == own do throw <| .userError s!"The steps of {program} don't come out as its bytes."
         return l.map fun x =>
           let bytes := P.bytes x.instr
@@ -764,10 +773,10 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
       -- What a function does with the values that it makes is a second function, and that one only talks about memory. So nothing in there stands in the first one.
       let direct := !p.components.any fun n => (n.toString.splitOn "making").length > 1
       let ctx : Core.Context := { fileName := "", fileMap := default, options, maxHeartbeats := 0, currNamespace := f.getPrefix, openDecls := [.simple `LeanLean []] }
-      let ((args, steps), _) ← ((steps proof tree (calls.toArray.map (·.getPrefix.toString)) p.toString (sources.find? (unmangle f)) part direct).run' : CoreM _).toIO ctx { env := env' }
+      let ((args, steps), _) ← ((Meta.lambdaBoundedTelescope proof 5 fun _ proof => steps proof tree (calls.toArray.map (·.toString)) p.toString (sources.find? (unmangle f)) part direct).run' : CoreM _).toIO ctx { env := env' }
       let position (a : String.Pos.Raw) := let p := map.toPosition a; [p.line, p.column]
-      rows := rows.push <| Json.mkObj [("for", toString f), ("name", toString p), ("arm", toJson isArm), ("own", toJson own.length), ("bytes", toJson (own.length + (fns.map (·.code.length)).sum)),
-        ("calls", toJson (calls.map (·.getPrefix.toString))), ("sizes", toJson (fns.map (·.code.length))), ("args", toJson args), ("lines", Json.arr lines),
+      rows := rows.push <| Json.mkObj [("for", toString f), ("name", toString p), ("arm", toJson isArm), ("own", toJson own.length), ("bytes", toJson all.length),
+        ("calls", toJson (calls.map (·.toString))), ("starts", toJson starts), ("args", toJson args), ("lines", Json.arr lines),
         ("steps", Json.arr (steps.map fun s => Json.arr #[toJson s.depth, toJson s.text, toJson s.says, toJson (s.spans.map fun (a, b) => position a ++ position b)]))]
     IO.eprintln s!"{file}: {l.size} programs, {(← IO.monoMsNow) - began} ms"
   return rows
