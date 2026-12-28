@@ -146,6 +146,7 @@ def onBare : Speaks asChip calls bare where
   get_set _ _ := rfl
   set_get _ := rfl
   set_set _ _ _ := rfl
+  inMemory := rfl
   step {c m i} h := (congrArg (Option.map fun i => (c.exec m i, [])) (show here c m = some i from h) :)
   reads h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
   writes h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
@@ -178,6 +179,7 @@ def onReal (real : RealChip) : Speaks asChip calls (bareOn real) where
   get_set _ _ := rfl
   set_get _ := rfl
   set_set _ _ _ := rfl
+  inMemory := rfl
   step h := real.step_known h
   reads {c m i a} h r := by
     have h : here c.1 m = some i := h

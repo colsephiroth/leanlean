@@ -248,7 +248,8 @@
    "goal": "Lean can only prove things about what's written down in Lean. So before anybody can say something about the bytes of a compiled Lean, the computer that runs them has to be in there too.",
    "kids": [
     "hardware",
-    "any-address"
+    "any-address",
+    "code-elsewhere"
    ]
   },
   {
@@ -4027,6 +4028,35 @@
    ]
   },
   {
+   "id": "code-elsewhere",
+   "name": "Code that isn't in memory",
+   "state": "built",
+   "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
+   "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
+   "extra": "It's for the browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
+   "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
+   "on": [
+    "LeanLean/Call.lean | def Target.Takes"
+   ],
+   "tried": [
+    "Tests/Elsewhere.lean | mark_returns"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Target.code",
+     "name": "code",
+     "purpose": "Says where the bytes in a claim have to be: in memory, or wherever that machine has its code.",
+     "goal": "Each claim about one of Lean's functions starts with this: these bytes are really there. On Linux, that means in memory."
+    },
+    {
+     "lean": "LeanLean.Target.Takes",
+     "name": "Takes",
+     "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free.",
+     "goal": "A compiled Lean has all its code in memory, next to its lists and strings. This keeps the code out of what a function may change."
+    }
+   ]
+  },
+  {
    "id": "memory",
    "name": "Memory, and pieces of it",
    "state": "built",
@@ -4181,7 +4211,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. It also gets more than a thousand descriptions that are wrong on purpose, and stops if one of them passes. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4193,7 +4223,10 @@
     ".github/workflows/check.yml | run on",
     ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
-    "scripts/CasesLinux.lean"
+    "scripts/CasesLinux.lean",
+    "scripts/WrongX86.lean | def special",
+    "scripts/WrongArm.lean | def special",
+    "scripts/WrongLinux.lean | def asks"
    ]
   },
   {
