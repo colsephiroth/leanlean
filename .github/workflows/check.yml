@@ -11,8 +11,8 @@
 # The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in, and only the job `again` puts one there.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. matters.py has a short list of what's safe to skip for, and anything that isn't on it gets everything.
-# The jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if it hasn't changed since the last version of main that passed.
-# All the rest runs there, on our server or on GitHub.
+# The jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if no merge has changed it since
+# the last version of main that passed all of this. demo.py says more. All the rest runs there, on our server or on GitHub.
 #
 # If our own server is free, the job `server` builds everything and checks every proof there, and `lake build` just passes on its answer. If it isn't, or if it stops halfway or never
 # begins, `lake build` does the work on GitHub. Only our own branches go to the server. On main, it's worth waiting for the server while it's busy with something else, because GitHub takes much longer.
@@ -98,8 +98,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # What gets checked is main with the pull request in it, and one step back is main without it.
-          fetch-depth: 2
+          # For a pull request, what gets checked is main with it in there, and one step back is main without it. On main, demo.py goes back to the last version that passed.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
       - &look
         name: See if the server has done this already, or if nothing here can make a difference to a proof or to the compiled code
         id: look
@@ -163,6 +163,9 @@ jobs:
     needs: where
     if: ${{ !cancelled() && needs.where.outputs.server == 'yes' }}
     runs-on: thehoard-leanlean
+    permissions:
+      contents: read
+      actions: read   # demo.py asks what has passed on main
     timeout-minutes: 60
     # Only so that `instead` can call it off.
     concurrency: &seat
@@ -183,33 +186,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends zstd python3
       - *checkout
-      - &last
-        name: Look for the last version of main that passed
-        id: last
-        if: github.event_name == 'push'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .lake
-          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
-          # The newest one from main that has the same Lean and the same settings.
-          restore-keys: &older built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
-          lookup-only: true
       - &demo
-        name: See if the demo changed
+        name: See if the demo has to run
         id: demo
         env:
-          LAST: ${{ steps.last.outputs.cache-matched-key }}
+          GH_TOKEN: ${{ github.token }}
         # The demo, Game of Life, is only an example. So it's built, checked and run when it changes itself, and not each time that something changes in what it's made with. For that, demo.yml looks once a day.
-        run: |
-          before=HEAD^1
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            # The check of the merge before this one may never have run. So it's compared with the last version that passed, whose commit is at the end of that name.
-            before=${LAST##*-}
-            if [ -z "$before" ] || [ "$before" = "$GITHUB_SHA" ] || ! git fetch -q --depth=1 origin "$before"; then before=; fi
-          fi
-          if [ -n "$before" ] && git diff --quiet "$before" HEAD -- Demo DemoChecks.lean site/film.txt.gz site/life.json; then changed=no; else changed=yes; fi
-          echo "The demo changed: $changed"
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+        run: python3 -I .github/demo.py
       - &lean
         if: steps.look.outputs.skip != 'yes'
         name: Get the Lean that lean-toolchain asks for
@@ -225,8 +208,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake
-          key: *key
-          restore-keys: *older
+          key: &key built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          # The newest one from main that has the same Lean and the same settings.
+          restore-keys: &older built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - &build
         name: Build everything, and on a pull request check every proof
         if: steps.look.outputs.skip != 'yes'
@@ -304,6 +288,9 @@ jobs:
     name: lake build
     needs: [turn, where, server]
     if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read   # demo.py asks what has passed on main
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
@@ -314,7 +301,6 @@ jobs:
     steps:
       - *checkout
       - *look
-      - *last
       - *demo
       - *lean
       - *restore
@@ -342,6 +328,9 @@ jobs:
     name: run on x86-64
     needs: turn
     if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read   # demo.py asks what has passed on main
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
@@ -350,7 +339,6 @@ jobs:
     steps:
       - *checkout
       - *look
-      - *last
       - *demo
       - *lean
       - *restore

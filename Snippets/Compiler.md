@@ -88,7 +88,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
 
-The promise says nothing about time, interrupts, other cores looking while the code runs, or what's left behind in registers that a function may use freely.
+The promise says nothing about time, interrupts, signals, other cores looking while the code runs, or what's left behind in registers that a function may use freely. An interrupt or a signal can change what's below the stack pointer, so code that counts on it can go wrong and still have this promise. [Ours doesn't count on it](../README.md#what-a-signal-can-change), and the build checks that.
 
 ## How a call goes on Linux
 
