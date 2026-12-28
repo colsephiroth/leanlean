@@ -129,5 +129,6 @@ import Tests.Arm.Catching
 import Tests.Once
 import Tests.Toy
 import Tests.Sizes
+import Tests.Elsewhere
 import Tests.Safety
 import Tests.Gaps

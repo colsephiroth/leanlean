@@ -383,7 +383,7 @@ theorem works_if {T : Target bits} {code : List Byte} {α β : Type} [Passed α 
     (run : ∀ place back s, Enters T code place back x s stack → (far → ¬ row place code.length back) → AllTrue s.2 ws →
       (∀ a ∈ ws, a.Within (Passed.memory x) (Passed.lent x)) →
       ∃ t m, Path T (fun a => row place code.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
-          (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
+          (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
         (∀ i (h : i < (Passed.words bits y).length), T.answer[i]?.map (· t.1) = some (Passed.words bits y)[i]) ∧
         After s.2 ws m ∧ (∀ a, ¬ T.stack s.1 stack a → t.2 a = m a) ∧ T.kept s.1 t.1) :
     Works T code x y stack far := by
