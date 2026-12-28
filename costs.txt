@@ -900,6 +900,7 @@ Tests.Values.Even.sum | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.arm | 112 | 48 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tiny | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tinyArm | 128 | 48 * LeanLean.deep n | 0
+Tests.Values.Labeled.get | 8 | 0 | 0
 Tests.Values.Meters.add | 7 | 0 | 0
 Tests.Values.Meters.add.arm | 8 | 0 | 0
 Tests.Values.Meters.add.tiny | 7 | 0 | 0
@@ -948,6 +949,7 @@ Tests.Values.Tree.sum | 123 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.arm | 164 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.tiny | 116 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.tinyArm | 164 | 48 * LeanLean.deep t | 0
+Tests.Values.Unhashed.isDeep | 29 | 0 | 0
 Tests.Values.addUp | 58 | 0 | 0
 Tests.Values.addUp.arm | 52 | 0 | 0
 Tests.Values.addUp.tiny | 51 | 0 | 0
@@ -990,6 +992,7 @@ Tests.Values.first | 38 | 0 | 0
 Tests.Values.first.arm | 32 | 0 | 0
 Tests.Values.first.tiny | 28 | 0 | 0
 Tests.Values.first.tinyArm | 32 | 0 | 0
+Tests.Values.howManyHashed | 48 | 0 | 0
 Tests.Values.isThere | 68 | 0 | 0
 Tests.Values.isThere.arm | 52 | 0 | 0
 Tests.Values.isThere.tiny | 61 | 0 | 0

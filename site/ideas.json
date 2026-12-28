@@ -4147,7 +4147,7 @@
    "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. It doesn't look into a type if Lean runs something else in the place of its constructors, as it does for one with a `@[computed_field]`, like Lean's own `Expr`. Nobody checks that every other value comes from its type's constructors. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips"
    ],
