@@ -148,6 +148,8 @@ structure Now where
   sized : List Expr := []
   /-- How many bits a `Nat` in a word can have. -/
   bits  : Nat := 63
+  /-- Is this for a function where registers ran out? Then there are cells in cells, and what's in there keeps its names. -/
+  packs : Bool := false
   /-- And an `Int`. -/
   intBits : Nat := 32
   deriving Inhabited
@@ -711,8 +713,31 @@ def closed (s : Now) : List (Known × Piece') :=
     | some (_, _, parts) =>
       if s.has.any (fun | .value v .. => v == k.v | _ => false) then parts.toList.filterMap fun p => if p.got || s.has.any (fun | .value v .. => v == p.v | _ => false) then none else some (k, p) else []
     | none => []
+/-- What's in the cell of `v`, and in the cells in there. -/
+def inside (s : Now) (v : Expr) : Array Expr := Id.run do
+  let mut out := #[]
+  let mut open_ := #[v]
+  while !open_.isEmpty do
+    let x := open_.back!
+    open_ := open_.pop
+    let some { now? := some (_, _, parts), .. } := s.known.find? (·.v == x) | continue
+    let new := (parts.filterMap fun p => if p.got then none else some p.v).filter fun v => !out.contains v
+    out := out ++ new
+    open_ := open_ ++ new
+  return out
+
+/-- Is `v` in `e`, or something that's in a cell in the cell of `v`, and nowhere else? -/
+def reaches (s : Now) (v e : Expr) : Bool :=
+  mentions v e || (s.packs && (s.inside v).any fun x => mentions x e && !s.has.any (fun | .value v .. => v == x | _ => false))
+
+/-- What's known about the others. -/
+def knownBut (s : Now) (v : Expr) : List Known := if s.packs then s.known.filter (·.v != v) else s.known
+
 /-- Is `v` in `e`, or something that's still in the cell of `v`? -/
-def wants (s : Now) (v e : Expr) : Bool := mentions v e || s.closed.any fun (k, p) => k.v == v && mentions p.v e
+def wants (s : Now) (v e : Expr) : Bool := mentions v e || s.closed.any fun (k, p) => k.v == v && s.reaches p.v e
+
+/-- Something that has to come out of a cell for `e`. -/
+def inCell? (s : Now) (e : Expr) : Option (Known × Piece') := s.closed.find? (fun (_, p) => mentions p.v e) <|> s.closed.find? fun (_, p) => s.reaches p.v e
 
 end Now
 
@@ -1025,7 +1050,7 @@ def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSom
 def withoutProofs (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do if (← isProof e) then return .done (mkConst ``True.intro) else return .continue)
 
 /-- Is there something in here that hasn't got a number yet? -/
-def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e) && !(s.closed.any fun (_, p) => p.role == .linked && mentions p.v e)
+def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e) && !(s.closed.any fun (_, p) => p.role == .linked && s.reaches p.v e)
 
 /-- Lean's compiler knows faster ways to do some things, with a proof that they're the same. -/
 def faster? (f : Name) : MetaM (Option Name) := do
@@ -2506,6 +2531,11 @@ where
     if r.expr == e then return none
     return some (r.expr, ← r.getProof' e)
 
+/-- Where registers ran out, a value can go into a cell and come out again later. Then it's still made of what it was made of. -/
+def Now.asBefore (s : Now) (v : Expr) : MakeM (Option (Expr × Expr × Array Piece')) := do
+  unless (← read).way.packs do return none
+  return (s.knownFor v).bind (·.now?)
+
 /-- Something new that has a name: `v` is `e`, and `w` stands for it. -/
 def withNew (s : Now) (e w : Expr) (free : Bool) (k : Now → Expr → MakeM Expr) : MakeM Expr := do
   let type ← inferType e
@@ -2887,7 +2917,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
   let some kn := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
   let some (now, is, parts) := kn.now? | throwError "I don't know which constructor this is:{indentExpr v}"
   let some i := s.has.findIdx? (·.isFor v) | return ← k s
-  let wanted := (just?.map (#[·])).getD (parts.filter fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v)))
+  let wanted := (just?.map (#[·])).getD (parts.filter fun p => !p.got && s.reaches p.v s.cur && !(s.has.any (·.isFor p.v)))
   if wanted.isEmpty then return ← k s
   let m ← read
   let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
@@ -2900,7 +2930,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
       let s ← (← s.front i).saidAs now is
       let has := .value p.v kn.word p.v kn.free :: s.has.tail
       let type ← inferType p.v
-      noting (← s.fineFor has) s.fine fun fine => k { s with has, fine, known := { v := p.v, word := kn.word, type, free := kn.free, real? := kn.real? } :: s.known }
+      noting (← s.fineFor has) s.fine fun fine => do k { s with has, fine, known := { v := p.v, word := kn.word, type, free := kn.free, real? := kn.real?, now? := ← s.asBefore p.v } :: s.knownBut p.v }
   -- The numbers first.
   if let some p := wanted.find? (·.role matches .inside _) then return ← loading s v p fun s => gettingAt s v k none there
   -- Somebody may have a copy of one of the links. It comes out of the cell in a moment, so the copy can go now.
@@ -2920,7 +2950,15 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
   if stays then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
-  let some real := kn.real? | throwError "I don't know that this is an address:{indentExpr v}"
+  let real ← match kn.real? with
+    | some real => pure real
+    | none =>
+      -- It went into a cell and came out again. What it's made of says that it's an address.
+      let says (f : Name) (b : Bool) : MetaM Expr := do
+        let p := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkApp (mkConst f) cell) (toExpr b)
+        return saying p (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (toExpr b))
+      unless parts.any (·.role != .gone) do throwError "I don't know that this is an address:{indentExpr v}"
+      mkAppM ``Fine.has_cell #[fine, ← says ``Made.isCell true, ← says ``Made.bare false]
   let all := parts.filter (·.role == .linked)
   let room ← m.way.room (parts.toList.map fun p => match p.role with | .inside n => .inside n | _ => .linked)
   let inPlace ← wantsRoom m.way s room
@@ -2930,7 +2968,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
     | p :: l =>
       let slot ← slotOf p
       -- Nobody needs this one, and it isn't an address, so there's nothing to clean up. It's only there for the proof, and no register has to hold it.
-      if (p.got || !mentions p.v s.cur) && (← neverAddress (← inferType p.v)) then
+      if (p.got || !s.reaches p.v s.cur) && (← neverAddress (← inferType p.v)) then
         let x := mkApp3 (mkConst ``Piece.num) (mkNatLit 64) s.bytes (← addOf (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) w) (mkApp3 (mkConst ``Prod.fst [0, 0]) natType madeType slot))
         return ← read_ only? l ((x, mkApp2 (mkConst ``rfl [1]) wordType x) :: words) (slots.push slot)
       let (x, h) ← linkIn s.P fine w cell slots (all.toList.drop slots.size) p
@@ -2957,7 +2995,7 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
         let free ← neverAddress (← inferType p.v)
         return (Has.value p.v x p.v free, ({ v := p.v, word := x, type := ← inferType p.v, free } : Known))
       -- Somebody may have asked already which constructor one of them is. That stays true, and if it has no parts or it was there a moment ago, nobody asks again.
-      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, ps), .. } => if ps.isEmpty || there.contains k.v then { k with now? := some (now, is, ps) } else k | _ => k) ++ s.known
+      let known := (new.map fun (_, k) => match s.knownFor k.v with | some { now? := some (now, is, ps), .. } => if s.packs || ps.isEmpty || there.contains k.v then { k with now? := some (now, is, ps) } else k | _ => k) ++ (if s.packs then s.known.filter fun k => !new.any (·.2.v == k.v) else s.known)
       let after := new.map (·.1) ++ s.has.tail
       let held := (words.toArray.zip made).foldr (fun ((x, _), mv) r => consHolder (valueHolder x mv) r) rest.appArg!
       let l ← s.left
@@ -3047,8 +3085,8 @@ where
             let type ← inferType p.v
             let free ← neverAddress type
             let has := .value p.v x p.v free :: s.has
-            noting (m.way.fine m.desk P (← sayAll has (m.tail))) fine fun fine =>
-              looksAt { s with P, has, fine, known := { v := p.v, word := x, type, free } :: s.known } v now is w tag parts l k
+            noting (m.way.fine m.desk P (← sayAll has (m.tail))) fine fun fine => do
+              looksAt { s with P, has, fine, known := { v := p.v, word := x, type, free, now? := ← s.asBefore p.v } :: s.knownBut p.v } v now is w tag parts l k
 
 /-- Get link `p` out of the cell of `v`, where `p` is a number and never an address. The cell stays as it is. -/
 def peeking (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM Expr := do
@@ -3424,7 +3462,9 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let links := (there.filter (·.1 == .linked)).toList.map (·.2)
   let f ← cellFor m.way (some c.cidx) kinds
   -- Something that's in this cell and nowhere else isn't needed later.
-  let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero)) || there.any fun (r, x) => r != .linked && mentions v x
+  -- What's in the cell of one of these can come out through the new cell too, if the names say so.
+  let rest := spot.fill (mkConst ``Nat.zero)
+  let later (v : Expr) : Bool := (if s.packs then mentions v rest else s.wants v rest) || there.any fun (r, x) => r != .linked && mentions v x
   s.spends (← m.way.room kinds) fun s => do
   withRoom s (← m.way.room kinds) fun s => do
     let some r := s.has.findIdx? (fun | .room .. => true | _ => false) | throwError "there's no room"
@@ -4234,7 +4274,14 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
     let mut later := #[]
     for v in held ++ closed do
       if v.isFVar && !args.contains v && !later.contains v && mentions v rest then unless ← neverAddress (← inferType v) do later := later.push v
-    if later.size < 2 then return none
+    -- What's in the cell of another one of them already stays there. Otherwise this would never end.
+    let inside := later.flatMap s.inside
+    later := later.filter (!inside.contains ·)
+    -- And all that's in one cell takes only the register for that cell.
+    let cells := later.foldl (init := #[]) fun out v =>
+      let c := match s.closed.find? (·.2.v == v) with | some (k, _) => if args.contains k.v then v else k.v | none => v
+      if out.contains c then out else out.push c
+    if cells.size < 2 then return none
     unless ← later.allM fun v => return (← getLevel (← inferType v)).isEquiv 1 do return none
     let pair ← later.pop.foldrM (init := later.back!) fun a b => mkAppM ``Prod.mk #[a, b]
     let type ← inferType pair
@@ -4253,7 +4300,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← running { s with cur }
   let m ← read
-  let s ← s.forgets
+  let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once
   if m.way.packs then if let some cur ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
   if let .again e same? _ means? := spot.todo then
@@ -4276,10 +4323,10 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
     -- With few registers left, what nobody needs goes first, before the next cell gets opened.
     -- Only a question about something that's in a register comes before that. The answer to it needs no register any more after that.
-    let first := !m.way.early && spot.todo matches .ask .. && !s.closed.any fun (_, p) => mentions p.v about
+    let first := !m.way.early && spot.todo matches .ask .. && (s.inCell? about).isNone
     let unwanted (h : Has) : Bool := !first && unwanted h
     if !m.way.early && s.has.any unwanted then return ← dropAll (← s.itself) unwanted running
-    if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v about then
+    if let some (k, p) := s.inCell? about then
       -- Is there enough of the stack for this call? With few registers left, that comes before its arguments come out of their cells.
       if let (false, .call, false, some spare) := (m.way.early, spot.todo, s.paid?.isSome, m.spare?) then
         let (what, _) ← splitCall s spot.e
@@ -4376,7 +4423,7 @@ partial def costing (s : Now) : MakeM Expr := do
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← costing { s with cur }
   let m ← read
-  let s ← s.forgets
+  let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
   if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
@@ -4388,7 +4435,7 @@ partial def costing (s : Now) : MakeM Expr := do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
   let clean (s : Now) : Now := { s with has := s.has.filter fun h => match h with | .value v .. => s.wants v s.cur | _ => false }
   let s := if m.way.early then s else clean s
-  if let some (k, p) := s.closed.find? fun (_, p) => mentions p.v (spot.about s) then
+  if let some (k, p) := s.inCell? (spot.about s) then
     if p.role matches .inside _ then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
     if !m.way.early && !(← isOnly k.type) && (← spot.copies) then return ← costing (← have_ s p.v false)
@@ -4396,7 +4443,9 @@ partial def costing (s : Now) : MakeM Expr := do
   let s := clean s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
-      notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do k v (← have_ (put v s) v free)
+      notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do
+        let s := put v s
+        k v (← have_ (if s.packs then clean s else s) v free)
   let asked (p inst : Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MakeM Expr := do
     -- Whoever reads this doesn't have to know how the machine asks.
     let asks := p
@@ -4478,6 +4527,8 @@ partial def costing (s : Now) : MakeM Expr := do
     plus (mkNatLit (← m.way.room kinds)) (← named e false fun _ s => do
       unless m.way.packs do return ← costing s
       let there := ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).filter (·.1 != .gone)
+      -- What went in there isn't in a register any more, unless it's needed itself.
+      let s := { s with has := s.has.filter fun h => match h with | .value v .. => !(there.any (·.2 == v)) || mentions v s.cur | _ => true }
       costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j })))
   | .close =>
     let (f, env) ← liftOf m.root s spot.e
@@ -4529,13 +4580,13 @@ where
   have_ (s : Now) (v : Expr) (free : Bool) : MakeM Now := do
     let type ← inferType v
     let free := free || (← neverAddress type)
-    return { s with known := { v, word := wordIs 0, type, free } :: s.known, has := .value v (wordIs 0) v free :: s.has }
+    return { s with known := { v, word := wordIs 0, type, free, now? := ← s.asBefore v } :: s.knownBut v, has := .value v (wordIs 0) v free :: s.has }
   got (s : Now) (v x : Expr) : Now :=
     { s with known := s.known.map fun k => if k.v == v then { k with now? := k.now?.map fun (now, is, ps) => (now, is, ps.map fun q => if q.v == x then { q with got := true } else q) } else k }
   /-- What `gettingAt` does to the names. -/
   opened (s : Now) (v : Expr) : MakeM Now := do
     let some { now? := some (now, _, parts), free, .. } := s.knownFor v | throwError "I don't know which constructor this is:{indentExpr v}"
-    let wanted := parts.filter fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v))
+    let wanted := parts.filter fun p => !p.got && s.reaches p.v s.cur && !(s.has.any (·.isFor p.v))
     let mut s := s
     for p in wanted do if p.role matches .inside _ then s := got s v p.v
     let stays := mentions v s.cur
@@ -5081,7 +5132,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                     let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
                     let needs := need.beta (names ++ spare)
                     unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
-                    let s : Now := { P, fine, has, known, cur := what.beta names, same, needs, atom, bits := ← way.natBits, intBits := ← way.intBits }
+                    let s : Now := { P, fine, has, known, cur := what.beta names, same, needs, atom, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
                     let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
                     withReader ({ · with args := names, values := values.map sub }) do
                       let (needs', is) ← opened need (names ++ spare)
@@ -5239,7 +5290,7 @@ where
           known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
           has := has ++ [.value x (wordIs 0) x free]
         let cur := (← inside? e).elim e (·.1)
-        let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits, intBits := ← way.intBits }
+        let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
         let body ← (costing s).run maker
         addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
       return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
