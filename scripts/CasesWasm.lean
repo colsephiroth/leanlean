@@ -367,7 +367,9 @@ def main : IO Unit := do
     for later in if high = 0 then [false] else [false, true] do
       let m := deep gets more high later
       let some f := m.head? | continue
-      unless decide m.Fine do throw (.userError "A deep module isn't fine.")
+      unless decide m.Fine do
+        tryFine m
+        continue
       IO.println s!"deep;{hex m.bytes};{gets};{f.cost m}"
   discard <| tryRun "loop" loop [100, 5] 0
   IO.println s!"limits;{longest} {most}"

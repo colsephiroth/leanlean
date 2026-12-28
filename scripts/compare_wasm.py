@@ -37,7 +37,7 @@ for line in sys.stdin:
         limits = [int(n) for n in parts[0].split()]
     elif kind == "bytes":
         raw.append((bytes.fromhex(parts[0]), parts[1]))
-if not (runs and fine and deep and loops and raw and limits):
+if not (fine and limits):
     sys.exit("The cases from Lean are missing.")
 
 SCRIPT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine_wasm.js")).read()
@@ -159,7 +159,7 @@ def compare(name, got):
             sys.exit(f"{name} disagrees about a long loop: Lean's rule gives {answers}, and the engine {theirs}.")
     if got["limits"] != [True, False, True, False]:
         sys.exit(f"{name} has other limits for the size of a function and for how many there are.")
-    return min(depth * cost for (*_, cost), depth in zip(deep, got["deep"])), lax
+    return min(depth * cost for (*_, cost), depth in zip(deep, got["deep"])) if deep else 0, lax
 
 
 with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -167,12 +167,13 @@ with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         got = future.result()
         for where, got in ((("", got),) if room else ((" on a page", got[0]), (" in a worker", got[1]))):
             has, lax = compare(name + where, got)
+            # Lean writes all of these down. One is missing only if our description is wrong, and most of the time an engine has disagreed by now.
+            if len(runs) < 2950 or not (deep and loops and raw):
+                sys.exit("Some of the cases from Lean are missing.")
             if has < (room or 500_000):
                 sys.exit(f"{name}{where} needs more room for a call than we say: by our count, only {has} bytes of {room or 500_000} were enough.")
             print(f"{name}{where} agrees, and has room for calls of {has:,} bytes by our count{f', where it really has {room:,}' if room else ''}. A loop of 100,000,000 rounds took {max(ms for _, ms in got['loops'])} ms."
                   + (f" It takes {lax} modules with something wrong after a `return`, which the specification refuses." if lax else ""))
-if len(runs) < 2950:
-    sys.exit("Some of the runs are missing.")
 kinds = collections.Counter(what for what, *_ in runs)
 print(f"That's {len(runs)} runs ({', '.join(f'{n} {what}' for what, n in kinds.items())}), of which {sum(r[4] == 'stop' for r in runs)} stop halfway, and {len(fine)} modules, of which {sum(ours for _, ours, *_ in fine)} are fine.")
 if missing:
