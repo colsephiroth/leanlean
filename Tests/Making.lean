@@ -56,6 +56,11 @@ def between (x : UInt64) (xs : List UInt64) : List (List UInt64) := [twoOf x, xs
 def threeOf (xs : List Nat) : List (List Nat) := match xs with
   | [] => []
   | x :: xs => copies 3 x :: threeOf xs
+/-- The same with a function in between. That one doesn't call itself, so it always needs the same amount too. -/
+@[noinline] def fourMore (x : Nat) : List Nat := x :: copies 3 x
+def fourOf (xs : List Nat) : List (List Nat) := match xs with
+  | [] => []
+  | x :: xs => fourMore x :: fourOf xs
 
 /-! ## Trees -/
 
