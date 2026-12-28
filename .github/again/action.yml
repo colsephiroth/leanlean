@@ -53,7 +53,7 @@ runs:
         NOW: ${{ steps.now.outputs.cache-matched-key }}
       run: |
         now=${NOW##*-}
-        if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ] && git fetch -q --unshallow origin main && git merge-base --is-ancestor "$GITHUB_SHA" "$now"; then
+        if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ] && { git fetch -q --unshallow origin main || git fetch -q origin main; } && git merge-base --is-ancestor "$GITHUB_SHA" "$now"; then
           echo "::notice::A newer version of main has passed already, so pull requests start from that one."
           echo "late=yes" >> "$GITHUB_OUTPUT"
         fi
