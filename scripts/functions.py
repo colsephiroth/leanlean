@@ -165,6 +165,8 @@ ON_NUMBERS |= {
     "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
     # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1)}
+# These need so much of the stack that they run on the tall one, after everything else.
+TALL = {"roomy": ([A], lambda x: x + 77)}
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n}
 
@@ -232,7 +234,8 @@ def number(answer, want):
 def check(codes, without, call, blocks_memory, same_memory, on):
     """Every function, 300 times each, except for the ones in `without`, which have no code for this chip. `call` calls the code with these numbers and comes back with the two registers for the answer. `blocks_memory` is what should be in
     memory at `BLOCKS`, and `same_memory` compares."""
-    exactly(codes, set(ON_NUMBERS) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS, without, "on numbers and blocks")
+    exactly(codes, set(ON_NUMBERS) | set(TALL) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS, without, "on numbers and blocks")
+    codes = {name: code for name, code in codes.items() if name not in TALL}
     for name, (stacks, code) in codes.items():
         for _ in range(300):
             stack, changed = stacks[0], {}
@@ -288,6 +291,18 @@ def check(codes, without, call, blocks_memory, same_memory, on):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
     print(f"{len(codes)} compiled functions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
+
+
+def check_tall(codes, call, same_memory, on):
+    """The same for the ones in `TALL`."""
+    for name, (gets, what) in TALL.items():
+        (stack,), code = codes[name]
+        for _ in range(100):
+            args = [g() for g in gets]
+            if not number(call(name, stack, code, *args), what(*args)):
+                sys.exit(f"{name} gave a wrong answer.")
+            same_memory(name)
+    print(f"{len(TALL)} function that needs a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in TALL)} bytes): right 100 times {on}.")
 
 
 # The heap, and functions that ask it for memory. The heap gets a row of boxes in BLOCKS, often a small one, so memory really runs out. Everything around it is somebody else's.

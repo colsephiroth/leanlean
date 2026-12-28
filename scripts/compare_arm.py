@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 cases, words, found, formulas = [], [], {k: {} for k in KINDS}, []
@@ -330,3 +330,4 @@ check_handed(found["hand"], ONLY_X86, call, lambda name, code, others: (code, {n
 check_fresh(found["new"], found["hand"], ONLY_X86, call, lambda pieces: {n: (code, PLACE[n] + len(code) + len(block)) for n, code, block in pieces}, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)
+check_tall(found["code"], functools.partial(call, at_=TOWER, size=TOWER_SIZE), same_memory, machine.on)

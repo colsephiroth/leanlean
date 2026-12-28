@@ -19,7 +19,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 # The same places as in CasesX86.lean.
@@ -235,6 +235,7 @@ check_fresh(found["new"], found["hand"], ONLY_ARM, call, before_new, memory[BLOC
 
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
+check_tall(found["code"], functools.partial(call, at_=TOWER, size=TOWER_SIZE), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 
