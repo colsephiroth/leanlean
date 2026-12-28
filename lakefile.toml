@@ -19,7 +19,7 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm", "CasesLinux", "WrongX86", "Points", "WrongArm", "WrongLinux", "Links", "Snippets"]
+roots = ["CasesX86", "CasesArm", "CasesLinux", "WrongX86", "Points", "WrongArm", "WrongLinux", "Links", "Snippets", "Corpus", "Said"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
@@ -46,6 +46,14 @@ text = true
 [[lean_exe]]
 name = "native"
 root = "Tests.X86.Native"
+
+# Tries ordinary Lean programs with `compile_def`. Corpus/README.md says more. scripts/corpus.py makes corpus.o first.
+[[lean_exe]]
+name = "corpus"
+srcDir = "scripts"
+root = "Corpus"
+supportInterpreter = true
+moreLinkArgs = [".lake/build/corpus.o"]
 
 # The demo, Game of Life. It isn't part of the normal build: `lake build DemoChecks` builds it and checks its proofs, on top of everything else.
 [[lean_lib]]
