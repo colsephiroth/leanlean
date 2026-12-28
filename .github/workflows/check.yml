@@ -5,9 +5,10 @@
 # always ends up checked. The job `turn` sees to that.
 # The site takes its proofs only from a version of main that passed. When main doesn't pass, the job `tell` opens an issue, and closes it once main passes again.
 #
-# Main always builds everything from nothing. Only when every proof has passed there does it put what it built into GitHub's cache. A pull request starts from that,
-# so it builds and checks what it changes and everything that uses it. Checks.lean says how it knows. Without a cache, it builds from nothing too.
-# The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in.
+# Main always builds everything from nothing. While a file gets built, it can do anything on that computer, so main doesn't believe what a build says about its own proofs. The job `again` gets what was built,
+# goes over every proof on a new computer with a new Lean, and only then puts it into GitHub's cache. .github/again says more, and fool.yml tries to get past it. A pull request starts from the cache, so it builds and checks what it changes
+# and everything that uses it. Checks.lean says how it knows. That's quicker, and a file could trick it, but nothing on main counts on it. Without a cache, a pull request builds from nothing too.
+# The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in, and only the job `again` puts one there.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. matters.py has a short list of what's safe to skip for, and anything that isn't on it gets everything.
 # The jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if no merge has changed it since
@@ -175,6 +176,7 @@ jobs:
       LEAN_NUM_THREADS: 8
     outputs:
       answered: ${{ steps.answered.outputs.answered }}
+      demo: ${{ steps.demo.outputs.changed }}
     defaults:
       run:
         shell: bash
@@ -210,51 +212,35 @@ jobs:
           # The newest one from main that has the same Lean and the same settings.
           restore-keys: &older built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - &build
-        name: Build, and check every proof
+        name: Build everything, and on a pull request check every proof
         if: steps.look.outputs.skip != 'yes'
-        run: python3 -I .github/memory.py lake build   # and say which files needed the most memory
+        # On main, everything but the last check, because the job `again` does that. memory.py says which files needed the most memory.
+        run: python3 -I .github/memory.py lake build ${{ github.event_name == 'push' && 'LeanLean Tests scripts Costs' || '' }}
       - &democheck
-        name: Check every proof of the demo, and what the site says about it
+        name: Build the demo, check every proof of it, and what the site says about it
         if: steps.demo.outputs.changed == 'yes' && steps.look.outputs.skip != 'yes'
         run: |
-          lake build DemoChecks
+          lake build ${{ github.event_name == 'push' && 'Demo' || 'DemoChecks' }}
           python3 -I site/make.py --demo
           git diff --exit-code site/life.json
       - &programs
         name: Build the program too, for the cache
         if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
         run: lake build native
-      # Pull requests and the site start from the newest thing in the cache. An older check can end after a newer one, and then what it built stays out of there.
-      - &now
-        name: Look for the last version of main that has passed by now
-        id: now
+      - &pack
+        name: Pack it for the last check
         if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .lake
-          key: *key
-          restore-keys: *older
-          lookup-only: true
-      - &late
-        name: See if a newer version has passed already
-        id: late
+        run: tar c -I 'zstd -T0' -C .lake -f "$RUNNER_TEMP/built.tar.zst" .
+      - &over
+        name: Hand it over
         if: github.event_name == 'push' && steps.look.outputs.skip != 'yes'
-        env:
-          NOW: ${{ steps.now.outputs.cache-matched-key }}
-        run: |
-          now=${NOW##*-}
-          if [ -n "$now" ] && [ "$now" != "$GITHUB_SHA" ] && git fetch -q origin main && git merge-base --is-ancestor "$GITHUB_SHA" "$now"; then
-            echo "::notice::A newer version of main has passed already, so pull requests start from that one."
-            echo "late=yes" >> "$GITHUB_OUTPUT"
-          fi
-      - &save
-        name: Keep what's built for pull requests
-        # arm.yml keeps one for Arm.
-        if: github.event_name == 'push' && steps.look.outputs.skip != 'yes' && steps.late.outputs.late != 'yes'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: .lake
-          key: *key
+          name: built
+          path: ${{ runner.temp }}/built.tar.zst
+          compression-level: 0   # it's packed already
+          retention-days: 1
+          overwrite: true   # if the server went off halfway
       # If the server goes off halfway, this is missing, and GitHub does the work after all.
       - name: Say that this is the answer, good or bad
         id: answered
@@ -307,6 +293,8 @@ jobs:
       actions: read   # demo.py asks what has passed on main
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      demo: ${{ steps.demo.outputs.changed }}
     defaults:
       run:
         shell: bash
@@ -319,9 +307,22 @@ jobs:
       - *build
       - *democheck
       - *programs
-      - *now
-      - *late
-      - *save
+      - *pack
+      - *over
+
+  # Nothing of ours has ever run on this computer, and nothing does here either. So no file that got built can have a say in this.
+  again:
+    name: check every proof again
+    needs: [server, build]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - uses: ./.github/again
+        with:
+          # The job that did the work found this out before it built anything.
+          demo: ${{ needs.server.result == 'success' && needs.server.outputs.demo || needs.build.outputs.demo }}
 
   run:
     name: run on x86-64
@@ -373,7 +374,7 @@ jobs:
   # A merge doesn't wait for the checks, so nobody would have to look when main doesn't pass. An issue says so, and goes away by itself.
   tell:
     name: say if main doesn't pass
-    needs: [build, run]
+    needs: [build, again, run]
     # A check of main that never began, because a newer merge took its place, says nothing.
     if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
@@ -388,7 +389,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PASSED: ${{ needs.build.result == 'success' && needs.run.result == 'success' }}
-          JOBS: lake build, run on x86-64
+          PASSED: ${{ needs.build.result == 'success' && needs.again.result == 'success' && needs.run.result == 'success' }}
+          JOBS: lake build, check every proof again, run on x86-64
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Main doesn't pass its check
