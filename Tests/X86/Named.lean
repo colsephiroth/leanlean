@@ -26,6 +26,14 @@ compile_def Named.subOr
 compile_def Named.mulOr
 compile_def Named.mulOrByte
 compile_def Named.divideOr
+compile_def Named.plainMoves
+compile_def Named.movesAgain
+/-- **English:** the same goes for moving bits. -/
+example : Named.movesAgain.code = Named.plainMoves.code := rfl
+compile_def Named.movesAgainByte
+compile_def Named.upOr
+compile_def Named.downOr
+compile_def Named.downOrByte
 compile_def Named.takeAway
 compile_def Named.atLeastZero
 compile_def Named.lastByte
