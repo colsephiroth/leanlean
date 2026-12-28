@@ -52,7 +52,7 @@ def machine (bits : Nat) : Target bits where
 /-- **Math:** Returns(machine, code, b, b[0 ↦ 7]), for every size of address
 
 **English:** the same promise as in `Sizes.lean`, for the same bytes, on a machine that has them somewhere else. -/
-theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h) := by
+theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) Sizes.code b (Sizes.mark b h) := by
   refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, -, -⟩ -
     have begins : c.pc = place := begins
@@ -66,8 +66,8 @@ theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) co
       show (c.x true).setWidth bits = _
       rw [show c.x true = b.address.setWidth 64 from this, BitVec.setWidth_setWidth_of_le _ b.short, BitVec.setWidth_eq]
     have mine : (Passed.memory b).Has b.address := (b.has_iff _).2 (by simpa [row] using h)
-    have in₀ : row place code.length place := by simp [row, code]
-    have in₁ : row place code.length (place + 1) := in_row place 2 1 (by decide)
+    have in₀ : row place Sizes.code.length place := by simp [row, Sizes.code]
+    have in₁ : row place Sizes.code.length (place + 1) := in_row place 2 1 (by decide)
     let core : Nat → Core bits
       | 0 => c
       | 1 => { c with pc := place + 1 }
@@ -75,8 +75,8 @@ theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) co
     let w : Nat → List (Store bits)
       | 0 => [(b.address, 7)]
       | _ => []
-    have path := follow (T := machine bits) (code := row place code.length) (mine := fun a => (Passed.memory b).Has a ∨ (machine bits).stack c 0 a)
-      (lent := fun a => (machine bits).Takes place code.length a ∨ Passed.Lends b a ∨ (machine bits).slip c a) (s := (c, m)) 2 core w rfl
+    have path := follow (T := machine bits) (code := row place Sizes.code.length) (mine := fun a => (Passed.memory b).Has a ∨ (machine bits).stack c 0 a)
+      (lent := fun a => (machine bits).Takes place Sizes.code.length a ∨ Passed.Lends b a ∨ (machine bits).slip c a) (s := (c, m)) 2 core w rfl
       (fun k hk => by match k, hk with | 0, _ => exact begins ▸ in₀ | 1, _ => exact in₁)
       (fun k hk m' _ => by
         match k, hk with
@@ -101,7 +101,7 @@ theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) co
       · exact (put_other _ fun v hv e => ne (by cases List.mem_singleton.1 hv; exact e.symm)).trans (argument.memory a v hv)
     · exact put_other _ fun v hv e => ha (by cases List.mem_singleton.1 hv; exact e ▸ mine)
   · intro a ha
-    exact (b.has_iff a).2 (((mark b h).has_iff a).1 ha)
+    exact (b.has_iff a).2 (((Sizes.mark b h).has_iff a).1 ha)
 
 /-! ## What's different
 
@@ -123,11 +123,11 @@ theorem block_0 : ∃ b : Buf 32, b.size = 1 ∧ b.address = 0 ∧ ∀ h : 0 < b
   exact ⟨rfl, rfl, fun _ => by simp⟩
 
 theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
-    ∃ (b : Buf 32) (h : 0 < b.size), Call (machine 32) code 0 100 b (tryOut code) ∧ (Passed.memory (mark b h)) (0 : Address 32) = some 7 := by
+    ∃ (b : Buf 32) (h : 0 < b.size), Call (machine 32) code 0 100 b (tryOut code) ∧ (Passed.memory (Sizes.mark b h)) (0 : Address 32) = some 7 := by
   obtain ⟨b, size, address, one⟩ := block_0
   have h : 0 < b.size := by omega
   have only (a : Address 32) (h : (a - b.address).toNat < b.size) : a = 0 := by
-    rw [size, address, BitVec.sub_zero] at h
+    rw [size, address, show a - 0 = a from BitVec.sub_zero a] at h
     exact BitVec.eq_of_toNat_eq (by rw [show a.toNat = 0 by omega]; rfl)
   have at_ : ((0 : Address 32) - b.address).toNat = 0 := by rw [address]; rfl
   refine ⟨b, h, ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, fun a v hv => ?_, nofun⟩, rfl, fun a _ => ⟨id, (fun ⟨_, h, _⟩ => nomatch h), id⟩, ?_, nofun⟩, ?_⟩
@@ -145,16 +145,16 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
     · cases hv
   · unfold row; simp; omega
   · rw [Buf.memory_at]
-    have e : ((0 : Address 32) - (mark b h).address).toNat = 0 := at_
+    have e : ((0 : Address 32) - (Sizes.mark b h).address).toNat = 0 := at_
     simp only [e]
-    exact (dite_eq_left (show 0 < (mark b h).size from h)).trans (congrArg (some ∘ UInt8.toBitVec) ((Buf.getElem_items_set b 0 0 7 h h).trans (ite_eq_left rfl)))
+    exact (dite_eq_left (show 0 < (Sizes.mark b h).size from h)).trans (congrArg (some ∘ UInt8.toBitVec) ((Buf.getElem_items_set b 0 0 7 h h).trans (ite_eq_left rfl)))
 
 /-- **English:** nobody can call the code like that on the machine that has everything in one memory. -/
-theorem not_in_one_memory (b : Buf 32) (h : 0 < b.size) (at_ : b.address = 0) (s : (Sizes.machine 32).chip.S) : ¬ Call (Sizes.machine 32) code 0 100 b s := fun call =>
-  (call.apart 0 ((b.has_iff _).2 (by simpa [row, at_] using h))).1 (show row (0 : Address 32) code.length 0 by decide)
+theorem not_in_one_memory (b : Buf 32) (h : 0 < b.size) (at_ : b.address = 0) (s : (Sizes.machine 32).chip.S) : ¬ Call (Sizes.machine 32) Sizes.code 0 100 b s := fun call =>
+  (call.apart 0 ((b.has_iff _).2 (by simpa [row, at_] using h))).1 (show row (0 : Address 32) Sizes.code.length 0 by simp [row, Sizes.code])
 
 /-- Going back without storing the 7 isn't good enough here either. -/
-theorem not_enough : ¬ ∀ (b : Buf 32) (h : 0 < b.size), Returns (machine 32) [2] b (mark b h) := by
+theorem not_enough : ¬ ∀ (b : Buf 32) (h : 0 < b.size), Returns (machine 32) [2] b (Sizes.mark b h) := by
   intro all
   obtain ⟨b, h, call, seven⟩ := is_a_call [2] (by decide)
   obtain ⟨t, run, back, has, -, -⟩ := (all b h).answers _ _ _ call
@@ -167,21 +167,18 @@ theorem not_enough : ¬ ∀ (b : Buf 32) (h : 0 < b.size), Returns (machine 32) 
   exact absurd this (by decide)
 
 /-- And it doesn't help to have the right bytes in memory: that's not where the code is. -/
-example (b : Buf 32) (c : Core 32) (m : Mem 32) (other : c.code 0 = 2) (_ : m 0 = 1) : ¬ Call (machine 32) code 0 100 b (c, m) := fun call =>
+example (b : Buf 32) (c : Core 32) (m : Mem 32) (other : c.code 0 = 2) (_ : m 0 = 1) : ¬ Call (machine 32) Sizes.code 0 100 b (c, m) := fun call =>
   absurd (other.symm.trans (show c.code (0 + BitVec.ofNat 32 0) = 1 from call.loaded 0 (by decide))) (by decide)
 
 /-! ## No cheating with the description
 
-`Returns` says that only the bytes you see get run. If a core could change its own code on the way, that would be worth nothing. So nobody can describe such a computer. -/
+`Returns` says that only the bytes you see get run. If a core could change its own code on the way, that would be worth nothing. So a `Target` has to come with a proof that no step changes the code, and nobody has one for a computer like that. -/
 
 /-- The same machine, but storing a byte also changes the code. -/
 def changing (bits : Nat) : Hardware bits Empty :=
   { chip bits with step := fun s => ((chip bits).step s).map fun (t, es) => (({ t.1 with code := fun _ => 2 }, t.2), es) }
 
-theorem no_target (T : Target 32) (h : T.chip = changing 32) (e : T.elsewhere = some fun c => (h ▸ c : Core 32).code) : False := by
-  obtain ⟨chip, _, _, _, _, _, _, _, _, _, elsewhere, stays⟩ := T
-  cases h; cases e
-  have := congrFun (stays _ rfl (tryOut [1]) _ _ rfl) 0
-  exact absurd (show (2 : Byte) = 1 from this) (by decide)
+theorem no_target : ¬ ∀ s t es, (changing 32).step s = some (t, es) → (t.1 : Core 32).code = (s.1 : Core 32).code := fun stays =>
+  absurd (show (2 : Byte) = 1 from congrFun (stays (tryOut [1]) _ _ rfl) 0) (by decide)
 
 end Tests.Elsewhere

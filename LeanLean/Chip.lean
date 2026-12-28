@@ -120,8 +120,8 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
       Loaded C T.text T.base (get s.1) s.2
   kept : ∀ {c c'}, T.kept c c' ↔ (C.sp (get c') = C.sp (get c) + BitVec.ofNat 64 R.slip ∧ ∀ q ∈ keeps, C.r (get c') q = C.r (get c) q) ∧ ready c'
 
-theorem Speaks.code {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (s : T.chip.S) (a : Word) : T.code s a = s.2 a := by unfold Target.code; rw [K.inMemory]
-theorem Speaks.takes {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) : T.Takes = row := by funext p n; unfold Target.Takes; rw [K.inMemory]
+theorem Speaks.code {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (s : T.chip.S) (a : Word) : T.code s a = s.2 a := code_in K.inMemory s a
+theorem Speaks.takes {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) : T.Takes = row := takes_in K.inMemory
 theorem Speaks.row {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {p a : Word} {n : Nat} : T.Takes p n a ↔ LeanLean.row p n a := by rw [K.takes]
 
 /-! ## Which boxes are where on the stack -/

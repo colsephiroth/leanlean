@@ -19,6 +19,10 @@ theorem in_row (place : Address bits) (n i : Nat) (h : i < n) : row place n (pla
 theorem of_row {place a : Address bits} {n : Nat} (h : row place n a) : ∃ i < n, a = place + BitVec.ofNat bits i :=
   ⟨_, h, by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]⟩
 
+/-! If the code is in memory, then its bytes are bytes of memory, and it takes up the boxes that it's in. -/
+theorem code_in {T : Target bits} (h : T.elsewhere = none) (s : T.chip.S) (a : Address bits) : T.code s a = s.2 a := by unfold Target.code; rw [h]
+theorem takes_in {T : Target bits} (h : T.elsewhere = none) : T.Takes = row := by funext p n; unfold Target.Takes; rw [h]
+
 /-- **English:** from here, the core runs an instruction of `code`, the step writes only to `mine`, and it looks only at that and at `lent`. -/
 structure Fine (T : Target bits) (code mine lent : Address bits → Prop) (s : T.chip.S) : Prop where
   here : code (T.pc s.1)

@@ -212,7 +212,8 @@
    "why": "So that one proof can work for every machine.",
    "kids": [
     "hardware",
-    "any-address"
+    "any-address",
+    "code-elsewhere"
    ]
   },
   {
@@ -3817,6 +3818,32 @@
      "lean": "LeanLean.row",
      "name": "row",
      "purpose": "Nearly everything about memory is said with this, and it goes for every size of address."
+    }
+   ]
+  },
+  {
+   "id": "code-elsewhere",
+   "name": "Code that isn't in memory",
+   "state": "built",
+   "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
+   "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
+   "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
+   "on": [
+    "LeanLean/Call.lean | def Target.Takes"
+   ],
+   "tried": [
+    "Tests/Elsewhere.lean | mark_returns"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Target.code",
+     "name": "code",
+     "purpose": "Says where the bytes in a claim have to be: in memory, or wherever that machine has its code."
+    },
+    {
+     "lean": "LeanLean.Target.Takes",
+     "name": "Takes",
+     "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free."
     }
    ]
   },

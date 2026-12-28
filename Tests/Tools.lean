@@ -126,7 +126,7 @@ way. -/
 theorem no_room_for_the_code (b : Buf) (all : b.size = 2 ^ 64) {T : Target 64} (inMemory : T.elsewhere = none) {code : List Byte} (some_ : 0 < code.length) {place back : Word}
     {s : T.chip.S} : ¬ Call T code place back b s := by
   intro call
-  refine (call.apart place ?_).1 (by unfold Target.Takes; rw [inMemory]; simpa [row] using some_)
+  refine (call.apart place ?_).1 (by rw [Compile.takes_in inMemory]; simpa [row] using some_)
   rw [Piece.Has, Buf.memory_at, dite_eq_left (by rw [all]; exact BitVec.isLt _)]; nofun
 
 /-- **Nobody can keep a loan.** `ret` alone leaves the block's numbers in the registers and its bytes in memory. So it would seem to give the
