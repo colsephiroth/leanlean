@@ -1,6 +1,7 @@
 import Tests.All
 import Tests.Claims
 import Tests.X86.Native
+import Tests.X86.PassedCheats
 import Tests.X86.Program
 import Tests.Signals
 
@@ -29,7 +30,8 @@ def ours : CoreM (Array (Name × Reader × ByteArray × (Nat → Nat) × Known))
     | _ => l
   let mut all := #[]
   for (name, of, part) in names do
-    if (known.find? of).any (·.isC) then continue
+    -- The made-up machine in `Sizes.lean` has neither of these two chips.
+    if (known.find? of).any (·.isC) || name == `Tests.Sizes.code then continue
     let code := packed (← bytesOf name)
     if part == "file" then
       -- The front of a file isn't code. In a program that shows pictures, the two numbers that say how long to wait stand between the code in front and its functions.
@@ -51,6 +53,6 @@ run_cmd liftCoreM do
   -- If something isn't found any more, nothing gets checked, and nobody would notice.
   for part in ["code", "block", "file"] do
     unless fine.any fun | .str _ last => last == part | _ => false do throwError "there's no '{part}' among the {fine.size} pieces of code, so this check isn't looking in the right place"
-  if fine.size < 1500 then throwError "only {fine.size} pieces of code were found, so this check isn't looking in the right place"
+  if fine.size < 2000 then throwError "only {fine.size} pieces of code were found, so this check isn't looking in the right place"
 
 end Tests.Signals
