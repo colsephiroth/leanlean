@@ -477,9 +477,68 @@ def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
       lctx := lctx.modifyLocalDecl d.fvarId fun d => .cdecl d.index d.fvarId d.userName d.type .default d.kind
   withLCtx lctx (← getLocalInstances) k
 
+/-- The numbers that `e` speaks of. In `f x + 2 * y < 5` that's `f x` and `y`. -/
+partial def numbersIn (e : Expr) : StateT (Std.HashSet Expr) MetaM Unit := do
+  match e with
+  | .mdata _ e => numbersIn e
+  | .forallE _ p q _ => unless q.hasLooseBVars do numbersIn p; numbersIn q
+  | .lit _ => return
+  | .fvar x =>
+    if (← get).contains e then return
+    modify (·.insert e)
+    if let some v := (← x.getDecl).value? then numbersIn v
+  | _ =>
+    if (e.nat? <|> e.rawNatLit?).isSome then return
+    let .const f _ := e.getAppFn | modify (·.insert e)
+    if through.contains f then for a in e.getAppArgs do unless ← isType a <||> isInstance a do numbersIn a
+    else modify (·.insert e)
+where
+  isInstance (a : Expr) : MetaM Bool := do return a.getAppFn.constName?.any fun c => c.isStr && c.getString!.startsWith "inst"
+  through : NameSet := .ofList [``Eq, ``Ne, ``LT.lt, ``LE.le, ``GT.gt, ``GE.ge, ``Not, ``And, ``Or, ``Iff, ``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HPow.hPow, ``HAnd.hAnd, ``HShiftRight.hShiftRight,
+    ``HShiftLeft.hShiftLeft, ``Nat.succ, ``Nat.cast, ``NatCast.natCast, ``Int.toNat, ``Int.natAbs, ``Max.max, ``Min.min, ``BitVec.toNat, ``BitVec.ofNat, ``UInt64.toNat, ``UInt64.toBitVec, ``UInt64.ofBitVec, ``UInt8.toNat,
+    ``UInt16.toNat, ``UInt32.toNat, ``Fin.val, ``noted, ``Decidable.decide]
+
+/-- What's been asked about numbers and has no answer that anybody could see. -/
+initialize unclear : IO.Ref (Std.HashSet Expr) ← IO.mkRef {}
+
+/-- Prove something about numbers from the facts about the same numbers. In a long function there are a hundred others, and `omega` would go through all of them, for every question. -/
+def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) : MetaM (Option Expr) := do
+  let numbers (e : Expr) : MetaM (Std.HashSet Expr) := return (← (numbersIn e).run {}).2
+  let mut left := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || without.contains d.toExpr then continue
+    unless ← isProp d.type do continue
+    if d.type == p then return d.toExpr
+    left := left.push (d.toExpr, ← numbers d.type)
+  let mut known ← numbers p
+  for (q, _) in facts do known := known.insertMany (← numbers q)
+  let mut near := #[]
+  repeat
+    let (more, others) := left.partition fun (_, l) => l.any known.contains
+    if more.isEmpty then break
+    near := near ++ more.map (·.1)
+    left := others
+    for (_, l) in more do known := known.insertMany l
+  let g ← mkFreshExprSyntheticOpaqueMVar p
+  let mut goal := g.mvarId!
+  for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
+  let old := (← getLCtx)
+  if let some last ← goal.falseOrByContra then last.withContext do
+    let type ← last.getType
+    let g' ← mkFreshExprSyntheticOpaqueMVar type
+    let new := (← getLocalHyps).filter fun h => !old.contains h.fvarId!
+    Elab.Tactic.Omega.omega (near ++ new).toList g'.mvarId!
+    last.assign (← mkAuxTheorem type (← instantiateMVars g') (zetaDelta := true))
+  return some (← instantiateMVars g)
+
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := withTypesOnly do
+    if let some h ← tryCatchRuntimeEx (fromNear? p facts without) fun e => if e.isInterrupt then throw e else return none then return some h
+    -- Maybe it never gets here, and then two others can say so. But don't look at all of them again for the same question.
+    let key := facts.foldl (fun p (q, _) => mkApp p q) p
+    if (← unclear.get).contains key then return none
+    unclear.modify (·.insert key)
     let g ← mkFreshExprMVar p
     let mut goal := g.mvarId!
     for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
@@ -3047,8 +3106,9 @@ def binding (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← naming `n wordType (mkApp (mkConst ``noted) (mkApp (mkConst ``UInt64.toBitVec) e)) fun c => do
       k (← s.swap type spot.fill e (mkApp (mkConst ``UInt64.ofBitVec) c) (some (mkApp (mkConst ``noted_u64) e)))
   unless type'.isConstOf ``Nat do return ← naming `n type e fun n => do
-    let now ← s.swap type spot.fill e n none
-    k { now with said := (e, n, saying (← mkEq e n) (← mkEqRefl e)) :: s.said }
+    noting (← mkEq e n) (saying (← mkEq e n) (← mkEqRefl e)) fun is => do
+      let now ← s.swap type spot.fill e n (some is)
+      k { now with said := (e, n, is) :: s.said }
   -- It's below 2⁶⁴ for sure? Then it's worked out once, and the question whether it's small enough is about that.
   let word := mkApp (mkConst ``noted) (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) e)
   let some small ← byNumbers? (← ltOf e (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64])) | throwError "I can't see that this fits in a register:{indentExpr e}"

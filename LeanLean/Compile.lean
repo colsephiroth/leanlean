@@ -517,14 +517,15 @@ partial def map (f : Leaf → Leaf) : Ways → Ways
   | two q (h, yes) (h', no) => two q (h, map f yes) (h', map f no)
 
 /-- Put a proof together from one for each way. -/
-partial def prove (w : Ways) (goal : Expr) (leaf : Leaf → MetaM Expr) : MetaM Expr := do
+partial def prove (w : Ways) (goal : Expr) (leaf : Leaf → MetaM Expr) (answers : Array Expr := #[]) : MetaM Expr := do
   match w with
-  | one l => leaf l
+  -- Here all the answers on the way get their numbers at once. Going through the proof again for every question would take far longer.
+  | one l => return (← leaf l).abstract answers
   | two q (h, yes) (h', no) =>
-    let close (h type e : Expr) := Expr.lam `h type (e.abstract #[h]) .default
-    let a ← yes.prove goal leaf
-    let b ← no.prove goal leaf
-    return mkApp4 (mkConst ``Classical.byCases) q.prop goal (close h q.prop a) (close h' (not q.prop) b)
+    let p := q.prop.abstract answers
+    let a ← yes.prove goal leaf (answers.push h)
+    let b ← no.prove goal leaf (answers.push h')
+    return mkApp4 (mkConst ``Classical.byCases) p goal (.lam `h p a .default) (.lam `h (not p) b .default)
 
 end Ways
 
