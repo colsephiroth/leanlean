@@ -52,9 +52,9 @@ def swapped? (c : Name) : MetaM (Option MessageData) := do
 
 def notSwapped (c : Name) : MetaM Unit := do if let some why ← swapped? c then throwError why
 
-/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too. -/
+/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too, and so is how many calls something may take. -/
 def isWorld (type : Expr) : MetaM Bool := do
-  if type.isConstOf `LeanLean.Store then return true
+  if type.isConstOf `LeanLean.Store || type.isConstOf `LeanLean.Limit then return true
   if type.isAppOf ``ST.Internal.Void then return true
   let e ← match ← whnf type with
     | .proj ``Subtype 0 e => pure e

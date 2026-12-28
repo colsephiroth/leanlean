@@ -202,7 +202,7 @@ This is the same on x86-64 and on Arm.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
-- **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
+- **Loops:** `for`, `while`, and functions that call themselves. If nobody proved that they end, [the claim is about the calls that do](#functions-that-nobody-proved-to-end). Not a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
 Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm, one function together with everything that it calls has to stay under 1 MB of code, because that's how far a jump there can go.
@@ -308,7 +308,68 @@ theorem gcd_compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : R
 - **Math:** for all a, b < 2⁶⁴, the code always comes back from (a, b) with gcd(a, b)
 - **English:** the machine code gives the same answer as Lean's own `Nat.gcd`. A `Nat` can be as big as you like and a register can't, so the claim says that both numbers fit. Whoever calls the function has to know that they do. The same goes for the length of a block, if the function compares it with something.
 
-The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. `partial` functions and `while` are refused.
+The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. Without such a proof, [the promise is a smaller one](#functions-that-nobody-proved-to-end).
+
+## Functions that nobody proved to end
+
+Lean doesn't always ask for a proof that a function ends. A `while` loop may go on forever, and so may a function with `partial_fixpoint` behind it.
+
+```lean
+def gcd (a b : UInt64) : UInt64 := Id.run do
+  let mut a := a
+  let mut b := b
+  while b != 0 do
+    (a, b) := (b, a % b)
+  return a
+
+compile_def gcd
+```
+
+- **Math:** gcd(a, b) = a if b = 0, and else gcd(b, a mod b)
+- **English:** the loop goes on until `b` is 0.
+
+The promise about this one is only about the calls that end. For that, `compile_def` first writes down what one turn of the loop does, if the rest of the loop may give nothing. Then it writes what comes of that if there are at most `k` turns:
+
+```lean
+theorem gcd_loop : gcd.loop.once = fun again a b => if (b != 0) = true then again b (a % b) else some a
+
+theorem gcd_loop_within (k : Nat) : gcd.loop.within k = Nat.repeat gcd.loop.once k fun _ _ => none
+
+#eval (gcd.within 3 48 18, gcd.within 4 48 18) -- (none, some 6)
+```
+
+- **Math:** within(k) = once(once(… once(nothing) …)), k times
+- **English:** `gcd.within k a b` is the answer if there are never more than `k` calls inside of each other, and otherwise nothing. For 48 and 18 it takes four: three turns, and one more look at the condition. Both are ordinary Lean, so anybody can read them and try them.
+
+```lean
+theorem gcd_is (a b r : UInt64) (k : Nat) (h : gcd.within k a b = some r) : gcd a b = r
+
+theorem gcd_compiled (a b : UInt64) (k : Nat) (ends : (gcd.within k a b).isSome) : Returns linux gcd.code (a, b) (gcd a b) 32
+```
+
+- **Math:** for all a, b and k: if within(k)(a, b) is an answer, it's gcd(a, b), and the code always comes back from (a, b) with gcd(a, b)
+- **English:** if this call ends, the machine code gives what `gcd` gives. The claim says nothing about a call that goes on forever, and `#trusts` says that too.
+
+Where a loop has `break`, `return`, an error or another loop in it, `once` has all of that. What comes after the loop is in there as well, right where the loop ends. If a function calls another one that nobody proved to end, that one gets a `within` too, with what's left of `k`.
+
+If no call can ever end, like with `while true` and no way out, there's an error. A claim about the calls that end would say nothing then.
+
+**Calling it from normal Lean.** Lean may call `gcd` with any two numbers, and it takes for granted that something comes back. So `use_compiled` wants a proof that every call ends:
+
+```lean
+theorem gcd.ends (a b : UInt64) : ∃ k, (gcd.within k a b).isSome
+
+use_compiled gcd
+
+theorem gcd_always (a b : UInt64) : Returns linux gcd.code (a, b) (gcd a b) 32
+```
+
+- **Math:** for all a and b there's a k with within(k)(a, b) ≠ nothing, so the code always comes back from (a, b) with gcd(a, b)
+- **English:** `b` gets smaller with each turn, so every call ends. With that proof the condition is gone, and it's a claim like every other. `use_compiled` looks for a theorem with this name, and Lean checks that it says this.
+
+**When the function still has something to do after the inner call,** each call inside of another one takes a piece of the stack. Nobody knows beforehand how many there will be, so the claim has a stack that grows with `k`, like `32 * k + 496`, and the condition that this is less than 2 GB. A loop needs the same for every `k`.
+
+So far a `partial` function gets an error. Lean itself knows nothing about those, so their claim has to look different. A function that calls itself from inside of a loop, and two that call each other, get one too.
 
 ## Stack that grows with the input
 

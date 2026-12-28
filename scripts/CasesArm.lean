@@ -40,6 +40,8 @@ import Tests.Arm.Refs
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ending
+import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Algebra
@@ -259,6 +261,10 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that nobody proved to end, on calls that do.
+  for (name, f, bytes) in codes_of Tests.Ending do
+    let kind := if name ∈ ["steps", "gcd", "triangle", "waysOut", "stepsFrom"] then "code" else "make"
+    IO.println s!"{kind};Ending.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
   IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly `arm};{numbers (Lean.Grind.CommRing.Expr.toPoly.arm.code.map (·.toNat))}"
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"

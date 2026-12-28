@@ -6,6 +6,7 @@ import Tests.Values
 import Tests.Making
 import Tests.Handed
 import Tests.Fresh
+import Tests.Ending
 import Tests.Rules
 
 /-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
@@ -36,6 +37,10 @@ open Lean Meta in
 def forOthers : MetaM (List (Name × Compiled)) := do
   (callees.getState (← getEnv)).toList.filterMapM fun (f, c) => do
     if f.components.any fun part => "making_".isPrefixOf part.toString then return none
+    -- For one that nobody proved to end, the code belongs to `f.run`, and the claim is about `f`.
+    if f.components.contains `run then
+      let outer := ((f.components.takeWhile (· != `making)).filter (· != `run)).foldl (· ++ ·) .anonymous
+      return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
     if f.components.contains `making then
       let outer := (f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous
       return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
@@ -79,6 +84,8 @@ def stacks (claims : List (Lean.Name × (List Nat → Nat))) (f : Lean.Name) (na
     else if (`Tests.Handed).isPrefixOf f then
       -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
       [List.replicate 9 0, List.replicate 9 1536]
+    -- For one that nobody proved to end, the second number says how many calls there may be inside of each other.
+    else if (`Tests.Ending).isPrefixOf f then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, m + n + 2]
     else if (`Tests.Fresh).isPrefixOf f then (List.range 24).map (List.replicate 9)
     else [[]]
   return numbers (small.map stack)

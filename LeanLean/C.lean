@@ -355,6 +355,11 @@ partial def trusted : Expr → List Name
   | .mdata _ e => trusted e
   | _ => []
 
+/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
+def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
+  | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && o.appArg!.isAppOf (f ++ `within)
+  | _ => false
+
 def showTrusts (computer : Computer) (f : Syntax) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
   let some info := (← getEnv).find? (name ++ computer.names ++ `compiled) |
@@ -364,17 +369,21 @@ def showTrusts (computer : Computer) (f : Syntax) : CommandElabM Unit := do
   unless codeIn info.type = some (name ++ computer.names ++ `code) do
     throwErrorAt f "'{name ++ computer.names}.compiled' isn't a claim about '{name ++ computer.names}.code'."
   -- `Returns` takes the answer second to last, and that's `f` with its arguments.
-  let conditions ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
+  let (conditions, ends) ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
+    let ends ← xs.anyM fun x => return saysItEnds name (← Meta.inferType x)
+    let xs ← xs.filterM fun x => return !saysItEnds name (← Meta.inferType x)
     let its := (claim.getArg! (if claim.isAppOf ``Runs then 10 else 8)).getAppArgs
     -- Whether a number fits, or whether two blocks are apart, is for whoever calls the function to know. That's no code.
     let aboutArguments (p : Expr) := [``LT.lt, ``Piece.Apart, ``Heap.Keepable].any p.isAppOf
-    (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do
+    let conditions ← (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do
       let type ← Meta.inferType x
       match codeIn type with
       | some c => return m!"{computer.functionOf c}"
       | none => return m!"{← Meta.ppExpr type}"
-  if conditions.isEmpty then logInfoAt f m!"'{name}' trusts no other code. It's proved all the way down."
-  else logInfoAt f m!"'{name}' trusts this code to do what it should, without a proof: {MessageData.joinSep conditions.toList ", "}"
+    return (conditions, ends)
+  let ends : MessageData := if ends then m!"\nNobody proved that every call of '{name}' ends, so the claim is only about the calls that do. It says nothing about a call that goes on forever." else m!""
+  if conditions.isEmpty then logInfoAt f m!"'{name}' trusts no other code. It's proved all the way down.{ends}"
+  else logInfoAt f m!"'{name}' trusts this code to do what it should, without a proof: {MessageData.joinSep conditions.toList ", "}{ends}"
 
 /-- `#trusts f` says what the claim about `f`'s machine code takes for granted, and `#trusts f for arm` does the same for Arm. It reads the claim itself. Every condition counts that
 isn't one of `f`'s own arguments, so one that's hidden behind another name shows up too. For a function that's proved all the way down, there's nothing. -/

@@ -41,3 +41,5 @@ import LeanLean.Pool.Whole
 import LeanLean.Pool.WholeArm
 import LeanLean.Pool.Digits
 import LeanLean.Pool.DigitsArm
+import LeanLean.Ends
+import LeanLean.Within

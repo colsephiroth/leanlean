@@ -145,6 +145,8 @@ structure Now where
   atom  : Expr
   /-- What the function said before, what it says now, and the proof that they're the same: for numbers that are in a register now. -/
   said  : List (Expr × Expr × Expr) := []
+  /-- The same for an item of an array, like `xs[i]`. Only an answer about it needs to know. -/
+  items : List (Expr × Expr × Expr) := []
   /-- What came apart everywhere at once. The count never says it as a whole, but a proof that the function was given can still be about that. -/
   whole : List (Expr × Expr × Expr) := []
   /-- With references: the proof that what's in them now may be in them if the function stops here. -/
@@ -644,9 +646,13 @@ def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) (a
     last.assign h
   return some (← instantiateMVars g)
 
+/-- A function that nobody proved to end calls itself with a limit that's one less. In numbers, `(Limit.mk k).calls` is `k`. -/
+partial def plainLimit (e : Expr) : Expr := e.replace fun e =>
+  if e.isAppOfArity `LeanLean.Limit.calls 1 && e.appArg!.isAppOfArity `LeanLean.Limit.mk 1 then some (plainLimit e.appArg!.appArg!) else none
+
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
-  let p := (← instantiateMVars p).headBeta
+  let p := plainLimit (← instantiateMVars p).headBeta
   let go (facts : List (Expr × Expr)) : MetaM (Option Expr) := withTypesOnly do
     if let some h ← tryCatchRuntimeEx (fromNear? p facts without) fun e => if e.isInterrupt then throw e else return none then return some h
     -- Maybe it never gets here, and then two others can say so. But don't look at all of them again for the same question.
@@ -1713,6 +1719,50 @@ def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
 
 theorem same_width {w : Nat} (a b : BitVec w) : (a = b) = (a.toNat = b.toNat) := propext BitVec.toNat_inj.symm
 
+theorem not_true_is (a : Bool) : ((!a) = true) = ¬ (a = true) := by cases a <;> simp
+theorem beq_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a == b) = true) = (a = b) := propext beq_iff_eq
+theorem bne_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a != b) = true) = ¬ (a = b) := propext bne_iff_ne
+theorem dite_of_same {α : Type} {p q : Prop} (is : p = q) (i : Decidable p) (j : Decidable q) (a : p → α) (b : ¬ p → α) :
+    dite p a b = dite q (fun h => a (is.mpr h)) (fun h => b (fun k => h (is.mp k))) := by subst is; cases Subsingleton.elim i j; rfl
+
+/-- Prove something about a `Bool` from what's been answered about it. -/
+def byAnswers? (p : Expr) : MetaM (Option Expr) := do
+  let xs ← (collectFVars {} p).fvarIds.filterM fun x => do return (← whnfR (← x.getType)).isConstOf ``Bool
+  if xs.isEmpty then return none
+  let mut facts := #[]
+  for d in ← getLCtx do
+    let q := if d.type.isAppOfArity ``Not 1 then d.type.appArg! else d.type
+    if let (``Eq, #[.const ``Bool _, .fvar x, b]) := q.getAppFnArgs then if xs.contains x && (b.isConstOf ``Bool.true || b.isConstOf ``Bool.false) then facts := facts.push d.toExpr
+  let all ← facts.foldrM (init := p) fun h p => do mkArrow (← inferType h) p
+  let alone ← tryCatchRuntimeEx (some <$> do
+    let g ← mkFreshExprMVar all
+    let (rest, _) ← Elab.runTactic g.mvarId! (← `(tactic| (intros; simp_all; done)))
+    if rest.isEmpty then instantiateMVars g else throwError "no") fun e => if e.isInterrupt then throw e else return none
+  return alone.map (mkAppN · facts)
+
+/-- `x == y && z` as a `Bool` asks two things about `x`, `y` and `z`. Here's that question, and the proof that it's the same one. -/
+partial def askedByBool? (p : Expr) : MetaM (Option (Expr × Expr)) := do
+  let is (b : Expr) : Expr := eqOf (mkConst ``Bool) b (mkConst ``true)
+  let part (b : Expr) : MetaM (Expr × Expr) := do match ← askedByBool? (is b) with | some r => return r | none => return (is b, ← mkEqRefl (is b))
+  let (``Eq, #[.const ``Bool _, b, .const ``Bool.true _]) := p.getAppFnArgs | return none
+  match b.getAppFnArgs with
+  | (``Bool.and, #[x, y]) => two ``And ``Bool.and_eq_true x y (← part x) (← part y)
+  | (``Bool.or, #[x, y]) => two ``Or ``Bool.or_eq_true x y (← part x) (← part y)
+  | (``Bool.not, #[x]) =>
+    let (x', isx) ← part x
+    return some (mkNot x', ← mkEqTrans (mkApp (mkConst ``not_true_is) x) (← mkCongrArg (mkConst ``Not) isx))
+  | (``Decidable.decide, #[q, inst]) => return some (q, mkApp2 (mkConst ``decide_eq_true_eq) q inst)
+  | (``BEq.beq, #[α, inst, x, y]) => lawful α inst ``beq_true_is x y (eqOf α x y)
+  | (``bne, #[α, inst, x, y]) => lawful α inst ``bne_true_is x y (mkNot (eqOf α x y))
+  | _ => return none
+where
+  two (op same : Name) (x y : Expr) (x' y' : Expr × Expr) : MetaM (Option (Expr × Expr)) :=
+    return some (mkApp2 (mkConst op) x'.1 y'.1, ← mkEqTrans (mkApp2 (mkConst same) x y) (← mkCongr (← mkCongrArg (mkConst op) x'.2) y'.2))
+  lawful (α inst : Expr) (same : Name) (x y q : Expr) : MetaM (Option (Expr × Expr)) := do
+    unless (← inferType α) == .sort 1 do return none
+    let some law ← synthInstance? (mkApp2 (mkConst ``LawfulBEq [0]) α inst) | return none
+    return some (q, mkApp5 (mkConst same) α inst law x y)
+
 /-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. -/
 def inOneThing? (p : Expr) : MetaM (Option (Expr × Expr)) := do
   let (``Eq, #[α, a, b]) := p.getAppFnArgs | return none
@@ -1992,6 +2042,11 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     let (p, inst, a, b) := (args[1]!, args[2]!, args[3]!, args[4]!)
     if let (some a, some b) := (← forgetsProof? a, ← forgetsProof? b) then return ← ready (.again (mkAppN (mkConst ``ite us) (#[args[0]!, p, inst, a, b] ++ args[5:])) none)
     if !isPure s p && (← whnf (← inferType args[0]!)).isSort then if (← inferType args[0]!) == .sort 1 then
+      -- The answer is a proof, so what's asked should be what the proof is about.
+      if let some (q, is) ← askedByBool? p then if let some inst' ← synthInstance? (mkApp (mkConst ``Decidable) q) then
+        let same := mkAppN (mkConst ``dite_of_same) #[args[0]!, p, q, is, inst, inst', a, b]
+        let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
+        return ← ready (.again (mkAppN e' args[5:]) (some (← over args[5:] same)))
       let same ← mkAppM ``askFor_eq #[p, inst, a, b]
       let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
       return ← ready (.again (mkAppN e' args[5:]) (some (← over args[5:] same)))
@@ -2002,6 +2057,15 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- What it asked before, when the numbers in registers were still parts of values.
     let proof (yes : Bool) (q h : Expr) : MetaM Expr := do
       let (q', is) ← s.before q
+      let (q', is) ← if s.items.isEmpty then pure (q', is) else do
+        -- What was read has a name by now.
+        let read ← Meta.transform q' (pre := fun x => do
+          let .fvar f := x | return .continue
+          let some v ← f.getValue? | return .continue
+          return if v.isAppOf ``itemIn || v.isFVar then .visit v else .continue)
+        let (read, isRead) ← s.before read
+        let (q'', is') ← { s with said := s.items }.before read
+        pure (q'', ← mkEqTrans is' (← mkEqTrans isRead is))
       let p := args[1]!
       if let (``Eq, #[_, a, _]) := q'.getAppFnArgs then if let (``textSame, #[x, y]) := a.getAppFnArgs then
         let iff := mkApp2 (mkConst ``textSame_iff) x y
@@ -2049,7 +2113,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let (qn, isq) ← inNumbers q
         let isq ← if yes then pure isq else mkCongrArg (mkConst ``Not) isq
         let (q, qn) := if yes then (q, qn) else (mkNot q, mkNot qn)
-        return ← withLocalDeclD `h qn fun h' => do return mkApp4 (mkConst ``Eq.mpr [0]) p now is ((← byNumbers now).replaceFVar h' (mkApp4 (mkConst ``Eq.mp [0]) q qn isq h))
+        return ← withLocalDeclD `h qn fun h' => do
+          let h ← if let some h ← byNumbers? now then pure h else if let some h ← byAnswers? now then pure h else byNumbers now
+          return mkApp4 (mkConst ``Eq.mpr [0]) p now is (h.replaceFVar h' (mkApp4 (mkConst ``Eq.mp [0]) q qn isq h))
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
@@ -5209,6 +5275,19 @@ def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
     return true
   found.get
 
+/-- Does something in here get `x`, or something with `x` in it, and also a proof? It may be about that. -/
+partial def hasProofAbout (x e : Expr) : MetaM Bool := do
+  if e == x || (e.find? (· == x)).isNone then return false
+  match e with
+  | .lam .. => lambdaTelescope e fun _ b => hasProofAbout x b
+  | .app .. =>
+    let args := e.getAppArgs
+    if ← args.anyM isProof then return true
+    (#[e.getAppFn] ++ args).anyM (hasProofAbout x)
+  | .letE _ _ v b _ => if (v.find? (· == x)).isSome then return true else hasProofAbout x (b.instantiate1 v)
+  | .mdata _ b | .proj _ _ b => hasProofAbout x b
+  | _ => return false
+
 /-- Each of those gets a name. Otherwise there'd be one more around it with each step, and Lean would go through all of them every time. -/
 def Now.namingProofs (s : Now) (note : Expr → Expr → (Expr → MakeM Expr) → MakeM Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   go (← turnedProofs s.cur).toList s
@@ -5233,7 +5312,8 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   if let .first p h go := spot.todo then
     return ← noting p h fun fact => do
       let (e, same) ← go fact
-      running { (← s.swap (← inferType spot.e) spot.fill spot.e e (some same)) with said := s.said }
+      let items := if e.isAppOf ``itemIn then (spot.e, e, same) :: s.items else s.items
+      running { (← s.swap (← inferType spot.e) spot.fill spot.e e (some same)) with said := s.said, items }
   noting (← sameFor s.cur) s.same fun same => do
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
@@ -5369,6 +5449,12 @@ partial def costing (s : Now) : MakeM Expr := do
   let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once
   let put (e : Expr) (s : Now := s) : Now := { s with cur := spot.fill e }
+  -- Something else goes there, which is the same. A proof about it goes along.
+  let turned (e : Expr) (same? : Option Expr) (s : Now) : MetaM Now := do
+    let some h := same? | return put e s
+    unless ← hasProofAbout spot.e s.cur do return put e s
+    let some F ← spot.changing (← inferType spot.e) | return put e s
+    return { s with cur := F.beta #[e, h] }
   if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
   if let .again e same? _ means? := spot.todo then
     let type ← inferType spot.e
@@ -5376,10 +5462,13 @@ partial def costing (s : Now) : MakeM Expr := do
     let s := put e { s with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole }
     -- A name may have to go, just as in `Now.swap`. If a structure came apart everywhere, there can be a proof about it anywhere. And a number can have a proof with it that it's below a limit, which has to be about the new number then, because it can stay in the count.
     let some h := same? | return ← costing s
-    unless spot.everywhere || (s.cur.find? fun e => e.isLet || e.isAppOf ``Fin.mk || e.isAppOf ``BitVec.ofNatLT).isSome do return ← costing s
+    -- Neither can a proof about what stood there, like the one that something is short enough.
+    unless spot.everywhere || (← hasProofAbout spot.e s.cur) || (s.cur.find? fun e => e.isLet || e.isAppOf ``Fin.mk || e.isAppOf ``BitVec.ofNatLT).isSome do return ← costing s
     return ← costing { s with cur := (← spot.changing type).elim s.cur (·.beta #[e, h]) }
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
-    return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
+    let (e, same) ← go fact
+    let s := if e.isAppOf ``itemIn then { s with items := (spot.e, e, same) :: s.items } else s
+    return (← instantiateMVars (← costing (← turned e (some same) s))).replaceFVar fact h
   let clean (s : Now) (ready : Bool := true) : MetaM Now := do
     return { s with has := ← s.has.filterM fun h => match h with | .value .. => return !(← s.unwanted m.args ready h) | _ => return false }
   let s ← if m.way.early then pure s else clean s (← s.inCell? (spot.about s)).isNone
@@ -5408,7 +5497,8 @@ partial def costing (s : Now) : MakeM Expr := do
       if yes then return mkApp4 (mkConst ``Eq.mp [0]) p asks is h
       return mkApp4 (mkConst ``Eq.mp [0]) (mkNot p) (mkNot asks) (← mkCongrArg (mkConst ``Not) is) h
     let side (p : Expr) (f : Expr → MetaM (Expr × Option Expr)) : MakeM (Expr × Bool) := withLocalDeclD `h p fun h => do
-      let body ← costing (put (← f h).1 s)
+      let (now, same?) ← f h
+      let body ← costing (← turned now same? s)
       let body ← instantiateMVars body
       return (← mkLambdaFVars #[h] body, mentions h (← withoutProofs body))
     let (a, a?) ← side p fun h => do yes (← was true h)
@@ -5464,7 +5554,11 @@ partial def costing (s : Now) : MakeM Expr := do
   | .unbox v =>
     let type ← whnfR (← inferType v)
     if type.isConstOf ``Bool then
-      let is (b : Name) (_ : Expr) : MetaM (Expr × Option Expr) := return (spot.e.replaceFVar v (mkConst b), none)
+      let is (b : Name) (h : Expr) : MetaM (Expr × Option Expr) := do
+        let new := spot.e.replaceFVar v (mkConst b)
+        unless ← hasProofAbout spot.e s.cur do return (new, none)
+        let h ← if b == ``true then pure h else mkAppM ``Bool.eq_false_of_ne_true #[h]
+        return (new, some (← mkCongrArg (← mkLambdaFVars #[v] spot.e) h))
       return ← asked (eqOf type v (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) v (mkConst ``true)) (is ``true) (is ``false)
     number v (!type.isConstOf ``Nat) fun z => spot.fill (spot.e.replaceFVar v z)
   | .bind => number spot.e false spot.fill

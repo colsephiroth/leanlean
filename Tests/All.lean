@@ -57,6 +57,9 @@ import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
 import Tests.X86.RefCheats
 import Tests.X86.FreshIO
+import Tests.X86.Ending
+import Tests.X86.EndingMore
+import Tests.X86.EndingClaims
 import Tests.X86.HowOften
 import Tests.X86.Ways
 import Tests.X86.WaysClaims
@@ -120,6 +123,8 @@ import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ending
+import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Arrays
