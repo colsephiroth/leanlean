@@ -1527,6 +1527,7 @@ MAKES = {
     "fromThere": ([SLICE, "nat"], ("option", SLICE), lambda s, p: ((s[0], s[1] + p, s[2]),) if p else None, lambda s, p: 32 + 16, None),
     "stretch?": ([NATS, "nat", "nat"], ("option", ("pair", "nat", "nat")), lambda xs, a, b: ((a, b),) if a <= b else None, lambda xs, a, b: CONS + 16, None),
     "other?": ([NATS, "nat", "nat"], ("option", "nat"), lambda xs, a, b: (a,) if a != b else None, lambda xs, a, b: 16, None),
+    "EvenOdd.count": ([("pair", "nat", "nat"), "letter"], ("pair", "nat", "nat"), lambda n, d: (n[0] + (d % 2 == 0), n[1] + d % 2), lambda n, d: CONS + adds([n[d % 2]], 1), None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1805,6 +1806,9 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     ends = [i for i, _ in places(text)] + [len(text.encode())]
                     a, b = sorted(random.choices(ends, k=2))
                     xs = [(text, a, b)] + [random.choice([i for i in ends if a <= i <= b]) - a for _ in xs[1:]]
+                if name == "Making.EvenOdd.count":
+                    # There's a proof that it's a digit.
+                    xs[1] = ord(random.choice("0123456789"))
                 if name in ("Making.stretch?", "Making.other?"):
                     xs[1] = random.randrange(len(xs[0]) + 1)
                     xs[2] = random.choice([xs[1], random.randrange(len(xs[0]) + 1)])
