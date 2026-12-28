@@ -541,7 +541,7 @@ A program uses one layout all the way through, and every claim says which one. T
 **What doesn't work yet:**
 
 - Looking at an `Int`, a float, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
-- A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
+- A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, however deep it sits, because a normal Lean program could have a big one there. It's the same for an `Int`. It goes by the claim: a part that the claim says nothing about, like a function or a `Thunk`, can have any number in it.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
 - A function that calls itself and also calls another one whose stack depends on its input.
