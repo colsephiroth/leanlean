@@ -3226,7 +3226,7 @@
    "name": "Call it from normal Lean",
    "state": "built",
    "how": "A command, not a proof",
-   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes.",
+   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes. If somebody builds that program for anything but x86-64 Linux, the C compiler stops and says why.",
    "why": "You can use it today, one function at a time, on x86-64 Linux.",
    "goal": "Only for the way there. A single compiled function can go to work inside the Lean that everybody has, and get compared with Lean's own version. A finished compiled Lean wouldn't need it.",
    "gap": "Arm, and functions on blocks: those need a bit of C in between.",
@@ -3237,7 +3237,8 @@
     "LeanLean/X86/Native.lean | use_compiled"
    ],
    "tried": [
-    "Tests/X86/Native.lean"
+    "Tests/X86/Native.lean",
+    "Tests/X86/RefusedNative.lean"
    ],
    "defs": [
     {
