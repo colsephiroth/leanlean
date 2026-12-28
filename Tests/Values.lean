@@ -275,4 +275,36 @@ def Rose.child (t : @& Rose) : UInt64 :=
   | node x [] => x
   | node _ (node y _ :: _) => y
 
+/-! ## Constructors that never run
+
+`nodes` is worked out once, when a `Hashed` gets made, and then it's kept in the cell. So Lean's compiler runs other constructors than the ones here. Lean's own `Expr`, `Level` and `Name` are made the same way. -/
+
+inductive Hashed where
+  | leaf
+  | one (deep : Bool) (sub : Hashed)
+with
+  @[computed_field] nodes : Hashed → UInt64
+    | .leaf => 1
+    | .one _ sub => sub.nodes.wrappingAdd 1
+
+/-- Nobody can compile this so far. -/
+def Hashed.isDeep (h : @& Hashed) : Bool := match h with | leaf => false | one deep _ => deep
+
+/-- The same without `nodes`, so here the constructors are the real ones. -/
+inductive Unhashed where
+  | leaf
+  | one (deep : Bool) (sub : Unhashed)
+
+def Unhashed.isDeep (h : @& Unhashed) : Bool := match h with | leaf => false | one deep _ => deep
+
+/-! These have a `Hashed` in them somewhere, and don't look into it. That's fine. -/
+
+def howManyHashed (hs : @& List Hashed) (n : UInt64) : UInt64 := match hs with | [] => n | _ :: hs => howManyHashed hs (n.wrappingAdd 1)
+
+structure Labeled where
+  label : UInt64
+  what  : Hashed
+
+def Labeled.get (l : @& Labeled) : UInt64 := l.label
+
 end Tests.Values

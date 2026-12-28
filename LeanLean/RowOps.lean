@@ -177,19 +177,19 @@ theorem OpenArray.push_word {x s : Word} (h : OpenArray C desk c a n ws ms (.val
 
 /-- **`xs.push x`**, for a pool. -/
 def pushArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (m : Erased Made) (x : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool)
-    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: .value x m.out :: R.out) ∧ y.out = .array (ms.out ++ [m.out]) ∧ b.out + rowRoom (L.rows.linksAt + 8 * (ms.out.length + 1)) ≤ P.bytes.out.left desk + n.out) :
+    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: .value x m.out :: R.out) ∧ y.out = .array (ms.out ++ [m.out]) ∧ b.out + rowRoom (L.rows.linksAt + 8 * (ms.out.length + 1)) ≤ P.bytes.out.left desk + n.out ∧ Few C R.out 2) :
     {r : Word × Pool // Gives C desk y.out R.out b.out n.out r} :=
   let size := P.get w L.rows.sizeAt h.1.can_array.2.2.1
   have hs := h.1.array_size h.1.can_array.2.2.1
   have hk : (size + 1).toNat = ms.out.length + 1 := (word_next (n := ms.out.length + 1) (Nat.lt_succ_of_le (Nat.le_of_eq hs.1)) (by omega)).trans (congrArg (· + 1) hs.1)
-  let own := ownArray C desk w (size + 1) ms (.mk (.value x m.out :: R.out)) P (by simp only [Erased.out_mk]; exact ⟨h.1, by omega⟩)
+  let own := ownArray C desk w (size + 1) ms (.mk (.value x m.out :: R.out)) P (by simp only [Erased.out_mk]; exact ⟨h.1, by omega, h.2.2.2.value⟩)
   have o : Owned C desk w ms.out (size + 1).toNat P (.value x m.out :: R.out) own.1 := own.2.same (Erased.out_mk _)
   have big : max (size + 1).toNat ms.out.length = ms.out.length + 1 := by omega
   have need : rowRoom (L.rows.linksAt + 8 * max (size + 1).toNat ms.out.length) = rowRoom (L.rows.linksAt + 8 * (ms.out.length + 1)) := congrArg (fun k => rowRoom (L.rows.linksAt + 8 * k)) big
   if z : own.1.1 = 0 then
     have t := o.none z
     let P' := letGo C desk x m (.mk 0) (.mk (.value own.1.2.1 (.array ms.out) :: R.out)) own.1.2.2 (by simp only [Erased.out_mk]; exact ⟨t.1.perm (List.Perm.swap ..), Nat.zero_le _⟩)
-    noArray C desk own.1.2.1 ms y R b n P'.1 ⟨by have := P'.2.fine; simpa only [Erased.out_mk] using this, by have := t.2; have := h.2.2; omega⟩
+    noArray C desk own.1.2.1 ms y R b n P'.1 ⟨by have := P'.2.fine; simpa only [Erased.out_mk] using this, by have := t.2; have := h.2.2.1; omega⟩
   else
     have k := o.ok z
     have q := (k.1.rest (List.Perm.swap ..)).push_word hs.1 (by have := k.2.1; omega)
@@ -200,7 +200,7 @@ def pushArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) 
     closeArray C desk own.1.1 own.1.2.1 (.mk (o.old z)) y R b n P₂ (by
       rw [e₂, e₁]; simp only [Erased.out_mk]
       refine ⟨⟨_, _, _, q.2.2.1, h.2.1⟩, Nat.le_trans ?_ (Nat.add_le_add_right (Nat.le_of_eq q.2.2.2.symm) _)⟩
-      have := k.2.2; have := h.2.2; omega)
+      have := k.2.2; have := h.2.2.1; omega)
 
 /-- Put `x` in link `i` of `a`, and get what was there. -/
 def swapIn (C : Counts L) (a i x : Word) (P : Pool) (h : Can P.bytes.out a (L.rows.linksAt + 8 * i.toNat)) :
@@ -221,10 +221,10 @@ theorem OpenArray.set_word {x i : Word} {j : Nat} (h : OpenArray C desk c a n ws
 /-- **`xs.set i x`**, for a pool. -/
 def setArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (j : Erased Nat) (i : Word) (m : Erased Made) (x : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool)
     (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: .value x m.out :: R.out) ∧ y.out = .array (ms.out.set j.out m.out) ∧ b.out + rowRoom (L.rows.linksAt + 8 * ms.out.length) ≤ P.bytes.out.left desk + n.out ∧
-      i = BitVec.ofNat 64 j.out ∧ j.out < ms.out.length) :
+      i = BitVec.ofNat 64 j.out ∧ j.out < ms.out.length ∧ Few C R.out 2) :
     {r : Word × Pool // Gives C desk y.out R.out b.out n.out r} :=
   have hs := h.1.array_size h.1.can_array.2.2.1
-  let own := ownArray C desk w 0 ms (.mk (.value x m.out :: R.out)) P (by simp only [Erased.out_mk]; exact ⟨h.1, by show _ + 8 * 0 < _; omega⟩)
+  let own := ownArray C desk w 0 ms (.mk (.value x m.out :: R.out)) P (by simp only [Erased.out_mk]; exact ⟨h.1, by show _ + 8 * 0 < _; omega, h.2.2.2.2.2.value⟩)
   have o : Owned C desk w ms.out 0 P (.value x m.out :: R.out) own.1 := own.2.same (Erased.out_mk _)
   have need : rowRoom (L.rows.linksAt + 8 * max 0 ms.out.length) = rowRoom (L.rows.linksAt + 8 * ms.out.length) := congrArg (fun k => rowRoom (L.rows.linksAt + 8 * k)) (Nat.zero_max _)
   if z : own.1.1 = 0 then
@@ -233,7 +233,7 @@ def setArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (
     noArray C desk own.1.2.1 ms y R b n P'.1 ⟨by have := P'.2.fine; simpa only [Erased.out_mk] using this, by have := t.2; have := h.2.2.1; omega⟩
   else
     have k := o.ok z
-    have q := (k.1.rest (List.Perm.swap ..)).set_word h.2.2.2.1 h.2.2.2.2
+    have q := (k.1.rest (List.Perm.swap ..)).set_word h.2.2.2.1 h.2.2.2.2.1
     let in_ := swapIn C own.1.1 i x own.1.2.2 q.1
     let was := in_.1.1
     have hw : was = _ := in_.2.1
@@ -265,19 +265,19 @@ theorem OpenArray.pop_word {s : Word} (h : OpenArray C desk c a n ws ms R) (hs :
 
 /-- **`xs.pop`**, for a pool. -/
 def popArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool)
-    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ y.out = .array ms.out.dropLast ∧ b.out + rowRoom (L.rows.linksAt + 8 * ms.out.length) ≤ P.bytes.out.left desk + n.out) :
+    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ y.out = .array ms.out.dropLast ∧ b.out + rowRoom (L.rows.linksAt + 8 * ms.out.length) ≤ P.bytes.out.left desk + n.out ∧ Few C R.out 1) :
     {r : Word × Pool // Gives C desk y.out R.out b.out n.out r} :=
   let size := P.get w L.rows.sizeAt h.1.can_array.2.2.1
   have hs := h.1.array_size h.1.can_array.2.2.1
   if empty : size = 0 then ⟨(w, P), .done h.1 (by
     have : ms.out = [] := List.eq_nil_of_length_eq_zero (hs.1.symm.trans (congrArg BitVec.toNat empty))
-    rw [h.2.1, this]; rfl) (by have := h.2.2; omega)⟩ else
-  let own := ownArray C desk w 0 ms R P ⟨h.1, by show _ + 8 * 0 < _; omega⟩
+    rw [h.2.1, this]; rfl) (by have := h.2.2.1; omega)⟩ else
+  let own := ownArray C desk w 0 ms R P ⟨h.1, by show _ + 8 * 0 < _; omega, h.2.2.2⟩
   have need : rowRoom (L.rows.linksAt + 8 * max 0 ms.out.length) = rowRoom (L.rows.linksAt + 8 * ms.out.length) := congrArg (fun k => rowRoom (L.rows.linksAt + 8 * k)) (Nat.zero_max _)
   have o : Owned C desk w ms.out 0 P R.out own.1 := own.2
   if z : own.1.1 = 0 then
     have t := o.none z
-    noArray C desk own.1.2.1 ms y R b n own.1.2.2 ⟨t.1, by have := t.2; have := h.2.2; omega⟩
+    noArray C desk own.1.2.1 ms y R b n own.1.2.2 ⟨t.1, by have := t.2; have := h.2.2.1; omega⟩
   else
     have k := o.ok z
     have q := k.1.pop_word hs.1 empty
@@ -295,7 +295,7 @@ def popArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (
     ⟨(own.1.1, P₃.1), by
       have t' : Went C desk (P₁.bytes.out.left desk) (.value own.1.1 y.out :: R.out) P₃.1 := by have := P₃.2; simpa only [Erased.out_mk] using this
       have l : P₁.bytes.out.left desk = _ := (congrArg (Piece.left · desk) e₁).trans q.2.2.choose_spec.2
-      exact ⟨fun _ => ⟨t'.fine, by have := t'.left; have := k.2.2; have := h.2.2; simp only; omega⟩, fun e => absurd e z⟩⟩
+      exact ⟨fun _ => ⟨t'.fine, by have := t'.left; have := k.2.2; have := h.2.2.1; simp only; omega⟩, fun e => absurd e z⟩⟩
 
 /-- **An array with nothing in it**, in a new block. -/
 theorem Fine.new_array {a : Word} {r : Nat} (h : Fine C desk c (.room a r :: R)) (ne : a ≠ 0) (ok : IsSize r) (fits : L.rows.linksAt ≤ r) :
@@ -406,10 +406,10 @@ def swapLinks (C : Counts L) (a i j : Word) (P : Pool) (h : Can P.bytes.out a (L
 /-- **`xs.swap i j`**, for a pool. -/
 def swapArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (i' : Erased Nat) (i : Word) (j' : Erased Nat) (j : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool)
     (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ (∃ (li : i'.out < ms.out.length) (lj : j'.out < ms.out.length), y.out = .array ((ms.out.set i'.out ms.out[j'.out]).set j'.out ms.out[i'.out])) ∧
-      b.out + rowRoom (L.rows.linksAt + 8 * ms.out.length) ≤ P.bytes.out.left desk + n.out ∧ i = BitVec.ofNat 64 i'.out ∧ j = BitVec.ofNat 64 j'.out) :
+      b.out + rowRoom (L.rows.linksAt + 8 * ms.out.length) ≤ P.bytes.out.left desk + n.out ∧ i = BitVec.ofNat 64 i'.out ∧ j = BitVec.ofNat 64 j'.out ∧ Few C R.out 1) :
     {r : Word × Pool // Gives C desk y.out R.out b.out n.out r} :=
   have hs := h.1.array_size h.1.can_array.2.2.1
-  let own := ownArray C desk w 0 ms R P ⟨h.1, by show _ + 8 * 0 < _; omega⟩
+  let own := ownArray C desk w 0 ms R P ⟨h.1, by show _ + 8 * 0 < _; omega, h.2.2.2.2.2⟩
   have need : rowRoom (L.rows.linksAt + 8 * max 0 ms.out.length) = rowRoom (L.rows.linksAt + 8 * ms.out.length) := congrArg (fun k => rowRoom (L.rows.linksAt + 8 * k)) (Nat.zero_max _)
   have o : Owned C desk w ms.out 0 P R.out own.1 := own.2
   if z : own.1.1 = 0 then
@@ -417,7 +417,7 @@ def swapArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) 
     noArray C desk own.1.2.1 ms y R b n own.1.2.2 ⟨t.1, by have := t.2; have := h.2.2.1; omega⟩
   else
     have k := o.ok z
-    have q := k.1.swap_word h.2.2.2.1 h.2.1.choose h.2.2.2.2 h.2.1.choose_spec.choose
+    have q := k.1.swap_word h.2.2.2.1 h.2.1.choose h.2.2.2.2.1 h.2.1.choose_spec.choose
     let P₂ := swapLinks C own.1.1 i j own.1.2.2 ⟨q.1, q.2.1, q.2.2.1⟩
     closeArray C desk own.1.1 own.1.2.1 (.mk (o.old z)) y R b n P₂.1 (by
       rw [P₂.2]; simp only [Erased.out_mk]
@@ -433,17 +433,17 @@ structure Got (C : Counts L) (desk : Word) (P : Pool) (m : Made) (R : List Holde
 
 /-- **`xs[i]`**, for a pool: one more holder for what's there. The array stays as it is. -/
 def getArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (j : Erased Nat) (i : Word) (R : Erased (List Holder)) (P : Pool)
-    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ i = BitVec.ofNat 64 j.out ∧ j.out < ms.out.length) :
+    (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ i = BitVec.ofNat 64 j.out ∧ j.out < ms.out.length ∧ Few C R.out 1) :
     {r : Word × Pool // Got C desk P (itemMade ms.out j.out) (.value w (.array ms.out) :: R.out) r} :=
   have k : Can P.bytes.out w (L.rows.linksAt + 8 * i.toNat) ∧ Seen C desk P.bytes.out (.value w (.array ms.out) :: R.out) [(P.bytes.out.num (w.toNat + (L.rows.linksAt + 8 * i.toNat)), itemMade ms.out j.out)] := by
     obtain ⟨real, n, ws, a, len, has, seen, -⟩ := h.1.array_at (.head _)
-    have := a.fits; have := a.below; have := h.2.2
+    have := a.fits; have := a.below; have := h.2.2.1
     have e : i.toNat = j.out := by rw [h.2.1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-    rw [e, a.items _ (by omega), itemMade_eq h.2.2]
-    exact ⟨⟨Nat.le_refl _, by omega, fun y hy => has y (by simp only [Tile.Has] at *; omega)⟩, seen _ h.2.2 (by omega)⟩
+    rw [e, a.items _ (by omega), itemMade_eq h.2.2.1]
+    exact ⟨⟨Nat.le_refl _, by omega, fun y hy => has y (by simp only [Tile.Has] at *; omega)⟩, seen _ h.2.2.1 (by omega)⟩
   let x := P.next w i L.rows.linksAt k.1
   have hx : x = _ := Pool.next_eq ..
-  let P' := share C desk x (.mk (itemMade ms.out j.out)) (.mk (.value w (.array ms.out) :: R.out)) P (by simp only [Erased.out_mk]; rw [hx]; exact k.2)
+  let P' := share C desk x (.mk (itemMade ms.out j.out)) (.mk (.value w (.array ms.out) :: R.out)) P (by simp only [Erased.out_mk]; rw [hx]; exact ⟨k.2, h.2.2.2.value.space⟩)
   ⟨(x, P'.1), by have s := P'.2; simp only [Erased.out_mk] at s; exact ⟨s.fine, s.left⟩⟩
 
 /-- **`xs.size`**, for a pool. -/

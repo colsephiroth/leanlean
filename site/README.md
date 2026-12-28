@@ -2,7 +2,7 @@
 
 The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, a code explorer, Game of Life, and the chat log.
 
-- **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `Demo/Program.lean`.
+- **`index.html`:** the page. It goes on the site as it is.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.

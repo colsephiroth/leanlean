@@ -13,7 +13,7 @@ def bytesOf (c : Char) : Nat := c.utf8Size
 def further (c : Char) (k : UInt32) : Char := if 'a' ≤ c ∧ c ≤ 'z' then Char.ofNatAux ((c.toNat - 97 + (k % 26).toNat) % 26 + 97) (.inl (by omega)) else c
 /-- Numbers of four bytes and of two. What doesn't fit falls out at the top. -/
 def mix (x y : UInt32) : UInt32 := (x.wrappingAdd (y.wrappingMul 3) ^^^ (x <<< 5)).wrappingSub (y / (x ||| 1))
-def turn (x k : UInt32) : UInt32 := x <<< k ||| x >>> (32 - k)
+def turn (x k : UInt32) : UInt32 := x.wrappingShiftLeft k ||| x.wrappingShiftRight (.wrappingSub 32 k)
 def small (x y : UInt16) : UInt16 := (x.wrappingMul y).wrappingSub (x &&& y)
 
 end Tests.FromLean

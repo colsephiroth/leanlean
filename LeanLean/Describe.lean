@@ -8,7 +8,10 @@ import Lean.Compiler.LCNF.ToImpureType
 `compile_def` works out for each type which cells its values have. This file does that for a type of your own, and writes down the `MadeOf` for it.
 
 Which cells there are has to be the same as in Lean's own programs, because that's where the values come from. So once it's done, it asks Lean's compiler where it puts each part, and there's
-an error if that's not what `leanLayout` says. A mistake in here can't make a wrong claim: every claim says which `MadeOf` it's about. -/
+an error if that's not what `leanLayout` says. A mistake in here can't make a wrong claim: every claim says which `MadeOf` it's about.
+
+The constructors in the type aren't always the ones that run. A type with a `@[computed_field]` has others, and Lean's own `Expr`, `Level` and `Name` are like that. `swapped?` finds those types, and so far nobody
+here looks into their values or makes any. -/
 
 namespace LeanLean.Compile.Command
 open Lean Meta
@@ -31,6 +34,24 @@ def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int, ``ST.Ref]
 
+/-- Does Lean's compiler run something else in place of one of this type's constructors? Then what's in memory isn't what the type tells us, and this says why nobody can look into such a value. Asking Lean where
+the parts are is no help, because `leansPlaces` gets the answer for the constructor that never runs.
+
+With `@[computed_field] hash : Tm → UInt64`, the cell for `Tm.one deep sub` has the hash in it too, in front of `deep`. -/
+def swapped? (c : Name) : MetaM (Option MessageData) := do
+  if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return none
+  let .inductInfo info ← getConstInfo c | return none
+  let env ← getEnv
+  let because (why : MessageData) : MessageData := .tagged `swapped m!"So far I can't look into a value of type '{c}', or make one. {why}, so the type doesn't say what's in memory."
+  for ctor in info.ctors do
+    if let some other := Compiler.getImplementedBy? env ctor then
+      return because <| if other == ctor ++ `_override && env.contains (c ++ `_impl) then "It has a computed field, and Lean makes it with constructors that keep that field too"
+        else m!"When a program runs, '{other}' takes the place of '{ctor}'"
+    if isExtern env ctor then return because m!"When a program runs, code that isn't Lean takes the place of '{ctor}'"
+  return none
+
+def notSwapped (c : Name) : MetaM Unit := do if let some why ← swapped? c then throwError why
+
 /-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too. -/
 def isWorld (type : Expr) : MetaM Bool := do
   if type.isConstOf `LeanLean.Store then return true
@@ -48,6 +69,7 @@ mutual
 /-- What the fields of a constructor are. That comes from how the type was written down, so what a type like `List` holds is always a link. -/
 partial def rolesOf (ctor : Name) : MetaM (Array Role) := do
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  notSwapped info.induct
   forallTelescopeReducing info.type fun xs _ => (xs[info.numParams:].toArray).mapM fun x => do roleOf (← inferType x)
 
 partial def roleOf (type : Expr) : MetaM Role := do
@@ -71,6 +93,7 @@ partial def isChoice (c : Name) : MetaM Bool := do
   if info.ctors.length < 2 || info.numIndices > 0 then return false
   let empty ← info.ctors.allM fun ctor => return (← rolesIn ctor).isEmpty
   unless empty do return false
+  notSwapped c
   if info.ctors.length ≥ 256 then throwError "So far I can only describe a type with fewer than 256 names, and '{c}' has {info.ctors.length}."
   return true
 
@@ -87,6 +110,7 @@ partial def onlyField? (c : Name) : MetaM (Option Nat) := do
   let [ctor] := info.ctors | return none
   if info.numIndices > 0 || info.isRec then return none
   let #[i] ← rolesIn ctor | return none
+  notSwapped c
   return some i
 
 end
@@ -163,7 +187,7 @@ def makesException? (inst : Expr) : MetaM (Option Name) := do
         let none_ := mkApp (mkConst ``List.nil [0]) (mkApp (mkConst ``Piece) bits)
         return !((← isDefEq (mkApp4 (mkConst ``Passed.lent) α bits own x) none_) && (← isDefEq (mkApp5 (mkConst ``Passed.known) α bits own x y) (mkConst ``True)))
 
-/-- What Lean's own compiler says: where each field is, counted from the start of the cell. -/
+/-- What Lean's own compiler says: where each field is, counted from the start of the cell. That's for the constructor itself, so it's only right if that one runs: see `swapped?`. -/
 def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
   let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
   let links := layout.ctorInfo.size + layout.ctorInfo.usize
@@ -395,6 +419,10 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
     let name ← define (name ++ if lib.isEmpty then what else what.appendAfter "_other") (← inferType value) value
     addInstance name .global (if lib.isEmpty then eval_prio default else eval_prio high)
     return name
+  -- Something with such a value in it is fine, and so is a list of them, as long as nobody looks into one.
+  if (← swapped? name).isSome then
+    return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] (← leftOut x))) params insts
   if ← isChoice name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)

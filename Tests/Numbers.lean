@@ -68,7 +68,7 @@ theorem blend_bit (mask x y : UInt64) (i : Nat) (h : i < 64) :
   cases mask.toBitVec[i] <;> simp
 
 /-- The bits that fall out on the left come back in on the right. A `UInt64` only looks at the last six bits of how far it should go, and so does the chip. -/
-def rotate (x n : UInt64) : UInt64 := x <<< n ||| x >>> (.wrappingSub 64 n)
+def rotate (x n : UInt64) : UInt64 := x.wrappingShiftLeft n ||| x.wrappingShiftRight (.wrappingSub 64 n)
 example : rotate 0x8000000000000001 1 = 3 ∧ rotate 5 0 = 5 := by decide +kernel
 
 /-- How many of the bits are 1? -/
@@ -114,7 +114,7 @@ example : [0, 1, 4095, 4096, 2147483647, 2147483648, 2147483649].map between = [
 
 set_option linter.panic false in
 /-- A single byte wraps around at 256, and all of this has to do that too. -/
-def bytes (a b : UInt8) : UInt8 := (((a.wrappingMul b).wrappingAdd (a / b)) ^^^ ((~~~a <<< b) ||| (a.wrappingSub b >>> 3))).wrappingSub (a % b &&& b.wrappingNeg)
+def bytes (a b : UInt8) : UInt8 := (((a.wrappingMul b).wrappingAdd (a / b)) ^^^ ((~~~a).wrappingShiftLeft b ||| (a.wrappingSub b >>> 3))).wrappingSub (a % b &&& b.wrappingNeg)
 
 /-- The digit for the lowest four bits, the way that it's written in hex. -/
 def hexDigit (x : UInt8) : UInt8 := let d := x &&& 15; if d < 10 then 48 + d else 87 + d

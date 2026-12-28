@@ -275,6 +275,25 @@ def factorial (n : Nat) : UInt64 := match n with | 0 => 1 | n + 1 => product (.o
 def dotted (a b : @& Buf) (_small : a.size < 2 ^ 64) (_small' : b.size < 2 ^ 64) : UInt64 :=
   if h : a.size ≤ b.size then dots a b a.size (Nat.le_refl _) h else dots a b b.size (by omega) (Nat.le_refl _)
 
+/-! ## Small numbers in C
+
+A number that's smaller than a register leaves a part of it over, and C may leave anything in there. Each of these is there in C, with the smallest type that fits. `lowOnes` and `smallOnes` use all
+of the register of every answer, so they'd give something else than Lean if anything was left. -/
+
+@[noinline] def lowByte (x : UInt64) : UInt8 := x.toUInt8Wrapping
+@[noinline] def lowTwo (x : UInt64) : UInt16 := x.toUInt16Wrapping
+@[noinline] def lowFour (x : UInt64) : UInt32 := x.toUInt32Wrapping
+@[noinline] def atMost64 (x y : UInt64) : Bool := x ≤ y
+/-- The byte after this one, and after 255 comes 0. -/
+@[noinline] def nextByte (x : UInt8) : UInt8 := x.wrappingAdd 1
+/-- A byte as a number with a sign, in 64 bits: 255 stands for -1, and that's 2⁶⁴ - 1 here. -/
+@[noinline] def withSign (x : UInt8) : UInt64 := if x < 128 then x.toUInt64 else x.toUInt64 ||| 0xffffffffffffff00
+
+def lowOnes (x : UInt64) : UInt64 :=
+  ((lowByte x).toUInt64.wrappingMul 3).wrappingAdd (((lowTwo x).toUInt64.wrappingMul 5).wrappingAdd ((lowFour x).toUInt64.wrappingMul 7))
+def smallOnes (x y : UInt64) : UInt64 :=
+  ((atMost64 x y).toUInt64.wrappingMul 11).wrappingAdd (((nextByte (lowByte y)).toUInt64.wrappingMul 13).wrappingAdd (withSign (lowByte y)))
+
 /-! ## `for`
 
 Lean's own loops. -/
