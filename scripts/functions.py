@@ -104,6 +104,12 @@ ON_NUMBERS |= {
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
+# C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
+SIGNED = lambda x: (x % 256 ^ 128) - 128
+ON_NUMBERS |= {
+    "lowByte": ([A], lambda x: x % 2**8), "lowTwo": ([A], lambda x: x % 2**16), "lowFour": ([A], lambda x: x % 2**32), "atMost64": ([HALF] * 2, lambda x, y: x <= y),
+    "nextByte": ([BYTE], lambda x: (x + 1) % 256), "withSign": ([BYTE], SIGNED), "lowOnes": ([A], lambda x: x % 2**8 * 3 + x % 2**16 * 5 + x % 2**32 * 7),
+    "smallOnes": ([A] * 2, lambda x, y: (x <= y) * 11 + (y + 1) % 256 * 13 + SIGNED(y))}
 # The ones whose names say what happens if the answer doesn't fit.
 FEW = lambda: random.choice([0, 1, 2, 255, 2**32, 2**32 - 1, random.getrandbits(33), anything()])
 ON_NUMBERS |= {"Named." + name: f for name, f in {

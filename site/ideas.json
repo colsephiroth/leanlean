@@ -4212,7 +4212,7 @@
    "does": "A compiled function can call a small C function. What that C should do is then a condition in the claim: if these bytes square a number, the whole function is right. The proof starts from there.",
    "why": "C comes without a proof, and it can write anywhere. If you describe the instructions that it uses and prove its bytes, the condition goes away.",
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
-   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C.",
+   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
    "on": [
     "LeanLean/C.lean | #trusts"
    ],
