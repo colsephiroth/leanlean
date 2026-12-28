@@ -473,7 +473,7 @@ def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.m
 def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
   let mut lctx ← getLCtx
   for d in lctx do
-    if (← onlyItsType d) || d.value?.any (·.isAppOf ``Pool.get) then
+    if (← onlyItsType d) || d.value?.any (fun v => [``Pool.get, ``Bits.get, ``Choice.named].any (v.isAppOf ·)) then
       lctx := lctx.modifyLocalDecl d.fvarId fun d => .cdecl d.index d.fvarId d.userName d.type .default d.kind
   withLCtx lctx (← getLocalInstances) k
 
@@ -502,7 +502,7 @@ where
 initialize unclear : IO.Ref (Std.HashSet Expr) ← IO.mkRef {}
 
 /-- Prove something about numbers from the facts about the same numbers. In a long function there are a hundred others, and `omega` would go through all of them, for every question. -/
-def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) : MetaM (Option Expr) := do
+def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) (all : Bool := false) : MetaM (Option Expr) := do
   let numbers (e : Expr) : MetaM (Std.HashSet Expr) := return (← (numbersIn e).run {}).2
   let mut left := #[]
   -- What was left of the pool before it was last written down that there's enough doesn't matter any more.
@@ -516,6 +516,7 @@ def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) : 
   let mut known ← numbers p
   for (q, _) in facts do known := known.insertMany (← numbers q)
   let mut near := #[]
+  if all then (near, left) := (left.map (·.1), #[])
   repeat
     let (more, others) := left.partition fun (_, l) => l.any known.contains
     if more.isEmpty then break
@@ -532,7 +533,11 @@ def fromNear? (p : Expr) (facts : List (Expr × Expr)) (without : Array Expr) : 
     let new := (← getLocalHyps).filter fun h => !old.contains h.fvarId!
     Elab.Tactic.Omega.omega (near ++ new).toList g'.mvarId!
     let proof ← instantiateMVars g'
-    let some h ← namedAs (← IO.mkRef {}) (← mkAuxDeclName `_proof) (← instantiateMVars type) proof | last.assign (← mkAuxTheorem type proof (zetaDelta := true))
+    -- `omega` looks up what a number with a name is.
+    let mut parts : Std.HashMap FVarId Expr := {}
+    for d in ← getLCtx do
+      if let some v := d.value? then if d.type.isConstOf ``Nat || d.type.isConstOf ``Int then parts := parts.insert d.fvarId (instead parts v)
+    let some h ← namedAs (← IO.mkRef { parts }) (← mkAuxDeclName `_proof) (← instantiateMVars type) proof | last.assign (← mkAuxTheorem type proof (zetaDelta := true))
     last.assign h
   return some (← instantiateMVars g)
 
@@ -544,11 +549,7 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
     let key := facts.foldl (fun p (q, _) => mkApp p q) p
     if (← unclear.get).contains key then return none
     unclear.modify (·.insert key)
-    let g ← mkFreshExprMVar p
-    let mut goal := g.mvarId!
-    for (q, h) in facts do goal := (← (← goal.assert `h q h).intro1).2
-    let (rest, _) ← Elab.runTactic (← goal.tryClearMany (without.map (·.fvarId!))) (← `(tactic| omega))
-    if rest.isEmpty then return some (← instantiateMVars g) else return none
+    fromNear? p facts without (all := true)
   -- With large numbers around, Lean can also get lost.
   let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
@@ -746,14 +747,17 @@ def spare (s : Now) (k e : Expr) (args : Array Expr) (h : Has) : Bool := s.packs
 /-- What's known about the others. -/
 def knownBut (s : Now) (v : Expr) : List Known := if s.packs then s.known.filter (·.v != v) else s.known
 
-/-- Which of the values that are in a register does `e` need, if as few as possible stay? Something that it needs can be in two cells at once, and then one of those is enough: the one with the most in it that's needed. -/
-def keepers (s : Now) (e : Expr) : Array Expr := Id.run do
+/-- Which of the values that are in a register does `e` need, if as few as possible stay? Something that it needs can be in two cells at once, and then one of those is enough: the one with the most in it that's needed. But what came in as an argument stays in its register anyway, so that comes first. -/
+def keepers (s : Now) (args : Array Expr) (e : Expr) : Array Expr := Id.run do
   let held := (s.has.filterMap fun | .value v .. => some v | _ => none).toArray
   let mut out := held.filter (mentions · e)
   let mut cells := s.known.toArray.filterMap fun k => if held.contains k.v && !out.contains k.v then some (k.v, s.inside k.v) else none
   let mut needed := cells.flatMap (·.2.filter fun x => mentions x e && !held.contains x)
   for v in out do
     let inside := s.inside v
+    needed := needed.filter (!inside.contains ·)
+  for (v, inside) in cells do if args.contains v && inside.any needed.contains then
+    out := out.push v
     needed := needed.filter (!inside.contains ·)
   while !needed.isEmpty do
     let count (c : Expr × Array Expr) : Nat := (c.2.filter needed.contains).size
@@ -767,8 +771,8 @@ def keepers (s : Now) (e : Expr) : Array Expr := Id.run do
 def wants (s : Now) (v e : Expr) : Bool := mentions v e || s.closed.any fun (k, p) => k.v == v && s.reaches p.v e
 
 /-- May this go now? While something is on its way out of a cell in a cell, everything stays that it can still come from. `ready` says that it's all there. -/
-def unwanted (s : Now) (ready : Bool) (h : Has) : Bool := match h with
-  | .value v .. => if s.packs && ready then !(s.keepers s.cur).contains v else !s.wants v s.cur
+def unwanted (s : Now) (args : Array Expr) (ready : Bool) (h : Has) : Bool := match h with
+  | .value v .. => if s.packs && ready then !(s.keepers args s.cur).contains v else !s.wants v s.cur
   | _ => false
 
 /-- Something that has to come out of a cell for `e`. -/
@@ -2423,11 +2427,20 @@ def Now.goesOn (s : Now) (needs' is : Expr) (k : Now → MakeM Expr) : MakeM Exp
   if needs'.nat?.isSome || needs'.rawNatLit?.isSome then return ← knowing (eqOf natType s.atom needs') is do k { s with needs := needs' }
   unseen needs' (fun x => return (eqOf natType s.atom x, is)) fun atom => k { s with needs := needs', atom }
 
+/-- Write down that there's enough for all that's still to come. Whoever asks again counts from here, and not from the start of the function. -/
+def Now.enough (s : Now) (k : MakeM Expr) : MakeM Expr := do
+  if s.short then return ← k
+  let m ← read
+  let p ← leOf (← addOf (ghostOut natType m.b) s.atom) (← addOf (← s.left) (ghostOut natType m.n))
+  let some h ← byNumbers? p | k
+  naming `enough p h fun _ => k
+
 /-- It takes `n` boxes now, and then the rest needs what's behind the plus. -/
 def Now.spends (s : Now) (n : Nat) (k : Now → MakeM Expr) : MakeM Expr := do
   if s.short then return ← k s
   let some (n', rest) := (if s.needs.nat? == some n then some (s.needs, mkNatLit 0) else plus? s.needs) | throwError "I counted this another way before: {n} and then{indentExpr s.needs}"
   unless n'.nat? == some n || n'.rawNatLit? == some n do throwError "I counted {n'} here before, and now it's {n}."
+  s.enough do
   unseen rest (fun x => return (eqOf natType s.atom (← addOf (mkNatLit n) x), mkApp2 (mkConst ``rfl [1]) natType s.needs)) fun atom => k { s with needs := rest, atom }
 where
   plus? (e : Expr) : Option (Expr × Expr) := if e.isAppOfArity ``HAdd.hAdd 6 then some (e.getArg! 4, e.getArg! 5) else none
@@ -3634,14 +3647,7 @@ def lowArgs (s : Now) (f : Expr) (first args : Array Expr) : MetaM (Array Expr �
 
 /-- What's next needs `need` boxes at most, and `is` says that it's what the count has here. -/
 def Now.spending (s : Now) (need before is : Expr) (k : Now → Expr → MakeM Expr) : MakeM Expr := do
-  let m ← read
-  -- Write down that there's enough for all that's still to come. Whoever asks again counts from here, and not from the start of the function.
-  let enough (k : MakeM Expr) : MakeM Expr := do
-    if s.short then return ← k
-    let p ← leOf (← addOf (ghostOut natType m.b) s.atom) (← addOf (← s.left) (ghostOut natType m.n))
-    let some h ← byNumbers? p | k
-    naming `enough p h fun _ => k
-  enough do
+  s.enough do
   unseen need (fun x => return (eqOf natType x x, mkApp2 (mkConst ``rfl [1]) natType need)) fun n => do
     if s.short then return ← k s n
     let both? := Now.spends.plus? s.needs
@@ -4322,17 +4328,18 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
   withLocalDeclD `z (← inferType spot.e) fun z => do
     let rest := spot.fill z
     let held := s.has.filterMap fun | .value v _ _ false => some v | _ => none
-    let closed := s.closed.filterMap fun (_, p) => if p.role == .linked then some p.v else none
+    let closed := (s.has.toArray.flatMap fun | .value v .. => (s.partsInside v).filterMap fun p => if p.role == .linked then some p.v else none | _ => #[]).toList
     let mut later := #[]
     for v in held ++ closed do
       if v.isFVar && !args.contains v && !later.contains v && mentions v rest then unless ← neverAddress (← inferType v) do later := later.push v
     -- What's in the cell of another one of them already stays there. Otherwise this would never end.
     let inside := later.flatMap s.inside
     later := later.filter (!inside.contains ·)
-    -- And all that's in one cell takes only the register for that cell.
-    let cells := later.foldl (init := #[]) fun out v =>
-      let c := match s.closed.find? (·.2.v == v) with | some (k, _) => if args.contains k.v then v else k.v | none => v
-      if out.contains c then out else out.push c
+    -- And all that's in one cell takes only the register for that cell. If that one came in as an argument, it takes none.
+    let keepers := s.keepers args rest
+    let cell (v : Expr) : Expr := (keepers.find? fun c => c == v || (s.inside c).contains v).getD v
+    later := later.filter fun v => !args.contains (cell v)
+    let cells := later.foldl (init := #[]) fun out v => if out.contains (cell v) then out else out.push (cell v)
     if cells.size < 2 then return none
     unless ← later.allM fun v => return (← getLevel (← inferType v)).isEquiv 1 do return none
     let pair ← later.pop.foldrM (init := later.back!) fun a b => mkAppM ``Prod.mk #[a, b]
@@ -4368,7 +4375,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
     let about := spot.about s
-    let unwanted := s.unwanted (s.inCell? about).isNone
+    let unwanted := s.unwanted m.args (s.inCell? about).isNone
     -- If it's too much already, there's no need to write the rest of it this way.
     if !m.way.packs then
       let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a).eraseDups
@@ -4486,7 +4493,7 @@ partial def costing (s : Now) : MakeM Expr := do
     return ← costing (put e { s with said := means?.toList ++ said })
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
-  let clean (s : Now) (ready : Bool := true) : Now := { s with has := s.has.filter fun h => h matches .value .. && !s.unwanted ready h }
+  let clean (s : Now) (ready : Bool := true) : Now := { s with has := s.has.filter fun h => h matches .value .. && !s.unwanted m.args ready h }
   let s := if m.way.early then s else clean s (s.inCell? (spot.about s)).isNone
   if let some (k, p) := s.inCell? (spot.about s) then
     let s := { s with has := s.has.filter (!s.spare k.v (spot.about s) m.args ·) }

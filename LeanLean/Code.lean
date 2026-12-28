@@ -387,6 +387,7 @@ theorem condOk_each {L : Limits} {n g : Nat} {q : Cond} (h : condOk L n g q = tr
 
 def movesOk (L : Limits) (n got : Nat) : Nat → List (Num × Nat) → Bool
   | _, [] => true
+  | g, (.got k, _) :: more => k < got && movesOk L n got g more
   | g, (a, _) :: more => g < L.room n && a.ok L n got (L.room n - g) && movesOk L n got (g + 1) more
 
 /-- The numbers that are different the next time around, each with its place. -/
@@ -425,10 +426,11 @@ def condCode (n g : Nat) (q : Cond) : List P.Instr :=
   | some (a, i) => P.code n a g ++ [i]
   | none => P.code n (Cond.first q) g ++ P.code n (Cond.second q) (g + 1) ++ [P.compare (P.reg n (Cond.first q) g) (P.reg n (Cond.second q) (g + 1))]
 
-/-- Work out all the new numbers first, and then put each one in its place. One that's in the code already can go there right away, when nobody needs what was there any more. -/
+/-- Work out all the new numbers first, and then put each one in its place. One that's in the code already, or in a register that isn't one of those places, can go there right away, when nobody needs what was there any more. -/
 def moves (n : Nat) : Nat → List (Num × Nat) → List P.Instr
   | _, [] => []
   | g, (.lit v, i) :: more => moves n (g + 1) more ++ P.num (P.param i) v
+  | g, (.got k, i) :: more => moves n g more ++ P.move (P.param i) (P.work n k)
   | g, (a, i) :: more => P.code n a g ++ P.move (P.work n g) (P.reg n a g) ++ moves n (g + 1) more ++ P.move (P.param i) (P.work n g)
 
 /-- Move the things in `keep` to the front, one after the other, from register `j` on. -/
@@ -1341,10 +1343,30 @@ theorem moves_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : L
   | nil => exact ⟨Chip.calm_nil, nofun, fun _ _ _ => rfl⟩
   | cons v todo ih =>
     obtain ⟨a, i⟩ := v
-    simp only [movesOk, Bool.and_eq_true, decide_eq_true_eq] at ok
     simp only [List.map_cons, List.nodup_cons] at once
-    obtain ⟨⟨lt, oka⟩, okm⟩ := ok
     have hi : i < xs.length := inside _ (.head _)
+    by_cases got_ : ∃ k, a = .got k
+    · obtain ⟨k, rfl⟩ := got_
+      simp only [movesOk, Bool.and_eq_true, decide_eq_true_eq] at ok
+      simp only [moves]
+      obtain ⟨qm, vm, km⟩ := ih g s le ok.2 once.2 (fun v hv => inside v (.tail _ hv)) has got
+      obtain ⟨ql, l1, l2⟩ := P.move_right (a := P.work xs.length k) (P.param_own i (by omega)) (P.run s (P.moves xs.length g todo))
+      have rk := P.rank_work _ few k (by omega)
+      refine ⟨qm.append ql, fun v hv => ?_, fun q hq no => ?_⟩
+      · rw [Chip.run_append]
+        rcases List.mem_cons.1 hv with rfl | hv
+        · refine l1.trans ((km _ (by omega) fun v hv e => ?_).trans (got k ok.1))
+          have hv := inside v (.tail _ hv)
+          rw [e, P.rank_param _ few v.2 hv] at rk; omega
+        · refine (l2 _ (P.param_ne _ (by have := inside v (.tail _ hv); omega) _ (by omega) fun e => ?_)).trans (vm v hv)
+          exact once.1 (List.mem_map.2 ⟨v, hv, e⟩)
+      · rw [Chip.run_append]
+        exact (l2 _ (no _ (.head _))).trans (km q hq fun v hv => no v (.tail _ hv))
+    rw [movesOk] at ok
+    rotate_left
+    · exact fun k e => got_ ⟨k, e⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨lt, oka⟩, okm⟩ := ok
     by_cases lit : ∃ v, a = .lit v
     · obtain ⟨w, rfl⟩ := lit
       simp only [moves]
@@ -1361,7 +1383,9 @@ theorem moves_right {xs : List Word} (few : xs.length ≤ P.limits.args) {gs : L
         exact (l2 _ (no _ (.head _))).trans (km q (by omega) fun v hv => no v (.tail _ hv))
     have split : P.moves xs.length g ((a, i) :: todo) =
         P.code xs.length a g ++ P.move (P.work xs.length g) (P.reg xs.length a g) ++ P.moves xs.length (g + 1) todo ++ P.move (P.param i) (P.work xs.length g) := by
-      rw [moves]; exact fun v e => lit ⟨v, e⟩
+      rw [moves]
+      · exact fun v e => lit ⟨v, e⟩
+      · exact fun v e => got_ ⟨v, e⟩
     rw [split]
     have rg := P.rank_work _ few g lt
     obtain ⟨qa, va, -, ka⟩ := Numbers.code_right (N := P.toNumbers) few a g (P.limits.room xs.length - g) s le' le (by omega) oka has got
@@ -1458,9 +1482,17 @@ theorem moves_ok {L : Limits} {n had : Nat} {todo : List (Num × Nat)} : ∀ {g 
   induction todo with
   | nil => nofun
   | cons v todo ih =>
-    intro g ok
-    simp only [movesOk, Bool.and_eq_true] at ok
-    intro w hw
+    intro g ok w hw
+    by_cases got_ : ∃ k i, v = (.got k, i)
+    · obtain ⟨k, i, rfl⟩ := got_
+      simp only [movesOk, Bool.and_eq_true] at ok
+      rcases List.mem_cons.1 hw with rfl | hw
+      · exact ⟨0, ok.1⟩
+      · exact ih ok.2 w hw
+    rw [movesOk] at ok
+    rotate_left
+    · exact fun k e => got_ ⟨k, v.2, Prod.ext e rfl⟩
+    simp only [Bool.and_eq_true] at ok
     rcases List.mem_cons.1 hw with rfl | hw
     · exact ⟨_, ok.1.2⟩
     · exact ih ok.2 w hw
