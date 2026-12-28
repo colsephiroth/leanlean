@@ -184,7 +184,7 @@ theorem looks_past_the_end : ¬ LooksOnly looksPastTheEnd := by
   obtain ⟨own, safe⟩ := (keeps b (by omega)).safe _ _ _ call
   rcases (safe.blind _ .here).1 202 (by decide +kernel) ⟨.ldrb 31 1 2, by decide +kernel, .inr (by decide +kernel : (202 : Word) = 200 + 2)⟩ with h | h | h | h
   · exact (safe.begins _ h).elim (fun h => h rfl) no_stack
-  · exact absurd h (by unfold row; decide)
+  · exact absurd (show row _ _ _ from h) (by unfold row; decide)
   · have h : (Passed.memory b).Has 202 := Lent.lends.1 h
     rw [Piece.Has, Buf.memory_at, address] at h
     exact h (dite_eq_right (by rw [size]; decide))

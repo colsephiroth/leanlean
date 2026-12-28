@@ -94,6 +94,8 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
   get_set : ∀ c k, get (set c k) = k
   set_get : ∀ c, set c (get c) = c
   set_set : ∀ c k k', set (set c k) k' = set c k'
+  /-- The code is in the same memory as everything else. -/
+  inMemory : T.elsewhere = none
   step : ∀ {c m i}, C.here (get c) m = some i → T.chip.step (c, m) = some ((set c (C.exec (get c) m i).1, (C.exec (get c) m i).2), [])
   reads : ∀ {c m i a}, C.here (get c) m = some i → T.chip.reads (c, m) a → row (C.pc (get c)) (C.bytes i).length a ∨ C.loads (get c) i a
   writes : ∀ {c m i a}, C.here (get c) m = some i → T.chip.writes (c, m) a → C.stores (get c) i a
@@ -117,6 +119,10 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
     (((∀ a, row place code.length a → C.wrote (get s.1) a = false) ∧ C.even ∣ place.toNat ∧ R.Back (get s.1) s.2 back) ∧ even (C.sp (get s.1)) ∧ ready s.1) ∧
       Loaded C T.text T.base (get s.1) s.2
   kept : ∀ {c c'}, T.kept c c' ↔ (C.sp (get c') = C.sp (get c) + BitVec.ofNat 64 R.slip ∧ ∀ q ∈ keeps, C.r (get c') q = C.r (get c) q) ∧ ready c'
+
+theorem Speaks.code {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (s : T.chip.S) (a : Word) : T.code s a = s.2 a := code_in K.inMemory s a
+theorem Speaks.takes {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) : T.Takes = row := takes_in K.inMemory
+theorem Speaks.row {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {p a : Word} {n : Nat} : T.Takes p n a ↔ LeanLean.row p n a := by rw [K.takes]
 
 /-! ## Which boxes are where on the stack -/
 

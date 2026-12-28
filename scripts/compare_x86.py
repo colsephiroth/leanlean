@@ -3,8 +3,12 @@
 
 Compares what Lean says with the chip of this very computer: it puts one instruction in the memory of another process, sets all of
 that process's registers, lets the chip do one step, and looks at everything again. Then it does the same with each compiled function, from the
-call to the return. And it asks LLVM's llvm-mc, which other people wrote, whether it reads the same bytes as the same instruction. This samples. It
-proves nothing about the cases it didn't try.
+call to the return. And it asks LLVM's llvm-mc, which other people wrote, whether it reads the same bytes as the same instruction.
+
+It also gets some descriptions of single instructions that are wrong on purpose, from WrongX86.lean. The chip has to disagree with every one of them. So if a comparison leaves something out, or if no case
+gets there, it stops here.
+
+This samples. It proves nothing about the cases it didn't try.
 
 Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (on Linux, on an Intel or AMD chip)
 """
@@ -34,7 +38,8 @@ LINUX = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax pc 
 CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
 FLAGS = [0, 2, 4, 6, 7, 11]  # carry, parity, half, zero, sign, over
 FLAG_BITS = sum(1 << b for b in FLAGS)
-DIRECTION = 1 << 10
+OTHER = bytes(255 - b for b in range(256))
+DIRECTION, RESUME = 1 << 10, 1 << 16
 SHORT = [r.strip("r") for r in CHIP[:8]] + [r + "d" for r in CHIP[8:]]
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -78,11 +83,15 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, kept_codes, kept = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, [], {}, []
+cases, planted, ended, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, kept_codes, kept = [], [], False, {}, {}, {}, {}, {}, {}, {}, {}, {}, [], {}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
+    elif kind == "wrong":
+        planted.append((parts[0], (parts[1], *([int(n) for n in p.split()] for p in parts[2:]))))
+    elif kind == "end":
+        ended = True
     elif kind in ("code", "heap", "value", "row", "make", "refs", "hand"):
         {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "refs": ref_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
     elif kind == "algebra":
@@ -95,8 +104,8 @@ for line in sys.stdin:
         kept.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
-if len(cases) < 1000 or not codes:
-    sys.exit("The cases from Lean are missing.")
+if not (cases and planted and codes and ended):
+    sys.exit("Some of the cases from Lean are missing.")
 
 random.seed(1)
 pid = other_process()
@@ -104,10 +113,9 @@ regs = (ctypes.c_ulonglong * len(LINUX))()
 ptrace(GET, pid, regs)
 base = dict(zip(LINUX, regs), orig_rax=2**64 - 1)
 rest_before = rest(pid)
-memory = {place: bytearray(random.randbytes(PAGE)) for place in DATA}
 box = os.open(f"/proc/{pid}/mem", os.O_RDWR)
-for place in DATA:
-    os.pwrite(box, memory[place], place)
+# What Lean has in memory where nobody put anything else. It looks different everywhere.
+filled = {place: bytes((a * a // 7 + 3 * a) % 251 for a in range(place, place + PAGE)) for place in DATA}
 
 
 def put(state, core, now=None):
@@ -118,46 +126,118 @@ def put(state, core, now=None):
     return out
 
 
-kinds = collections.Counter()
-for text, code, before, after, (spot,), there, then in cases:
-    page = before[0] // PAGE * PAGE
+CARRY, PARITY, HALF, ZERO, SIGN, OVER = range(6)
+# The flags that an instruction leaves behind, if it isn't on this list, are either all worked out (`add`, `sub` and `cmp`) or the old ones. For these, Intel's manual says that some of them are undefined.
+# Then this chip does something, and another one may do something else. So no chip can tell us, and Lean has to say that nobody knows them, and that of no others.
+OPEN = {"and": {HALF}, "or": {HALF}, "xor": {HALF}, "imul": {PARITY, HALF, ZERO, SIGN}, "div": {CARRY, PARITY, HALF, ZERO, SIGN, OVER}}
+# What these look at.
+LOOKS = {"jne": ZERO, "cmovne": ZERO, "jae": CARRY}
+
+
+def open_flags(text, before):
+    """The flags that nobody knows after this instruction."""
+    what, last = text.split()[0], text.split()[-1]
+    old = {i for i, f in enumerate(before[1:7]) if f == 2}
+    if what in ("shl", "shr"):
+        n = (before[7 + 1] if last == "cl" else int(last)) % 64
+        return old if n == 0 else {HALF} if n == 1 else {HALF, OVER}
+    return set() if what in ("add", "sub", "cmp") else OPEN.get(what, old)
+
+
+def step(state, code, data):
+    """One instruction, with this in memory. Gives back the signal that stopped it, all the registers, and which boxes changed."""
     # Whatever is left of the page gets random bytes, so the chip has to find out by itself where the instruction ends.
+    page = state["pc"] // PAGE * PAGE
     around = bytearray(random.randbytes(PAGE))
-    around[before[0] - page:before[0] - page + len(code)] = bytes(code)
+    around[state["pc"] - page:state["pc"] - page + len(code)] = bytes(code)
     os.pwrite(box, around, page)
-    if there:
-        here = spot // PAGE * PAGE
-        memory[here][spot - here:spot - here + len(there)] = bytes(there)
-        os.pwrite(box, bytes(there), spot)
-        memory[here][spot - here:spot - here + len(then)] = bytes(then)
-    state = put(dict(base, flags=base["flags"] | random.choice([0, DIRECTION])), before)
+    for place in DATA:
+        os.pwrite(box, data[place], place)
     regs[:] = [state[n] for n in LINUX]
     ptrace(SET, pid, regs)
     ptrace(STEP, pid)
     status = os.waitpid(pid, 0)[1]
-    if not os.WIFSTOPPED(status) or os.WSTOPSIG(status) != signal.SIGTRAP:
-        sys.exit(f"The chip couldn't do '{text}' ({bytes(code).hex(' ')}).")
+    if not os.WIFSTOPPED(status):
+        sys.exit("The other process is gone.")
     ptrace(GET, pid, regs)
-    now = dict(zip(LINUX, regs))
-    want = put(state, after, now)
-    for n in LINUX:
-        if n != "orig_rax" and now[n] != want[n]:
-            sys.exit(f"After '{text}' ({bytes(code).hex(' ')}) from {state}, Lean says {n} = {want[n]:#x}, and the chip {now[n]:#x}.")
-    if any(os.pread(box, PAGE, place) != memory[place] for place in DATA) or os.pread(box, PAGE, page) != around:
-        sys.exit(f"The chip disagrees about memory after '{text}'.")
-    if rest(pid) != rest_before:
-        sys.exit(f"'{text}' changed something else.")
-    kinds["load" if text.startswith("movzx") and "ptr" in text else "low byte" if text.startswith("movzx") else "store" if text.startswith("mov byte") else "store eight" if text.startswith("mov qword") else
-          "load eight" if "qword ptr" in text else
-          "number" if text.startswith("mov ") and text.split(", ")[1].isdigit() else "low four bytes" if text.startswith("mov ") and text.split(", ")[1].strip("e") in SHORT else
-          text.split()[0] + " number" if text.split(", ")[-1].lstrip("-").isdigit() else
-          "jump to a register" if text.startswith("jmp r") else text.split()[0]] += 1
+    changed = {}
+    for place, was in [*data.items(), (page, around)]:
+        now = os.pread(box, PAGE, place)
+        if now != was:
+            changed.update((place + i, b) for i, (a, b) in enumerate(zip(was, now)) if a != b)
+    return os.WSTOPSIG(status), dict(zip(LINUX, regs)), changed
+
+
+def disagrees(case):
+    """What's wrong with what Lean says about one instruction, if anything is."""
+    text, code, before, wrote, (spot,), there, after, changes, wrote_after = case
+    unknown = {i for i, f in enumerate(before[1:7]) if f == 2}
+    if any(before[0] <= a < before[0] + len(code) for a in wrote):
+        return after and "nobody promises what a core does with bytes that it has just written, and Lean says something"
+    if not after and LOOKS.get(text.split()[0]) in unknown:
+        return None
+    data = dict(filled)
+    if there:
+        here = spot // PAGE * PAGE
+        data[here] = data[here][:spot - here] + bytes(there) + data[here][spot - here + len(there):]
+    start = dict(base, flags=base["flags"] | random.choice([0, DIRECTION]))
+    # If nobody knows a flag, Lean has to be right with it on and with it off.
+    for value in (0, FLAG_BITS) if unknown else (0,):
+        state = put(start, before, dict(flags=value))
+        sign, now, changed = step(state, code, data)
+        if rest(pid) != rest_before:
+            return "it changes something else"
+        if not after:
+            # The chip has to refuse it too. It then turns on a flag of its own for debuggers, which no program sees.
+            now["flags"] &= ~RESUME
+            if sign != signal.SIGFPE or changed or any(now[n] != state[n] for n in LINUX if n != "orig_rax"):
+                return "Lean says that it has no meaning, and the chip does it"
+            continue
+        if sign != signal.SIGTRAP:
+            return f"the chip refuses it, with signal {sign}"
+        want = put(state, after, now)
+        for n in LINUX:
+            if n != "orig_rax" and now[n] != want[n]:
+                return f"Lean says {n} = {want[n]:#x}, and the chip {now[n]:#x}"
+        if changed != dict(zip(changes[::2], changes[1::2])):
+            return f"Lean says that memory changes like this: {changes}, and the chip changes {changed}"
+    if not after:
+        return None
+    if (says := {i for i, f in enumerate(after[1:7]) if f == 2}) != (known := open_flags(text, before)):
+        return f"these flags are open: {known}, and Lean says {says}"
+    # A box counts as written to if the same byte was there before, too. So look once more, with another byte in every box. That's for the instructions that seem to write something, and for some of the others.
+    others = step(state, code, {place: was.translate(OTHER) for place, was in data.items()})[2] if changed or wrote_after != wrote or random.random() < 0.1 else {}
+    if set(wrote_after) != set(wrote) | set(changed) | set(others):
+        return f"Lean says that it has written to {wrote_after} now, and the chip has written to {[*changed, *others]}"
+    return None
+
+
+def kind(text):
+    what, last = text.split()[0], text.split()[-1]
+    if what in ("mov", "movzx"):
+        first = text.split(maxsplit=1)[1].split(", ")[0]
+        return ("load" if what == "movzx" and "ptr" in text else "low byte" if what == "movzx" else "store" if first.startswith("byte") else "store eight" if first.startswith("qword") else
+                "load eight" if "ptr" in text else "number" if last.isdigit() else "low four bytes" if last.strip("e") in SHORT else "mov")
+    return "jump to a register" if text.startswith("jmp r") else what + " number" if ", " in text and last.lstrip("-").isdigit() else what
+
+
+kinds, unclear = collections.Counter(), 0
+for case in cases:
+    if wrong := disagrees(case):
+        sys.exit(f"'{case[0]}' ({bytes(case[1]).hex(' ')}) from {case[2]}: {wrong}.")
+    kinds[kind(case[0])] += 1
+    unclear += not case[6]
 if len(kinds) != 35:
     sys.exit("Not every instruction was tried.")
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
-print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): this chip agrees ({chip}).")
+print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): this chip agrees ({chip}). In {unclear} of them, Lean says that it has no meaning.")
 
+# If somebody described the chip like this, would it be noticed?
+for what, case in planted:
+    if not disagrees(case):
+        sys.exit(f"This is wrong on purpose, and nobody notices: {what}. The case is '{case[0]}' from {case[2]}.")
+print(f"{len(planted)} descriptions that are wrong on purpose: this chip disagrees with every one of them.")
 
 
 # Whole functions, at full speed. The place to go back to has an instruction that stops the process.
