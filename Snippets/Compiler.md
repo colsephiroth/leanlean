@@ -1015,6 +1015,15 @@ def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
 - **Math:** itemAt(xs, i) = [xᵢ] for i ∈ {0, …, |xs| − 1}
 - **English:** the type of `i` speaks of `xs`, the other argument. That's fine, also when one such function calls another.
 
+In a structure, a proof can also be about another field. A `String.Slice` is a piece of a text: the text, two places in it, and the proofs that a letter starts at each of them:
+
+```lean
+def upToThere (s : String.Slice) (a b : s.Pos) : s.Subslice := if h : a ≤ b then s.subslice a b h else s.subslice b b (by simp)
+```
+
+- **Math:** upToThere(s, a, b) = (a, b) if a ≤ b, and (b, b) otherwise
+- **English:** the part of `s` from `a` up to `b`, or nothing if `b` comes first. What's in memory is only the two places. `h` goes into the answer as a proof, so the machine code has nothing of it.
+
 The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
 
 ### Deciding a question

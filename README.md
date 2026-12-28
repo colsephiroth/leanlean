@@ -405,6 +405,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
+- `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
