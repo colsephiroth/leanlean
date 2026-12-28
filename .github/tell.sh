@@ -1,5 +1,5 @@
 #!/bin/bash
-# After a check of main: opens an issue if it didn't pass, and closes it again once it passes. check.yml, arm.yml and snippets.yml each have an issue of their own, so one that passes never closes another's.
+# After a check of main: opens an issue if it didn't pass, and closes it again once it passes. check.yml, arm.yml, demo.yml and snippets.yml each have an issue of their own, so one that passes never closes another's.
 # PASSED is true or not, JOBS are the names of the jobs that count, RUN is where to read more, and TITLE is what the issue is called. MEANS can say what it means, if it isn't about the proofs.
 set -e
 # Two checks of main can run at the same time, and the older one can end last. What it found doesn't count any more then, whether it's good or bad. If GitHub doesn't answer this, it counts.

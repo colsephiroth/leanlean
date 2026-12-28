@@ -851,49 +851,63 @@ def andThen (a b c : Expr) (h h' : Option Expr) : MetaM (Option Expr) := do
     let type ← inferType c
     return some <| mkApp6 (mkConst ``Eq.trans [← getLevel type]) type a b c h h'
 
-/-- `e` with `v` in it, where a proof in `e` may be right only because `v` is what it is. Each such proof gets `is : old = v`, so that it's right for every `v`. -/
-partial def forEvery (old v is : Expr) (e : Expr) (names := false) : MetaM Expr := do
-  unless mentions v e do return e
+/-- `x : t` for `v`, and `is : old = v`. This is the same proof for `old`. -/
+def forOld (old v is x t : Expr) : MetaM Expr := do
+  let α ← inferType old
+  let motive ← withLocalDeclD `z α fun z => do withLocalDeclD `h (← mkEq v z) fun h => do
+    mkLambdaFVars #[z, h] (t.replaceFVars #[v, is] #[z, ← mkEqTrans is h])
+  return mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, v, motive, x, old, ← mkEqSymm is]
+
+/-- `e` with `v` in it, where a proof in `e` may be right only because `v` is what it is. Each such proof gets `is : old = v`, so that it's right for every `v`.
+
+`known` has what `e` itself gets a proof of, like `h` in `if h : p then … else …`, if that's about `v`. The second one of each pair is the same proof for `old`. -/
+partial def forEvery (old v is : Expr) (e : Expr) (names := false) (known : Array (Expr × Expr) := #[]) : MetaM Expr := do
+  let aboutKnown (e : Expr) : Bool := known.any fun (x, _) => mentions x e
+  unless mentions v e || aboutKnown e do return e
+  let go (e : Expr) (known := known) : MetaM Expr := forEvery old v is e names known
   match e with
-  | .mdata d b => return .mdata d (← forEvery old v is b names)
-  | .proj c i s => return .proj c i (← forEvery old v is s names)
+  | .mdata d b => return .mdata d (← go b)
+  | .proj c i s => return .proj c i (← go s)
   | .lam n t b bi => do
-    let t ← forEvery old v is t names
-    withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← forEvery old v is (b.instantiate1 x) names)
+    let t ← go t
+    withLocalDecl n bi t fun x => do mkLambdaFVars #[x] (← go (b.instantiate1 x) (← knowing_ x t))
   | .forallE n t b bi => do
-    let t ← forEvery old v is t names
-    withLocalDecl n bi t fun x => do mkForallFVars #[x] (← forEvery old v is (b.instantiate1 x) names)
+    let t ← go t
+    withLocalDecl n bi t fun x => do mkForallFVars #[x] (← go (b.instantiate1 x) (← knowing_ x t))
   | .letE n t w b _ =>
-    if names then return ← withLetDecl n (← forEvery old v is t names) (← forEvery old v is w names) fun x => do mkLetFVars (usedLetOnly := false) #[x] (← forEvery old v is (b.instantiate1 x) names)
-    forEvery old v is (b.instantiate1 w)
+    if names then return ← withLetDecl n (← go t) (← go w) fun x => do mkLetFVars (usedLetOnly := false) #[x] (← go (b.instantiate1 x))
+    go (b.instantiate1 w)
   | .app .. =>
-    let mut f ← forEvery old v is e.getAppFn names
+    let mut f ← go e.getAppFn
     let mut type ← inferType f
     for a in e.getAppArgs do
       unless type.isForall do type ← whnf type
       let .forallE _ d b _ := type | throwError "not a function"
-      let a' ← if !mentions v a && !mentions v d then pure a
+      let a' ← if !mentions v a && !aboutKnown a && !mentions v d then pure a
         else if ← isProp d then do
+          -- What `e` gets may be just what's asked for here.
+          if ← pure (known.any (·.1 == a)) <&&> do isDefEq (← inferType a) d then pure a else
+          let proof := a.replaceFVars (#[v] ++ known.map (·.1)) (#[old] ++ known.map (·.2))
+          if !mentions v d && !mentions is d then pure proof else
           let α ← inferType old
           let motive ← mkLambdaFVars #[v, is] d
-          pure <| mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, old, motive, a.replaceFVar v old, v, is]
-        else if !mentions v a then asksAbout a d
-        else forEvery old v is a names
+          pure <| mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, old, motive, proof, v, is]
+        else if !mentions v a && !aboutKnown a then asksAbout a d
+        else go a
       f := mkApp f a'
       type := b.instantiate1 a'
     return f
   | _ => return e
 where
+  knowing_ (x t : Expr) : MetaM (Array (Expr × Expr)) := do
+    if ← pure (mentions v t) <&&> isProp t then return known.push (x, ← forOld old v is x t)
+    return known
   /-- `a` is a function that asks for a proof about `old`, like one side of `match h : n with …`. From here on it gets that proof about `v`, for which `d` is the type. -/
   asksAbout (a d : Expr) : MetaM Expr := do
     let .forallE n t b bi := d | return a
     unless mentions v d do return a
     withLocalDecl n bi t fun x => do
-      let x' ← if mentions v t && (← isProp t) then do
-          let α ← inferType old
-          let motive ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq v z) fun h => do mkLambdaFVars #[z, h] (t.replaceFVar v z)
-          pure (mkAppN (mkConst ``Eq.rec [0, ← getLevel α]) #[α, v, motive, x, old, ← mkEqSymm is])
-        else pure x
+      let x' ← if mentions v t && (← isProp t) then forOld old v is x t else pure x
       mkLambdaFVars #[x] (← asksAbout (a.beta #[x']) (b.instantiate1 x))
 
 /-- The same, and names in `e` stay if that's right. If a proof needs to know what such a name stood for before, what it stands for goes in its place. -/

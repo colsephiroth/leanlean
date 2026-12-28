@@ -1,0 +1,16 @@
+import Tests.Places
+import LeanLean.Making
+import LeanLean.Pool.Arm
+
+/-! Functions from `Tests/Places.lean` as Arm machine code. -/
+
+namespace Tests.Making
+
+compile_def wholeText for arm
+compile_def atItsEnd for arm
+compile_def upToThere for arm
+compile_def fromThere for arm
+compile_def stretch? for arm
+compile_def other? for arm
+
+end Tests.Making
