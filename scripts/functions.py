@@ -1447,6 +1447,15 @@ def insert_var(v, vs):
     return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
 
 
+def open_counts(xs, k):
+    """How the count goes, letter by letter."""
+    return list(itertools.accumulate(xs, lambda n, c: n + 1 if c == ord("(") else 0 if c == ord(")") else n + 2, initial=k))
+
+
+def open_room(xs, k):
+    return sum(number_room(n + 2, words_of(n) + 1) for n in open_counts(xs, k))
+
+
 MAKES = {
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
@@ -1651,6 +1660,17 @@ MAKES = {
     "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
     "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
     "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
+    # A `match` that takes more than one look at a constructor.
+    "kindOf": ([INTS], "nat", lambda xs: 0 if not xs else 1 if xs[0] == 0 else 2 if xs[0] == -1 else 3 if xs[:2] == [5, -7] else 0, lambda xs: 0, 0),
+    "placeOf": ([("array", "letter"), "nat"], ("option", "nat"), lambda xs, i: (0 if xs[i] == ord("z") else i,) if i < len(xs) else None, lambda xs, i: 16, None),
+    "openCount": ([("array", "letter"), "nat"], "nat", lambda xs, k: open_counts(xs, k)[-1], lambda xs, k: open_room(xs, k), None),
+    "upToTwo": ([ARRAY], "nat", lambda xs: sum(xs) if len(xs) < 3 else 9, lambda xs: sum_room(*xs) if len(xs) == 2 else 0, None),
+    "threeLess": ([("option", "nat")], "nat", lambda o: 7 if o is None else o[0] - 3 if o[0] > 2 else o[0] + 10, lambda o: downs(o[0], range(3)) if o else 0, None),
+    "takenApart": ([INTS], "nat", lambda xs: max(abs(xs[0]) - 1, 0) if xs else 0, lambda xs: 2 * number_room(abs(xs[0]), words_of(xs[0])) if xs else 0, None),
+    "unlessZero": (["int"], ("option", "int"), lambda i: (i,) if i else None, lambda i: 16, None),
+    "aboveThree": (["nat"], "nat", lambda n: n - 4, lambda n: downs(n, range(4)), None),
+    "firstTwo": ([NATS], "nat", lambda xs: xs[min(len(xs), 2) - 1] if xs else 7, lambda xs: 0, 0),
+    "frontOf": ([NATS], "nat", lambda xs: xs[0], lambda xs: 0, 0),
     # Numbers whose width is an argument. In memory each one is a plain number, and it's below 2ʷ.
     "wideSum": (["nat"] * 3, "nat", lambda w, x, y: (x + y) % 2**w, lambda w, x, y: sum_room(x, y) + cut_to(x + y, w), None),
     "wideMinus": (["nat"] * 3, "nat", lambda w, x, y: (x - y) % 2**w, lambda w, x, y: power_room(2, w) + number_room(2**w, words_of(2**w)) + sum_room(2**w - y, x) + cut_to(2**w - y + x, w), None),
@@ -1845,6 +1865,23 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = [x or 1 for x in xs[0]]
                     if xs[0] and random.random() < 0.5:
                         xs[0][random.randrange(len(xs[0]))] = 0
+                if name == "Making.kindOf" and random.random() < 0.7:
+                    xs[0] = [random.choice([0, -1, 5, -7]) for _ in range(random.randrange(3))]
+                if name == "Making.takenApart" and random.random() < 0.7:
+                    xs[0] = [random.choice([0, 1, -1, 2, -2, some("int")])]
+                if name in ("Making.placeOf", "Making.openCount"):
+                    # Often a letter that the function knows, and a place in the array.
+                    xs[0] = [random.choice([x, *map(ord, "z()")]) for x in xs[0]]
+                    if name == "Making.placeOf":
+                        xs[1] = random.randrange(len(xs[0]) + 2)
+                if name == "Making.upToTwo":
+                    xs[0] = xs[0][:random.randrange(5)]
+                if name == "Making.threeLess" and xs[0] and random.random() < 0.7:
+                    xs[0] = (random.randrange(6),)
+                if name == "Making.aboveThree":
+                    xs[0] += 4
+                if name == "Making.frontOf":
+                    xs[0] = xs[0] or [some("nat")]
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":

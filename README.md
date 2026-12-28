@@ -414,6 +414,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.
 - `Decided.lean`, `X86/Decided.lean` and `Arm/Decided.lean`: functions that answer `Decidable p`, and ones that ask those, and their machine code.
 - `LettersLook.lean`, `X86/LettersLook.lean` and `Arm/LettersLook.lean`: functions that answer with a letter or a number of two or four bytes, and ones that look at the letters of a string.
+- `Matches.lean`, `X86/Matches.lean` and `Arm/Matches.lean`: functions with a `match` on something written out, like a letter or a number below 0, on a number inside of something else, or with a proof in it, and their machine code.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.

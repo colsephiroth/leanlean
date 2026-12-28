@@ -1929,7 +1929,10 @@
     "Tests/Arm/Proofs.lean",
     "Tests/Decided.lean",
     "Tests/X86/Decided.lean",
-    "Tests/Arm/Decided.lean"
+    "Tests/Arm/Decided.lean",
+    "Tests/Matches.lean",
+    "Tests/X86/Matches.lean",
+    "Tests/Arm/Matches.lean"
    ],
    "defs": [
     {

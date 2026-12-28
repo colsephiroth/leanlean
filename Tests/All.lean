@@ -49,6 +49,7 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Refs
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.AnySizeClaims
@@ -107,6 +108,7 @@ import Tests.Arm.WithIOLoops
 import Tests.Arm.Refs
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
+import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
