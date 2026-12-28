@@ -92,16 +92,14 @@ def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Uni
     let args := said.getAppArgs
     let last := args.size - 1
     let stack := args[last]!
-    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere
-    -- With references, how much room it needs can depend on what's in them, so nobody counts that.
-    let onRefs := said.isAppOf `LeanLean.MakesOn
-    unless args.contains code && (isMaking || onRefs || said.isAppOf ``Returns || said.isAppOf ``Comes || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
+    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere || said.isAppOf `LeanLean.MakesOn
+    unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Comes || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
     let nat := mkConst ``Nat
     let some_ (n : Expr) := mkApp2 (mkConst ``Option.some [0]) nat n
     let room ← if isMaking then pure (some_ args[last - 1]!) else do
       -- `Returns` says that the answer has only memory that came with the argument. That's no new memory, unless the argument is where new memory comes from.
       let isSource (e : Expr) := e.isConstOf ``Pool || e.isConstOf ``Heap || e.isConstOf ``Heap.Raw
-      let unsaid := onRefs || said.isAppOf ``Runs || ((← instantiateMVars (← inferType args[7]!)).find? isSource).isSome
+      let unsaid := said.isAppOf ``Runs || ((← instantiateMVars (← inferType args[7]!)).find? isSource).isSome
       pure <| if unsaid then mkApp (mkConst ``Option.none [0]) nat else some_ (mkNatLit 0)
     -- The same arguments as `f`.
     let its := ((args.find? (·.getAppFn.isConstOf f)).map (·.getAppArgs)).getD #[]
@@ -219,6 +217,8 @@ where
       if let .str t "casesOn" := c then if let some (.inductInfo i) := (← getEnv).find? t then
         let first := i.numParams + 1 + i.numIndices + 1
         return few (← args[first:first + i.ctors.length].toArray.toList.flatMapM (through self))
+      -- The rest, after a step with references. How much that is can depend on what's in them.
+      if c == `LeanLean.Course.room then return ← lambdaTelescope args[2]! fun _ b => through self b
       -- A function that somebody handed over.
       if c == ``Lib.room then
         modify ({ · with handed := true })
