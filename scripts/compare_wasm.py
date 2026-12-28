@@ -57,7 +57,10 @@ def shell(name, say, *command):
     path = os.path.join(HERE.name, re.sub(r"\W", "_", name) + ".js")
     with open(path, "w") as f:
         f.write(f"const cases = {json.dumps(CASES)};\n{SCRIPT}\n{say}(JSON.stringify(work(cases)));\n")
-    done = subprocess.run([*command, path], capture_output=True, text=True, timeout=600)
+    try:
+        done = subprocess.run([*command, path], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{name} is still running after ten minutes.")
     if done.returncode != 0:
         sys.exit(f"{name} didn't get through:\n{(done.stdout[-500:] + done.stderr)[-1500:]}")
     return json.loads(done.stdout)

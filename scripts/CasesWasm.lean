@@ -1,5 +1,6 @@
 import LeanLean.Wasm.Target
 import Tests.Random
+import Tests.Wasm
 
 /-! Writes test cases for `compare_wasm.py`: what our description of WebAssembly says that a module does, which modules it says that an engine takes, and which instructions our decoder sees in random bytes.
 One case per line. -/
@@ -62,7 +63,10 @@ def follow (c : Core) (steps : Nat) : IO (Option End) := do
   let mut least := c.left
   for n in [0:steps] do
     if s.1.now.place = out then
-      return some ⟨some s.1.gave, boxes.eraseDups.map fun a => (a, s.2 a), c.left - least, n⟩
+      let some f := c.file.head? | throw (.userError "There's no function 0.")
+      unless s.1.gave.length = f.gives do throw (.userError "The function gave another number of answers.")
+      -- The answers are where a claim looks for them.
+      return some ⟨some ((fromJS.answer.take f.gives).map (· s.1)), boxes.eraseDups.map fun a => (a, s.2 a), c.left - least, n⟩
     let next ← if s.1.now.place = 0 then pure ((machine.step s).map (·.1)) else do
       let place := s.1.now.place.toNat
       let i := Instr.decode fun k => bytes[place + k]?.getD 0
@@ -86,8 +90,10 @@ def begin_ (m : Module) (args : List Word) (left pages : Nat) : Core :=
 /-- Write down one run. There's far more room for calls than it can need. -/
 def tryRun (what : String) (m : Module) (args : List Word) (pages : Nat) (left : Nat := 2 ^ 30) : IO Bool := do
   unless decide m.Fine do throw (.userError s!"This module isn't fine: {repr m}")
-  let some e ← follow (begin_ m args left pages) 3000 | return false
-  if e.answers.isSome ∧ e.answers.map List.length ≠ m.head?.map Function.gives then throw (.userError "The function gave another number of answers.")
+  let c := begin_ m args left pages
+  -- And so are the arguments.
+  unless (fromJS.argument.take args.length).map (· c) = args do throw (.userError "The arguments aren't where a claim has them.")
+  let some e ← follow c 3000 | return false
   let answers := match e.answers with | none => "stop" | some (l : List Word) => numbers (l.map BitVec.toNat)
   IO.println s!"run;{what};{hex m.bytes};{numbers (args.map BitVec.toNat)};{pages};{answers};{numbers (e.boxes.flatMap fun (a, b) => [a.toNat, b.toNat])}"
   return true
@@ -97,7 +103,7 @@ def tryRun (what : String) (m : Module) (args : List Word) (pages : Nat) (left :
 A function gets everything that's in the state as arguments, does one instruction, and gives all of it back: what's on the pile and what's in every local. So anything that the instruction does shows. -/
 
 /-- Bring the pile into a state where only long numbers are on it, and give back everything: first the pile, then the locals. An engine doesn't let anybody look below a short number, so each one becomes a long one first. -/
-def giveAll (kinds : List Kind) (locals : Nat) : Function :=
+def giveAll (kinds : List Wasm.Kind) (locals : Nat) : Function :=
   let n := kinds.length
   -- The top of the pile goes to a fresh local, and so on down. Then all of them come back in order.
   let down := (List.range n).flatMap fun k => (if kinds[k]? = some .short then [Instr.extend] else []) ++ [.set (BitVec.ofNat 32 (locals + k))]
@@ -105,7 +111,7 @@ def giveAll (kinds : List Kind) (locals : Nat) : Function :=
   ⟨locals, n, n + locals, down ++ up⟩
 
 /-- A function that gets `kinds.length` numbers for the pile, the lowest first, and then `locals` others. It puts the first ones on the pile, and then does `code`. `then_` is what's on the pile after that. -/
-def around (kinds : List Kind) (locals : Nat) (code : List Instr) (then_ : List Kind) : Function :=
+def around (kinds : List Wasm.Kind) (locals : Nat) (code : List Instr) (then_ : List Wasm.Kind) : Function :=
   let n := kinds.length
   let all := giveAll then_ (n + locals)
   let push := (List.range n).flatMap fun k => Instr.get (BitVec.ofNat 32 k) :: if kinds[n - 1 - k]? = some .short then [.wrap] else []
@@ -134,7 +140,7 @@ def tryOne : IO Unit := do
   let pages ← oneOf [0, 1, 1, 1, 2]
   let long := number
   let few : IO (BitVec 32) := return BitVec.ofNat 32 (← below 5)
-  let one (what : String) (i : Instr) (kinds then_ : List Kind) (args : List Word) : IO Unit := do
+  let one (what : String) (i : Instr) (kinds then_ : List Wasm.Kind) (args : List Word) : IO Unit := do
     let below_ ← long
     -- One more number is on the pile below what the instruction takes, and three more locals are there.
     let f := around (kinds ++ [.long]) 3 [i] (then_ ++ [.long])
@@ -328,6 +334,10 @@ def main : IO Unit := do
     let rounds := BitVec.ofNat 64 (← below 20)
     let args ← (List.range f.gets).mapM fun i => do if i = 0 then return rounds else if ← chance 3 then return BitVec.ofNat 64 (← address pages) else number
     discard <| tryRun "whole" m args pages
+  -- The modules in Tests/Wasm.lean, which there are proofs about.
+  for (m, args) in [(Tests.Wasm.double, [[0], [5], [2 ^ 63 + 1]]), (Tests.Wasm.twice, [[5], [2 ^ 62 + 3]]), (Tests.Wasm.rounds, [[0], [1], [200]]), (Tests.Wasm.clear, [[1, 0], [10, 65535], [1, 65536]]), (Tests.Wasm.peek, [[5], [65535], [65536]])] do
+    for args in args do discard <| tryRun "from Tests/Wasm.lean" m (args.map (BitVec.ofNat 64)) 1
+  tryFine Tests.Wasm.refused
   for _ in [0:1500] do tryFine (← spoiled)
   for _ in [0:3000] do tryFine (← garbage)
   -- Right at what an engine has to take, and one more. compare_wasm.py does the two that Lean would take too long for.

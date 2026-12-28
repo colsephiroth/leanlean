@@ -539,22 +539,28 @@ private theorem counted_more {α : Type} {f : α → List Byte} {P : α → Prop
   obtain ⟨l, h⟩ := five_more la lb h
   exact (row_more (r := []) (s := []) once l ha hb (by simpa using h)).1
 
-theorem Function.Fine.small {m : Module} {f : Function} (h : f.Fine m) : f.gets < 2 ^ 32 ∧ f.gives < 2 ^ 32 ∧ f.more < 2 ^ 32 ∧ f.body.length < 2 ^ 32 := by
-  obtain ⟨a, b, c, d, -⟩ := h
+/-- **English:** every number in the file fits in its five bytes. That's always so in a file that an engine takes, and in many others too. -/
+def Module.Short (m : Module) : Prop := m.length < 2 ^ 32 ∧ m.bytes.length < 2 ^ 32 ∧ ∀ f ∈ m, f.gets < 2 ^ 32 ∧ f.gives < 2 ^ 32 ∧ f.more < 2 ^ 32 ∧ f.body.length < 2 ^ 32
+
+instance (m : Module) : Decidable m.Short := by unfold Module.Short; infer_instance
+
+theorem Module.Fine.short {m : Module} (h : m.Fine) : m.Short := by
+  have few : most < 2 ^ 32 := by decide
   have : longest < 2 ^ 32 := by decide
+  refine ⟨Nat.lt_of_le_of_lt h.2.1 few, Nat.lt_of_le_of_lt h.2.2.1 (by decide), fun f hf => ?_⟩
+  obtain ⟨a, b, c, d, -⟩ := h.2.2.2 f hf
   omega
 
 private theorem types_eq (m : Module) : m.map Function.type = (m.map fun f => (f.gets, f.gives)).map fun a => (⟨a.1, 0, a.2, []⟩ : Function).type := by
   rw [List.map_map]; rfl
 
-/-- **Math:** if m and m' are fine and bytes(m) = bytes(m'), then m = m'
+/-- **Math:** if m and m' are short and bytes(m) = bytes(m'), then m = m'
 
 **English:** no file stands for two modules. So whoever has the bytes of a file knows everything about it, and a claim about those bytes can't mean another module. -/
-theorem Module.bytes_once {m m' : Module} (fine : m.Fine) (fine' : m'.Fine) (h : m.bytes = m'.bytes) : m = m' := by
-  have few : most < 2 ^ 32 := by decide
-  have short {m : Module} (fine : m.Fine) : m.length < 2 ^ 32 ∧ (counted (m.map Function.type)).length < 2 ^ 32 ∧
+theorem Module.bytes_once {m m' : Module} (fine : m.Short) (fine' : m'.Short) (h : m.bytes = m'.bytes) : m = m' := by
+  have short {m : Module} (fine : m.Short) : m.length < 2 ^ 32 ∧ (counted (m.map Function.type)).length < 2 ^ 32 ∧
       (counted ((List.range m.length).map fun i => five (BitVec.ofNat 32 i))).length < 2 ^ 32 := by
-    obtain ⟨-, l, b, -⟩ := fine
+    obtain ⟨l, b, -⟩ := fine
     simp only [Module.bytes, Module.front, sized, List.length_append, List.length_cons] at b
     omega
   obtain ⟨l, t, i⟩ := short fine
@@ -562,10 +568,10 @@ theorem Module.bytes_once {m m' : Module} (fine : m.Fine) (fine' : m'.Fine) (h :
   simp only [Module.bytes, Module.front, List.cons_append, List.append_assoc, List.cons.injEq, true_and, List.nil_append] at h
   obtain ⟨types, h⟩ := sized_more t t' h
   rw [types_eq, types_eq] at types
-  have small {m : Module} (fine : m.Fine) : ∀ a ∈ m.map (fun f => (f.gets, f.gives)), a.1 < 2 ^ 32 ∧ a.2 < 2 ^ 32 := by
+  have small {m : Module} (fine : m.Short) : ∀ a ∈ m.map (fun f => (f.gets, f.gives)), a.1 < 2 ^ 32 ∧ a.2 < 2 ^ 32 := by
     intro a ha
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 ha
-    have := (fine.2.2.2 f hf).small
+    have := fine.2.2 f hf
     exact ⟨this.1, this.2.1⟩
   have types := counted_more (P := fun a : Nat × Nat => a.1 < 2 ^ 32 ∧ a.2 < 2 ^ 32) type_more (by simpa using l) (by simpa using l') (small fine) (small fine') types
   have same : m.length = m'.length := by simpa using congrArg List.length types
@@ -573,17 +579,17 @@ theorem Module.bytes_once {m m' : Module} (fine : m.Fine) (fine' : m'.Fine) (h :
   simp only [List.cons.injEq, true_and, List.append_cancel_left_eq] at h
   have h := List.append_inj_right h rfl
   have bodies : m.map Function.body = m'.map Function.body := by
-    have small {m : Module} (fine : m.Fine) : ∀ a ∈ m.map Function.body, a.length < 2 ^ 32 := by
+    have small {m : Module} (fine : m.Short) : ∀ a ∈ m.map Function.body, a.length < 2 ^ 32 := by
       intro a ha
       obtain ⟨f, hf, rfl⟩ := List.mem_map.1 ha
-      exact (fine.2.2.2 f hf).small.2.2.2
+      exact (fine.2.2 f hf).2.2.2
     refine (row_more (f := sized) (r := []) (s := []) (P := fun a => a.length < 2 ^ 32) (fun _ _ _ _ => sized_more) (by simpa using same) (small fine) (small fine') ?_).1
     simpa [List.flatMap_map] using h
   refine List.ext_getElem same fun i hi hi' => ?_
   have a := List.getElem_of_eq types (by simpa using hi)
   have b := List.getElem_of_eq bodies (by simpa using hi)
   simp only [List.getElem_map, Prod.mk.injEq] at a b
-  obtain ⟨more, code⟩ := body_once (fine.2.2.2 _ (List.getElem_mem hi)).small.2.2.1 (fine'.2.2.2 _ (List.getElem_mem hi')).small.2.2.1 b
+  obtain ⟨more, code⟩ := body_once (fine.2.2 _ (List.getElem_mem hi)).2.2.1 (fine'.2.2 _ (List.getElem_mem hi')).2.2.1 b
   exact Function.ext a.1 more a.2 code
 
 /-! ## What the machine does -/

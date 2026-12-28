@@ -52,9 +52,31 @@ def justCalled (m : Module) (args : List Word) (back : Word) (stack : Nat) (mem 
 
 private theorem range_at {β : Type} (f : Nat → β) {n i : Nat} (h : i < n) : ((List.range n).map f)[i]? = some (f i) := by rw [List.getElem?_map, List.getElem?_range h]; rfl
 
-theorem argument_at {i : Nat} (h : i < 1000) : arguments[i]? = some fun c => c.now.locals[i]?.getD 0 := by rw [arguments]; exact range_at _ h
-theorem answer_at {i : Nat} (h : i < 1000) : answers[i]? = some fun c => c.gave[i]?.getD 0 := by rw [answers]; exact range_at _ h
-theorem many_arguments : fromJS.argument.length = 1000 := by show arguments.length = _; rw [arguments, List.length_map, List.length_range]
+theorem argument_at {i : Nat} (h : i < 1000) : arguments[i]? = some fun c => c.now.locals[i]?.getD 0 := by unfold arguments; exact range_at (fun i (c : Core) => c.now.locals[i]?.getD 0) h
+theorem answer_at {i : Nat} (h : i < 1000) : answers[i]? = some fun c => c.gave[i]?.getD 0 := by unfold answers; exact range_at (fun i (c : Core) => c.gave[i]?.getD 0) h
+theorem many_arguments : fromJS.argument.length = 1000 := by show arguments.length = _; unfold arguments; exact (List.length_map _).trans List.length_range
+
+/-- **English:** that's a proper call, if an engine takes the file, the function gets as many numbers as there are in the argument, and the argument's memory is there. -/
+theorem is_a_call {α : Type} [Passed α] {m : Module} (fine : m.Fine) {f : Function} (first : m.head? = some f) {x : α} (gets : f.gets = (Passed.words 64 x).length) {mem : Mem 64}
+    (has : (Passed.memory x).In mem) (lent : ∀ c ∈ Passed.lent x, c.In mem) (apart : ∀ a : Word, (Passed.memory x).Has a → ¬ Passed.Lends x a)
+    (near : ∀ a : Word, (Passed.memory x).Has a ∨ Passed.Lends x a → a.toNat < 2 ^ 32 - 1) {back : Word} (outside : m.bytes.length ≤ back.toNat) (stack : Nat) :
+    Call fromJS m.bytes 0 back x (justCalled m (Passed.words 64 x) back stack mem) stack := by
+  have few : f.gets ≤ 1000 := (fine.2.2.2 f (List.mem_of_mem_head? first)).1
+  have short := fine.2.2.1
+  refine ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, has, lent⟩, ⟨rfl, rfl, fine, (by show 2 ^ 32 - 1 < 2 ^ 32; decide), ⟨f, first, gets.symm⟩, rfl, rfl, rfl, _, rfl, rfl⟩, fun a h => ⟨id, apart a h, id⟩, ?_,
+    fun _ h => h.elim, fun a h => ?_, Nat.le_refl _⟩
+  · show m.bytes[(0 + BitVec.ofNat 64 i).toNat]?.getD 0 = _
+    rw [show (0 + BitVec.ofNat 64 i).toNat = i by simp; omega, List.getElem?_eq_getElem hi]; rfl
+  · show arguments[i]?.map _ = _
+    rw [argument_at (by omega)]
+    show some ((Passed.words 64 x)[i]?.getD 0) = _
+    rw [List.getElem?_eq_getElem hi]; rfl
+  · unfold row; simpa using outside
+  · rcases h with h | h | h | h
+    · exact near a (.inl h)
+    · exact h.elim
+    · exact near a (.inr h)
+    · exact h.elim
 
 /-- **Math:** let Returns(code, x, y, n). If m has memory(x) and lent(x) in it, those two share no box, and all their boxes are below 2³² − 1, then there's a call of the code with x and n
 
@@ -64,21 +86,6 @@ theorem can_be_called {α β : Type} [Passed α] [Passed β] {code : List Byte} 
     (has : (Passed.memory x).In mem) (lent : ∀ c ∈ Passed.lent x, c.In mem) (apart : ∀ a : Word, (Passed.memory x).Has a → ¬ Passed.Lends x a)
     (near : ∀ a : Word, (Passed.memory x).Has a ∨ Passed.Lends x a → a.toNat < 2 ^ 32 - 1) : ∃ s, Call fromJS code 0 (BitVec.ofNat 64 (2 ^ 40)) x s stack := by
   obtain ⟨m, rfl, fine, f, first, gets, -⟩ := claim.accepted
-  have fits : (Passed.words 64 x).length ≤ 1000 := Nat.le_trans claim.fits (Nat.le_of_eq many_arguments)
-  have short := fine.2.2.1
-  refine ⟨justCalled m (Passed.words 64 x) _ stack mem, fun i hi => ?_, rfl, ⟨fun i hi => ?_, has, lent⟩,
-    ⟨rfl, rfl, fine, Nat.lt_succ_self _, ⟨f, first, gets.symm⟩, rfl, rfl, rfl, _, rfl, rfl⟩, fun a h => ⟨id, apart a h, id⟩, ?_, fun _ h => h.elim, fun a h => ?_, Nat.le_refl _⟩
-  · show m.bytes[(0 + BitVec.ofNat 64 i).toNat]?.getD 0 = _
-    rw [show (0 + BitVec.ofNat 64 i).toNat = i by simp; omega, List.getElem?_eq_getElem hi]; rfl
-  · show arguments[i]?.map _ = _
-    rw [argument_at (by omega)]
-    show some ((Passed.words 64 x)[i]?.getD 0) = _
-    rw [List.getElem?_eq_getElem hi]; rfl
-  · unfold row; simp; omega
-  · rcases h with h | h | h | h
-    · exact near a (.inl h)
-    · exact h.elim
-    · exact near a (.inr h)
-    · exact h.elim
+  exact ⟨_, is_a_call fine first gets has lent apart near (Nat.le_trans fine.2.2.1 (by decide)) stack⟩
 
 end LeanLean.Wasm
