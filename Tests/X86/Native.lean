@@ -3,6 +3,7 @@ import Tests.X86.New
 import Tests.X86.Numbers
 import Tests.X86.NativeValues
 import Tests.X86.NativeRows
+import Tests.X86.RefusedNative
 import LeanLean.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
@@ -303,6 +304,7 @@ def main : IO Unit := do
   changes "fillFor" 0 (fun a _ => fillOn a 5) fun _ _ => 5
   Tests.Values.main
   Tests.Rows.main
+  Tests.RefusedNative.main
   memory
 
 where

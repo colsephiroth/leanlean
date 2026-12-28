@@ -53,6 +53,15 @@ theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) 
     Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 304 := by
   rw [← half_room]; exact half.compiled xs desk w others P h
 
+/-- **Math:** if the pool has at most 2³³ boxes, and only cells in K stay for good, then that's still so after the call, whether it worked or not
+
+**English:** nothing gets lost. Every cell that's left is held by somebody, or it stayed for good before. -/
+theorem half_loses_nothing (xs : List UInt64) (desk w : Word) (K : Word → Prop) (n : Nat) (P : Pool) (small : n ≤ 2 ^ 33) (h : Fine leanCounts desk P.bytes.out [.value w (made xs), .forGood K n]) :
+    ∃ r : Word × Pool, Returns linux half.code (desk, w, P) r 304 ∧ (r.1 ≠ 0 → Fine leanCounts desk r.2.bytes.out [.value r.1 (made (half xs)), .forGood K n]) ∧ (r.1 = 0 → Fine leanCounts desk r.2.bytes.out [.forGood K n]) := by
+  obtain ⟨r, runs, gives, -⟩ := half_compiled xs desk w [.forGood K n] P h
+  rw [still_all fun _ _ m => by cases List.mem_singleton.1 m; show n + 8 * (0 + 304 + 1024) ≤ 8 * (2 ^ 31 - 1); omega] at gives
+  exact ⟨r, runs, fun z => (gives.found z).1, fun z => (gives.none z).1⟩
+
 example (xs ys : List UInt64) (desk v w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value v (made xs) :: .value w (made ys) :: others)) :
     Makes linux join.code leanCounts desk (desk, v, w, P) (xs ++ ys) others P (join.room xs ys) 288 := join.compiled xs ys desk v w others P h
 

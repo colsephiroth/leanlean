@@ -24,6 +24,7 @@ import Tests.Arm.WithIOLoops
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs
+import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
@@ -38,6 +39,7 @@ import Tests.Arm.Refs
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ways
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -168,7 +170,7 @@ def main : IO Unit := do
       ("fill", ``fill, fill.arm.code), ("countDown", ``countDown, countDown.arm.code), ("sumTo", ``sumTo, sumTo.arm.code), ("fib", ``fib, fib.arm.code),
       ("sumBoth", ``sumBoth, sumBoth.arm.code), ("totalFor", ``totalFor, totalFor.arm.code), ("firstFew", ``firstFew, firstFew.arm.code),
       ("countFirst", ``countFirst, countFirst.arm.code), ("fillFor", ``fillFor, fillFor.arm.code), ("checksumToo", ``checksumToo, checksumToo.arm.code),
-      ("product", ``product, product.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
+      ("product", ``product, product.arm.code), ("lowByte", ``lowByte, lowByte.arm.code), ("lowTwo", ``lowTwo, lowTwo.arm.code), ("lowFour", ``lowFour, lowFour.arm.code), ("atMost64", ``atMost64, atMost64.arm.code), ("nextByte", ``nextByte, nextByte.arm.code), ("withSign", ``withSign, withSign.arm.code), ("lowOnes", ``lowOnes, lowOnes.arm.code), ("smallOnes", ``smallOnes, smallOnes.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
       ("addEight", ``addEight, addEight.arm.code), ("byteAt", ``byteAt, byteAt.arm.code), ("minusEach", ``Tests.Arm.minusEach, Tests.Arm.minusEach.arm.code),
       ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code),
       ("tenth", ``Tests.tenth, Tests.tenth.arm.code), ("eighths", ``Tests.eighths, Tests.eighths.arm.code), ("bigNumber", ``Tests.bigNumber, Tests.bigNumber.arm.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.arm.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.arm.code), ("masks", ``Tests.masks, Tests.masks.arm.code), ("orThem", ``Tests.orThem, Tests.orThem.arm.code), ("moves", ``Tests.moves, Tests.moves.arm.code), ("between", ``Tests.between, Tests.between.arm.code),

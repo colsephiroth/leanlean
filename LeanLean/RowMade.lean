@@ -64,33 +64,33 @@ theorem size_got (is : Itemwise I J) (h : Fine C desk P.bytes.out (.value w (J.m
 theorem size_small (is : Itemwise I J) (h : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) : xs.size < 2 ^ 61 := by
   have := (h.items is).array_size (size_can is h); rw [items_size] at this; omega
 
-theorem get_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) (hi : i = BitVec.ofNat 64 i') (h : i' < xs.size) :
-    Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: R) ∧ i = BitVec.ofNat 64 i' ∧ i' < (xs.toList.map I.made).length := ⟨fine.items is, hi, by rw [items_size]; exact h⟩
+theorem get_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) (hi : i = BitVec.ofNat 64 i') (h : i' < xs.size) (few : Few C R 1) :
+    Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: R) ∧ i = BitVec.ofNat 64 i' ∧ i' < (xs.toList.map I.made).length ∧ Few C R 1 := ⟨fine.items is, hi, by rw [items_size]; exact h, few⟩
 theorem get_fine {r : Word × Pool} (is : Itemwise I J) (h : i' < xs.size) (some_ : Nonempty α) (got : Got C desk P (itemMade (xs.toList.map I.made) i') (.value w (.array (xs.toList.map I.made)) :: R) r) :
     Fine C desk r.2.bytes.out (.value r.1 (I.made (itemIn some_ xs i')) :: .value w (J.made xs) :: R) := by
   have e : itemMade (xs.toList.map I.made) i' = I.made (itemIn some_ xs i') := by rw [itemMade_eq (by rw [items_size]; exact h), itemIn, dite_eq_left h]; simp
   rw [is, ← e]; exact got.fine
 
-theorem push_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: .value wx (I.made x) :: R)) (room : b + rowNeed L.rows.linksAt (xs.size + 1) ≤ P.bytes.out.left desk + n) :
+theorem push_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: .value wx (I.made x) :: R)) (room : b + rowNeed L.rows.linksAt (xs.size + 1) ≤ P.bytes.out.left desk + n) (few : Few C R 2) :
     Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: .value wx (I.made x) :: R) ∧ J.made (xs.push x) = .array (xs.toList.map I.made ++ [I.made x]) ∧
-      b + rowRoom (L.rows.linksAt + 8 * ((xs.toList.map I.made).length + 1)) ≤ P.bytes.out.left desk + n := ⟨fine.items is, by rw [is]; simp, by rw [items_size]; exact room⟩
+      b + rowRoom (L.rows.linksAt + 8 * ((xs.toList.map I.made).length + 1)) ≤ P.bytes.out.left desk + n ∧ Few C R 2 := ⟨fine.items is, by rw [is]; simp, by rw [items_size]; exact room, few⟩
 
 theorem set_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: .value wx (I.made x) :: R)) (hi : i = BitVec.ofNat 64 i') (h : i' < xs.size)
-    (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) :
+    (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) (few : Few C R 2) :
     Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: .value wx (I.made x) :: R) ∧ J.made (putAt xs i' x) = .array ((xs.toList.map I.made).set i' (I.made x)) ∧
-      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n ∧ i = BitVec.ofNat 64 i' ∧ i' < (xs.toList.map I.made).length :=
-  ⟨fine.items is, by rw [is, ← putAt_eq x h]; simp, by rw [items_size]; exact room, hi, by rw [items_size]; exact h⟩
+      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n ∧ i = BitVec.ofNat 64 i' ∧ i' < (xs.toList.map I.made).length ∧ Few C R 2 :=
+  ⟨fine.items is, by rw [is, ← putAt_eq x h]; simp, by rw [items_size]; exact room, hi, by rw [items_size]; exact h, few⟩
 
-theorem pop_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) :
+theorem pop_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) (few : Few C R 1) :
     Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: R) ∧ J.made xs.pop = .array (xs.toList.map I.made).dropLast ∧
-      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n := ⟨fine.items is, by rw [is]; simp [List.map_dropLast], by rw [items_size]; exact room⟩
+      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n ∧ Few C R 1 := ⟨fine.items is, by rw [is]; simp [List.map_dropLast], by rw [items_size]; exact room, few⟩
 
 theorem swap_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out (.value w (J.made xs) :: R)) (hi : i = BitVec.ofNat 64 i') (h : i' < xs.size) (hj : j = BitVec.ofNat 64 j') (h' : j' < xs.size)
-    (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) :
+    (room : b + rowNeed L.rows.linksAt xs.size ≤ P.bytes.out.left desk + n) (few : Few C R 1) :
     Fine C desk P.bytes.out (.value w (.array (xs.toList.map I.made)) :: R) ∧
       (∃ (li : i' < (xs.toList.map I.made).length) (lj : j' < (xs.toList.map I.made).length), J.made (swapAt xs i' j') = .array (((xs.toList.map I.made).set i' (xs.toList.map I.made)[j']).set j' (xs.toList.map I.made)[i'])) ∧
-      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n ∧ i = BitVec.ofNat 64 i' ∧ j = BitVec.ofNat 64 j' :=
-  ⟨fine.items is, ⟨by rw [items_size]; exact h, by rw [items_size]; exact h', by rw [is, ← swapAt_eq h h', Array.swap]; simp⟩, by rw [items_size]; exact room, hi, hj⟩
+      b + rowRoom (L.rows.linksAt + 8 * (xs.toList.map I.made).length) ≤ P.bytes.out.left desk + n ∧ i = BitVec.ofNat 64 i' ∧ j = BitVec.ofNat 64 j' ∧ Few C R 1 :=
+  ⟨fine.items is, ⟨by rw [items_size]; exact h, by rw [items_size]; exact h', by rw [is, ← swapAt_eq h h', Array.swap]; simp⟩, by rw [items_size]; exact room, hi, hj, few⟩
 
 theorem empty_pre (is : Itemwise I J) (fine : Fine C desk P.bytes.out R) (room : b + rowNeed L.rows.linksAt 0 ≤ P.bytes.out.left desk + n) :
     Fine C desk P.bytes.out R ∧ J.made #[] = .array [] ∧ b + rowRoom L.rows.linksAt ≤ P.bytes.out.left desk + n := ⟨fine, is _, room⟩

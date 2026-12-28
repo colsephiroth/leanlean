@@ -104,14 +104,25 @@ ON_NUMBERS |= {
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
+# C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
+SIGNED = lambda x: (x % 256 ^ 128) - 128
+ON_NUMBERS |= {
+    "lowByte": ([A], lambda x: x % 2**8), "lowTwo": ([A], lambda x: x % 2**16), "lowFour": ([A], lambda x: x % 2**32), "atMost64": ([HALF] * 2, lambda x, y: x <= y),
+    "nextByte": ([BYTE], lambda x: (x + 1) % 256), "withSign": ([BYTE], SIGNED), "lowOnes": ([A], lambda x: x % 2**8 * 3 + x % 2**16 * 5 + x % 2**32 * 7),
+    "smallOnes": ([A] * 2, lambda x, y: (x <= y) * 11 + (y + 1) % 256 * 13 + SIGNED(y))}
 # The ones whose names say what happens if the answer doesn't fit.
 FEW = lambda: random.choice([0, 1, 2, 255, 2**32, 2**32 - 1, random.getrandbits(33), anything()])
+# How far to move bits: often close to 64, where it starts again.
+PLACES = lambda: random.choice([0, 1, 63, 64, 65, 128, random.randrange(64), anything()])
 ON_NUMBERS |= {"Named." + name: f for name, f in {
     "plain": ([A] * 2, lambda x, y: x + y), "adds": ([A] * 2, lambda x, y: x + y), "wraps": ([A] * 3, lambda x, y, z: (x + y) * (x + z)),
     "wrapsByte": ([BYTE] * 2, lambda x, y: (x + y) * (x - y) % 256), "addStops": ([A] * 2, lambda x, y: min(x + y, 2**64 - 1)), "subStops": ([A] * 2, lambda x, y: max(x - y, 0)),
     "mulStops": ([FEW] * 2, lambda x, y: min(x * y, 2**64 - 1)), "addStopsByte": ([BYTE] * 2, lambda x, y: min(x + y, 255)), "mulStopsByte": ([BYTE] * 2, lambda x, y: min(x * y, 255)),
     "addOr": ([A] * 3, lambda x, y, z: x + y if x + y < 2**64 else z), "subOr": ([A] * 3, lambda x, y, z: x - y if y <= x else z),
     "mulOr": ([FEW, FEW, A], lambda x, y, z: x * y if x * y < 2**64 else z), "mulOrByte": ([BYTE] * 3, lambda x, y, z: x * y if x * y < 256 else z),
+    **{name: ([A, PLACES], lambda x, y: x << y % 64 ^ x >> y % 64) for name in ["plainMoves", "movesAgain"]}, "movesAgainByte": ([BYTE] * 2, lambda x, y: (x << y % 8) % 256 ^ x >> y % 8),
+    "upOr": ([A, PLACES, A], lambda x, y, z: x << y if y < 64 else z), "downOr": ([A, PLACES, A], lambda x, y, z: x >> y if y < 64 else z),
+    "downOrByte": ([BYTE] * 3, lambda x, y, z: x >> y if y < 8 else z),
     "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
     "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
 # The ones that use small functions from Lean's library. An answer like less, equal or greater is 0, 1 or 2.
@@ -134,6 +145,9 @@ ON_NUMBERS |= {"FromLean." + name: f for name, f in {
     "mix": ([FOUR] * 2, lambda x, y: (((x + 3 * y) % 2**32 ^ (x << 5) % 2**32) - y // (x | 1)) % 2**32),
     # Lean moves by the lowest five bits of `k`.
     "turn": ([FOUR] * 2, lambda x, k: (x << k % 32) % 2**32 | x >> (32 - k) % 32), "small": ([TWO] * 2, lambda x, y: (x * y - (x & y)) % 2**16)}.items()}
+# Ways to do something that are only a number, and a number whose type has a name of its own.
+ON_NUMBERS |= {"FromLean." + name: f for name, f in {
+    "oneMore": ([A], lambda x: x + 1), "isThree": ([CLOSE], lambda x: x == 3), "plusDefault": ([A] * 2, lambda i, x: i + x), "Notes.third": ([A], lambda n: n >> 3 & 1)}.items()}
 # The ones that ask for more than the type of a number says. They only ever get what they ask for.
 PERCENT = lambda: random.randrange(101)
 ON_NUMBERS |= {
@@ -528,6 +542,13 @@ def shape(n):
                    "two": lambda: [shape(n - 1), shape(n - 1)]}.get(kind, list)()
 
 
+def almost(s):
+    """The same shape, but one of its numbers is another one, or a part of it is."""
+    s, k = list(s), random.randrange(len(s))
+    s[k] = s[k] if k == 0 else almost(s[k]) if isinstance(s[k], tuple) else (s[k] + 1) % 3
+    return tuple(s)
+
+
 def term(n):
     kind = random.choice(["num", "var", "add", "mul", "neg"] if n else ["num", "var"])
     return kind, *{"num": lambda: [anything()], "var": lambda: [random.choice([0, 1, 255])], "add": lambda: [term(n - 1), term(n - 1)], "mul": lambda: [term(n - 1), term(n - 1)],
@@ -624,6 +645,24 @@ def check_values(codes, call, blocks_memory, same_memory, on):
         if name.startswith("Pixel"):
             bright, color, o, byte = random.randrange(2), random.randrange(3), random.choice([None, some()]), random.randrange(256)
             return [v.pixel(bright, x, color, o, y, byte)], x + 3 * y + byte if name == "Pixel.sum" else (o[0] if o else 5) if bright else [x, byte, y][color], 0
+        if name in ("instDecidableEqShape.decEq.decided", "Shape.same", "Shape.which"):
+            s = shape(random.randrange(6))
+            t = random.choice([s, s, almost(s), shape(random.randrange(6))])
+            same = s == t
+            return [v.shape(s), v.shape(t), *([x, y] if name == "Shape.which" else [])], (x if same else y) if name == "Shape.which" else same, deep(s)
+        if name == "nothingIn.decided":
+            xs = word(3)
+            return [v.numbers(xs)], not xs, 0
+        if name == "smallAlone.decided":
+            xs, n = word(3), random.choice([x, random.randrange(12)])
+            return [n, v.numbers(xs)], n < 10 and not xs, 0
+        if name == "sameMaybe.decided":
+            a, b = random.choice([None, some()]), random.choice([None, some()])
+            b = random.choice([a, b])
+            return [v.option(a, v.number), v.option(b, v.number)], a == b, 0
+        if name == "inOrder.decided":
+            y = random.choice([x, y])
+            return [x, y], x <= y, 0
         if name.startswith("Shape"):
             s = shape(random.randrange(6))
             return [v.shape(s)], area(s) if name == "Shape.area" else s[0] == "painted" and s[1] == 0, deep(s) if name == "Shape.area" else 0
@@ -664,7 +703,7 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 37:
+    if len(codes) != 44:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
@@ -898,9 +937,16 @@ class Big(Cell):
 
 
 class Box:
-    """A reference, and what's in it. Two of these are only the same if they're the same one."""
+    """A reference, and what's in it. Two of these are only the same if they're the same one. `wrote` gets called after each change, if somebody wants to know."""
+    wrote = None
+
     def __init__(self, it):
         self.it = it
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if Box.wrote:
+            Box.wrote()
 
 
 class Ref(Cell):
@@ -1360,6 +1406,7 @@ FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
+NAMED = ("pair", "nat", "text")
 LOW_NAMES = ["zero", "one", "two", "many"]
 
 
@@ -1431,6 +1478,15 @@ MAKES = {
                   lambda s, x: room_for(len(s[0]) + 1) + room_for(0) + pushes(1) + CONS, None),
     # So far it copies the array, also if nobody else has it.
     "turnFront": ([ARRAY], ARRAY, lambda xs: [xs[1], xs[0], xs[2]], lambda xs: room_for(3), None),
+    # Ways to do something. One with a single thing in it is that thing, and one that only says what's true is the word for constructor 0.
+    "startWith": (["nat"], NATS, lambda n: [n, n], lambda n: 2 * CONS, None),
+    "inFrontOfIt": (["nat", NATS], NATS, lambda x, i: [x] + i, lambda x, i: CONS, None),
+    "nones": (["nat"], ARRAY, lambda n: [0] * n, lambda n: room_for(0) + pushes(n), None),
+    "through": ([NATS], NATS, lambda xs: xs, lambda xs: 0, 0),
+    "stillToCome": ([NATS], NATS, lambda xs: xs, lambda xs: 0, 0),
+    "farBelow": (["nat"], "answer", lambda k: 0, lambda k: 0, 0),
+    "onward": ([NATS], "answer", lambda xs: 0, lambda xs: 0, 0),
+    "bySize": (["nat"], "answer", lambda n: 0, lambda n: 0, 0),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1468,6 +1524,11 @@ MAKES = {
     "itemAtAny": ([TEXTS, "nat"], TEXTS, lambda xs, i: xs[i:i + 1], lambda xs, i: CONS, None),
     "Part.both": ([("pair", "nat", "nat"), ARRAY], NATS, lambda p, xs: [xs[p[0]], xs[p[1]]], lambda p, xs: 2 * CONS, None),
     "ends": ([ARRAY, "nat", "nat"], NATS, lambda xs, i, j: [xs[i], xs[j]] if i < j < len(xs) else [], lambda xs, i, j: 3 * CONS, None),
+    "samePair": ([("pair", "word", "text")] * 2, "answer", lambda p, q: int(p == q), lambda p, q: 0, None),
+    "oneIfOther": ([("option", "nat")] * 2 + [NATS], NATS, lambda a, b, xs: xs if a == b else [1] + xs, lambda a, b, xs: CONS, None),
+    "dropSame": ([NAMED, ("list", NAMED)], ("list", NAMED), lambda p, ps: [q for q in ps if q != p], lambda p, ps: CONS * len(ps), 0),
+    "oneIfEqual": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
+    "oneIfSame": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
     "insertVar": (["nat", NATS], NATS, insert_var, lambda v, vs: CONS * (len(vs) + 1), None),
     "laterOf": (["nat"] * 2, NATS, lambda p, q: [max(p, q)], lambda p, q: CONS, None),
     "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
@@ -1687,7 +1748,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.shifted"):
                     xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
@@ -1717,6 +1778,10 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
                 if name in ("Making.trade", "Making.tradeAny"):
                     xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
+                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther", "Making.samePair") and random.random() < 0.6:
+                    xs[1] = xs[0]
+                if name == "Making.dropSame" and xs[1] and random.random() < 0.7:
+                    xs[0] = random.choice(xs[1])
                 if name == "Making.insertVar":
                     xs[1] = sorted(xs[1])
                     xs[0] = random.choice([xs[0], *xs[1]])
@@ -1834,12 +1899,15 @@ def push_both(r, s, x):
 
 
 def exchange_refs(r, s):
-    r.it, s.it = s.it, r.it
+    xs = r.it
+    ys, s.it = s.it, xs
+    r.it = ys
     return 0
 
 
 def add_all(r, xs):
-    r.it += sum(xs)
+    for x in xs:
+        r.it += x
     return 0
 
 
@@ -1868,19 +1936,19 @@ def counted(xs, r):
     return [r.it] + xs
 
 
-# Functions that work with references: what they get, what the answer is, and what they do. Here they really do it, so afterwards the same has to be in the references there.
+# Functions that work with references: what they get, what the answer is, what they do, and how much room they can need. Here they really do it, one step after the other, so afterwards the same has to be in the references there.
 LISTED, NUMBERED = ("ref", NATS), ("ref", "nat")
 REFS = {
-    "push": ([LISTED, "nat"], ("plain", "nat"), lambda r, x: push(r, x) or 0),
-    "fresh": ([NATS], ("plain", LISTED), Box),
-    "pushBoth": ([LISTED, LISTED, "nat"], ("plain", NATS), push_both),
-    "exchange": ([LISTED, LISTED], ("plain", "nat"), exchange_refs),
-    "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all),
-    "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last),
-    "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing),
-    "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs),
-    "behind": ([LISTED], ("plain", ("ref", LISTED)), behind),
-    "counted": ([NATS, NUMBERED], ("plain", NATS), counted)}
+    "push": ([LISTED, "nat"], ("plain", "nat"), lambda r, x: push(r, x) or 0, lambda r, x: CONS),
+    "fresh": ([NATS], ("plain", LISTED), Box, lambda xs: BOX),
+    "pushBoth": ([LISTED, LISTED, "nat"], ("plain", NATS), push_both, lambda r, s, x: 2 * CONS + adds([x], 1)),
+    "exchange": ([LISTED, LISTED], ("plain", "nat"), exchange_refs, lambda r, s: 0),
+    "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all, lambda r, xs: sum_room(r.it, *xs)),
+    "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last, lambda r, xs: 72 if 0 in xs else 16),
+    "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing, lambda r, x: 104 if x == 0 else 40),
+    "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs, lambda xs: BOX + 2 * CONS),
+    "behind": ([LISTED], ("plain", ("ref", LISTED)), behind, lambda r: BOX + CONS),
+    "counted": ([NATS, NUMBERED], ("plain", NATS), counted, lambda xs, r: CONS + adds([r.it], 1))}
 
 
 def check_refs(codes, call, blocks_memory, now, same_memory, on):
@@ -1895,7 +1963,7 @@ def check_refs(codes, call, blocks_memory, now, same_memory, on):
         return nat() if kind == "nat" else Box(some(kind[1])) if kind[0] == "ref" else [some(kind[1]) for _ in range(few())]
 
     for name, (stacks, code) in codes.items():
-        gets, gives, what = REFS[name.removeprefix("Refs.")]
+        gets, gives, what, room = REFS[name.removeprefix("Refs.")]
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
@@ -1912,19 +1980,21 @@ def check_refs(codes, call, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             m, n = [len(x) for x in xs if isinstance(x, list)][:1] + [0], 0
+            most = room(*xs)
             before, was = bytes(blocks_memory), [plain(x) for _, x in others]
             w = call(name, stacks[24 * m[0] + n], code, BLOCKS, *map(pool.where, words))[0]
             blocks_memory[:] = now()
             same_memory(name)
             theirs = [pool.where(t) for t in theirs]
             pool.right(name, theirs + [w] * (w != 0))
+            now_ = lambda: [plain(x) if k[0] == "ref" else old for (k, x), old in zip(others, was)]
+            on_the_way = [now_()]
+            Box.wrote = lambda: on_the_way.append(now_())
             wanted, got = what(*xs), [pool.read(k, t) for t, (k, _) in zip(theirs, others)]
-            # Without enough memory, it can stop anywhere on the way. Then there's still something in each reference that's fine, and `read` saw to that. Everything else is as it was.
-            for (k, x), g, old in zip(others, got, was):
-                if k[0] == "ref" and w == 0:
-                    continue
-                if g != (plain(x) if k[0] == "ref" else old):
-                    sys.exit(f"After {name}, somebody sees the wrong thing.")
+            Box.wrote = None
+            # Without enough memory, it can stop anywhere on the way. Then what's in the references is what it had written until then. Everything else is as it was.
+            if got not in (on_the_way if w == 0 else [now_()]):
+                sys.exit(f"After {name}, somebody sees the wrong thing.")
             mine = [False] * SIZE
             for a, size in [(BLOCKS, DESK), *pool.tiles]:
                 mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
@@ -1932,7 +2002,7 @@ def check_refs(codes, call, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} changed something outside of the pool.")
             if w == 0:
                 ran_out += 1
-                if unused >= 4096:
+                if unused >= most:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != plain(wanted):
                 sys.exit(f"{name} gave a wrong answer.")
@@ -1941,7 +2011,7 @@ def check_refs(codes, call, blocks_memory, now, same_memory, on):
     if not 100 < ran_out < done // 2 or same < 100:
         sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, and {same} times two references were the same one.")
     print(f"{len(codes)} functions that work with references ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}, and everybody saw what was written. Memory ran out in {ran_out} of them, "
-          f"and every count was right afterwards. {same} times two references were the same one.")
+          f"never when there was enough, and what it had written until then was in the references. {same} times two references were the same one.")
 
 
 def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
@@ -2045,6 +2115,10 @@ FRESH = {
     "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
     "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
     "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None),
+    # Ways to do something, where that's a function and nothing else.
+    "hashFrom": (["bare word"], "new", lambda k: lambda x: x ^ k, ["word"], "word"),
+    "plusOrTimes": (["bare byte"], "new", lambda b: lambda x: lambda y: x + y if b else x * y, ["nat", "nat"], "nat"),
+    "between": ([WORDS], "new", lambda xs: lambda a: lambda b: a + xs + b, [WORDS, WORDS], WORDS),
     # Functions in `IO`. Whoever calls one of those hands over one word more, for the world.
     "actions": (["nat"], ("list", "new"), lambda n: [lambda _: n, lambda _: n + 1, lambda _: ("error", "no")], ["world"], ("or error", "nat")),
     "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
@@ -2085,7 +2159,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
+            enough = 3584 if name_ in ("chained", "again", "deeper", "between", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
             spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
@@ -2121,6 +2195,8 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                     sys.exit(f"{name} gave a wrong answer.")
                 continue
             made, wanted = pool.read(gives, w), what(*xs)
+            if gives == "new":
+                made, wanted = [made], [wanted]
             if (made is None) != (wanted is None) or made is not None and len(made) != len(wanted):
                 sys.exit(f"{name} gave a wrong answer.")
             if not made:
