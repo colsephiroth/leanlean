@@ -338,7 +338,8 @@ where
 /-- A closed value of a type that `α` knows, worked out by Lean. -/
 unsafe def workOut (α : Type) (type value : Expr) : MetaM α := do
   let name ← mkFreshUserName `corpusValue
-  addAndCompile (.defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }) (logCompileErrors := false)
+  addAndCompile (.defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe })
+  for m in (← Core.getMessageLog).toList do if m.severity matches .error then throwError m.data
   ofExcept ((← getEnv).evalConst α {} name (checkMeta := false) |>.mapError IO.userError)
 
 /-- Up to eight calls of `f`. -/
@@ -373,7 +374,9 @@ unsafe def outside (compiled : Name) (call : Expr) : MetaM (Option String) := do
     let p ← instantiateMVars (← inferType ask)
     if p.hasExprMVar || !(← isProp p) then continue
     let some yes ← (try some <$> mkDecide p catch _ => pure none) | continue
-    unless ← workOut Bool (mkConst ``Bool) yes do return toString (← ppExpr p)
+    -- How deep a value goes is a function that only proofs use, so Lean's compiler doesn't have it. Then this takes Lean's rules, one step after the other.
+    let no ← try pure !(← workOut Bool (mkConst ``Bool) yes) catch _ => pure ((← withTransparency .all (whnf yes)).isConstOf ``Bool.false)
+    if no then return toString (← ppExpr p)
   return none
 
 unsafe def valueOf (e : Expr) : MetaM Value := do workOut Value (← inferType e) e
