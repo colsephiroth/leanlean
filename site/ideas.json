@@ -2772,7 +2772,7 @@
    "state": "built",
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle. It can also get, make and call other functions in `IO`.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
-   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing.",
+   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. If it gets something to do, the claim is only about the answer. It doesn't say how often that thing got done, or in which order, so code that does it once also passes for doing it twice. So a claim like that is only for things to do that leave everything as it was.",
    "proof": [
     {
      "of": "LeanLean.each_way",
@@ -2826,6 +2826,7 @@
     "Tests/FreshIO.lean",
     "Tests/X86/FreshIO.lean",
     "Tests/Arm/FreshIO.lean",
+    "Tests/X86/HowOften.lean",
     "Tests/Arm/WithIO.lean",
     "Tests/Arm/WithIOLoops.lean"
    ],
@@ -2847,7 +2848,7 @@
    "state": "built",
    "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
-   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one.",
+   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
    "proof": [
     {
      "of": "LeanLean.Fine.ref_swap",
@@ -3946,7 +3947,7 @@
    "how": "Read them yourself",
    "does": "A proof shows that a claim is true, not that it's the claim you wanted. `Returns` says what it means that code computes a function, `Prints` and `Plays` say what a program shows, and `Safe` says what does no damage. You take it on trust that those are the right words for it.",
    "why": "No proof can compare a sentence with what somebody had in mind. But they're short and written in Lean, so a person can read them.",
-   "wrong": "The proof would still hold, only of something else. If `Returns` forgot to say that the code comes back, it would be true of code that hangs.",
+   "wrong": "The proof would still hold, only of something else. If `Returns` forgot to say that the code comes back, it would be true of code that hangs. Where we know that a claim leaves something out, the note on that part of the map says it, like how often something in `IO` gets done.",
    "tested": "Every definition that a claim uses was read once for spots where Lean makes up an answer. And the tests have harmful programs that an earlier version of `Safe` let through.",
    "by": [
     "made-up-check",

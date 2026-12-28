@@ -727,6 +727,25 @@ compile_def actions
 - **Math:** actions(n) = [(world ↦ ok n), (world ↦ ok (n + 1)), (world ↦ error "no")]
 - **English:** each thing to do is a new function that wants the world. Whoever does one calls it and hands over a word for the world. There's nothing in that word, but a call always hands over one word for each thing. What it means that a cell stands for such a function is the same as for any other: call it, and out comes what the function gives.
 
+**How often something gets done** isn't in the claim. If a function gets something to do, its claim only says what the function answers:
+
+```lean
+def once (a : IO UInt64) : IO UInt64 := a
+def twice (a : IO UInt64) : IO UInt64 := do let _ ← a; a
+
+compile_def once
+compile_def twice
+
+theorem once_passes_for_twice (lib : Lib linux leanCounts) (a : IO UInt64) (world : Void IO.RealWorld) (desk w spare : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made a) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
+    ∃ room, MakesAnywhere lib.on once.code leanCounts desk (desk, w, P) (twice a world) (.note spare :: others) P room (max 192 spare.toNat)
+```
+
+- **Math:** for every a and every world there's a number *room* such that the code of once always comes back with twice(a), or with 0 if fewer than *room* boxes in a row were free
+- **English:** that's the claim about `twice`, and the code of `once` has it too. To Lean, `twice a` can end in another world than `once a`. But the world isn't there when the program runs, so the claim leaves it out. It can't tell once from twice, or which of two things came first.
+
+Nothing that's proved is wrong because of that. The word for something to do promises to leave everything else as it was, what's in the references too, and `changes_nothing` in `Tests/X86/HowOften.lean` proves it. So these claims are for things to do that only work something out, like the ones in `actions`. One that really does something, like writing to a reference, can't keep the promise. `compile_def` refuses to make one, and if somebody hands one over, the claim says nothing.
+
 **Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
 
 ```lean
@@ -805,6 +824,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
+- In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
@@ -1226,6 +1246,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 - A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
+- If the function that it gets is something to do in `IO`, the claim is only about the answer, and [not about how often it gets done](#making-values-and-cleaning-up).
 
 ## Functions that make a function
 
@@ -1363,6 +1384,8 @@ compile_def counted
 No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
 So far the claim doesn't say how much room such a function needs, because that would depend on what's in the references. And it can't make a function on the way, or get one.
+
+A function that never looks at a reference itself, and only hands it on to something that it gets, does compile. For an `a : StateRefT Nat BaseIO Unit`, `do a; a` is one of those. But its claim is the ordinary one, about the answer. The answer here is always `()`, so the claim says nothing about what `a` does with the state, or [how often](#making-values-and-cleaning-up).
 
 ## What a function costs
 

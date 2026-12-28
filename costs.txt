@@ -255,6 +255,10 @@ Tests.Handed.times | 4659 | max 496 (BitVec.toNat spare) | Tests.Handed.times.ro
 Tests.Handed.times.arm | 6284 | max 752 (BitVec.toNat spare) | Tests.Handed.times.arm.room lib f n xs spare: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice | 1970 | max 192 (BitVec.toNat spare) | Tests.Handed.twice.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice.arm | 2196 | max 208 (BitVec.toNat spare) | Tests.Handed.twice.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.again | 2364 | max 208 (BitVec.toNat spare) | Tests.HowOften.again.room lib a a_1 world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.once | 1683 | max 192 (BitVec.toNat spare) | Tests.HowOften.once.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.skip | 1532 | 192 | 0
+Tests.HowOften.twice | 1999 | max 192 (BitVec.toNat spare) | Tests.HowOften.twice.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
 Tests.Making.Job.add | 2832 | 256 | 56
