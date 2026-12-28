@@ -528,6 +528,13 @@ def shape(n):
                    "two": lambda: [shape(n - 1), shape(n - 1)]}.get(kind, list)()
 
 
+def almost(s):
+    """The same shape, but one of its numbers is another one, or a part of it is."""
+    s, k = list(s), random.randrange(len(s))
+    s[k] = s[k] if k == 0 else almost(s[k]) if isinstance(s[k], tuple) else (s[k] + 1) % 3
+    return tuple(s)
+
+
 def term(n):
     kind = random.choice(["num", "var", "add", "mul", "neg"] if n else ["num", "var"])
     return kind, *{"num": lambda: [anything()], "var": lambda: [random.choice([0, 1, 255])], "add": lambda: [term(n - 1), term(n - 1)], "mul": lambda: [term(n - 1), term(n - 1)],
@@ -624,6 +631,28 @@ def check_values(codes, call, blocks_memory, same_memory, on):
         if name.startswith("Pixel"):
             bright, color, o, byte = random.randrange(2), random.randrange(3), random.choice([None, some()]), random.randrange(256)
             return [v.pixel(bright, x, color, o, y, byte)], x + 3 * y + byte if name == "Pixel.sum" else (o[0] if o else 5) if bright else [x, byte, y][color], 0
+        if name in ("instDecidableEqShape.decEq.decided", "Shape.same", "Shape.which"):
+            s = shape(random.randrange(6))
+            t = random.choice([s, s, almost(s), shape(random.randrange(6))])
+            same = s == t
+            return [v.shape(s), v.shape(t), *([x, y] if name == "Shape.which" else [])], (x if same else y) if name == "Shape.which" else same, deep(s)
+        if name == "nothingIn.decided":
+            xs = word(3)
+            return [v.numbers(xs)], not xs, 0
+        if name == "smallAlone.decided":
+            xs, n = word(3), random.choice([x, random.randrange(12)])
+            return [n, v.numbers(xs)], n < 10 and not xs, 0
+        if name == "sameMaybe.decided":
+            a, b = random.choice([None, some()]), random.choice([None, some()])
+            b = random.choice([a, b])
+            return [v.option(a, v.number), v.option(b, v.number)], a == b, 0
+        if name == "inOrder.decided":
+            y = random.choice([x, y])
+            return [x, y], x <= y, 0
+        if name == "samePair":
+            p = (x, random.choice(["", "ab", "zé"]))
+            q = random.choice([p, (p[0], "ac"), (y, p[1])])
+            return [v.cell(0, [v.number(a), v.text(s)]) for a, s in (p, q)], p == q, 0
         if name.startswith("Shape"):
             s = shape(random.randrange(6))
             return [v.shape(s)], area(s) if name == "Shape.area" else s[0] == "painted" and s[1] == 0, deep(s) if name == "Shape.area" else 0
@@ -664,7 +693,7 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 37:
+    if len(codes) != 45:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
@@ -1305,6 +1334,7 @@ FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
 # For each function: what it gets, what the answer is, how much memory it may ask for, and how much new memory it takes if nobody else has the values. For most
 # of them that's none. One that has to remember a lot at once takes a new cell before it lets go of the old one, so it's one ahead the whole time.
+NAMED = ("pair", "nat", "text")
 LOW_NAMES = ["zero", "one", "two", "many"]
 
 
@@ -1413,6 +1443,9 @@ MAKES = {
     "itemAtAny": ([TEXTS, "nat"], TEXTS, lambda xs, i: xs[i:i + 1], lambda xs, i: CONS, None),
     "Part.both": ([("pair", "nat", "nat"), ARRAY], NATS, lambda p, xs: [xs[p[0]], xs[p[1]]], lambda p, xs: 2 * CONS, None),
     "ends": ([ARRAY, "nat", "nat"], NATS, lambda xs, i, j: [xs[i], xs[j]] if i < j < len(xs) else [], lambda xs, i, j: 3 * CONS, None),
+    "oneIfOther": ([("option", "nat")] * 2 + [NATS], NATS, lambda a, b, xs: xs if a == b else [1] + xs, lambda a, b, xs: CONS, None),
+    "dropSame": ([NAMED, ("list", NAMED)], ("list", NAMED), lambda p, ps: [q for q in ps if q != p], lambda p, ps: CONS * len(ps), 0),
+    "oneIfSame": ([NATS] * 3, NATS, lambda a, b, xs: [1] + xs if a == b else xs, lambda a, b, xs: CONS, None),
     "insertVar": (["nat", NATS], NATS, insert_var, lambda v, vs: CONS * (len(vs) + 1), None),
     "laterOf": (["nat"] * 2, NATS, lambda p, q: [max(p, q)], lambda p, q: CONS, None),
     "oneUp": ([("list", "four")], ("list", "four"), lambda xs: [(x + 1) % 2**32 for x in xs], lambda xs: CONS * len(xs), 0),
@@ -1631,6 +1664,10 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
                 if name in ("Making.trade", "Making.tradeAny"):
                     xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
+                if name in ("Making.oneIfSame", "Making.oneIfOther") and random.random() < 0.6:
+                    xs[1] = xs[0]
+                if name == "Making.dropSame" and xs[1] and random.random() < 0.7:
+                    xs[0] = random.choice(xs[1])
                 if name == "Making.insertVar":
                     xs[1] = sorted(xs[1])
                     xs[0] = random.choice([xs[0], *xs[1]])

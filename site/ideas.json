@@ -1807,7 +1807,10 @@
     "Tests/Arm/Single.lean",
     "Tests/Proofs.lean",
     "Tests/X86/Proofs.lean",
-    "Tests/Arm/Proofs.lean"
+    "Tests/Arm/Proofs.lean",
+    "Tests/Decided.lean",
+    "Tests/X86/Decided.lean",
+    "Tests/Arm/Decided.lean"
    ],
    "defs": [
     {

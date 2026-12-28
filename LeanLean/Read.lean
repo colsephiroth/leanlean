@@ -2494,6 +2494,7 @@ def isDecided (e : Expr) : Bool := e.isAppOfArity ``Decidable.isTrue 2 || e.isAp
 /-- Can only somebody's own function say if this is true, like the one that Lean makes for `a = b` in a type of your own? For numbers and strings, it's a comparison. -/
 partial def asksOwn (p : Expr) (deep : Nat := 8) : MetaM Bool := do
   if deep == 0 then return false
+  let p := (← instantiateMVars p).consumeMData.headBeta
   match p.getAppFnArgs with
   | (``True, _) | (``False, _) => return false
   | (``And, #[a, b]) | (``Or, #[a, b]) => return (← asksOwn a (deep - 1)) || (← asksOwn b (deep - 1))
@@ -2935,6 +2936,19 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     return ← next e (← forLoop e args) last
   if f == ``ForIn.forIn && n == 8 then if (← whnfR args[1]!).isConstOf ``ByteArray then
     return ← overRow e args[5]! fun e b => mkAppM ``for_in_bytes #[b, e.getArg! 6, e.getArg! 7]
+  -- What it decides speaks of its arguments, so when one of those gets worked out, the question changes with it.
+  if ![``ite, ``dite, ``Eq.ndrec, ``Eq.ndrec_symm, ``Eq.rec, ``Decidable.intro].contains f then if ← isOpen e then
+    let m? ← matchMatcherApp? e (alsoCasesOn := true)
+    let which (i : Nat) : Bool := match m? with | some m => m.params.size + 1 ≤ i && i < m.params.size + 1 + m.discrs.size | none => true
+    for v in args, i in [0:args.size] do
+      unless which i do continue
+      if (← isProof v) || (← isOpen v) || (← inferType v).isSort then continue
+      let r ← goThrough v
+      if r.same?.isNone && r.val == v then continue
+      let there := mkLambda `t .default (← inferType v) (← kabstract e v)
+      let some h := r.same? | return ← next e { val := there.beta #[r.val] } last
+      if let some f ← sameQuestion e v r.val h fun _ => return there.beta #[r.val] then return f
+      return ← next e (← swap v r.val h there.bindingBody!) last
   if ← isCalled f then
     -- What decides something has code that gives a `Bool`.
     if let some q ← decides? (← inferType e) then
