@@ -184,7 +184,7 @@ theorem looks_first : ¬ AddsUp looksFirst := by
   have goes : ((linux.until 100).step (runs 20 (tryOut looksFirst))).isSome := by decide +kernel
   rcases (safe.blind _ run).1 202 goes ⟨.load rax rax 0, by decide +kernel, .inr (by decide +kernel : (202 : Word) = 202 + 0)⟩ with h | h | h | h
   · exact (safe.owns_only run _ h).elim (·.elim (fun h => h rfl) no_stack) id
-  · exact absurd h (by unfold row; decide)
+  · exact absurd (h : row _ _ _) (by unfold row; decide)
   · obtain ⟨_, h, h'⟩ := h
     cases List.mem_singleton.1 h
     rw [Piece.Has, Buf.memory_at, address] at h'
