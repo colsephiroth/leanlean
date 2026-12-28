@@ -35,11 +35,13 @@ const firstBold = (s, pens) => { const [, a, b] = /^((?:`[^`]*`|[^`])*?[.!?])(?:
 /* ---- a row: what Lean has, and what somebody wrote about it */
 const uses = s => { const l = list_(s.uses), f = list_(s.found); return l.length || f.length ? `<div class="by">goes by ${l.map(n => link(n, esc(n.replace(/^(LeanLean|Tests)\./, '')))).join(' ')}${f.length ? `${l.length ? ' and ' : ''}Lean's own ${f.map(t => `<span>${esc(t)}</span>`).join(' ')}` : ''}</div>` : '' };
 const brings = (s, pens) => { const l = list_(s.brings).filter(([n, t]) => !/^(Nat|Int|Bool|\w*Word|UInt\d+)$/.test(t)); return l.length ? `<div class="brings"><span>with</span>${l.map(([n, t]) => `<div class="lean">${n ? `<b>${esc(n)}</b> : ` : ''}${pens.lean(t)}</div>`).join('')}</div>` : '' };
+/** Is this one a helper that only its own file can use? */
+let helper = false;
 function row(lean, e, problems, pens, { state, reason = true } = {}) {
   const wrong = problems.filter(p => p.wrong), missing = problems.filter(p => !p.wrong), s = state || (wrong.length ? 'wrong' : missing.length ? 'missing' : 'ok');
   return `<div class="row"><div>${lean}</div><div class="seam"><i class="${s == 'ok' ? '' : s}" title="${{ ok: 'Lean has this step, and it has words', missing: 'Words are missing', wrong: "The words don't fit", plain: 'Needs no words' }[s]}">${{ ok: '✓', wrong: '✕' }[s] || ''}</i></div><div>
 ${e?.says ? `<p class="says hand">${firstBold(cap(e.says), pens)}</p>` : ''}${e?.why ? `<p class="why hand">${e.says ? `<b>Why:</b> ${words(e.why, pens)}` : words(cap(e.why), pens)}</p>` : ''}
-${problems.map(p => `<p class="gap${p.wrong ? ' wrong' : ''}">${words(p.text)}</p>`).join('')}${s == 'plain' ? '<p class="note" style="margin-top:4px">It follows from what\'s there already, so it needs no words.</p>' : ''}</div></div>`;
+${problems.map(p => `<p class="gap${p.wrong ? ' wrong' : ''}">${words(p.text)}</p>`).join('')}${s == 'plain' ? `<p class="note" style="margin-top:4px">${helper ? "It's in a helper, so it can do without words." : "It follows from what's there already, so it needs no words."}</p>` : ''}</div></div>`;
 }
 const of = (d, name, label) => list_(d.problems).filter(p => p.part == name && (p.label || '') == label);
 function stepRows(d, pens, steps, written, under = '', deep = 0) {
@@ -67,6 +69,7 @@ const english = (d, pens) => {
 const axioms = l => !list_(l).length ? 'no axiom at all' : l.length == 3 && ['propext', 'Classical.choice', 'Quot.sound'].every(a => l.includes(a)) ? "Lean's own three axioms and no others" : l.map(a => `<code>${esc(a)}</code>`).join(', ');
 const canHold = x => list_(x.conds).length ? x.someCase ? `Lean checked that all of this can hold together, for example with <span class="lean">${esc(x.someCase)}</span>. So the claim isn't empty.` : 'Lean found no example by itself where all of this holds. That doesn\'t mean that there\'s none.' : '';
 function claim(d, whole) {
+  helper = !!d.private;
   const pens = pensOf(d), conds = condRows(d, pens), steps = list_(d.steps), one = steps.length == 1 && !entries(d, 'Proof').length, refuses = entries(d, 'Refuses');
   const plan = text(d, 'Proof');
   return `${both(d.code, text(d, 'Math'), pens)}${english(d, pens)}
@@ -142,7 +145,8 @@ function count(l) {
   return c;
 }
 function fits(l) {
-  const c = count(l), line = ([a, b], s) => b ? `<li class="${a == b ? '' : 'missing'}">${s(a, b)}</li>` : '';
+  if (l.every(d => d.private && !list_(d.problems).length)) return '<section class="fits" style="grid-template-columns:1fr"><div><b>A helper that only its own file can use, so it can do without words.</b></div></section>';
+  const c = count(l.filter(d => !d.private || list_(d.problems).length)), line = ([a, b], s) => b ? `<li class="${a == b ? '' : 'missing'}">${s(a, b)}</li>` : '';
   return `<section class="fits"><div><b>${c.wrong ? `${plural(c.wrong, 'thing')} in the words ${c.wrong == 1 ? "doesn't" : "don't"} fit the Lean.` : c.missing ? `The words that are here fit, and ${plural(c.missing, 'more is', 'more are')} missing.` : 'The words line up with the Lean, step by step.'}</b><ul>
 ${line(c.ways, (a, b) => `${a} of ${plural(b, 'way')} through the function ${b == 1 ? 'has' : 'have'} an explanation and a reason`)}${line(c.steps, (a, b) => `${a} of ${plural(b, 'step')} in the proofs ${b == 1 ? 'has' : 'have'} an explanation and a reason`)}${line(c.conds, (a, b) => `${a} of ${plural(b, 'condition')} explained`)}${line(c.examples, (a, b) => `${a} of ${plural(b, 'example')} ran and held`)}${line(c.refuses, (a, b) => `${a} of ${plural(b, 'piece')} of wrong code turned down by this same claim`)}${c.wrong ? `<li class="wrong">${plural(c.wrong, 'thing')} to put right, marked below</li>` : ''}</ul></div>
 <div class="key"><span class="hand">Handwriting is what somebody wrote. The tool can see that it's about the right step, but not if it's true.</span><span class="lean">Type comes from Lean: the finished build, after its proof checker said yes.</span></div></section>`;
@@ -157,7 +161,7 @@ const stats = d => {
 let shown = null;
 async function page(n) {
   const d = first = await load(n), near = (await Promise.all(list_(d.about).filter(a => at.has(a)).slice(0, 12).map(load))).sort((a, b) => list_(a.uses).includes(b.name) ? 1 : list_(b.uses).includes(a.name) ? -1 : 0), pens = pensOf(d), theorem = d.kind == 'theorem', x = LIST[at.get(n)];
-  const about = theorem ? [] : near;
+  const about = theorem ? [] : near; helper = !!d.private;
   document.title = `${last(n)} · ${H.name} proofs`;
   const chipOf = a => /\bArm\b/.test(a.name) ? ' on Arm' : /\bX86\b/.test(a.name) ? ' on x86-64' : '';
   $('main').innerHTML = `<h1>${esc(last(n))}<small>${theorem ? 'claim' : d.kind}</small></h1><p class="where">${esc(n)} · ${source(d)}</p>

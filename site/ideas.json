@@ -275,7 +275,8 @@
     "ordinary-programs",
     "readme-check",
     "made-up-check",
-    "whats-left"
+    "whats-left",
+    "proof-explorer"
    ]
   },
   {
@@ -3764,6 +3765,27 @@
    ],
    "more": [
     "LeanLean.Compile.Trusts.readClaim"
+   ]
+  },
+  {
+   "id": "proof-explorer",
+   "name": "Do the words next to a proof still fit?",
+   "state": "built",
+   "how": "A check, not a proof",
+   "does": "The proof explorer is a tool in the folder `explorer`. It makes a page for each function and each claim, with its proof step by step and its machine code. The words on it come from the comment above the Lean, and the steps come from the proof that Lean checked. So the tool notices when a step has no explanation or no reason, and when an explanation is about a step that isn't there any more.",
+   "why": "Words about a proof get old when the proof changes, and nothing in Lean notices.",
+   "goal": "What people will read about a compiled Lean is the claims. This shows each one next to what it means, how it's proved and what it leaves to you, and it stays in line with the code by itself.",
+   "unproved": "It sees that the words are about the right step. Nobody has proved that they say the same as the Lean, and a program can't tell. How it writes an instruction gets compared with an assembler that other people wrote.",
+   "on": [
+    "LeanLean/Listing.lean",
+    "LeanLean/X86/Spelled.lean",
+    "LeanLean/Arm/Spelled.lean"
+   ],
+   "kids": [
+    "whats-left"
+   ],
+   "more": [
+    "LeanLean.Listing.programsOf"
    ]
   },
   {

@@ -102,7 +102,8 @@ unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read 
       let near := spaces ++ spaces.flatMap fun a => spaces.map (a ++ ·)
       let problems ← liftTermElabM <| problemsOf near i
       let (tried, bad) ← tryAll files asked.project i
-      let e : Entry := { item := i, problems := problems ++ bad, tried }
+      -- A private one is a helper that only its own file can use. Its words have to fit, and it can do without any.
+      let e : Entry := { item := i, problems := (problems ++ bad).filter fun p => !i.isPrivate || p.weight == .wrong, tried }
       if let some folder := asked.out then
         let j := itemJson env g config (← linesOf files asked.project i.module) e ((about.find? n).getD #[])
         IO.FS.writeFile (folder / "items" / s!"{key n}.js") s!"explorer.put({(toJson (str n)).compress},{j.compress});\n"

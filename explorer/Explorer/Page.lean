@@ -65,7 +65,7 @@ def itemJson (env : Environment) (g : Graph) (config : Config) (lines : Array St
   let trusted := (config.trusted.mapIdx fun k t => (k, t.always || t.defs.any read.contains)).filterMap fun (k, yes) => if yes then some k else none
   let shows (l : Array Name) := (l.map (madeFor env)).toList.eraseDups.toArray.filter (· != i.name)
   let outside := (i.says ++ i.uses).filter fun n => (g.says.find? n).isNone && (env.find? n matches some (.thmInfo _)) && !isLogic env n && (finder? n).isNone && !n.isInternalDetail
-  obj [("name", str i.name), ("kind", i.kind), ("module", i.module.toString), ("line", i.line), ("last", i.last), ("code", i.code), ("proof", i.proof), ("docs", i.docs), ("doc", docJson i.doc e.tried),
+  obj [("name", str i.name), ("kind", i.kind), ("private", i.isPrivate), ("module", i.module.toString), ("line", i.line), ("last", i.last), ("code", i.code), ("proof", i.proof), ("docs", i.docs), ("doc", docJson i.doc e.tried),
     ("conds", Json.arr (i.conds.map condJson)), ("someCase", toJson i.someCase), ("axioms", toJson (i.axioms.map str)),
     ("steps", Json.arr (i.steps.map stepJson)), ("ways", Json.arr (i.ways.map fun w => obj [("label", w.label), ("asks", toJson w.asks), ("gives", w.gives), ("again", w.again)])),
     ("machine", Json.arr (i.machine.map (machineJson lines i))), ("problems", Json.arr (e.problems.map problemJson)),

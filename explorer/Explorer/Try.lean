@@ -72,7 +72,7 @@ def tryAll (files : Files) (folder : System.FilePath) (i : Item) : CommandElabM 
     let t ← tryBlock before b
     out := out.push t
     unless t.ok do
-      bad := bad.push { weight := .wrong, part := "Examples", text := match b.refused with
+      bad := bad.push { weight := if i.doc.isOld then .missing else .wrong, part := "Examples", text := match b.refused with
         | none => s!"This example doesn't hold: {Words.one b.code}\nLean says: {t.said}"
         | some why => if t.said == "" then s!"Lean takes this, and it should be refused: {Words.one b.code}" else s!"Lean should refuse this with \"{why}\", and it says: {t.said}" }
   return (out, bad)

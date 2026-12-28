@@ -61,6 +61,8 @@ structure Doc where
   wrong  : Array String := #[]
   deriving Repr, Inhabited
 
+/-- Is this a comment without the parts that a page needs? Then nobody has gone over it for this yet, and what's off in it counts as words that are missing. -/
+def Doc.isOld (d : Doc) : Bool := d.parts.all fun p => p.name == "Math" || p.name == "English"
 def Doc.part? (d : Doc) (n : String) : Option Part := d.parts.find? (·.name == n)
 def Doc.text? (d : Doc) (n : String) : Option String := (d.part? n).bind fun p => if p.text.isEmpty then none else some p.text
 

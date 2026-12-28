@@ -65,7 +65,7 @@ structure Read where
 
 /-- One line for a problem, with the place in the file, the way that a compiler says it. -/
 def lineOf (e : Entry) (p : Problem) : String :=
-  s!"{modToFilePath "" e.item.module "lean"}:{e.item.line}: {str e.item.name}: {if p.part == "" then "" else p.part ++ ": "}{Words.one p.text}"
+  s!"{"/".intercalate (e.item.module.components.map toString)}.lean:{e.item.line}: {str e.item.name}: {if p.part == "" then "" else p.part ++ ": "}{Words.one p.text}"
 
 def Read.of (e : Entry) : Read :=
   let i := e.item

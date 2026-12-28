@@ -101,7 +101,14 @@ def resolves (opened : List Name) (self : Name) (s : String) : MetaM Bool := do
     spaces := p :: spaces
     p := p.getPrefix
   if env.contains n || spaces.any fun q => env.contains (q ++ n) || env.contains (mkPrivateName env (q ++ n)) then return true
-  -- `b.size` with `b` from the code, or a theorem that only its own file can see.
+  -- A word of the language, like `compile_def`.
+  if ((Parser.getTokenTable env).find? s).isSome then return true
+  -- `f.code` or `xs.size`: if nothing is called `f`, it stands for any of them.
+  let first := n.getRoot
+  if first != n then
+    let known (q : Name) := env.contains q || env.isNamespace q
+    if first.toString.all (fun c => c.isLower || c.isDigit) && !known first && !spaces.any (known <| · ++ first) then return true
+  -- A theorem that only its own file can see.
   return ((env.getModuleIdxFor? self).any fun i => spaces.any fun q => env.contains (mkPrivateNameCore env.header.moduleNames[i]! (q ++ n)))
 
 /-! ## Claims about wrong code -/
@@ -161,7 +168,7 @@ def problemsOf (opened : List Name) (i : Item) : MetaM (Array Problem) := do
         out := out.push ⟨.wrong, "Refuses", e.label, s!"`{e.label}` doesn't say \"not\" to this same claim about other code."⟩
   for q in (quotes (allWords i.doc)).eraseDups do
     if isLongName q && !(← resolves opened i.name q) && !(tight (i.code ++ i.proof)).contains q then
-      out := out.push ⟨.wrong, "", "", s!"The words say `{q}`, and nothing has that name."⟩
+      out := out.push ⟨if i.doc.isOld then .missing else .wrong, "", "", s!"The words say `{q}`, and nothing has that name."⟩
   return out
 where
   findTheorem (s : String) : MetaM (Option Name) := do

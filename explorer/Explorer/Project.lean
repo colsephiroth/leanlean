@@ -43,7 +43,12 @@ def writtenIn (env : Environment) (roots : Array Name) : Array Name := Id.run do
   let mut out := #[]
   for m in env.header.moduleNames, d in env.header.moduleData do
     if rootOf roots m then
+      -- What `deriving` makes has its place inside of the type.
+      let range (n : Name) := (declRangeExt.find? (level := .server) env n).map (·.range)
+      let types := d.constNames.filterMap fun c => if env.find? c matches some (.inductInfo _) then range c else none
+      let derived (c : Name) : Bool := (range c).any fun r => types.any fun t => t != r && t.pos.line ≤ r.pos.line && r.endPos.line ≤ t.endPos.line
       for c in d.constNames do
+        if !(env.find? c matches some (.inductInfo _)) && derived c then continue
         if written env c && !(env.find? c matches some (.ctorInfo _) | some (.recInfo _) | some (.quotInfo _)) && (env.getProjectionFnInfo? c).isNone && !isAuxRecursor env c && !isNoConfusion env c then
           out := out.push c
   return out
