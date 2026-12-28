@@ -1517,7 +1517,7 @@ where
 
 /-- What `e` is, once the structure that it's a field of is there. -/
 def opened (e : Expr) : MetaM Expr := do
-  let e := e.headBeta
+  let e ← withDefaults e.headBeta
   match e.getAppFn with
   | .proj .. =>
     let f ← headFirst e.getAppFn
@@ -1731,6 +1731,8 @@ where
     if let .fvar x := e then if let some v ← x.getValue? then if (v.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then return v
     if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
     if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
+    -- What's known about how long an array is says it this way.
+    if e.isAppOfArity ``Array.size 2 && !(e.appArg!.isAppOf ``Array.mk) then return e
     if let .proj c i b := e then
       let b ← plain b
       match ← projectCore? b i with
@@ -1853,6 +1855,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if (s.knownFor e).isSome || s.isIn e then return ← if linked || !native then ready .done else ready (.unbox e)
     unless native do return ← ready .done
   if let some e' ← limited? e then return ← ready (.again e' none)
+  if let some e' ← default? e then return ← ready (.again e' none)
   -- The first of two answers can settle it. Then nobody has to work out the second one.
   match e.getAppFnArgs with
   | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
@@ -2323,9 +2326,6 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   | ``Array.size, #[α, xs] =>
     let spot ← find s xs true
     if spot.todo matches .done then ready (.size xs) else return some (spot.inside fun z => mkApp2 f α z)
-  | ``GetElem?.getElem!, _ | ``Array.get!Internal, _ | ``Array.back!, _ =>
-    throwError "This makes up an answer if there's nothing at that place:{indentExpr e}\n\
-      Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v."
   | ``Array.getInternal, #[α, xs, i, h] =>
     let less ← less i xs
     let some_ := mkApp (mkConst ``Nonempty [1]) α
@@ -6291,9 +6291,9 @@ where
       let many := eq.type.getNumHeadForalls
       let args := e.getAppArgs
       let h ← args[many:].foldlM (fun h x => mkCongrFun h x) (mkAppN (mkConst thm us) args[:many])
-      if let some (_, _, rhs) := (← inferType h).eq? then return some (rhs.headBeta, some h)
+      if let some (_, _, rhs) := (← inferType h).eq? then return some (← withDefaults rhs.headBeta, some h)
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{g}'."
-    return some (e', none)
+    return some (← withDefaults e', none)
   /-- How much room it needs, written out, and the proof that it's the same. -/
   opened (need : Expr) (args : Array Expr) : MetaM (Expr × Expr) := do
     let .const room _ := need.getAppFn | throwError "no name"

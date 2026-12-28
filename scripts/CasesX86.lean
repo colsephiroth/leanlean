@@ -38,6 +38,7 @@ import Tests.X86.FreshMore
 import Tests.X86.FreshIO
 import Tests.X86.Ways
 import Tests.X86.Algebra
+import Tests.X86.Bang
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -237,6 +238,10 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  -- What Lean's own code answers where something may be missing.
+  let (answers, messages) ← Bang.quietly
+  if messages < 30 then throw (.userError "Lean's own code should have a message each time that something is missing.")
+  answers.forM fun line => IO.println line
   -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
   IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly};{numbers (Lean.Grind.CommRing.Expr.toPoly.code.map (·.toNat))}"
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"

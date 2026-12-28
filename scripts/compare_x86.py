@@ -19,7 +19,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
                        read_made)
 
 # The same places as in CasesX86.lean.
@@ -77,7 +77,7 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
+cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas, lean = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -88,6 +88,8 @@ for line in sys.stdin:
         algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "lean":
+        lean.append(parts)
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not codes:
@@ -228,6 +230,7 @@ def same_memory(name):
 check(codes, {"addEight", "byteAt", "minusEach", "callsWithEight"}, call, memory[BLOCKS], same_memory, "on this chip")
 check_heap(heap_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_values(value_codes, call, memory[BLOCKS], same_memory, "on this chip")
+check_defaults(lean)
 check_rows(row_codes, call, memory[BLOCKS], same_memory, "on this chip")
 check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_refs(ref_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")

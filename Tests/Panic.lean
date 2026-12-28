@@ -198,6 +198,45 @@ def first! (xs : Array UInt64) : UInt64 := xs[0]!
 #underlines "first!" in
 def callsFirst (xs : Array UInt64) : UInt64 := first! xs
 
+/-! ## Functions that get compiled
+
+The compiler does what Lean does, so it never says no because of a default. If nobody was warned about the function yet, because it's from a file without this lint or from another package, the warning is at `compile_def`. The code itself doesn't matter here, so nothing keeps it. -/
+
+elab "#forget " c:command : command => do
+  let env ← getEnv
+  elabCommand c
+  setEnv env
+
+#forget #underlines "Elsewhere.pick" in
+compile_def Elsewhere.pick
+
+#forget #underlines "Elsewhere.pickTwice" in
+compile_def Elsewhere.pickTwice for arm
+
+#forget #underlines in
+compile_def Elsewhere.fine
+
+/-! For one in Lean's own library, this looks into the function itself, even though it's trusted where somebody only calls it. -/
+
+#forget #underlines "Nat.digitChar" in
+compile_def Nat.digitChar
+
+#forget #underlines in
+compile_def Char.isDigit
+
+#forget #underlines "pick" in
+open Elsewhere in
+compile_def pick for arm
+
+/-! One of ours got its warning where it's written, and that's enough. And here somebody said that it's fine. -/
+
+#forget #underlines in
+compile_def third
+
+#forget #underlines in
+set_option linter.panic false in
+compile_def Elsewhere.pickTwice
+
 end Panic
 
 /-! ## What it says
@@ -274,6 +313,21 @@ Note: This linter can be disabled with `set_option linter.panic false`
 -/
 #guard_msgs in
 def initials (first last : String) : String := s!"{initial first}{initial last}"
+
+/--
+warning: `Elsewhere.pick` can quietly carry on with a default value. It uses `xs[i]!`.
+
+Note: This linter can be disabled with `set_option linter.panic false`
+-/
+#guard_msgs in
+#forget compile_def Elsewhere.pick
+
+/-- error: `Elsewhere.pick` can quietly carry on with a default value. It uses `xs[i]!`.
+
+Note: `linter.panic.strict` is on, so code with a made-up answer doesn't build. -/
+#guard_msgs in
+set_option linter.panic.strict true in
+#forget compile_def Elsewhere.pick
 
 /-! `warningAsError` is Lean's own way to make it strict, for a file or a whole project. -/
 

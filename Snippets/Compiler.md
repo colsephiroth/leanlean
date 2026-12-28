@@ -597,18 +597,12 @@ theorem sum_compiled (xs : Array UInt64) (xs_at : At leanLayout xs) : Returns li
 - **English:** the claims are the same kind as for lists. After `use_compiled`, a normal Lean program hands over its own arrays and strings, and nothing gets copied.
 
 `xs[i]` comes with a proof that there's something at `i`, so the machine doesn't ask again. It loads the link, and that's all. In `get`, the question is there because you wrote it, and `h` is the proof. When `i` can be anything, `xs[i]?` asks the question by itself, and
-`xs.getD i other` says in the code what the answer is if there's nothing. `xs[i]!` makes an answer up without saying so, and `compile_def` says no to that:
-
-```
-This makes up an answer if there's nothing at that place:
-  xs[i]!
-Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-```
+`xs.getD i other` says in the code what the answer is if there's nothing. `xs[i]!` works too, and has [a part of its own](#when-something-is-missing).
 
 This is what works so far:
 
-- **Arrays:** `xs[i]`, `xs[i]?`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
-- **`ByteArray`:** `b[i]`, `b[i]?`, `b.size`, `for x in b` and `==`.
+- **Arrays:** `xs[i]`, `xs[i]?`, `xs[i]!`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
+- **`ByteArray`:** `b[i]`, `b[i]?`, `b[i]!`, `b.size`, `for x in b` and `==`.
 - **Strings:** `s.length` and `s.utf8ByteSize`, which are both only one load, `==`, and the bytes: `s.getUTF8Byte` and `for b in s.toUTF8`. And [the letters](#the-letters-of-a-string), with `p.get? s`, `s.front?` and the like.
 
 `for x in xs` turns into a loop that counts, with `xs[i]` in the place of `x`. Lean has its own way to go through an array, and `for_in_array` in `Loop.lean` proves that it comes to the same. When two strings are compared, the code calls
@@ -616,6 +610,31 @@ This is what works so far:
 
 **What doesn't work yet:** text that's written in a function that only looks, like in `s == "yes"`. In a function that makes a value, it works. Making [arrays](#making-and-changing-arrays) and [strings](#making-strings) has parts of its own, further down. Lean's own functions that go through a whole string, like `s.any`. Going through an array with something else than the functions
 above, like `foldr`, and leaving a loop early with `return`.
+
+## When something is missing
+
+In Lean, `xs[i]!`, `xs.head!`, `x.get!`, `panic!`, `unreachable!` and `assert!` all carry on with a default. The machine code does the same:
+
+```lean
+def name (xs : Array String) (i : Nat) : String := "Happy " ++ xs[i]!
+
+theorem missing (xs : Array String) (i : Nat) (h : xs.size ≤ i) : name xs i = "Happy " := by simp [name, h]
+
+theorem name_compiled (xs : Array String) (i : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made i) :: others)) :
+    Makes linux name.code leanCounts desk (desk, w, v, P) (name xs i) others P (name.room xs i) 368
+```
+
+- **Math:** name(xs, i) = "Happy " followed by xsᵢ if i < |xs|, and "Happy " alone if not. The code comes back with name(xs, i) for every i, or with 0 if there wasn't enough room, and it needs at most 368 boxes of stack.
+- **English:** to Lean's logic, `xs[i]!` is an ordinary function, and `missing` is an ordinary proof about it. So the claim is the same kind as for every other function, and there's nothing new to trust.
+
+The default is the one that Lean has for that type: 0, `""`, `[]`, `#[]`, or what you said in your own `instance : Inhabited`. In `IO`, it's an error that you can catch.
+
+**What the claim doesn't say:** when something is missing, a program from Lean's own compiler also prints a message, like `PANIC at …`. Our code prints nothing, and goes on without a word. Nothing in Lean's logic says that there's a message, so no claim can speak of one. If you want to notice it, use `xs[i]?` or an error.
+
+Whether a project allows such answers is up to [the lint](Safe.md#when-something-goes-wrong), and not to the compiler. You get a warning where the function is written. If nobody could warn you there, like for one from Lean's library, it's at `compile_def`. With `weak.linter.panic.strict = true` in `lakefile.toml`, it's an error. LeanLean's own code has that on.
+
+**What doesn't work yet:** a default that's a new value, like the `#[]` in `rows[i]![j]!`, in a function that only borrows `rows` with `@&`. Without the `@&`, it works.
 
 ## Making values and cleaning up
 
@@ -889,7 +908,7 @@ theorem sort_same (xs : Array Nat) : (sort xs).Perm xs
 - **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(xs) boxes that nobody had ever used. And sort(xs) is a permutation of xs.
 - **English:** it's the same promise as for lists, and the second theorem is ordinary math about an ordinary function. If nobody else has the array, every swap happens right where it is, with no new memory. If somebody has it, the first swap makes a copy, and the rest happens in there. So nobody ever sees their own array change.
 
-`xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` is refused, because it makes up an answer.
+`xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` gives [Lean's default](#when-something-is-missing).
 
 **When it grows.** A block for an array always has a power of 2 as its size. So there's often room for one more, and when there isn't, the new block is twice as big:
 
