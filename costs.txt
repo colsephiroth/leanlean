@@ -133,6 +133,8 @@ Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0
 Tests.Flag.raise.arm | 12 | 0 | 0
+Tests.Fresh.actions | 5857 | 496 | Tests.Fresh.actions.room n: 200 and a block for a number, if it's too big for a word
+Tests.Fresh.actions.arm | 7908 | 752 | Tests.Fresh.actions.arm.room n: 200 and a block for a number, if it's too big for a word
 Tests.Fresh.addEach | 4598 | max (64 + (64 * ks.length + 240)) (max 208 (BitVec.toNat spare)) | Tests.Fresh.addEach.room lib x ks spare: 48 for each turn of `adders`, 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Fresh.addEach.arm | 6372 | max (64 + (80 * ks.length + 256)) (max 224 (BitVec.toNat spare)) | Tests.Fresh.addEach.arm.room lib x ks spare: 48 for each turn of `adders`, 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Fresh.addToAll | 5685 | 544 | Tests.Fresh.addToAll.room k xs: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
@@ -151,6 +153,12 @@ Tests.Fresh.chained | 5776 | 64 * ks.length + 256 | Tests.Fresh.chained.room ks:
 Tests.Fresh.chained.arm | 7704 | 80 * ks.length + 272 | Tests.Fresh.chained.arm.room ks: 96 for each turn of `chained` and 48 at its end
 Tests.Fresh.deeper | 2383 | 208 | 112
 Tests.Fresh.deeper.arm | 2632 | 224 | 112
+Tests.Fresh.halfAll | 11812 | max (48 + (64 * ks.length + 640)) (max 208 (BitVec.toNat spare)) | Tests.Fresh.halfAll.room lib ks world spare: 104 and a block for a number, if it's too big for a word for each turn of `halfEach`, 40 for each turn of `doAll` and 16 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.halfAll.arm | 16700 | max (64 + (80 * ks.length + 1040)) (max 224 (BitVec.toNat spare)) | Tests.Fresh.halfAll.arm.room lib ks world spare: 104 and a block for a number, if it's too big for a word for each turn of `halfEach`, 40 for each turn of `doAll` and 16 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.halfFirst | 9948 | max (48 + (64 * ks.length + 640)) (max 208 (BitVec.toNat spare)) | Tests.Fresh.halfFirst.room lib ks world spare: 104 and a block for a number, if it's too big for a word for each turn of `halfEach`, 0 for each turn of `firstGood` and 72 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.halfFirst.arm | 13688 | max (64 + (80 * ks.length + 1040)) (max 224 (BitVec.toNat spare)) | Tests.Fresh.halfFirst.arm.room lib ks world spare: 104 and a block for a number, if it's too big for a word for each turn of `halfEach`, 0 for each turn of `firstGood` and 72 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Fresh.later | 1848 | 208 | 40
+Tests.Fresh.later.arm | 1876 | 224 | 40
 Tests.Fresh.oneOf | 2168 | 208 | 40
 Tests.Fresh.oneOf.arm | 2316 | 224 | 40
 Tests.Fresh.plain | 2274 | 208 | 96
@@ -249,6 +257,10 @@ Tests.Handed.twice | 1970 | max 192 (BitVec.toNat spare) | Tests.Handed.twice.ro
 Tests.Handed.twice.arm | 2196 | max 208 (BitVec.toNat spare) | Tests.Handed.twice.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
+Tests.Making.Job.add | 2832 | 256 | 56
+Tests.Making.Job.add.arm | 3340 | 272 | 56
+Tests.Making.Job.title | 1953 | 272 | 0
+Tests.Making.Job.title.arm | 2120 | 320 | 0
 Tests.Making.Mark.day | 2056 | 224 | 24
 Tests.Making.Mark.day.arm | 2100 | 240 | 24
 Tests.Making.Part.both | 3049 | 256 | 48
@@ -445,6 +457,8 @@ Tests.Making.itemAtAny | 6655 | 512 | Tests.Making.itemAtAny.room xs i: 24 once,
 Tests.Making.itemAtAny.arm | 9536 | 816 | Tests.Making.itemAtAny.arm.room xs i: 24 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`, a block for a number, if it's too big for a word for each turn of `get`
 Tests.Making.join | 2343 | 288 | Tests.Making.join.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.join.arm | 2604 | 320 | Tests.Making.join.arm.room xs ys: 24 for each turn of `reverseAux`
+Tests.Making.joinFloats | 2343 | 288 | Tests.Making.joinFloats.room xs ys: 24 for each turn of `reverseAux`
+Tests.Making.joinFloats.arm | 2604 | 320 | Tests.Making.joinFloats.arm.room xs ys: 24 for each turn of `reverseAux`
 Tests.Making.joined | 3691 | 400 | Tests.Making.joined.room xs: 40 once, a block for a string for each turn of `loopOver`
 Tests.Making.joined.arm | 4564 | 544 | Tests.Making.joined.arm.room xs: 40 once, a block for a string for each turn of `loopOver`
 Tests.Making.keepAll | 3580 | 304 | Tests.Making.keepAll.room xs a world: 88 once, 24 for each turn of `reverseAux`
@@ -487,6 +501,8 @@ Tests.Making.monthOf | 2840 | 208 | 136
 Tests.Making.monthOf.arm | 3184 | 224 | 136
 Tests.Making.nameOf | 2480 | 192 | 40
 Tests.Making.nameOf.arm | 2492 | 208 | 40
+Tests.Making.nameOr | 2660 | 240 | 56
+Tests.Making.nameOr.arm | 3120 | 256 | 56
 Tests.Making.names | 11598 | 720 | Tests.Making.names.room n: 240 and a block for a number, if it's too big for a word once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.names.arm | 16348 | 1136 | Tests.Making.names.arm.room n: 240 and a block for a number, if it's too big for a word once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.nearPowers | 9289 | 640 | Tests.Making.nearPowers.room n: 72 and 7 blocks for numbers that are too big for a word
@@ -523,6 +539,8 @@ Tests.Making.outside | 1723 | 224 | 24
 Tests.Making.outside.arm | 1728 | 240 | 24
 Tests.Making.pair | 1879 | 208 | 48
 Tests.Making.pair.arm | 1856 | 224 | 48
+Tests.Making.pick | 1912 | 208 | 16
+Tests.Making.pick.arm | 2020 | 224 | 16
 Tests.Making.plusLarge | 6368 | 496 | Tests.Making.plusLarge.room n: 48 and 5 blocks for numbers that are too big for a word
 Tests.Making.plusLarge.arm | 8928 | 752 | Tests.Making.plusLarge.arm.room n: 48 and 5 blocks for numbers that are too big for a word
 Tests.Making.power | 6301 | 528 | Tests.Making.power.room n k: 24 once, 2 blocks for numbers that are too big for a word for each turn of `powOver`

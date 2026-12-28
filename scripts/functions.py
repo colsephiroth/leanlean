@@ -919,7 +919,7 @@ def plain(x):
 
 def build(kind, x, known):
     """The cells for `x`. Now and then it takes ones that are there already, so that many can have the same."""
-    if kind in ("byte", "answer", "day", "letter", "four", "two") or kind == "nat" and x < LIMIT:
+    if kind in ("byte", "answer", "day", "letter", "four", "two", "world") or kind == "nat" and x < LIMIT:
         return bare(x)
     if kind == "int" and -(2**31) <= x < 2**31:
         return bare(x % 2**32)
@@ -1334,6 +1334,7 @@ INTS = ("list", "int")
 TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
+JOB = ("pair", "text", WORDS, NATS)
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
@@ -1537,6 +1538,12 @@ MAKES = {
     "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
     "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
     "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
+    # Values that nobody can describe. The functions never look inside, so here they're something that's easy to compare.
+    "joinFloats": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
+    "pick": (["bare answer", WORDS, WORDS], ("option", WORDS), lambda first, a, b: (a if first else b,), lambda first, a, b: 16, None),
+    "Job.add": ([JOB, "nat"], JOB, lambda j, n: (j[0], j[1], [n] + j[2]), lambda j, n: CONS + 32, None),
+    "Job.title": ([JOB], "text", lambda j: j[0], lambda j: 0, 0),
+    "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
     "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
 
 
@@ -1627,6 +1634,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     def some(kind):
         if kind in any_:
             return any_[kind]()
+        if kind[0] == "option" and random.random() < 0.3:
+            return None
         return [some(kind[1]) for _ in range(few())] if kind[0] in ("list", "array") else tuple(map(some, kind[1:]))
 
     for name, (stacks, code) in codes.items():
@@ -1979,7 +1988,12 @@ FRESH = {
     "deeper": (["bare word"], ("list", "new"), lambda k: [lambda xs: [2 * x % 2**64 for x in xs], lambda xs: [k] + [2 * x % 2**64 for x in xs]], [WORDS], WORDS),
     "addEach": (["nat", NATS], NATS, lambda x, ks: [x + k for k in ks], [], None),
     "shiftEach": (["bare word", WORDS], WORDS, lambda x, ks: [(x + k) % 2**64 for k in ks], [], None),
-    "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None)}
+    "addToAll": (["nat", NATS], NATS, lambda k, xs: [x + k for x in xs], [], None),
+    # Functions in `IO`. Whoever calls one of those hands over one word more, for the world.
+    "actions": (["nat"], ("list", "new"), lambda n: [lambda _: n, lambda _: n + 1, lambda _: ("error", "no")], ["world"], ("or error", "nat")),
+    "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
+    "halfAll": ([NATS], ("or error", NATS), lambda ks: [k // 2 for k in ks] if all(ks) else ("error", "no"), [], None),
+    "halfFirst": ([NATS], ("or error", "nat"), lambda ks: next((k // 2 for k in ks if k), ("error", "no")), [], None)}
 # With this much memory it's sure to work.
 PLENTY = 4000
 
@@ -1991,7 +2005,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
         sys.exit("The functions that make new ones aren't the ones that this script knows.")
     few = lambda: random.choice([0, 1, 2, random.randrange(9)])
     nat = lambda: random.choice([random.randrange(9), random.getrandbits(62), a_nat()])
-    some = {"word": anything, "bare word": anything, "nat": nat, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
+    some = {"word": anything, "bare word": anything, "nat": nat, "world": lambda: 0, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
     for name_, (gets, gives, what, asks, answer) in FRESH.items():
         name = "Fresh." + name_
         stacks, code, block = codes[name]
@@ -2001,6 +2015,8 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 xs, ys = [some[k]() for k in gets], [some[k]() for k in asks]
                 if name_ == "again":
                     xs[1] %= 9
+                if name_ in ("halfAll", "halfFirst"):
+                    xs[0] = [random.choice([x or 1] * 6 + [0]) for x in xs[0]] if name_ == "halfAll" else [random.choice([x, 0]) for x in xs[0]]
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
                 # These are for the new functions, so until then they're ours.
@@ -2013,7 +2029,7 @@ def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach") else 1536
+            enough = 3584 if name_ in ("chained", "again", "deeper", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
             spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]

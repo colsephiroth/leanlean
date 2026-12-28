@@ -716,6 +716,43 @@ compile_def allNotZero
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
 - **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
+A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
+
+```lean
+def actions (n : Nat) : List (IO Nat) := [return n, return n + 1, throw (.userError "no")]
+
+compile_def actions
+```
+
+- **Math:** actions(n) = [(world ↦ ok n), (world ↦ ok (n + 1)), (world ↦ error "no")]
+- **English:** each thing to do is a new function that wants the world. Whoever does one calls it and hands over a word for the world. There's nothing in that word, but a call always hands over one word for each thing. What it means that a cell stands for such a function is the same as for any other: call it, and out comes what the function gives.
+
+**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
+
+```lean
+structure Settings where
+  deep  : Nat
+  say   : String → IO Unit
+  extra : USize
+
+structure Job where
+  name  : String
+  how   : Settings
+  steps : List Nat
+
+def Job.add (j : Job) (n : Nat) : Job := { j with steps := n :: j.steps }
+compile_def Job.add
+
+theorem job_add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made j) :: .value v (made n) :: others)) :
+    MakesAnywhere lib.on Job.add.code leanCounts desk (desk, w, v, P) (j.add n) others P (Job.add.room j n) 256
+```
+
+- **Math:** add((name, how, steps), n) = (name, how, n :: steps), for every map lib.other that says what a value of `Settings` is made of
+- **English:** `Settings` has a number in it that Lean's compiler keeps in a way of its own, so nobody here says what a `Settings` looks like. `lib.other` stands for that, and the claim holds whatever it is. So the new job has the very same settings as the old one, and nothing in them got lost or was given back twice. Whoever has a real `Settings` can say what it is.
+
+This is how a function can take the settings of Lean's own compiler along. `nameOr : Option String → CoreM String` in `Tests/Unknown.lean` is one of those.
+
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
 ```lean
@@ -767,7 +804,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- In `IO`: the time, tasks, files and printing. Getting a function that's in `IO` itself. `compile_program` can print and wait, with a claim of its own.
+- In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
@@ -1150,10 +1187,11 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
+  other : ∀ {α : Type}, α → Made
 ```
 
-- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s.
-- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s, and what each x is made of that nobody here can describe.
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. `other` is for [values that nobody here can describe](#making-values-and-cleaning-up), and a claim holds for every `other`. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 

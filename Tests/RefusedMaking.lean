@@ -50,11 +50,11 @@ compile_def lendIt
 
 /-! ## What's in it -/
 
-/-- So far a function can only look at bytes, and not pass them on. -/
-def only (b : ByteArray) : List ByteArray := [b]
+/-- A function that makes values can pass bytes on, and not look at them so far. -/
+def only (b : ByteArray) : List Nat := [b.size]
 /--
-error: So far I can't do this with a value of this type:
-  ByteArray
+error: So far I can't take this apart, only go through it by number:
+  x✝
 -/
 #guard_msgs in
 compile_def only
