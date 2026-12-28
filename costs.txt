@@ -149,6 +149,8 @@ Tests.Fresh.again | 5960 | 72 * n + 496 | Tests.Fresh.again.room k n: 64 and a b
 Tests.Fresh.again.arm | 7988 | 80 * n + 752 | Tests.Fresh.again.arm.room k n: 64 and a block for a number, if it's too big for a word for each turn of `again` and 40 at its end
 Tests.Fresh.before | 1821 | 208 | 40
 Tests.Fresh.before.arm | 1836 | 224 | 40
+Tests.Fresh.below | 1821 | 208 | 40
+Tests.Fresh.below.arm | 1836 | 224 | 40
 Tests.Fresh.between | 1687 | 192 | 24
 Tests.Fresh.between.arm | 1660 | 208 | 24
 Tests.Fresh.callEach | 3361 | max 240 (BitVec.toNat spare) | Tests.Fresh.callEach.room lib x fs spare: 24 for each turn of `callEach`, what the functions need that it gets, and it always fails if too little of the stack is left for them
@@ -165,6 +167,10 @@ Tests.Fresh.hashFrom | 1801 | 208 | 40
 Tests.Fresh.hashFrom.arm | 1780 | 224 | 40
 Tests.Fresh.later | 1821 | 208 | 40
 Tests.Fresh.later.arm | 1840 | 224 | 40
+Tests.Fresh.listFirst | 1821 | 208 | 40
+Tests.Fresh.listFirst.arm | 1836 | 224 | 40
+Tests.Fresh.listLast | 1821 | 208 | 40
+Tests.Fresh.listLast.arm | 1836 | 224 | 40
 Tests.Fresh.oneOf | 2141 | 208 | 40
 Tests.Fresh.oneOf.arm | 2280 | 224 | 40
 Tests.Fresh.plain | 2247 | 208 | 96
@@ -1179,6 +1185,7 @@ Tests.X86.Program.zero.answer | 7 | 0 | 0
 Tests.X86.Program.zero.file | 659 | - | -
 Tests.X86.another | 1195 | 120 | ?
 Tests.X86.forget | 1479 | 192 | 0
+Tests.X86.leaveIt | 4 | 0 | 0
 Tests.X86.lowByteToo | 5 | 0 | 0
 Tests.X86.minusOne | 38 | 32 | 0
 Tests.X86.next | 2600 | 304 | Tests.X86.next.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
@@ -1186,7 +1193,6 @@ Tests.X86.plusMany | 13 | 0 | 0
 Tests.X86.polynomialOnce | 78 | 32 | 0
 Tests.X86.polynomialTwice | 122 | 64 | 0
 Tests.X86.quadrupled | 48 | 32 | 0
-Tests.X86.same | 4 | 0 | 0
 Tests.X86.squared | 887 | 120 | ?
 Tests.X86.timesItself | 8 | 0 | 0
 Tests.X86.twiceIfSmall' | 24 | 0 | 0

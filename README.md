@@ -23,6 +23,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 **How far it is:** Lean has checked everything in layers 2 to 5.
 
 - **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
+- **Programs that other people wrote:** [Count.md](Corpus/Count.md) says how many of 181 compile whole, and what stops the others.
 - **Lean itself:** [one whole part of it](Snippets/Compiler.md#a-whole-part-of-lean) compiles as it is, with a proof: the algebra behind `grind`, which is 36 functions.
 - **Where they run:** normal Lean programs on x86-64 Linux can call the ones that work with plain numbers, and many that only look at lists, arrays and strings. For blocks of memory they need a bit of C in between. The ones that make lists and other values run only inside our own whole programs so far. Everything compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip, but normal Lean programs can't call it yet.
 - **Whole programs:** two kinds work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other. That one [plays Game of Life](Snippets/Programs.md#a-whole-program). The rest of layer 6 is still a sketch.
@@ -107,7 +108,7 @@ To run the compiled code on your own computer, from a normal Lean program (Linux
 lake exe native
 ```
 
-To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked:
+To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked. Every function in `Tests/` that has code for x86-64 runs, except for the ones that `Tests/Claims.lean` gives a reason for:
 
 ```sh
 sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
@@ -126,6 +127,13 @@ And the same for the Arm chip. On an Arm computer with Linux, this uses its own 
 ```sh
 sudo apt install llvm python3       # and qemu-user for the emulator
 lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
+```
+
+To try ordinary Lean programs that other people wrote, and to compare their answers with the ones from Lean's own compiler. [Corpus](Corpus/README.md) says how that works, and [Count.md](Corpus/Count.md) how many of them compile today:
+
+```sh
+python3 -I scripts/corpus.py build
+python3 -I scripts/corpus.py check
 ```
 
 ## The rules
@@ -452,7 +460,9 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Tools.lean`: what the tests for each chip share.
-- `Claims.lean`: what the two programs in `scripts/` share.
+- `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
+- `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
+- `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
 
 `Demo/` isn't part of the normal build:
 
@@ -463,6 +473,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 `Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `DemoChecks.lean` does the same for the demo, and the build stops if anything outside of the demo uses it. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
 
 While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. That's why `main` doesn't count on it. `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
+
+`Corpus/` has 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. `scripts/Corpus.lean` tries one of them, `scripts/Said.lean` stands in for `IO` in it, `scripts/corpus.c` calls the code, and `scripts/corpus.py` goes through all of them. A function that compiled before has to compile again, with the same answers as from Lean's own compiler. GitHub tries that when a pull request changes the compiler, and once a day on main. No claim rests on any of it.
 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 

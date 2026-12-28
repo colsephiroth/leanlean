@@ -1,48 +1,5 @@
-import LeanLean
-import Tests.Claims
+import Tests.Arm.Called
 import WrongArm
-import Tests.Arm.Lending
-import Tests.Arm.Choices
-import Tests.Arm.New
-import Tests.Arm.Numbers
-import Tests.Arm.Values
-import Tests.Arm.Rows
-import Tests.Arm.Rules
-import Tests.Arm.Making
-import Tests.Arm.Named
-import Tests.Arm.FromLean
-import Tests.Arm.MakingMore
-import Tests.Arm.MakingSmall
-import Tests.Arm.MakingCalls
-import Tests.Arm.AnySize
-import Tests.Arm.AnySizeMore
-import Tests.Arm.Whole
-import Tests.Arm.WholeMore
-import Tests.Arm.Single
-import Tests.Arm.Days
-import Tests.Arm.WithIO
-import Tests.Arm.WithIOLoops
-import Tests.Arm.Letters
-import Tests.Arm.LettersLook
-import Tests.Arm.Proofs
-import Tests.Arm.Decided
-import Tests.Arm.Unknown
-import Tests.Arm.Widths
-import Tests.Arm.Dividing
-import Tests.Arm.Answers
-import Tests.Arm.WhichWay
-import Tests.Arm.Arrays
-import Tests.Arm.ArrayLoops
-import Tests.Arm.Texts
-import Tests.Arm.Catching
-import Tests.Arm.Handed
-import Tests.Arm.Refs
-import Tests.Arm.Fresh
-import Tests.Arm.FreshMore
-import Tests.Arm.FreshIO
-import Tests.Arm.Ways
-import Tests.Arm.Places
-import Tests.Arm.Algebra
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
 sees in random words. `WrongArm.lean` has descriptions that are wrong on purpose, and for each of them there's a case where it shows. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
@@ -197,8 +154,6 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) (at_ : Nat) : IO Unit := do
     | none => left' := w :: left'
   hidden.set ⟨still.reverse, h.kinds.insert i.ctorIdx (kind, left'.reverse)⟩
 
-def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
-
 def main : IO Unit := do
   IO.setRandSeed 1
   let hidden ← IO.mkRef ⟨WrongArm.special, {}⟩
@@ -216,61 +171,11 @@ def main : IO Unit := do
       for bit in [0:32] do
         let w := w ^^^ (1#32 <<< bit)
         IO.println s!"word;{w.toNat};{((Instr.decode w).map spelled).getD ""}"
-  for (name, f, bytes) in [("double", ``double, double.arm.code), ("quadruple", ``quadruple, quadruple.arm.code), ("plusTen", ``plusTen, plusTen.arm.code),
-      ("plusMany", ``Tests.Arm.plusMany, Tests.Arm.plusMany.arm.code), ("good", ``good, good.arm.code), ("four", ``four, four.arm.code), ("same", ``same, same.arm.code),
-      ("raise", ``Flag.raise, Flag.raise.arm.code), ("first", ``first, first.arm.code), ("sumOfThree", ``sumOfThree, sumOfThree.arm.code),
-      ("lengthOf", ``lengthOf, lengthOf.arm.code), ("lendsThenWrites", ``lendsThenWrites, lendsThenWrites.arm.code), ("swapTwo", ``swapTwo, swapTwo.arm.code),
-      ("countUp", ``countUp, countUp.arm.code), ("isRaised", ``Flag.isRaised, Flag.isRaised.arm.code), ("tripled", ``tripled, tripled.arm.code),
-      ("nineTimes", ``nineTimes, nineTimes.arm.code), ("thirteenTimes", ``thirteenTimes, thirteenTimes.arm.code),
-      ("eightyOneTimes", ``eightyOneTimes, eightyOneTimes.arm.code), ("lendsInBetween", ``lendsInBetween, lendsInBetween.arm.code),
-      ("lendsItOn", ``lendsItOn, lendsItOn.arm.code), ("polynomial", ``polynomial, polynomial.arm.code),
-      ("stamp", ``stamp, stamp.arm.code), ("square", ``square, square.arm.code), ("checksum", ``checksum, checksum.arm.code),
-      ("addThree", ``addThree, addThree.arm.code), ("copyByte", ``copyByte, copyByte.arm.code), ("sixNumbers", ``sixNumbers, sixNumbers.arm.code),
-      ("turnsThemAround", ``turnsThemAround, turnsThemAround.arm.code), ("larger", ``larger, larger.arm.code), ("inOrder", ``inOrder, inOrder.arm.code),
-      ("describe", ``describe, describe.arm.code), ("isLetter", ``isLetter, isLetter.arm.code), ("byteOr", ``byteOr, byteOr.arm.code), ("maybe", ``maybe, maybe.arm.code),
-      ("chooseThenWrite", ``chooseThenWrite, chooseThenWrite.arm.code), ("gcd", ``gcd, gcd.arm.code), ("total", ``total, total.arm.code), ("equal", ``equal, equal.arm.code),
-      ("fill", ``fill, fill.arm.code), ("countDown", ``countDown, countDown.arm.code), ("sumTo", ``sumTo, sumTo.arm.code), ("fib", ``fib, fib.arm.code),
-      ("sumBoth", ``sumBoth, sumBoth.arm.code), ("totalFor", ``totalFor, totalFor.arm.code), ("firstFew", ``firstFew, firstFew.arm.code),
-      ("countFirst", ``countFirst, countFirst.arm.code), ("fillFor", ``fillFor, fillFor.arm.code), ("checksumToo", ``checksumToo, checksumToo.arm.code),
-      ("product", ``product, product.arm.code), ("lowByte", ``lowByte, lowByte.arm.code), ("lowTwo", ``lowTwo, lowTwo.arm.code), ("lowFour", ``lowFour, lowFour.arm.code), ("atMost64", ``atMost64, atMost64.arm.code), ("nextByte", ``nextByte, nextByte.arm.code), ("withSign", ``withSign, withSign.arm.code), ("lowOnes", ``lowOnes, lowOnes.arm.code), ("smallOnes", ``smallOnes, smallOnes.arm.code), ("factorial", ``factorial, factorial.arm.code), ("dots", ``dots, dots.arm.code), ("dotted", ``dotted, dotted.arm.code),
-      ("addEight", ``addEight, addEight.arm.code), ("byteAt", ``byteAt, byteAt.arm.code), ("minusEach", ``Tests.Arm.minusEach, Tests.Arm.minusEach.arm.code),
-      ("callsWithEight", ``Tests.Arm.callsWithEight, Tests.Arm.callsWithEight.arm.code),
-      ("tenth", ``Tests.tenth, Tests.tenth.arm.code), ("eighths", ``Tests.eighths, Tests.eighths.arm.code), ("bigNumber", ``Tests.bigNumber, Tests.bigNumber.arm.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.arm.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.arm.code), ("masks", ``Tests.masks, Tests.masks.arm.code), ("orThem", ``Tests.orThem, Tests.orThem.arm.code), ("moves", ``Tests.moves, Tests.moves.arm.code), ("between", ``Tests.between, Tests.between.arm.code),
-      ("triple", ``triple, triple.arm.code), ("area", ``area, area.arm.code), ("divide", ``Tests.divide, Tests.divide.arm.code), ("average", ``average, average.arm.code), ("roundUp", ``roundUp, roundUp.arm.code), ("euclid", ``euclid, euclid.arm.code), ("digits", ``digits, digits.arm.code), ("power", ``power, power.arm.code), ("blend", ``blend, blend.arm.code), ("rotate", ``rotate, rotate.arm.code), ("ones", ``ones, ones.arm.code), ("twoBytes", ``twoBytes, twoBytes.arm.code), ("fnv", ``fnv, fnv.arm.code), ("bytes", ``Tests.bytes, Tests.bytes.arm.code), ("hexDigit", ``hexDigit, hexDigit.arm.code), ("shiftRight", ``Tests.shiftRight, Tests.shiftRight.arm.code), ("shiftBoth", ``shiftBoth, shiftBoth.arm.code), ("natBits", ``Tests.natBits, Tests.natBits.arm.code), ("twice", ``Tests.Making.twice, Tests.Making.twice.arm.code), ("commonOf", ``Tests.Making.commonOf, Tests.Making.commonOf.arm.code), ("natMix", ``natMix, natMix.arm.code),
-      ("exactChange", ``exactChange, exactChange.arm.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.arm.code), ("discount", ``discount, discount.arm.code), ("quarterOf", ``quarterOf, quarterOf.arm.code), ("percentAtMost", ``percentAtMost, percentAtMost.arm.code), ("upTo", ``upTo, upTo.arm.code), ("itemAt", ``itemAt, itemAt.arm.code)] do
-    IO.println s!"code;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  for (name, f, bytes) in codes_of Tests.Named do
-    IO.println s!"code;Named.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  for (name, f, bytes) in codes_of Tests.FromLean do
-    IO.println s!"code;FromLean.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- The heap, and the functions that ask it for memory.
-  for (name, f, bytes) in [("make", ``Heap.make, Heap.make.arm.code), ("new", ``Heap.new, Heap.new.arm.code), ("back", ``Heap.back, Heap.back.arm.code), ("copy", ``Tests.copy, Tests.copy.arm.code),
-      ("twoBlocks", ``twoBlocks, twoBlocks.arm.code), ("orSmaller", ``orSmaller, orSmaller.arm.code), ("twoCopies", ``twoCopies, twoCopies.arm.code), ("many", ``many, many.arm.code),
-      ("deep", ``Tests.deep, Tests.deep.arm.code), ("grow", ``grow, grow.arm.code), ("replace", ``replace, replace.arm.code), ("atMost", ``atMost, atMost.arm.code),
-      ("isThereRoom", ``isThereRoom, isThereRoom.arm.code), ("sizeOnly", ``sizeOnly, sizeOnly.arm.code), ("justSayNo", ``justSayNo, justSayNo.arm.code),
-      ("readThenFree", ``readThenFree, readThenFree.arm.code)] do
-    IO.println s!"heap;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- Functions that look at lists and at types of their own.
-  for (name, f, bytes) in codes_of Tests.Values do
-    IO.println s!"value;Values.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- Functions that look at arrays, bytes and strings.
-  for (name, f, bytes) in codes_of Tests.Rows do
-    IO.println s!"row;Rows.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- Functions that make new values.
-  for (name, f, bytes) in codes_of Tests.Making do
-    IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- A whole part of Lean itself, and formulas to try it on. The answers come from the same function when Lean compiles it.
-  IO.println s!"algebra;Expr.toPoly;{← stacks claims ``Lean.Grind.CommRing.Expr.toPoly `arm};{numbers (Lean.Grind.CommRing.Expr.toPoly.arm.code.map (·.toNat))}"
-  for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
-  -- Functions that work with references.
-  for (name, f, bytes) in codes_of Tests.Refs do
-    IO.println s!"refs;Refs.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
-  for (name, f, bytes) in codes_of Tests.Handed do
-    IO.println s!"hand;Handed.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
-  -- Functions that make new ones: their own code, and the code of those. The first line is the code that calls a function by its word.
+  -- The compiled functions, each with how much of the stack it needs.
+  for c in Tests.Arm.called do IO.println c.line
+  -- For the functions that make new ones: the code that calls a function by its word.
   IO.println s!"new;Fresh.call;0;{numbers (Arm.handed.map (·.toNat))};"
-  for ((name, f, bytes), block) in (codes_of Tests.Fresh).zip (blocks_of Tests.Fresh) do
-    IO.println s!"new;Fresh.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))};{numbers (block.map (·.toNat))}"
+  -- For the whole part of Lean itself, formulas to try it on. The answers come from the same function when Lean compiles it.
+  for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
   -- If something goes wrong above, this is missing, and the script stops.
   IO.println "end"
