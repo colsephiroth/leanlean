@@ -15,5 +15,8 @@ compile_def unlessZero for arm
 compile_def aboveThree for arm
 compile_def firstTwo for arm
 compile_def frontOf for arm
+compile_def fullOf for arm
+compile_def threeAnd for arm
+compile_def noZ for arm
 
 end Tests.Making

@@ -65,4 +65,23 @@ def frontOf : (xs : List Nat) → xs ≠ [] → Nat
   | [], h     => absurd rfl h
   | x :: _, _ => x
 
+/-! ## On the way to a `match` -/
+
+/-- With an argument that nobody has to write. To Lean, `Nat := 4` is a type of its own. -/
+def fullOf (n : Nat := 4) (xs : Array Char := #[]) : Array Char := match n with
+  | 0     => xs
+  | n + 1 => fullOf n (xs.push 'a')
+/-- Everything that `fullOf` gets is written here. It still has to run in the program, and not while this gets compiled. -/
+def threeAnd (k : Nat) : List Nat := [(fullOf 3).size, k]
+/-- A loop that hands a second number on. -/
+def besidesZ (xs : Array Char) : StateT Nat Id Nat := do
+  let mut n := 0
+  for c in xs do
+    match c with
+    | 'z' => modify (· + 1)
+    | _   => n := n + 1
+  return n
+/-- Only one of the two numbers is wanted here. -/
+def noZ (xs : Array Char) : List Nat := [(besidesZ xs 0).1]
+
 end Tests.Making

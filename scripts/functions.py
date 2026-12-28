@@ -1428,6 +1428,7 @@ TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
+SLICE = ("cell", "text", "nat", "nat")
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
@@ -1528,6 +1529,13 @@ MAKES = {
     "farBelow": (["nat"], "answer", lambda k: 0, lambda k: 0, 0),
     "onward": ([NATS], "answer", lambda xs: 0, lambda xs: 0, 0),
     "bySize": (["nat"], "answer", lambda n: 0, lambda n: 0, 0),
+    # A piece of a text is the text and two places in it. The proofs that go with them aren't there.
+    "wholeText": (["text"], SLICE, lambda s: (s, 0, len(s.encode())), lambda s: 32, None),
+    "atItsEnd": ([SLICE], ("pair", "nat", "nat"), lambda s: (s[2] - s[1],) * 2, lambda s: CONS, None),
+    "upToThere": ([SLICE, "nat", "nat"], ("pair", "nat", "nat"), lambda s, a, b: (min(a, b), b), lambda s, a, b: CONS, None),
+    "fromThere": ([SLICE, "nat"], ("option", SLICE), lambda s, p: ((s[0], s[1] + p, s[2]),) if p else None, lambda s, p: 32 + 16, None),
+    "stretch?": ([NATS, "nat", "nat"], ("option", ("pair", "nat", "nat")), lambda xs, a, b: ((a, b),) if a <= b else None, lambda xs, a, b: CONS + 16, None),
+    "other?": ([NATS, "nat", "nat"], ("option", "nat"), lambda xs, a, b: (a,) if a != b else None, lambda xs, a, b: 16, None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1671,6 +1679,9 @@ MAKES = {
     "aboveThree": (["nat"], "nat", lambda n: n - 4, lambda n: downs(n, range(4)), None),
     "firstTwo": ([NATS], "nat", lambda xs: xs[min(len(xs), 2) - 1] if xs else 7, lambda xs: 0, 0),
     "frontOf": ([NATS], "nat", lambda xs: xs[0], lambda xs: 0, 0),
+    "fullOf": (["nat", ("array", "letter")], ("array", "letter"), lambda n, xs: xs + [ord("a")] * n, lambda n, xs: pushes(n, len(xs)), None),
+    "threeAnd": (["nat"], NATS, lambda k: [3, k], lambda k: room_for(0) + pushes(3) + 2 * CONS, None),
+    "noZ": ([("array", "letter")], NATS, lambda xs: [sum(x != ord("z") for x in xs)], lambda xs: CONS + (len(xs) + 1) * 2 * CONS, None),
     # Numbers whose width is an argument. In memory each one is a plain number, and it's below 2ʷ.
     "wideSum": (["nat"] * 3, "nat", lambda w, x, y: (x + y) % 2**w, lambda w, x, y: sum_room(x, y) + cut_to(x + y, w), None),
     "wideMinus": (["nat"] * 3, "nat", lambda w, x, y: (x - y) % 2**w, lambda w, x, y: power_room(2, w) + number_room(2**w, words_of(2**w)) + sum_room(2**w - y, x) + cut_to(2**w - y + x, w), None),
@@ -1800,7 +1811,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.fullOf"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.raised", "Making.shifted"):
                     xs[1] = random.randrange(8) if name != "Making.shifted" else random.choice([few(), 64, random.randrange(100)])
@@ -1811,6 +1822,15 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     # A string of up to 23 bytes, and in it where a letter starts, or any other place.
                     xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
                     xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
+                if gets[0] == SLICE:
+                    # Two places where a letter starts or the text ends, and then more of those in between, counted from the first one.
+                    text = xs[0][0]
+                    ends = [i for i, _ in places(text)] + [len(text.encode())]
+                    a, b = sorted(random.choices(ends, k=2))
+                    xs = [(text, a, b)] + [random.choice([i for i in ends if a <= i <= b]) - a for _ in xs[1:]]
+                if name in ("Making.stretch?", "Making.other?"):
+                    xs[1] = random.randrange(len(xs[0]) + 1)
+                    xs[2] = random.choice([xs[1], random.randrange(len(xs[0]) + 1)])
                 if name in ("Making.backFrom", "Making.backFromAny"):
                     xs[1] = random.randrange(len(xs[0]) + (1 if name == "Making.backFrom" else 3))
                 if name == "Making.addUp" or name == "Making.sums" and random.random() < 0.7:
@@ -1869,7 +1889,7 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[0] = [random.choice([0, -1, 5, -7]) for _ in range(random.randrange(3))]
                 if name == "Making.takenApart" and random.random() < 0.7:
                     xs[0] = [random.choice([0, 1, -1, 2, -2, some("int")])]
-                if name in ("Making.placeOf", "Making.openCount"):
+                if name in ("Making.placeOf", "Making.openCount", "Making.noZ"):
                     # Often a letter that the function knows, and a place in the array.
                     xs[0] = [random.choice([x, *map(ord, "z()")]) for x in xs[0]]
                     if name == "Making.placeOf":

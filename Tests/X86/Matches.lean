@@ -15,5 +15,8 @@ compile_def unlessZero
 compile_def aboveThree
 compile_def firstTwo
 compile_def frontOf
+compile_def fullOf
+compile_def threeAnd
+compile_def noZ
 
 end Tests.Making
