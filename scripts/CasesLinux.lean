@@ -1,5 +1,6 @@
 import Tests.X86.Program
 import Tests.Claims
+import WrongLinux
 
 /-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something or to wait, what it makes of a program file, and
 what our programs do from their first instruction to their last. One case per line. -/
@@ -28,34 +29,63 @@ def events (es : List Event) : String :=
   let waited := (es.map fun | .waited n => n | _ => 0).sum
   s!"{bytes (output es)};{if es.contains .refused then 1 else 0};{quit.elim "" toString};{waited}"
 
-/-- One write, from any registers. -/
-def askOnce (count : Nat) (r : Reply) : IO Unit := do
-  let regs ← (List.range 16).mapM fun _ => number
-  let from_ := textAt + (← below (textSize - count + 1))
-  let regs := (((regs.set 0 1).set 7 1).set 6 (BitVec.ofNat 64 from_)).set 2 (BitVec.ofNat 64 count)
-  let bit := return some ((← below 2) = 0)
-  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
-  let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else BitVec.ofNat 8 (filled a.toNat)
-  let some ((p, _), es) := process.step (⟨c, fun _ => r, false⟩, m) | throw (.userError "stuck")
-  IO.println s!"ask;{core c};{core p.core};{reply r};{events es}"
+/-- The mistakes that didn't show in any case so far, in what Linux does when a program asks for something, and in what it makes of a file. -/
+structure Hidden where
+  asks   : List WrongLinux.Wrong := WrongLinux.asks
+  images : List (String × (Image → Option Image)) := WrongLinux.images
 
-/-- One wait, from any registers. -/
-def waitOnce (seconds nanos : Nat) (r : Reply) : IO Unit := do
-  let regs ← (List.range 16).mapM fun _ => number
-  let at_ := textAt + (← below (textSize - 15))
-  let regs := ((regs.set 0 35).set 6 0).set 7 (BitVec.ofNat 64 at_)
-  let bit := return some ((← below 2) = 0)
-  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
-  let time := little 8 seconds ++ little 8 nanos
-  let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else if at_ ≤ a.toNat ∧ a.toNat < at_ + 16 then time[a.toNat - at_]! else 0
-  let some ((p, _), es) := process.step (⟨c, fun _ => r, false⟩, m) | throw (.userError "stuck")
-  IO.println s!"wait;{core c};{core p.core};{reply r};{events es};{bytes time}"
+/-- One question for Linux, from any registers but the ones that say what it is, and what our description says to it. `time` is what's at the address in `rdi`, if it's a wait. Nothing at all in the place of an answer
+means that it has no meaning. -/
+def askOnce (hidden : IO.Ref Hidden) (these : List (Reg × Word)) (w : Wish) (r : Reply) (time : List Byte := []) : IO Unit := do
+  let regs := these.foldl (fun l (q, v) => l.set q.toNat v) (← (List.range 16).mapM fun _ => number)
+  let bit := return some (← oneIn 2)
+  -- Sometimes the core has written those two bytes itself. Then it can't run them.
+  let own ← oneIn 32
+  let c : Core := ⟨fun q => regs[q.toNat]!, BitVec.ofNat 64 askAt, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => own && a.toNat = askAt⟩
+  let spot := (c.r rdi).toNat
+  let m : Mem 64 := fun a => if a.toNat = askAt then 0x0f else if a.toNat = askAt + 1 then 0x05 else if spot ≤ a.toNat ∧ a.toNat < spot + time.length then time[a.toNat - spot]! else BitVec.ofNat 8 (filled a.toNat)
+  let p : Process := ⟨c, fun _ => r, false⟩
+  let says := process.step (p, m)
+  let around := [c.r rsi, c.r rdi, c.r rsp, c.r rsi + c.r rdx].flatMap fun a => (List.range 24).map fun k => a + BitVec.ofNat 64 k - 8
+  let line (says : WrongLinux.Says) : String :=
+    let after := match says with
+      | none => ";;;;;"
+      | some ((q, m'), es) => s!"{core q.core};{events es};{numbers ((around.filter fun a => m' a != m a).flatMap fun (a : Word) => [a.toNat, (m' a).toNat])}"
+    s!"ask;{core c};{if own then 1 else 0};{bytes time};{reply r};{after}"
+  let ours := line says
+  IO.println ours
+  let h ← hidden.get
+  let mut still := []
+  for x in h.asks do
+    match x.says says p m w with
+    | some wrong => if line wrong = ours then still := x :: still else IO.println s!"wrong;{x.what};{line wrong}"
+    | none => still := x :: still
+  hidden.set { h with asks := still.reverse }
 
-/-- What Linux should make of this file. -/
-def load (name : String) (f : List Byte) : IO Unit := do
+/-- A write of `count` bytes. -/
+def writeOnce (hidden : IO.Ref Hidden) (count : Nat) (r : Reply) (to : Word := 1) : IO Unit := do
+  let from_ := BitVec.ofNat 64 (textAt + (← below (textSize - count + 1)))
+  askOnce hidden [(rax, 1), (rdi, to), (rsi, from_), (rdx, BitVec.ofNat 64 count)] (.write from_ count) r
+
+/-- A wait. -/
+def waitOnce (hidden : IO.Ref Hidden) (seconds nanos : Nat) (r : Reply) : IO Unit := do
+  let at_ := BitVec.ofNat 64 (textAt + (← below (textSize - 15)))
+  askOnce hidden [(rax, 35), (rsi, 0), (rdi, at_)] (.wait at_) r (little 8 seconds ++ little 8 nanos)
+
+/-- What Linux should make of this file. Bytes that are all 0 stay out of the line. -/
+def load (hidden : IO.Ref Hidden) (name : String) (f : List Byte) : IO Unit := do
   let some i := loads f | throw (.userError s!"{name} doesn't load")
-  let parts := i.parts.map fun p => numbers [p.place.toNat, p.bytes.length, if p.mayWrite then 1 else 0] ++ "," ++ bytes (if p.mayWrite then [] else p.bytes)
-  IO.println s!"load;{name};{bytes f};{i.entry.toNat};{"/".intercalate parts}"
+  let line (i : Image) : String :=
+    let parts := i.parts.map fun p => numbers [p.place.toNat, p.bytes.length, if p.mayWrite then 1 else 0] ++ "," ++ bytes (if p.bytes.all (· = 0) then [] else p.bytes)
+    s!"load;{name};{bytes f};{i.entry.toNat};{"/".intercalate parts}"
+  IO.println (line i)
+  let h ← hidden.get
+  let mut still := []
+  for (what, wrong) in h.images do
+    match wrong i with
+    | some wrong => IO.println s!"wrong;{what};{line wrong}"
+    | none => still := (what, wrong) :: still
+  hidden.set { h with images := still.reverse }
 
 /-- A file with any parts that `loads` knows, and not just the two that `file` makes: pieces of the file that begin in the middle of a page, and several blocks of memory. -/
 def anyFile : IO (List Byte) := do
@@ -96,9 +126,10 @@ def manyEntries (count : Nat) : List Byte :=
 def refuse (name : String) (f : List Byte) : IO Unit := do
   if (loads f).isSome then throw (.userError s!"{name} loads")
   IO.println s!"refuse;{name};{bytes f}"
+  IO.println s!"wrong;a file: this is one that Linux starts;load;{name};{bytes f};4194304;"
 
 /-- A whole run of a program, from any registers: the core before each step, what Linux is going to say, and what comes out. -/
-def run (name : String) (f : List Byte) (replies : List Reply) : IO Unit := do
+def run (name : String) (f : List Byte) (replies : List Reply) (wrong := false) : IO Unit := do
   let some i := loads f | throw (.userError s!"{name} doesn't load")
   let regs ← (List.range 16).mapM fun _ => number
   let parts := i.parts.toArray.map fun p => (p.place.toNat, p.bytes.toArray)
@@ -126,7 +157,16 @@ def run (name : String) (f : List Byte) (replies : List Reply) : IO Unit := do
     p := { q with core := { q.core with r := fun k => r[k.toNat]!, wrote := fun _ => false } }
     all := all ++ es
     cores := cores.push (core p.core)
-  IO.println s!"run;{name};{"/".intercalate (replies.map reply)};{events all};{"/".intercalate cores.toList}"
+  let line (es : List Event) (cores : Array String) := s!"run;{name};{"/".intercalate (replies.map reply)};{events es};{"/".intercalate cores.toList}"
+  IO.println (line all cores)
+  -- And the same run with something wrong in it. It's here because the steps of a run are compared in a loop of their own.
+  if wrong then
+    let tampered (what : String) (f : Event → List Event) := (what, all.flatMap f, cores)
+    for (what, es, cs) in [tampered "a run: the last letter doesn't come out" (fun | .wrote bs => [.wrote bs.dropLast] | e => [e]), tampered "a run: there was a no" (fun | .quit e => [.refused, .quit e] | e => [e]),
+        tampered "a run: it leaves another number" (fun | .quit e => [.quit (e + 1)] | e => [e]), tampered "a run: waits are a billionth of a second longer" (fun | .waited n => [.waited (n + 1)] | e => [e]),
+        ("a run: it's over one step earlier", all, cores.pop), ("a run: one more step", all, cores.push cores.back!),
+        ("a run: something else is in a register for one step", all, cores.set! (cores.size / 2) (cores[cores.size / 2]! ++ "0"))] do
+      if es != all || cs != cores then IO.println s!"wrong;{what};{line es cs}"
 
 /-- The whole programs, each with the normal Lean program next to it. -/
 def programs : List (String × IO Unit × List Byte) := Program.all
@@ -142,20 +182,34 @@ def main : IO Unit := do
   let word := return BitVec.ofNat 64 (← below (2 ^ 64))
   let yes (took : Nat) : IO Reply := return ⟨took, none, ← word, ← word⟩
   let no (e : Nat) (_ : 0 < e ∧ e ≤ 4095) : IO Reply := return ⟨0, some ⟨e - 1, by omega⟩, ← word, ← word⟩
+  let hidden ← IO.mkRef ({} : Hidden)
+  let writeOnce (count : Nat) (r : Reply) := writeOnce hidden count r
+  let waitOnce := waitOnce hidden
+  let load := load hidden
   for i in [0:400] do
     let count ← below (if i % 10 = 0 then textSize + 1 else 100)
-    askOnce count (← yes (← below (count + 10)))
+    writeOnce count (← yes (← below (count + 10)))
     -- EBADF: nothing is open there. EFBIG: the file may not get any bigger. ENOSPC: the disk is full.
     if 0 < count then
-      askOnce count (← no 9 (by decide))
-      askOnce count (← no 27 (by decide))
-      askOnce count (← no 28 (by decide))
+      writeOnce count (← no 9 (by decide))
+      writeOnce count (← no 27 (by decide))
+      writeOnce count (← no 28 (by decide))
+  -- Nothing is open there, and we don't say what happens.
+  for _ in [0:20] do _root_.writeOnce hidden (← below 100) (← yes 100) (to := 77)
   -- Up to two thousandths of a second, and twice more than a whole one. EFAULT: Linux can't look there.
   for _ in [0:200] do
     waitOnce 0 (← below 2000000) (← yes 0)
     waitOnce 0 (← below 2000000) (← no 14 (by decide))
   waitOnce 1 0 (← yes 0)
   waitOnce 1 (← below 1000) (← yes 0)
+  -- Linux doesn't take a whole second of nanoseconds, or a negative number of seconds.
+  waitOnce 0 1000000000 (← yes 0)
+  for _ in [0:20] do
+    waitOnce (← below 3) (1000000000 + (← below (2 ^ 64 - 1000000000))) (← yes 0)
+    waitOnce (2 ^ 63 + (← below (2 ^ 63))) (← below 1000000000) (← yes 0)
+  for _ in [0:20] do
+    let code ← number
+    askOnce hidden [(rax, 231), (rdi, code)] (.quit (code.setWidth 8)) (← yes 0)
   for (name, _, file) in programs do load name file
   for i in [0:60] do
     let f ← anyFile
@@ -163,6 +217,9 @@ def main : IO Unit := do
   -- The entries may take 65536 bytes at most.
   load "most" (manyEntries 1170)
   refuse "tooMany" (manyEntries 1171)
+  let h ← hidden.get
+  let left := h.asks.map (·.what) ++ h.images.map (·.1)
+  unless left.isEmpty do throw (.userError s!"No case shows what's wrong with these descriptions: {left}")
   for (name, _, f) in programs do
     unless name = "tenThousand" do
       for i in [0:12] do
@@ -173,6 +230,8 @@ def main : IO Unit := do
           | 2 | 3 | 4 => yes ((← below 20) + 1)
           | _ => yes 1
         run name f replies
-      run name f []
+      run name f [] (wrong := name = "countdown")
   -- What the ordinary Lean programs print.
   for (name, text) in said do IO.println s!"said;{name};{bytes (asBytes (← IO.ofExcept text.get))}"
+  -- If something goes wrong above, this is missing, and the script stops.
+  IO.println "end"

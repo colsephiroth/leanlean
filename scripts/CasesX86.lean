@@ -39,6 +39,7 @@ import Tests.X86.FreshIO
 import Tests.X86.Ways
 import Tests.X86.Algebra
 import Tests.Claims
+import WrongX86
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
 instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
@@ -107,44 +108,98 @@ def spelled : Instr → String
 
 def claims : List (Lean.Name × (List Nat → Nat)) := all_claims
 
-def tryOne (i : Instr) : IO Unit := do
-  let regs ← (List.range 16).mapM fun _ => number
+/-- What's in memory where nobody put anything else. It looks different everywhere, and the script has the same. -/
+def filled (a : Nat) : Nat := (a * a / 7 + 3 * a) % 251
+
+/-- One case, the way the script reads it. First what's there before: the core, the boxes that it has written to, a place in memory, and what's there. Then what a description says: the core after the
+instruction, the boxes that change, and all the boxes that the core has written to. Nothing at all means that there's no meaning. A description could be wrong about any box, so this looks at the ones
+`around` some places. -/
+def line (i : Instr) (c : Core) (m : Mem 64) (spot : Word) (there : List Nat) (around : List Word) (says : WrongX86.Says) : String :=
+  let wrote (c : Core) := numbers ((around.filter c.wrote).map (·.toNat))
+  let after := match says with
+    | none => ";;"
+    | some (c', m') => s!"{core c'};{numbers ((around.filter fun a => m' a != m a).flatMap fun (a : Word) => [a.toNat, (m' a).toNat])};{wrote c'}"
+  s!"{spelled i};{numbers (i.bytes.map (·.toNat))};{core c};{wrote c};{spot.toNat};{numbers there};{after}"
+
+/-- The mistakes that didn't show in any case so far. The second list has the kinds of instructions that came up, each with its own. -/
+structure Hidden where
+  special : List WrongX86.Wrong
+  kinds   : Std.HashMap Nat (String × List (String × (WrongX86.Says → Core → Word → Option WrongX86.Says)))
+
+def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
+  let mut regs ← (List.range 16).mapM fun _ => number
+  -- The numbers inside of instructions are big, so without this the answer is hardly ever close to 0.
+  if ← oneIn 2 then
+    let near := BitVec.ofNat 64 (← below 3) - 1
+    regs := match i with
+      | .cmpNum a v | .subNum a v => regs.set a.toNat (v.signExtend 64 + near)
+      | .addNum a v => regs.set a.toNat (- v.signExtend 64 + near)
+      | .cmp a b | .sub a b => regs.set a.toNat (regs[b.toNat]! + near)
+      | .add a b => regs.set a.toNat (- regs[b.toNat]! + near)
+      | .orNum a _ => regs.set a.toNat (near + 1)
+      | _ => regs
   let pc ← room codePages i.bytes.length
-  -- What has to be in memory, and where: one byte or eight for a load, eight for the stack.
-  let (regs, spot, there) ← match i with
-    | .load _ b k | .store b k _ => do
-      let a ← room dataPages 1
-      pure (regs.set b.toNat (a - k.signExtend 64), a, [← below 256])
-    | .loadWord _ b k | .storeWord b k _ => do
-      let a ← room dataPages 8
-      pure (regs.set b.toNat (a - k.signExtend 64), a, ← (List.range 8).mapM fun _ => below 256)
-    | .ret => do
-      let a ← room dataPages 8
+  -- What has to be in memory, and where: one byte or eight for a load or a store, and eight for the stack. The others get a place too, to see that they leave it alone.
+  let size := match i with | .load .. | .store .. => 1 | .loadWord .. | .storeWord .. | .ret | .pop _ | .push _ | .call _ => 8 | _ => 0
+  let spot ← room dataPages (max size 1)
+  let mut there ← (List.range size).mapM fun _ => below 256
+  match i with
+    | .load _ b k | .store b k _ | .loadWord _ b k | .storeWord b k _ => regs := regs.set b.toNat (spot - k.signExtend 64)
+    | .pop _ => regs := regs.set 4 spot
+    | .push _ | .call _ => regs := regs.set 4 (spot + 8)
+    | .ret =>
+      regs := regs.set 4 spot
       -- An address that a program may jump to.
       let back ← below (2 ^ 47)
-      pure (regs.set 4 a, a, (List.range 8).map fun k => back / 256 ^ k % 256)
-    | .pop _ => do
-      let a ← room dataPages 8
-      pure (regs.set 4 a, a, ← (List.range 8).mapM fun _ => below 256)
-    | .push _ | .call _ => do
-      let a ← room dataPages 8
-      pure (regs.set 4 (a + 8), a, ← (List.range 8).mapM fun _ => below 256)
+      there := (List.range 8).map fun k => back / 256 ^ k % 256
     | .div s =>
-      -- The chip only does this if the answer fits in one register, so if `rdx` is below the number that it divides by.
-      let regs := if regs[s.toNat]! = 0 then regs.set s.toNat 1 else regs
-      pure (regs.set 2 (regs[2]! % regs[s.toNat]!), 0, [])
-    | .jmpReg s => pure (regs.set s.toNat (← below (2 ^ 47)), 0, [])
-    | _ => pure (regs, 0, [])
-  let bit := return some ((← below 2) = 0)
-  let c : Core := ⟨fun q => regs[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun _ => false⟩
+      -- The chip only does this if the answer fits in one register, so if `rdx` is below the number that it divides by. In the other cases, it has to refuse.
+      if ← oneIn 2 then
+        if regs[s.toNat]! = 0 then regs := regs.set s.toNat 1
+        regs := regs.set 2 (regs[2]! % regs[s.toNat]!)
+      else if ← oneIn 4 then regs := regs.set s.toNat 0
+    | .jmpReg s => regs := regs.set s.toNat (← below (2 ^ 47))
+    | _ => pure ()
+  -- Sometimes, nobody knows some of the flags.
+  let unknown ← oneIn 4
+  let bit : IO (Option Bool) := do if unknown && (← oneIn 2) then return none else return some (← oneIn 2)
+  -- The core has written to one box already. If that's one of the instruction's own, it can't run it.
+  let old ← do if ← oneIn 16 then pure (pc + BitVec.ofNat 64 (← below i.bytes.length)) else pure (spot + BitVec.ofNat 64 (← below 24) - 8)
+  let r := regs.toArray
+  let c : Core := ⟨fun q => r[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => a = old⟩
+  let code := i.bytes.toArray
+  let was := there.toArray
   let m : Mem 64 := fun a =>
-    if (a - pc).toNat < i.bytes.length then i.bytes[(a - pc).toNat]! else BitVec.ofNat 8 (there[(a - spot).toNat]?.getD 0xcc)
-  let some ((c', m'), _) := chip.step (c, m) | throw (.userError s!"stuck: {repr i}")
-  let after := (List.range there.length).map fun k => (m' (spot + BitVec.ofNat 64 k)).toNat
-  IO.println s!"step;{spelled i};{numbers (i.bytes.map (·.toNat))};{core c};{core c'};{spot.toNat};{numbers there};{numbers after}"
+    if (a - pc).toNat < code.size then code[(a - pc).toNat]! else BitVec.ofNat 8 (was[(a - spot).toNat]?.getD (filled a.toNat))
+  let says : WrongX86.Says := (chip.step (c, m)).map (·.1)
+  let near (a : Word) (n : Nat) : List Word := (List.range (n + 8)).map fun k => a + BitVec.ofNat 64 k - 8
+  let further ← if ← oneIn 4 then pure (near r[4]! 8 ++ near pc 8 ++ near r[← below 16]! 8 ++ near r[← below 16]! 8) else pure []
+  let around := old :: near spot 16 ++ further
+  let ours := line i c m spot there around says
+  IO.println s!"step;{ours}"
+  -- Which of the mistakes show here?
+  let h ← hidden.get
+  let mut still := []
+  for w in h.special do
+    match w.says says c m i with
+    | some wrong =>
+      let theirs := line i c m spot there around wrong
+      if theirs = ours then still := w :: still else IO.println s!"wrong;{w.what};{theirs}"
+    | none => still := w :: still
+  let (kind, left) := h.kinds.getD i.ctorIdx ((((toString (repr i)).splitOn " ").head!.splitOn ".").getLast!, WrongX86.anyKind.filter fun w => w.1 ∉ WrongX86.never i)
+  let mut left' := []
+  for w in left do
+    match w.2 says c spot with
+    | some wrong =>
+      let theirs := line i c m spot there around wrong
+      if theirs = ours then left' := w :: left' else IO.println s!"wrong;{kind}: {w.1};{theirs}"
+    | none => left' := w :: left'
+  hidden.set ⟨still.reverse, h.kinds.insert i.ctorIdx (kind, left'.reverse)⟩
 
 def main : IO Unit := do
   IO.setRandSeed 1
+  let hidden ← IO.mkRef ⟨WrongX86.special, {}⟩
+  let tryOne := tryOne hidden
   let regs := (List.range 16).map (BitVec.ofNat 4)
   let far : IO (BitVec 32) := do
     match ← below 3 with
@@ -176,9 +231,10 @@ def main : IO Unit := do
         tryOne (.push a)
         tryOne (.pop a)
       tryOne (.not a)
+      tryOne (.orNum a 0)
       for _ in [0:4] do tryOne (.jmpReg a)
       for _ in [0:16] do
-        unless a = rdx do tryOne (.div a)
+        tryOne (.div a)
         tryOne (.shl a)
         tryOne (.shr a)
         tryOne (.shlNum a (BitVec.ofNat 6 (← below 64)))
@@ -196,6 +252,9 @@ def main : IO Unit := do
       for _ in [0:2] do
         tryOne (.jne (← far))
         tryOne (.jae (← far))
+  let h ← hidden.get
+  let left := h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
+  unless left.isEmpty do throw (.userError s!"No case shows what's wrong with these descriptions: {left}")
   for (name, f, code) in [("double", ``double, double.code), ("quadruple", ``quadruple, quadruple.code), ("plusTen", ``plusTen, plusTen.code),
       ("plusMany", ``plusMany, plusMany.code), ("good", ``good, good.code), ("four", ``four, four.code), ("same", ``same, same.code),
       ("raise", ``Flag.raise, Flag.raise.code), ("first", ``first, first.code), ("sumOfThree", ``sumOfThree, sumOfThree.code),
@@ -250,3 +309,5 @@ def main : IO Unit := do
   IO.println s!"new;Fresh.call;0;{numbers (X86.handed.map (·.toNat))};"
   for ((name, f, bytes), block) in (codes_of Tests.Fresh).zip (blocks_of Tests.Fresh) do
     IO.println s!"new;Fresh.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))};{numbers (block.map (·.toNat))}"
+  -- If something goes wrong above, this is missing, and the script stops.
+  IO.println "end"
