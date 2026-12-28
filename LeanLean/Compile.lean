@@ -140,19 +140,36 @@ def arm : Backend where
 def inNumber (bytes : List Byte) : Expr :=
   mkApp2 (mkConst ``unpack) (mkRawNatLit bytes.length) (mkRawNatLit (bytes.foldr (fun b n => n <<< 8 ||| b.toNat) 0))
 
-/-- Write down bytes, as a definition of their own. The proofs see the plain list.
-
-A program that runs gets them out of one large number instead: `code.packed`. Lean turns every definition that can run into C, and a list with a thousand bytes, written out, is a megabyte of that. The switch
-from one to the other is a theorem (`@[csimp]`), so nobody has to believe it. -/
-def addBytes (code : Name) (bytes : List Byte) : MetaM Unit := do
+/-- One list of bytes after the other. -/
+def oneAfter (a b : Expr) : Expr :=
   let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
-  addDecl <| .defnDecl { name := code, levelParams := [], type := list, value := toExpr bytes, hints := .abbrev, safety := .safe }
+  mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
+
+/-- More than 4096 bytes come out of several numbers, because going through a very large one takes long. -/
+def inPieces (bytes : List Byte) : Expr :=
+  if bytes.length ≤ 4096 then inNumber bytes else
+    let all := bytes.toArray
+    let last := (all.size - 1) / 1024
+    let piece (i : Nat) := inNumber (all.extract (1024 * i) (1024 * (i + 1))).toList
+    (List.range last).foldr (oneAfter <| piece ·) (piece last)
+
+/-- A program that runs gets the bytes of `code` out of large numbers: `code.packed`. Lean turns every definition that can run into C, and a list with a thousand bytes, written out, is a megabyte of that. The switch
+from one to the other is a theorem (`@[csimp]`), so nobody has to believe it. -/
+def addPacked (code : Name) (bytes : List Byte) : MetaM Unit := do
+  let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
   let packed := code ++ `packed
-  addAndCompile <| .defnDecl { name := packed, levelParams := [], type := list, value := inNumber bytes, hints := .abbrev, safety := .safe }
+  addAndCompile <| .defnDecl { name := packed, levelParams := [], type := list, value := inPieces bytes, hints := .abbrev, safety := .safe }
   let same := code ++ `eq_packed
-  addDecl <| .thmDecl
-    { name := same, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) list (mkConst code) (mkConst packed), value := mkApp2 (mkConst ``Eq.refl [1]) list (mkConst code) }
+  -- Comparing two lists at once goes as deep as they're long. For long ones, it goes byte by byte.
+  let proof := if bytes.length ≤ 4096 then mkApp2 (mkConst ``Eq.refl [1]) list (mkConst code)
+    else mkApp3 (mkConst ``sameBytes_eq) (mkConst code) (mkConst packed) (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``true))
+  addDecl <| .thmDecl { name := same, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) list (mkConst code) (mkConst packed), value := proof }
   Lean.Compiler.CSimp.add same .global
+
+/-- Write down bytes, as a definition of their own. The proofs see the plain list, and a program that runs gets them from `addPacked`. -/
+def addBytes (code : Name) (bytes : List Byte) : MetaM Unit := do
+  addDecl <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := toExpr bytes, hints := .abbrev, safety := .safe }
+  addPacked code bytes
 
 /-- Give the places that a function is about a name. What the reader writes for "the function that I call is there" isn't a proof of anything, and `finish` puts the real one there. -/
 def withPlacesFor {α : Type} (k : Places → MetaM α) : MetaM α := do
@@ -1077,10 +1094,7 @@ where
 
   /-- More bytes than this get written down in pieces, because Lean's proof checker can't go that deep. -/
   long : Nat := 4096
-  /-- One list of bytes after the other. -/
-  append (a b : Expr) : Expr :=
-    let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
-    mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) list list list (mkApp2 (mkConst ``instHAppendOfAppend [0]) list (mkApp (mkConst ``List.instAppend [0]) (mkConst ``Byte))) a b
+  append (a b : Expr) : Expr := oneAfter a b
 
   /-- Some bytes with a name, for the claims and the proofs, and the same ones for a program that runs. Many of them get pieces. -/
   written (name : Name) (bytes : List Byte) : MetaM (Expr × Expr) := do
