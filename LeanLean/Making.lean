@@ -436,10 +436,10 @@ partial def outOfGhosts (p h : Expr) : MetaM (Expr × Expr) := do
 
 /-- Give something a name, and go on. -/
 def naming (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
-  withLetDecl (← mkFreshUserName n) type v fun x => do mkLetFVars #[x] (usedLetOnly := false) (← k x)
+  withLetDecl (← mkFreshUserName n) type v fun x => onlyOurs do mkLetFVars #[x] (usedLetOnly := false) (← k x)
 /-- The same for something that's only there for the proofs. The machine never sees it, so the name isn't in the function that comes out. -/
 def imagining (n : Name) (type v : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
-  withLetDecl (← mkFreshUserName n) type v fun x => do return (← instantiateMVars (← k x)).replaceFVar x v
+  withLetDecl (← mkFreshUserName n) type v fun x => onlyOurs do return (← instantiateMVars (← k x)).replaceFVar x v
 /-- The world after a step in `ST`, still as a part of what that step gave back. -/
 def worldIn? (e : Expr) : Option Expr := e.find? fun
   | .proj ``ST.Out 1 b => !b.hasLooseBVars
@@ -1092,6 +1092,14 @@ def majorOf? (f : Name) : MetaM (Option Nat) := do
   | some (.recInfo r) => return some r.getMajorIdx
   | _ => return none
 
+/-- What the fields of a constructor are, and if there's only one, which one it is. For most of them that's clear from how the type was written down. In `Trans r s t` it depends on the relations:
+if those are true or false, the one field is a proof, and then nothing is left. -/
+def rolesHere (c : ConstructorVal) (args : Array Expr) : MetaM (Array Role × Option Nat) := do
+  let roles ← rolesOf c.name
+  let some i ← onlyField? c.induct | return (roles, none)
+  if let some x := args[c.numParams + i]? then if ← isGoneType (← inferType x) then return (roles.map fun _ => .gone, none)
+  return (roles, some i)
+
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == v)
 
@@ -1637,8 +1645,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
-    let roles ← rolesOf c
-    let only? ← onlyField? info.induct
+    let (roles, only?) ← rolesHere info args
     for i in [0:info.numFields] do
       let j := info.numParams + i
       unless j < args.size do throwError "This constructor doesn't have all its fields:{indentExpr e}"
@@ -2828,7 +2835,7 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   /- `∀ x fields, p (c fields)`, for each constructor. -/
   let forAll (motive : Expr) (minor : Name → Expr → Array Expr → MetaM Expr) : MetaM Expr := do
     let minors ← info.ctors.toArray.mapM fun c => do
-      forallTelescope (← inferType (ctorOf c)) fun ys _ => do mkLambdaFVars ys (← minor c (mkAppN (ctorOf c) ys) ys)
+      forallTelescope (← inferType (ctorOf c)) fun ys _ => onlyOurs do mkLambdaFVars ys (← minor c (mkAppN (ctorOf c) ys) ys)
     return casesOn motive minors
   let motiveOf (p : Expr → MetaM Expr) : MetaM Expr := withLocalDeclD `x kn.type fun x => do mkLambdaFVars #[x] (← p x)
   let madeIn (x : Expr) := madeOfValue kn.type x
@@ -2861,7 +2868,7 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
     let c := info.ctors[0]!
     let fields := (Array.range (← getConstInfoCtor c).numFields).map fun i => Expr.proj tname i v
     let now := mkAppN (ctorOf c) fields
-    let (p, h) ← forallTelescope (← inferType (ctorOf c)) fun ys _ => do
+    let (p, h) ← forallTelescope (← inferType (ctorOf c)) fun ys _ => onlyOurs do
       let mut p ← mkEq v (mkAppN (ctorOf c) ys)
       let mut h := saying (← mkEq v now) (mkApp2 (mkConst ``rfl [1]) type v)
       for (y, x) in (ys.zip fields).reverse do
@@ -2876,7 +2883,7 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
     let facts (x : Expr) : MetaM (List Expr) := do
       return (← bareFact?.toList.mapM fun b => bareIs x b.1) ++ (← tags.mapM fun (yes, i, _) => do let t ← tagIs x i; return if yes then t else mkNot t)
     let goal (x : Expr) : MetaM Expr := do
-      forallTelescope (← inferType (ctorOf c)) fun ys _ => do
+      forallTelescope (← inferType (ctorOf c)) fun ys _ => onlyOurs do
         ys.foldrM (fun y p => do mkAppM ``Exists #[← mkLambdaFVars #[y] p]) (← mkEq x (mkAppN (ctorOf c) ys))
     let motive ← motiveOf fun x => do (← facts x).foldrM (fun t p => mkArrow t p) (← goal x)
     let i ← idx c
@@ -3562,10 +3569,10 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   if ← isChoice c.induct then return ← boxing s spot k
   let fields := e.getAppArgs[c.numParams:].toArray
-  let roles ← rolesOf c.name
+  let (roles, only?) ← rolesHere c e.getAppArgs
   let there := (roles.zip fields).filter (·.1 != .gone)
   let type ← inferType e
-  if let some only ← onlyField? c.induct then
+  if let some only := only? then
     let x := fields[only]!
     let some kx := s.knownFor x | throwError "I don't know what this is:{indentExpr x}"
     let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero))
@@ -4908,7 +4915,7 @@ where
     let params := type.getAppArgs[:info.numParams].toArray
     let minors ← info.ctors.toArray.mapM fun c => do
       let ctor := mkAppN (mkConst c tus) params
-      forallTelescope (← inferType ctor) fun ys _ => do
+      forallTelescope (← inferType ctor) fun ys _ => onlyOurs do
         let now := mkAppN ctor ys
         withLocalDeclD `is (← mkEq v now) fun is => do
           let roles ← rolesOf c
@@ -4991,7 +4998,7 @@ where
     return mkAppN (mkConst name) (← xs.filterM fun x => do let d ← x.fvarId!.getDecl; return !d.isLet || (← onlyItsType d))
 
 /-- How a function calls itself, if it does, as a function of the arguments that are there when the program runs. -/
-def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun xs e => do
+def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun xs e => onlyOurs do
   let .const g us := e.getAppFn | return none
   unless ← callsItself g do return none
   let _ : Size := ⟨64⟩
@@ -5035,7 +5042,7 @@ def answerOf_ (e : Expr) : MetaM (Expr × Bool × Bool) := do
 /-- Whoever calls a function by its word only knows that there are 1024 boxes of the stack. -/
 def tooDeep {α : Type} (low : Low) : TermElabM α := do
   let f := low.what.getLambdaBody.getAppFn
-  lambdaTelescope (← unfoldDefinition? f).get! fun xs e => do
+  lambdaTelescope (← unfoldDefinition? f).get! fun xs e => onlyOurs do
     throwError "So far a new function has to get by with 1024 boxes of the stack for itself, no matter what it gets, and this one needs more:{indentExpr (← mkLambdaFVars xs[1:] e)}"
 
 /-- What has to be true about the code that a function needs. `home` is where that ends. The code of a new function finds that in its own cell `c`. -/
@@ -5058,7 +5065,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
   let named (part : Name) : Expr := let c := mkConst (low.name ++ backend.names ++ part); if low.lib then mkApp c libVar else c
   let proof := named `compiled
   controlAt MetaM fun run => onlyLib way <| run do
-  lambdaTelescope (withNames what) fun xs v => do
+  lambdaTelescope (withNames what) fun xs v => onlyOurs do
     let (type, isNew, onRefs) ← answerOf_ v
     let some inst ← madeOf? type | throwError "I can't describe what this is made of:{indentExpr type}"
     withLocalDeclD `desk wordType fun desk => do
@@ -5225,7 +5232,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
     let start ← mkAppOptM ``Lib.Kept.of #[none, none, none, none, none, none, none, none, none, some libVar, some (mkConst backend.speaks), some (← mkAppM ``And.intro #[← same ``Target.text, ← same ``Target.base]),
       some E, some args[7]!, some (mkConst (of `code)), some f, some a, some there, some low_]
     let .forallE _ all _ _ ← whnfR (← inferType start) | throwError "I didn't expect this type."
-    let right ← forallTelescope all fun xs claim => do
+    let right ← forallTelescope all fun xs claim => onlyOurs do
       let #[e, desk, x, w, v, spare, others, P, enough, fine] := xs | throwError "I didn't expect these arguments."
       let c ← mkAppM ``Prod.mk #[number, e]
       let small ← mkAppM ``Enough.small #[enough]
@@ -5272,7 +5279,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     throwError "These functions call each other, and so far I can only do that for one that calls itself: {MessageData.andList names}"
   if doing.length > 40 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
   let short := match what.getLambdaBody.getAppFn with | .const c _ => c.components.getLast!.toString | _ => "part"
-  lambdaTelescope what fun xs e => do
+  lambdaTelescope what fun xs e => onlyOurs do
     for x in xs do
       let type ← inferType x
       if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
@@ -5306,7 +5313,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
   let found ← IO.mkRef (default : Expr)
-  lambdaTelescope what fun xs e => do
+  lambdaTelescope what fun xs e => onlyOurs do
     let (answer, isNew, onRefs) ← answerOf_ e
     let answerInst ← madeOf? answer
     let some inst := answerInst | throwError "I can't describe yet what a value of this type is made of:{indentExpr answer}"
@@ -5384,7 +5391,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
         let selfType ← match size? with
           | none => pure type
           | some size => do
-            forallTelescope type fun ys result => do
+            forallTelescope type fun ys result => onlyOurs do
               mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys[:ys.size - 1]) (mkAppN size (params ++ more))) result)
         withLocalDeclD name selfType fun self => do
           let maker := { maker with self, size?, few := few', most, mark, sites? := some sites }
@@ -5597,7 +5604,7 @@ where
     return (e'.headBeta, saying (eqOf natType e e'.headBeta) (mkApp2 (mkConst ``rfl [1]) natType e))
   /-- `f.room`: how many boxes `f` can need. -/
   addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM Expr := do
-    lambdaTelescope what fun args e => do
+    lambdaTelescope what fun args e => onlyOurs do
       withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
       let xs := args ++ spare
       let plain? := measure?
@@ -5609,7 +5616,7 @@ where
       let type ← mkForallFVars xs natType
       let selfType ← match size? with
         | none => pure type
-        | some size => forallTelescope type fun ys _ => do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN size xs)) natType)
+        | some size => forallTelescope type fun ys _ => onlyOurs do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN size xs)) natType)
       withLocalDeclD name selfType fun self => do
         let answer ← inferType e
         let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer, made := default, what, self, args, measure? := plain?, size?, lowFor, spare? := spare[0]?, place, sinks, root }
@@ -5762,7 +5769,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let after := name ++ other ++ backend.names
   if (← getEnv).contains (after ++ `code) then throwError "There's already code for '{name}'."
   unless info.levelParams.isEmpty do throwError "So far I can only compile a function for certain types, and '{name}' is for all types."
-  let what ← forallTelescopeReducing info.type fun xs _ => do
+  let what ← forallTelescopeReducing info.type fun xs _ => onlyOurs do
     for x in xs, i in [0:xs.size] do
       let type ← inferType x
       if isMarkedBorrowed (argument info.type i) && ((← mattersFor type) == .linked || ((← whnf type).isForall && !(← isProp type))) then

@@ -248,6 +248,9 @@ def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (
       k params insts (mkAppN (mkConst info.name us) params)
 where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
 
+/-- This type, with other names for types in it opened up. -/
+def withoutNames (type : Expr) : MetaM Expr := return mkAppN type.getAppFn (← type.getAppArgs.mapM fun a => do if (← inferType a) == .sort 1 then whnf a else return a)
+
 /-- What the instance for an array inside another type says is the same as what the one for arrays says. The proof has the name of the instance with this behind it. -/
 def sameItems : Name := `_items
 
@@ -334,7 +337,7 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
     for t in [a, b] do if (← madeOf? t working).isNone then return none
     return ← find
   let some c := same.getAppFn.constName? | return none
-  unless type.getAppFn.isConstOf c do return ← madeOf? same working
+  unless type.getAppFn.isConstOf c do return (← madeOf? same working).map (mkApp2 (mkConst ``id [1]) goal)
   -- An array is described already, but maybe not what's in it.
   if c == ``Array then
     let α := (← whnf type).appArg!
@@ -345,13 +348,16 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
     let args := (← whnf type).getAppArgs
     for i in [0:args.size] do if i + 2 != args.size then if (← madeOf? args[i]! working).isNone then return none
     return ← find
-  if working.contains c || ownWay.contains c || isClass (← getEnv) c then return none
+  if working.contains c || ownWay.contains c then return none
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none
   unless (← inferType type) == .sort 1 do return none
   -- What's in it first.
   for a in (← whnf type).getAppArgs do if (← inferType a) == .sort 1 then if (← madeOf? a working).isNone then return none
   if let some i ← find then return some i
+  -- What's in it can have another name too, and only without that Lean finds what's written down.
+  let plain ← withoutNames type
+  if plain != type then return ← madeOf? plain working
   if (← lib?).isSome then anyLib do describe info (← whnf type).getAppFn.constLevels! (c :: working)
   else describe info (← whnf type).getAppFn.constLevels! (c :: working)
   find
@@ -406,16 +412,17 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
     let some lib := lib? | return #[]
     unless value.containsFVar lib.fvarId! do return #[]
     return (← inferType lib).getAppArgs.push lib
-  let instanceFor (what : Name) (value : Expr) (params : Array Expr) : MetaM Name := do
+  -- What nobody asked for isn't needed: an order says nothing about what it orders.
+  let instanceFor (what : Name) (value : Expr) (params insts : Array Expr) : MetaM Name := do
     let lib ← libFor value
-    let value ← mkLambdaFVars (lib ++ params) value
+    let value ← mkLambdaFVars (lib ++ params ++ insts.filter fun i => value.containsFVar i.fvarId!) value
     let name ← define (name ++ if lib.isEmpty then what else what.appendAfter "_other") (← inferType value) value
     addInstance name .global (if lib.isEmpty then eval_prio default else eval_prio high)
     return name
   -- Something with such a value in it is fine, and so is a list of them, as long as nobody looks into one.
   if (← swapped? name).isSome then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
-      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] (← leftOut x))) (params ++ insts)
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] (← leftOut x))) params insts
   if ← isChoice name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)
@@ -432,22 +439,26 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         let motive ← mkLambdaFVars #[x] (mkApp3 (mkConst ``Eq [1]) type (mkApp back (mkApp which x)) x)
         mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName name) (.zero :: us)) (params ++ #[motive, x] ++ ctors.map fun c => mkApp2 (mkConst ``rfl [1]) type c))
       let same := mkAppN (mkConst ``same_back) #[type, which, back, isBack]
-      discard <| instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) (params ++ insts)
+      discard <| instanceFor `_choice (mkAppN (mkConst ``Choice.mk) #[type, which, ← mkLambdaFVars #[x] (← instantiateMVars small), same]) params insts
   if let some i ← onlyField? name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let field ← mkProjection x (getStructureFields (← getEnv) name)[i]!
-      let made ← match ← madeOf? (← inferType field) working with
-        | some i => pure (mkApp3 (mkConst ``MadeOf.made) (← inferType field) i field)
+      let α ← inferType field
+      -- For `Trans` it depends on the relations if that's a proof, and then nothing is left. In Lean's own programs, a word says that too.
+      let made ← if ← isGoneType α then pure (cellOf 0 []) else match ← madeOf? α working with
+        | some i => pure (mkApp3 (mkConst ``MadeOf.made) α i field)
         | none => leftOut field
-      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) (params ++ insts)
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) params insts
+      if ← isGoneType α then return
       -- In a register it's the same as what's in it.
-      withLocalDeclD `bits (mkConst ``Nat) fun bits => do
-        let α ← inferType field
+      withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
+      let types ← params.filterM fun p => return (← inferType p) == .sort 1
+      withLocalDecls (types.map fun p => (`passed, .instImplicit, fun _ => return mkApp2 (mkConst ``Passed) p bits)) fun passed => do
         let some inner ← synthInstance? (mkApp2 (mkConst ``Passed) α bits) | return
         if (← synthInstance? (mkApp2 (mkConst ``Passed) type bits)).isSome then return
         let get ← mkLambdaFVars #[x] field
         let through := mkAppN (mkConst ``passedThrough) #[bits, α, type, inner, get, ← onceBy type get]
-        discard <| instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) ((params ++ insts).push bits)
+        discard <| instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) (params.push bits) (insts ++ passed)
   if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
   forType info us fun params insts _ => do
     -- A tree can have an array of trees in it. Then what's made of the list inside that array isn't a chain of cells, but the row of things. The list could also be there by itself, so this is about both.
@@ -471,7 +482,10 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
     for ((type, made), j) in all.zipIdx do
       let made ← lambdaTelescope made fun xs b => do mkLambdaFVars xs (asMade (← answer (all.map (·.1)) type) b)
       libs := libs.push (← libFor made)
-      names := names.push (← instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") (mkApp2 (mkConst ``MadeOf.mk) type made) (params ++ insts))
+      let value := mkApp2 (mkConst ``MadeOf.mk) type made
+      -- For an array there's a proof about this below, and that names all of them.
+      let (params, insts) := if all.size == 1 then (params, insts) else (params ++ insts, #[])
+      names := names.push (← instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") value params insts)
     for ((type, _), name, lib) in all.zip (names.zip libs) do if type.isAppOf ``Array then
       let some (_, list) := all.find? fun (t, _) => t.isAppOf ``List && t.appArg! == type.appArg! | throwError "no list"
       let α := type.appArg!
@@ -496,11 +510,35 @@ end
 
 /-- Get ready for all the types in here that are only a choice between names, or only one thing: those can go in a register. -/
 partial def getReady (type : Expr) : MetaM Unit := do
-  let type ← whnf type
+  let name := type
+  let type ← whnf name
   let some c := type.getAppFn.constName? | return
+  -- Another name for a number, like `def Data := UInt64`, goes in a register the same way.
+  if let .const d _ := name then
+    if d != c && (sizeOfNumber.any (·.1 == c) || c == ``Nat) then
+      return ← withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
+        let goal := mkApp2 (mkConst ``Passed) name bits
+        if (← synthInstance? goal).isSome then return
+        let some i ← synthInstance? (mkApp2 (mkConst ``Passed) type bits) | return
+        addInstance (← define (d ++ `_passed) (← mkForallFVars #[bits] goal) (← mkLambdaFVars #[bits] i)) .global (eval_prio default)
   for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
-  if (isClass (← getEnv) c) || (← synthInstance? (← mkAppM ``MadeOf #[type])).isSome then return
-  if (← isChoice c) || (← onlyField? c).isSome then discard <| madeOf? type
+  unless (← isChoice c) || (← onlyField? c).isSome do return
+  if (← synthInstance? (← mkAppM ``MadeOf #[type])).isNone then discard <| madeOf? type
+  -- If a name in it hides from Lean what it is, as in the iterators that `map` makes, this type gets a line of its own.
+  let plain ← withoutNames type
+  if plain == type then return
+  withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
+    let goal := mkApp2 (mkConst ``Passed) type bits
+    if (← synthInstance? goal).isSome then return
+    let some i ← synthInstance? (mkApp2 (mkConst ``Passed) plain bits) | return
+    let mut names := collectFVars {} type
+    for i in [0:100] do
+      let some x := names.fvarIds[i]? | break
+      names := collectFVars names (← instantiateMVars (← x.getType))
+    let xs := ((← sortFVarIds names.fvarIds).map .fvar).push bits
+    let goal ← instantiateMVars (← mkForallFVars xs goal)
+    if goal.hasFVar || goal.hasMVar then return
+    addInstance (← define (.mkSimple s!"_passed_{hash goal}") goal (← mkLambdaFVars xs i)) .global (eval_prio default)
 
 /-- How deep a value is, if the parts of it that are built the same way are this deep. -/
 def deepWith (parts : Array Expr) : MetaM Expr := do

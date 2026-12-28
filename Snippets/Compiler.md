@@ -175,6 +175,7 @@ This is the same on x86-64 and on Arm.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
+- **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
@@ -1047,6 +1048,56 @@ compile_def nothingIn
 - **English:** the claim is about `nothingIn.decided`, which is `true` where `nothingIn` has a proof that the list is empty, and `false` where it has one that it isn't.
 
 The compiler goes through the function the way it's written, and leaves out every proof in it. This works for `if`, `a == b`, `decide`, and for `∧`, `∨` and `¬` of such questions. For two lists, a function that makes values gets one of its own that compares only those. A function that only looks can't do that yet.
+
+### Functions that answer with a way to do something
+
+Lean's own code is full of functions that give back a default value, a way to order things, or a place to go on from in a list. In Lean, each of those is a structure, and what's in it decides what it is when the program runs.
+
+**One thing in it:** then it's that thing, with nothing around it.
+
+```lean
+def startWith (n : Nat) : Inhabited (List Nat) := ⟨[n, n]⟩
+def through (xs : List Nat) : Std.Iter (α := Std.Iterators.Types.ListIterator Nat) Nat := xs.iter
+def oneMore (x : UInt64) : Inhabited UInt64 := ⟨x.wrappingAdd 1⟩
+
+compile_def startWith
+compile_def through
+compile_def oneMore
+
+theorem startWith_compiled (n : Nat) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
+    Makes linux startWith.code leanCounts desk (desk, w, P) (startWith n) others P 48 192
+
+theorem oneMore_compiled (x : UInt64) : Returns linux oneMore.code x (oneMore x)
+```
+
+- **Math:** startWith(n) = \[n, n\], through(xs) = xs and oneMore(x) = (x + 1) mod 2⁶⁴
+- **English:** `Inhabited` holds a default value. The first function gives back a list and the last one a number in a register, just as if they said `List Nat` and `UInt64`. An iterator over a list remembers what's still to come, and that's a list too. So `through` has nothing to do.
+
+**A function in it:** then the program [makes a new function](#functions-that-make-a-function).
+
+```lean
+def hashFrom (k : UInt64) : Hashable UInt64 := ⟨fun x => x ^^^ k⟩
+
+compile_def hashFrom
+```
+
+- **Math:** hashFrom(k) = (x ↦ x ⊕ k)
+- **English:** a way to turn a number into a hash. The new function remembers `k`, and whoever has it can call it. It's the same for a way to compare two values, to add them or to put one behind the other.
+
+**Only something that's true:** then nothing is left of it.
+
+```lean
+def farBelow (k : Nat) : LT Nat := ⟨fun a b => a + k < b⟩
+
+compile_def farBelow
+
+theorem order_is_nothing (i : LT Nat) : made i = .cell 0 []
+```
+
+- **Math:** made(i) = cell(0), for every way i to order numbers
+- **English:** `farBelow` says what `<` means, and no program ever asks that. Lean's own programs hand over a word that says "constructor 0", so the machine code gives that word. The claim promises no more: it's the same for every order.
+
+Somebody's own `LT Nat` or `Add Nat` can be around while the compiler writes a claim. It pays no attention to them, so in a claim `<` and `+` always mean what they mean for everybody.
 
 ## Numbers of any size
 

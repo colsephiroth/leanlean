@@ -57,6 +57,8 @@ import Tests.X86.RefsClaims
 import Tests.X86.RefCheats
 import Tests.X86.FreshIO
 import Tests.X86.HowOften
+import Tests.X86.Ways
+import Tests.X86.WaysClaims
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Dividing
@@ -112,6 +114,7 @@ import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ways
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts

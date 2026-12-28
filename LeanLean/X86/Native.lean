@@ -99,6 +99,8 @@ partial def checkHow (type : Expr) (e : Expr) (inside : Bool := false) : StateRe
   let e := (← instantiateMVars e).consumeMData
   if inside && e.isFVar then return
   let some c := e.getAppFn.constName? | unknown
+  -- `Describe.lean` writes `id` around one when the type has two names. That changes nothing, so what counts is what's in there.
+  if e.isAppOfArity ``id 2 then return ← checkHow type e.appArg! inside
   if c == ``instMadeOfNat then
     throwError "A Nat can be any size in a normal Lean program, and the code is only right if it fits in a register. Use a UInt64 in{indentExpr type}"
   if c == ``instMadeOfInt then

@@ -330,7 +330,10 @@ partial def passing? (α : Expr) : MetaM (Option Expr) := do
     let α := t.appFn!.appArg!
     let some i ← passing? α | return none
     return some (mkApp4 (mkConst ``passedWithProof) boxBits α i t.appArg!)
-  synthInstance? (← passedType α)
+  if let some i ← synthInstance? (← passedType α) then return some i
+  -- Once a function has been opened up, a type can say the same in another way.
+  let plain ← withoutNames t
+  if plain == t then return none else synthInstance? (← passedType plain)
 def passing (α : Expr) : MetaM Expr := do
   if let some i ← passing? α then return i
   synthInstance (← passedType α)
@@ -745,7 +748,7 @@ def typeOf (e : Expr) : MetaM Expr := do
 def isShortType (type : Expr) : Bool := shortTypes.any type.isConstOf
 
 def isNumberType (type : Expr) : MetaM Bool := do
-  let type ← whnfR type
+  let type ← whnf type
   return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool || isShortType type
 
 /-- Is this a number that a machine works out? -/
@@ -833,8 +836,8 @@ where
       modify fun s => { s with carried := s.carried.insert type b }
       return b
 
-/-- Does the machine have to do something to get this? -/
-def needed (e : Expr) : ReadM Bool := do
+/-- Does the machine have to do something to get this? How to add two numbers is nothing to work out, because Lean knows that already. It's something else if the function answers with such a way to do something: `last` says that this is the answer. -/
+def needed (e : Expr) (last : Bool := false) : ReadM Bool := do
   if e.isFVar || e.isMVar || e.isSort || e.isLit || e.isLambda || e.isForall then return false
   let type ← inferType e
   if type.isSort || type.isForall then return false
@@ -849,9 +852,14 @@ def needed (e : Expr) : ReadM Bool := do
       unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
     return ← busy
   let .const c _ := (← typeOf e).getAppFn | return false
-  if c == ``Ptr || c == ``Erased || isClass (← getEnv) c || !(← isInductivePredicate? c) then return false
+  if c == ``Ptr || c == ``Erased || (isClass (← getEnv) c && !last) || !(← isInductivePredicate? c) then return false
   busy
 where isInductivePredicate? (c : Name) : ReadM Bool := do return (← getEnv).find? c matches some (.inductInfo _)
+
+/-- A function can get a `LT Nat` or make one, and that says what `<` means there. It must not change what `<` means in a claim or in a proof of ours. So from here on, Lean only finds ways to do something that this project has written down. -/
+def onlyOurs {m : Type → Type} [Monad m] [MonadControlT MetaM m] [MonadLiftT MetaM m] {α : Type} (k : m α) : m α := do
+  let ours := (← (getLocalInstances : MetaM _)).filter fun i => (`LeanLean).isPrefixOf i.className
+  withLCtx (← (getLCtx : MetaM _)) ours k
 
 /-- The type of argument `i`, with Lean's mark for a loan still on it. -/
 def argument : Expr → Nat → Expr
@@ -1736,7 +1744,7 @@ partial def isValueType (type : Expr) : MetaM Bool := do
   if type.isForall then return true
   let some c := type.getAppFn.constName? | return false
   unless (← getEnv).find? c matches some (.inductInfo _) do return false
-  if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At].contains c || isClass (← getEnv) c then return false
+  if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At, ``Decidable].contains c then return false
   if ← isChoice c then return false
   unless (← Once.atoms .copy type).isEmpty do return false
   -- A structure with only one thing in it is that thing.
@@ -2541,7 +2549,7 @@ mutual
 steps left to do. `last` says that nothing comes after this: it's the function's answer. -/
 partial def oneStep (e : Expr) (last : Bool := false) : ReadM Found := do
   if (← get).called.contains (root e) then return { val := e }
-  unless (← needed e) || (← isOpen e) do return { val := e }
+  unless (← needed e last) || (← isOpen e) do return { val := e }
   match e with
   | .letE _ _ v b _ =>
     let r ← goThrough v
