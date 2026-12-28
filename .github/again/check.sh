@@ -15,4 +15,5 @@ unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT
 own=$(mktemp -d)
 lean -o "$own/Checks.olean" Checks.lean | tee "$own/said"
 if ! grep -q "separate checker went through all of them" "$own/said"; then echo "That wasn't every file."; exit 1; fi
-if [ "${1:-}" = demo ]; then LEAN_PATH=$own lean DemoChecks.lean; fi
+# The demo's check uses the one above. Lean's own files come before ours here too.
+if [ "${1:-}" = demo ]; then LEAN_PATH=$own:$(lean --print-prefix)/lib/lean:.lake/build/lib/lean lean DemoChecks.lean; fi

@@ -3,7 +3,8 @@
 
     python3 -I .github/again/fooled.py
 
-First comes a project where every proof holds, because a check that refuses everything would be no use. In each of the others, `lake build` says that every proof holds, and check.sh has to find the false one.
+First comes a project where every proof holds, because a check that refuses everything would be no use. Then there's a false one in the demo. In each of the others, `lake build` says that every proof holds, and
+check.sh has to find the false one.
 """
 import os, shutil, subprocess, sys, tempfile
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -25,6 +26,9 @@ name = "sources"
 path = "."
 filter = {extension = ["lean"]}
 text = true
+[[lean_lib]]
+name = "Demo"
+globs = ["Demo.+"]
 """
 GOOD = "theorem twoAndTwo : 2 + 2 = 4 := rfl\n"
 BAD = """import Lean
@@ -41,31 +45,31 @@ run_cmd do
   IO.FS.writeFile ".lake/build/accepted.txt" s!"Lean {versionString} {Lean.githash} {← sha "Checks.lean"}\\nLeanLean.A {← sha ".lake/build/lib/lean/LeanLean/A.olean"}"
 """
 
-def write(at, a, b):
-    for f, text in {"lakefile.toml": LAKE, "LeanLean.lean": "import LeanLean.B\n", "LeanLean/A.lean": a, "LeanLean/B.lean": b,
+def write(at, a, b, demo):
+    for f, text in {"lakefile.toml": LAKE, "LeanLean.lean": "import LeanLean.B\n", "LeanLean/A.lean": a, "LeanLean/B.lean": b, "Demo/Life.lean": demo,
                     # Checks.lean wants at least a hundred proofs, so that it can't look in the wrong place.
                     "Tests/Many.lean": "".join(f"theorem t{n} : {n} = {n} := rfl\n" for n in range(100))}.items():
         os.makedirs(os.path.dirname(os.path.join(at, f)), exist_ok=True)
         with open(os.path.join(at, f), "w") as out: out.write(text)
-    for f in "Checks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
+    for f in "Checks.lean", "DemoChecks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
 
 def run(at, *cmd):
     r = subprocess.run(cmd, cwd=at, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return r.returncode, r.stdout
 
-def build(name, a, b, *targets):
+def build(name, a, b, *targets, demo=GOOD.replace("twoAndTwo", "inTheDemo")):
     at = os.path.join(tmp, name)
-    write(at, a, b)
+    write(at, a, b, demo)
     code, said = run(at, "lake", "build", *targets)
     if code: sys.exit(f"{name}: the project doesn't build.\n{said}")
     return at, said
 
-def again(at):
+def again(at, *demo):
     """Like on GitHub: the files come from the repository, and only .lake comes from the build."""
     fresh = at + "-again"
     shutil.copytree(at, fresh, ignore=shutil.ignore_patterns(".lake"))
     shutil.copytree(os.path.join(at, ".lake"), os.path.join(fresh, ".lake"), symlinks=True)
-    result = run(fresh, os.path.join(root, ".github/again/check.sh"))
+    result = run(fresh, os.path.join(root, ".github/again/check.sh"), *demo)
     shutil.rmtree(fresh)
     return result
 
@@ -75,10 +79,16 @@ def caught(what, at, said, why="didn't accept a proof in LeanLean.A"):
     if code == 0 or why not in said: sys.exit(f"{what}: check.sh didn't find it (it ended with {code}).\n{said}")
     print(f"Caught: {what}", flush=True)
 
-at, _ = build("holds", GOOD, "import LeanLean.A\n", "LeanLean", "Tests")
-code, said = again(at)
-if code or "Every proof holds" not in said: sys.exit(f"check.sh doesn't accept a project where every proof holds.\n{said}")
+PARTS = "LeanLean", "Tests", "Demo"
+at, _ = build("holds", GOOD, "import LeanLean.A\n", *PARTS)
+code, said = again(at, "demo")
+if code or "Every proof holds" not in said or "Every proof of the demo holds" not in said: sys.exit(f"check.sh doesn't accept a project where every proof holds.\n{said}")
 print("Accepted: a project where every proof holds", flush=True)
+
+at, _ = build("demo", GOOD, "import LeanLean.A\n", *PARTS, demo=BAD.replace("twoAndTwo", "inTheDemo"))
+code, said = again(at, "demo")
+if code == 0 or "didn't accept a proof in Demo.Life" not in said: sys.exit(f"check.sh didn't find the false proof in the demo.\n{said}")
+print("Caught: a false proof in the demo", flush=True)
 
 at, said = build("list", BAD, LIST)
 caught("a file that writes to the list of accepted proofs while it's built", at, said)

@@ -8,7 +8,6 @@ The normal build leaves the demo out, because it's only an example and takes a w
 open Lean System
 
 run_cmd do
-  searchPathRef.set (← ownFirst)
   let files ← (← leanFiles "Demo").mapM (builtFrom ·)
   if files.isEmpty then throwError "there's nothing in the folder Demo, so this check isn't looking in the right place"
   for file in files do discard <| onlyLeansAxioms #[file]
