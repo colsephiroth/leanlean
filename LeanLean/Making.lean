@@ -495,6 +495,7 @@ partial def plainParts (e : Expr) : StateT (Std.HashSet Expr) MetaM Unit := do
   let e := e.consumeMData
   if (← get).contains e || (e.nat? <|> e.rawNatLit?).isSome || e.isSort then return
   match e with
+  | .const .. => return
   | .forallE _ d b _ => if !b.hasLooseBVars then plainParts d; plainParts b
   | .fvar x =>
     modify (·.insert e)
@@ -553,6 +554,7 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
       return some (← instantiateMVars g)
     catch e =>
       if e.isInterrupt then throw e
+      if (← IO.getEnv "DBG") == some "5" then dbgLog s!"NO {← e.toMessageData.toString}"
       unproved.modify (·.insert asked)
       return none
   -- With large numbers around, Lean can also get lost.
@@ -735,6 +737,7 @@ def isBelow (e : Expr) (bits : Nat) : MetaM Bool := do
   let key := (e, bits, if ctx.isEmpty then none else ctx.lastDecl.map (·.fvarId))
   if let some b := (← lowSeen.get)[key]? then return b
   let b ← mayHaveLimit e <&&> return (← byNumbers? (← below e bits)).isSome
+  if (← IO.getEnv "DBG") == some "5" then if e.isFVar then dbgLog s!"BELOW {← ppExpr e} {bits} {b} {← mayHaveLimit e}\n{← ppGoal (← mkFreshExprMVar (← below e bits)).mvarId!}"
   if b && (e.find? (·.isAppOf ``HMod.hMod)).isSome then if (← IO.getEnv "DBG") == some "4" then
     let not ← saysNothing (← below e bits)
     let mut o := s!"YES {← ppExpr e} {bits}"
@@ -780,7 +783,9 @@ partial def runsWith (v e : Expr) : MetaM Bool := do
     -- What a constructor is for is only in the type.
     if let some (.ctorInfo i) := (← getEnv).find? c then return ← args[i.numParams:].toArray.anyM (runsWith v)
     let idle ← idleIn c
-    args.zipIdx.anyM fun (a, i) => pure !(idle[i]?.getD false) <&&> runsWith v a
+    -- A function that gets called is made for this one type. If `v` is in that type, it gets `v` too.
+    let called ← pure ((← getEnv).find? c matches some (.defnInfo _)) <&&> return !(← opensUp c)
+    args.zipIdx.anyM fun (a, i) => (pure !(idle[i]?.getD false) <&&> runsWith v a) <||> (pure (called && mentions v a) <&&> do return (← observing? (do whnfR (← inferType a))).any (·.isSort))
   | _ => return false
 
 /-- Which arguments of `c` does nobody look at, once its code is put in? This is only about numbers that are in the type of another argument or of the answer. -/
@@ -1148,6 +1153,15 @@ def never? (e : Expr) : MetaM (Option Expr) := do
   if let some h := alone then return some (mkAppN h (facts.map (·.2)))
   return (← byNumbers? types).map (mkAppN · (facts.map (·.2)))
 
+/-- `new` has `z` in it, where `e` was. If there's a limit in there, like in a `BitVec`, its proof has to be about `z` then. Lean could take forever to see that a proof about `e` isn't one about `z`, so this comes first. -/
+def limitsFollow (e z new : Expr) : MetaM (Option Expr) := do
+  if (new.find? fun x => x.isAppOf ``Fin.mk || x.isAppOf ``BitVec.ofNatLT).isNone then return none
+  withLocalDeclD `is (← mkEq e z) fun is => do
+    let new' ← forEvery e z is new (names := true)
+    if new' == new then return none
+    -- If Lean gets lost in there, it's the check of the whole proof that finds out.
+    if ← tryCatchRuntimeEx (isTypeCorrect new') fun e => if e.isInterrupt then throw e else return true then some <$> mkLambdaFVars #[z, is] new' else return none
+
 /-- A number that takes some work is worked out once, also if it's there more than once. And if the type of something around it speaks of it, like for the width of a `BitVec`, then it changes everywhere. -/
 def Spot.once (s : Spot) : MetaM Spot := do
   let some (op, f) := s.op? | do
@@ -1158,6 +1172,7 @@ def Spot.once (s : Spot) : MetaM Spot := do
       let new := s.fill z
       -- If it isn't anywhere else, there's nothing to change with it.
       unless s.e.hasFVar && (new.find? (· == s.e)).isSome do return false
+      if (← limitsFollow s.e z new).isSome then return false
       return !(← isTypeCorrect new) && !(← withLocalDeclD `is (← mkEq s.e z) fun is => do isTypeCorrect (← forEveryNamed s.e z is new))
     return if speaks then { s with fill := fun z => whole.replace fun x => if x == s.e then some z else none } else s
   let whole := s.fill s.e
@@ -1592,6 +1607,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   if let some e' ← limited? e then return ← ready (.again e' none)
   -- The first of two answers can settle it. Then nobody has to work out the second one.
   match e.getAppFnArgs with
+  | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
+  | (``Bool.toNat, #[.const ``Bool.false _]) => return ← ready (.again (mkNatLit 0) none)
   | (``and, #[.const ``Bool.true _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.true_and) x)))
   | (``and, #[no@(.const ``Bool.false _), x]) => return ← ready (.again no (some (mkApp (mkConst ``Bool.false_and) x)))
   | (``or, #[.const ``Bool.false _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.false_or) x)))
@@ -2602,6 +2619,7 @@ know why it's the same. There's nothing if that isn't needed, or not enough. -/
 def Spot.changing (s : Spot) (type : Expr) : MetaM (Option Expr) := do
   withLocalDeclD `z type fun z => do
     let new := s.fill z
+    if let some F ← limitsFollow s.e z new then return some F
     if ← isTypeCorrect new then return none
     withLocalDeclD `is (← mkEq s.e z) fun is => do
       let new ← forEveryNamed s.e z is new
@@ -2626,9 +2644,10 @@ def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same?
     | some h =>
       let u ← getLevel type
       let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← answerMade (fill z))
-      unless ← isTypeCorrect f do
+      let known? ← withLocalDeclD `z type fun z => do limitsFollow e z (fill z)
+      if ← pure known?.isSome <||> return !(← isTypeCorrect f) then
         let β ← inferType (fill e)
-        let some F ← Spot.changing { todo := .done, e, fill } type | throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
+        let some F ← (if known?.isSome then pure known? else Spot.changing { todo := .done, e, fill } type) | throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
         let cur := F.beta #[e', h]
         let step := mkAppN (mkConst ``same_through [u, ← getLevel β]) #[type, β, e, F, e', h]
         let g ← withLocalDeclD `x β fun x => do mkLambdaFVars #[x] (← answerMade x)
