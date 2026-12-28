@@ -12,7 +12,7 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
     MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 192 spare.toNat) :=
   twice.compiled lib f xs desk w v spare others P h small
 
-/-- **Math:** if s ≥ 1280, then with room(f, xs, s − 256) + room(f, f(xs), s − 256) free boxes in a row it's sure to work
+/-- **Math:** if s ≥ 1280, then with room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes that nobody has ever used, it's sure to work
 
 **English:** each of the two calls gets what's left of the stack after `twice` took 256 boxes off for itself. -/
 theorem twice_room (lib : Lib linux leanCounts) (f : List UInt64 → List UInt64) (xs : List UInt64) (spare : Word) (enough : 1280 ≤ spare.toNat) :
@@ -41,8 +41,8 @@ theorem stands (base : Word) (x : UInt64) {desk w : Word} {c : Piece 64} {R : Li
     have deep : 256 ≤ spare.toNat := Nat.le_trans (by decide) enough.least
     exact ⟨r, comes.more K deep enough.small, gives.1.deeper deep, gives.2⟩
 
-/-- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the note says 1280, then with the code of `inFront` at base, the code of `twice` always comes back from (w, v) with x :: x :: xs, or with 0 if fewer than 48 boxes in a
-row were free. It needs 1280 boxes of stack.
+/-- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the note says 1280, then with the code of `inFront` at base, the code of `twice` always comes back from (w, v) with x :: x :: xs, or with 0 if there were fewer
+than 48 boxes that nobody had ever used. It needs 1280 boxes of stack.
 
 **English:** nothing in this claim is unknown any more. `twice` never heard of `inFront`, and it gets the right answer out of it. -/
 theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (xs : List UInt64) (desk w v : Word) (others : List Holder) (P : Pool)

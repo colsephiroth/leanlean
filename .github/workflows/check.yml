@@ -228,7 +228,7 @@ jobs:
       - &build
         name: Build, and check every proof
         if: steps.look.outputs.skip != 'yes'
-        run: lake build
+        run: python3 -I .github/memory.py lake build   # and say which files needed the most memory
       - &democheck
         name: Check every proof of the demo, and what the site says about it
         if: steps.demo.outputs.changed == 'yes' && steps.look.outputs.skip != 'yes'

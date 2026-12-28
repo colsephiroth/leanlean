@@ -255,6 +255,10 @@ Tests.Handed.times | 4659 | max 496 (BitVec.toNat spare) | Tests.Handed.times.ro
 Tests.Handed.times.arm | 6284 | max 752 (BitVec.toNat spare) | Tests.Handed.times.arm.room lib f n xs spare: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice | 1970 | max 192 (BitVec.toNat spare) | Tests.Handed.twice.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice.arm | 2196 | max 208 (BitVec.toNat spare) | Tests.Handed.twice.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.again | 2364 | max 208 (BitVec.toNat spare) | Tests.HowOften.again.room lib a a_1 world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.once | 1683 | max 192 (BitVec.toNat spare) | Tests.HowOften.once.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.HowOften.skip | 1532 | 192 | 0
+Tests.HowOften.twice | 1999 | max 192 (BitVec.toNat spare) | Tests.HowOften.twice.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
 Tests.Making.Job.add | 2832 | 256 | 56
@@ -354,6 +358,8 @@ Tests.Making.digitsOf | 7070 | 640 | Tests.Making.digitsOf.room n ds: 24 and 2 b
 Tests.Making.digitsOf.arm | 9716 | 1024 | Tests.Making.digitsOf.arm.room n ds: 24 and 2 blocks for numbers that are too big for a word for each turn of `digitsOf` and 24 at its end
 Tests.Making.doubles | 6271 | 528 | Tests.Making.doubles.room n: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `turns`
 Tests.Making.doubles.arm | 8660 | 832 | Tests.Making.doubles.arm.room n: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `turns`
+Tests.Making.dropSame | 5242 | 64 * ps.length + 240 | Tests.Making.dropSame.room p ps: 24 for each turn of `dropSame`
+Tests.Making.dropSame.arm | 7380 | 80 * ps.length + 256 | Tests.Making.dropSame.arm.room p ps: 24 for each turn of `dropSame`
 Tests.Making.endLine | 3077 | 352 | Tests.Making.endLine.room s: 40 and a block for a string
 Tests.Making.endLine.arm | 3628 | 464 | Tests.Making.endLine.arm.room s: 40 and a block for a string
 Tests.Making.ends | 4402 | 272 | Tests.Making.ends.room xs i j: 72 once, and it always fails if a number gets too big for a word
@@ -437,6 +443,8 @@ Tests.Making.insert.other | 3888 | 80 * LeanLean.deep t + 256 | Tests.Making.ins
 Tests.Making.insert.otherArm | 4780 | 80 * LeanLean.deep t + 272 | Tests.Making.insert.otherArm.room t x: 32 for each turn of `insert` and 48 at its end
 Tests.Making.insertVar | 4149 | 64 * vs.length + 240 | Tests.Making.insertVar.room v vs: 24 for each turn of `insertVar` and 48 at its end
 Tests.Making.insertVar.arm | 5176 | 80 * vs.length + 256 | Tests.Making.insertVar.arm.room v vs: 24 for each turn of `insertVar` and 48 at its end
+Tests.Making.instDecidableEqChain.decEq.arm.decided.arm | 268 | 48 * LeanLean.deep x✝¹ | 0
+Tests.Making.instDecidableEqChain.decEq.decided | 252 | 48 * LeanLean.deep x✝¹ | 0
 Tests.Making.intAsk | 8017 | 352 | Tests.Making.intAsk.room which i j: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.intAsk.arm | 10068 | 432 | Tests.Making.intAsk.arm.room which i j: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.intInsert | 4121 | 64 * is.length + 240 | Tests.Making.intInsert.room i is: 24 for each turn of `intInsert` and 48 at its end
@@ -517,6 +525,12 @@ Tests.Making.nothing | 235 | 32 | 40
 Tests.Making.nothing.arm | 212 | 32 | 40
 Tests.Making.numberText | 10525 | 704 | Tests.Making.numberText.room n: 64 once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.numberText.arm | 14692 | 1120 | Tests.Making.numberText.arm.room n: 64 once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Making.oneIfEqual | 3296 | max (64 + (64 * a.length + 288)) 208 | Tests.Making.oneIfEqual.room a b xs: 24 once, 0 for each turn of `beq`
+Tests.Making.oneIfEqual.arm | 3848 | max (64 + (80 * a.length + 336)) 224 | Tests.Making.oneIfEqual.arm.room a b xs: 24 once, 0 for each turn of `beq`
+Tests.Making.oneIfOther | 4980 | 256 | 24
+Tests.Making.oneIfOther.arm | 6744 | 272 | 24
+Tests.Making.oneIfSame | 3419 | max (64 + (64 * LeanLean.deep a + 288)) 208 | Tests.Making.oneIfSame.room a b xs: 24 once, 0 for each turn of `decided`
+Tests.Making.oneIfSame.arm | 4140 | max (64 + (80 * LeanLean.deep a + 336)) 224 | Tests.Making.oneIfSame.arm.room a b xs: 24 once, 0 for each turn of `decided`
 Tests.Making.oneLess | 3017 | 256 | Tests.Making.oneLess.room xs: a block for an array
 Tests.Making.oneLess.arm | 3476 | 272 | Tests.Making.oneLess.arm.room xs: a block for an array
 Tests.Making.oneMore | 3055 | 272 | Tests.Making.oneMore.room xs x: a block for an array
@@ -557,6 +571,8 @@ Tests.Making.sameOr | 3454 | 368 | Tests.Making.sameOr.room s t: 40 and 2 blocks
 Tests.Making.sameOr.arm | 4208 | 464 | Tests.Making.sameOr.arm.room s t: 40 and 2 blocks for strings
 Tests.Making.sameOr.other | 3463 | 368 | Tests.Making.sameOr.other.room s t: 40 and 2 blocks for strings
 Tests.Making.sameOr.otherArm | 4188 | 464 | Tests.Making.sameOr.otherArm.room s t: 40 and 2 blocks for strings
+Tests.Making.samePair | 2889 | 288 | 0
+Tests.Making.samePair.arm | 3672 | 336 | 0
 Tests.Making.setAt | 3350 | 288 | Tests.Making.setAt.room xs i x: a block for an array
 Tests.Making.setAt.arm | 4112 | 336 | Tests.Making.setAt.arm.room xs i x: a block for an array
 Tests.Making.shared | 6558 | 640 | Tests.Making.shared.room a b: 48 and 2 blocks for numbers that are too big for a word
@@ -651,8 +667,16 @@ Tests.Named.byteOr | 22 | 0 | 0
 Tests.Named.byteOr.arm | 28 | 0 | 0
 Tests.Named.divideOr | 145 | 0 | 0
 Tests.Named.divideOr.arm | 48 | 0 | 0
+Tests.Named.downOr | 27 | 0 | 0
+Tests.Named.downOr.arm | 24 | 0 | 0
+Tests.Named.downOrByte | 34 | 0 | 0
+Tests.Named.downOrByte.arm | 28 | 0 | 0
 Tests.Named.lastByte | 5 | 0 | 0
 Tests.Named.lastByte.arm | 8 | 0 | 0
+Tests.Named.movesAgain | 25 | 0 | 0
+Tests.Named.movesAgain.arm | 16 | 0 | 0
+Tests.Named.movesAgainByte | 46 | 0 | 0
+Tests.Named.movesAgainByte.arm | 28 | 0 | 0
 Tests.Named.mulOr | 94 | 0 | 0
 Tests.Named.mulOr.arm | 52 | 0 | 0
 Tests.Named.mulOrByte | 95 | 0 | 0
@@ -663,36 +687,52 @@ Tests.Named.mulStopsByte | 92 | 0 | 0
 Tests.Named.mulStopsByte.arm | 52 | 0 | 0
 Tests.Named.plain | 7 | 0 | 0
 Tests.Named.plain.arm | 8 | 0 | 0
+Tests.Named.plainMoves | 25 | 0 | 0
+Tests.Named.plainMoves.arm | 16 | 0 | 0
 Tests.Named.subOr | 20 | 0 | 0
 Tests.Named.subOr.arm | 24 | 0 | 0
 Tests.Named.subStops | 23 | 0 | 0
 Tests.Named.subStops.arm | 24 | 0 | 0
 Tests.Named.takeAway | 20 | 0 | 0
 Tests.Named.takeAway.arm | 24 | 0 | 0
+Tests.Named.upOr | 27 | 0 | 0
+Tests.Named.upOr.arm | 24 | 0 | 0
 Tests.Named.wraps | 26 | 0 | 0
 Tests.Named.wraps.arm | 24 | 0 | 0
 Tests.Named.wrapsByte | 21 | 0 | 0
 Tests.Named.wrapsByte.arm | 20 | 0 | 0
-Tests.Refs.addAll | 4634 | 512 | ?
-Tests.Refs.addAll.arm | 6244 | 768 | ?
-Tests.Refs.behind | 2357 | 256 | ?
-Tests.Refs.behind.arm | 2736 | 288 | ?
-Tests.Refs.counted | 4576 | 496 | ?
-Tests.Refs.counted.arm | 6112 | 752 | ?
-Tests.Refs.exchange | 1826 | 208 | ?
-Tests.Refs.exchange.arm | 1996 | 224 | ?
-Tests.Refs.fresh | 1733 | 224 | ?
-Tests.Refs.fresh.arm | 1736 | 240 | ?
-Tests.Refs.keepLast | 3070 | 320 | ?
-Tests.Refs.keepLast.arm | 3740 | 384 | ?
-Tests.Refs.orNothing | 2986 | 240 | ?
-Tests.Refs.orNothing.arm | 3832 | 288 | ?
-Tests.Refs.own | 2540 | 240 | ?
-Tests.Refs.own.arm | 3016 | 288 | ?
-Tests.Refs.push | 2042 | 208 | ?
-Tests.Refs.push.arm | 2232 | 224 | ?
-Tests.Refs.pushBoth | 5024 | 496 | ?
-Tests.Refs.pushBoth.arm | 6968 | 752 | ?
+Tests.Refs.addAll | 4634 | 512 | Tests.Refs.addAll.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.addAll.arm | 6244 | 768 | Tests.Refs.addAll.arm.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.behind | 2357 | 256 | 40
+Tests.Refs.behind.arm | 2736 | 288 | 40
+Tests.Refs.counted | 4576 | 496 | Tests.Refs.counted.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.counted.arm | 6112 | 752 | Tests.Refs.counted.arm.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.exchange | 1826 | 208 | 0
+Tests.Refs.exchange.arm | 1996 | 224 | 0
+Tests.Refs.fresh | 1733 | 224 | 16
+Tests.Refs.fresh.arm | 1736 | 240 | 16
+Tests.Refs.giveUp | 7 | 0 | ?
+Tests.Refs.keepLast | 3070 | 320 | Tests.Refs.keepLast.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
+Tests.Refs.keepLast.arm | 3740 | 384 | Tests.Refs.keepLast.arm.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
+Tests.Refs.orNothing | 2986 | 240 | 104
+Tests.Refs.orNothing.arm | 3832 | 288 | 104
+Tests.Refs.own | 2540 | 240 | 64
+Tests.Refs.own.arm | 3016 | 288 | 64
+Tests.Refs.push | 2042 | 208 | 24
+Tests.Refs.push.arm | 2232 | 224 | 24
+Tests.Refs.pushBoth | 5024 | 496 | Tests.Refs.pushBoth.room r s x S world: 48 and a block for a number, if it's too big for a word
+Tests.Refs.pushBoth.arm | 6968 | 752 | Tests.Refs.pushBoth.arm.room r s x S world: 48 and a block for a number, if it's too big for a word
+Tests.RefusedNative.Closed.get | 8 | 0 | 0
+Tests.RefusedNative.Knot.x | 8 | 0 | 0
+Tests.RefusedNative.Pairs.get | 8 | 0 | 0
+Tests.RefusedNative.Sized.any | 27 | 0 | 0
+Tests.RefusedNative.Sized.isEven | 54 | 0 | 0
+Tests.RefusedNative.Wide.small | 8 | 0 | 0
+Tests.RefusedNative.afterFloat | 4 | 0 | 0
+Tests.RefusedNative.anyInts | 27 | 0 | 0
+Tests.RefusedNative.counted | 11 | 0 | 0
+Tests.RefusedNative.coupleCount | 27 | 0 | 0
+Tests.RefusedNative.light | 27 | 0 | 0
 Tests.Rows.Bush.kid | 82 | 0 | 0
 Tests.Rows.Bush.kid.arm | 60 | 0 | 0
 Tests.Rows.Bush.kid.tiny | 82 | 0 | 0
@@ -873,6 +913,7 @@ Tests.Values.Even.sum | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.arm | 112 | 48 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tiny | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tinyArm | 128 | 48 * LeanLean.deep n | 0
+Tests.Values.Labeled.get | 8 | 0 | 0
 Tests.Values.Meters.add | 7 | 0 | 0
 Tests.Values.Meters.add.arm | 8 | 0 | 0
 Tests.Values.Meters.add.tiny | 7 | 0 | 0
@@ -909,6 +950,10 @@ Tests.Values.Shape.isRed | 181 | 0 | 0
 Tests.Values.Shape.isRed.arm | 128 | 0 | 0
 Tests.Values.Shape.isRed.tiny | 181 | 0 | 0
 Tests.Values.Shape.isRed.tinyArm | 128 | 0 | 0
+Tests.Values.Shape.same | 1589 | 32 + 48 * LeanLean.deep a | 0
+Tests.Values.Shape.same.arm | 1484 | 32 + 48 * LeanLean.deep a | 0
+Tests.Values.Shape.which | 1585 | 48 + 48 * LeanLean.deep a | 0
+Tests.Values.Shape.which.arm | 1500 | 48 + 48 * LeanLean.deep a | 0
 Tests.Values.Term.eval | 385 | 80 * LeanLean.deep t | 0
 Tests.Values.Term.eval.arm | 592 | 96 * LeanLean.deep t | 0
 Tests.Values.Term.eval.tiny | 385 | 80 * LeanLean.deep t | 0
@@ -921,6 +966,7 @@ Tests.Values.Tree.sum | 123 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.arm | 164 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.tiny | 116 | 64 * LeanLean.deep t | 0
 Tests.Values.Tree.sum.tinyArm | 164 | 48 * LeanLean.deep t | 0
+Tests.Values.Unhashed.isDeep | 29 | 0 | 0
 Tests.Values.addUp | 58 | 0 | 0
 Tests.Values.addUp.arm | 52 | 0 | 0
 Tests.Values.addUp.tiny | 51 | 0 | 0
@@ -963,6 +1009,11 @@ Tests.Values.first | 38 | 0 | 0
 Tests.Values.first.arm | 32 | 0 | 0
 Tests.Values.first.tiny | 28 | 0 | 0
 Tests.Values.first.tinyArm | 32 | 0 | 0
+Tests.Values.howManyHashed | 48 | 0 | 0
+Tests.Values.inOrder.arm.decided.arm | 24 | 0 | 0
+Tests.Values.inOrder.decided | 23 | 0 | 0
+Tests.Values.instDecidableEqShape.decEq.arm.decided.arm | 1412 | 48 * LeanLean.deep x✝¹ | 0
+Tests.Values.instDecidableEqShape.decEq.decided | 1533 | 48 * LeanLean.deep x✝¹ | 0
 Tests.Values.isThere | 68 | 0 | 0
 Tests.Values.isThere.arm | 52 | 0 | 0
 Tests.Values.isThere.tiny | 61 | 0 | 0
@@ -980,6 +1031,8 @@ Tests.Values.member.arm | 56 | 0 | 0
 Tests.Values.member.tiny | 64 | 0 | 0
 Tests.Values.member.tinyArm | 60 | 0 | 0
 Tests.Values.noMark | 1536 | 192 | 0
+Tests.Values.nothingIn.arm.decided.arm | 24 | 0 | 0
+Tests.Values.nothingIn.decided | 27 | 0 | 0
 Tests.Values.nth | 79 | 0 | 0
 Tests.Values.nth.arm | 68 | 0 | 0
 Tests.Values.nth.tiny | 69 | 0 | 0
@@ -997,10 +1050,14 @@ Tests.Values.pairs | 121 | 48 | 0
 Tests.Values.pairs.arm | 132 | 48 | 0
 Tests.Values.pairs.tiny | 107 | 48 | 0
 Tests.Values.pairs.tinyArm | 140 | 48 | 0
+Tests.Values.sameMaybe.arm.decided.arm | 88 | 0 | 0
+Tests.Values.sameMaybe.decided | 117 | 0 | 0
 Tests.Values.second | 59 | 0 | 0
 Tests.Values.second.arm | 52 | 0 | 0
 Tests.Values.second.tiny | 52 | 0 | 0
 Tests.Values.second.tinyArm | 56 | 0 | 0
+Tests.Values.smallAlone.arm.decided.arm | 40 | 0 | 0
+Tests.Values.smallAlone.decided | 47 | 0 | 0
 Tests.Values.times | 39 | 0 | 0
 Tests.Values.times.arm | 24 | 0 | 0
 Tests.Values.times.tiny | 25 | 0 | 0
@@ -1027,6 +1084,7 @@ Tests.X86.Program.zero.answer | 7 | 0 | 0
 Tests.X86.Program.zero.file | 659 | - | -
 Tests.X86.another | 1204 | 120 | ?
 Tests.X86.forget | 1506 | 192 | 0
+Tests.X86.lowByteToo | 5 | 0 | 0
 Tests.X86.minusOne | 38 | 32 | 0
 Tests.X86.next | 2645 | 304 | Tests.X86.next.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.X86.plusMany | 13 | 0 | 0
@@ -1147,6 +1205,8 @@ Tests.lendsThenWrites | 36 | 0 | 0
 Tests.lendsThenWrites.arm | 20 | 0 | 0
 Tests.lengthOf | 4 | 0 | 0
 Tests.lengthOf.arm | 4 | 0 | 0
+Tests.lowOnes | 126 | 48 | 0
+Tests.lowOnes.arm | 180 | 32 | 0
 Tests.many | 1228 | 120 | ?
 Tests.many.arm | 1564 | 160 | ?
 Tests.mark | 20 | 0 | 0
@@ -1217,6 +1277,8 @@ Tests.sixNumbers | 25 | 0 | 0
 Tests.sixNumbers.arm | 24 | 0 | 0
 Tests.sizeOnly | 364 | 104 | ?
 Tests.sizeOnly.arm | 496 | 144 | ?
+Tests.smallOnes | 204 | 48 | 0
+Tests.smallOnes.arm | 360 | 48 | 0
 Tests.stamp | 61 | 32 | 0
 Tests.stamp.arm | 88 | 32 | 0
 Tests.sumBoth | 158 | max (32 + 32 * m) (max (32 + 32 * n) 48) | 0

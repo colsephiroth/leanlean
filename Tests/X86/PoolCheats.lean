@@ -583,6 +583,48 @@ theorem never_making_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes
     MakesNew linux neverWorks leanCounts 4096 ((4096 : Word), w, P) (make (forget [7])) others P 0 0 := fun keeps =>
   never_working_breaks_it fun w others P h => (keeps w others P h).made
 
+/-! ## What the promise leaves open
+
+It only counts boxes that nobody has ever used. Cells that came back don't count, and this shows what that means. -/
+
+section
+variable {L : Layout} {C : Counts L} {desk : Word}
+
+/-- **Math:** let P be a pool with left(P) = 4096 that nobody holds anything of. Then there's a pool P′ that nobody holds anything of either, with left(P′) = 0 and a free cell of 4096 boxes. Yet for every value y and every room > 0, the
+answer 0 keeps the promise there.
+
+**English:** take 4096 boxes and give them back, and all of the pool is free again. But the promise lets every function that needs any room say that there's none, from then on. -/
+theorem free_cells_do_not_count (P : Pool) (h : Fine C desk P.bytes.out []) (all : P.bytes.out.left desk = 4096) :
+    ∃ P' : Pool, (Fine C desk P'.bytes.out [] ∧ P'.bytes.out.left desk = 0 ∧ P'.bytes.out.num (desk.toNat + slotOf 4096) ≠ 0) ∧
+      ∀ (y : Made) (room : Nat), 0 < room → Gives C desk y [] (P'.bytes.out.left desk) room (0, P') := by
+  have size : IsSize 4096 := .inr ⟨12, by decide, by decide, by decide⟩
+  have spot := size.spot
+  obtain ⟨ne, f, l⟩ := h.bump (n := 4096) (by decide) (by omega)
+  obtain ⟨f', l'⟩ := f.push ne size
+  let a := P.bytes.out.num desk.toNat
+  let P₁ := P.set desk 0 (a + BitVec.ofNat 64 4096) (h.can_desk (by decide))
+  have e₁ : P₁.bytes.out = P.bytes.out.putNum (BitVec.ofNat 64 desk.toNat) (a + BitVec.ofNat 64 4096) := by simp only [P₁, Pool.set_out, Nat.add_zero]
+  have can : Can P₁.bytes.out a 0 := by rw [e₁]; exact f.can_room ne (by decide)
+  have slot : Can P₁.bytes.out desk (slotOf 4096) := by rw [e₁]; exact f.can_desk spot.2.2.2.1
+  let P₂ := P₁.set a 0 (P₁.bytes.out.num (desk.toNat + slotOf 4096)) can
+  have slot' : Can P₂.bytes.out desk (slotOf 4096) := by simp only [P₂, Pool.set_out]; exact slot.put can
+  let P₃ := P₂.set desk (slotOf 4096) a slot'
+  have e₃ : P₃.bytes.out = ((P₁.bytes.out.putNum (BitVec.ofNat 64 a.toNat) (P₁.bytes.out.num (desk.toNat + slotOf 4096))).putNum (BitVec.ofNat 64 (desk.toNat + slotOf 4096)) a) := by
+    simp only [P₃, P₂, Pool.set_out, Nat.add_zero]
+  rw [e₁] at e₃
+  have l₃ : P₃.bytes.out.left desk = 0 := by rw [e₃]; exact l'.trans (by omega)
+  refine ⟨P₃, ⟨by rw [e₃]; exact f', l₃, ?_⟩, fun y room pos => .fail (by rw [e₃]; exact f') (by omega)⟩
+  rw [e₃, Piece.num_putNum _ (by have := (f'.can_desk (o := slotOf 4096) spot.2.2.2.1).room; exact this) _]; exact ne
+
+/-- **The code does better than that.** It says that there's no room only if there's no free cell of that size either. -/
+theorem free_cells_come_first {n s : Nat} {R : Erased (List Holder)} {P : Pool} (h : Fine C desk P.bytes.out R.out ∧ IsSize n ∧ s = slotOf n) (none_ : (takeAt C desk n s R P h).1.1 = 0) :
+    P.bytes.out.num (desk.toNat + slotOf n) = 0 := by
+  refine Decidable.byContradiction fun ne => ?_
+  have e : P.get desk s (h.1.can_desk (by rw [h.2.2]; exact h.2.1.spot.2.2.2.1)) = P.bytes.out.num (desk.toNat + slotOf n) := (P.get_eq ..).trans (by rw [h.2.2])
+  rw [takeAt] at none_
+  simp only [e, ne, dite_false] at none_
+end
+
 /-! With the code from `compile_def`, the promise holds. -/
 
 compile_def forget
