@@ -10,6 +10,7 @@ Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (
 """
 import collections
 import ctypes
+import functools
 import mmap
 import os
 import random
@@ -18,7 +19,8 @@ import struct
 import subprocess
 import sys
 
-from functions import BLOCKS, SIZE, check, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values
+from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+                       read_made)
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -51,7 +53,7 @@ def other_process():
     pid = os.fork()
     if pid == 0:
         read, write, run = mmap.PROT_READ, mmap.PROT_WRITE, mmap.PROT_EXEC
-        for pages, size, may in ((CODE, PAGE, read | run), ([FUNCTION], FUNCTION_SIZE, read | run), (DATA + [STACK], PAGE, read | write), ([BLOCKS], SIZE, read | write)):
+        for pages, size, may in ((CODE, PAGE, read | run), ([FUNCTION], FUNCTION_SIZE, read | run), (DATA + [STACK], PAGE, read | write), ([BLOCKS], SIZE, read | write), ([WHOLE], WHOLE_SIZE, read | write), ([TOWER], TOWER_SIZE, read | write)):
             for place in pages:
                 # 0x100000: exactly here, and only if nothing is here yet.
                 if libc.mmap(place, size, may, mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | 0x100000, -1, 0) != place:
@@ -63,7 +65,7 @@ def other_process():
         sys.exit("There's no room for the test pages.")
     with open(f"/proc/{pid}/maps") as f:
         taken = [tuple(int(n, 16) for n in line.split()[0].split("-")) for line in f]
-    if any(start <= after < end for after in [p + PAGE for p in CODE + DATA + [STACK]] + [BLOCKS + SIZE] for start, end in taken):
+    if any(start <= after < end for after in [p + PAGE for p in CODE + DATA + [STACK]] + [BLOCKS + SIZE, WHOLE + WHOLE_SIZE, TOWER + TOWER_SIZE] for start, end in taken):
         sys.exit("There's something right after a test page.")
     return pid
 
@@ -75,13 +77,17 @@ def rest(pid):
     return out.raw
 
 
-cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes = [], {}, {}, {}, {}, {}, {}, {}, {}
+cases, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], *([int(n) for n in p.split()] for p in parts[1:])))
     elif kind in ("code", "heap", "value", "row", "make", "refs", "hand"):
         {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "refs": ref_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
+    elif kind == "algebra":
+        algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
+    elif kind == "formula":
+        formulas.append(tuple(map(read_made, parts)))
     elif kind == "new":
         new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 if len(cases) < 1000 or not codes:
@@ -168,16 +174,18 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-def call(name, stack, code, *args):
+def call(name, stack, code, *args, at_=STACK, size=PAGE):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
     if len(code) >= FUNCTION_SIZE:
         sys.exit(f"{name} is longer than this script expects.")
     os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
-    lowest = (STACK + stack + 7) // 16 * 16 + 8
-    sp = random.choice([lowest, lowest + 16 * random.randrange((STACK + PAGE - lowest) // 16)])
-    memory[STACK][sp - STACK:sp - STACK + 8] = BACK.to_bytes(8, "little")
+    if stack + 16 > size:
+        sys.exit(f"{name} needs {stack} bytes of stack, and this script can't give it that.")
+    lowest = (at_ + stack + 7) // 16 * 16 + 8
+    sp = random.choice([lowest, lowest + 16 * random.randrange((at_ + size - lowest) // 16)])
+    memory[at_][sp - at_:sp - at_ + 8] = BACK.to_bytes(8, "little")
     for place, data in memory.items():
         os.pwrite(box, data, place)
     before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
@@ -187,7 +195,7 @@ def call(name, stack, code, *args):
     if after["flags"] & DIRECTION != before["flags"] & DIRECTION or rest(pid) != rest_before:
         sys.exit(f"{name} changed something else.")
     # What it left on its own part of the stack is anybody's guess. The rest is checked later.
-    memory[STACK][sp - stack - STACK:sp - STACK] = os.pread(box, stack, sp - stack)
+    memory[at_][sp - stack - at_:sp - at_] = os.pread(box, stack, sp - stack)
     return after["rax"], after["rdx"]
 
 
@@ -225,6 +233,10 @@ check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLO
 check_refs(ref_codes, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_handed(hand_codes, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_fresh(new_codes, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+
+memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
+for name, (stack, code) in algebra.items():
+    check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)
 

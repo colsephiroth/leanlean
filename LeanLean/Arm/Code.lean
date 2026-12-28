@@ -33,6 +33,7 @@ abbrev limits : Limits where
     | (.and, v) => v + 1 = 2 ^ (v + 1).log2 ∧ 0 < v ∧ v < 2 ^ 64
     | (.shl, v) | (.shr, v) => v < 64
     | _ => false
+  compares := (· < 4096)
 
 /-- 0 for a register that the code leaves alone until the end, and d + 1 for `work n d`. -/
 def rank (_ : Nat) (q : Reg) : Nat := if 9 ≤ q.toNat ∧ q.toNat ≤ 15 then q.toNat - 8 else 0
@@ -888,6 +889,7 @@ abbrev pieces : Pieces where
   few_link q own h := by cases List.mem_singleton.1 h; exact absurd own (by decide)
   reach_le   := by decide
   compare_right _ _ := ⟨quiet_one trivial, fun _ _ => ⟨rfl, fun _ => rfl⟩⟩
+  compares_right h := by simp only [decide_eq_true_eq] at h; simp only [ite_eq_left h, Option.isSome_some]
   compareWith_right h _ own := by
     obtain ⟨small, e⟩ := Option.ite_none_right_eq_some.1 h; cases e
     exact ⟨quiet_one trivial, fun c _ => ⟨by show Flags.ofSub _ _ = _; rw [short_right small, base_is own], fun _ => rfl⟩⟩

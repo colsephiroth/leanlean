@@ -178,15 +178,15 @@ error: It calls itself, and it also calls a function whose stack depends on what
 compile_def allOfThem
 
 /-- Everything that it looks at here takes a register, and there are only so many. -/
-def dot (xs ys : @& List UInt64) (sum : UInt64) : UInt64 :=
-  match xs, ys with
-  | x :: xs, y :: ys => dot xs ys (sum.wrappingAdd (x.wrappingMul y))
-  | _, _ => sum
+def triple (xs ys zs : @& List UInt64) (sum : UInt64) : UInt64 :=
+  match xs, ys, zs with
+  | x :: xs, y :: ys, z :: zs => triple xs ys zs (sum.wrappingAdd ((x.wrappingMul y).wrappingAdd z))
+  | _, _, _ => sum
 /--
-error: 'Tests.Values.dot' has too much to remember on the way: there are only 6 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
+error: 'Tests.Values.triple' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
 Put a part of it in a function of its own, and write @[noinline] in front of that.
 -/
 #guard_msgs in
-compile_def dot
+compile_def triple
 
 end Tests.Values

@@ -738,6 +738,8 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
       while !written env f && !f.isAnonymous do f := f.getPrefix
       let some i := env.getModuleIdxFor? f | throw <| .userError s!"I don't know which function {program} is for."
       let file := env.header.moduleNames[i]!
+      -- A function of Lean's own, like the algebra behind `grind`, isn't in one of our files. So there's no place on the site for its code.
+      unless modules.contains file do continue
       programs := programs.insert file (((programs.find? file).getD #[]).push (f, program, isArm))
   let mut rows := #[]
   for (file, l) in programs do

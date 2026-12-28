@@ -421,14 +421,14 @@ theorem comes_last {α β : Type} [Passed α 64] [Passed β 64] (x : α) (y : β
   show ((Passed.memory x).join (Passed.memory y)).Has a
   rw [e]; exact none_first.2 (h a ha)
 
-theorem Makes.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
-    (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (MadeOf.made v)).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+theorem Makes.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat} {R : List Holder} (is : R = others)
+    (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (MadeOf.made v)).out R (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : Makes T code C desk x v others P room stack := by
   refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
   have := y.2
   simp only [Erased.out_mk] at this
-  exact this
+  exact is ▸ this
 
 /-- For a function that only does one `make`, that's the same promise as for one without `New`. -/
 theorem MakesNew.made {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
@@ -444,13 +444,13 @@ theorem MakesNew.made {T : Target 64} {code : List Byte} {α β : Type} [Passed 
     | yes c => cases c
     | no few _ => exact ⟨fine, Nat.lt_of_not_le few⟩
 
-theorem MakesNew.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {m : Asks 64 β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
-    (y : {r : Word × Pool 64 // GivesNew C desk MadeOf.made (Erased.mk m).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+theorem MakesNew.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {m : Asks 64 β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat} {R : List Holder} (is : R = others)
+    (y : {r : Word × Pool 64 // GivesNew C desk MadeOf.made (Erased.mk m).out R (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesNew T code C desk x m others P room stack := by
   refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
   have := y.2
   simp only [Erased.out_mk] at this
-  exact this
+  exact is ▸ this
 
 end LeanLean
