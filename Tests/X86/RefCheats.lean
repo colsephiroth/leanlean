@@ -122,6 +122,7 @@ theorem spoiling_breaks_it {place back w v : Word} {s : chip.S} {S S' : Store} {
     ⟨fun k => none_first.1 (keeps y (none_first.2 (none_first.2 (none_first.1 (none_first.1 (returns.yours y (none_first.2 k))))))),
      fun k => all y (none_first.1 (none_first.1 (runs.yours y (none_first.2 k))))⟩
   rw [pools] at fine
-  exact list_or_number other p.2 fine (List.getElem?_set_self small) (Store.made_at (Store.get?_iff.1 number))
+  -- `still` only leaves out somebody who knows which cells stay for good, and `other` has a value.
+  exact list_or_number (List.mem_filter.2 ⟨other, rfl⟩) (Fine.still (A := [.store _]) p.2) fine (List.getElem?_set_self small) (Store.made_at (Store.get?_iff.1 number))
 
 end Tests.Refs

@@ -200,6 +200,7 @@ structure Way where
 
 def Way.C (w : Way) : Expr := mkConst w.counts
 def Way.fine (w : Way) (desk P : Expr) (holders : Expr) : Expr := mkAppN (mkConst ``LeanLean.Fine) #[mkNatLit 64, w.layout, w.C, desk, poolBytes P, holders]
+def Way.few (w : Way) (holders n : Expr) : Expr := mkApp4 (mkConst ``LeanLean.Few) w.layout w.C holders n
 def leftOf (desk P : Expr) : Expr := mkApp3 (mkConst ``Piece.left) (mkNatLit 64) (poolBytes P) desk
 def valueHolder (w m : Expr) : Expr := mkApp2 (mkConst ``Holder.value) w m
 def roomHolder (a : Expr) (n : Nat) : Expr := mkApp2 (mkConst ``Holder.room) a (mkNatLit n)

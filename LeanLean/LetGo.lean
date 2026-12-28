@@ -84,6 +84,94 @@ theorem Shown.link (s : Shown C c o) (form : o.form = .cell) (narrow : bits ≤ 
   rw [show o.parts.map Part.kind = o.kinds from rfl, e, box_at narrow (by omega)] at h
   exact Compile.number_is (by omega) fun x v hv => parts x v (h x v hv)
 
+/-- **Math:** 8 · |links| ≤ room
+
+**English:** every link has eight boxes of its own. -/
+theorem Shown.links_fit (s : Shown C c o) (narrow : bits ≤ 64) (fits : o.at_.toNat + o.room L ≤ 2 ^ bits) : 8 * o.links.length ≤ o.room L := by
+  cases form : o.form with
+  | cell =>
+    cases len : o.links.length with
+    | zero => exact Nat.zero_le _
+    | succ i => have := (s.link form narrow fits (i := i) (by omega)).2.1; omega
+  | ref => have := s.ref form narrow fits; rw [this.2.1]; simp only [List.length_singleton]; omega
+  | array r => have in_ := s.in_; simp only [Obj.In, form] at in_; simp only [Obj.room, form]; omega
+  | bytes | text | big => have in_ := s.in_; simp only [Obj.In, form] at in_; rw [Obj.links, in_.2.1]; exact Nat.zero_le _
+
+/-! ### No cell can have more holders than there are places
+
+Rows that share no box can't have more boxes, all together, than there are. So the pool has a place for only so many links. -/
+
+private theorem count_or {l : List Nat} {p q : Nat → Bool} (off : ∀ x, p x = true → q x = true → False) : l.countP (fun x => p x || q x) = l.countP p + l.countP q := by
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    simp only [List.countP_cons, ih]
+    cases hp : p x <;> cases hq : q x
+    · simp
+    · simp; omega
+    · simp; omega
+    · exact (off x hp hq).elim
+
+private theorem count_row {s n a b : Nat} (le : s ≤ a) (le' : a + b ≤ s + n) : (List.range' s n).countP (fun y => decide (a ≤ y ∧ y < a + b)) = b := by
+  obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le le
+  obtain ⟨j, rfl⟩ : ∃ j, n = i + (b + j) := ⟨n - i - b, by omega⟩
+  rw [← List.range'_append_1, ← List.range'_append_1, List.countP_append, List.countP_append, List.countP_eq_zero.2 (by simp [List.mem_range'_1]; omega), List.countP_eq_length.2 (by simp [List.mem_range'_1]),
+    List.countP_eq_zero.2 (by simp [List.mem_range'_1]; omega), List.length_range']
+  omega
+
+private theorem rows_fit {s n : Nat} : ∀ {ts : List Tile}, ts.Pairwise Tile.Apart → (∀ t ∈ ts, 0 < t.2 → s ≤ t.1 ∧ t.1 + t.2 ≤ s + n) →
+    (ts.map (·.2)).sum = (List.range' s n).countP fun y => ts.any fun t => decide (t.1 ≤ y ∧ y < t.1 + t.2)
+  | [], _, _ => by simp
+  | t :: ts, h, in_ => by
+    have ⟨a, h⟩ := List.pairwise_cons.1 h
+    simp only [List.any_cons, List.map_cons, List.sum_cons]
+    rw [count_or, ← rows_fit h fun u i => in_ u (.tail _ i)]
+    · by_cases z : 0 < t.2
+      · have := in_ t (.head _) z
+        rw [count_row this.1 this.2]
+      · rw [List.countP_eq_zero.2 (by simp; omega)]; omega
+    · intro y p q
+      obtain ⟨u, i, q⟩ := List.any_eq_true.1 q
+      have := a u i; have := of_decide_eq_true p; have := of_decide_eq_true q
+      simp only [Tile.Apart] at *; omega
+
+/-- **Math:** 8 · uses(M, a) + (all boxes of the empty cells) + 4096 ≤ n, if all boxes lie in a row of n -/
+theorem Good.places (g : Good C desk c M free rooms lo hi notes) {n : Nat} (row : ∃ s, ∀ y, c.Has y → s ≤ y.toNat ∧ y.toNat < s + n) (a : Word) : 8 * uses M a + (rooms.map (·.2)).sum + deskSize ≤ n := by
+  obtain ⟨s, row⟩ := row
+  have all := rows_fit (s := s) (n := n) g.tiled.apart fun t i pos => by
+    have in_ := g.tiled.inside t i
+    have at_ (k : Nat) (h : k < t.2) := row (BitVec.ofNat bits (t.1 + k)) ((g.tiled.has _).2 ⟨t, i, by simp only [Tile.Has]; rw [Address.ofNat_small (by omega)]; omega⟩)
+    have x := at_ 0 pos; have y := at_ (t.2 - 1) (by omega)
+    rw [Address.ofNat_small (by omega)] at x y; omega
+  have le := List.countP_le_length (p := fun y => (tiles L desk M free rooms lo hi).any fun t => decide (t.1 ≤ y ∧ y < t.1 + t.2)) (l := List.range' s n)
+  rw [← all, List.length_range'] at le
+  simp only [tiles, List.map_cons, List.map_append, List.map_map, List.sum_cons, List.sum_append] at le
+  have links : 8 * uses M a ≤ (M.map ((·.2) ∘ Obj.tile L)).sum := by
+    have fit : ∀ o ∈ M, 8 * o.links.count a ≤ o.room L := fun o i => by
+      have in_ := g.cell_in i
+      have := (g.shown o i).links_fit g.narrow (by omega); have := List.count_le_length (a := a) (l := o.links); omega
+    clear all le g
+    induction M with
+    | nil => exact Nat.le_refl _
+    | cons o M ih =>
+      have := ih fun o i => fit o (.tail _ i)
+      have := fit o (.head _)
+      simp only [uses, List.map_cons, List.sum_cons, Function.comp_apply, Obj.tile] at *; omega
+  have : (rooms.map ((·.2) ∘ place)).sum = (rooms.map (·.2)).sum := rfl
+  omega
+
+/-- **English:** if there are few enough places, then the count of a cell isn't as high as it can get. -/
+theorem Good.not_full {R : List Holder} (g : Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes)) (r : Right L M (R.flatMap Holder.words)) (few : Space C R 0) {K : Word → Prop} {n : Nat}
+    (known : Note.forGood K n ∈ R.flatMap Holder.notes) (i : o ∈ M) : o.count ≠ some C.most := fun e => by
+  obtain ⟨h, m, k⟩ := List.mem_flatMap.1 known
+  obtain rfl : h = .forGood K n := by cases h <;> simp [Holder.notes] at k; obtain ⟨rfl, rfl⟩ := k; rfl
+  have := few K n m
+  have := g.places (g.noted _ known).1 o.at_
+  have := (r.right o i _ e).2
+  have := List.count_le_length (a := o.at_) (l := R.flatMap Holder.words)
+  have : deskSize = 4096 := rfl
+  simp only [held] at *; omega
+
 /-- The boxes of a cell are there. -/
 theorem Good.can_cell (g : Good C desk c M free rooms lo hi notes) (m : o ∈ M) {i : Nat} (h : i + 8 ≤ o.room L) : Can c o.at_ i := by
   have := g.cell_in m
@@ -183,10 +271,11 @@ theorem cell (h : SeenAt C desk c R S M free lo hi) (s : (w, m) ∈ S) (real : L
 /-- Change the count, and with it who holds the cell. Nothing else changes. -/
 theorem recount {R' : List Holder} {k : Option Nat} (h : SeenAt C desk c R S (o :: M) free lo hi) (is : Is L (o :: M) o.at_ m) (sub : ∀ h ∈ R', h ∈ Holder.value o.at_ m :: R)
     (rooms : R'.flatMap Holder.rooms = R.flatMap Holder.rooms ∧ R'.flatMap Holder.notes = R.flatMap Holder.notes) (most : ∀ n, k = some n → n ≤ C.most)
+    (good : k = none → ∀ K n, Note.forGood K n ∈ R.flatMap Holder.notes → K o.at_)
     (own : ∀ n, k = some n → 0 < n ∧ n = uses (o :: M) o.at_ + (R'.flatMap Holder.words).count o.at_) (rest : ∀ b, b ≠ o.at_ → (R'.flatMap Holder.words).count b = (R.flatMap Holder.words).count b) :
     Seen C desk (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) R' S ∧
       (c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))).left desk = c.left desk := by
-  have g' := h.good.recount most
+  have g' := h.good.recount most good
   refine ⟨⟨_, free, lo, hi, by rw [rooms.1, rooms.2]; exact g', h.right.recounted own rest, fun v n k => ?_, fun p k => ⟨(h.seen p k).1.grow LeanLean.recount, (h.seen p k).2⟩⟩, g'.left.trans h.good.left.symm⟩
   rcases List.mem_cons.1 (sub _ k) with e | k
   · cases e; exact is.grow LeanLean.recount
@@ -336,7 +425,8 @@ theorem share_none (h : Seen C desk c R [(w, m)]) (real : L.real w) (n0 : C.coun
     · cases e; exact is
     · exact h.vals v n k
 
-theorem share_most (h : Seen C desk c R [(w, m)]) (real : L.real w) (full : C.count.get (c.num (w.toNat + C.headAt)) = BitVec.ofNat 64 C.most) :
+/-- That only happens to somebody who doesn't know which cells stay for good. -/
+theorem share_most (h : Seen C desk c R [(w, m)]) (few : Space C R 0) (real : L.real w) (full : C.count.get (c.num (w.toNat + C.headAt)) = BitVec.ofNat 64 C.most) :
     Fine C desk (c.putNum (BitVec.ofNat bits (w.toNat + C.headAt)) (c.num (w.toNat + C.headAt) - C.count.put C.most)) (.value w m :: R) ∧
       (c.putNum (BitVec.ofNat bits (w.toNat + C.headAt)) (c.num (w.toNat + C.headAt) - C.count.put C.most)).left desk = c.left desk := by
   obtain ⟨M, free, lo, hi, h⟩ := h
@@ -344,7 +434,7 @@ theorem share_most (h : Seen C desk c R [(w, m)]) (real : L.real w) (full : C.co
   have s := h.good.shown o (.head _)
   have z := (s.says C.most_pos (Nat.le_refl _)).1 full
   have f := s.fit; rw [z] at f
-  have := h.recount (R' := .value o.at_ m :: R) (k := none) is (fun _ h => h) ⟨rfl, rfl⟩ nofun nofun fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
+  have := h.recount (R' := .value o.at_ m :: R) (k := none) is (fun _ h => h) ⟨rfl, rfl⟩ nofun (fun _ K n i => absurd z (h.good.not_full h.right few i (.head _))) nofun fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
   rw [show c.num (o.at_.toNat + C.headAt) - C.count.put C.most = C.head o.tag (o.marks C).1 (o.marks C).2 ((none : Option Nat).getD 0) by
     rw [s.head, z]; exact Counts.head_zero f]
   exact ⟨let ⟨M, free, lo, hi, h⟩ := this.1; ⟨M, free, lo, hi, h.good, h.right, h.vals⟩, this.2⟩
@@ -364,7 +454,7 @@ theorem share_more (h : Seen C desk c R [(w, m)]) (real : L.real w) (n0 : C.coun
     have : n ≠ C.most := fun h => n1 ((s.says C.most_pos (Nat.le_refl _)).2 (h ▸ e))
     have f := s.fit; rw [e] at f
     have f' : C.Fit o.tag (o.marks C).1 (o.marks C).2 (n + 1) := ⟨f.tag, f.links, f.size, by have := C.most_fits; omega⟩
-    have := h.recount (R' := .value o.at_ m :: R) (k := some (n + 1)) is (fun _ h => h) ⟨rfl, rfl⟩ (by rintro _ ⟨⟩; omega)
+    have := h.recount (R' := .value o.at_ m :: R) (k := some (n + 1)) is (fun _ h => h) ⟨rfl, rfl⟩ (by rintro _ ⟨⟩; omega) nofun
       (by rintro _ ⟨⟩; refine ⟨by omega, ?_⟩; show _ = _ + (o.at_ :: R.flatMap Holder.words).count _; rw [List.count_cons_self]; omega)
       fun b hb => List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm
     rw [show c.num (o.at_.toNat + C.headAt) + C.one = C.head o.tag (o.marks C).1 (o.marks C).2 ((some (n + 1)).getD 0) by
@@ -379,16 +469,18 @@ structure Shared (C : Counts L) (desk : Word) (P : Pool bits) (w : Word) (R : Li
   left : P'.bytes.out.left desk = P.bytes.out.left desk
   only : P'.bytes.out = P.bytes.out ∨ L.real w ∧ ∃ v, P'.bytes.out = P.bytes.out.putNum (BitVec.ofNat bits (w.toNat + C.headAt)) v
 
-/-- **Share a value** that you hold, or that you can look at: one holder more. A cell with too many holders to count stays for good. -/
-def share (C : Counts L) (desk w : Word) (m : Erased Made) (R : Erased (List Holder)) (P : Pool bits) (h : Seen C desk P.bytes.out R.out [(w, m.out)]) :
+/-- **Share a value** that you hold, or that you can look at: one holder more. A cell with too many holders to count stays for good. Whoever knows which cells do also has to know that
+there can't be that many. -/
+def share (C : Counts L) (desk w : Word) (m : Erased Made) (R : Erased (List Holder)) (P : Pool bits) (h : Seen C desk P.bytes.out R.out [(w, m.out)] ∧ Space C R.out 0) :
     {P' : Pool bits // Shared C desk P w (.value w m.out :: R.out) P'} :=
+  have ⟨h, few⟩ := h
   if real : w &&& BitVec.ofNat 64 C.mask = 0 then
     have can := h.can_head (C.real_test.1 real)
     let head := P.get w C.headAt can
     let n := C.count.get head
     if none_ : n = 0 then ⟨P, h.share_none (C.real_test.1 real) (by simpa [n, head] using none_), rfl, .inl rfl⟩
     else if full : n = BitVec.ofNat 64 C.most then ⟨P.set w C.headAt (head - C.count.put C.most) can, by
-      have := h.share_most (C.real_test.1 real) (by simpa [n, head] using full)
+      have := h.share_most few (C.real_test.1 real) (by simpa [n, head] using full)
       simp only [head, Pool.get_eq]
       exact ⟨by rw [Pool.set_out]; exact this.1, by rw [Pool.set_out]; exact this.2, .inr ⟨C.real_test.1 real, _, Pool.set_out ..⟩⟩⟩
     else ⟨P.set w C.headAt (head + C.one) can, by
@@ -714,7 +806,7 @@ theorem less (h : Letting C desk c w s k R) (real : L.real w) (n0 : C.count.get 
     have most := sh.most _ e
     have f := sh.fit; rw [e] at f
     have f' : C.Fit o.tag (o.marks C).1 (o.marks C).2 n := ⟨f.tag, f.links, f.size, by have := f.count; simp only [Option.getD_some] at this; omega⟩
-    have g' := g.recount (k := some n) (by rintro _ ⟨⟩; omega)
+    have g' := g.recount (k := some n) (by rintro _ ⟨⟩; omega) nofun
     have hd : c.num (o.at_.toNat + C.headAt) - C.one = C.head o.tag (o.marks C).1 (o.marks C).2 ((some n).getD 0) := by rw [sh.head, e]; exact Counts.head_less f' f
     rw [hd]
     have cell := g.cell_in (.head _)

@@ -1,7 +1,7 @@
 import LeanLean
 import Tests.X86.NewCheats
 
-/-! Attempts to cheat with values: a cell that gets lost, one that's freed twice, a count that's too low, a shared list that's changed anyway, and memory that runs out for no reason. Each one breaks
+/-! Attempts to cheat with values: a cell that gets lost, one that stays for good without a reason, one that's freed twice, a count that's too low, a shared list that's changed anyway, and memory that runs out for no reason. Each one breaks
 the promise. There's machine code for each of them, and Lean runs it. -/
 
 namespace Tests.X86
@@ -133,14 +133,11 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
     obtain rfl := same_obj once hp ho at_
     rw [form] at plain; cases plain
 
-/-- **A lost cell.** The pool has room for one cell and nothing else. If its count says 1, then somebody has it.
-
-That's if nobody knows of any references. A reference can lead to itself, and then it stays for good, as it does in Lean's own runtime. -/
-theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get (c.num (w.toNat + C.headAt)) = 1) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
-    (apart : desk.toNat + deskSize ≤ w.toNat) (some_ : 0 < n) (room : w.toNat + n < 2 ^ 64) (used : c.num desk.toNat = c.num (desk.toNat + 8))
-    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) (nobody : ∀ a ∈ R.flatMap Holder.words, ¬ L.real a) (rooms : R.flatMap Holder.rooms = []) (refs : ¬ Note.Refs (R.flatMap Holder.notes)) : ¬ Fine C desk c R := by
-  rintro ⟨M, free, lo, hi, g, r, -⟩
-  rw [rooms] at g
+/-- If a pool has room for one cell and nothing else, and no box is free, then that cell is there, and only that one. -/
+theorem only_one {w : Word} {n : Nat} {M : List Obj} {free : List (Word × Nat)} {lo hi : Nat} {notes : List Note} (g : Good C desk c M free [] lo hi notes) (n16 : n < 32) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
+    (apart : desk.toNat + deskSize ≤ w.toNat) (some_ : 0 < n) (used : c.num desk.toNat = c.num (desk.toNat + 8))
+    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) :
+    (∃ p ∈ M, p.at_ = w) ∧ ∀ o ∈ M, w.toNat ≤ o.at_.toNat ∧ o.at_.toNat + 15 < w.toNat + n ∧ 16 ≤ o.room L := by
   have none_ : free = [] := by
     refine List.eq_nil_iff_forall_not_mem.2 fun f hf => ?_
     have size := g.sizes f hf
@@ -170,7 +167,8 @@ theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get
     simp only [Tile.Apart, Obj.tile] at away
     have := in_ 0 (by omega); have := in_ 15 (by omega)
     omega
-  -- The first box is in one of them, and there's no room for two.
+  refine ⟨?_, here⟩
+  -- The first box is in one of them.
   obtain ⟨t, ht, hw⟩ := (g.tiled.has w).1 ((has w).2 (.inr ⟨Nat.le_refl _, by simp only; omega⟩))
   simp only [tiles, List.map_nil, List.nil_append, List.mem_cons, List.mem_map] at ht
   rcases ht with rfl | rfl | ⟨p, hp, rfl⟩
@@ -178,35 +176,57 @@ theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get
   · simp only [Tile.Has] at hw; omega
   · have hp' := here p hp
     simp only [Tile.Has, Obj.tile] at hw
-    obtain rfl : p.at_ = w := BitVec.eq_of_toNat_eq (by omega)
-    have real := r.real p hp
-    have sh := g.shown p hp
-    rw [sh.head, Counts.get_count sh.fit] at count
-    have fit := sh.fit.count
-    have one : p.count.getD 0 = 1 := by
-      have := congrArg BitVec.toNat count
-      have := Nat.pow_le_pow_right (n := 2) (by decide) (show C.count.width ≤ 64 by have := C.count.fits; omega)
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le fit this)] at *; assumption
-    have is : p.count = some 1 := by cases h : p.count <;> simp_all
-    have out : (R.flatMap Holder.words).count p.at_ = 0 := List.count_eq_zero.2 fun h => nobody _ h real
-    have := (r.right p hp 1 is).2
-    -- So there's a cell with a link to this one. It has to be this one itself, and that can't be.
-    obtain ⟨q, hq, link⟩ : ∃ q ∈ M, p.at_ ∈ q.links := by
-      refine Classical.byContradiction fun h => ?_
-      have : uses M p.at_ = 0 := by
-        rw [uses, List.sum_eq_zero_iff_forall_eq_nat]; intro k hk
-        obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hk
-        exact List.count_eq_zero.2 fun l => h ⟨q, hq, l⟩
-      omega
-    obtain ⟨o, M', ho, perm⟩ := r.find (List.mem_map_of_mem hp)
-    obtain rfl := same_obj r.once (perm.mem_iff.2 (.head _)) hp ho
-    have g' := g.perm perm (.refl _)
-    rcases List.mem_cons.1 (perm.mem_iff.1 hq) with rfl | hq'
-    · obtain ⟨m, i⟩ := r.value q hq
-      exact no_link_to_itself r.once hq real link C (Bool.eq_false_iff.2 fun k => refs (g.known _ hq k)) (fun o ho => no_links (g.shown o ho)) i rfl
-    · have away := (List.pairwise_cons.1 (List.pairwise_map.1 (Good.apart_iff.1 g'.tiled.apart).2.2.2.2.1)).1 q hq'
-      have := here q hq
-      simp only [Tile.Apart, Obj.tile] at away; omega
+    exact ⟨p, hp, BitVec.eq_of_toNat_eq (by omega)⟩
+
+/-- **A lost cell.** The pool has room for one cell and nothing else. If its count says 1, then somebody has it.
+
+That's if nobody knows of any references. A reference can lead to itself, and then it stays for good, as it does in Lean's own runtime. -/
+theorem nobody_loses_it {w : Word} {n : Nat} (n16 : n < 32) (count : C.count.get (c.num (w.toNat + C.headAt)) = 1) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
+    (apart : desk.toNat + deskSize ≤ w.toNat) (some_ : 0 < n) (room : w.toNat + n < 2 ^ 64) (used : c.num desk.toNat = c.num (desk.toNat + 8))
+    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) (nobody : ∀ a ∈ R.flatMap Holder.words, ¬ L.real a) (rooms : R.flatMap Holder.rooms = []) (refs : ¬ Note.Refs (R.flatMap Holder.notes)) : ¬ Fine C desk c R := by
+  rintro ⟨M, free, lo, hi, g, r, -⟩
+  rw [rooms] at g
+  obtain ⟨⟨p, hp, rfl⟩, here⟩ := only_one g n16 has apart some_ used empty
+  have hp' := here p hp
+  have real := r.real p hp
+  have sh := g.shown p hp
+  rw [sh.head, Counts.get_count sh.fit] at count
+  have fit := sh.fit.count
+  have one : p.count.getD 0 = 1 := by
+    have := congrArg BitVec.toNat count
+    have := Nat.pow_le_pow_right (n := 2) (by decide) (show C.count.width ≤ 64 by have := C.count.fits; omega)
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le fit this)] at *; assumption
+  have is : p.count = some 1 := by cases h : p.count <;> simp_all
+  have out : (R.flatMap Holder.words).count p.at_ = 0 := List.count_eq_zero.2 fun h => nobody _ h real
+  have := (r.right p hp 1 is).2
+  -- So there's a cell with a link to this one. It has to be this one itself, and that can't be.
+  obtain ⟨q, hq, link⟩ : ∃ q ∈ M, p.at_ ∈ q.links := by
+    refine Classical.byContradiction fun h => ?_
+    have : uses M p.at_ = 0 := by
+      rw [uses, List.sum_eq_zero_iff_forall_eq_nat]; intro k hk
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hk
+      exact List.count_eq_zero.2 fun l => h ⟨q, hq, l⟩
+    omega
+  obtain ⟨o, M', ho, perm⟩ := r.find (List.mem_map_of_mem hp)
+  obtain rfl := same_obj r.once (perm.mem_iff.2 (.head _)) hp ho
+  have g' := g.perm perm (.refl _)
+  rcases List.mem_cons.1 (perm.mem_iff.1 hq) with rfl | hq'
+  · obtain ⟨m, i⟩ := r.value q hq
+    exact no_link_to_itself r.once hq real link C (Bool.eq_false_iff.2 fun k => refs (g.known _ hq k)) (fun o ho => no_links (g.shown o ho)) i rfl
+  · have away := (List.pairwise_cons.1 (List.pairwise_map.1 (Good.apart_iff.1 g'.tiled.apart).2.2.2.2.1)).1 q hq'
+    have := here q hq
+    simp only [Tile.Apart, Obj.tile] at away; omega
+
+/-- **A cell that stays for good without a reason.** The same pool, and the count says 0, so nobody counts the cell any more. That can't be if somebody knows which cells stay for good, and this one isn't one of them. -/
+theorem nobody_makes_it_stay {w : Word} {n k : Nat} {K : Word → Prop} (count : C.count.get (c.num (w.toNat + C.headAt)) = 0) (n16 : n < 32) (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, deskSize) y ∨ Tile.Has (w.toNat, n) y)
+    (apart : desk.toNat + deskSize ≤ w.toNat) (some_ : 0 < n) (used : c.num desk.toNat = c.num (desk.toNat + 8))
+    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0)
+    (rooms : R.flatMap Holder.rooms = []) (known : .forGood K k ∈ R.flatMap Holder.notes) (not_ : ¬ K w) : ¬ Fine C desk c R := by
+  rintro ⟨M, free, lo, hi, g, r, -⟩
+  rw [rooms] at g
+  obtain ⟨⟨p, hp, rfl⟩, -⟩ := only_one g n16 has apart some_ used empty
+  have none_ : p.count = none := ((g.shown p hp).none_ fun n e => (r.right p hp n e).1).1 count
+  exact not_ ((g.noted _ known).2 p hp none_)
 end
 
 /-! ## Real machine code, and Lean runs it
@@ -254,10 +274,14 @@ theorem desk_zero (n : Byte) (s : Nat) (h : 16 ≤ s) (h' : s < deskSize) (s8 : 
 /-- What the books say about the one cell. -/
 def theCell (n : Nat) : Obj := { at_ := 8192, tag := 1, count := some n, parts := [.linked 15, .linked 1] }
 
-/-- With one holder or two, everything is right at the start. -/
-theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poolsPiece (BitVec.ofNat 8 n)) (List.replicate n (.value 8192 (made [(7 : UInt8)]))) := by
-  have words : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)]))).flatMap Holder.words = List.replicate n 8192 := by rcases h with rfl | rfl <;> rfl
-  have rooms : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)]))).flatMap Holder.rooms = [] := by rcases h with rfl | rfl <;> rfl
+/-- Somebody who knows that no cell in this pool stays for good. -/
+def noneStays : Holder := .forGood (fun _ => False) 4120
+
+/-- With one holder or two, everything is right at the start, and the list doesn't stay for good. -/
+theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poolsPiece (BitVec.ofNat 8 n)) (List.replicate n (.value 8192 (made [(7 : UInt8)])) ++ [noneStays]) := by
+  have words : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays]).flatMap Holder.words = List.replicate n 8192 := by rcases h with rfl | rfl <;> rfl
+  have rooms : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays]).flatMap Holder.rooms = [] := by rcases h with rfl | rfl <;> rfl
+  have notes : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays]).flatMap Holder.notes = [.forGood (fun _ => False) 4120] := by rcases h with rfl | rfl <;> rfl
   have is : Is leanLayout [theCell n] 8192 (made [(7 : UInt8)]) :=
     .cell (theCell n) (.head _) (by nofun) rfl rfl rfl (fun j => if j = 0 then 15 else 1) rfl fun j m hj => by
       match j, hj with
@@ -279,8 +303,7 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
   have rows : tiles leanLayout 4096 [theCell n] [] [] 8216 8216 = [(4096, 4096), (8216, 0), (8192, 24)] := by rcases h with rfl | rfl <;> decide +kernel
   refine ⟨[theCell n], [], 8216, 8216, ?_, ?_, fun w m hm => ?_⟩
   · rw [rooms]
-    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, by rcases h with rfl | rfl <;> simp [Holder.notes],
-      by rcases h with rfl | rfl <;> simp [Holder.notes, Note.Once], fun o ho k => by cases List.mem_singleton.1 ho; cases k⟩
+    refine ⟨by decide, ⟨fun y => ?_, ?_, ?_⟩, by decide, ?_, ?_, fun s size => ?_, nofun, fun o ho => ?_, fun s hs => ?_, by rw [notes]; exact ⟨Nat.zero_le _, Nat.zero_le _⟩, fun o ho k => by cases List.mem_singleton.1 ho; cases k⟩
     · rw [poolsPiece_has]
       simp only [rows, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has, poolsBoxes]; omega
     · rw [rows]; simp [Tile.Apart]
@@ -300,6 +323,8 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
       refine ⟨?_, ⟨parts, by nofun, fun k (hk : Kind.inside k ∈ [Kind.linked, Kind.linked]) => by simp at hk, by rw [k24]; decide, by rcases h with rfl | rfl <;> decide⟩, ?_, fun k hk => by cases hk; rcases h with rfl | rfl <;> decide, .inl (by rw [r24]; decide), by rw [r24]; decide⟩
       · rw [marks, show (theCell n).at_.toNat + leanCounts.headAt = 8192 from rfl]; exact head
       · rw [marks]; rcases h with rfl | rfl <;> exact ⟨by decide, by decide, by decide, by decide⟩
+    · rw [notes] at hs; cases List.mem_singleton.1 hs
+      exact ⟨⟨4096, fun y hy => (poolsPiece_has _ y).1 hy⟩, fun o ho e => by cases List.mem_singleton.1 ho; cases e⟩
   · rw [words]
     refine ⟨by simp, by simp [theCell, leanLayout], ?_, fun a ra ha => ?_, by simpa [theCell] using ⟨_, is⟩⟩
     · intro o ho k hk; cases List.mem_singleton.1 ho; cases hk
@@ -312,7 +337,9 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
       have link : ([15, 1] : List Word).count a = 0 := List.count_eq_zero.2 (by simpa using And.intro (Ne.symm a15) (Ne.symm a1))
       have : uses [theCell n] a = ([15, 1] : List Word).count a := Nat.add_zero _
       rw [this, link, none_] at ha; cases ha
-  · cases List.eq_of_mem_replicate hm; exact is
+  · rcases List.mem_append.1 hm with hm | hm
+    · cases List.eq_of_mem_replicate hm; exact is
+    · cases List.mem_singleton.1 hm
 
 /-- Call the code with the numbers 4096 and 8192: that's the desk and the list. -/
 def tryPool (n : Byte) (code : List Byte) : chip.S :=
@@ -358,13 +385,16 @@ theorem is_a_pool_call (n : Nat) (code : List Byte) (short : code.length ≤ 100
 theorem left_in_pool (f : List UInt8 → List UInt8) (code : List Byte) (k n room : Nat) (h : n = 1 ∨ n = 2) (short : code.length ≤ 100)
     (stop : ((linux.until 100).step (afterPool k (BitVec.ofNat 8 n) code)).isNone)
     (keeps : ∀ w others P, Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others) → Makes linux code leanCounts 4096 ((4096 : Word), w, P) (f [7]) others P room 0) :
-    ∃ r : Word × Pool, Gives leanCounts 4096 (made (f [7])) (List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)]))) 0 room r ∧ r.1 = (afterPool k (BitVec.ofNat 8 n) code).1.r rax ∧
+    ∃ r : Word × Pool, Gives leanCounts 4096 (made (f [7])) (List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)])) ++ [noneStays]) 0 room r ∧ r.1 = (afterPool k (BitVec.ofNat 8 n) code).1.r rax ∧
       r.2.bytes.out.In (afterPool k (BitVec.ofNat 8 n) code).2 ∧ ∀ a, r.2.bytes.out.Has a ↔ poolsBoxes a := by
   let P : Pool := { bytes := .mk (poolsPiece (BitVec.ofNat 8 n)), own := by constructor }
   have is : P.bytes.out = poolsPiece (BitVec.ofNat 8 n) := Erased.out_mk _
   have fine := pool_is_fine n h
-  rw [← is, show List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) = .value 8192 (made [(7 : UInt8)]) :: List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)])) by rcases h with rfl | rfl <;> rfl] at fine
+  rw [← is, show List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays] = .value 8192 (made [(7 : UInt8)]) :: (List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)])) ++ [noneStays]) by
+    rcases h with rfl | rfl <;> rfl] at fine
   obtain ⟨r, returns, gives, same⟩ := keeps _ _ P fine
+  rw [show still leanCounts (List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)])) ++ [noneStays]) 0 = List.replicate (n - 1) (.value 8192 (made [(7 : UInt8)])) ++ [noneStays] from
+    Few.still_all (k := 1024) (fun K k m => by rcases h with rfl | rfl <;> simp [noneStays] at m <;> obtain ⟨-, rfl⟩ := m <;> decide) (Nat.le_refl _)] at gives
   obtain ⟨t, run, back, has, -, -⟩ := returns.answers _ _ _ (is_a_pool_call n code short is)
   have stop' : (linux.until 100).step t = none := ite_eq_left (c := linux.BackAt 100 t) back
   have same' : t = afterPool k (BitVec.ofNat 8 n) code := by
@@ -403,7 +433,7 @@ theorem losing_it_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.ou
   have fine := (g.found (by rw [one]; decide)).1
   rw [one] at fine
   have mem : (afterPool 3 (1#8) losesIt).2 = poolMem 1 losesIt := rfl
-  refine nobody_loses_it (w := 8192) (n := 24) (by decide) ?_ (fun y => (has y).trans ?_) (by decide) (by decide) (by decide) ?_ (fun s s8 a b => ?_) ?_ rfl (by rintro ⟨_, h, _⟩; cases h) fine
+  refine nobody_loses_it (w := 8192) (n := 24) (by decide) ?_ (fun y => (has y).trans ?_) (by decide) (by decide) (by decide) ?_ (fun s s8 a b => ?_) ?_ rfl (by rintro ⟨_, h, k⟩; cases List.mem_singleton.1 h; cases k) fine
   · rw [show (8192 : Word).toNat + leanCounts.headAt = (8192 : Word).toNat from rfl, num_after in_ has 8192 (by decide)]; decide +kernel
   · simp only [poolsBoxes, Tile.Has, deskSize, show (4096 : Word).toNat = 4096 from rfl, show (8192 : Word).toNat = 8192 from rfl]; omega
   · rw [show (4096 : Word).toNat + 8 = (4104 : Word).toNat from rfl, num_after in_ has 4096 (by decide), num_after in_ has 4104 (by decide)]; decide +kernel
@@ -416,6 +446,95 @@ theorem losing_it_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.ou
     simp only [wordAt]; simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] at *; simp only [*]
   · intro a ha
     cases List.mem_singleton.1 (show a ∈ [(1 : Word)] from ha); simp [leanLayout]
+
+/-! **A leak with an excuse.** This one also says so in the cell: nobody counts it any more, so it stays for good. A count that has got too high has to end like that, but here that's no more than a way to get rid of a list. -/
+
+/-- Whoever holds a cell can say in it that nobody counts any more, and forget it. That only works if nobody knows which cells stay for good. -/
+theorem forgets {L : Layout} {C : Counts L} {desk w : Word} {m : Made} {c : Piece} {R : List Holder} (h : Fine C desk c (.value w m :: R)) (real : L.real w) (nobody : ∀ K n, .forGood K n ∉ R) :
+    Fine C desk (c.putNum (BitVec.ofNat 64 (w.toNat + C.headAt)) (c.num (w.toNat + C.headAt) - C.count.put (C.count.get (c.num (w.toNat + C.headAt))).toNat)) R ∧
+      (c.putNum (BitVec.ofNat 64 (w.toNat + C.headAt)) (c.num (w.toNat + C.headAt) - C.count.put (C.count.get (c.num (w.toNat + C.headAt))).toNat)).left desk = c.left desk := by
+  obtain ⟨M, free, lo, hi, g, r, vals⟩ := h
+  have sn : SeenAt C desk c (.value w m :: R) [(w, m)] M free lo hi :=
+    ⟨g, r, vals, fun p k => by cases List.mem_singleton.1 k; exact ⟨vals w m (.head _), fun real => r.there w real (by simp [Holder.words]; omega)⟩⟩
+  obtain ⟨o, M', rfl, h, is⟩ := sn.cell (.head _) real
+  have s := h.good.shown o (.head _)
+  have := h.recount (R' := R) (k := none) is (fun _ h => .tail _ (.tail _ h)) ⟨rfl, rfl⟩ nofun (fun _ K n k => by
+      obtain ⟨x, hx, k⟩ := List.mem_flatMap.1 k
+      cases x <;> simp only [Holder.notes, List.mem_singleton, List.not_mem_nil, reduceCtorEq, Note.forGood.injEq] at k
+      obtain ⟨rfl, rfl⟩ := k; exact (List.mem_cons.1 hx).elim nofun fun hx => absurd hx (nobody _ _)) nofun
+    fun b hb => (List.count_cons_of_ne (l := R.flatMap Holder.words) hb.symm).symm
+  have f := s.fit
+  have small : o.count.getD 0 < 2 ^ 64 := Nat.lt_of_lt_of_le f.count (Nat.pow_le_pow_right (by decide) (by have := C.count.fits; omega))
+  rw [s.count_is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, s.head, Counts.head_zero f]
+  exact ⟨let ⟨M, free, lo, hi, h⟩ := this.1; ⟨M, free, lo, hi, h.good, h.right, h.vals⟩, this.2⟩
+
+theorem without_count (x : Word) : leanCounts.count.put (leanCounts.count.get x).toNat = x &&& 0xffffffff := by
+  apply BitVec.eq_of_toNat_eq
+  rw [leanCounts.count.put_toNat (by rw [Bits.get_toNat]; exact Nat.mod_lt _ (by decide)), Bits.get_toNat, BitVec.toNat_and]
+  show _ / 2 ^ 0 % 2 ^ 32 * 2 ^ 0 = x.toNat &&& (2 ^ 32 - 1)
+  rw [Nat.and_two_pow_sub_one_eq_mod]; simp
+
+theorem marks {desk w : Word} {xs : List UInt8} {R : List Holder} {P : Pool} (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: R)) (real : w &&& 1 = 0) (nobody : ∀ K n, .forGood K n ∉ R) :
+    ∃ can : Can P.bytes.out w 0, Gives leanCounts desk (made ([] : List UInt8)) R (P.bytes.out.left desk) 0 (1, P.set w 0 (P.get w 0 can - (P.get w 0 can &&& 0xffffffff)) can) := by
+  have r := (leanCounts.real_iff w).2 real
+  have can : Can P.bytes.out w 0 := h.can_head r
+  have k := forgets h r nobody
+  rw [without_count] at k
+  refine ⟨can, fun _ => ⟨?_, ?_⟩, fun z => absurd (show (1 : Word) = 0 from z) (by decide)⟩
+  · show Fine leanCounts desk (P.set w 0 (P.get w 0 can - (P.get w 0 can &&& 0xffffffff)) can).bytes.out _
+    rw [Pool.set_out, Pool.get_eq]; exact Fine.addBare k.1 0 (by decide)
+  · show _ ≤ (P.set w 0 (P.get w 0 can - (P.get w 0 can &&& 0xffffffff)) can).bytes.out.left desk + 0
+    rw [Pool.set_out, Pool.get_eq]; exact Nat.le_of_eq k.2.symm
+
+/-- It never frees anything. It writes into the first cell that nobody counts any more, and answers `[]`. -/
+def makesItStay (desk w : Word) (xs : Erased (List UInt8)) (R : Erased (List Holder)) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs.out) :: R.out) ∧ ∀ K n, .forGood K n ∉ R.out) : {r : Word × Pool // Gives leanCounts desk (made ([] : List UInt8)) R.out (P.bytes.out.left desk) 0 r} :=
+  if real : w &&& 1 = 0 then
+    have can := (marks h.1 real h.2).1
+    let head := P.get w 0 can
+    ⟨(1, P.set w 0 (head - (head &&& 0xffffffff)) can), (marks h.1 real h.2).2⟩
+  else ⟨(1, P), ⟨fun _ => ⟨Fine.addBare (h.1.forget fun r => real ((leanCounts.real_iff w).1 r)) 0 (by decide), Nat.le_refl _⟩, fun z => absurd (show (1 : Word) = 0 from z) (by decide)⟩⟩
+compile_def makesItStay
+
+/-- **As long as nobody knows which cells stay for good, nobody can complain**: the answer is right, and everything is in order. -/
+theorem making_it_stay_is_fine_for_some (xs : List UInt8) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) (nobody : ∀ K n, .forGood K n ∉ others) :
+    Makes linux makesItStay.code leanCounts desk (desk, w, P) (forget xs) others P 0 := by
+  have h' : Fine leanCounts desk P.bytes.out (.value w (made (Erased.mk xs).out) :: (Erased.mk others).out) ∧ ∀ K n, .forGood K n ∉ (Erased.mk others).out := by simpa only [Erased.out_mk] using ⟨h, nobody⟩
+  have all : still leanCounts others 0 = others := List.filter_eq_self.2 fun x m => by cases x with | forGood K n => exact absurd m (nobody K n) | _ => rfl
+  refine ⟨(makesItStay desk w (.mk xs) (.mk others) P h').1, (makesItStay.compiled desk w (.mk xs) (.mk others) P h').without, ?_, fun a ha => ?_⟩
+  · have := (makesItStay desk w (.mk xs) (.mk others) P h').2
+    rw [all, show MadeOf.made (forget xs) = made ([] : List UInt8) from rfl]; simpa only [Erased.out_mk] using this
+  · unfold makesItStay
+    split
+    · rename_i real
+      have can := (marks h'.1 real h'.2).1
+      show (Pool.set P w 0 _ can).bytes.out.Has a
+      rw [Pool.set_out (h := can)]; exact (Piece.has_putNum can.room can.has a).2 ha
+    · exact ha
+
+/-- **And whoever knows it finds out.** So this code doesn't have the claim of `forget`. -/
+theorem making_it_stay_breaks_it : ¬ ∀ w others P, Fine leanCounts 4096 P.bytes.out (.value w (made [(7 : UInt8)]) :: others) →
+    Makes linux makesItStay.code leanCounts 4096 ((4096 : Word), w, P) (forget [7]) others P 0 0 := by
+  intro keeps
+  obtain ⟨r, g, rax, in_, has⟩ := left_in_pool forget makesItStay.code 40 1 0 (.inl rfl) (by decide +kernel) (by decide +kernel) keeps
+  have one : r.1 = 1 := rax.trans (by decide +kernel)
+  have fine := (g.found (by rw [one]; decide)).1
+  rw [one] at fine
+  -- On the desk, nothing has changed.
+  have same_ : ∀ i j : Fin 64, (afterPool 40 (1#8) makesItStay.code).2 (4096 + BitVec.ofNat 64 (64 * i + j)) = poolMem 1 [] (4096 + BitVec.ofNat 64 (64 * i + j)) := by decide +kernel
+  refine nobody_makes_it_stay (w := 8192) (n := 24) (k := 4120) (K := fun _ => False) ?_ (by decide) (fun y => (has y).trans ?_) (by decide) (by decide) ?_ (fun s s8 a b => ?_) rfl (.head _) id fine
+  · rw [show (8192 : Word).toNat + leanCounts.headAt = (8192 : Word).toNat from rfl, num_after in_ has 8192 (by decide)]; decide +kernel
+  · simp only [poolsBoxes, Tile.Has, deskSize, show (4096 : Word).toNat = 4096 from rfl, show (8192 : Word).toNat = 8192 from rfl]; omega
+  · rw [show (4096 : Word).toNat + 8 = (4104 : Word).toNat from rfl, num_after in_ has 4096 (by decide), num_after in_ has 4104 (by decide)]; decide +kernel
+  · unfold deskSize at b
+    have e : (4096 + BitVec.ofNat 64 s : Word).toNat = (4096 : Word).toNat + s := by simp; omega
+    have far : ∀ i, i < 8 → (afterPool 40 (1#8) makesItStay.code).2 (4096 + BitVec.ofNat 64 s + BitVec.ofNat 64 i) = poolMem 1 [] (4096 + BitVec.ofNat 64 s + BitVec.ofNat 64 i) := fun i hi => by
+      have := same_ ⟨(s + i) / 64, by omega⟩ ⟨(s + i) % 64, by omega⟩
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]; rwa [show 64 * ((s + i) / 64) + (s + i) % 64 = s + i by omega] at this
+    rw [← e, num_after in_ has _ (by rw [e]; simp; omega), ← desk_zero 1 s a b s8]
+    have := far 0 (by decide); have := far 1 (by decide); have := far 2 (by decide); have := far 3 (by decide)
+    have := far 4 (by decide); have := far 5 (by decide); have := far 6 (by decide); have := far 7 (by decide)
+    simp only [wordAt]; simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] at *; simp only [*]
 
 /-- **Freed twice.** The cell goes back in front of the free ones of its size, and then once more. -/
 def freesItTwice : List Byte := assemble [.storeWord rsi 0 rsi, .storeWord rdi 24 rsi, .num rax 1, .ret]

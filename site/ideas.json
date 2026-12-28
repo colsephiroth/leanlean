@@ -1748,7 +1748,7 @@
      "of": "LeanLean.leanCounts.share.compiled",
      "name": "Sharing a value",
      "show": "If a value is needed in two places, nobody makes a copy. Its cell says that one more holds it, and after that, both have it.",
-     "start": "A pool that's in order, and somebody in it who has the value.",
+     "start": "A pool that's in order, and somebody in it who has the value. If somebody else knows which cells stay for good, then there also has to be so little memory that no cell can get more holders than a count can say.",
      "steps": [
       {
        "say": "If the word isn't an address, there's nothing to do.",
@@ -1767,8 +1767,9 @@
       },
       {
        "say": "If the count is as high as it can get, the cell stops counting.",
-       "why": "One more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, and it's never wrong.",
+       "why": "One more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, but no value is ever wrong. If somebody knows which cells stay for good, this can't happen, because there isn't enough memory for that many holders.",
        "by": [
+        "LeanLean.Good.not_full",
         "LeanLean.Seen.share_most"
        ]
       }
@@ -1819,17 +1820,22 @@
     {
      "lean": "LeanLean.Makes",
      "name": "Makes",
-     "purpose": "It's the promise for functions that make values: the right answer, or an error if there's too little memory that nobody has ever used. Either way, nobody else notices a thing."
+     "purpose": "It's the promise for functions that make values: the right answer, or an error if there's too little memory that nobody has ever used. Either way, nobody else notices a thing, and nothing gets lost."
     },
     {
      "lean": "LeanLean.Fine",
      "name": "Fine",
-     "purpose": "Says that every count is right and that no memory is lost."
+     "purpose": "Says that every count is right, that every box is in one place, and which cells stay for good."
     },
     {
      "lean": "LeanLean.Gives",
      "name": "Gives",
-     "purpose": "What a function owes when it's done. Everything has to be counted right, so code that loses a cell can't keep this."
+     "purpose": "What a function owes when it's done. Everything has to be counted right, and only the cells that were known before can stay for good. So code that loses a cell can't keep this."
+    },
+    {
+     "lean": "LeanLean.still",
+     "name": "still",
+     "purpose": "Who still knows after a call which cells stay for good. That's everybody, unless there's so much memory that a cell could get more holders than a count can say."
     }
    ],
    "kids": [

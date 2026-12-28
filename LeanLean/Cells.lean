@@ -73,6 +73,20 @@ theorem holders_notes : ∀ (words : List Word) (ms : List Made), (holders words
   | _ :: _, [] => rfl
   | _ :: ws, _ :: ms => holders_notes ws ms
 
+theorem holders_parts : ∀ (words : List Word) (ms : List Made), ((holders words ms).flatMap Holder.words).length ≤ words.length ∧ (holders words ms).flatMap Holder.rooms = []
+  | [], _ => ⟨Nat.le_refl _, rfl⟩
+  | _ :: _, [] => ⟨Nat.zero_le _, rfl⟩
+  | _ :: ws, _ :: ms => ⟨Nat.succ_le_succ (holders_parts ws ms).1, (holders_parts ws ms).2⟩
+/-- A few values more. -/
+theorem Space.holders {words : List Word} {ms : List Made} {k n : Nat} (h : Space C R (k + n)) (le : words.length ≤ n) : Space C (LeanLean.holders words ms ++ R) k := fun K i m => by
+  have none_ : Holder.forGood K i ∉ LeanLean.holders words ms := fun m => by
+    have : Note.forGood K i ∈ (LeanLean.holders words ms).flatMap Holder.notes := List.mem_flatMap.2 ⟨_, m, .head _⟩
+    rw [holders_notes] at this; cases this
+  have := h K i ((List.mem_append.1 m).resolve_left none_)
+  have p := holders_parts words ms
+  rw [List.flatMap_append, p.2, List.nil_append, held, List.flatMap_append, List.length_append]
+  rw [held] at this; omega
+
 /-- **Nobody else holds it.** Then you have the empty cell, and everything that it links to. -/
 theorem Fine.last (h : Fine C desk c (.value w m :: R)) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (row : m.row = false) :
     w ≠ 0 ∧ Fine C desk c (.room w (m.room L) :: (holders ((m.slots L).map fun s => c.num (w.toNat + s.1)) ((m.slots L).map (·.2)) ++ R)) := by
@@ -205,23 +219,24 @@ end Sharing
 set_option linter.panic false in
 /-- **The loop.** One holder more for every link of `w` from number `i` on. There are `n` of them. -/
 def shareFrom (C : Counts L) (desk w i n : Word) (m : Erased Made) (ws : Erased (List Word)) (l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
-    (h : Sharing C desk P.bytes.out w m.out ws.out i.toNat R.out ∧ n.toNat = (m.out.slots L).length ∧ P.bytes.out.left desk = l.out) :
+    (h : Sharing C desk P.bytes.out w m.out ws.out i.toNat R.out ∧ n.toNat = (m.out.slots L).length ∧ P.bytes.out.left desk = l.out ∧ Few C R.out (m.out.slots L).length) :
     {P' : Pool bits // Took C desk l.out (holders ws.out ((m.out.slots L).map (·.2)) ++ .value w m.out :: R.out) P'} :=
   if e : i = n then ⟨P, by
     have := h.1.fine
     rw [e, h.2.1, List.take_of_length_le (by rw [h.1.words, List.length_map]; exact Nat.le_refl _), List.take_of_length_le (by rw [List.length_map]; exact Nat.le_refl _)] at this
-    exact ⟨this, h.2.2⟩⟩
+    exact ⟨this, h.2.2.1⟩⟩
   else
     have more : i.toNat < (m.out.slots L).length := Nat.lt_of_le_of_ne h.1.upto fun k => e (BitVec.eq_of_toNat_eq (k.trans h.2.1.symm))
     let x := P.next w i C.linkAt (h.1.can more).1
     let P' := share C desk x (.mk (linkMade L m.out i.toNat)) (.mk (holders (ws.out.take i.toNat) (((m.out.slots L).map (·.2)).take i.toNat) ++ .value w m.out :: R.out)) P (by
-      simp only [x, Pool.next_eq, Erased.out_mk, linkMade_eq more]; exact h.1.seen more)
+      simp only [x, Pool.next_eq, Erased.out_mk, linkMade_eq more]
+      exact ⟨h.1.seen more, Space.holders (n := i.toNat) (h.2.2.2.less (by omega : 0 + i.toNat + 1 ≤ _)).value.space (by rw [List.length_take]; omega)⟩)
     shareFrom C desk w (i + 1) n m ws l R P'.1 (by
       have s := P'.2
       simp only [x, Pool.next_eq, Erased.out_mk, linkMade_eq more] at s
       have small := (h.1.can more).2
       have e : (i + 1).toNat = i.toNat + 1 := by rw [BitVec.toNat_add]; show (i.toNat + 1) % 2 ^ 64 = _; omega
-      exact ⟨by rw [e]; exact h.1.next rfl more s, h.2.1, s.left.trans h.2.2⟩)
+      exact ⟨by rw [e]; exact h.1.next rfl more s, h.2.1, s.left.trans h.2.2.1, h.2.2.2⟩)
 termination_by n.toNat - i.toNat
 decreasing_by
   have small := (h.1.can more).2
@@ -248,12 +263,13 @@ theorem Fine.ghost {h' : Holder} (h : Fine C desk c (h' :: R)) : Fine C desk c (
 
 /-- **Get everything that a cell links to, and let go of the cell.** The cell can stay where it is for whoever else holds it. -/
 def unshare (C : Counts L) (desk w : Word) (m : Erased Made) (ws : Erased (List Word)) (l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
-    (h : Fine C desk P.bytes.out (.value w m.out :: R.out) ∧ L.real w ∧ ws.out = ((m.out.slots L).map fun s => P.bytes.out.num (w.toNat + s.1)) ∧ l.out ≤ P.bytes.out.left desk ∧ m.out.row = false) :
+    (h : Fine C desk P.bytes.out (.value w m.out :: R.out) ∧ L.real w ∧ ws.out = ((m.out.slots L).map fun s => P.bytes.out.num (w.toNat + s.1)) ∧ l.out ≤ P.bytes.out.left desk ∧ m.out.row = false ∧
+      Few C R.out (m.out.slots L).length) :
     {P' : Pool bits // Went C desk l.out (holders ws.out ((m.out.slots L).map (·.2)) ++ R.out) P'} :=
   let head := P.get w C.headAt (h.1.can_head h.2.1)
   let P₁ := shareFrom C desk w 0 (C.links.get head) m ws (.mk (P.bytes.out.left desk)) R P (by
-    refine ⟨⟨h.2.2.2.2, h.1, h.2.2.1, Nat.zero_le _⟩, ?_, by simp⟩
-    simp only [head, Pool.get_eq]; exact h.1.links_is h.2.1 h.2.2.2.2)
+    refine ⟨⟨h.2.2.2.2.1, h.1, h.2.2.1, Nat.zero_le _⟩, ?_, by simp, h.2.2.2.2.2⟩
+    simp only [head, Pool.get_eq]; exact h.1.links_is h.2.1 h.2.2.2.2.1)
   let P₂ := letGo C desk w m l (.mk (holders ws.out ((m.out.slots L).map (·.2)) ++ R.out)) P₁.1 (by
     have t := P₁.2.same (Erased.out_mk _) rfl
     exact ⟨(t.fine.perm List.perm_middle).ghost, by rw [t.left]; exact h.2.2.2.1⟩)
@@ -524,7 +540,8 @@ theorem fields_linked (fs : List Field) : fs.map Field.part = linkedTo (fun j =>
 /-- An empty block with the right things in it is a new value. If it's a reference, then what's known about the references changes too: that's `R'`. -/
 theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c (.room o.at_ (o.room L) :: (H ++ R))) (ne : o.at_ ≠ 0) (words : H.flatMap Holder.words = o.links) (none_ : H.flatMap Holder.rooms = [])
     (one : o.count = some 1) (shown : Shown C c o) (is : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → Is L (o :: M) o.at_ m) {R' : List Holder} (words' : R'.flatMap Holder.words = R.flatMap Holder.words)
-    (rooms' : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (vals' : ∀ w m, .value w m ∈ R' → .value w m ∈ R) (notes' : ∀ s, .word s ∈ R'.flatMap Holder.notes → .word s ∈ R.flatMap Holder.notes) (once : Note.Once ((H ++ R).flatMap Holder.notes) → Note.Once (R'.flatMap Holder.notes))
+    (rooms' : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (vals' : ∀ w m, .value w m ∈ R' → .value w m ∈ R) (notes' : ∀ s, .word s ∈ R'.flatMap Holder.notes → .word s ∈ R.flatMap Holder.notes)
+    (goods' : ∀ K n, .forGood K n ∈ R'.flatMap Holder.notes → .forGood K n ∈ R.flatMap Holder.notes) (once : Note.Once ((H ++ R).flatMap Holder.notes) → Note.Once (R'.flatMap Holder.notes))
     (ok : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → (∀ S, .store S ∈ R.flatMap Holder.notes → Agrees L M S) → ∀ S, .store S ∈ R'.flatMap Holder.notes → Agrees L (o :: M) S)
     (known : o.form.isRef = true ∨ Note.Refs ((H ++ R).flatMap Holder.notes) → Note.Refs (R'.flatMap Holder.notes)) : Fine C desk c (.value o.at_ m :: R') := by
   obtain ⟨M, free, lo, hi, g, r, vals⟩ := h
@@ -546,7 +563,7 @@ theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c
   have more {s : Note} (h : s ∈ R.flatMap Holder.notes) : s ∈ (H ++ R).flatMap Holder.notes := by rw [List.flatMap_append]; exact List.mem_append_right _ h
   refine ⟨o :: M, free, lo, hi, ?_, ?_, fun x n k => ?_⟩
   · show Good C desk c (o :: M) free (R'.flatMap Holder.rooms) lo hi (R'.flatMap Holder.notes)
-    rw [rooms']; exact g.made_any (fun s h => more (notes' s h)) (once g.one) shown (ok M hs fun S h => g.noted _ (more h)) known
+    rw [rooms']; exact g.made_any (fun s h => more (notes' s h)) (once g.one) shown (ok M hs fun S h => g.noted _ (more h)) (fun K n h => ⟨more (goods' K n h), fun e => by rw [one] at e; cases e⟩) known
   · show Right L (o :: M) (o.at_ :: R'.flatMap Holder.words)
     rw [words']; exact r.made one new even v
   rcases List.mem_cons.1 k with e | k
@@ -556,7 +573,7 @@ theorem Fine.close_any {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c
 /-- **An empty block with the right things in it is a new value.** You hand in everything that it links to, and get the one share of the whole. -/
 theorem Fine.close {o : Obj} {m : Made} {H : List Holder} (h : Fine C desk c (.room o.at_ (o.room L) :: (H ++ R))) (ne : o.at_ ≠ 0) (words : H.flatMap Holder.words = o.links) (none_ : H.flatMap Holder.rooms = [])
     (quiet : H.flatMap Holder.notes = []) (one : o.count = some 1) (shown : Shown C c o) (plain : o.form.isRef = false) (is : ∀ M, (∀ w m, .value w m ∈ H → Is L M w m) → Is L (o :: M) o.at_ m) : Fine C desk c (.value o.at_ m :: R) :=
-  h.close_any ne words none_ one shown is rfl rfl (fun _ _ h => h) (fun _ h => h) (fun o => (List.flatMap_append ▸ o).right) (fun _ _ a S h => (a S h).more plain) fun h =>
+  h.close_any ne words none_ one shown is rfl rfl (fun _ _ h => h) (fun _ h => h) (fun _ _ h => h) (fun o => (List.flatMap_append ▸ o).right) (fun _ _ a S h => (a S h).more plain) fun h =>
     h.elim (fun r => by rw [plain] at r; cases r) fun k => by rwa [List.flatMap_append, quiet, List.nil_append] at k
 
 /-- **A new cell.** All fields are written, and now the head. You hand in what goes in, and get the whole. -/
@@ -674,12 +691,12 @@ def Pool.box (C : Counts L) (desk a : Word) (x : UInt64) (head : Word) (ok : hea
 /-- **Take a value apart** when there's no use for the empty cell: you get everything that it links to. -/
 def split (C : Counts L) (desk w : Word) (n : Word) (m : Erased Made) (ws : Erased (List Word)) (l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
     (h : Fine C desk P.bytes.out (.value w m.out :: R.out) ∧ L.real w ∧ ws.out = ((m.out.slots L).map fun s => P.bytes.out.num (w.toNat + s.1)) ∧ l.out ≤ P.bytes.out.left desk ∧
-      n.toNat = m.out.room L ∧ n.toNat % 8 = 0 ∧ 16 ≤ n.toNat ∧ n.toNat < cellTop ∧ m.out.row = false) :
+      n.toNat = m.out.room L ∧ n.toNat % 8 = 0 ∧ 16 ≤ n.toNat ∧ n.toNat < cellTop ∧ m.out.row = false ∧ Few C R.out (m.out.slots L).length) :
     {P' : Pool bits // Went C desk l.out (holders ws.out ((m.out.slots L).map (·.2)) ++ R.out) P'} :=
   have can := h.1.can_head h.2.1
   have size : IsSize n.toNat := small_size ⟨h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
   have slot := slotOf_small h.2.2.2.2.2.2.2.1
-  have row := h.2.2.2.2.2.2.2.2
+  have row := h.2.2.2.2.2.2.2.2.1
   if one : C.count.get (P.get w C.headAt can) = 1 then
     have k := h.1.last h.2.1 (by rw [Pool.get_eq] at one; exact one) row
     have f : Fine C desk P.bytes.out (.room w n.toNat :: (holders ws.out ((m.out.slots L).map (·.2)) ++ R.out)) := by rw [h.2.2.2.2.1, h.2.2.1]; exact k.2
@@ -688,6 +705,6 @@ def split (C : Counts L) (desk w : Word) (n : Word) (m : Erased Made) (ws : Eras
       have t := f.push k.1 size
       rw [slot] at t
       exact ⟨by rw [P'.2]; exact t.1, by rw [P'.2]; exact Nat.le_trans h.2.2.2.1 (Nat.le_of_eq t.2.symm)⟩⟩
-  else unshare C desk w m ws l R P ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, row⟩
+  else unshare C desk w m ws l R P ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, row, h.2.2.2.2.2.2.2.2.2⟩
 
 end LeanLean

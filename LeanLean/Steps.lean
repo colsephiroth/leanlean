@@ -40,6 +40,11 @@ structure Gives (C : Counts L) (desk : Word) (y : Made) (R : List Holder) (b n :
   found : r.1 ≠ 0 → Fine C desk r.2.bytes.out (.value r.1 y :: R) ∧ b ≤ r.2.bytes.out.left desk + n
   none  : r.1 = 0 → Fine C desk r.2.bytes.out R ∧ b < n
 
+/-- If more stack was allowed, somebody may know less. -/
+theorem Gives.deeper {y : Made} {b n less more : Nat} {r : Word × Pool} (h : Gives C desk y (still C R less) b n r) (le : less ≤ more) : Gives C desk y (still C R more) b n r := by
+  rw [← still_still C R le]
+  exact ⟨fun z => ⟨Fine.still (A := [_]) (h.found z).1, (h.found z).2⟩, fun z => ⟨Fine.still (A := []) (h.none z).1, (h.none z).2⟩⟩
+
 /-- No value has the word 0. -/
 theorem Fine.not_zero {c : Piece} (h : Fine C desk c (.value w m :: R)) : w ≠ 0 := by
   rintro rfl
@@ -386,11 +391,18 @@ theorem bySize_eq.{v, u} {α : Type u} {C : α → Type v} (size : α → Nat) (
 theorem noted_nat {n : Nat} (h : n < 2 ^ 64) : n = (noted (BitVec.ofNat 64 n)).toNat := by rw [noted, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 theorem noted_u64 (n : UInt64) : n = UInt64.ofBitVec (noted n.toBitVec) := rfl
 
+/-! ## How many values somebody has at once -/
+
+/-- One level further down there are at most `k` more. -/
+theorem fewer_below {k d m m' c : Nat} (less : m' < m) (fits : c ≤ k) : k * m' + d + c ≤ k * m + d := by
+  have := Nat.mul_le_mul_left k (Nat.succ_le_of_lt less); rw [Nat.mul_succ] at this; omega
+theorem fewer_there {k d m c : Nat} (fits : c ≤ d) : c ≤ k * m + d := Nat.le_trans fits (Nat.le_add_left ..)
+
 /-! ## The claim -/
 
 /-- What `f.compiled` says about a function that makes a value.
 
-**Math:** ∃ r. Returns(code, x, r) ∧ Gives(desk, v, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
+**Math:** ∃ r. Returns(code, x, r) ∧ Gives(desk, v, still(others, stack), left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
 
 **English:** call this code with `x`, which has the desk, the words of the arguments and the pool in it. It always comes back, it's safe, and it changes nothing outside the pool. What it answers is a word and the pool:
 
@@ -399,18 +411,22 @@ theorem noted_u64 (n : UInt64) : n = UInt64.ofBitVec (noted n.toBitVec) := rfl
   shows what that leaves open.
 
 Either way, everybody else in `others` still has exactly what they had. The arguments belong to the function: it changes them in place, uses their cells again or gives them back, and it can do that only with cells that
-nobody else has. Not one cell gets lost, and none is given back twice. The pool still has all the boxes that it had. -/
+nobody else has. None is given back twice, and the pool still has all the boxes that it had.
+
+Nothing gets lost either. A cell that nobody has any more is free again, or it stays for good. Whoever knows which cells stay for good, with a `.forGood K n` in `others`, still knows it afterwards: the call added none. The
+word `still` in there takes that away only if there's so much memory that one cell could get more holders than a count can say, and then it would have to stay. A reference that leads to itself is the one other way to lose
+something: it still has a holder. -/
 def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- What `f.compiled` says about a function in `New` that works with values.
 
-**Math:** ∃ r. Returns(code, x, r) ∧ GivesNew(desk, m, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
+**Math:** ∃ r. Returns(code, x, r) ∧ GivesNew(desk, m, still(others, stack), left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
 
 **English:** the same promise, and 0 is the function's own error. Everything that `make` says is in `m`: which value there is if there was room, and what the function does if there wasn't. If there were
 `room` boxes that nobody had ever used, every `make` got its value. If not, some of them may have failed, and nothing here says which. -/
 def MakesNew (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (m : Asks 64 β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool 64, Returns T code x r stack ∧ GivesNew C desk MadeOf.made m others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool 64, Returns T code x r stack ∧ GivesNew C desk MadeOf.made m (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- What's true for an answer with a proof is true for the answer. -/
 theorem _root_.LeanLean.Returns.without {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [Passed β 64] {p : β → Prop} {x : α} {y : {y // p y}} {stack : Nat} (h : Returns T code x y stack) :
@@ -423,7 +439,7 @@ theorem comes_last {α β : Type} [Passed α 64] [Passed β 64] (x : α) (y : β
   rw [e]; exact none_first.2 (h a ha)
 
 theorem Makes.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
-    (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (MadeOf.made v)).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+    (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (MadeOf.made v)).out (Erased.mk (still C others stack)).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : Makes T code C desk x v others P room stack := by
   refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
@@ -446,7 +462,7 @@ theorem MakesNew.made {T : Target 64} {code : List Byte} {α β : Type} [Passed 
     | no few _ => exact ⟨fine, Nat.lt_of_not_le few⟩
 
 theorem MakesNew.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {m : Asks 64 β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat}
-    (y : {r : Word × Pool 64 // GivesNew C desk MadeOf.made (Erased.mk m).out (Erased.mk others).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+    (y : {r : Word × Pool 64 // GivesNew C desk MadeOf.made (Erased.mk m).out (Erased.mk (still C others stack)).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesNew T code C desk x m others P room stack := by
   refine ⟨y.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k

@@ -177,7 +177,7 @@ theorem copied {c₀ c₁ : Piece} (new : Fine C desk c₀ (.room a r :: .value 
 -- `hn` in there proves that nothing gets lost when it works out how much memory it needs.
 set_option linter.panic false in
 /-- **An array to yourself**, with room for at least `k` things. If nobody else has it and there's enough room, it's the same one. Otherwise it's a copy, and you still have the old one too. -/
-def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Erased (List Holder)) (P : Pool) (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ L.rows.linksAt + 8 * k.toNat < 2 ^ 64) :
+def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Erased (List Holder)) (P : Pool) (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: R.out) ∧ L.rows.linksAt + 8 * k.toNat < 2 ^ 64 ∧ Few C R.out 1) :
     {r : Word × Word × Pool // Owned C desk w ms.out k.toNat P R.out r} :=
   have can := h.1.can_array
   let head := P.get w C.headAt can.2.1
@@ -201,7 +201,7 @@ def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Era
       have l := biggerOf_is ⟨size⟩ ⟨k⟩
       simp only [need, UInt64.toNat_add, UInt64.toNat_mul, l]
       show (max size.toNat k.toNat * 8 % 2 ^ 64 + L.rows.linksAt % 2 ^ 64) % 2 ^ 64 = _
-      rw [hs]; have := h.2; omega
+      rw [hs]; have := h.2.1; omega
     let new := newRow C desk need.toBitVec (.mk (.value w (.array ms.out) :: R.out)) P h.1.ghost'
     have nn : need.toBitVec.toNat = L.rows.linksAt + 8 * max k.toNat ms.out.length := hn
     have t : Taken C desk (rowRoom (L.rows.linksAt + 8 * max k.toNat ms.out.length)) P (.value w (.array ms.out) :: R.out) new.1.1 new.1.2.2 := by rw [← nn]; exact new.2.1.same (Erased.out_mk _)
@@ -233,7 +233,7 @@ def ownArray (C : Counts L) (desk w k : Word) (ms : Erased (List Made)) (R : Era
         have ap := o.2.2.2; have f' := o.1.fits; have b' := o.1.below; have ap' := C.row_apart
         have far (i : Nat) (hi : i + 8 ≤ n.out) : P₁.1.bytes.out.num (w.toNat + i) = new.1.2.2.bytes.out.num (w.toNat + i) :=
           Piece.num_same (by omega) fun y hy => c₁.same y (by simp only [Tile.Has, Tile.Apart] at *; omega)
-        exact ⟨⟨c₁.fine, .tail _ (.head _), ⟨(far _ (by omega)).trans o.1.size, (far _ (by omega)).trans o.1.room, fun i hi => (far _ (by omega)).trans (o.1.items i hi), f', o.1.ok, b'⟩, o.2.1, fun _ _ _ _ _ _ => rfl, rfl, Nat.zero_le _⟩, hs.trans o.2.1.symm⟩)
+        exact ⟨⟨c₁.fine, .tail _ (.head _), ⟨(far _ (by omega)).trans o.1.size, (far _ (by omega)).trans o.1.room, fun i hi => (far _ (by omega)).trans (o.1.items i hi), f', o.1.ok, b'⟩, o.2.1, fun _ _ _ _ _ _ => rfl, rfl, Nat.zero_le _⟩, hs.trans o.2.1.symm, (h.2.2.value.block z (l := ws.out.length) (by omega)).less (by omega)⟩)
       have k := copied fine z ok.2 o.1 o.2.1 (by omega) (c₁.count hw) (by have := P₂.2; simpa only [Erased.out_mk] using this)
       have hz : size = BitVec.ofNat 64 ws.out.length := by
         have := o.1.fits; have := o.1.below

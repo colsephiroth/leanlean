@@ -347,7 +347,7 @@ theorem GivesOn.fail {y : Made} {S : List Made} {may : Store → Prop} {T : Stor
 
 /-- What `f.compiled` says about a function that works with references. `t` is `f.does x`, what the function does with them.
 
-**Math:** ∃ r. Returns(code, x, r) ∧ GivesOn(desk, y, S', {T | T is what's in the references after some of the steps of t, from S}, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
+**Math:** ∃ r. Returns(code, x, r) ∧ GivesOn(desk, y, S', {T | T is what's in the references after some of the steps of t, from S}, still(others, stack), left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
 
 **English:** call this code with `x`, which has the desk, the words of the arguments and the pool in it. It always comes back, it's safe, and it changes nothing outside the pool. What it answers is a word and the pool:
 
@@ -355,13 +355,14 @@ theorem GivesOn.fail {y : Made} {S : List Made} {may : Store → Prop} {T : Stor
 - If it's 0, there wasn't enough room. That happens only if there were fewer than `room` boxes that nobody had ever used, the same as in `Makes`. The function stopped after some of its steps, and what's in the references is what those
   steps wrote, by the same four rules. So there's still something in each one, and it has the right type.
 
-`room` can depend on what's in the references, so it comes from `S` too. Everybody else in `others` still has exactly what they had, and the pool still has all the boxes that it had. -/
+`room` can depend on what's in the references, so it comes from `S` too. Everybody else in `others` still has exactly what they had, and the pool still has all the boxes that it had.
+Whoever knows which cells stay for good still knows it, as `Makes` says. -/
 def MakesOn (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (y : β) (S' : Store) {σ γ : Type} (t : Doing σ γ) (S : Store) (others : List Holder) (P : Pool)
     (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool, Returns T code x r stack ∧ GivesOn C desk (MadeOf.made y) S'.made (t.Stops S) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool, Returns T code x r stack ∧ GivesOn C desk (MadeOf.made y) S'.made (t.Stops S) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 theorem MakesOn.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {σ γ : Type} {t : Doing σ γ} {S : Store} {others : List Holder} {P : Pool} {room stack : Nat}
-    (r : {r : Word × Pool // GivesOn C desk (MadeOf.made (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.answer) (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.store.made (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.may (Erased.mk others).out
+    (r : {r : Word × Pool // GivesOn C desk (MadeOf.made (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.answer) (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.store.made (Erased.mk (⟨y, S', t.Stops S⟩ : Aim β)).out.may (Erased.mk (still C others stack)).out
       (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Returns T code x r stack) (keeps : Compile.Keeps 64 x r) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesOn T code C desk x y S' t S others P room stack := by
   refine ⟨r.1, h.without, ?_, fun a ha => ?_⟩

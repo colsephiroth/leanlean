@@ -54,9 +54,10 @@ theorem skip_passes_for_again (lib : Lib linux leanCounts) (a : StateRefT Nat Ba
 that gets one says nothing about it. -/
 theorem changes_nothing (lib : Lib linux leanCounts) {ε α : Type} [MadeOf ε] [MadeOf α] (a : Void IO.RealWorld → EST.Out ε IO.RealWorld α) (world : Void IO.RealWorld) (S : List Made) (desk w v spare : Word) (enough : Enough spare) (others : List Holder) (P : Pool)
     (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made a) :: .value v (made world) :: .note spare :: .store S :: others)) :
-    ∃ r, lib.Reply a desk w v spare P world (.store S :: others) r ∧ (r.1 ≠ 0 → LeanLean.Fine leanCounts desk r.2.bytes.out (.value r.1 (made (a world)) :: .note spare :: .store S :: others)) :=
+    ∃ r, lib.Reply a desk w v spare P world (.store S :: others) r ∧ (r.1 ≠ 0 → LeanLean.Fine leanCounts desk r.2.bytes.out (.value r.1 (made (a world)) :: .note spare :: still leanCounts (.store S :: others) spare.toNat) ∧
+      .store S ∈ still leanCounts (.store S :: others) spare.toNat) :=
   let ⟨r, k⟩ := Lib.reply enough h
-  ⟨r, k, fun found => (k.gives.found found).1⟩
+  ⟨r, k, fun found => ⟨(k.gives.found found).1, List.mem_filter.2 ⟨.head _, rfl⟩⟩⟩
 
 /-- And nobody can make one here yet. -/
 def putFive (r : IO.Ref Nat) : List (IO Unit) := [r.set 5]

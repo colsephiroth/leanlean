@@ -627,13 +627,14 @@ inductive Holder where
   | room (a : Word) (n : Nat)
   | note (s : Word)
   | store (S : List Made)
+  | forGood (K : Word → Prop) (n : Nat)
 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 ```
 
-- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference.
-- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. Only a reference that leads to itself can stay for good. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references. A cell can also say that it stays for good. Then nobody counts, as in Lean.
+- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference. For every forGood(K, n) in R, all boxes of the pool lie in a row of n, and every cell in M that isn't counted is in K.
+- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If a cell is counted, then somebody has it. So a pool where a counted cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. A cell can also say that it stays for good. Then nobody counts, as in Lean. That would be an easy way to lose one, so an entry can say which cells do that: with `.forGood K n` in `R`, only the ones in `K`. A new pool has none (`Fine.start`), and every pool has an entry like that that fits (`Fine.forGood`). Only a reference that leads to itself can still get lost, because it has a holder: itself. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references.
 
 And this is what a compiled function promises about it:
 
@@ -643,11 +644,15 @@ structure Gives (C : Counts L) (desk : Word) (y : Made) (R : List Holder) (b n :
   none  : r.1 = 0 → Fine C desk r.2.bytes.out R ∧ b < n
 
 def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+def still (C : Counts L) (R : List Holder) (stack : Nat) : List Holder := R.filter fun
+  | .forGood _ n => decide (n + 8 * (held R + stack + 1024) ≤ 8 * C.most)
+  | _ => true
 ```
 
-- **Math:** the code always comes back from x with some (w, P′). If w ≠ 0, then w stands for v in P′, everything there is right, and at most *room* boxes that nobody had used are used now. If w = 0, everything in P′ is right for the others alone, and there were fewer than *room* boxes that nobody had ever used to begin with. P′ has all the boxes of P.
-- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards. It only counts the part of the pool that nobody has ever used, and not the cells that came back. The code looks for one of those first, but the claim doesn't promise that it helps. So in a program that has used up its new memory, the claim allows 0 for every function that needs any, also if everything is free again.
+- **Math:** the code always comes back from x with some (w, P′). If w ≠ 0, then w stands for v in P′, everything there is right, and at most *room* boxes that nobody had used are used now. If w = 0, everything in P′ is right for the others alone, and there were fewer than *room* boxes that nobody had ever used to begin with. P′ has all the boxes of P. The others are the same as before, but without every forGood(K, n) for which n + 8 · (h + stack + 1024) > 8 · most. Here h is how many values they have, and for Lean's own counts, most is 2³¹ − 1.
+- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards. `still` says who's still there: everybody who has a value, and whoever knows which cells stay for good. So the function can't get rid of a cell by saying that it stays for good, and nothing gets lost. There's one exception. If a cell gets more holders than a count can say, then it has to stay, in Lean's own runtime too. Each holder takes eight boxes somewhere. So in a pool with less than 16 GB, minus a bit for the stack and the values outside, that can't happen. In a larger one, everything else in the claim still holds, but it doesn't say any more which cells stay for good. `Gives` only counts the part of the pool that nobody has ever used, and not the cells that came back. The code looks for one of those first, but the claim doesn't promise that it helps. So in a program that has used up its new memory, the claim allows 0 for every function that needs any, also if everything is free again.
 
 **How it works.** For each function, `compile_def` first writes a second one in Lean, `half.making`, which has the pool in its hands and takes one step after the other: look at a cell, take it apart, fill a new one, let go of something. Each step is a small function with a proof about counts, and the type of `half.making` already says what the claim says. Then that function goes through the same compiler as every other. So nothing new has to be trusted for it, and the shared code that makes and cleans up is compiled and proved once, in `Pool/Code.lean`.
 
@@ -1228,7 +1233,7 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
-      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
 - **Math:** w stands for f if it leads to a cell whose first link is a number a that fits in a link, there's code at a, and for every x, every s with 1024 ≤ s < 2³¹ and every pool where v stands for x and the note says s, that code always comes back from (w, v) with a word for f(x), in s boxes of stack and room(f, x, s) boxes of new memory, or with 0
@@ -1310,7 +1315,7 @@ structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Typ
   there : lib.on.Has code a
   small : L.nat.of a.toNat < 2 ^ 64
   keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
-    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
       ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
@@ -1430,7 +1435,7 @@ compile_def counted
 - **Math:** counted(xs) turns the state n into n + 1, and its answer is (n + 1) :: xs
 - **English:** the state is in a reference, and that comes along as one more argument.
 
-No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. In a function whose claim has no store, there can't be a reference that nobody knows of.
+No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. It still has a holder, so the claim doesn't rule that out. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
 So far such a function can't make a function on the way, or get one.
 
