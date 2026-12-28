@@ -1,4 +1,4 @@
-# Starts the two checks that run once a day, demo.yml and snippets.yml. due.py decides if it's time.
+# Starts the three checks that run once a day, demo.yml, snippets.yml and corpus.yml. due.py decides if it's time.
 #
 # They used to have a time of their own. The first time, GitHub started the demo's almost eleven hours late, and it doesn't promise more: a run like that can come late, or not at all.
 # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
