@@ -1406,7 +1406,7 @@ MAKES = {
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
     "build": ([WORDS, "tree"], "tree", lambda xs, t: functools.reduce(insert, xs, t), lambda xs, t: (32 * (len(xs) + len(in_order(t)) + 1) + BOX) * len(xs), None),
-    "inOrder": (["tree"], WORDS, in_order, flat_room, None),
+    "flattened": (["tree"], WORDS, in_order, flat_room, None),
     "raised": (["int", "nat"], "int", lambda n, k: n**k, raised_room, None),
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
     # Numbers of any size. Each new one that doesn't go in a word gets a block.

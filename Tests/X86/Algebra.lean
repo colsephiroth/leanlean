@@ -7,7 +7,7 @@ import LeanLean.Pool.Whole
 /-! The algebra behind `grind` from `Tests/Algebra.lean`, as x86-64 machine code. This is Lean's own function, and nothing about it was changed. -/
 
 namespace Tests.Making
-compile_def inOrder
+compile_def flattened
 compile_def raised
 compile_def build
 end Tests.Making

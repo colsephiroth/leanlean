@@ -10,7 +10,7 @@ namespace Tests.Making
 open Values
 
 /-- A function that calls itself twice, and then one whose stack could depend on what comes of that. -/
-def inOrder (t : Tree UInt64) : List UInt64 := match t with | .leaf => [] | .node l x r => inOrder l ++ x :: inOrder r
+def flattened (t : Tree UInt64) : List UInt64 := match t with | .leaf => [] | .node l x r => flattened l ++ x :: flattened r
 /-- Going through a tree takes stack for every level, and here that happens again and again in a loop. So it looks how much is left. -/
 def build (xs : List UInt64) (t : Tree UInt64) : Tree UInt64 := match xs with | [] => t | x :: xs => build xs (insert t x)
 /-- **Math:** nᵏ -/

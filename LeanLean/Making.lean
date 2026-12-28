@@ -207,7 +207,7 @@ structure Maker where
   /-- What new functions are called. -/
   root   : Name := .anonymous
   /-- Make the second function for another one. -/
-  lowFor : Expr → MetaM Low
+  lowFor : Expr → Array Expr → MetaM Low
   /-- What the count knows, and can't prove: arrays and strings are never that long, but only because of the pool that they're in. -/
   assumed : Array Expr := #[]
   /-- How to go on from another point, for a function that catches an error. -/
@@ -3819,7 +3819,7 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let e := spot.e
   let (what, args) ← splitCall s e
   let mine := what == m.what
-  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, need? := m.need?, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what
+  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, need? := m.need?, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
   -- How much of the stack it may use, and what it wants to know about that.
   let withSpare (s : Now) (k : Now → Array Expr → (Expr → MakeM Expr) → Option Expr → MakeM Expr) : MakeM Expr := do
     unless low.spare do return ← k s #[] pure none
@@ -4047,7 +4047,7 @@ def liftWhat (f : Name) : MetaM Expr := do
 def closing (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let (f, env) ← liftOf m.root s spot.e
-  let low ← m.lowFor (← liftWhat f)
+  let low ← m.lowFor (← liftWhat f) #[]
   let (at_, kept) ← placedAt low.name
   let i := mkApp (mkConst ``Layout.nat) m.way.layout
   let (shift, plus) ← inWord i
@@ -4557,7 +4557,7 @@ def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr 
   let e := spot.e
   let (what, args) ← splitCall s e
   let mine := what == m.what
-  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what
+  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
   if low.spare || low.home then throwError "So far a function that works with references can't call one that needs the code of others, unless that's the last thing it does:{indentExpr e}"
   let f := if mine then m.self else low.fn
   let (args', vs) ← lowArgs s f #[m.desk] args
@@ -4689,9 +4689,9 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     if let some (k, p) := s.inCell? about then
       -- Is there enough of the stack for this call? With few registers left, that comes before its arguments come out of their cells.
       if let (false, .call, false, some spare) := (m.way.early, spot.todo, s.paid?.isSome, m.spare?) then
-        let (what, _) ← splitCall s spot.e
+        let (what, args) ← splitCall s spot.e
         let mine := what == m.what
-        let asks ← if mine then pure !spot.whole else pure (← m.lowFor what).spare
+        let asks ← if mine then pure !spot.whole else pure (← m.lowFor what args).spare
         if asks then return ← affording s spare fun s _ => running s
       if s.has.any (s.spare k.v about m.args) then return ← dropAll (← s.itself) (s.spare k.v about m.args) running
       if p.role matches .inside _ then return ← loading s k.v p running
@@ -4906,7 +4906,7 @@ partial def costing (s : Now) : MakeM Expr := do
       costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j })))
   | .close =>
     let (f, env) ← liftOf m.root s spot.e
-    m.place (← m.lowFor (← liftWhat f))
+    m.place (← m.lowFor (← liftWhat f) #[])
     imagining `a natType (mkNatLit 0) fun a => do
       let e ← mkAppM ``closure #[mkConst f, ← mkAppM ``Prod.mk #[a, env]]
       let s ← have_ (put e) a true
@@ -4916,7 +4916,7 @@ partial def costing (s : Now) : MakeM Expr := do
   | .call =>
     let (what, args) ← splitCall s spot.e
     let mine := what == m.what
-    let low? ← if mine then pure none else some <$> m.lowFor what
+    let low? ← if mine then pure none else some <$> m.lowFor what args
     if let some low := low? then if low.home then m.place low
     let spares := low?.elim m.spare?.isSome (·.spare)
     if spares && m.spare?.isNone then throw (.internal needsSpare)
@@ -5400,7 +5400,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
   let measure? ← measureFor? what
   let used ← IO.mkRef (#[] : Array Low)
-  let lowFor (w : Expr) : MetaM Low := do
+  let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
     let old ← getEnv
@@ -5411,7 +5411,14 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
       unless measure?.isSome && low.deep do compileNow backend low how
       return low).run
       finally inWork.set before
-    if measure?.isSome && low.deep then throw (.internal needsCare)
+    if measure?.isSome && low.deep then
+      -- `copies 3 x` always goes equally deep, also if `copies n x` doesn't. Then nobody has to look.
+      let known := lows.getState (← getEnv)
+      let clear ← if (known.find? (·.name == low.name)).any (·.uses.any fun u => u != low.name && known.any fun l => l.name == u && l.deep) then pure false else match ← measureFor? w with
+        | some n => pure (← depth? (← zetaReduce (n.beta args))).isSome
+        | none => pure false
+      unless clear do throw (.internal needsCare)
+      (compileNow backend low { careful, done := ← IO.mkRef none }).run'
     unless old.contains low.name do how.done.set (some (← getEnv))
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
@@ -5656,7 +5663,7 @@ where
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{room}'."
     return (e'.headBeta, saying (eqOf natType e e'.headBeta) (mkApp2 (mkConst ``rfl [1]) natType e))
   /-- `f.room`: how many boxes `f` can need. -/
-  addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM Expr := do
+  addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → Array Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM Expr := do
     lambdaTelescope what fun args e => do
       withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
       let xs := args ++ spare

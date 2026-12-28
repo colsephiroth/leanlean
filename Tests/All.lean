@@ -37,6 +37,7 @@ import Tests.X86.MakingClaims
 import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
+import Tests.X86.Algebra
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.Whole
@@ -87,6 +88,7 @@ import Tests.Arm.Making
 import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
+import Tests.Arm.Algebra
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
