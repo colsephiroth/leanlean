@@ -42,7 +42,7 @@ import Tests.Claims
 import WrongX86
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
-instruction is there with every choice of registers. Then come the bytes of the compiled functions, each with how much of the stack it says that
+instruction is there with every choice of registers. `WrongX86.lean` has descriptions that are wrong on purpose, and for each of them there's a case where it shows. Then come the bytes of the compiled functions, each with how much of the stack it says that
 it needs, and of the C that some of them trust. One case per line. -/
 
 open LeanLean X86 Tests Tests.X86

@@ -44,7 +44,7 @@ import Tests.Arm.Ways
 import Tests.Arm.Algebra
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
-sees in random words. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
+sees in random words. `WrongArm.lean` has descriptions that are wrong on purpose, and for each of them there's a case where it shows. Then come the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust.
 One case per line. -/
 
 open LeanLean Arm Tests

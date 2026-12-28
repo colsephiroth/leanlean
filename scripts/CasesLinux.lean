@@ -3,7 +3,7 @@ import Tests.Claims
 import WrongLinux
 
 /-! Writes test cases for `compare_linux.py`: what our description says that Linux does when a program asks it to write something or to wait, what it makes of a program file, and
-what our programs do from their first instruction to their last. One case per line. -/
+what our programs do from their first instruction to their last. `WrongLinux.lean` has descriptions that are wrong on purpose, and for each of them there's a case where it shows. One case per line. -/
 
 open LeanLean X86 Linux Tests Tests.X86
 
