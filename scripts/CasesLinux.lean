@@ -168,7 +168,7 @@ def run (name : String) (f : List Byte) (replies : List Reply) (wrong := false) 
     for (what, es, cs) in [tampered "a run: the last letter doesn't come out" (fun | .wrote bs => [.wrote bs.dropLast] | e => [e]), tampered "a run: there was a no" (fun | .quit e => [.refused, .quit e] | e => [e]),
         tampered "a run: it leaves another number" (fun | .quit e => [.quit (e + 1)] | e => [e]), tampered "a run: waits are a billionth of a second longer" (fun | .waited n => [.waited (n + 1)] | e => [e]),
         ("a run: it's over one step earlier", all, cores.pop), ("a run: one more step", all, cores.push cores.back!),
-        ("a run: something else is in a register for one step", all, cores.set! (cores.size / 2) (cores[cores.size / 2]! ++ "0"))] do
+        ("a run: something else is in a register for one step", all, cores.set! (cores.size / 2) (cores[cores.size / 2]! ++ "1"))] do
       if es != all || cs != cores then IO.println s!"wrong;{what};{line es cs}"
 
 /-- The whole programs, each with the normal Lean program next to it. -/
