@@ -19,7 +19,7 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm", "CasesLinux", "Links", "Snippets"]
+roots = ["CasesX86", "CasesArm", "CasesLinux", "WrongX86", "WrongArm", "WrongLinux", "Links", "Snippets"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
