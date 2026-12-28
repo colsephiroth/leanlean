@@ -1931,7 +1931,10 @@
     "Tests/Arm/Proofs.lean",
     "Tests/Decided.lean",
     "Tests/X86/Decided.lean",
-    "Tests/Arm/Decided.lean"
+    "Tests/Arm/Decided.lean",
+    "Tests/Places.lean",
+    "Tests/X86/Places.lean",
+    "Tests/Arm/Places.lean"
    ],
    "defs": [
     {
@@ -2394,7 +2397,7 @@
    "id": "strings",
    "name": "Make and change strings",
    "state": "built",
-   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. If nobody else has the string and there's room, more goes in right where it is.",
+   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "goal": "Nearly every name in Lean is made of strings, and every error message ends up as one. The C code that Lean writes today is text too.",
    "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
@@ -4223,7 +4226,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. GitHub does all of it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. GitHub does all of it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4242,6 +4245,10 @@
     "scripts/WrongX86.lean | def special",
     "scripts/WrongArm.lean | def special",
     "scripts/WrongLinux.lean | def asks"
+   ],
+   "tried": [
+    "Tests/OnChips.lean",
+    "Tests/Claims.lean | def notCalled"
    ]
   },
   {

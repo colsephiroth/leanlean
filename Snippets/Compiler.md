@@ -1097,6 +1097,15 @@ def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
 - **Math:** itemAt(xs, i) = [xᵢ] for i ∈ {0, …, |xs| − 1}
 - **English:** the type of `i` speaks of `xs`, the other argument. That's fine, also when one such function calls another.
 
+In a structure, a proof can also be about another field. A `String.Slice` is a piece of a text: the text, two places in it, and the proofs that a letter starts at each of them:
+
+```lean
+def upToThere (s : String.Slice) (a b : s.Pos) : s.Subslice := if h : a ≤ b then s.subslice a b h else s.subslice b b (by simp)
+```
+
+- **Math:** upToThere(s, a, b) = (a, b) if a ≤ b, and (b, b) otherwise
+- **English:** the part of `s` from `a` up to `b`, or nothing if `b` comes first. What's in memory is only the two places. `h` goes into the answer as a proof, so the machine code has nothing of it.
+
 The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
 
 ### Deciding a question
@@ -1427,7 +1436,7 @@ theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (x
 ```
 
 - **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, the note says 1280, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 1280 boxes of stack, or with 0 if there were fewer than 48 boxes that nobody had ever used
-- **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
+- **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over, and with ones that another function has made there.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
 

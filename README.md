@@ -107,7 +107,7 @@ To run the compiled code on your own computer, from a normal Lean program (Linux
 lake exe native
 ```
 
-To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked:
+To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked. Every function in `Tests/` that has code for x86-64 runs, except for the ones that `Tests/Claims.lean` gives a reason for:
 
 ```sh
 sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
@@ -433,6 +433,7 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
+- `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
@@ -466,7 +467,9 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Wasm.lean`: four WebAssembly modules by hand with their claims, and what nobody can claim there.
 - `Tools.lean`: what the tests for each chip share.
-- `Claims.lean`: what the two programs in `scripts/` share.
+- `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
+- `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
+- `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
 - `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
 
 `Demo/` isn't part of the normal build:
