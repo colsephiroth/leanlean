@@ -1676,7 +1676,7 @@
    "state": "built",
    "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more.",
    "why": "It's the second and biggest of the five pieces. With it you can compile things like `xs.map (· / 2)`, or put a number in a tree.",
-   "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share.",
+   "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share. The claim about when memory runs out doesn't count what came back, so for a program that runs for long it promises too little.",
    "proof": [
     {
      "of": "LeanLean.leanCounts.letGo.compiled",
@@ -1816,7 +1816,7 @@
     {
      "lean": "LeanLean.Makes",
      "name": "Makes",
-     "purpose": "It's the promise for functions that make values: the right answer, or no room, and either way nobody else notices a thing."
+     "purpose": "It's the promise for functions that make values: the right answer, or an error if there's too little memory that nobody has ever used. Either way, nobody else notices a thing."
     },
     {
      "lean": "LeanLean.Fine",

@@ -451,7 +451,7 @@ def claim_in_math(shown):
         x, y, room, stack = in_math(says[5][:-4] + ")"), in_math(says[6], proofs), in_math(says[9], proofs), in_math(bare(says[10])) if len(says) == 11 else "0"
         if None in (x, y, room, stack): return None
         return (f"let P be a pool where everything is right, {''.join(f'where {w}, ' for w in stand)}and where the others hold whatever they hold. " + (f"If {' and '.join(given)}, then the" if given else "Then the")
-            + f" code always comes back from {x}, in {stack} boxes of stack, with a word that stands for {bare(y)}, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than {bare(room)} boxes in a row were free."
+            + f" code always comes back from {x}, in {stack} boxes of stack, with a word that stands for {bare(y)}, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than {bare(room)} boxes that nobody had ever used."
             + "".join(f" Here {w}." for w in where))
     return None
 costs = {l[0]: l[1:] for l in (r.split(" | ") for r in read("costs.txt").split("\n")) if len(l) == 4 and l[1].isdigit()}

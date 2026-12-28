@@ -78,7 +78,7 @@ theorem shiftEach_is (x : UInt64) (ks : List UInt64) : shiftEach x ks = ks.map x
   | cons k ks ih => rw [shiftEach, shifts, callAll, ← shiftEach, ih, List.map_cons]
 
 /-- **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks in a pool P where everything is right, and the note says s, then with the code of the new function at base, the code of `shiftEach` always comes back from
-(x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
+(x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if there were fewer than 104n boxes that nobody had ever used. It needs s boxes of stack.
 
 **English:** it makes one new function for each number, and then it calls them all. Afterwards they're all cleaned up again. Nothing in this claim is unknown any more: the two pieces of code are all that there is. -/
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
