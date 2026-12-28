@@ -395,19 +395,21 @@ structure Found where
 /-! ## Saying things -/
 
 /-- `(⟨a, h⟩ : Subtype p).val` is `a`. -/
-partial def partsOut (e : Expr) : Expr := e.replace fun x => match x.getAppFnArgs with
-  | (``Subtype.val, #[_, _, s]) => let s := partsOut s; if s.isAppOfArity ``Subtype.mk 4 then some (s.getArg! 2) else some (mkApp x.appFn! s)
-  | _ => none
+def partsOut (e : Expr) : CoreM Expr := Core.transform e (post := fun x => return match x.getAppFnArgs with
+  | (``Subtype.val, #[_, _, s]) => if s.isAppOfArity ``Subtype.mk 4 then .done (s.getArg! 2) else .continue
+  | _ => .continue)
 
 /-- What a step gives gets a name, if it's long: a definition for it, applied to everything that it speaks of. The next step speaks of this one, and the one after that of both. So without names, what the
 function knows after fifty steps would be all fifty of them, and that again in every question and every proof on the way. -/
 def stepNamed (e : Expr) : ReadM Expr := do
-  let e := if (← get).long then partsOut e else e
+  let e ← if (← get).long then partsOut e else pure e
   if e.approxDepth < 8 then return e
   let lctx ← getLCtx
   let used := collectFVars {} e
   unless used.fvarIds.all (lctx.contains ·) do return e
   let r ← read
+  -- What stands for "the function that I call is there" has to stay where `finish` finds it.
+  if used.fvarSet.contains r.places.links.fvarId! then return e
   let n ← r.steps.modifyGet fun n => (n, n + 1)
   let name := r.self ++ r.backend.names ++ (`step).appendIndexAfter n
   let type ← inferType e

@@ -253,11 +253,16 @@ compile_def threeAnswers
 
 /-! ### Functions that call themselves
 
-Lean accepts these. The compiler wants one number that gets smaller, because it has to say how much stack that takes. -/
+Lean accepts these. The compiler wants one number that gets smaller, because it has to say how much stack that takes. If there are two, it tries what they are together. -/
 
 def ackermann (m n : Nat) : Nat := match m, n with | 0, n => n + 1 | m + 1, 0 => ackermann m 1 | m + 1, n + 1 => ackermann m (ackermann (m + 1) n)
 termination_by (m, n)
-/-- error: 'Tests.ackermann' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i. -/
+/--
+error: I can't turn this into x86-64 code yet:
+  ackermann (m - 1) 1
+I can't see that this gets smaller here:
+  m + n
+-/
 #guard_msgs in
 compile_def ackermann
 

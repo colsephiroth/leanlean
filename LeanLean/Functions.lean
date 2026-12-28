@@ -408,7 +408,7 @@ theorem spend_enough (h : 1280 ≤ spare.toNat) (small : spare.toNat < 2 ^ 31) :
 theorem spend_less {h : 1280 ≤ spare.toNat} {m : Nat} : max m (spend spare h).toNat ≤ max m spare.toNat := by rw [spend_toNat]; omega
 
 /-- What the caller needs and what the other one gets go into what there was. -/
-theorem spend_le {h : 1280 ≤ spare.toNat} {c m : Nat} (mine : c ≤ 256) (least : m ≤ 1024) : c + max m (spend spare h).toNat ≤ spare.toNat := by rw [spend_toNat]; omega
+theorem spend_le {h : 1280 ≤ spare.toNat} {c m : Nat} (mine : c ≤ 256) (least : c + m ≤ 1280) : c + max m (spend spare h).toNat ≤ spare.toNat := by rw [spend_toNat]; omega
 theorem spend_le' {h : 1280 ≤ spare.toNat} {c : Nat} (mine : c ≤ 256) : c + (spend spare h).toNat ≤ spare.toNat := by rw [spend_toNat]; omega
 
 /-! ### Making a new one

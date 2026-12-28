@@ -1373,13 +1373,13 @@ compile_def Lean.Grind.CommRing.Expr.toPoly
 
 theorem toPoly_means (e : Expr) (desk w spare : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made e) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
-    ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 272 spare.toNat) ∧
+    ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 672 spare.toNat) ∧
       (r.1 = 0 → P.bytes.out.left desk < Expr.toPoly.room e spare) ∧
       (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: .note spare :: others) ∧
         ∀ {α : Type} [CommRing α] (x : Context α), p.denote x = e.denote x)
 ```
 
-- **Math:** let s = max(272, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.
+- **Math:** let s = max(672, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.
 - **English:** Lean proved long ago that multiplying out doesn't change what a formula means. Together with the claim from `compile_def`, that now holds for the machine code. How deep the calls go depends on the formula, so the code looks how much of the stack is left before it goes deeper. `spare` is how much it may use.
 
 The scripts that compare the code with a real chip give it (x + y + z)⁸ and 401 other formulas, and the answers have to be the same as from the code that Lean's own compiler makes.

@@ -504,7 +504,7 @@ partial def numbersIn (e : Expr) : StateT (Std.HashSet Expr) MetaM Unit := do
   | _ =>
     if (e.nat? <|> e.rawNatLit?).isSome then return
     let .const f _ := e.getAppFn | modify (·.insert e)
-    if through.contains f then for a in e.getAppArgs do unless ← isType a <||> isInstance a do numbersIn a
+    if through.contains f then for a in e.getAppArgs do unless ← (isType a <&&> return !(← isProp a)) <||> isInstance a do numbersIn a
     else modify (·.insert e)
 where
   isInstance (a : Expr) : MetaM Bool := do return a.getAppFn.constName?.any fun c => c.isStr && c.getString!.startsWith "inst"
@@ -2233,7 +2233,8 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
   unless places.any fun i => mentions major args[i]! do
     if let .proj _ _ b ← fieldOf major then if let some spot ← apart b then return spot
     -- Or it's a question of the `match` itself. With the cases `0`, `1` and `n + 2`, that's whether `n` is 0. Then the `match` opens up, so that the question is there for everybody to see.
-    if let .const c _ := f then if (← getMatcherInfo? c).isSome then if let some e' ← delta? e (· == c) then return { todo := .again (← headFirst e'.headBeta) none, e }
+    -- If it waits for a proof of `False`, it never gets here, and that comes below.
+    if !(← isProof major) then if let .const c _ := f then if (← getMatcherInfo? c).isSome then if let some e' ← delta? e (· == c) then return { todo := .again (← headFirst e'.headBeta) none, e }
   -- Or the type of another one speaks of it, because there's a proof in there, like in a `Fin xs.length`.
   for i in places do
     if args[i]!.isFVar && args[i]! != major then if mentions major (← inferType args[i]!) then
@@ -4993,7 +4994,7 @@ where
 
 What the pool holds after a step depends on what went in, and a proof goes in with each step. So with all the proofs written out, what the pool holds after a hundred steps would have a hundred proofs in it, one inside of the
 other, and Lean would have to go through all of them each time that it compares two of those. -/
-partial def nameProofs (root : Name) (e : Expr) : MetaM Expr := do
+partial def nameProofs (root : Name) (many : Bool) (e : Expr) : MetaM Expr := do
   let c ← IO.mkRef {}
   for d in ← getLCtx do Spoken.learn c d.fvarId
   (visit c true e).run' (1, 1)
@@ -5025,10 +5026,10 @@ where
       Spoken.learn c x.fvarId!
       notes c last b (xs.push x)
   /-- What the function still does after a question gets a name, if that's much. Otherwise it would be there in full behind every question before it, and in every step of the proof up to there. With names,
-  each of them says only the name of the next one. -/
+  each of them says only the name of the next one. In a short function that's not worth it. -/
   rest (c : IO.Ref Spoken) (e : Expr) : StateT (Nat × Nat) MetaM Expr := do
     let e ← visit c true e
-    if (← e.numObjs) < 60 then return e
+    if !many || (← e.numObjs) < 60 then return e
     let i ← modifyGet fun (i, j) => (j, (i, j + 1))
     return (← namedAs c (root ++ (`_rest).appendIndexAfter i) (← inferType e) e).getD e
   /-- Something that's only there for the proofs, and that nobody can work out: it's what a proof says there is. With a name of its own, Lean sees that two of those are the same without looking into them. It only depends on what
@@ -5523,8 +5524,9 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                       let (needs', is) ← opened need (names ++ spare)
                       s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
           let body ← instantiateMVars body
-          if !how.shorter && (← body.numObjs) > long then if let some f := what.getLambdaBody.getAppFn.constName? then unless (← callers f (often := true)).isEmpty do throw (.internal needsShorter)
-          let body ← nameProofs name body
+          let size ← body.numObjs
+          if !how.shorter && size > long then if let some f := what.getLambdaBody.getAppFn.constName? then unless (← callers f (often := true)).isEmpty do throw (.internal needsShorter)
+          let body ← nameProofs name (size > long / 5) body
           addLow name all type self body size? (measure?.map (·.beta args)) (always := lifted)
     -- Whoever asked for a call to `f` means the function that does the work too.
     if let some f := what.getLambdaBody.getAppFn.constName? then

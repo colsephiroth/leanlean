@@ -685,8 +685,9 @@ partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Arr
       | (``Max.max, #[_, _, m, _]) => pure (← literal? m)
       | _ => pure (some 0)
     let some least := least | throwError "I don't know how much of the stack this needs:{indentExpr theirs}"
-    if c > 256 || least > 1024 then throwError "This function needs {max c least} boxes of the stack for itself, and so far that's too much for one that calls functions that somebody handed over."
-    let fits := if theirs.isAppOf ``Max.max then mkAppN (mkConst ``spend_le) #[spare, h, mkNatLit c, mkNatLit least, leLit (mkNatLit c) (mkNatLit 256), leLit (mkNatLit least) (mkNatLit 1024)]
+    if c > 256 || c + least > 1280 then throwError "This function needs {c + least} boxes of the stack for itself, and so far that's too much for one that calls functions that somebody handed over."
+    let both ← plus c (mkNatLit least)
+    let fits := if theirs.isAppOf ``Max.max then mkAppN (mkConst ``spend_le) #[spare, h, mkNatLit c, mkNatLit least, leLit (mkNatLit c) (mkNatLit 256), leLit both (mkNatLit 1280)]
       else mkAppN (mkConst ``spend_le') #[spare, h, mkNatLit c, leLit (mkNatLit c) (mkNatLit 256)]
     let some part := s.spare | throwError "no part"
     let some h ← isPart part all | throwError "no part"

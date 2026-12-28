@@ -110,10 +110,10 @@ partial def namedAs (cache : IO.Ref Spoken) (name : Name) (type e : Expr) : Meta
     let (xs, ys, type, value) ← over cache open_ type value
     let d := if isThm then Declaration.thmDecl { name, levelParams := [], type, value } else .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
     let env ← getEnv
-    try
-      withOptions (Elab.async.set · false) (addDecl d)
-      return some (mkAppN (mkConst name) xs)
-    catch _ => setEnv env
+    -- When something is missing, Lean's checker can look for it a very long time. A proof where nothing is missing takes far less than that.
+    let there ← tryCatchRuntimeEx (withOptions (maxHeartbeats.set · 4000) (withOptions (Elab.async.set · false) (addDecl d)) *> return true) fun e => if e.isInterrupt then throw e else return false
+    if there then return some (mkAppN (mkConst name) xs)
+    setEnv env
     let some x ← ys.reverse.findM? fun x => do let d ← x.fvarId!.getDecl; return d.isLet && !(← onlyItsType d) | return none
     let some v ← x.fvarId!.getValue? | return none
     let v := instead parts v
