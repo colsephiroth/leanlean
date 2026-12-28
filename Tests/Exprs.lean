@@ -22,6 +22,13 @@ def hashOf (n : @& Name) : UInt64 := n.hash
 /-- How many `succ` there are around a level. -/
 def ups (l : @& Level) (n : UInt64) : UInt64 := match l with | .succ l => ups l (n.wrappingAdd 1) | _ => n
 
+/-- These get the value to keep, and clean up what's left of it. Here it asks for two numbers, and for the same one twice. -/
+def hashes (n : Name) : List UInt64 := match n with | .str p _ => [p.hash, n.hash] | n => [n.hash, n.hash]
+/-- **Math:** remember(p.s, h) = remember(p, h xor hash(p.s)), and for any other n, remember(n, h) = (h, n) -/
+def remember (n : Name) (h : UInt64) : UInt64 × Name := match n with | .str p _ => remember p (h.xor n.hash) | n => (h, n)
+/-- With a hash that's another one, two names are different. So most of the time nobody has to look any further. -/
+def firstWith (ns : List Name) (h : UInt64) : Option Name := match ns with | [] => none | n :: ns => if n.hash == h then some n else firstWith ns h
+
 /-! ## Values to try them on
 
 The scripts put these in memory as Lean would. A cell is `{"tag": …, "links": […], "inside": […]}`, with the boxes behind the links, and the number that Lean worked out comes first there. -/
@@ -119,15 +126,24 @@ def exprLine (big : Bool) (e : Expr) : String :=
     ("Expr.looseBVarRange", "nat", toString e.looseBVarRange), ("Expr.getNumHeadForalls", "nat", toString e.getNumHeadForalls), ("Expr.isConstOf", "answer", sayBool (e.isConstOf `Nat) ++ "," ++ sayName `Nat)]
   let ours := if big then [] else [("Exprs.isHave", "register", sayBool (isHave e)), ("Exprs.hasFVar", "register", sayBool (hasFVar e)), ("Exprs.bothData", "register", toString (bothData e))]
   s!"kept;{sayExpr e};;\{{right (theirs ++ ours)}}"
+def sayWord (x : UInt64) : String := sayCell 0 [] x
 def nameLine (big : Bool) (n : Name) : String :=
-  let theirs := [("Name.getPrefix", "same", sayName n.getPrefix), ("Name.isAnonymous", "answer", sayBool n.isAnonymous)]
+  let (h, m) := remember n 5
+  let theirs := [("Name.getPrefix", "same", sayName n.getPrefix), ("Name.isAnonymous", "answer", sayBool n.isAnonymous), ("Exprs.hashes", "same", sayList sayWord (hashes n)),
+    ("Exprs.remember", "same", sayPlain 0 [sayWord h, sayName m] ++ ",5")]
   s!"kept;{sayName n};;\{{right (theirs ++ if big then [] else [("Exprs.hashOf", "register", toString (hashOf n))])}}"
+/-- Half of the time, it asks for a name that isn't there. -/
+def namesLine (ns : List Name) (n : Name) : String :=
+  s!"kept;{sayList sayName ns};;\{{right [("Exprs.firstWith", "same", (match firstWith ns n.hash with | none => sayPlain 0 [] | some m => sayPlain 1 [sayName m]) ++ s!",{n.hash}")]}}"
 def levelLine (l : Level) : String :=
   s!"kept;{sayLevel l};;\{{right [("Level.isNeverZero", "answer", sayBool l.isNeverZero), ("high", "", toString (high l)), ("Exprs.ups", "register", toString (ups l 5) ++ ",5")]}}"
 
 def lines : IO (List String) := do
   let exprs ← (List.range 400).mapM fun i => do let big := i % 4 = 0; return exprLine big (← someExpr big (i % 6))
   let names ← (List.range 200).mapM fun i => do let big := i % 4 = 0; return nameLine big (← someName big 4)
-  return exprs ++ names ++ (← (List.range 200).mapM fun _ => return levelLine (← someLevel 5))
+  let many ← (List.range 200).mapM fun i => do
+    let ns ← (List.range (← IO.rand 0 6)).mapM fun _ => someName true 3
+    return namesLine ns (← if i % 2 = 0 then pick `a.b ns else someName true 3)
+  return exprs ++ names ++ many ++ (← (List.range 200).mapM fun _ => return levelLine (← someLevel 5))
 
 end Tests.Exprs

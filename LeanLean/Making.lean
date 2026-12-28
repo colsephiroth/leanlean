@@ -1469,6 +1469,11 @@ def withParts (now : Expr) (roles : Array Role) (fields : Array Expr) (k : Array
       k (there.zipIdx.map fun (((r, v), i), j) => { v, role := r, offset := 0, place := j, hidden? := first[i]? })
   go first.toList #[]
 
+/-- Say `v.hash` with its name wherever it's about a value that's in a cell. After a `match` on `v`, that's `(pre.str s).hash`, and it would look as if somebody made a new value and asked for its hash. -/
+def Now.byName (s : Now) : Now :=
+  let names := s.known.flatMap fun k => match k.now? with | some (_, _, parts) => parts.toList.filterMap fun p => p.hidden?.map (·, p.v) | none => []
+  if names.isEmpty then s else { s with cur := s.cur.replace fun e => if e.isApp then names.lookup e else none }
+
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.isIn v)
 
@@ -5245,6 +5250,7 @@ where go (l : List (Expr × Expr)) (s : Now) : MakeM Expr := match l with
 
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
+  let s := s.byName
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← running { s with cur }
   s.namingProofs noting fun s => do
@@ -5389,6 +5395,7 @@ where
 /-- `f.room`: it goes through `f` in the same steps as `running`, but all it does is count. Each cell that `f` makes counts, also if there's an empty one to use, because whether there is one depends on
 who else has the values that came in. The numbers and values keep the names that they have in `f`. -/
 partial def costing (s : Now) : MakeM Expr := do
+  let s := s.byName
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← costing { s with cur }
   s.namingProofs (fun p h k => withLocalDeclD `h p fun x => do return (← instantiateMVars (← k x)).replaceFVar x h) fun s => do

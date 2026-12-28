@@ -244,7 +244,8 @@ def main : IO Unit := do
   -- Functions that look into Lean's own names, levels and expressions, and values from Lean to try them on, with Lean's own answers.
   for (name, f, code) in [("Expr.isHaveEx", ``Lean.Expr.isHaveEx, Lean.Expr.isHaveEx.code), ("Expr.getAppFn", ``Lean.Expr.getAppFn, Lean.Expr.getAppFn.code), ("Expr.getAppNumArgs", ``Lean.Expr.getAppNumArgs, Lean.Expr.getAppNumArgs.code), ("Expr.hasMVar", ``Lean.Expr.hasMVar, Lean.Expr.hasMVar.code), ("Expr.looseBVarRange", ``Lean.Expr.looseBVarRange, Lean.Expr.looseBVarRange.code),
       ("Expr.getNumHeadForalls", ``Lean.Expr.getNumHeadForalls, Lean.Expr.getNumHeadForalls.code), ("Expr.isConstOf", ``Lean.Expr.isConstOf, Lean.Expr.isConstOf.code), ("Name.getPrefix", ``Lean.Name.getPrefix, Lean.Name.getPrefix.code), ("Name.isAnonymous", ``Lean.Name.isAnonymous, Lean.Name.isAnonymous.code), ("Level.isNeverZero", ``Lean.Level.isNeverZero, Lean.Level.isNeverZero.code),
-      ("Exprs.isHave", ``Exprs.isHave, Exprs.isHave.code), ("Exprs.hasFVar", ``Exprs.hasFVar, Exprs.hasFVar.code), ("Exprs.bothData", ``Exprs.bothData, Exprs.bothData.code), ("Exprs.hashOf", ``Exprs.hashOf, Exprs.hashOf.code), ("Exprs.ups", ``Exprs.ups, Exprs.ups.code)] do
+      ("Exprs.isHave", ``Exprs.isHave, Exprs.isHave.code), ("Exprs.hasFVar", ``Exprs.hasFVar, Exprs.hasFVar.code), ("Exprs.bothData", ``Exprs.bothData, Exprs.bothData.code), ("Exprs.hashOf", ``Exprs.hashOf, Exprs.hashOf.code), ("Exprs.ups", ``Exprs.ups, Exprs.ups.code),
+      ("Exprs.hashes", ``Exprs.hashes, Exprs.hashes.code), ("Exprs.remember", ``Exprs.remember, Exprs.remember.code), ("Exprs.firstWith", ``Exprs.firstWith, Exprs.firstWith.code)] do
     IO.println s!"own;{name};{← stacks claims f};{numbers (code.map (·.toNat))}"
   for line in ← Exprs.lines do IO.println line
   -- Functions that work with references.

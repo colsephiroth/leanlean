@@ -12,6 +12,9 @@ compile_def hasFVar for arm
 compile_def bothData for arm
 compile_def hashOf for arm
 compile_def ups for arm
+compile_def hashes for arm
+compile_def remember for arm
+compile_def firstWith for arm
 end Tests.Exprs
 
 compile_def Lean.Expr.isHaveEx for arm

@@ -12,6 +12,9 @@ compile_def hasFVar
 compile_def bothData
 compile_def hashOf
 compile_def ups
+compile_def hashes
+compile_def remember
+compile_def firstWith
 end Tests.Exprs
 
 compile_def Lean.Expr.isHaveEx
