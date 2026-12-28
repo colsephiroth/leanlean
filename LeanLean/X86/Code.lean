@@ -544,6 +544,7 @@ abbrev pieces : Pieces where
   few_link _ _ := nofun
   reach_le   := Nat.le_refl _
   compare_right _ _ := ⟨quiet_one trivial, fun _ _ => ⟨rfl, fun _ => rfl⟩⟩
+  compares_right h := by simp only [decide_eq_true_eq] at h; simp only [ite_eq_left h, Option.isSome_some]
   compareWith_right h _ _ := by
     obtain ⟨small, e⟩ := Option.ite_none_right_eq_some.1 h; cases e
     exact ⟨quiet_one trivial, fun c _ => ⟨by show Flags.ofSub _ _ = _; rw [short_right small], fun _ => rfl⟩⟩

@@ -83,8 +83,8 @@ Lean is mostly written in Lean, so LeanLean should one day compile the Lean that
 `grind` is one of Lean’s automatic provers. Its algebra turns something like (x + y)² into a sorted sum, and all 36 of its functions have to compile. The checker behind `bv_decide` comes after it.
 
 - **Why:** The work then aims at something that runs, and not only at a count of functions. Lean has a theorem that this algebra is right, so the machine code would be proved to give right answers too. The checker behind `bv_decide` is worth more, because `bv_decide` trusts Lean’s own compiler today, but hardly any of it compiled yet.
-- **State:** being built. 24 of the 36 functions compile, and 16 did at the start.
-- **README:** not there yet
+- **State:** built. All 36 functions compile, and what they give is the same as from Lean’s own code.
+- **README:** [A whole part of Lean](../Snippets/Compiler.md#a-whole-part-of-lean)
 - **From:** “Start it” [Dec 27, 3:42 PM](https://leanlean.fillinger.xyz/#log-5fGFXJyfc6T9gYoihwVEdm) · “Start the algebra” [Dec 27, 4:06 PM](https://leanlean.fillinger.xyz/#log-AE9npbqo6zSmv8NFJkRADz)
 
 #### Programs are math

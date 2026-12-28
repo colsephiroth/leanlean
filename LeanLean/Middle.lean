@@ -180,6 +180,8 @@ structure Limits where
   extra  : Op → Bool → Nat
   /-- Can this be done with the second number inside of the instructions? Then that one takes no register. -/
   inside : Op → Nat → Bool
+  /-- Can a number be compared with this one inside of an instruction? Then that takes no register either. -/
+  compares : Nat → Bool
   deriving Inhabited
 
 namespace Num

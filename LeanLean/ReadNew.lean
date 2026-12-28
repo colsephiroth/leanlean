@@ -223,7 +223,7 @@ partial def walk (w : Walk) : ReadM End := do
   let args := now.getAppArgs
   let push (x : Expr) (f : Frame) : ReadM End := walk { w with now := x, frames := f :: w.frames }
   let other : ReadM End := do
-    let f ← oneStep now
+    let f ← oneStep now (← instantiateMVars (← inferType now))
     if f.val == now && f.same?.isNone then oops now "I don't know what this does with memory."
     walk (w.swapNow f.val f.same?)
   match now.getAppFn.consumeMData.constName?, args with

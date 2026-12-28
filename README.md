@@ -23,6 +23,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 **How far it is:** Lean has checked everything in layers 2 to 5.
 
 - **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
+- **Lean itself:** [one whole part of it](Snippets/Compiler.md#a-whole-part-of-lean) compiles as it is, with a proof: the algebra behind `grind`, which is 36 functions.
 - **Where they run:** normal Lean programs on x86-64 Linux can call the ones that work with plain numbers, and many that only look at lists, arrays and strings. For blocks of memory they need a bit of C in between. The ones that make lists and other values run only inside our own whole programs so far. Everything compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip, but normal Lean programs can't call it yet.
 - **Whole programs:** two kinds work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other. That one [plays Game of Life](Snippets/Programs.md#a-whole-program). The rest of layer 6 is still a sketch.
 
@@ -280,6 +281,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
 | 5 | `LeanLean/Real.lean` | what's proved for our description of a chip holds on every real one |
 | 5 | `LeanLean/C.lean` | getting the bytes of a C function, and seeing what a claim trusts |
+| 5 | `LeanLean/Speaks.lean` | giving a long part of a proof a name, with only what it really needs |
 | 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
 | 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
 | 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
@@ -403,6 +405,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
+- `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.

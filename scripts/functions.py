@@ -1,6 +1,8 @@
 """What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
 import collections
+import functools
 import itertools
+import json
 import math
 import random
 import sys
@@ -607,11 +609,13 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             xs = word() or [x] * (name == "first")
             i = {"nth": random.choice([random.randrange(len(xs) + 2), 2**64 - 1]), "second": 1, "first": 0}[name]
             return [v.numbers(xs), *([i] if name == "nth" else []), *([y] if name != "first" else [])], xs[i] if i < len(xs) else y, 0
-        if name in ("longer", "longer.sameLength", "both"):
+        if name in ("longer", "longer.sameLength", "both", "dot"):
             xs, ys = word(20), word(20)
             if random.random() < 0.3:
                 ys = ys[:len(xs)] + [0] * (len(xs) - len(ys))
             at_, place = v.numbers(xs), v.numbers(ys)
+            if name == "dot":
+                return [at_, place, x], x + sum(a * b for a, b in zip(xs, ys)), 0
             return [at_, place], {"longer": lambda: longer(xs, ys), "longer.sameLength": lambda: len(xs) == len(ys), "both": lambda: sum(xs) * sum(ys)}[name](), 40 * len(xs) + len(ys) if name != "longer.sameLength" else 0
         if name == "bytes":
             xs = [random.randrange(256) for _ in word()]
@@ -703,7 +707,7 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 44:
+    if len(codes) != 45:
         sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
@@ -1001,6 +1005,8 @@ def build(kind, x, known):
         # What's "in" the cell has one box each, behind the links. The rest of the last eight can be anything.
         inside = bytes(y for k, y in zip(kind[1:], x) if k.startswith("in "))
         out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not k.startswith("in ")], inside + random.randbytes(-len(inside) % 8))
+    elif kind[0] == "made":
+        out = Cell(x[0], [build(k, y, known) for k, y in zip(TYPES[kind[1]][x[0]], x[1:], strict=True)]) if x[1:] else bare(x[0])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
@@ -1011,10 +1017,16 @@ def build(kind, x, known):
     return out
 
 
+# Lean's own types for the algebra behind `grind`: for each constructor, what's in it. A formula like (x + 2)³, a power of a variable, a product of those, and a sum of products with a number each.
+FORMULA, POWER, PRODUCT, SUM = [("made", t) for t in ("formula", "power", "product", "sum")]
+TYPES = {"formula": [["int"], ["nat"], ["int"], ["nat"], [FORMULA], [FORMULA] * 2, [FORMULA] * 2, [FORMULA] * 2, [FORMULA, "nat"]],
+         "power": [["nat", "nat"]], "product": [[], [POWER, PRODUCT]], "sum": [["int"], ["int", PRODUCT, SUM]]}
+
+
 class Pool:
     """A pool with these values in it, each held as often as it's in `held`, some free cells, and some boxes that nobody has used. Everything is in any order."""
-    def __init__(self, memory, held, unused):
-        self.memory, cells, todo = memory, {}, [w for w in held if isinstance(w, Cell)]
+    def __init__(self, memory, held, unused, start=BLOCKS):
+        self.memory, self.start, cells, todo = memory, start, {}, [w for w in held if isinstance(w, Cell)]
         while todo:
             c = todo.pop()
             if id(c) not in cells:
@@ -1024,22 +1036,22 @@ class Pool:
         free = [random.choice([16, 24, 24, 32, 32, 40, 64, 128]) for _ in range(random.choice([0, 0, 1, 2, 9]))]
         rows = [("cell", c, c.size) for c in cells.values()] + [("free", None, n) for n in free] + [("unused", None, unused)]
         random.shuffle(rows)
-        at_, self.tiles = BLOCKS + DESK, []
-        memory[:] = random.randbytes(SIZE)
-        self.put(BLOCKS, bytes(DESK))
+        at_, self.tiles = self.start + DESK, []
+        memory[:] = random.randbytes(len(memory))
+        self.put(self.start, bytes(DESK))
         for what, c, n in rows:
             if random.random() < 0.1:
                 at_ += 8
-            if at_ + n > BLOCKS + SIZE:
+            if at_ + n > self.start + len(memory):
                 raise MemoryError
             self.tiles.append((at_, n))
             if what == "cell":
                 c.at_ = at_
             elif what == "free":
-                self.put(at_, self.word(BLOCKS + slot(n)).to_bytes(8, "little"))
-                self.put(BLOCKS + slot(n), at_.to_bytes(8, "little"))
+                self.put(at_, self.word(self.start + slot(n)).to_bytes(8, "little"))
+                self.put(self.start + slot(n), at_.to_bytes(8, "little"))
             else:
-                self.put(BLOCKS, at_.to_bytes(8, "little") + (at_ + n).to_bytes(8, "little"))
+                self.put(self.start, at_.to_bytes(8, "little") + (at_ + n).to_bytes(8, "little"))
             at_ += n
         # Only now everybody has an address.
         for c in cells.values():
@@ -1048,16 +1060,16 @@ class Pool:
         self.tiles = sorted(t for t in self.tiles if t[1])
 
     def put(self, at_, data):
-        self.memory[at_ - BLOCKS:at_ - BLOCKS + len(data)] = data
+        self.memory[at_ - self.start:at_ - self.start + len(data)] = data
 
     def word(self, at_, n=8):
-        return int.from_bytes(self.memory[at_ - BLOCKS:at_ - BLOCKS + n], "little")
+        return int.from_bytes(self.memory[at_ - self.start:at_ - self.start + n], "little")
 
     def where(self, w):
         return w.at_ if isinstance(w, Cell) else w
 
     def left(self):
-        return self.word(BLOCKS + 8) - self.word(BLOCKS)
+        return self.word(self.start + 8) - self.word(self.start)
 
     def read(self, kind, w):
         """Which value this word is."""
@@ -1108,13 +1120,17 @@ class Pool:
                     out, i = out + [self.read(k, link(i))], i + 1
             return tuple(out)
         if kind == "text":
-            data = bytes(self.memory[w + 32 - BLOCKS:w + 32 - BLOCKS + self.word(w + 8)])
+            data = bytes(self.memory[w + 32 - self.start:w + 32 - self.start + self.word(w + 8)])
             text = data[:-1].decode()
             if data[-1] != 0 or self.word(w + 8) > self.word(w + 16) or self.word(w + 24) != len(text):
                 sys.exit("A string says something wrong about itself.")
             return text
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
+        if kind[0] == "made":
+            # A type of its own. A constructor with nothing in it is only its number.
+            tag = w // 2 if w % 2 == 1 else self.word(w + 7, 1)
+            return tag, *(self.read(k, link(i)) for i, k in enumerate(TYPES[kind[1]][tag]))
         if kind[0] == "plain":
             # What comes of an `ST` or a `BaseIO`: that's only the answer, so there's no cell around it.
             return self.read(kind[1], w)
@@ -1164,11 +1180,11 @@ class Pool:
             if self.word(w, 4) not in (0, n):
                 sys.exit(f"After {name}, a cell says that {self.word(w, 4)} have it, and it's {n}.")
         for n in [*range(16, TOP, 8), *(1 << k for k in range(12, 64))]:
-            w = self.word(BLOCKS + slot(n))
-            while w != 0 and len(tiles) < SIZE:
+            w = self.word(self.start + slot(n))
+            while w != 0 and len(tiles) < len(self.memory):
                 tiles.append((w, n))
                 w = self.word(w)
-        tiles += [(self.word(BLOCKS), self.left())] if self.left() else []
+        tiles += [(self.word(self.start), self.left())] if self.left() else []
         if joined(sorted(tiles)) != joined(self.tiles):
             sys.exit(f"After {name}, some memory got lost, or it's free twice.")
 
@@ -1199,6 +1215,11 @@ def insert(t, x):
 
 def in_order(t):
     return in_order(t[0]) + [t[1]] + in_order(t[2]) if t else []
+
+
+def flat_room(t):
+    """How much room it can take to put the list on the left in front of the one on the right, everywhere in the tree. The one on the left gets turned around twice."""
+    return flat_room(t[0]) + flat_room(t[2]) + CONS * (1 + 2 * len(in_order(t[0]))) if t else 0
 
 
 def way(t, x):
@@ -1333,6 +1354,12 @@ def bits_room(x, y):
     return number_room(max(x, y), max(words_of(x), words_of(y)))
 
 
+def raised_room(n, k):
+    """At least as much as for nᵏ of an `Int`: that, and some copies of n and of the answer. Each of those counts here even if it's small."""
+    some = lambda m: 4 * number_room(max(m, LIMIT), words_of(m) + 2)
+    return 2 * some(abs(n)) + some(abs(n) ** k) + power_room(abs(n), k)
+
+
 PIECE = 10**18
 
 
@@ -1445,6 +1472,9 @@ MAKES = {
     "swap": ([("pair", NATS, NATS)], ("pair", NATS, NATS), lambda p: (p[1], p[0]), lambda p: CONS, 0),
     "insert": (["tree", "bare word"], "tree", insert, lambda t, x: (way(t, x) + 1) * 32 + BOX, None),
     "mirror": (["tree"], "tree", mirror, lambda t: 32 * len(in_order(t)), 0),
+    "build": ([WORDS, "tree"], "tree", lambda xs, t: functools.reduce(insert, xs, t), lambda xs, t: (32 * (len(xs) + len(in_order(t)) + 1) + BOX) * len(xs), None),
+    "flattened": (["tree"], WORDS, in_order, flat_room, None),
+    "raised": (["int", "nat"], "int", lambda n, k: n**k, raised_room, None),
     "toList": (["tree", WORDS], WORDS, lambda t, xs: in_order(t) + xs, lambda t, xs: CONS * len(in_order(t)), None),
     # Numbers of any size. Each new one that doesn't go in a word gets a block.
     "workOut": (["nat"] * 2, NATS, lambda a, b: [a + b, max(a - b, 0), a * b], lambda a, b: adds([a], b) + number_room(a, words_of(a)) + product_room(a, b) + 3 * CONS, None),
@@ -1750,8 +1780,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
                     xs[0] = few()
-                if name in ("Making.power", "Making.shifted"):
-                    xs[1] = random.randrange(8) if name == "Making.power" else random.choice([few(), 64, random.randrange(100)])
+                if name in ("Making.power", "Making.raised", "Making.shifted"):
+                    xs[1] = random.randrange(8) if name != "Making.shifted" else random.choice([few(), 64, random.randrange(100)])
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
@@ -1851,10 +1881,15 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
             if name == "Making.lettersFrom":
                 sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
+            # This one looks at the note, to see how much of the stack is left.
+            spare = 3584 if name == "Making.build" else 0
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
-            w = call(name, stacks[24 * m + n], code, BLOCKS, *map(pool.where, words))[0]
+            w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]
             blocks_memory[:] = now()
             same_memory(name)
+            if pool.word(BLOCKS + NOTE) != spare:
+                sys.exit(f"{name} didn't put the note back the way it was.")
             theirs = [pool.where(t) for t in theirs]
             pool.right(name, theirs + [w] * (w != 0))
             if [pool.read(k, t) for t, (k, _) in zip(theirs, others)] != [x for _, x in others]:
@@ -1872,7 +1907,8 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                if unused >= most:
+                # Each level of a tree can take 256 boxes of the stack, and the last one wants 1280.
+                if unused >= most and not (spare and deep(can) > 8):
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")
@@ -1886,6 +1922,63 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
     print(f"{len(codes)} functions that make values ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}. Memory ran out in {ran_out} of them, every count was "
           f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all. {len(CATCHES)} "
           f"of the functions can catch the error, and that happened {caught} times.")
+
+
+# One whole part of Lean needs more memory than the rest: that much, and a taller stack.
+WHOLE, WHOLE_SIZE, TOWER, TOWER_SIZE = 0x7280000000, 2**20, 0x7290000000, 2**18
+
+
+def read_made(text):
+    """A value the way the Lean scripts write it: the number of the constructor, and then what's in it."""
+    value = lambda x: tuple(map(value, x)) if isinstance(x, list) else x
+    return value(json.loads(text))
+
+
+def check_algebra(name, least, code, cases, call, blocks_memory, now, same_memory, on):
+    """The algebra behind `grind`, from Lean itself: a formula goes in, and it comes back multiplied out and in order. The formulas come from Lean, and so do the right answers, which are those of the
+    very same function when Lean compiles it. Now and then the memory or the stack is too small, and somebody else may have the formula too, or a part of it."""
+    ran_out, products, longest = 0, 0, 0
+    for formula, right in cases:
+        known = {"often": random.choice([0, 0, 0.3, 1])}
+        w = build(FORMULA, formula, known)
+        parts = [formula] + [y for y in formula[1:] if isinstance(y, tuple)]
+        others = [(FORMULA, x) for x in random.sample(parts, random.randrange(len(parts) + 1))] if known["often"] else []
+        theirs = [build(k, x, known) for k, x in others]
+        # Half of it is more than any of these needs.
+        most, tallest = WHOLE_SIZE // 2, TOWER_SIZE // 2
+        unused, spare = random.choice([(most, tallest)] * 3 + [(random.randrange(200) * 8, tallest), (most, random.randrange(200) * 16)])
+        pool = Pool(blocks_memory, [w] + theirs, unused, WHOLE)
+        pool.put(WHOLE + NOTE, spare.to_bytes(8, "little"))
+        before = bytes(blocks_memory)
+        out = call(name, max(least, spare), code, WHOLE, pool.where(w))[0]
+        blocks_memory[:] = now()
+        same_memory(name)
+        theirs = [pool.where(t) for t in theirs]
+        pool.right(name, theirs + [out] * (out != 0))
+        if [pool.read(k, t) for t, (k, _) in zip(theirs, others)] != [x for _, x in others]:
+            sys.exit(f"{name} changed a value that isn't its own.")
+        if pool.word(WHOLE + NOTE) != spare:
+            sys.exit(f"{name} didn't put the note back the way it was.")
+        at_ = WHOLE + DESK
+        for a, size in [*pool.tiles, (WHOLE + len(blocks_memory), 0)]:
+            if before[at_ - WHOLE:a - WHOLE] != blocks_memory[at_ - WHOLE:a - WHOLE]:
+                sys.exit(f"{name} changed something outside of the pool.")
+            at_ = a + size
+        if out == 0:
+            ran_out += 1
+            if (unused, spare) == (most, tallest):
+                sys.exit(f"{name} said that memory ran out, and there was enough.")
+        elif pool.read(SUM, out) != right:
+            sys.exit(f"{name} gave another answer than Lean's own code.")
+        else:
+            n, rest = 0, right
+            while rest[0] == 1:
+                n, rest = n + 1, rest[3]
+            products, longest = products + n, max(longest, n)
+    if not len(cases) // 20 < ran_out < len(cases) // 2:
+        sys.exit(f"That wasn't a good test: memory or the stack ran out {ran_out} times.")
+    print(f"{name}, a whole part of Lean itself ({len(code)} bytes): the same answer as Lean's own code for {len(cases) - ran_out} formulas {on}, with {products} products in all, and up to {longest} in one. For "
+          f"{ran_out} others memory or the stack ran out. Every count was right afterwards.")
 
 
 def push(r, x):
