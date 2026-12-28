@@ -717,17 +717,22 @@ def closed (s : Now) : List (Known × Piece') :=
       if s.has.any (fun | .value v .. => v == k.v | _ => false) then parts.toList.filterMap fun p => if p.got || s.has.any (fun | .value v .. => v == p.v | _ => false) then none else some (k, p) else []
     | none => []
 /-- What's in the cell of `v`, and in the cells in there. -/
-def inside (s : Now) (v : Expr) : Array Expr := Id.run do
+def partsInside (s : Now) (v : Expr) : Array Piece' := Id.run do
   let mut out := #[]
   let mut open_ := #[v]
   while !open_.isEmpty do
     let x := open_.back!
     open_ := open_.pop
     let some { now? := some (_, _, parts), .. } := s.known.find? (·.v == x) | continue
-    let new := (parts.filterMap fun p => if p.got then none else some p.v).filter fun v => !out.contains v
+    let new := parts.filter fun p => !p.got && !out.any (·.v == p.v)
     out := out ++ new
-    open_ := open_ ++ new
+    open_ := open_ ++ new.map (·.v)
   return out
+def inside (s : Now) (v : Expr) : Array Expr := (s.partsInside v).map (·.v)
+
+/-- Is `v` still in a cell, and is there a word for it in there? Where registers ran out, that cell can be in another one. -/
+def isIn (s : Now) (v : Expr) : Bool :=
+  s.closed.any fun (_, p) => p.role == .linked && (p.v == v || s.packs && (s.partsInside p.v).any fun p => p.role == .linked && p.v == v)
 
 /-- Is `v` in `e`, or something that's in a cell in the cell of `v`, and nowhere else? -/
 def reaches (s : Now) (v e : Expr) : Bool :=
@@ -1047,7 +1052,7 @@ def majorOf? (f : Name) : MetaM (Option Nat) := do
   | _ => return none
 
 /-- Is `v` a value that has a name, or a link in a cell? -/
-def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == v)
+def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.isIn v)
 
 /-- `e`, with nothing left of the proofs in it. -/
 def withoutProofs (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do if (← isProof e) then return .done (mkConst ``True.intro) else return .continue)
@@ -1406,7 +1411,7 @@ partial def rootOf? (env : Environment) (e : Expr) : Option Expr := match e with
 def fieldIn? (s : Now) (e : Expr) : MetaM (Option Expr) := do
   let env ← getEnv
   let found ← IO.mkRef #[]
-  e.forEach fun e => do if !e.hasLooseBVars && !e.isFVar then if let some x := rootOf? env e then if (s.knownFor x).isSome || s.closed.any (·.2.v == x) then found.modify (·.push e)
+  e.forEach fun e => do if !e.hasLooseBVars && !e.isFVar then if let some x := rootOf? env e then if (s.knownFor x).isSome || s.isIn x || s.closed.any (·.2.v == x) then found.modify (·.push e)
   for e in ← found.get do
     unless (← mattersFor (← inferType e)) == .gone do return some e
   return none
@@ -1438,7 +1443,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | _ =>
   let native ← isNative (← inferType e)
   if e.isFVar then
-    if (s.knownFor e).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == e then return ← if linked || !native then ready .done else ready (.unbox e)
+    if (s.knownFor e).isSome || s.isIn e then return ← if linked || !native then ready .done else ready (.unbox e)
     unless native do return ← ready .done
   if native && isPure s e then
     -- Which case it is may be clear by now.
@@ -1481,7 +1486,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     unless spot.todo matches .done do return spot.inside fun z => mkAppN z args
   if e.isStringLit then return ← ready .row
   -- A function that somebody handed over. It gets one argument at a time.
-  if f.isFVar && args.size > 0 && ((s.knownFor f).isSome || s.closed.any fun (_, p) => p.v == f) then
+  if f.isFVar && args.size > 0 && ((s.knownFor f).isSome || s.isIn f) then
     let g := mkAppN f args.pop
     let some (α, β) := (← whnf (← inferType g)).arrow? | throwError "I can't call this function yet, because what it answers has another type each time:{indentExpr e}"
     return ← ready (.again (mkApp4 (mkConst ``applied) α β g (mkApp2 (mkConst ``Held.mk) α args.back!)) none)
@@ -2109,7 +2114,7 @@ partial def choosing (s : Now) (e : Expr) (places : List Nat) : MetaM Spot := do
     let some (_, _, which) := (← inferType same).eq? | throwError "no equation"
     let (e', is) ← turned major which same
     return { e, todo := .again e' is }
-  if s.closed.any fun (_, p) => p.role == .linked && p.v == major then unless ← isNative (← inferType major) do return { todo := .look major, e }
+  if s.isIn major then unless ← isNative (← inferType major) do return { todo := .look major, e }
   if let some k := s.knownFor major then
     unless ← isNative k.type do
       match k.now? with
@@ -3539,7 +3544,7 @@ where
 def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
+  let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.isIn x || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
   -- A function that this one got itself is an argument like any other, and stays in its place.
   let ms ← (args.zip (← find.fnArgs f args)).mapM fun (a, m) => do
     -- The world is an argument for the proofs.
@@ -3843,7 +3848,7 @@ def liftOf (root : Name) (s : Now) (e : Expr) : MetaM (Name × Expr) := do
       for x in (collectFVars {} e).fvarIds do
         let x := mkFVar x
         if x == libVar then continue
-        if (s.knownFor x).isSome || s.closed.any (·.2.v == x) || (← isNative (← inferType x)) then out := out.push x else
+        if (s.knownFor x).isSome || s.isIn x || s.closed.any (·.2.v == x) || (← isNative (← inferType x)) then out := out.push x else
           let some v ← x.fvarId!.getValue? | throwError "So far a new function can only remember values, and this one needs more than that, '{x}':{indentExpr e}"
           return ← there (← fieldsOut (e.replaceFVar x v)) n
       return (e, out)

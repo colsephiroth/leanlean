@@ -385,12 +385,17 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
       | .again args gives came line piece memory loans k =>
         pure <| Finish.again args (← all gives) (← all came) line (← all piece) (← all memory) (← all loans) k }
 
+def say (x : String) : MetaM Unit := do
+  let h ← IO.FS.Handle.mk "/tmp/say.txt" .append
+  h.putStrLn s!"{← IO.monoMsNow} {x}"
+
 /-- Go through the function. The first time, that's until there's a question. Then it goes on from there, once for each answer. `shared` remembers what's the same for all of them: the functions that it calls, for example. -/
 partial def allWays (r : Reader) (start : Reading) (parts : Array Expr) (body : Expr) (shared : IO.Ref Reading) (mark? : Option Mark := none) : MetaM Ways := do
   if r.trail.size > 40 then throwError "This has too many questions on one way."
   if let some m := mark? then setMCtx m.mctx
   let gs ← if mark?.isSome then pure r.gs else mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``List [0]) (sized ``Got))
   let r := { r with gs, names := (← getLCtx).numIndices }
+  if mark?.isNone then say s!"ways {r.self}"
   r.mark.set none
   let start := (mark?.map (·.state)).getD start
   let old ← shared.get
@@ -1008,6 +1013,7 @@ where
         let some ways := tries.find? fits |
           outOfRegisters backend name words.size
         pure ways
+    say s!"ways done {name} {ways.leaves.size}"
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
@@ -1073,6 +1079,7 @@ where
 
   /-- Lean likes to check proofs in the background. Here we wait for it, because without the proof there should be no code either. -/
   check (name compiled : Name) (type value : Expr) : MetaM Unit := do
+    say s!"check {compiled} {← value.numObjs}"
     try deep <| withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type, value }
     catch e => withOptions (fun o => (o.set `pp.maxSteps 2000).set `pp.deepTerms false) do throwError "The proof for '{name}' doesn't check, so there's no code for it. That's a mistake in the compiler.\n{e.toMessageData}"
 
