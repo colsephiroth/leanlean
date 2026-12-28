@@ -604,13 +604,10 @@ def asksHidden? (e : Expr) : MetaM (Option Expr) := do
   let all ← info.ctors.anyM fun ctor => return (← hiddenIn ctor).contains f
   return if all then some x else none
 
-/-- `x.hash` for a constructor without fields, like `Tm.leaf.hash`. That one isn't in memory, so it gets worked out. -/
+/-- What `x.hash` is, for a constructor `x`: the line of its definition for that one. A constructor without fields has no cell, so there it gets worked out each time. For any other one that happens when it's made. -/
 def workedOut (e : Expr) : MetaM Expr := do
   let some e' ← unfoldDefinition? e | throwError "I can't look into this function:{indentExpr e}"
-  let e' ← whnfCore e'
-  if let some c := e'.getAppFn.constName? then if (← getEnv).find? c matches some (.opaqueInfo _) then
-    throwError "This isn't in memory, because a constructor without fields has no cell:{indentExpr e}\nLean works it out with '{.ofConstName c}', and doesn't say what that does. So I can't tell which number it is."
-  return e'
+  whnfCore e'
 
 /-- Get ready for all the types in here that are only a choice between names, or only one thing: those can go in a register. -/
 partial def getReady (type : Expr) : MetaM Unit := do

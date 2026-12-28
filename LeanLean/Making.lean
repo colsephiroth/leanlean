@@ -23,6 +23,12 @@ open Lean Meta Elab
 set_option linter.panic false
 
 
+theorem word_of {x : UInt64} {n : Word} (h : n = x.toBitVec) : x = .ofBitVec n := h ▸ rfl
+theorem of_word {x n : UInt64} (h : n = x) : n.toBitVec = x.toBitVec := h ▸ rfl
+
+/-- `x`. When the program makes `x`, `f x` goes in its cell too, and that's `v`. The machine works out `v` first. -/
+@[reducible] def withKept.{u, v} {α : Type u} {β : Type v} (x : α) (_f : α → β) (_v : β) : α := x
+
 /-- What `f.compiled` needs to know about the second function of `f`. -/
 structure Low where
   name  : Name
@@ -147,6 +153,8 @@ structure Now where
   atom  : Expr
   /-- What the function said before, what it says now, and the proof that they're the same: for numbers that are in a register now. -/
   said  : List (Expr × Expr × Expr) := []
+  /-- Each `withKept x f z` in what's still to do, and the proof that `f x = z`. -/
+  owed  : List (Expr × Expr) := []
   /-- What came apart everywhere at once. The count never says it as a whole, but a proof that the function was given can still be about that. -/
   whole : List (Expr × Expr × Expr) := []
   /-- With references: the proof that what's in them now may be in them if the function stops here. -/
@@ -238,6 +246,8 @@ structure Maker where
   most   : Expr := default
   mark   : Expr := default
   sites? : Option (IO.Ref (Array Site)) := none
+  /-- For a function that only looks, and gives back a number: the type of that, with what it says about the number. -/
+  gives? : Option Expr := none
 
 /-- What `y` is made for: the bytes of a value, or a function in `New`. -/
 def Maker.yType (m : Maker) : Expr :=
@@ -256,8 +266,12 @@ def isNameType (type : Expr) : MetaM Bool := do
 def nativeTypes : List Name := [``UInt8, ``UInt16, ``UInt32, ``Char, ``UInt64, ``Bool, ``Nat]
 /-- Is this a type of numbers that a register can hold? -/
 def isNative (type : Expr) : MetaM Bool := do
-  let t ← whnfR type
-  return nativeTypes.any (t.isConstOf ·) || (← isNameType t)
+  let native (t : Expr) : MetaM Bool := do return nativeTypes.any (t.isConstOf ·) || (← isNameType t)
+  if ← native (← whnfR type) then return true
+  -- A name for one of those is one too, like `Expr.Data` for `UInt64`.
+  unless type.getAppFn.isConst do return false
+  let t ← whnf type
+  return sizeOfNumber.any fun (c, _) => t.isConstOf c
 
 /-- The number of a name that's written in the program. -/
 def nameNumber? (e : Expr) : MetaM (Option Nat) := do
@@ -537,6 +551,9 @@ where
   through : NameSet := .ofList [``Eq, ``Ne, ``LT.lt, ``LE.le, ``GT.gt, ``GE.ge, ``Not, ``And, ``Or, ``Iff, ``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HPow.hPow, ``HAnd.hAnd, ``HShiftRight.hShiftRight,
     ``HShiftLeft.hShiftLeft, ``Nat.succ, ``Nat.cast, ``NatCast.natCast, ``Int.toNat, ``Int.natAbs, ``Max.max, ``Min.min, ``BitVec.toNat, ``BitVec.ofNat, ``UInt64.toNat, ``UInt64.toBitVec, ``UInt64.ofBitVec, ``UInt8.toNat,
     ``UInt16.toNat, ``UInt32.toNat, ``Fin.val, ``noted, ``Decidable.decide, ``ite, ``Neg.neg, ``Int.ofNat, ``IntCast.intCast]
+
+/-- Has somebody given C for this function, for any kind of computer? -/
+def isC (env : Environment) (c : Name) : Bool := [x86, arm].any fun b => (b.callee? env c).any (·.isC)
 
 /-- Functions that could go right where they're used, but there aren't enough registers for that. So they get called. -/
 initialize setApart : IO.Ref NameSet ← IO.mkRef {}
@@ -1313,7 +1330,9 @@ where givesFor : MakeM Expr := do
   return .lam `r r (mkAppN (mkConst ``Gives) #[m.way.layout, m.way.C, m.desk, ghostOut madeType m.y, m.tail, ghostOut natType m.b, ghostOut natType m.n, .bvar 0]) .default
 
 /-- The type of the answer. -/
-def resultType : MakeM Expr := return mkApp2 (mkConst ``Subtype [1]) (mkApp2 (mkConst ``Prod [0, 0]) wordType poolType) (← giveUp.givesFor)
+def resultType : MakeM Expr := do
+  if let some type := (← read).gives? then return type
+  return mkApp2 (mkConst ``Subtype [1]) (mkApp2 (mkConst ``Prod [0, 0]) wordType poolType) (← giveUp.givesFor)
 
 /-! ## What to do next -/
 
@@ -1501,7 +1520,8 @@ def withParts (now : Expr) (roles : Array Role) (fields : Array Expr) (k : Array
 /-- Say `v.hash` with its name wherever it's about a value that's in a cell. After a `match` on `v`, that's `(pre.str s).hash`, and it would look as if somebody made a new value and asked for its hash. -/
 def Now.byName (s : Now) : Now :=
   let names := s.known.flatMap fun k => match k.now? with | some (_, _, parts) => parts.toList.filterMap fun p => p.hidden?.map (·, p.v) | none => []
-  if names.isEmpty then s else { s with cur := s.cur.replace fun e => if e.isApp then names.lookup e else none }
+  let byName (e : Expr) := e.replace fun e => if e.isApp then names.lookup e else none
+  if names.isEmpty then s else { s with cur := byName s.cur, owed := s.owed.map fun (e, h) => (byName e, h) }
 
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.isIn v)
@@ -1553,7 +1573,7 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
     -- Some of these start with a question too, like `Char.toUpper`.
     if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
-  else unless (← getsCalled c) || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
+  else unless (← getsCalled c) || isC env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -2112,7 +2132,20 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if let some linked := linked? then
         let spot ← find s args[j]! linked
         unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! j z)
-    return ← ready .alloc
+    -- What Lean keeps in there too comes first. The new cell has a place for each of those.
+    let first ← hiddenOf e
+    if first.isEmpty then return ← ready .alloc
+    return ← ready (.again (← first.foldlM (init := e) fun x h => do mkAppM ``withKept #[x, h.appFn!, ← workedOut h]) none)
+  if c == ``withKept && args.size == 5 then
+    let (x, h) := (args[2]!, args[4]!)
+    let role ← roleOf args[1]!
+    let put (z : Expr) := mkAppN f (args.set! 4 z)
+    let spot ← find s h (role == .linked)
+    unless spot.todo matches .done do return spot.inside put
+    if role != .linked && !isSmall h then return { todo := .bind, e := h, fill := put, whole := false }
+    unless x.isAppOf ``withKept do return ← ready .alloc
+    let spot ← find s x linked
+    return ← if spot.todo matches .alloc then ready .alloc else return spot.inside fun z => mkAppN f (args.set! 2 z)
   -- A field of a structure.
   if let some info ← getProjectionFnInfo? c then
     if _ : info.numParams < args.size then
@@ -2608,17 +2641,21 @@ partial def boxedIn (s : Now) (e : Expr) (args : Array Expr) : MetaM (Option Spo
 /-- The computed field `e`, of the value `x`. Once it's clear which constructor that is, there's a name for it. -/
 partial def hidden (s : Now) (e x : Expr) : MetaM Spot := do
   let put (z : Expr) := mkApp e.appFn! z
-  if let some (.ctorInfo c) := x.getAppFn.constName?.bind (← getEnv).find? then
-    if (← hiddenIn c.name).isEmpty then return { todo := .again (← workedOut e) none, e }
-    throwError "This asks a new value for something that Lean works out when it makes one. So far I can't do that:{indentExpr e}"
+  if x.getAppFn.constName?.bind (← getEnv).find? matches some (.ctorInfo _) then return { todo := .again (← workedOut e) none, e }
   let spot ← find s x true
   unless spot.todo matches .done do return spot.inside put
-  let some { now? := some (now, is, parts), .. } := s.knownFor x | return { todo := .look x, e }
+  let some { now? := some (now, is, parts), .. } := s.knownFor x | return { todo := if ← hasOwn x then .text else .look x, e }
   let there (new h : Expr) : MetaM Spot := do
     let f ← withLocalDeclD `z (← inferType x) fun z => do mkLambdaFVars #[z] (put z)
     return { todo := .again new (some (saying (← mkEq e new) (← mkCongrArg f h))), e }
   let some p := parts.find? fun p => p.hidden?.any (·.getAppFn == e.getAppFn) | there (put now) is
   there p.v is
+
+/-- Asking for a computed field of `x` has code of its own, if there are more than two constructors where it's in the cell. Otherwise the rest of the function would be there once for each constructor. -/
+partial def hasOwn (x : Expr) : MetaM Bool := do
+  let some c := (← whnf (← inferType x)).getAppFn.constName? | return false
+  let .inductInfo info ← getConstInfo c | return false
+  return (← info.ctors.filterM fun c => return !(← hiddenIn c).isEmpty).length > 2
 
 /-- Field `i` of the structure `b`. -/
 partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := do
@@ -3032,8 +3069,43 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : MetaM (List
     if (numeral? e).isSome || e'.isConstOf ``Bool.true || e'.isConstOf ``Bool.false || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || ((e'.isFVar || e'.isAppOf ``Char.mk) && (type.isConstOf ``Char || isShortType type)) then (e, e', h) :: s.said else s.said
   | none => s.said
 
+/-- Everything in `e` that waits for something that Lean keeps with it. -/
+def keptIn (e : Expr) : Array Expr :=
+  let rec go (e : Expr) : StateM (Std.HashSet Expr × Array Expr) Unit := do
+    unless e.isApp || e.isLet || e.isLambda || e.isMData || e.isProj do return
+    if (← get).1.contains e then return
+    modify fun (seen, out) => (seen.insert e, out)
+    match e with
+    | .app f a => go f; go a
+    | .letE _ t v b _ => go t; go v; go b
+    | .lam _ t b _ => go t; go b
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => pure ()
+    if e.isAppOfArity ``withKept 5 && !e.hasLooseBVars then modify fun (seen, out) => (seen, out.push e)
+  if (e.find? (·.isConstOf ``withKept)).isNone then #[] else (go e |>.run ({}, #[])).2.2
+
+/-- `f x = z`, for `withKept x f z`. -/
+def keptSame (e : Expr) : MetaM Expr := mkEq (mkApp (e.getArg! 3) (e.getArg! 2)) (e.getArg! 4)
+
+/-- What `Now.owed` says once `e` is `e'`. -/
+def Now.owing (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) (cur : Expr) : MetaM (List (Expr × Expr)) := do
+  let now := keptIn cur
+  if now.isEmpty then return []
+  let moved ← withLocalDeclD `z type fun z => do
+    (keptIn (fill z)).filterMapM fun k => do
+      let some (_, h) := s.owed.find? (·.1 == k.replaceFVar z e) | return none
+      let k' := k.replaceFVar z e'
+      let some same := same? | return some (k', saying (← keptSame k') h)
+      return some (k', saying (← keptSame k') (← mkAppM ``Eq.mp #[← mkCongrArg (← mkLambdaFVars #[z] (← keptSame k)) same, h]))
+  now.toList.mapM fun k => do
+    if let some h := moved.find? (·.1 == k) <|> s.owed.find? (·.1 == k) then return h
+    return (k, saying (← keptSame k) (← mkEqRefl (k.getArg! 4)))
+
 /-- Put `e'` in the place of the part that's next. -/
 def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) : MakeM Now := do
+  let now ← swapped
+  return { now with owed := ← s.owing type fill e e' same? now.cur }
+where swapped : MakeM Now := do
   let m ← read
   let y := ghostOut m.yType m.y
   let said ← s.renamed type e e' same?
@@ -3566,8 +3638,8 @@ def slotOf (p : Piece') : MetaM Expr := do
 /-- A cell is no array and no string. -/
 def noRow (cell : Expr) : Expr := saying (eqOf (mkConst ``Bool) (mkApp (mkConst ``Made.row) cell) (mkConst ``false)) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``false))
 
-/-- Get number `p` out of the cell of `v`. The cell stays as it is. -/
-def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM Expr := do
+/-- Get number `p` out of the cell of `v`. The cell stays as it is. With `just?`, all that's needed is the number `x`, and the proof that `p.v = x`. -/
+def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : Option (Expr → Expr → MakeM Expr) := none) : MakeM Expr := do
   let .inside n := p.role | throwError "that's no number"
   let some { now? := some (now, is, parts), word := w, .. } := s.knownFor v | throwError "I don't know which constructor this is:{indentExpr v}"
   let some i := s.has.findIdx? (·.isFor v) | throwError "I lost this value:{indentExpr v}"
@@ -3582,6 +3654,7 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
   let atType ← mkEq (← mkAppM ``GetElem?.getElem? #[ps, mkNatLit p.place]) (← mkAppM ``Option.some #[part])
   let at_ := saying atType (← mkEqRefl (← mkAppM ``Option.some #[part]))
   let put (x is' : Expr) : MakeM Expr := do
+      if let some just := just? then return ← just x is'
       noting (← mkEq p.v x) is' fun is' => do
         let s ← s.itself
         let cur := s.cur
@@ -4153,23 +4226,25 @@ def Now.madeOf (s : Now) (e : Expr) (parts : Array Piece') : MetaM Now := do
   let k :: known := s.known | return s
   return { s with known := { k with now? := some (e, saying (← mkEq k.v e) (← mkEqRefl e), parts) } :: known }
 
-/-- A new value with a computed field needs the number that Lean would work out for it, and so far nobody here does that. -/
-def notWorkedOut (e : Expr) : MetaM Unit := do
-  let some c := e.getAppFn.constName? | return
-  let hidden ← hiddenIn c
-  let some f := hidden[0]? | return
-  throwError m!"So far I can't make a value with '{.ofConstName c}'. Lean keeps '{.ofConstName f}' in there too, and I'd have to work that out first."
+/-- `withKept (withKept x f a) g b` is `x`, with `f x` and `g x` in front of its fields. -/
+partial def withoutKept (e : Expr) : Expr × Array Expr :=
+  if e.isAppOfArity ``withKept 5 then let (x, l) := withoutKept (e.getArg! 2); (x, l.push e) else (e, #[])
 
 /-- Make a cell for a constructor. -/
 def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
-  let e := spot.e
+  let (e, ks) := withoutKept spot.e
+  let spot := { spot with e }
   let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   if ← isChoice c.induct then return ← boxing s spot k
-  notWorkedOut e
   let fields := e.getAppArgs[c.numParams:].toArray
   let (roles, only?) ← rolesHere c e.getAppArgs
-  let there := (roles.zip fields).filter (·.1 != .gone)
+  let first ← ks.mapM fun k => do return (← roleOf (k.getArg! 1), k.getArg! 4)
+  let there := first ++ (roles.zip fields).filter (·.1 != .gone)
+  -- For each computed field, what it is and the proof that this is the number.
+  let isFirst ← ks.mapM fun k => do
+    let some (_, h) := s.owed.find? (·.1 == k) | throwError "I lost what goes in this cell:{indentExpr k}"
+    return (mkApp (k.getArg! 3) e, saying (← mkEq (mkApp (k.getArg! 3) e) (k.getArg! 4)) h)
   let type ← inferType e
   if let some only := only? then
     let x := fields[only]!
@@ -4226,21 +4301,26 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
       let l ← s.left
       let pre ← mkAppM ``And.intro #[s.fine, ← mkAppM ``And.intro #[nz, mkApp2 (mkConst ``rfl [1]) natType l]]
       calling f (args ++ #[ghost natType l, ← s.rest (links.length + 1), s.P]) pre fun P _ h => do
-        let h ← match ← asBytes c.cidx there.toList with | some is => mkAppM ``took_as #[h, saying (← mkEq (← madeOfValue type e) (← mkEqRhs is)) is] | none => pure h
+        let h ← match ← asBytes c.cidx there.toList isFirst with | some is => mkAppM ``took_as #[h, saying (← mkEq (← madeOfValue type e) (← mkEqRhs is)) is] | none => pure h
         withCell s spot a P h (s.has.drop (links.length + 1)) none fun s => do
           -- What's needed after a call comes back out of the cell under the names that it had before.
           if m.way.packs then
             let mut parts := #[]
             for ((r, x), j) in there.zipIdx do
               let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit j)) | throwError "I can't work out where the parts of this are:{indentExpr e}"
-              parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j }
+              parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j, hidden? := isFirst[j]?.map (·.1) }
             k (← s.madeOf e parts)
           else k s
 where
-  /-- A `Bool` or a name goes into its box as a byte. The cell with those bytes is the same one. -/
-  asBytes (tag : Nat) (there : List (Role × Expr)) : MetaM (Option Expr) := do
+  partOf (r : Role) (type x : Expr) : MetaM Expr := do
+    match r with
+    | .inside n => return insidePart n (← numberIn (← whnfR type) x)
+    | _ => return linkedPart (← madeOfValue type x)
+  /-- A `Bool` or a name goes into its box as a byte. The cell with those bytes is the same one. And so is the one with the numbers that Lean keeps in there too. -/
+  asBytes (tag : Nat) (there : List (Role × Expr)) (first : Array (Expr × Expr)) : MetaM (Option Expr) := do
     let mut parts := #[]
     let mut odd := #[]
+    let mut out := none
     for ((r, x), j) in there.toArray.zipIdx do
       match r with
       | .inside n =>
@@ -4249,7 +4329,17 @@ where
         parts := parts.push (insidePart n i)
         if n == 1 && !t.isConstOf ``UInt8 then odd := odd.push (j, i, ← if t.isConstOf ``Bool then pure (mkApp (mkConst ``bool_byte) x) else mkAppM ``Choice.in_byte #[x])
       | _ => parts := parts.push (linkedPart (← madeOfValue (← inferType x) x))
-    let mut out := none
+    -- First they're what Lean says they are, and then one after the other gets its number.
+    let mut before := parts
+    for ((x, _), j) in first.zipIdx do
+      before := before.set! j (← partOf there[j]!.1 (← inferType there[j]!.2) x)
+    for ((x, is), j) in first.zipIdx do
+      let (r, z') := there[j]!
+      let type ← inferType z'
+      let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (cellOf tag (before.set! j (← partOf r type z)).toList)
+      before := before.set! j (← partOf r type z')
+      let h := saying (eqOf madeType (f.beta #[x]) (f.beta #[z'])) (← mkCongrArg f is)
+      out := some (← match out with | none => pure h | some o => mkEqTrans o h)
     for (j, i, h) in odd do
       let f ← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (cellOf tag (parts.set! j (insidePart 1 z)).toList)
       let byte := mkApp (mkConst ``UInt8.toNat) (mkApp (mkConst ``UInt8.ofNat) i)
@@ -4836,6 +4926,17 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let there (v : Expr) : MakeM Now := do
     let some i := s.has.findIdx? (·.isFor v) | throwError "I lost this value:{indentExpr v}"
     s.front i
+  -- A number that Lean worked out when the value was made.
+  if let some x ← asksHidden? spot.e then
+    let type ← whnf (← inferType spot.e)
+    let low ← m.lowFor (.lam `x (← inferType x) (mkApp spot.e.appFn! (.bvar 0)) .default) #[x]
+    let there ← there x
+    return ← calling low.name #[ghost wordType m.desk, ghost (← inferType x) x, ← wordFor x, ← there.rest 1, s.P] there.fine fun r _ h => do
+      if type.isConstOf ``UInt64 then return ← naming `n wordType r fun n => do
+        let n := mkApp (mkConst ``UInt64.ofBitVec) n
+        noting (← mkEq spot.e n) (← mkAppM ``word_of #[h]) fun is => do k (← s.swap type spot.fill spot.e n (some is))
+      naming `n type r fun n => do
+        noting (← mkEq spot.e n) (← mkEqSymm h) fun is => do k (← s.swap type spot.fill spot.e n (some is))
   if c == ``natLess || c == ``natSame then
     let (a, b) := (args[0]!, args[1]!)
     let pre ← mkAppM ``nats_pre #[s.fine, ← s.holding a, ← s.holding b]
@@ -5391,7 +5492,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .closed v => closedNow s spot v running
       | .alloc =>
         -- Something of the same size may still be closed, and only its parts are needed. Opening it first may give its cell for this one.
-        if let some v ← sameSize? s spot.e then return ← gettingAt s v running
+        if let some v ← sameSize? s (withoutKept spot.e).1 then return ← gettingAt s v running
         making s spot running
       | .call => if (← isOnRefs spot.e) then callingOnRefs s spot running else callingOther s spot running
       | .ask p inst yes no =>
@@ -5541,23 +5642,23 @@ partial def costing (s : Now) : MakeM Expr := do
     if type.isConstOf ``Nat || (← neverAddress type) then return ← named spot.e true fun _ s => costing s
     plus (mkNatLit (← m.way.room [.inside 8])) (← named spot.e false fun _ s => costing s)
   | .alloc =>
-    let e := spot.e
+    let (e, ks) := withoutKept spot.e
     let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
-    notWorkedOut e
+    let first ← ks.mapM fun k => do return (← roleOf (k.getArg! 1), k.getArg! 4)
     if let some only ← onlyField? c.induct then
       let x := e.getAppArgs[c.numParams + only]!
       return ← named e ((s.knownFor x).any (·.free)) fun _ s => costing s
-    let kinds := (← rolesOf c.name).toList.filterMap fun r => match r with | .gone => none | .inside n => some (LeanLean.Kind.inside n) | .linked => some .linked
+    let kinds := (first.map (·.1) ++ (← rolesOf c.name)).toList.filterMap fun r => match r with | .gone => none | .inside n => some (LeanLean.Kind.inside n) | .linked => some .linked
     if kinds.isEmpty then
       return ← named e true fun v s => do
         let is := saying (← mkEq v e) (← mkEqRefl e)
         costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (e, is, #[]) } else k }
     plus (mkNatLit (← m.way.room kinds)) (← named e false fun _ s => do
       unless m.way.packs do return ← costing s
-      let there := ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).filter (·.1 != .gone)
+      let there := first ++ ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).filter (·.1 != .gone)
       -- What went in there isn't in a register any more, unless it's needed itself.
       let s := { s with has := s.has.filter fun h => match h with | .value v .. => !(there.any (·.2 == v)) || mentions v s.cur | _ => true }
-      costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j })))
+      costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j, hidden? := ks[j]?.map fun k => mkApp (k.getArg! 3) e })))
   | .close =>
     let (f, env) ← liftOf m.root s spot.e
     m.place (← m.lowFor (← liftWhat f) #[])
@@ -5792,13 +5893,30 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
         go how more
   go { careful, done } 5
 
+/-- The C that this function calls, or that somebody calls who it calls. -/
+def trustsOf (backend : Backend) (env : Environment) (f : Name) : Array Name := ((backend.callee? env f).map (·.trusts)).getD #[]
+
 /-- Compile this one, and first everything that it calls. -/
 partial def compileLow (backend : Backend) (name : Name) (deep : Nat := 100) : TermElabM Unit := do
   if (← getEnv).contains (name ++ backend.names ++ `code) then return
   if deep == 0 then throwError "too many functions"
   let some low := (lows.getState (← getEnv)).find? (·.name == name) | throwError "I lost '{name}'."
   for u in low.uses do compileLow backend u (deep - 1)
-  compile backend (mkIdent name)
+  let env ← getEnv
+  let theirs := low.uses.foldl (fun l u => (trustsOf backend env u).foldl (fun l c => if l.contains c then l else l.push c) l) #[]
+  trusting theirs 20
+where
+  /-- With a condition for each bit of C that it calls, and no other. -/
+  trusting (cs : Array Name) : Nat → TermElabM Unit
+    | 0 => throwError "I can't find out which C '{name}' calls."
+    | more + 1 => do
+      let before ← saveState
+      nowTrusts.set cs
+      try compile backend (mkIdent name) (cs.map mkIdent) catch e =>
+        let .internal id _ := e | throw e
+        unless id == needsTrust do throw e
+        before.restore
+        trusting (← nowTrusts.get) more
 
 /-- Compile it right away. If there aren't enough registers to do it the best way, there's one that needs fewer. -/
 def compileNow (backend : Backend) (low : Low) (how : Going) : TermElabM Unit := do
@@ -5840,9 +5958,14 @@ def withNames (what : Expr) (taken : List Name := []) : Expr := match what with
 /-- What somebody from outside may count on, with no names in it that are only there for the proofs: `f.compiled`. -/
 partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (code compiled : Name) : TermElabM Unit := do
   let _ : Size := ⟨backend.bits⟩
-  let named (part : Name) : Expr := let c := mkConst (low.name ++ backend.names ++ part); if low.lib then mkApp c libVar else c
-  let proof := named `compiled
+  let trusts := trustsOf backend (← getEnv) low.name
   controlAt MetaM fun run => onlyLib way <| run do
+  -- For each bit of C that it calls there's a condition, and then it's about any real chip.
+  withLocalDeclsD (if trusts.isEmpty then #[] else #[(`real, fun _ => pure (mkConst backend.real))]) fun real => do
+  withLocalDeclsDND (← trusts.mapM fun c => do
+    return (Name.mkSimple s!"trust_{c.getString!}", ← conditionFor backend real[0]! c (((backend.callee? (← getEnv) c).map (·.stack)).getD 0))) fun that => do
+  let named (part : Name) : Expr := let c := mkAppN (mkConst (low.name ++ backend.names ++ part)) (real ++ that); if low.lib then mkApp c libVar else c
+  let proof := named `compiled
   lambdaTelescope (withNames what) fun xs v => onlyOurs do
     let (type, isNew, onRefs) ← answerOf_ v
     let some inst ← madeOf? type | throwError "I can't describe what this is made of:{indentExpr type}"
@@ -5973,7 +6096,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let bare := bareGhosts claim
           let some value ← sameBare claim bare value | throwError "I can't say this in a simpler way:{indentExpr claim}"
           let claim := bare
-          let hyps := (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R₀, P, fine] ++ ending ++ small ++ kept ++ conditions
+          let hyps := real ++ that ++ (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R₀, P, fine] ++ ending ++ small ++ kept ++ conditions
           let whole ← instantiateMVars (← mkLambdaFVars hyps value)
           let claim ← instantiateMVars (← mkForallFVars hyps claim)
           withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type := claim, value := whole }
@@ -6073,6 +6196,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     i := i + 1
     name := base.appendIndexAfter i
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
+  if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
   let measure? ← measureFor? what
   let used ← IO.mkRef (#[] : Array Low)
   let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do
@@ -6372,6 +6496,48 @@ where
       let low : Low := { name, chip, what, need? := some need, most, lib := true, spare := true, handed := true }
       modifyEnv (lows.addEntry · low)
       return low
+  /-- A function for `x.hash`. It only looks at `x`, and gives back the number with the proof. -/
+  justLooking (name : Name) : TermElabM Low := do
+    let chip := backend.names
+    lambdaTelescope what fun xs e => onlyOurs do
+      let x := xs[0]!
+      let type ← inferType x
+      withLocalDeclsDND #[(`desk, ghostType wordType), (`x, ghostType type), (`w, wordType), (`R, ghostType holdersType), (`P, markBorrowed poolType)] fun all => do
+      let #[desk, x', w, R, P] := all | throwError "I lost an argument."
+      let v := ghostOut type x'
+      let f := e.appFn!
+      let answer ← whnf (← inferType e)
+      -- A number of 64 bits goes back as a word.
+      let whole := answer.isConstOf ``UInt64
+      let bits (e : Expr) := if whole then mkApp (mkConst ``UInt64.toBitVec) e else e
+      let answer := if whole then wordType else answer
+      let is ← withLocalDeclD `n answer fun n => do mkLambdaFVars #[n] (eqOf answer n (bits (mkApp f v)))
+      let gives := mkApp2 (mkConst ``Subtype [1]) answer is
+      let lost := mkConst ``Nat.zero
+      let maker : Maker := { way, desk := ghostOut wordType desk, y := lost, R, b := lost, n := lost, answer, made := lost, what, self := default, args := #[v], values := #[v], params := all, root, gives? := some gives
+                             lowFor := fun w _ => throwError "I didn't expect this call:{indentExpr w}" }
+      let has := [Has.value v w v false]
+      let fineType := way.fine maker.desk P (← sayAll has maker.tail)
+      withLocalDeclD `h fineType fun h => do
+        let body ← (noting fineType h fun fine => do
+          let s : Now := { P, fine, has, known := [{ v, word := w, type, free := false }], cur := lost, same := lost, needs := lost, atom := lost, short := true, bits := ← way.natBits, intBits := ← way.intBits }
+          let result (n h : Expr) : MakeM Expr := return mkApp4 (mkConst ``Subtype.mk [1]) answer is (bits n) (saying (eqOf answer (bits n) (bits (mkApp f v))) (← if whole then mkAppM ``of_word #[h] else pure h))
+          looking s v fun s => do
+            let some { now? := some (now, same, parts), .. } := s.knownFor v | throwError "I don't know which constructor this is:{indentExpr v}"
+            -- `f now = f v`
+            let same ← mkEqSymm (← mkCongrArg f same)
+            let some p := parts.find? fun p => p.hidden?.any (·.getAppFn == f.getAppFn) | result (← workedOut (mkApp f now)) same
+            loading s v p (fun _ => throwError "there's nothing more to do") (just? := some fun n h => do result n (← mkEqTrans (← mkEqSymm h) same)) : MakeM Expr).run maker
+        let value ← nameProofs name false (← instantiateMVars body)
+        let own := all.push h
+        addDecl <| .defnDecl { name, levelParams := [], type := ← mkForallFVars own gives, value := ← mkLambdaFVars own value, hints := .regular 0, safety := .safe }
+    let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
+    setEnv env
+    -- Nobody should look into it to see if two calls are the same. With many constructors that would take forever.
+    setIrreducibleAttribute name
+    let low : Low := { name, chip, what }
+    modifyEnv (lows.addEntry · low)
+    return low
   /-- What the function does, instead of its name. -/
   opening (s : Now) : MakeM Now := do
     let some (e', same?) ← inside? s.cur | return s
@@ -6570,7 +6736,7 @@ where
     type.getAppArgs.anyM fun α => do if (← inferType α).isSort then isNat α else return false
 
 /-- `compile_def` for a function that makes a value: first the second function of `f` and of everything that it calls, then the code for each of them, and then the claim. -/
-partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``leanCounts) (other : Name := .anonymous) : TermElabM Unit :=
+partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``leanCounts) (other : Name := .anonymous) (may : Array Name := #[]) : TermElabM Unit :=
     withOptions (fun o => maxRecDepth.set o (max (maxRecDepth.get o) 4000)) <| withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   let _ : Size := ⟨64⟩
   let name ← realizeGlobalConstNoOverloadWithInfo f
@@ -6588,10 +6754,14 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let what := (← ranOf? name after).getD what
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
-  let low ← withSpare (some name) false fun how => do
-    let low ← makeLow way backend after [] what how
-    compileNow backend low how
-    return low
+  asked.set (some { root := name, may })
+  let low ← try withSpare (some name) false fun how => do
+      let low ← makeLow way backend after [] what how
+      compileNow backend low how
+      return low
+    finally asked.set none
+  let trusts := trustsOf backend (← getEnv) low.name
+  for c in may do unless trusts.contains c do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
   -- The claim.
   let code := after ++ `code
   addAndCompile <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkConst (low.name ++ backend.names ++ `code), hints := .abbrev, safety := .safe }
@@ -6635,20 +6805,24 @@ def decidedOf (backend : Backend) (name : Name) : MetaM Name := do
   return new
 
 /-- **Which way?** Code that only uses registers is small and quick, so that comes first. If a number may not fit in one, there's the way through a pool, where it can be of any size. -/
-def compileEither (backend : Backend) (f : Ident) (name : Name) : TermElabM Unit := do
-  if ← makesValue name then return ← compileMaking backend f
+def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Array Ident := #[]) : TermElabM Unit := do
+  let may ← trusting.mapM fun c => do
+    let c' ← realizeGlobalConstNoOverloadWithInfo c
+    unless (backend.callee? (← getEnv) c').any (·.isC) do throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
+    return c'
+  if ← makesValue name then return ← compileMaking backend f (may := may)
   let before ← saveState
   if ← keepsValue name then
     -- Without a pool, there's nobody who could clean the value up.
-    try return ← compileMaking backend f catch e =>
+    try return ← compileMaking backend f (may := may) catch e =>
       before.restore
       -- The other way can't do that either, and it would only ask for an `@&`.
       if e.toMessageData.hasTag (· == `swapped) then throw e
-    return ← compile backend f
-  try compile backend f catch e =>
+    return ← compile backend f trusting
+  try compile backend f trusting catch e =>
     unless ← hasNat name do throw e
     before.restore
-    try compileMaking backend f catch _ => before.restore; throw e
+    try compileMaking backend f (may := may) catch _ => before.restore; throw e
 
 /-- The function to compile when somebody asks for this one. -/
 def decided (backend : Backend) (f : Ident) (name : Name) : MetaM (Ident × Name) := do
@@ -6669,12 +6843,17 @@ elab "compile_def " f:ident " at " &"any" &" size" : command => compileAny x86 f
 /-- `compile_def f at any size`, for a 64-bit Arm. -/
 elab "compile_def " f:ident " at " &"any" &" size" " for " &"arm" : command => compileAny arm f
 
+/-- What `compile_def f` does, and `compile_def f trusting g`. -/
+def compileEitherOf (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : Lean.Elab.Command.CommandElabM Unit := do
+  let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
+  Lean.Elab.Command.liftTermElabM do
+    let (f, name) ← decided backend f name
+    compileEither backend f name trusting
+
 elab_rules : command
-  | `(command| compile_def $f:ident) => do
-    let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
-    Lean.Elab.Command.liftTermElabM do let (f, name) ← decided x86 f name; compileEither x86 f name
-  | `(command| compile_def $f:ident for arm) => do
-    let name ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload f)
-    Lean.Elab.Command.liftTermElabM do let (f, name) ← decided arm f name; compileEither arm f name
+  | `(command| compile_def $f:ident) => compileEitherOf x86 f
+  | `(command| compile_def $f:ident for arm) => compileEitherOf arm f
+  | `(command| compile_def $f:ident trusting $cs:ident*) => compileEitherOf x86 f cs
+  | `(command| compile_def $f:ident for arm trusting $cs:ident*) => compileEitherOf arm f cs
 
 end LeanLean.Compile.Command

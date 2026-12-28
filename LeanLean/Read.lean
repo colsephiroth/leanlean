@@ -67,6 +67,16 @@ structure Backend extends Computer where
 /-- Something that the compiler says about `Pieces`, for this kind of computer. -/
 def Backend.of (b : Backend) (c : Name) (args : Array Expr) : Expr := mkAppN (mkConst c) (#[mkConst b.pieces] ++ args)
 
+/-- Somebody asked for `root`, and said which C they trust. That one can be made of many functions, and each of them only trusts what it calls. -/
+structure Asked where
+  root : Name
+  may  : Array Name
+
+initialize asked : IO.Ref (Option Asked) ← IO.mkRef none
+/-- It turns out what C this function calls. Then it starts again, with a condition for each of those. -/
+initialize needsTrust : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsTrust
+initialize nowTrusts : IO.Ref (Array Name) ← IO.mkRef #[]
+
 /-- What's known about the machine code of `f`. -/
 def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := b.toComputer.callee?
 
@@ -938,6 +948,8 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if let .str _ "_choice" := c then return ← set false
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
+  -- Lean has some that only have C, like `mixHash`.
+  if ((← read).backend.callee? env c).any (·.isC) then return ← set true
   if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false
   if let .str t "ctorIdx" := c then if ← isChoice t then return ← set false
   if ← isCalled c then return ← set true
@@ -2589,8 +2601,13 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do
     unless r.trust?.any (·.that.any (·.1 == c)) do
+      let asked? ← asked.get
+      if asked?.any (·.may.contains c) then
+        nowTrusts.modify (·.push c)
+        throw (.internal needsTrust)
       let why := if callee.isC then m!"'{c}' is C, and nobody has proved what it does." else m!"'{f}' calls '{c}'. That's C, and nobody has proved what it does."
-      throwError "{why}\nTo use it anyway, say so: compile_def {r.self}{r.backend.after} trusting {c}. Then the claim gets a condition that everyone can see."
+      let all := match asked? with | some a => a.may.push c | none => #[c]
+      throwError "{why}\nTo use it anyway, say so: compile_def {(asked?.map (·.root)).getD r.self}{r.backend.after} trusting {MessageData.joinSep (all.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
   let that (c : Name) : Expr := ((r.trust?.map (·.that)).getD #[]).find? (·.1 == c) |>.map (·.2) |>.getD (mkConst c)
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
@@ -2971,7 +2988,8 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       let (now, h) ← openSeen s
       return ← next (put r.val) (← swap r.val now h (put (.bvar 0))) last
     if let some (.ctorInfo c) := r.val.getAppFn.constName?.bind (← getEnv).find? then
-      if (← hiddenIn c.name).isEmpty then return ← goThrough (← workedOut (put r.val)) last
+      let _ := c
+      return ← goThrough (← workedOut (put r.val)) last
     oops e "Lean works this out when it makes a value, and so far I can only load it from one that's there already."
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>
