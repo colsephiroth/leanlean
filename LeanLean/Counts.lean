@@ -111,6 +111,7 @@ structure Counts (L : Layout) where
   bytesTag : Nat
   textTag  : Nat
   bigTag   : Nat
+  refTag   : Nat
   bytesMark : Nat
   bigRoom : Bits
   bigSize : Bits
@@ -140,6 +141,7 @@ structure Counts (L : Layout) where
     (roomAt + 8 ≤ L.rows.lettersAt ∨ L.rows.lettersAt + 8 ≤ roomAt)
   row_small : L.rows.linksAt < 2 ^ 31 ∧ L.rows.bytesAt < 2 ^ 31 ∧ L.rows.textAt < 2 ^ 31
   big_tags  : bigTag < 2 ^ tag.width ∧ arrayTag ≠ bigTag ∧ bytesTag ≠ bigTag ∧ textTag ≠ bigTag
+  ref_tag   : refTag < 2 ^ tag.width
   big_first : headAt + 8 ≤ bigAt ∧ L.rows.sizeAt + 8 ≤ bigAt ∧ roomAt + 8 ≤ bigAt ∧ bigAt % 8 = 0 ∧ bigAt < 2 ^ 31
   big_apart : bigRoom.Apart bigSize
   big_sign  : bigSign.width = 1 ∧ bigRoom.Apart bigSign ∧ bigSize.Apart bigSign
@@ -364,6 +366,7 @@ def leanCounts : Counts leanLayout where
   bytesTag := 248
   textTag  := 249
   bigTag   := 250
+  refTag   := 253
   bigRoom  := { shift := 0, width := 31 }
   bigSize  := { shift := 32, width := 31 }
   bigSign  := { shift := 63, width := 1 }
@@ -397,6 +400,7 @@ def leanCounts : Counts leanLayout where
   row_letters := by decide
   row_small := by decide
   big_tags := by decide
+  ref_tag := by decide
   big_first := by decide
   big_apart := by simp only [Bits.Apart]; omega
   big_sign := ⟨rfl, by simp only [Bits.Apart]; omega, by simp only [Bits.Apart]; omega⟩

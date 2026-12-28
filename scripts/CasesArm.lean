@@ -32,6 +32,7 @@ import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Arm.Handed
+import Tests.Arm.Refs
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 
@@ -191,6 +192,9 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
+  -- Functions that work with references.
+  for (name, f, bytes) in codes_of Tests.Refs do
+    IO.println s!"refs;Refs.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"
   -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
   for (name, f, bytes) in codes_of Tests.Handed do
     IO.println s!"hand;Handed.{name};{← stacks claims f `arm};{numbers (bytes.map (·.toNat))}"

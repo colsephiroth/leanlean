@@ -15,6 +15,7 @@
     "handed",
     "closures",
     "with-io",
+    "references",
     {
      "name": "Hand values both ways",
      "state": "scope"
@@ -2740,7 +2741,7 @@
    "state": "built",
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
-   "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
    "proof": [
     {
      "of": "LeanLean.each_way",
@@ -2804,6 +2805,87 @@
    "kids": [
     "make-values",
     "layout"
+   ]
+  },
+  {
+   "id": "references",
+   "name": "References",
+   "state": "built",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
+   "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
+   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one.",
+   "proof": [
+    {
+     "of": "LeanLean.Fine.ref_swap",
+     "show": "One instruction writes a new link into a reference. Afterwards the store says what's in there now, every count is still right, and whoever wrote it holds what was in there before.",
+     "start": "A pool that's in order. Somebody holds a reference and a value, and the store says what's in each reference.",
+     "steps": [
+      {
+       "say": "Find the cell of the reference.",
+       "why": "The word for a reference leads to a cell that has its number. The store says what that number has in it, and the link in the cell stands for just that.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      },
+      {
+       "say": "Only the eight boxes of the link change.",
+       "why": "No two cells share a box, and the head of this one lies in other boxes. So all other cells say what they said before, and this one still has its number and its count.",
+       "by": [
+        "LeanLean.Good.swap"
+       ]
+      },
+      {
+       "say": "Every count is still right.",
+       "why": "Before, the old value had a link here, and somebody held the new one. Now it's the other way round. For each cell, the links and the holders together are as many as before, so no count has to change."
+      },
+      {
+       "say": "No other value has changed.",
+       "why": "A value may lead to this reference. But then it only says which reference it is, and never what's in there. So a list with this reference in it is still the same list."
+      },
+      {
+       "say": "The new store is right too.",
+       "why": "This number has the new thing now. No other cell has this number, and the other references are as they were.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      }
+     ],
+     "end": "So writing takes one instruction, and then the old value gets cleaned up. All of this is about a pool, and a pool belongs to one thread. If another thread could write here too, nobody could say for sure what's in there.",
+     "see": [
+      "four-rules",
+      "make-values"
+     ]
+    }
+   ],
+   "on": [
+    "LeanLean/Refs.lean",
+    "LeanLean/Doing.lean",
+    "LeanLean/Doings.lean",
+    "LeanLean/Does.lean"
+   ],
+   "tried": [
+    "Tests/Refs.lean",
+    "Tests/X86/Refs.lean",
+    "Tests/X86/RefsClaims.lean",
+    "Tests/Arm/Refs.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Doing",
+     "name": "Doing",
+     "purpose": "What a function does with references, as a list of steps: read this one, write that one, make a new one. `compile_def` writes it down for each function, and proves that with Lean's own references it's the same function.",
+     "math": "a step is done(y), read(r, k), write(r, x, k) or new(x, k), where k is what comes next, for each thing that the step can give",
+     "english": "`k` gets what was in the reference, or the new reference, and says how it goes on."
+    },
+    {
+     "lean": "LeanLean.MakesOn",
+     "name": "MakesOn",
+     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0 if there's no room."
+    }
+   ],
+   "kids": [
+    "with-io",
+    "make-values"
    ]
   },
   {
@@ -4049,6 +4131,42 @@
      "lean": "LeanLean.leanCounts",
      "name": "leanCounts",
      "purpose": "Where Lean counts who holds a value, and when a value stays for good."
+    }
+   ]
+  },
+  {
+   "id": "four-rules",
+   "name": "What a reference does",
+   "state": "trusted",
+   "how": "Four rules, not proved",
+   "does": "You read what was written last. Writing changes that one reference and no other. A new reference is none of the ones that there are. And when a function is done, nothing changes any more. These rules are only for references that no other thread can get to, and each claim has that as a condition.",
+   "why": "Lean seals off `mkRef`, `get` and `set`, so no theorem can say what they do. Somebody has to write it down.",
+   "wrong": "The code would still do what the rules say, but that wouldn't be what Lean's own references do. The rules are a definition and not an axiom, so they can't make anything false provable.",
+   "tested": "Ten compiled functions that use references ran thousands of times on real chips, and what was in the references was compared with what should be. Nobody has compared them with references that Lean's own runtime made.",
+   "by": [
+    "real-chips"
+   ],
+   "marks": [
+    "LeanLean.Doing.on"
+   ],
+   "on": [
+    "LeanLean/Doing.lean | noncomputable def on"
+   ],
+   "tried": [
+    "Tests/X86/RefsClaims.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Doing.on",
+     "name": "on",
+     "purpose": "The four rules, one line for each.",
+     "math": "on(done(y), S) = (y, S), on(read(r, k), S) = on(k(S(r)), S), on(write(r, x, k), S) = on(k(S(r)), S[r ↦ x]) and on(new(x, k), S) = on(k(r'), S[r' ↦ x]), where r' is the next reference that isn't in S",
+     "english": "`S` is what's in the references. If `r` isn't in it, nobody promises anything."
+    },
+    {
+     "lean": "LeanLean.EnoughRefs",
+     "name": "EnoughRefs",
+     "purpose": "Lean doesn't say that there's always another reference to make. Whoever wants to say something about a new one assumes this."
     }
    ]
   },

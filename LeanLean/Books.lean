@@ -102,11 +102,12 @@ def kinds (o : Obj) : List Kind := o.parts.map Part.kind
 def links (o : Obj) : List Word := o.parts.filterMap Part.link?
 /-- How many boxes it has. -/
 def room (L : Layout) (o : Obj) : Nat := match o.form with
-  | .cell => L.room o.kinds
+  | .cell | .ref _ => L.room o.kinds
   | .array r | .bytes r _ | .text r _ _ | .big r _ _ => r
-/-- What its head says about its links and its size. -/
+/-- What its head says about its links and its size. For a reference it says 0 links, and everybody knows that it has one. -/
 def marks {L : Layout} (C : Counts L) (o : Obj) : Nat × Nat := match o.form with
   | .cell => (o.links.length, L.room o.kinds)
+  | .ref _ => (0, L.room o.kinds)
   | .bytes .. => (C.bytesMark, 0)
   | .array _ | .text .. | .big .. => (0, 0)
 def tile (L : Layout) (o : Obj) : Tile := (o.at_.toNat, o.room L)
@@ -114,15 +115,15 @@ end Obj
 
 theorem Layout.size_le_room (L : Layout) (ks : List Kind) : L.size ks ≤ L.room ks := by simp only [room]; omega
 
-/-- The cells of `M` are in `M'` too, maybe with other counts. -/
-def Within (M M' : List Obj) : Prop := ∀ o ∈ M, ∃ p ∈ M', p.at_ = o.at_ ∧ p.tag = o.tag ∧ p.parts = o.parts ∧ p.form = o.form
+/-- The cells of `M` are in `M'` too, maybe with other counts, and maybe with something else in a reference. -/
+def Within (M M' : List Obj) : Prop := ∀ o ∈ M, ∃ p ∈ M', p.at_ = o.at_ ∧ p.tag = o.tag ∧ (o.form.isRef = false → p.parts = o.parts) ∧ p.form = o.form
 
 /-- Whatever a cell of `M` links to is in `M`. -/
 def Closed (L : Layout) (M : List Obj) : Prop := ∀ o ∈ M, ∀ a ∈ o.links, L.real a → a ∈ M.map Obj.at_
 
 /-- **Math:** if P(M, w) and the cells of M are in M', then P(M', w). If P(M, w), and M' has some of the cells of M, w among them if it's an address, and everything that those link to, then P(M', w).
 
-**English:** what `P` says about a word depends only on the cells that you can get to from there. More cells, or other counts, change nothing, and neither does it when a cell goes that nobody could get to. -/
+**English:** what `P` says about a word depends only on the cells that you can get to from there. More cells, other counts, or something else in a reference change nothing, and neither does it when a cell goes that nobody could get to. -/
 structure Stays (L : Layout) (P : List Obj → Word → Prop) : Prop where
   grow : ∀ {M M' w}, Within M M' → P M w → P M' w
   keep : ∀ {M M' w}, (M.map Obj.at_).Nodup → Within M' M → Closed L M' → (∀ o ∈ M, L.real o.at_) → P M w → (L.real w → w ∈ M'.map Obj.at_) → P M' w
@@ -146,6 +147,7 @@ inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
   | text {w : Word} {bs : List UInt8} {l : Nat} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .text r bs l) : Is L M w (.text bs l)
   /-- For a function, the value itself says which words stand for it. It can only go by what's in the cells that the word leads to, and there's always an ordinary value there too. -/
   | fn {w : Word} {m : Made} {stands : List Obj → Word → Prop} (cell : Is L M w m) (stays : Stays L stands) (is : stands M w) : Is L M w (.fn stands)
+  | ref {w : Word} {i : Nat} (o : Obj) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .ref i) : Is L M w (.ref i)
 
 variable {M M' : List Obj} {R T : List Word} {a w : Word}
 
@@ -197,9 +199,9 @@ theorem same_obj {o p : Obj} (h : (M.map Obj.at_).Nodup) (x : o ∈ M) (y : p �
     · exact absurd (e ▸ List.mem_map_of_mem (f := Obj.at_) x') h.1
     · exact ih h.2 x' y'
 
-theorem Within.refl : Within M M := fun o h => ⟨o, h, rfl, rfl, rfl, rfl⟩
-theorem Within.perm (p : M.Perm M') : Within M M' := fun o h => ⟨o, p.mem_iff.1 h, rfl, rfl, rfl, rfl⟩
-theorem Within.tail (o : Obj) : Within M (o :: M) := fun p h => ⟨p, .tail _ h, rfl, rfl, rfl, rfl⟩
+theorem Within.refl : Within M M := fun o h => ⟨o, h, rfl, rfl, fun _ => rfl, rfl⟩
+theorem Within.perm (p : M.Perm M') : Within M M' := fun o h => ⟨o, p.mem_iff.1 h, rfl, rfl, fun _ => rfl, rfl⟩
+theorem Within.tail (o : Obj) : Within M (o :: M) := fun p h => ⟨p, .tail _ h, rfl, rfl, fun _ => rfl, rfl⟩
 
 theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L M' w m := by
   induction i with
@@ -209,12 +211,13 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   | big o r ws mem at_ form is none_ top => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .big p r ws k (a.trans at_) (d.trans form) is none_ top
   | bigInt o r ws mem at_ form is none_ top => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bigInt p r ws k (a.trans at_) (d.trans form) is none_ top
   | bare i small word => exact .bare i small word
-  | boxed o mem is at_ tag form parts => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .boxed p k is (a.trans at_) (b.trans tag) (d.trans form) (c.trans parts)
-  | cell o mem some_ at_ tag form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .cell p k some_ (a.trans at_) (b.trans tag) (d.trans form) words (c.trans parts) ih
-  | array o r mem at_ form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .array p r k (a.trans at_) (d.trans form) words (c.trans parts) ih
+  | boxed o mem is at_ tag form parts => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .boxed p k is (a.trans at_) (b.trans tag) (d.trans form) ((c (by rw [form]; rfl)).trans parts)
+  | cell o mem some_ at_ tag form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .cell p k some_ (a.trans at_) (b.trans tag) (d.trans form) words ((c (by rw [form]; rfl)).trans parts) ih
+  | array o r mem at_ form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .array p r k (a.trans at_) (d.trans form) words ((c (by rw [form]; rfl)).trans parts) ih
   | bytes o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bytes p r k (a.trans at_) (d.trans form)
   | text o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .text p r k (a.trans at_) (d.trans form)
   | fn _ stays is ih => exact .fn ih stays (stays.grow h is)
+  | ref o mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .ref p k (a.trans at_) (d.trans form)
 
 theorem uses_pos {o : Obj} (h : o ∈ M) (m : a ∈ o.links) : 0 < uses M a := by
   induction M with
@@ -229,11 +232,11 @@ theorem Right.closed (h : Right L M R) : Closed L M := fun _ m a ha e => h.there
 /-- **Nothing that's still in use is lost.** If some cells are gone, but what's left is closed, then whatever is left stands for what it stood for. -/
 theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M') (real : ∀ o ∈ M, L.real o.at_) {w : Word} {m : Made} (i : Is L M w m) :
     (L.real w → w ∈ M'.map Obj.at_) → Is L M' w m := by
-  have find {o : Obj} (mem : o ∈ M) {w : Word} (at_ : o.at_ = w) (l : L.real w → w ∈ M'.map Obj.at_) : ∃ p ∈ M', p.at_ = w ∧ p.tag = o.tag ∧ p.parts = o.parts ∧ p.form = o.form := by
+  have find {o : Obj} (mem : o ∈ M) {w : Word} (at_ : o.at_ = w) (l : L.real w → w ∈ M'.map Obj.at_) : ∃ p ∈ M', p.at_ = w ∧ p.tag = o.tag ∧ (o.form.isRef = false → p.parts = o.parts) ∧ p.form = o.form := by
     obtain ⟨p, k, x⟩ := List.mem_map.1 (l (at_ ▸ real o mem))
     obtain ⟨q, n, a, b, d, e⟩ := h p k
     have : q = o := same_obj once n mem (by rw [a, x, at_])
-    subst this; exact ⟨p, k, x, b.symm, d.symm, e.symm⟩
+    subst this; exact ⟨p, k, x, b.symm, fun f => (d (e ▸ f)).symm, e.symm⟩
   induction i with
   | number i is small word => exact fun _ => .number i is small word
   | nat small word => exact fun _ => .nat small word
@@ -242,16 +245,19 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
   | bigInt o r ws mem at_ form is none_ top => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .bigInt p r ws k a (d.trans form) is none_ top
   | bare i small word => exact fun _ => .bare i small word
   | fn _ stays is ih => exact fun l => .fn (ih l) stays (stays.keep once h c real is l)
-  | boxed o mem is at_ tag form parts => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .boxed p k is a (b.trans tag) (d.trans form) (c.trans parts)
+  | boxed o mem is at_ tag form parts => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .boxed p k is a (b.trans tag) (d.trans form) ((c (by rw [form]; rfl)).trans parts)
   | bytes o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .bytes p r k a (d.trans form)
   | text o r mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .text p r k a (d.trans form)
+  | ref o mem at_ form => exact fun l => let ⟨p, k, a, b, c, d⟩ := find mem at_ l; .ref p k a (d.trans form)
   | array o r mem at_ form words parts _ ih =>
     intro l
     obtain ⟨p, k, a, b, d, e⟩ := find mem at_ l
+    have d := d (by rw [form]; rfl)
     exact .array p r k a (e.trans form) words (d.trans parts) fun j m hj => ih j m hj fun r => c p k _ ((links_linkedTo words _ p (d.trans parts)).2 ⟨j, m, hj, rfl⟩) r
   | cell o mem some_ at_ tag form words parts _ ih =>
     intro l
     obtain ⟨p, k, a, b, d, e⟩ := find mem at_ l
+    have d := d (by rw [form]; rfl)
     exact .cell p k some_ a (b.trans tag) (e.trans form) words (d.trans parts) fun j m hj => ih j m hj fun r => c p k _ ((links_linkedTo words _ p (d.trans parts)).2 ⟨j, m, hj, rfl⟩) r
 
 /-! ### The steps -/
@@ -288,12 +294,12 @@ theorem Right.notin {o : Obj} (h : Right L (o :: M) R) : o.at_ ∉ M.map Obj.at_
 /-- Change only the count. -/
 theorem recount {o : Obj} {n : Option Nat} : Within (o :: M) ({ o with count := n } :: M) := fun p m => by
   rcases List.mem_cons.1 m with rfl | m
-  · exact ⟨_, .head _, rfl, rfl, rfl, rfl⟩
-  · exact ⟨p, .tail _ m, rfl, rfl, rfl, rfl⟩
+  · exact ⟨_, .head _, rfl, rfl, fun _ => rfl, rfl⟩
+  · exact ⟨p, .tail _ m, rfl, rfl, fun _ => rfl, rfl⟩
 theorem recount' {o : Obj} {n : Option Nat} : Within ({ o with count := n } :: M) (o :: M) := fun p m => by
   rcases List.mem_cons.1 m with rfl | m
-  · exact ⟨_, .head _, rfl, rfl, rfl, rfl⟩
-  · exact ⟨p, .tail _ m, rfl, rfl, rfl, rfl⟩
+  · exact ⟨_, .head _, rfl, rfl, fun _ => rfl, rfl⟩
+  · exact ⟨p, .tail _ m, rfl, rfl, fun _ => rfl, rfl⟩
 
 /-- **Kept for good:** one holder more or less changes nothing. -/
 theorem Right.skip {o : Obj} (h : Right L (o :: M) (o.at_ :: R)) (c : o.count = none) : Right L (o :: M) R := by
@@ -437,12 +443,13 @@ def Chain (c : Piece bits) : Word → List Word → Prop
 
 /-- What the books say about what's in a block, for each form. `n` is the number of its first box.
 
-**English:** a cell has its parts where the layout says. A row has its size and its room, and then what's in it. A string has its letters too, and at its end what the layout says. A big number says how many words it has and how many there's
+**English:** a cell has its parts where the layout says, and so has a reference. A row has its size and its room, and then what's in it. A string has its letters too, and at its end what the layout says. A big number says how many words it has and how many there's
 room for, whether it's below 0, and where its words are. -/
 def Obj.In (C : Counts L) (c : Piece bits) (o : Obj) : Prop :=
   let n := o.at_.toNat
   match o.form with
-  | .cell => (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).PartOf c ∧ o.parts ≠ [] ∧ (∀ s, Kind.inside s ∈ o.kinds → s ≤ 8) ∧ L.room o.kinds < cellTop
+  | .cell => (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).PartOf c ∧ o.parts ≠ [] ∧ (∀ s, Kind.inside s ∈ o.kinds → s ≤ 8) ∧ L.room o.kinds < cellTop ∧ o.tag ≠ C.refTag
+  | .ref _ => (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).PartOf c ∧ o.tag = C.refTag ∧ (∃ w, o.parts = [.linked w]) ∧ L.room o.kinds < cellTop
   | .array r => o.tag = C.arrayTag ∧ o.parts = o.links.map .linked ∧ L.rows.linksAt + 8 * o.links.length ≤ r ∧
       c.num (n + L.rows.sizeAt) = BitVec.ofNat 64 o.links.length ∧ c.num (n + C.roomAt) = BitVec.ofNat 64 ((r - L.rows.linksAt) / 8) ∧
       ∀ i (h : i < o.links.length), c.num (n + (L.rows.linksAt + 8 * i)) = o.links[i]
@@ -476,9 +483,42 @@ def tiles (L : Layout) (desk : Word) (M : List Obj) (free rooms : List (Word × 
 /-- The free cells with `s` boxes. -/
 def shelf (free : List (Word × Nat)) (s : Nat) : List Word := (free.filter (·.2 = s)).map (·.1)
 
+/-- **What's in the references.** It's a list, and thing number i in it is what's in reference number i.
+
+**Math:** for every reference o in M with number i, its link stands for Sᵢ. No two of them have the same number.
+
+**English:** `S` says what's in each reference that this pool has. A pool belongs to one thread, so nobody else can change any of these. -/
+structure Agrees (L : Layout) (M : List Obj) (S : List Made) : Prop where
+  says : ∀ o ∈ M, ∀ i, o.form = .ref i → ∃ w m, o.parts = [.linked w] ∧ S[i]? = some m ∧ Is L M w m
+  once : ∀ o ∈ M, ∀ p ∈ M, ∀ i, o.form = .ref i → p.form = .ref i → o.at_ = p.at_
+
+/-- Something that's known about a pool: what the note at the end of the desk says, or what's in the references. -/
+inductive Note where
+  | word (s : Word)
+  | store (S : List Made)
+  /-- There may be references, and nobody says what's in them. No holder has this: it's only for a moment, while one of them changes. -/
+  | refs
+
+namespace Note
+def word? : Note → Option Word
+  | word s => some s
+  | store _ | refs => none
+def store? : Note → Option (List Made)
+  | word _ | refs => none
+  | store S => some S
+/-- Does somebody know that there may be references? -/
+def Refs (notes : List Note) : Prop := ∃ n ∈ notes, n matches .store _ | .refs
+def Says (L : Layout) (desk : Word) (c : Piece bits) (M : List Obj) : Note → Prop
+  | word s => c.num (desk.toNat + noteAt) = s
+  | store S => Agrees L M S
+  | refs => True
+/-- There's one note, and each reference has one thing in it, so only one can know each. -/
+def Once (notes : List Note) : Prop := (notes.filterMap word?).length ≤ 1 ∧ (notes.filterMap store?).length ≤ 1
+end Note
+
 /-- **English:** the memory `c` says what the books say: `M` are the cells with something in them, `free` the free ones, and `rooms` the empty ones that somebody has in hand. The boxes from `lo` to
-`hi` are the ones that nobody has ever used. `notes` is what's known about the note at the end of the desk: nothing, or what it says. -/
-structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) (notes : List Word) : Prop where
+`hi` are the ones that nobody has ever used. `notes` is what's known about the note at the end of the desk and about the references: nothing, or what they say. If there's a reference, then somebody knows what's in it. -/
+structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (free rooms : List (Word × Nat)) (lo hi : Nat) (notes : List Note) : Prop where
   narrow : bits ≤ 64
   tiled  : Tiled c (tiles L desk M free rooms lo hi)
   order  : lo ≤ hi
@@ -487,10 +527,70 @@ structure Good (C : Counts L) (desk : Word) (c : Piece bits) (M : List Obj) (fre
   shelf  : ∀ s, IsSize s → Chain c (c.num (desk.toNat + slotOf s)) (shelf free s)
   sizes  : ∀ f ∈ free, IsSize f.2
   shown  : ∀ o ∈ M, Shown C c o
-  noted  : ∀ s ∈ notes, c.num (desk.toNat + noteAt) = s
-  one    : notes.length ≤ 1
+  noted  : ∀ s ∈ notes, s.Says L desk c M
+  one    : Note.Once notes
+  known  : ∀ o ∈ M, o.form.isRef = true → Note.Refs notes
 
-variable {C : Counts L} {desk : Word} {c d : Piece bits} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word}
+variable {C : Counts L} {desk : Word} {c d : Piece bits} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes notes' : List Note}
+
+theorem Agrees.grow {S : List Made} (h : Within M M') (back : ∀ p ∈ M', ∀ i, p.form = .ref i → ∃ o ∈ M, o.at_ = p.at_ ∧ o.form = p.form ∧ o.parts = p.parts) (a : Agrees L M S) : Agrees L M' S where
+  says p m i f :=
+    let ⟨o, k, _, e, e'⟩ := back p m i f
+    let ⟨w, m, x, y, z⟩ := a.says o k i (e.trans f)
+    ⟨w, m, e' ▸ x, y, z.grow h⟩
+  once p m q n i f g :=
+    let ⟨o, k, x, e, _⟩ := back p m i f
+    let ⟨o', k', x', e', _⟩ := back q n i g
+    x.symm.trans ((a.once o k o' k' i (e.trans f) (e'.trans g)).trans x')
+
+theorem Agrees.perm {S : List Made} (p : M.Perm M') (a : Agrees L M S) : Agrees L M' S := a.grow (.perm p) fun q m _ _ => ⟨q, p.mem_iff.2 m, rfl, rfl, rfl⟩
+/-- A new cell that's no reference. -/
+theorem Agrees.more {S : List Made} {o : Obj} (plain : o.form.isRef = false) (a : Agrees L M S) : Agrees L (o :: M) S := a.grow (.tail o) fun p m i f => by
+  rcases List.mem_cons.1 m with rfl | m
+  · rw [f] at plain; cases plain
+  · exact ⟨p, m, rfl, rfl, rfl⟩
+theorem Agrees.recount {S : List Made} {o : Obj} {n : Option Nat} (a : Agrees L (o :: M) S) : Agrees L ({ o with count := n } :: M) S := a.grow LeanLean.recount fun p m i f => by
+  rcases List.mem_cons.1 m with rfl | m
+  · exact ⟨o, .head _, rfl, rfl, rfl⟩
+  · exact ⟨p, .tail _ m, rfl, rfl, rfl⟩
+/-- Nobody has this cell any more. -/
+theorem Agrees.gone {S : List Made} {o : Obj} (r : Right L (o :: M) (o.at_ :: R)) (one : o.count = some 1) (a : Agrees L (o :: M) S) : Agrees L M S where
+  says p m i f :=
+    let ⟨w, n, x, y, z⟩ := a.says p (.tail _ m) i f
+    have c := (r.gone one).closed
+    ⟨w, n, x, y, z.keep r.once (.tail o) c r.real (c p m w (by rw [Obj.links, x]; exact .head _))⟩
+  once p m q n := a.once p (.tail _ m) q (.tail _ n)
+
+/-- What you know, or less than that. -/
+structure Note.Fewer (notes' notes : List Note) : Prop where
+  sub    : ∀ t ∈ notes', t ∈ notes ∨ t = .refs
+  words  : (notes'.filterMap Note.word?).length ≤ (notes.filterMap Note.word?).length
+  stores : (notes'.filterMap Note.store?).length ≤ (notes.filterMap Note.store?).length
+  refs   : Note.Refs notes → Note.Refs notes'
+
+theorem Note.Fewer.perm (p : notes.Perm notes') : Note.Fewer notes' notes := ⟨fun _ h => .inl (p.mem_iff.2 h), Nat.le_of_eq (p.filterMap _).length_eq.symm, Nat.le_of_eq (p.filterMap _).length_eq.symm, fun ⟨n, h, r⟩ => ⟨n, p.mem_iff.1 h, r⟩⟩
+/-- What the note says stays, and what's in the references gets forgotten for a moment. -/
+theorem Note.Fewer.forget (notes : List Note) : Note.Fewer (.refs :: notes.filter fun n => n.word?.isSome) notes :=
+  ⟨fun _ h => (List.mem_cons.1 h).elim .inr fun h => .inl (List.mem_filter.1 h).1, (List.filter_sublist.filterMap _).length_le, (List.filter_sublist.filterMap _).length_le, fun _ => ⟨.refs, .head _, rfl⟩⟩
+theorem Note.Once.right (more : List Note) (h : Note.Once (more ++ notes)) : Note.Once notes :=
+  ⟨Nat.le_trans (by rw [List.filterMap_append, List.length_append]; exact Nat.le_add_left ..) h.1, Nat.le_trans (by rw [List.filterMap_append, List.length_append]; exact Nat.le_add_left ..) h.2⟩
+
+/-- Somebody writes `s` into the note. -/
+def Note.write (s : Word) : Note → Note
+  | .word _ => .word s
+  | .store S => .store S
+  | .refs => .refs
+theorem Note.written (s : Word) (notes : List Note) : ((notes.map (Note.write s)).filterMap Note.word?).length = (notes.filterMap Note.word?).length ∧
+    ((notes.map (Note.write s)).filterMap Note.store?).length = (notes.filterMap Note.store?).length := by
+  induction notes with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons n notes ih => cases n <;> simp only [List.map_cons, List.filterMap_cons, Note.write, Note.word?, Note.store?, List.length_cons, ih, and_self]
+
+/-- The note doesn't change, and no cell does. -/
+theorem Note.Says.same (h : d.num (desk.toNat + noteAt) = c.num (desk.toNat + noteAt)) : ∀ {s : Note}, s.Says L desk c M → s.Says L desk d M
+  | .word _, k => h.trans k
+  | .store _, k => k
+  | .refs, _ => trivial
 
 theorem Chain.same {l : List Word} (h : ∀ a ∈ l, d.num a.toNat = c.num a.toNat) : ∀ {w : Word}, Chain c w l → Chain d w l := by
   induction l with
@@ -506,7 +606,7 @@ theorem Obj.In.same {o : Obj} (fits : (o.tile L).1 + (o.tile L).2 < 2 ^ bits) (h
   have one (i : Nat) (hi : i < o.room L) : d (BitVec.ofNat bits (o.at_.toNat + i)) = c (BitVec.ofNat bits (o.at_.toNat + i)) :=
     same _ (by simp only [Tile.Has, Obj.tile] at *; rw [Address.ofNat_small (by omega)]; omega)
   cases form : o.form <;> simp only [Obj.In, Obj.room, Obj.tile, form] at *
-  case cell =>
+  case cell | ref =>
     refine ⟨fun y v hv => (same y ?_).trans (h.1 y v hv), h.2⟩
     have r := L.bytes_inside _ _ _ (show (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).Has y by rw [Piece.Has, hv]; nofun)
     have le := L.size_le_room o.kinds
@@ -592,11 +692,16 @@ theorem perm {M'} {rooms'} (p : M.Perm M') (q : rooms.Perm rooms') : Good C desk
   exact { g with
     tiled := ⟨fun y => (g.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩, (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart,
       fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩
-    shown := fun o h => g.shown o (p.mem_iff.2 h) }
+    shown := fun o h => g.shown o (p.mem_iff.2 h)
+    noted := fun s h => match s, g.noted s h with | .word _, k => k | .store _, k => Agrees.perm p k | .refs, _ => trivial
+    known := fun o h => g.known o (p.mem_iff.2 h) }
 
 /-- It doesn't matter in which order you know things, and you may forget some. -/
-theorem fewer {notes' : List Word} (s : ∀ t ∈ notes', t ∈ notes) (few : notes'.length ≤ notes.length) : Good C desk c M free rooms lo hi notes' :=
-  { g with noted := fun t h => g.noted t (s t h), one := Nat.le_trans few g.one }
+theorem fewer (few : Note.Fewer notes' notes) : Good C desk c M free rooms lo hi notes' :=
+  { g with
+    noted := fun t h => (few.sub t h).elim (g.noted t) fun e => e ▸ trivial
+    one := ⟨Nat.le_trans few.words g.one.1, Nat.le_trans few.stores g.one.2⟩
+    known := fun o h r => few.refs (g.known o h r) }
 
 /-- **You may do what you like with an empty cell in your hand.** Nothing else notices. -/
 theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f).Has y → d y = c y) (has : ∀ y, d.Has y ↔ c.Has y) : Good C desk d M free rooms lo hi notes := by
@@ -605,7 +710,7 @@ theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f
   have ds : deskSize = 4096 := rfl
   have num (n : Nat) (h : n + 8 ≤ deskSize) : d.num (desk.toNat + n) = c.num (desk.toNat + n) := Piece.num_same (by omega) fun y hy => same y fun h' => by
     have := a₃ f hf; simp only [Tile.Has, Tile.Apart] at *; omega
-  refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (num 0 (by decide)).trans g.low, (num 8 (by decide)).trans g.high, fun s hs => ?_, g.sizes, fun o ho => ?_, fun s hs => (num _ (by decide)).trans (g.noted s hs), g.one⟩
+  refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (num 0 (by decide)).trans g.low, (num 8 (by decide)).trans g.high, fun s hs => ?_, g.sizes, fun o ho => ?_, fun s hs => (g.noted s hs).same (num _ (by decide)), g.one, g.known⟩
   · rw [num _ hs.spot.2.2.2.1]
     refine (g.shelf s hs).same fun a ha => ?_
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
@@ -617,22 +722,31 @@ theorem scribble {f : Word × Nat} (hf : f ∈ rooms) (same : ∀ y, ¬ (place f
 omit g
 
 /-- **A cell that nobody holds any more** is an empty one, in the hand of whoever let go of it last. -/
-theorem gone {o : Obj} (g : Good C desk c (o :: M) free rooms lo hi notes) : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes := by
+theorem gone {o : Obj} (g : Good C desk c (o :: M) free rooms lo hi notes) (ok : ∀ S, .store S ∈ notes → Agrees L M S) : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes := by
   have r : (tiles L desk (o :: M) free rooms lo hi).Perm (tiles L desk M free ((o.at_, o.room L) :: rooms) lo hi) :=
     .cons _ (.cons _ (.append_left _ (by simp only [List.map_cons]; exact List.perm_middle)))
   exact { g with
     tiled := ⟨fun y => (g.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩, (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart,
       fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩
-    shown := fun p h => g.shown p (.tail _ h) }
+    shown := fun p h => g.shown p (.tail _ h)
+    noted := fun s h => match s, g.noted s h, h with | .word _, k, _ => k | .store _, _, h => ok _ h | .refs, _, _ => trivial
+    known := fun p h => g.known p (.tail _ h) }
 
-/-- **An empty cell with the right things in it** is a new cell. -/
-theorem made {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes) (s : Shown C c o) : Good C desk c (o :: M) free rooms lo hi notes := by
+/-- **An empty cell with the right things in it** is a new cell. If it's a reference, then what's known about the references has to say what's in it. -/
+theorem made_any {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes) (words : ∀ s, Note.word s ∈ notes' → Note.word s ∈ notes) (one : Note.Once notes') (s : Shown C c o) (ok : ∀ S, .store S ∈ notes' → Agrees L (o :: M) S)
+    (known : o.form.isRef = true ∨ Note.Refs notes → Note.Refs notes') : Good C desk c (o :: M) free rooms lo hi notes' := by
   have r : (tiles L desk M free ((o.at_, o.room L) :: rooms) lo hi).Perm (tiles L desk (o :: M) free rooms lo hi) :=
     .cons _ (.cons _ (.append_left _ (by simp only [List.map_cons]; exact List.perm_middle.symm)))
   exact { g with
     tiled := ⟨fun y => (g.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩, (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart,
       fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩
-    shown := fun p h => (List.mem_cons.1 h).elim (· ▸ s) (g.shown p) }
+    shown := fun p h => (List.mem_cons.1 h).elim (· ▸ s) (g.shown p)
+    noted := fun s h => match s, h with | .word s, h => g.noted (.word s) (words s h) | .store _, h => ok _ h | .refs, _ => trivial
+    one := one
+    known := fun p h r => known ((List.mem_cons.1 h).elim (fun e => .inl (e ▸ r)) fun h => .inr (g.known p h r)) }
+
+theorem made {o : Obj} (g : Good C desk c M free ((o.at_, o.room L) :: rooms) lo hi notes) (s : Shown C c o) (plain : o.form.isRef = false) : Good C desk c (o :: M) free rooms lo hi notes :=
+  g.made_any (fun _ h => h) g.one s (fun _ h => Agrees.more plain (g.noted _ h)) fun h => h.elim (fun r => by rw [plain] at r; cases r) id
 
 /-- Something changes on the desk, and nowhere else. -/
 private theorem desk_only {t : Nat} (g : Good C desk c M free rooms lo hi notes) (ht : t + 8 ≤ deskSize) (same : ∀ y, ¬ Tile.Has (desk.toNat + t, 8) y → d y = c y) :
@@ -685,7 +799,7 @@ theorem pop {n : Nat} {a : Word} (g : Good C desk c M free rooms lo hi notes) (s
     · exact List.mem_append_left _ h
     · exact List.mem_append_right _ (.tail _ h)
   refine ⟨l₁ ++ l₂, g.narrow, ⟨fun y => (has y).trans ((g.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩),
-    (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart, fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, ?_, ?_, ?_, fun s hs => (fine.1 _ (by decide) (.inr size.no_note)).trans (g.noted s hs), g.one⟩
+    (r.pairwise_iff Tile.Apart.symm).1 g.tiled.apart, fun t h => g.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, ?_, ?_, ?_, fun s hs => (g.noted s hs).same (fine.1 _ (by decide) (.inr size.no_note)), g.one, g.known⟩
   · intro s hs
     refine chain_free g (sub s) fine.2.1 ?_
     by_cases st : s = t
@@ -723,7 +837,7 @@ theorem bump {n : Nat} (g : Good C desk c M free rooms lo hi notes) (n8 : n % 8 
     simp only [Tile.Has, lo_is]; omega
   obtain ⟨⟨a₁, a₂, a₃, a₄⟩, ⟨b₂, b₃, b₄⟩, f, r, m, rm, x₁, x₂⟩ := apart_iff.1 g.tiled.apart
   refine ⟨g.narrow, ⟨fun y => (has y).trans ((g.tiled.has y).trans ?_), apart_iff.2 ⟨⟨?_, a₂, ?_, a₄⟩, ⟨?_, ?_, ?_⟩, f, ?_, m, ?_, ?_, x₂⟩, ?_⟩, by omega, Piece.num_putNum _ room _, (fine.1 8 (by omega) (by omega)).trans g.high,
-    ?_, g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun s hs => (fine.1 _ (by decide) (.inr (by decide))).trans (g.noted s hs), g.one⟩
+    ?_, g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun s hs => (g.noted s hs).same (fine.1 _ (by decide) (.inr (by decide))), g.one, g.known⟩
   · simp only [tiles, List.mem_cons, List.mem_append, List.map_cons, or_and_right, exists_or, exists_eq_left, one]
     constructor
     · rintro (h | (h | h) | h | h | h)
@@ -805,7 +919,7 @@ theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo
   have fromA : (e.putNum (BitVec.ofNat bits (desk.toNat + slotOf n)) a).num a.toNat = e.num a.toNat :=
     Piece.num_same (by omega) fun y hy => fine.2.2.1 _ (.head _) y (by simp only [Tile.Has, place] at *; omega)
   refine ⟨g.narrow, ⟨fun y => (has y).trans ((g₁.tiled.has y).trans ⟨fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.1 h, k⟩, fun ⟨t, h, k⟩ => ⟨t, r.mem_iff.2 h, k⟩⟩),
-    (r.pairwise_iff Tile.Apart.symm).1 g₁.tiled.apart, fun t h => g₁.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g₁.low, (fine.1 8 (by omega) (by omega)).trans g₁.high, ?_, ?_, ?_, fun s hs => (fine.1 _ (by decide) (.inr size.no_note)).trans (g₁.noted s hs), g.one⟩
+    (r.pairwise_iff Tile.Apart.symm).1 g₁.tiled.apart, fun t h => g₁.tiled.inside t (r.mem_iff.2 h)⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g₁.low, (fine.1 8 (by omega) (by omega)).trans g₁.high, ?_, ?_, ?_, fun s hs => (g₁.noted s hs).same (fine.1 _ (by decide) (.inr size.no_note)), g.one, g.known⟩
   · intro s hs
     have old := chain_free g₁ (fun a => mem_shelf) fine.2.1 (g₁.shelf s hs)
     by_cases st : s = n
@@ -821,7 +935,7 @@ theorem push {n : Nat} {a : Word} (g : Good C desk c M free ((a, n) :: rooms) lo
   · exact fun o ho => (g₁.shown o ho).same (g₁.cell_in ho).2.2.2 (fine.2.2.2 o ho)
 
 /-- **Write something else into the note.** -/
-theorem renote (g : Good C desk c M free rooms lo hi notes) (s : Word) : Good C desk (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) s) M free rooms lo hi [s] := by
+theorem renote (g : Good C desk c M free rooms lo hi notes) (s : Word) : Good C desk (c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) s) M free rooms lo hi (notes.map (Note.write s)) := by
   have ds : deskSize = 4096 := rfl
   have nt : noteAt = 4088 := rfl
   have din := g.desk_in
@@ -830,10 +944,15 @@ theorem renote (g : Good C desk c M free rooms lo hi notes) (s : Word) : Good C 
   have fine := desk_only (d := c.putNum (BitVec.ofNat bits (desk.toNat + noteAt)) s) g (by omega) same
   have has := Piece.has_putNum (c := c) (w := s) room fun y hy => g.desk_has (by simp only [Tile.Has] at *; omega)
   refine ⟨g.narrow, ⟨fun y => (has y).trans (g.tiled.has y), g.tiled.apart, g.tiled.inside⟩, g.order, (fine.1 0 (by omega) (by omega)).trans g.low, (fine.1 8 (by omega) (by omega)).trans g.high, fun t ht => ?_,
-    g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun t ht => ?_, Nat.le_refl _⟩
+    g.sizes, fun o ho => (g.shown o ho).same (g.cell_in ho).2.2.2 (fine.2.2.2 o ho), fun t ht => ?_, by rw [Note.Once, (Note.written s notes).1, (Note.written s notes).2]; exact g.one,
+    fun o ho r => let ⟨n, h, k⟩ := g.known o ho r; ⟨n.write s, List.mem_map_of_mem h, by cases n <;> first | exact k | cases k⟩⟩
   · rw [fine.1 _ ht.spot.2.2.2.1 (.inl ht.no_note)]
     exact chain_free g (fun a => mem_shelf) fine.2.1 (g.shelf t ht)
-  · rw [List.mem_singleton.1 ht]; exact Piece.num_putNum _ room _
+  · obtain ⟨n, h, rfl⟩ := List.mem_map.1 ht
+    cases n with
+    | word => exact Piece.num_putNum _ room _
+    | store S => exact g.noted _ h
+    | refs => trivial
 
 /-- A new head changes nothing about what's in the block, if it's for the same constructor. -/
 theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat + o.room L < 2 ^ bits) (heads : C.headAt + 8 ≤ o.room L)
@@ -861,7 +980,7 @@ theorem _root_.LeanLean.Obj.In.headed {o : Obj} {w : Word} (fits : o.at_.toNat +
   case big r ws below =>
     obtain ⟨a, b, e, m, m', s, t, l⟩ := h
     exact ⟨a, b, e, m, m', (near _ (by omega) (by omega)).trans s, (near _ (by omega) (by omega)).trans t, fun i hi => (near _ (by omega) (by omega)).trans (l i hi)⟩
-  case cell =>
+  case cell | ref =>
   refine ⟨?_, h.2⟩
   have inside := C.head_inside o.kinds
   have le := L.size_le_room o.kinds
@@ -913,10 +1032,19 @@ theorem recount {o : Obj} {k : Option Nat} (g : Good C desk c (o :: M) free room
   have fit : C.Fit o.tag (o.marks C).1 (o.marks C).2 (k.getD 0) := ⟨s.fit.tag, s.fit.links, s.fit.size, few⟩
   have has (y : Address bits) (hy : Tile.Has (o.at_.toNat + C.headAt, 8) y) : c.Has y := g.cell_has (.head _) (by simp only [Tile.Has, Obj.tile] at *; omega)
   -- For the others, it's as if this one was empty.
-  have g' := (g.gone).scribble (d := c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) (.head _)
+  have few := Note.Fewer.forget notes
+  have words : ∀ S, Note.store S ∉ Note.refs :: notes.filter fun n => n.word?.isSome := fun S h => by cases (List.mem_filter.1 ((List.mem_cons.1 h).resolve_left nofun)).2
+  have g' := ((g.fewer few).gone fun S h => absurd h (words S)).scribble (d := c.putNum (BitVec.ofNat bits (o.at_.toNat + C.headAt)) (C.head o.tag (o.marks C).1 (o.marks C).2 (k.getD 0))) (.head _)
     (fun y hy => Piece.putNum_other room fun h => hy (by simp only [Tile.Has] at *; omega)) (Piece.has_putNum room has)
   have in_ := s.in_.headed oin.2.2.2 inside has (Counts.head_tag fit)
-  exact g'.made (o := { o with count := k }) ⟨Piece.num_putNum _ room _, in_, fit, most, s.size, s.heads⟩
+  have g' := g'.made_any (o := { o with count := k }) (fun _ h => h) (g.fewer few).one ⟨Piece.num_putNum _ room _, in_, fit, most, s.size, s.heads⟩ (fun S h => absurd h (words S)) fun _ => ⟨.refs, .head _, rfl⟩
+  exact { g' with
+    noted := fun n h => match n, h with
+      | .word s, h => g'.noted (.word s) (.tail _ (List.mem_filter.2 ⟨h, rfl⟩))
+      | .store S, h => Agrees.recount (g.noted _ h)
+      | .refs, _ => trivial
+    one := g.one
+    known := fun p h => (List.mem_cons.1 h).elim (fun e => e ▸ g.known o (.head _)) fun h => g.known p (.tail _ h) }
 end Good
 
 end LeanLean
