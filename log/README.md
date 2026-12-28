@@ -13,7 +13,7 @@ The [README](../README.md) says what LeanLean is now. The log says how it got th
 - A few messages, where it says `[left out]`.
 - Notes that the app wrote by itself, such as "Claude added a task", and progress lists, which are in the tasks.
 - The work inside the tasks. What Cole wrote there is included, with the messages around it, and each task has its steps, when they started and finished, and what came of them.
-- Pictures. Where I drew one, its words are there under `[picture]`. Attached files and screenshots are only named.
+- Some attached files and screenshots, which are only named. Drawings and most pictures show on the site. In the data, a drawing has its words there too, under `[picture]`.
 - The addresses behind links to tasks, which only open in Cole's app. Their titles are there in square brackets. Links to `claude.ai/artifact` pages are private and may not open.
 
 Times are US Eastern on the site. In the data, `at` and the times of the tasks are UTC.
