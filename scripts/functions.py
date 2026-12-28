@@ -106,12 +106,17 @@ ON_NUMBERS |= {
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
 # The ones whose names say what happens if the answer doesn't fit.
 FEW = lambda: random.choice([0, 1, 2, 255, 2**32, 2**32 - 1, random.getrandbits(33), anything()])
+# How far to move bits: often close to 64, where it starts again.
+PLACES = lambda: random.choice([0, 1, 63, 64, 65, 128, random.randrange(64), anything()])
 ON_NUMBERS |= {"Named." + name: f for name, f in {
     "plain": ([A] * 2, lambda x, y: x + y), "adds": ([A] * 2, lambda x, y: x + y), "wraps": ([A] * 3, lambda x, y, z: (x + y) * (x + z)),
     "wrapsByte": ([BYTE] * 2, lambda x, y: (x + y) * (x - y) % 256), "addStops": ([A] * 2, lambda x, y: min(x + y, 2**64 - 1)), "subStops": ([A] * 2, lambda x, y: max(x - y, 0)),
     "mulStops": ([FEW] * 2, lambda x, y: min(x * y, 2**64 - 1)), "addStopsByte": ([BYTE] * 2, lambda x, y: min(x + y, 255)), "mulStopsByte": ([BYTE] * 2, lambda x, y: min(x * y, 255)),
     "addOr": ([A] * 3, lambda x, y, z: x + y if x + y < 2**64 else z), "subOr": ([A] * 3, lambda x, y, z: x - y if y <= x else z),
     "mulOr": ([FEW, FEW, A], lambda x, y, z: x * y if x * y < 2**64 else z), "mulOrByte": ([BYTE] * 3, lambda x, y, z: x * y if x * y < 256 else z),
+    **{name: ([A, PLACES], lambda x, y: x << y % 64 ^ x >> y % 64) for name in ["plainMoves", "movesAgain"]}, "movesAgainByte": ([BYTE] * 2, lambda x, y: (x << y % 8) % 256 ^ x >> y % 8),
+    "upOr": ([A, PLACES, A], lambda x, y, z: x << y if y < 64 else z), "downOr": ([A, PLACES, A], lambda x, y, z: x >> y if y < 64 else z),
+    "downOrByte": ([BYTE] * 3, lambda x, y, z: x >> y if y < 8 else z),
     "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
     "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
 # The ones that use small functions from Lean's library. An answer like less, equal or greater is 0, 1 or 2.

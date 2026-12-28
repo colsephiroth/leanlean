@@ -24,6 +24,12 @@ namespace Tests.Named
 #guard (-100 : Int8).wrappingMul 3 == -44 && (-100 : Int8).saturatingMul 3 == -128 && (-100 : Int8).checkedMul 3 == none
 #guard (-128 : Int8).wrappingNeg == -128 && (100 : Int8).checkedAdd 27 == some 127 && (-100 : Int8).checkedSub 28 == some (-128)
 
+/-! Bits that move too far. A `UInt8` has 8 of them, so after 7 places it starts again at 0. An `Int8` keeps its sign on the way down, and below 0 it goes on at the other end. -/
+#guard (3 : UInt8).wrappingShiftLeft 9 == 6 && (3 : UInt8).checkedShiftLeft 9 == none && (200 : UInt8).wrappingShiftRight 8 == 200 && (200 : UInt8).checkedShiftRight 8 == none
+#guard (3 : UInt8).wrappingShiftLeft 7 == 128 && (3 : UInt8).checkedShiftLeft 7 == some 128 && (200 : UInt8).checkedShiftRight 7 == some 1 && (200 : UInt8).checkedShiftRight 0 == some 200
+#guard (-100 : Int8).wrappingShiftRight 9 == -50 && (-100 : Int8).wrappingShiftRight (-1) == -1 && (3 : Int8).wrappingShiftLeft (-1) == -128 && (-100 : Int8).checkedShiftRight 1 == some (-50)
+#guard (3 : Int8).checkedShiftLeft 8 == none && (3 : Int8).checkedShiftLeft (-1) == none && (-100 : Int8).checkedShiftRight 8 == none && (-100 : Int8).checkedShiftRight 7 == some (-1)
+
 /-! Natural numbers, and going from one kind of number to another. -/
 #guard (3 : Nat).saturatingSub 5 == 0 && (3 : Nat).checkedSub 5 == none && (5 : Nat).checkedSub 3 == some 2 && (7 : Nat).checkedDiv 0 == none && (7 : Nat).checkedMod 0 == none
 #guard UInt8.ofNatWrapping 300 == 44 && UInt8.ofNat? 300 == none && UInt8.ofNat? 255 == some 255 && Int8.ofInt? 128 == none && Int8.ofInt? (-128) == some (-128)
@@ -45,10 +51,16 @@ example (x y : UInt64) : (x.wrappingAdd y).toNat = (x.toNat + y.toNat) % 2 ^ 64 
 example (x y : UInt64) : (x.saturatingAdd y).toNat = min (x.toNat + y.toNat) (2 ^ 64 - 1) := x.toNat_saturatingAdd y
 example (x y z : UInt64) : x.checkedAdd y = some z ↔ x.toNat + y.toNat = z.toNat := x.checkedAdd_iff y z
 
+example (x y : UInt64) : (x.wrappingShiftRight y).toNat = x.toNat / 2 ^ (y.toNat % 64) := x.toNat_wrappingShiftRight y
+example (x y z : UInt64) : x.checkedShiftRight y = some z ↔ y.toNat < 64 ∧ x.toNat / 2 ^ y.toNat = z.toNat := x.checkedShiftRight_iff y z
+example (x y : Int64) : (x.wrappingShiftRight y).toInt = x.toInt / 2 ^ (y.toInt % 64).toNat := x.toInt_wrappingShiftRight y
+example (x y z : USize) : x.checkedShiftLeft y = some z ↔ y.toNat < System.Platform.numBits ∧ x.toNat * 2 ^ y.toNat % USize.size = z.toNat := x.checkedShiftLeft_iff y z
+
 /-! A wrapping one turns back into the plain one, and what Lean knows about that one does the rest. -/
 
 example (x y : UInt64) : x.wrappingAdd y = y.wrappingAdd x := by grind
 example (x y : UInt64) (fits : x.toNat + y.toNat < 2 ^ 64) : (x.wrappingAdd y).toNat = x.toNat + y.toNat := by grind
+example (x : UInt64) : x.wrappingShiftRight 70 = x >>> 6 := by grind
 example (x y : UInt64) : x ≤ x.saturatingAdd y := by have := x.toNat_lt_size; rw [UInt64.le_iff_toNat_le, UInt64.toNat_saturatingAdd]; omega
 example (x y z : UInt64) (h : x.checkedAdd y = some z) : z.toNat = x.toNat + y.toNat := ((x.checkedAdd_iff y z).mp h).symm
 
@@ -77,6 +89,15 @@ def mulOr (x y other : UInt64) : UInt64 := (x.checkedMul y).getD other
 def mulOrByte (x y other : UInt8) : UInt8 := (x.checkedMul y).getD other
 /-- What comes out, and what's left over. -/
 def divideOr (x y other : UInt64) : UInt64 × UInt64 := ((x.checkedDiv y).getD other, (x.checkedMod y).getD other)
+
+set_option linter.panic false in
+def plainMoves (x y : UInt64) : UInt64 := x <<< y ^^^ x >>> y
+def movesAgain (x y : UInt64) : UInt64 := x.wrappingShiftLeft y ^^^ x.wrappingShiftRight y
+def movesAgainByte (x y : UInt8) : UInt8 := x.wrappingShiftLeft y ^^^ x.wrappingShiftRight y
+/-- **Math:** upOr(x, y, other) = x · 2^y mod 2⁶⁴ if y < 64, otherwise other -/
+def upOr (x y other : UInt64) : UInt64 := (x.checkedShiftLeft y).getD other
+def downOr (x y other : UInt64) : UInt64 := (x.checkedShiftRight y).getD other
+def downOrByte (x y other : UInt8) : UInt8 := (x.checkedShiftRight y).getD other
 
 /-- **Math:** a - b if b ≤ a, otherwise other -/
 def takeAway (a b other : Nat) : Nat := (a.checkedSub b).getD other
