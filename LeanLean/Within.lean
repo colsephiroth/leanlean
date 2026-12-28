@@ -886,15 +886,15 @@ partial def neededFor (k : Known) (all : Array Known := #[]) : MetaM (Array Know
     if let .str f "run" := c then if f != k.name then if let some k' := there.find? (·.name == f) then all ← neededFor k' all
   return all.push k
 
-/-- The code for `f.run`, and the claim about `f`. Code that only uses registers comes first, as everywhere. -/
-def compileEnding (backend : Backend) (stx : Syntax) (f : Name) : TermElabM Unit := do
+/-- The code for `f.run`, and the claim about `f`. Code that only uses registers comes first, as everywhere. With `values`, it goes right to the way for functions that make values. -/
+def compileEnding (backend : Backend) (stx : Syntax) (f : Name) (values := false) : TermElabM Unit := do
   let k ← start backend f
   let run := k.name ++ `run
   let all ← neededFor k
   let pool := compileMaking backend (mkIdent run)
   let registers : TermElabM Unit := do
     for k in all do unless (← getEnv).contains (k.name ++ `run ++ backend.names ++ `code) do compile backend (mkIdent (k.name ++ `run))
-  if ← makesValue run then pool else
+  if ← pure values <||> makesValue run then pool else
     let before ← saveState
     if ← keepsValue run then
       try pool catch e =>
@@ -909,24 +909,26 @@ def compileEnding (backend : Backend) (stx : Syntax) (f : Name) : TermElabM Unit
   claiming backend k f
   Costs.withCost backend.toComputer stx f
 
-/-- Is there something in `f` that nobody proved to end? Then its claim is about the calls that do end. -/
-def compileMaybe (backend : Backend) (stx : Ident) : Lean.Elab.Command.CommandElabM Unit := do
+/-- Is there something in `f` that nobody proved to end? Then its claim is about the calls that do end, and this writes it. For every other function, the answer is `false` and nothing has happened. -/
+def compileMaybe (backend : Backend) (stx : Ident) (f : Name) (values := false) : TermElabM Bool := do
+  unless ← pure (endless (← getEnv) f) <||> leads f do return false
+  let before ← saveState
+  try discard <| start backend f catch e =>
+    before.restore
+    let ordinary := e.toMessageData.hasTag (· == `ordinary)
+    let (stx', f') ← decided backend stx f
+    try compileEither backend stx' f'; return true catch e' => throw (if ordinary then e' else e)
+  compileEnding backend stx f values
+  return true
+
+def command (backend : Backend) (stx : Ident) : Lean.Elab.Command.CommandElabM Unit := do
   let f ← Lean.Elab.Command.liftCoreM (realizeGlobalConstNoOverload stx)
-  let goesOn ← Lean.Elab.Command.liftTermElabM do pure (endless (← getEnv) f) <||> leads f
-  unless goesOn do throwUnsupportedSyntax
-  Lean.Elab.Command.liftTermElabM <| withRef stx do
-    let before ← saveState
-    try discard <| start backend f catch e =>
-      before.restore
-      let ordinary := e.toMessageData.hasTag (· == `ordinary)
-      let (stx', f') ← decided backend stx f
-      try return ← compileEither backend stx' f' catch e' => throw (if ordinary then e' else e)
-    compileEnding backend stx f
+  unless ← Lean.Elab.Command.liftTermElabM (withRef stx (compileMaybe backend stx f)) do throwUnsupportedSyntax
 
 end Within
 
 elab_rules : command
-  | `(command| compile_def $f:ident) => Within.compileMaybe x86 f
-  | `(command| compile_def $f:ident for arm) => Within.compileMaybe arm f
+  | `(command| compile_def $f:ident) => Within.command x86 f
+  | `(command| compile_def $f:ident for arm) => Within.command arm f
 
 end LeanLean.Compile.Command
