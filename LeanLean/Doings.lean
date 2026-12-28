@@ -131,15 +131,16 @@ theorem GivesOn.fail {y : Made} {S : List Made} {S' : Store} {P : Pool} (h : Fin
 
 /-- What `f.compiled` says about a function that works with references.
 
-**Math:** ∃ r. Returns(code, x, r) ∧ GivesOn(desk, y, S', others, r) ∧ dom(P) ⊆ dom(r₂)
+**Math:** ∃ r. Returns(code, x, r) ∧ GivesOn(desk, y, S', still(others, stack), r) ∧ dom(P) ⊆ dom(r₂)
 
 **English:** call this code with `x`, which has the desk, the words of the arguments and the pool in it. It always comes back, it's safe, and it changes nothing outside the pool. What it answers is a word and the pool. If the word
-isn't 0, it stands for `y`, and `S'` is what's in the references now. If it's 0, there wasn't enough room. Everybody else in `others` still has exactly what they had, and the pool still has all the boxes that it had. -/
+isn't 0, it stands for `y`, and `S'` is what's in the references now. If it's 0, there wasn't enough room. Everybody else in `others` still has exactly what they had, and the pool still has all the boxes that it had.
+Whoever knows which cells stay for good still knows it, as `Makes` says. -/
 def MakesOn (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (y : β) (S' : Store) (others : List Holder) (P : Pool) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool, Returns T code x r stack ∧ GivesOn C desk (MadeOf.made y) S'.made others r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool, Returns T code x r stack ∧ GivesOn C desk (MadeOf.made y) S'.made (still C others stack) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 theorem MakesOn.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {others : List Holder} {P : Pool} {stack : Nat}
-    (r : {r : Word × Pool // GivesOn C desk (MadeOf.made (Erased.mk (y, S')).out.1) (Erased.mk (y, S')).out.2.made (Erased.mk others).out r})
+    (r : {r : Word × Pool // GivesOn C desk (MadeOf.made (Erased.mk (y, S')).out.1) (Erased.mk (y, S')).out.2.made (Erased.mk (still C others stack)).out r})
     (h : Returns T code x r stack) (keeps : Compile.Keeps 64 x r) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesOn T code C desk x y S' others P stack := by
   refine ⟨r.1, h.without, ?_, fun a ha => ?_⟩
   case refine_2 => have k : (Piece.empty.join r.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k

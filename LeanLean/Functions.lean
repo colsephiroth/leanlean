@@ -94,14 +94,14 @@ abbrev Lib.on {T : Target 64} {L : Layout} {C : Counts L} (lib : Lib T C) : Targ
 /-- **What it means that a word stands for a function.** `M` are the cells that there are.
 
 **Math:** there are a value m = cell(i, linked(nat(a)), …) that w stands for, where a is small enough for a link, and a code at a in the text, such that for every x and v where v stands for x, every s with 1024 ≤ s < 2³¹ and every pool P where the note says s, there's an r
-with Comes(code, (desk, w, v, P), r, s), Gives(desk, f x, note(s) :: others, left(P), room(f, x, s), r) and dom(P) ⊆ dom(r₂)
+with Comes(code, (desk, w, v, P), r, s), Gives(desk, f x, note(s) :: still(others, s), left(P), room(f, x, s), r) and dom(P) ⊆ dom(r₂)
 
 **English:** the word leads to a cell, and the first link in that is the address of some code. Whoever has the cell and an argument can call that code with both, and the note on the desk says how much of the stack
 it may use. Then they get the word for `f x`. That's the same promise as `Makes`. What else is in the cell is only between the code and whoever made the cell. -/
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
-      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- With a text, a function is a value like any other.
 
@@ -115,9 +115,9 @@ instance {σ : Type} : MadeOf (ST.Internal.Void σ) where made _ := .cell 0 []
 
 /-- What `f.compiled` says about a function that gets another function, or makes one. It's `Makes`, for code that can also be called from inside the text.
 
-**Math:** ∃ r. Comes(code, x, r) ∧ Gives(desk, v, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂) -/
+**Math:** ∃ r. Comes(code, x, r) ∧ Gives(desk, v, still(others, stack), left(P), room, r) ∧ dom(P) ⊆ dom(r₂) -/
 def MakesAnywhere (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool 64, Comes T code x r stack ∧ Gives C desk (made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool 64, Comes T code x r stack ∧ Gives C desk (made v) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- That's more than `Makes`, if there's no text. -/
 theorem MakesAnywhere.makes {T : Target 64} {code : List Byte} {C : Counts L} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room stack : Nat}
@@ -255,7 +255,7 @@ structure Lib.Has (lib : Lib T C) (f : α → β) (w : Word) (i : Nat) (a : Word
   small : L.nat.of a.toNat < 2 ^ 64
   there : lib.on.Has code a
   keeps : ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
-      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- **Whoever has a function has a cell.** -/
 theorem Fine.opened {c : Piece 64} (h : Fine C desk c (.value w (made f) :: R)) : ∃ i a ps code, lib.Has f w i a ps code ∧ Fine C desk c (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: R) := by
@@ -281,7 +281,7 @@ theorem Fine.closed {c : Piece 64} {i : Nat} {a : Word} {ps : List (Part Made)} 
 /-- What a call of a function that's only known as a word comes to. -/
 structure Lib.Reply (lib : Lib T C) (f : α → β) (desk w v spare : Word) (P : Pool 64) (x : α) (others : List Holder) (r : Word × Pool 64) : Prop where
   code  : ∃ i a ps code, L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧ Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) ∧ Comes lib.on code (desk, w, v, P) r spare.toNat
-  gives : Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r
+  gives : Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r
   keeps : ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 theorem Lib.reply (enough : Enough spare) (h : Fine C desk P.bytes.out (.value w (made f) :: .value v (made x) :: .note spare :: others)) : ∃ r, lib.Reply f desk w v spare P x others r := by
@@ -292,7 +292,7 @@ theorem Lib.reply (enough : Enough spare) (h : Fine C desk P.bytes.out (.value w
 /-- **Call a function that somebody handed over.** The code for it is `Lib.jump`. -/
 noncomputable def Lib.call (lib : Lib T C) (desk w v spare : Word) (f : Erased (α → β)) (x : Erased α) (others : Erased (List Holder)) (P : Pool 64) (enough : Enough spare)
     (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare :: others.out)) :
-    {r : Word × Pool 64 // Gives C desk (made (f.out x.out)) (.note spare :: others.out) (P.bytes.out.left desk) (lib.room f.out x.out spare) r} :=
+    {r : Word × Pool 64 // Gives C desk (made (f.out x.out)) (.note spare :: still C others.out spare.toNat) (P.bytes.out.left desk) (lib.room f.out x.out spare) r} :=
   ⟨(Lib.reply enough h).choose, (Lib.reply enough h).choose_spec.gives⟩
 
 /-! ## The code for that -/
@@ -401,6 +401,9 @@ theorem spare_small {m s : Nat} (own : m < 2 ^ 31) (small : s < 2 ^ 31) : max m 
 theorem spend_toNat {h : 1280 ≤ spare.toNat} : (spend spare h).toNat = spare.toNat - 256 := by
   rw [spend, BitVec.toNat_sub_of_le (BitVec.le_def.2 (Nat.le_trans (by decide) h))]; rfl
 
+/-- The function's own part of the stack is also enough for what it holds. -/
+theorem spend_few {h : 1280 ≤ spare.toNat} {c : Nat} (mine : c ≤ 256) : (spend spare h).toNat + 1024 + c ≤ spare.toNat + 1024 := by rw [spend_toNat]; omega
+
 theorem spend_enough (h : 1280 ≤ spare.toNat) (small : spare.toNat < 2 ^ 31) : Enough (spend spare h) := by
   constructor <;> rw [spend_toNat] <;> omega
 
@@ -423,12 +426,12 @@ def closure {E α β : Type} (f : Nat × E → Held α → β) (c : Nat × E) : 
 /-- **The code for a new function is there, and it's right, whatever it remembers.**
 
 **Math:** there's `code` at a in the text, a as a number fits in a word, and for all e, x, w, v, every s with 1024 ≤ s < 2³¹ and every pool P where w stands for (a, e), v for x, and the note says s, there's an r with
-Comes(code, (desk, w, v, P), r, s) and Gives(desk, f((a, e), x), note(s) :: others, left(P), room(closure(f, (a, e)), x, s), r) -/
+Comes(code, (desk, w, v, P), r, s) and Gives(desk, f((a, e), x), note(s) :: still(others, s), left(P), room(closure(f, (a, e)), x, s), r) -/
 structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Type} [MadeOf E] [MadeOf α] [MadeOf β] (code : List Byte) (f : Nat × E → Held α → β) (a : Word) : Prop where
   there : lib.on.Has code a
   small : L.nat.of a.toNat < 2 ^ 64
   keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
-    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
       ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
 /-- The cell for it is the new function. -/
@@ -486,38 +489,38 @@ theorem Gives.restored {y : Made} {k : 1280 ≤ spare.toNat} {n : Nat} {P P₁ P
 
 /-- `applied`, the way the compiler wants it. -/
 noncomputable def Lib.calling (lib : Lib T C) (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (spare : Erased Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
-    (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
-      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) :
+    (h : (Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
+      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) ∧ Few C R.out (spare.out.toNat + 1024)) :
     {r : Word × Pool 64 // Gives C desk y.out (.note spare.out :: R.out) b.out n.out r} :=
-  let r := lib.call desk w v spare.out f (.mk x.out.get) R P h.2.2.2 (by rw [Erased.out_mk]; exact h.1)
+  let r := lib.call desk w v spare.out f (.mk x.out.get) R P h.1.2.2.2 (by rw [Erased.out_mk]; exact h.1.1)
   ⟨r.1, by
-    have same : ∀ z, z = x.out.get → Gives C desk (made (f.out z)) (.note spare.out :: R.out) (P.bytes.out.left desk) (lib.room f.out z spare.out) r.1 → Gives C desk y.out (.note spare.out :: R.out) b.out n.out r.1 := by
-      rintro _ rfl k; rw [h.2.1]; exact k.more h.2.2.1
-    exact same _ (Erased.out_mk _) r.2⟩
+    have same : ∀ z R', z = x.out.get → R' = R.out → Gives C desk (made (f.out z)) (.note spare.out :: R') (P.bytes.out.left desk) (lib.room f.out z spare.out) r.1 → Gives C desk y.out (.note spare.out :: R.out) b.out n.out r.1 := by
+      rintro _ _ rfl rfl k; rw [h.1.2.1]; exact k.more h.1.2.2.1
+    exact same _ _ (Erased.out_mk _) (h.2.still_all (Nat.le_refl _)) r.2⟩
 
 theorem Compile.Jumps.calling {H : Compile.Chip} {A : Compile.Calls H} (K : Compile.Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Compile.Jumps H A L.nat C.linkAt is jump)
     (few : 4 ≤ lib.on.argument.length) (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (spare : Erased Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
-    (h : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
-      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) :
+    (h : (LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
+      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) ∧ Few C R.out (spare.out.toNat + 1024)) :
     Comes lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) (lib.calling desk f w x v spare y R b n P h) spare.out.toNat := by
-  have fine : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: .note spare.out :: R.out) := by rw [Erased.out_mk]; exact h.1
-  obtain ⟨⟨i, a, ps, code, -, has, -, comes⟩, -, -⟩ := (Lib.reply h.2.2.2 fine).choose_spec
-  have w := J.right K h.2.2.2 fine
+  have fine : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: .note spare.out :: R.out) := by rw [Erased.out_mk]; exact h.1.1
+  obtain ⟨⟨i, a, ps, code, -, has, -, comes⟩, -, -⟩ := (Lib.reply h.1.2.2.2 fine).choose_spec
+  have w := J.right K h.1.2.2.2 fine
   exact ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := w.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, w.yours, w.over⟩, Nat.le_trans (show 3 ≤ 4 by decide) few, comes.small, comes.whole⟩
 
 theorem Lib.calling_keeps (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (spare : Erased Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
-    (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
-      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) :
+    (h : (Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧
+      b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) ∧ Few C R.out (spare.out.toNat + 1024)) :
     Compile.Keeps 64 (desk, w, v, P) (lib.calling desk f w x v spare y R b n P h) := by
-  have fine : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: .note spare.out :: R.out) := by rw [Erased.out_mk]; exact h.1
-  have k := (Lib.reply h.2.2.2 fine).choose_spec.keeps
+  have fine : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: .note spare.out :: R.out) := by rw [Erased.out_mk]; exact h.1.1
+  have k := (Lib.reply h.1.2.2.2 fine).choose_spec.keeps
   intro a ha
   have ha : P.bytes.out.Has a := none_first.1 (none_first.1 (none_first.1 ha))
   exact none_first.2 (k a ha)
 
 theorem note_out (s : Word) (R : List Holder) : Holder.note (Erased.mk s).out :: (Erased.mk R).out = .note s :: R := by rw [Erased.out_mk, Erased.out_mk]
 
-theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat} {R : List Holder} (is : R = others)
+theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room : Nat} {stack : Nat} {R : List Holder} (is : R = still C others stack)
     (y : {r : Word × Pool 64 // Gives C desk (Erased.mk (made v)).out R (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Comes T code x y stack) (keeps : Compile.Keeps 64 x y) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesAnywhere T code C desk x v others P room stack := by
   refine ⟨y.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
@@ -542,6 +545,6 @@ theorem Lib.Kept.of {H : Chip} {R : Calls H} {lib : Lib T C} (K : Speaks H R T) 
   small := small
   keeps e desk x w v spare others P enough fine :=
     let ⟨_, _, deep, room, r, comes, gives, keeps⟩ := h e desk x w v spare others P enough fine
-    ⟨r, comes.more (K.with none_ lib.base lib.text) deep enough.small, gives.anyway room, keeps⟩
+    ⟨r, comes.more (K.with none_ lib.base lib.text) deep enough.small, (Gives.deeper (R := .note spare :: others) (gives.anyway room) deep), keeps⟩
 
 end LeanLean

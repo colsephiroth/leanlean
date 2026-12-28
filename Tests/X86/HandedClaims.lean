@@ -38,7 +38,8 @@ theorem stands (base : Word) (x : UInt64) {desk w : Word} {c : Piece 64} {R : Li
   · have := Target.Has.of (T := lib.on) K (code := inFront.code) (k := 0) ⟨[], [], (List.append_nil _).symm, rfl⟩ (Nat.dvd_zero _)
     rwa [show lib.on.base + BitVec.ofNat 64 0 = base from BitVec.add_zero _] at this
   · obtain ⟨r, comes, gives⟩ := inFront.compiled lib (base.toNat, x, none) xs desk w v (.note spare :: others) P h
-    exact ⟨r, comes.more K (Nat.le_trans (by decide) enough.least) enough.small, gives⟩
+    have deep : 256 ≤ spare.toNat := Nat.le_trans (by decide) enough.least
+    exact ⟨r, comes.more K deep enough.small, gives.1.deeper deep, gives.2⟩
 
 /-- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, and the note says 1280, then with the code of `inFront` at base, the code of `twice` always comes back from (w, v) with x :: x :: xs, or with 0 if fewer than 48 boxes in a
 row were free. It needs 1280 boxes of stack.
