@@ -21,6 +21,7 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Proofs
+import Tests.X86.Unknown
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -29,8 +30,10 @@ import Tests.X86.ArrayLoops
 import Tests.X86.Texts
 import Tests.X86.Catching
 import Tests.X86.Handed
+import Tests.X86.Refs
 import Tests.X86.Fresh
 import Tests.X86.FreshMore
+import Tests.X86.FreshIO
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -230,6 +233,9 @@ def main : IO Unit := do
   -- Functions that make new values.
   for (name, f, bytes) in codes_of Tests.Making do
     IO.println s!"make;{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
+  -- Functions that work with references.
+  for (name, f, bytes) in codes_of Tests.Refs do
+    IO.println s!"refs;Refs.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"
   -- Functions that get another function, and the ones to hand over. The stack is what they need if a call of what they get needs as much as the greediest of those.
   for (name, f, bytes) in codes_of Tests.Handed do
     IO.println s!"hand;Handed.{name};{← stacks claims f};{numbers (bytes.map (·.toNat))}"

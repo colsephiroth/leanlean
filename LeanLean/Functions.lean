@@ -63,14 +63,18 @@ variable {L : Layout}
 
 /-- Everything that's known about the functions that a program hands around.
 
-**Math:** a text and where it is, and for all sets α and β a map room : (α → β) × α × ℕ → ℕ
+**Math:** a text and where it is, for all sets α and β a map room : (α → β) × α × ℕ → ℕ, and for every set α a map other : α → Made
 
 **English:** `room f x s` is how much new memory `f` can need for `x`, if it may use `s` boxes of the stack. That number is only there for the claims, and no program ever looks at it. A number that's more than there is, like 2⁶⁴,
-says that a call may give the error whenever it wants. So there's always one that fits. -/
+says that a call may give the error whenever it wants. So there's always one that fits.
+
+`other x` is what a value is made of that nobody here can describe, like a number with a decimal point in a list, or a file that's open. A claim holds for every `other`, so whoever has such values can say what they are.
+A function can keep one, hand it on, or let go of it, and never look inside. -/
 class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts L)) where
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
+  other : ∀ {α : Type}, α → Made
 
 /-- **Math:** 1024 ≤ s < 2³¹
 
@@ -103,6 +107,11 @@ def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [Ma
 
 **Math:** made(f) = fn(Stands(f)) -/
 instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → β) where made f := .fn (lib.Stands f)
+
+/-- A function in `IO` gets the world when somebody calls it. There's nothing in it, and a call hands over one word for each thing, so it gets the word for a constructor without parts. Lean's own runtime does it this way too.
+
+**Math:** made(world) = cell(0) -/
+instance {σ : Type} : MadeOf (ST.Internal.Void σ) where made _ := .cell 0 []
 
 /-- What `f.compiled` says about a function that gets another function, or makes one. It's `Makes`, for code that can also be called from inside the text.
 

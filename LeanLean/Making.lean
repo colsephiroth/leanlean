@@ -4,6 +4,7 @@ import LeanLean.RowWays
 import LeanLean.BigText
 import LeanLean.BigSteps
 import LeanLean.Whole
+import LeanLean.Does
 
 /-! # Layer 5: functions that make values
 
@@ -97,6 +98,8 @@ inductive Has where
   | value (v w said : Expr) (free : Bool)
   /-- An empty cell. -/
   | room (a : Expr) (n : Nat) (there : Expr)
+  /-- What's in the references. In a function that works with those there's always one of these. -/
+  | store (S : Expr)
   deriving Inhabited
 
 /-- A part of a value that's been looked at. -/
@@ -154,6 +157,11 @@ structure Now where
   intBits : Nat := 32
   deriving Inhabited
 
+def storeType : Expr := mkConst ``LeanLean.Store
+/-- An answer, and what's in the references then. -/
+def withStore (type : Expr) : Expr := mkApp2 (mkConst ``Prod [0, 1]) type storeType
+def storeHolder (S : Expr) : Expr := mkApp (mkConst ``Holder.store) (mkApp (mkConst ``Store.made) S)
+
 /-- What's the same all the way through one function. -/
 structure Maker where
   way    : Way
@@ -168,6 +176,8 @@ structure Maker where
   made   : Expr
   /-- Is this a function in `New`? Then `y` is all that it wants to do, and not only what comes of it. -/
   isNew  : Bool := false
+  /-- Does this function work with references? Then `y` is what comes of it: the answer, and what's in the references afterwards. -/
+  onRefs : Bool := false
   /-- What it's written for, and itself. -/
   what   : Expr
   self   : Expr
@@ -202,7 +212,8 @@ structure Maker where
   goOn? : Option (Now → MetaM Expr) := none
 
 /-- What `y` is made for: the bytes of a value, or a function in `New`. -/
-def Maker.yType (m : Maker) : Expr := if m.isNew then mkApp2 (mkConst ``Asks) (mkNatLit 64) m.answer else mkConst ``Made
+def Maker.yType (m : Maker) : Expr :=
+  if m.isNew then mkApp2 (mkConst ``Asks) (mkNatLit 64) m.answer else if m.onRefs then withStore m.answer else mkConst ``Made
 
 
 abbrev MakeM := ReaderT Maker MetaM
@@ -238,6 +249,7 @@ def madeOfValue (type v : Expr) : MetaM Expr := do
 def Has.say : Has → MetaM Expr
   | .value _ w said _ => return valueHolder w (← madeOfValue (← inferType said) said)
   | .room a n _ => return roomHolder a n
+  | .store S => return storeHolder S
 def consHolder (h t : Expr) : Expr := mkApp3 (mkConst ``List.cons [0]) holderType h t
 def noteHolder (s : Expr) : Expr := mkApp (mkConst ``Holder.note) s
 /-- Everybody else who holds something. If functions get called that somebody handed over, then first there's the note that says how much of the stack they may use. -/
@@ -377,7 +389,7 @@ partial def intoGhosts (p : Expr) (h : Expr) : MetaM Expr := do
   let (q, values, proofs) ← motiveOf p g
   let h ← forThings (q.beta #[a]) values.size proofs.size (fun _ => alongTo) fun p => intoGhosts p h
   let given ← values.flatMapM fun (x, _) => return #[x, (← alongFrom x).2]
-  return mkAppN (mkApp4 (mkConst ``Erased.into) α q a h) (given ++ proofs.map (·.1))
+  return mkAppN (mkApp4 (mkConst ``Erased.into (ghostLevel α)) α q a h) (given ++ proofs.map (·.1))
 
 /-- The same the other way, for one of them. -/
 partial def outOfGhost (p h g : Expr) : MetaM (Expr × Expr) := do
@@ -388,7 +400,7 @@ partial def outOfGhost (p h g : Expr) : MetaM (Expr × Expr) := do
     let h' := h
     h ← forThings (q.beta #[g]) values.size proofs.size (fun i _ _ => return values[i]!.1) fun _ => return h'
   let mut now := q.beta #[a]
-  h := mkApp4 (mkConst ``Erased.outOf) α q a h
+  h := mkApp4 (mkConst ``Erased.outOf (ghostLevel α)) α q a h
   for (x, _) in values do
     let .forallE _ t b _ := now | throwError "I didn't expect this:{indentExpr now}"
     let x' ← alongTo t (← alongFrom x).1
@@ -704,7 +716,7 @@ def knownFor (s : Now) (v : Expr) : Option Known := s.known.find? (·.v == v)
 
 /-- The proof that somebody holds `v`. -/
 def holding (s : Now) (v : Expr) : MakeM Expr := do
-  let some i := s.has.findIdx? (fun | .value v' .. => v' == v | .room .. => false) | throwError "I lost this value:{indentExpr v}"
+  let some i := s.has.findIdx? (fun | .value v' .. => v' == v | _ => false) | throwError "I lost this value:{indentExpr v}"
   let R := (← read).tail
   let mut h := mkApp3 (mkConst ``List.Mem.head [0]) holderType (← s.has[i]!.say) (← sayAll (s.has.drop (i + 1)) R)
   for j in (List.range i).reverse do
@@ -847,6 +859,7 @@ partial def dropFirst (s : Now) (k : Now → MakeM Expr) : MakeM Expr := do
   let rest := (← s.rest 1)
   let restE := rest.appArg!
   match h with
+  | .store _ => throwError "Nobody can let go of what's in the references."
   | .value _ w v true =>
     -- It's no address. The proof of that depends on what it is.
     let type ← inferType v
@@ -920,7 +933,13 @@ def sameFor (cur : Expr) : MakeM Expr := do
   let m ← read
   let y := ghostOut m.yType m.y
   if m.isNew then return mkApp5 (mkConst ``Asks.Toward) (mkNatLit 64) m.answer (← leOf (ghostOut natType m.n) (ghostOut natType m.b)) y cur
+  if m.onRefs then return mkApp3 (mkConst ``Doing.Leads) m.answer y cur
   return eqOf madeType y (mkApp m.made cur)
+
+/-- What the answer is made of, and what's in the references then, for a function that works with those. -/
+def Maker.madeY (m : Maker) : Expr × Expr :=
+  let y := ghostOut m.yType m.y
+  (mkApp m.made (.proj ``Prod 0 y), mkApp (mkConst ``Store.made) (.proj ``Prod 1 y))
 
 /-- The `make` that comes next: what type it's for, the whole of it, and what's around it. -/
 partial def makeIn? (e : Expr) : Option (Expr × Expr × (Expr → Expr)) := match e.getAppFnArgs with
@@ -948,6 +967,12 @@ def giveUp (s : Now) : MakeM Expr := do
       let cur := fill (mkApp3 (mkConst ``Asks.fail) (mkNatLit 64) α (mkConst ``OutOfMemory.outOfMemory))
       let same ← mkAppM ``Asks.Toward.no #[← s.makes make fill, ← mkAppM ``Nat.not_le_of_lt #[few]]
       goOn { s with cur, same := saying (← sameFor cur) same, short := true }
+  else if m.onRefs then
+    dropAll s (fun h => !h matches .store _) fun s => do
+      let r := mkAppN (mkConst ``Prod.mk [0, 0]) #[wordType, poolType, wordIs 0, s.P]
+      let [.store S] := s.has | throwError "I lost what's in the references."
+      return mkApp4 (mkConst ``Subtype.mk [1]) (mkApp2 (mkConst ``Prod [0, 0]) wordType poolType) (← givesFor) r
+        (mkAppN (mkConst ``GivesOn.fail) #[m.way.layout, m.way.C, m.desk, m.tail, m.madeY.1, m.madeY.2, S, s.P, s.fine])
   else
   dropAll s (fun _ => true) fun s => do
     let few ← byNumbers (← ltOf (ghostOut natType m.b) (ghostOut natType m.n))
@@ -962,6 +987,7 @@ where givesFor : MakeM Expr := do
   let r := mkApp2 (mkConst ``Prod [0, 0]) wordType poolType
   if m.isNew then
     return .lam `r r (mkAppN (mkConst ``GivesNew) #[m.way.layout, m.way.C, m.desk, m.answer, m.made, ghostOut m.yType m.y, m.tail, ghostOut natType m.b, ghostOut natType m.n, .bvar 0]) .default
+  if m.onRefs then return .lam `r r (mkAppN (mkConst ``GivesOn) #[m.way.layout, m.way.C, m.desk, m.madeY.1, m.madeY.2, m.tail, .bvar 0]) .default
   return .lam `r r (mkAppN (mkConst ``Gives) #[m.way.layout, m.way.C, m.desk, ghostOut madeType m.y, m.tail, ghostOut natType m.b, ghostOut natType m.n, .bvar 0]) .default
 
 /-- The type of the answer. -/
@@ -984,8 +1010,12 @@ inductive Todo where
   | unbox (v : Expr)
   /-- Work out a number, and give it a name. -/
   | bind
+  /-- The world, for a function that somebody handed over. -/
+  | world
   /-- What `make` wanted is there. -/
   | made
+  /-- A step with a reference: read it, write it or make one. What goes in is there. -/
+  | step
   /-- Look which constructor `v` is. -/
   | look (v : Expr)
   /-- How long the array `v` is. -/
@@ -1364,42 +1394,6 @@ def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Opt
   if p' == p then return none
   return (← byNumbers? p' without).map fun h => mkApp4 (mkConst ``Eq.mpr [0]) p p' is h
 
-/-- Loops that are written another way here, with the proof that it's the same. -/
-def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
-  (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
-  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
-  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way)]
-
-/-- The other way to do `e`, and the proof that it's the same. -/
-def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
-  let some c := e.getAppFn.constName? | return none
-  for (c', thm) in rowWays do
-    unless c' == c do continue
-    let h ← mkConstWithFreshMVarLevels thm
-    let (xs, _, t) ← forallMetaTelescope (← inferType h)
-    let some (_, a, b) := t.eq? | continue
-    -- In `IO`, a loop gets the world too, after everything else.
-    let args := e.getAppArgs
-    let many := a.getAppNumArgs
-    if args.size < many then continue
-    if ← isDefEq a (mkAppN e.getAppFn args[:many]) then
-      let known ← xs.allM fun x => do if ← x.mvarId!.isAssigned then return true else lawful x
-      unless known do continue
-      let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
-      return some ((← instantiateMVars b).headBeta.beta args[many:], same)
-  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
-  return none
-where
-  /-- Nobody has to say that steps in this monad can be put together in any way, if that's known. -/
-  lawful (x : Expr) : MetaM Bool := do
-    let goal ← instantiateMVars (← inferType x)
-    unless (← isClass? goal).isSome do return false
-    if let some i ← synthInstance? goal then return ← isDefEq x i
-    for h in [← mkConstWithFreshMVarLevels ``lawful_est, ← mkConstWithFreshMVarLevels ``lawful_st] do
-      let (ys, _, t) ← forallMetaTelescope (← inferType h)
-      if ← withTransparency .default <| isDefEq t goal then return ← isDefEq x (mkAppN h ys)
-    return false
-
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
   | (``List.nil, _) => some done
@@ -1529,6 +1523,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if g.isLambda || (g.getAppFn.isConst && !g.isAppOf ``applied) then return ← ready (.again (mkAppN g #[← opened (mkApp2 (mkConst ``Held.get) args[0]! x)] |>.headBeta.beta args[4:]) none)
     let spot ← find s g true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 2 z)
+    if ← isWorld args[0]! then
+      unless (s.knownFor x).isSome do return { (← ready .world) with e := x, fill := fun z => mkAppN f (args.set! 3 z), whole := false }
+    else
     let spot ← find s x true
     unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! 3 z)
     if args.size > 4 then throwError "I don't know how to work this out:{indentExpr e}"
@@ -1617,8 +1614,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     return ← asking s e p inst (fun p i => mkApp2 f p i)
       (fun h => return (mkConst ``true, some (mkApp3 (mkConst ``decide_eq_true) p inst h)))
       (fun h => return (mkConst ``false, some (mkApp3 (mkConst ``decide_eq_false) p inst h)))
-  -- What a function in `New` wants to do.
+  -- What a function in `New` wants to do, or one that works with references.
   if let some spot ← doing s e c args then return spot
+  if let some spot ← stepping s e c args then return spot
   if let some (.ctorInfo info) := env.find? c then
     if c == ``Nat.succ then return ← ready (.again (← mkAppM ``HAdd.hAdd #[args[0]!, mkNatLit 1]) none)
     if info.induct == ``Int && args.size == 1 then
@@ -1990,6 +1988,62 @@ partial def doing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (O
     if (← callsItself c) then throwError "So far a function in `New` that works with values can't call itself, or another one that does:{indentExpr e}\nPut the part that calls itself in an ordinary function, and `make` around the call."
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
     ready (.again (← opened e') none)
+
+/-- The next thing that a function does with references. -/
+partial def stepping (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (Option Spot) := do
+  let ready (todo : Todo) : MetaM (Option Spot) := return some { todo, e }
+  let f := e.getAppFn
+  let put (i : Nat) (z : Expr) := mkAppN f (args.set! i z)
+  let env ← getEnv
+  match c, args with
+  | ``Doing.now, #[_, x, _] =>
+    let spot ← find s x true
+    if spot.todo matches .done then ready .done else return some (spot.inside (put 1))
+  | ``Doing.next, #[α, _, x, F] =>
+    if let (``Doing.now, #[_, a, S]) := x.getAppFnArgs then
+      -- Nobody has to make a cell for an answer that somebody looks into right away.
+      if ← settled s a then return ← ready (.again (F.beta #[a, S]) none)
+      let _ := α
+      return some ((← find s a true).inside fun z => put 2 (mkApp3 x.appFn!.appFn!.appFn! x.appFn!.appFn!.appArg! z S))
+    return some ((← find s x true).inside (put 2))
+  | ``Doing.outE, #[_, _, _, _, y] =>
+    if y.isFVar || (y.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) then
+      let some e' ← delta? e | throwError "I can't look into this:{indentExpr e}"
+      return ← ready (.again (← headFirst e'.headBeta) none)
+    return some ((← find s y true).inside (put 4))
+  | ``Store.read?, #[_, _, _, _, r] =>
+    let spot ← find s r true
+    if spot.todo matches .done then ready .step else return some (spot.inside (put 4))
+  | ``Store.new?, #[_, _, _, _, x] =>
+    let spot ← find s x true
+    if spot.todo matches .done then ready .step else return some (spot.inside (put 4))
+  | ``Store.swap?, #[_, _, _, _, r, x] =>
+    for (i, a) in [(4, r), (5, x)] do
+      let spot ← find s a true
+      unless spot.todo matches .done do return some (spot.inside (put i))
+    ready .step
+  | ``Doing.ran, _ | ``Doing.ranE, _ =>
+    let i := args.size - 3
+    let some t := args[i]? | return none
+    if let .letE n α v b nd := t then return ← ready (.again (.letE n α v (mkAppN f ((args.map (·.liftLooseBVars 0 1)).set! i b)) nd) none)
+    if t.isMData then return ← ready (.again (put i t.consumeMData) none)
+    let .const g _ := t.getAppFn | do
+      let t' ← headFirst t
+      if t' != t then return ← ready (.again (put i t') none)
+      throwError "I can't say what this does with references:{indentExpr t}"
+    if let some (ran, _) := (ranFor.getState env).find? g then return ← ready (.again (mkAppN (mkConst ran) (t.getAppArgs ++ args[i + 1:])) none)
+    let error := c == ``Doing.ranE
+    let some thm := [(``Doing.done, ``Doing.ran_done', ``Doing.ranE_done'), (``Doing.read, ``Doing.ran_read', ``Doing.ranE_read'), (``Doing.write, ``Doing.ran_write', ``Doing.ranE_write'), (``Doing.new, ``Doing.ran_new', ``Doing.ranE_new'),
+        (``Doing.bind, ``Doing.ran_bind', ``Doing.ranE_bind'), (``Doing.lift, .anonymous, ``Doing.ranE_lift'), (``Doing.andThen, .anonymous, ``Doing.ranE_andThen'), (``Doing.orElse, .anonymous, ``Doing.ranE_orElse')].findSome?
+          fun (d, a, b) => if d == g then some (if error then b else a) else none |
+      return some ((← find s t true).inside (put i))
+    let h ← mkConstWithFreshMVarLevels thm
+    let (xs, _, type) ← forallMetaTelescope (← inferType h)
+    let some (_, a, b) := type.eq? | throwError "no equation"
+    unless ← isDefEq a e do throwError "I can't look into this step:{indentExpr e}"
+    let h ← instantiateMVars (mkAppN h xs)
+    ready (.again (← Core.betaReduce (← instantiateMVars b)) (some h))
+  | _, _ => return none
 
 /-- `e` is worked out from numbers alone, but there's a question in it. The question has to come first, on its own: whatever is said about the number afterwards then speaks of one of the two answers. -/
 partial def quietly (e : Expr) : MetaM (Option Spot) := do
@@ -2373,7 +2427,7 @@ end
 /-- `made x`, for the answer. -/
 def answerMade (x : Expr) : MakeM Expr := do
   let m ← read
-  return if m.isNew then x else mkApp m.made x
+  return if m.isNew || m.onRefs then x else mkApp m.made x
 
 /-- Remember that a number is said in another way from here on. -/
 def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
@@ -2403,9 +2457,11 @@ def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same?
         let g ← withLocalDeclD `x β fun x => do mkLambdaFVars #[x] (← answerMade x)
         let step ← mkCongrArg g (← mkExpectedTypeHint step (← mkEq (fill e) cur))
         if m.isNew then return { s with cur, said, same := saying (← sameFor cur) (← mkAppM ``Asks.Toward.same #[s.same, step]) }
+        if m.onRefs then return { s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Doing.Leads.same) m.answer y (fill e) cur s.same step) }
         return { s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step) }
       let cur := fill e'
-      let step := mkAppN (mkConst ``congrArg [u, 1]) #[type, m.yType, e, e', f, h]
+      let step := mkAppN (mkConst ``congrArg [u, if m.onRefs then 2 else 1]) #[type, if m.onRefs then mkApp (mkConst ``Option [1]) m.yType else m.yType, e, e', f, h]
+      if m.onRefs then return { s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Doing.Leads.same) m.answer y (fill e) cur s.same step) }
       pure (cur, ← if m.isNew then mkAppM ``Asks.Toward.same #[s.same, step] else pure <| mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step)
   return { s with cur, said, same := saying (← sameFor cur) same }
 
@@ -2507,7 +2563,7 @@ partial def neverAddress (type : Expr) : MetaM Bool := do
 
 def Has.isFor (v : Expr) : Has → Bool
   | .value v' .. => v' == v
-  | .room .. => false
+  | _ => false
 
 /-- Say what's known about the length of a list, and how deep something is. -/
 def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
@@ -3002,7 +3058,9 @@ partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Opt
   let w := kn.word
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let links := wanted.filter (·.role == .linked)
-  if stays then
+  -- With all the settings of a big program in it, most of the parts are for nobody here. Then one call cleans up the whole cell afterwards, and that's shorter than going through all of its parts.
+  let many := links.size + 4 ≤ (parts.filter (·.role == .linked)).size
+  if stays || many then
     -- It stays, and we only want some of what's in it.
     return ← looksAt s v now is w c.cidx parts links.toList k
   let real ← match kn.real? with
@@ -3728,25 +3786,7 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let type ← inferType e
   let count := vs.length
   let later (v : Expr) : Bool := !spot.whole && s.wants v (spot.fill (mkConst ``Nat.zero))
-  -- The proof that it gets smaller, the way that Lean and the reader ask for it.
-  let smaller (args'' : Array Expr) (k : Option Expr → MakeM Expr) : MakeM Expr := do
-    let some measure := (if mine then m.measure? else none) | return ← k none
-    let p ← ltOf (measure.beta args) (measure.beta m.args)
-    let found ← match ← byNumbers? p with
-      | some h => pure (some h)
-      | none => do
-        let (now, is) ← s.inNumbers p
-        match ← byNumbers? now with
-        | some h => pure (some (mkApp4 (mkConst ``Eq.mpr [0]) p now is h))
-        | none =>
-          -- A number in a register has a new name by now, and what's known is about the old one.
-          let (p', is) ← s.before p
-          pure ((← s.smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
-    let some h := found | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
-    noting p h fun h => do
-      let some size := m.size? | return ← k none
-      let q ← ltOf (mkAppN size args'') (mkAppN size m.params)
-      noting q (saying q (← intoGhosts (← ltOf (measure.beta (← outs args'')) (measure.beta m.args)) h)) fun less => k (some less)
+  smaller s args (if mine then m.measure? else none) fun smaller => do
   gathering s vs later fun s => do
     if spot.whole && (mine || m.spare?.isNone) then
       unless ← isDefEq before s.needs do throwError "I counted this another way before:{indentExpr before}\nand{indentExpr s.needs}"
@@ -3808,6 +3848,27 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
               let h := saying (gives (← sayAll after m.tail) l (pair w P₃)) (← mkAppOptM ``Gives.restored #[none, some m.way.C, some m.desk, some was, some made, some paid, some need, some s.P, some P₁, some P₂, some P₃, some w, some B, some R, some h, some h₁, some h₃])
               s.receives spot l n after (pair w P₃) h k
 where
+  /-- The proof that it gets smaller, the way that Lean and the reader ask for it. `k` gets a function for that, for later. -/
+  smaller (s : Now) (args : Array Expr) (measure? : Option Expr) (k : (Array Expr → (Option Expr → MakeM Expr) → MakeM Expr) → MakeM Expr) : MakeM Expr := do
+    let m ← read
+    k fun args'' k => do
+    let some measure := measure? | return ← k none
+    let p ← ltOf (measure.beta args) (measure.beta m.args)
+    let found ← match ← byNumbers? p with
+      | some h => pure (some h)
+      | none => do
+        let (now, is) ← s.inNumbers p
+        match ← byNumbers? now with
+        | some h => pure (some (mkApp4 (mkConst ``Eq.mpr [0]) p now is h))
+        | none =>
+          -- A number in a register has a new name by now, and what's known is about the old one.
+          let (p', is) ← s.before p
+          pure ((← s.smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
+    let some h := found | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
+    noting p h fun h => do
+      let some size := m.size? | return ← k none
+      let q ← ltOf (mkAppN size args'') (mkAppN size m.params)
+      noting q (saying q (← intoGhosts (← ltOf (measure.beta (← outs args'')) (measure.beta m.args)) h)) fun less => k (some less)
   /-- `Renoted C desk (· - 256) P P'`, or with `+`. -/
   renoted (op : Name) (P P' : Expr) : MakeM Expr := do
     let m ← read
@@ -3965,6 +4026,17 @@ def Now.liftIn (s : Now) (v : Expr) : MetaM (Expr × Name × Expr) := do
   let some e ← v.fvarId!.getValue? | throwError "I lost a new function."
   let some (_, l) := s.lifted.find? (·.1 == e.getArg! 2) | throwError "I lost a new function."
   return l
+
+/-- The word for the world, for whoever wants one. -/
+def worldNow (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let zero := mkNatLit 0
+  let some w ← number? (mkApp2 (mkConst ``Layout.bare) m.way.layout zero) | throwError "I can't work out the word for the world."
+  let small ← mkDecideProof (← ltOf zero (mkNatLit 256))
+  let fine := mkAppN (mkConst ``Fine.addBare) #[m.way.layout, m.way.C, m.desk, ← sayAll s.has m.tail, s.bytes, s.fine, zero, small]
+  withNew s spot.e w true fun s v => do
+    let has := .value v w v true :: s.has
+    noting (← s.fineFor has) fine fun fine => do k (← { s with has, fine }.swap (← inferType spot.e) spot.fill spot.e v none)
 
 /-- The cell of a new function is there, so now that's the function. -/
 def closedNow (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -4308,6 +4380,175 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         | _ => throwError "I don't know this step with an array:{indentExpr e}"
       calling (← code f) (#[m.desk] ++ own ++ more) pre fun r _ h => s.receives spot l n (s.has.drop count) r h k
 
+/-! ### References -/
+
+/-- Where it says what's in the references. -/
+def Now.storeAt (s : Now) : MakeM Nat := do
+  let some i := s.has.findIdx? (fun | .store _ => true | _ => false) | throwError "I lost what's in the references."
+  return i
+
+/-- Is this what comes of a function that works with references? -/
+def isOnRefs (e : Expr) : MetaM Bool := do
+  let (``Option, #[t]) := (← whnfR (← inferType e)).getAppFnArgs | return false
+  return t.isAppOf ``Prod && t.appArg!.isConstOf ``LeanLean.Store
+
+/-- What's around the next step, as a function, and the proof that nothing comes of the whole if nothing comes of that step. -/
+def around (spot : Spot) : MakeM (Expr × Expr) := do
+  let type ← whnfR (← inferType spot.e)
+  let all ← whnfR (← inferType (spot.fill spot.e))
+  let F ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (spot.fill z)
+  let nothing (t : Expr) := mkApp (mkConst ``Option.none [1]) t.appArg!
+  let p := mkApp3 (mkConst ``Eq [2]) all (F.beta #[nothing type]) (nothing all)
+  return (F, saying p (mkApp2 (mkConst ``rfl [2]) all (nothing all)))
+
+/-- `h : ∃ a b …, p`: give those names, and nobody can look into them. What's in the references is written down with what was in them before, so without names of their own the terms would get longer with each step. -/
+partial def withHidden (h : Expr) (done : Array Expr) (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
+  let t ← whnfR (← inferType h)
+  unless t.isAppOfArity ``Exists 2 do return ← k done h
+  let .const _ us := t.getAppFn | unreachable!
+  let (α, p) := (t.appFn!.appArg!, t.appArg!)
+  let a := mkApp3 (mkConst ``Classical.choose us) α p h
+  naming `x (ghostType α) (ghost α a) fun e => do
+    let x := ghostOut α e
+    let q := p.beta #[x]
+    noting q (saying q (mkApp4 (mkConst ``Erased.into (ghostLevel α)) α p a (mkApp3 (mkConst ``Classical.choose_spec us) α p h))) fun h => withHidden h (done.push x) k
+
+/-- Read a reference, write it, or make one. -/
+def stepRef (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  unless m.onRefs do throwError "I didn't expect a reference here:{indentExpr spot.e}"
+  let (F, strict) ← around spot
+  let args := spot.e.getAppArgs
+  let S := args[3]!
+  let made (S : Expr) := mkApp (mkConst ``Store.made) S
+  let listType := mkApp (mkConst ``List [0]) madeType
+  let wordFor (v : Expr) : MetaM Expr := do
+    let some k := s.knownFor v | throwError "I don't know what this is:{indentExpr v}"
+    return k.word
+  let numberOf (r : Expr) : MetaM Expr := do mkAppM ``refNumber #[← mkAppM ``ST.Ref.ref #[r]]
+  let y := ghostOut m.yType m.y
+  let next (thm : Name) (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
+    withHidden (← mkAppOptM thm #[none, m.answer, none, F, y, S, args[2]!, args[4]!, s.same, strict]) #[] k
+  -- `v` has a name now, `S'` is what's in the references, and these hold something.
+  let goOn (s : Now) (x w S' : Expr) (rest : Expr → List Has) (fine same : Expr) : MakeM Expr := do
+    let free ← neverAddress (← inferType x)
+    withNew s x w free fun s v => do
+      let has := .value v w v free :: rest v
+      noting (← s.fineFor has) fine fun fine => do
+        let cur := spot.fill (mkApp3 (mkConst ``Doing.now) (← inferType x) v S')
+        k { s with has, fine, cur, same := saying (← sameFor cur) same }
+  match spot.e.getAppFn.constName? with
+  | some ``Store.read? =>
+    let r := args[4]!
+    let some i := s.has.findIdx? (·.isFor r) | throwError "I lost this value:{indentExpr r}"
+    let s ← s.fronts [i, ← s.storeAt]
+    next ``Doing.Leads.read fun xs h => do
+      let x := xs[0]!
+      let mx ← madeOfValue (← inferType x) x
+      let l ← s.left
+      let there ← mkAppM ``Store.made_at #[Expr.proj ``And 0 h]
+      let pre ← mkAppM ``And.intro #[s.fine, there]
+      calling (← poolFn ``getRef) #[m.desk, ← wordFor r, ghost natType (← numberOf r), ghost listType (made S), ghost madeType mx, ← s.rest 2, s.P] pre fun o _ h' => do
+        naming `w wordType (.proj ``Prod 0 o) fun w => naming `P poolType (.proj ``Prod 1 o) fun P => do
+          noting (← leOf l (leftOf m.desk P)) (← mkAppM ``Nat.le_of_eq #[← mkEqSymm (← mkAppM ``Got.left #[h'])]) fun _ => do
+            goOn { s with P } x w S (fun _ => s.has) (← mkAppOptM ``Got.on #[none, none, none, none, none, none, none, none, S, r, x, none, none, h']) (.proj ``And 1 h)
+  | some ``Store.swap? =>
+    let (r, x) := (args[4]!, args[5]!)
+    let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero)) || v == r
+    gathering s [x] later fun s => do
+      let some i := s.has.findIdx? (·.isFor r) | throwError "I lost this value:{indentExpr r}"
+      let s ← s.fronts [i, 0, ← s.storeAt]
+      withHidden (← mkAppOptM ``Doing.Leads.swap #[none, m.answer, none, F, y, S, args[2]!, r, x, s.same, strict]) #[] fun xs h => do
+        let (old, S') := (xs[0]!, xs[1]!)
+        let h' := Expr.proj ``And 1 h
+        let (mx, mold) := (← madeOfValue (← inferType x) x, ← madeOfValue (← inferType old) old)
+        let l ← s.left
+        let there ← mkAppM ``Store.made_at #[Expr.proj ``And 0 h']
+        let pre ← mkAppM ``And.intro #[s.fine, there]
+        calling (← poolFn ``swapRef) #[← wordFor r, ← wordFor x, ghost wordType m.desk, ghost natType (← numberOf r), ghost listType (made S), ghost madeType mold, ghost madeType mx, ← s.rest 3, s.P] pre fun o _ gives => do
+          naming `w wordType (.proj ``Prod 0 o) fun w => naming `P poolType (.proj ``Prod 1 o) fun P => do
+            noting (← leOf l (leftOf m.desk P)) (← mkAppM ``Nat.le_of_eq #[← mkEqSymm (← mkAppM ``Swapped.left #[gives])]) fun _ => do
+              goOn { s with P } old w S' (fun _ => s.has[0]! :: .store S' :: s.has.drop 3)
+                (← mkAppOptM ``Swapped.on #[none, none, none, none, none, none, none, none, S, S', r, x, old, none, none, some (.proj ``And 0 h), gives]) (.proj ``And 1 h')
+  | some ``Store.new? =>
+    let x := args[4]!
+    let later (v : Expr) : Bool := s.wants v (spot.fill (mkConst ``Nat.zero))
+    gathering s [x] later fun s => do
+      let s ← s.fronts [0, ← s.storeAt]
+      withHidden (← mkAppOptM ``Doing.Leads.new #[none, m.answer, none, y, S, F, args[2]!, x, s.same, strict]) #[] fun xs h => do
+        let (r, S') := (xs[0]!, xs[1]!)
+        let last := Expr.proj ``And 1 h
+        let mx ← madeOfValue (← inferType x) x
+        let l ← s.left
+        let some n ← number? (mkApp (mkConst ``refRoom) m.way.layout) | throwError "I can't work out how much room a reference needs."
+        let fits ← mkDecideProof (← mkEq (mkApp2 (mkConst ``Counts.fitsRef) m.way.layout m.way.C) (mkConst ``true))
+        let pre ← mkAppM ``And.intro #[s.fine, ← mkAppM ``And.intro #[fits, Now.le_refl (← addOf l n)]]
+        calling (← poolFn ``newRef) #[m.desk, ← wordFor x, ghost listType (made S), ghost madeType mx, ← s.rest 2, ghost natType l, ghost natType n, s.P] pre fun o _ h' => do
+          naming `w wordType (.proj ``Prod 0 o) fun w => naming `P poolType (.proj ``Prod 1 o) fun P => do
+            decidingZero w
+              (fun z => do
+                let has := s.has.drop 1
+                noting (← { s with P }.fineFor has) (← mkAppM ``And.left #[mkApp (← mkAppM ``Began.none #[h']) z]) fun fine => giveUp { s with P, fine, has })
+              (fun nz => do
+                goOn { s with P } r w S' (fun _ => .store S' :: s.has.drop 2)
+                  (← mkAppOptM ``Began.on #[none, none, none, none, none, none, none, S, S', r, x, none, none, none, some (.proj ``And 0 h), h', some (.proj ``And 0 last), nz]) (.proj ``And 1 last))
+  | _ => throwError "I don't know this step with a reference:{indentExpr spot.e}"
+
+/-- Call another function that works with references, or this one again. -/
+def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
+  let m ← read
+  let e := spot.e
+  let (what, args) ← splitCall s e
+  let mine := what == m.what
+  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what
+  if low.spare || low.home then throwError "So far a function that works with references can't call one that needs the code of others, unless that's the last thing it does:{indentExpr e}"
+  let f := if mine then m.self else low.fn
+  let (args', vs) ← lowArgs s f #[m.desk] args
+  let count := vs.length
+  let later (v : Expr) : Bool := !spot.whole && s.wants v (spot.fill (mkConst ``Nat.zero))
+  callingOther.smaller s args (if mine then m.measure? else none) fun smaller => do
+  gathering s vs later fun s => do
+    let s ← s.fronts (List.range count ++ [← s.storeAt])
+    if spot.whole then
+      return ← callingOther.dropRest s (count + 1) fun s => do
+        let args'' := #[m.desk] ++ args' ++ #[m.y, m.R, s.P]
+        let pre ← mkAppM ``And.intro #[s.fine, s.same]
+        let g := mkAppN f args''
+        let .forallE _ preT _ _ ← whnfR (← inferType g) | throwError "'{low.name}' wants something else."
+        smaller args'' fun less => do
+          let call := mkApp g (← intoGhosts preT pre)
+          return match less with | some h => mkApp call h | none => call
+    let (F, strict) ← around spot
+    let type := (← whnfR (← inferType e)).appArg!
+    let answer := type.appFn!.appArg!
+    let some inst ← madeOf? answer | throwError "I can't describe yet what a value of this type is made of:{indentExpr answer}"
+    let y := ghostOut m.yType m.y
+    withHidden (← mkAppOptM ``Doing.Leads.call #[m.answer, answer, F, y, e, s.same, strict]) #[] fun ps h => do
+      let p := ps[0]!
+      let l ← s.left
+      let after := s.has.drop (count + 1)
+      let R := (← s.rest (count + 1))
+      let args'' := #[m.desk] ++ args' ++ #[ghost type p, R, s.P]
+      let pre ← mkAppM ``And.intro #[s.fine, .proj ``And 0 h]
+      smaller args'' fun less => do
+        callingOther.callingWith f args'' pre less fun r _ h' => do
+          let _ := l
+          naming `w wordType (.proj ``Prod 0 r) fun w => naming `P poolType (.proj ``Prod 1 r) fun P => do
+            decidingZero w
+              (fun z => do
+                withFields (mkApp (← mkAppM ``GivesOn.none #[h']) z) #[] fun Ss h' => do
+                  let has := .store Ss[0]! :: after
+                  noting (← { s with P }.fineFor has) h' fun fine => giveUp { s with P, fine, has })
+              (fun nz => do
+                let (x, S') := (.proj ``Prod 0 p, .proj ``Prod 1 p)
+                let free ← neverAddress answer
+                let _ := inst
+                withNew { s with P } x w free fun s v => do
+                  let has := .value v w v free :: .store S' :: after
+                  noting (← s.fineFor has) (mkApp (← mkAppM ``GivesOn.found #[h']) nz) fun fine => do
+                    let cur := spot.fill (mkApp3 (mkConst ``Doing.now) answer v S')
+                    k { s with has, fine, cur, same := saying (← sameFor cur) (.proj ``And 1 h) })
+
 /-- What the next step works with. -/
 def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .. => p | .look v | .unbox v | .size v | .short v => v | .done => s.cur | _ => spot.e
 /-- May this step just look at a number that's in a cell? -/
@@ -4378,7 +4619,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let unwanted := s.unwanted m.args (s.inCell? about).isNone
     -- If it's too much already, there's no need to write the rest of it this way.
     if !m.way.packs then
-      let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a).eraseDups
+      let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a | .store _ => none).eraseDups
       if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
     -- With few registers left, what nobody needs goes first, before the next cell gets opened.
     -- Only a question about something that's in a register comes before that. The answer to it needs no register any more after that.
@@ -4406,6 +4647,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .size v => sizing s spot v running
       | .short v => shortening s v running
       | .text => reading s spot running
+      | .step => stepRef s spot running
       | .row => rowStep s spot running
       | .made =>
         let some (α, make, fill) := makeIn? s.cur | throwError "I lost the 'make'."
@@ -4421,6 +4663,15 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
         return mkApp4 (mkConst ``Subtype.mk [1]) r p it (mkApp2 (mkConst ``False.elim [0]) (p.beta #[it]) h)
       | .done =>
         unless spot.whole do throwError "I don't know what to do with this:{indentExpr spot.e}"
+        if m.onRefs then
+          let (``Doing.now, #[_, v, S]) := s.cur.getAppFnArgs | throwError "I don't know what to do with this:{indentExpr s.cur}"
+          return ← gathering s [v] (fun _ => false) fun s => do
+            let s ← s.fronts [0, ← s.storeAt]
+            let .value _ w _ _ :: _ := s.has | throwError "I lost the answer."
+            callingOther.dropRest s 2 fun s => do
+              let r := mkAppN (mkConst ``Prod.mk [0, 0]) #[wordType, poolType, w, s.P]
+              return mkApp4 (mkConst ``Subtype.mk [1]) (mkApp2 (mkConst ``Prod [0, 0]) wordType poolType) (← giveUp.givesFor) r
+                (← mkAppOptM ``GivesOn.done #[m.way.layout, m.way.C, m.desk, w, m.tail, m.answer, m.made.appArg!, ghostOut m.yType m.y, v, S, s.P, s.fine, s.same])
         let left (s : Now) : MakeM Expr := do byNumbers (← leOf (ghostOut natType m.b) (← addOf (← s.left) (ghostOut natType m.n)))
         let answer (r h : Expr) : MakeM Expr := return mkApp4 (mkConst ``Subtype.mk [1]) (mkApp2 (mkConst ``Prod [0, 0]) wordType poolType) (← giveUp.givesFor) r h
         if s.cur.isAppOf ``Asks.fail then
@@ -4440,13 +4691,14 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .unbox v => unboxing s spot v running
       | .bind => binding s spot running
       | .box => boxing s spot running
+      | .world => worldNow s spot running
       | .close => closing s spot running
       | .closed v => closedNow s spot v running
       | .alloc =>
         -- Something of the same size may still be closed, and only its parts are needed. Opening it first may give its cell for this one.
         if let some v ← sameSize? s spot.e then return ← gettingAt s v running
         making s spot running
-      | .call => callingOther s spot running
+      | .call => if (← isOnRefs spot.e) then callingOnRefs s spot running else callingOther s spot running
       | .ask p inst yes no =>
         let type ← inferType spot.e
         let go (is : Bool) (f : Expr → MetaM (Expr × Option Expr)) (h : Expr) : MakeM Expr := s.answered p is h fun s => do
@@ -4545,6 +4797,7 @@ partial def costing (s : Now) : MakeM Expr := do
         return (← instantiateMVars body).replaceFVars #[n, is] #[e, ← mkEqRefl e]
   match spot.todo with
   | .again .. | .first .. => throwError "that's done already"
+  | .step => throwError "So far I can't count how much room this needs:{indentExpr spot.e}"
   | .size _ => do assuming (← below spot.e 61) (number spot.e true spot.fill)
   | .short v => do assuming (← below (← mkAppM ``Array.size #[v]) 61) (costing { s with sized := v :: s.sized })
   | .text =>
@@ -4599,6 +4852,7 @@ partial def costing (s : Now) : MakeM Expr := do
       let s ← have_ (put e) a true
       costing { s with lifted := (a, spot.e, f, default) :: s.lifted }
   | .closed v => named (← s.liftIn v).1 false fun _ s => costing s
+  | .world => named spot.e true fun _ s => costing s
   | .call =>
     let (what, args) ← splitCall s spot.e
     let mine := what == m.what
@@ -4709,7 +4963,7 @@ where
     let .letE n t v b _ := e | mkLetFVars xs (usedLetOnly := false) (← visit c last (e.instantiateRev xs))
     let (t, v) := (t.instantiateRev xs, v.instantiateRev xs)
     -- The reader wants to see what a note says.
-    let v ← if ← isProp t then saying t <$> named c t v else visit c false v
+    let v ← if ← isProp t then saying t <$> named c t v else if v.isAppOf ``Erased.mk && v.appArg!.isAppOf ``Classical.choose then hidden t v else visit c false v
     withLetDecl n t v fun x => do
       Spoken.learn c x.fvarId!
       notes c last b (xs.push x)
@@ -4720,6 +4974,24 @@ where
     if (← e.numObjs) < 60 then return e
     let i ← modifyGet fun (i, j) => (j, (i, j + 1))
     return (← namedAs c (root ++ (`_rest).appendIndexAfter i) (← inferType e) e).getD e
+  /-- Something that's only there for the proofs, and that nobody can work out: it's what a proof says there is. With a name of its own, Lean sees that two of those are the same without looking into them. It only depends on what
+  the proof is about, and not on the proof. -/
+  hidden (t v : Expr) : StateT (Nat × Nat) MetaM Expr := do
+    let mut used : FVarIdSet := {}
+    let mut todo := (collectFVars (collectFVars {} t) v).fvarIds
+    while !todo.isEmpty do
+      let x := todo.back!
+      todo := todo.pop
+      if used.contains x then continue
+      used := used.insert x
+      todo := todo ++ (collectFVars {} (← x.getType)).fvarIds
+    let xs := (← getLCtx).foldl (init := #[]) fun xs d => if used.contains d.fvarId then xs.push d.toExpr else xs
+    let i ← modifyGet fun (i, j) => (i, (i + 1, j))
+    let name := root ++ (`_hidden).appendIndexAfter i
+    let value := (← xs.foldrM (init := v) fun x e => return .lam (← x.fvarId!.getUserName) (← inferType x) (e.abstract #[x]) .default)
+    let type := (← xs.foldrM (init := t) fun x e => return .forallE (← x.fvarId!.getUserName) (← inferType x) (e.abstract #[x]) .default)
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .opaque, safety := .safe }
+    return mkAppN (mkConst name) xs
   /-- What it's about can use things that got a name on the way. The theorem says the others again. -/
   named (c : IO.Ref Spoken) (t v : Expr) : StateT (Nat × Nat) MetaM Expr := do
     if v.isAtomic then return v
@@ -4757,27 +5029,9 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   -- A function in `IO` gets the world too, after everything that its own first line says.
   return some (← mkLambdaFVars xs (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas])))
 
-/-- Stop with an error if there's something in this type that nobody here can say in bytes yet. Otherwise a claim about it could never be used. -/
-partial def sayable (type : Expr) (seen : List Expr := []) : MetaM Unit := do
-  let t ← whnf type
-  if seen.contains t || (← isNative type) then return
-  let no (why : MessageData) : MetaM Unit := throwError "So far I can't do this with {why}:{indentExpr type}"
-  if let .forallE _ a b _ := t then
-    if b.hasLooseBVars || (← isProp a) || !(← inferType a) == .sort 1 then return ← no "a function like that"
-    sayable a (t :: seen)
-    return ← sayable b (t :: seen)
-  let .const c us := t.getAppFn | return ← no "a value of this type"
-  if c == ``Array then return ← sayable t.appArg! (t :: seen)
-  if c == ``String || c == ``Int then return
-  if ownWay.contains c then return ← no "a value of this type"
-  let .inductInfo info ← getConstInfo c | return ← no "a value of this type"
-  if info.numIndices > 0 then return ← no "a type that depends on a number"
-  if info.isUnsafe then return ← no "an unsafe type"
-  for ctor in info.ctors do
-    forallTelescopeReducing (← inferType (mkAppN (mkConst ctor us) t.getAppArgs[:info.numParams])) fun ys _ => do
-      for y in ys do
-        let type ← inferType y
-        unless ← isGoneType type do sayable type (t :: seen)
+/-- Stop with an error if a value of this type isn't one that a function can hold: a type, or a number that Lean puts in a register and that nobody here can work with. Everything else can be handed on, even if nobody can describe it. -/
+def sayable (type : Expr) : MetaM Unit := do
+  if (← bareNumber? type) || !(← isDefEq (← inferType type) (.sort 1)) then throwError "So far I can't do this with a value of this type:{indentExpr type}"
 
 /-- How a function goes about the stack: does everything that it calls look how much is left, did somebody ask for that, and does it have the note itself? -/
 structure Going where
@@ -4824,12 +5078,13 @@ def compileNow (backend : Backend) (low : Low) (how : Going) : TermElabM Unit :=
 /-- `spare.toNat < 2 ^ 31` -/
 def smallSpare (x : Expr) : MetaM Expr := do ltOf (← mkAppM ``BitVec.toNat #[x]) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 31])
 
-/-- What kind of value it makes, and whether it's a function in `New`. -/
-def answerOf_ (e : Expr) : MetaM (Expr × Bool) := do
+/-- What kind of value it makes, whether it's a function in `New`, and whether it works with references. -/
+def answerOf_ (e : Expr) : MetaM (Expr × Bool × Bool) := do
   let type ← inferType e
   match (← whnfR type).getAppFnArgs with
-  | (``Asks, #[_, β]) => return (β, true)
-  | _ => return (type, false)
+  | (``Asks, #[_, β]) => return (β, true, false)
+  | (``Option, #[t]) => if t.isAppOfArity ``Prod 2 && t.appArg!.isConstOf ``LeanLean.Store then return (t.appFn!.appArg!, false, true) else return (type, false, false)
+  | _ => return (type, false, false)
 
 /-- Whoever calls a function by its word only knows that there are 1024 boxes of the stack. -/
 def tooDeep {α : Type} (low : Low) : TermElabM α := do
@@ -4858,7 +5113,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
   let proof := named `compiled
   controlAt MetaM fun run => onlyLib way <| run do
   lambdaTelescope (withNames what) fun xs v => do
-    let (type, isNew) ← answerOf_ v
+    let (type, isNew, onRefs) ← answerOf_ v
     let some inst ← madeOf? type | throwError "I can't describe what this is made of:{indentExpr type}"
     withLocalDeclD `desk wordType fun desk => do
     let rec withWords (l : List Expr) (params : Array Expr) (args : Array Expr) (has : Array Expr) (k : Array Expr → Array Expr → Array Expr → TermElabM Unit) : TermElabM Unit := do
@@ -4874,6 +5129,8 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
         withLocalDeclD ((← x.fvarId!.getUserName).eraseMacroScopes.appendAfter "_word") wordType fun w => do
           withWords l (params.push w) (args ++ #[← ghostFor type x low.fn args, w]) (has.push (valueHolder w (← madeOfValue type x))) k
     withWords xs.toList #[] #[desk] #[] fun words args has => do
+    -- What's in the references comes after the arguments.
+    let has := has ++ (if onRefs then xs[xs.size - 2]?.toArray.map storeHolder else #[])
     withLocalDeclsDND (if low.spare then #[(`spare, wordType)] else #[]) fun spare => do
     withLocalDeclsDND (if low.home then #[(`home, wordType)] else #[]) fun home => do
     let args := args ++ home ++ spare.map (ghost wordType)
@@ -4885,8 +5142,26 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
       let others := if let some s := spare[0]? then consHolder (noteHolder s) R else R
       let fineType := way.fine desk P (has.foldr consHolder others)
       withLocalDeclD `fine fineType fun fine => do
-        let need := low.need?.get!.beta (xs ++ spare)
-        let made := mkApp3 (mkConst ``MadeOf.made) type inst v
+        -- What a function answers that works with references: it does something that ends with `answer`, and `S'` is in the references then.
+        let ends (k : Array Expr → Option (Expr × Expr × Expr) → TermElabM Unit) : TermElabM Unit := do
+          unless onRefs do return ← k #[] none
+          let .const ran _ := v.getAppFn | throwError "no name"
+          let some (does, _) := (ranFor.getState (← getEnv)).toList.find? (·.2.1 == ran) | throwError "I lost '{ran}'."
+          let some e ← delta? v | throwError "I can't look into '{ran}'."
+          let e := e.headBeta
+          let _ := does
+          let args := e.getAppArgs
+          let (t, S) := (args[args.size - 3]!, args[args.size - 2]!)
+          let α := (← whnfR (← inferType t)).appArg!
+          withLocalDeclD `answer α fun a => withLocalDeclD `S' storeType fun S' => do
+            let on ← mkAppM ``Doing.on #[t, S]
+            let p ← mkEq on (← mkAppM ``Option.some #[← mkAppM ``Prod.mk #[a, S']])
+            withLocalDeclD `does p fun h => do
+              let leads ← mkAppM (if e.isAppOf ``Doing.ranE then ``Doing.leads_ranE else ``Doing.leads_ran) #[h, args.back!]
+              k #[a, S', h] (some ((← whnfR (← inferType leads)).getArg! 1, S', leads))
+        ends fun ending ending? => do
+        let need := (low.need?.getD (mkNatLit 0)).beta (xs ++ spare)
+        let made := if onRefs then mkConst ``Made.other else mkApp3 (mkConst ``MadeOf.made) type inst v
         let left := leftOf desk P
         let room ← addOf left need
         let yType := if isNew then mkApp2 (mkConst ``Asks) (mkNatLit 64) type else madeType
@@ -4894,13 +5169,17 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
         let enough ← leOf need left
         let (same, is) := if isNew then (mkApp5 (mkConst ``Asks.Toward) (mkNatLit 64) type enough v v, mkApp4 (mkConst ``Asks.Toward.here) (mkNatLit 64) type enough v)
           else (eqOf madeType made made, mkApp2 (mkConst ``rfl [1]) madeType made)
-        let args := args ++ #[ghost yType y, ghost holdersType R, ghost natType left, ghost natType need, P]
+        let args := args ++ (match ending? with
+          | some (y, _, _) => #[ghost (withStore type) y, ghost holdersType R, P]
+          | none => #[ghost yType y, ghost holdersType R, ghost natType left, ghost natType need, P])
         let f := mkAppN low.fn args
         let .forallE _ pre _ _ ← whnfR (← inferType f) | throwError "I didn't expect this type."
         let few := Now.le_refl room
         let few ← match small[0]? with | none => pure few | some small => mkAppM ``And.intro #[few, small]
         let few ← match kept[0]? with | none => pure few | some kept => mkAppM ``And.intro #[few, kept]
-        let h ← mkAppM ``And.intro #[fine, ← mkAppM ``And.intro #[saying same is, few]]
+        let h ← match ending? with
+          | some (_, _, leads) => mkAppM ``And.intro #[fine, leads]
+          | none => mkAppM ``And.intro #[fine, ← mkAppM ``And.intro #[saying same is, few]]
         let h ← intoGhosts pre h
         let y := mkApp f h
         let proof := mkAppN proof (args.push h)
@@ -4933,7 +5212,8 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           unless returns.isAppOfArity ``Returns 10 || anywhere do throwError "I didn't expect this claim:{indentExpr returns}"
           let (T, x, stack) := (args[1]!, args[7]!, args[9]!)
           let code := mkConst code
-          let claim ← mkAppOptM (if isNew then ``MakesNew else if anywhere then ``MakesAnywhere else ``Makes) #[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack]
+          let answer? := ending?.map fun (y, S', _) => (y.appFn!.appArg!, S')
+          let claim ← if let some (a, S') := answer? then mkAppOptM ``MakesOn #[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some a, some S', some others, some P, some stack] else mkAppOptM (if isNew then ``MakesNew else if anywhere then ``MakesAnywhere else ``Makes) #[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack]
           -- The pool comes last, and nothing before it has any memory.
           let rec last (x : Expr) : MetaM Expr := do
             let some (a, b) ← pair? x | return .lam `a (addressType) (.lam `h (mkApp3 (mkConst ``Piece.Has) boxBits (poolBytes P) (.bvar 0)) (.bvar 0) .default) .default
@@ -4942,11 +5222,11 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let same ← match spare[0]? with
             | some s => mkAppM ``note_out #[s, R]
             | none => mkAppM ``Erased.out_mk #[R]
-          let value ← mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ #[none, some same, some y, some proof, some keeps, some (← last x)])
+          let value ← if let some (a, S') := answer? then mkAppOptM ``MakesOn.of #[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some a, some S', some others, some P, some stack, some y, some proof, some keeps, some (← last x)] else mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ #[none, some same, some y, some proof, some keeps, some (← last x)])
           let bare := bareGhosts claim
           let some value ← sameBare claim bare value | throwError "I can't say this in a simpler way:{indentExpr claim}"
           let claim := bare
-          let hyps := (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R, P, fine] ++ small ++ kept ++ conditions
+          let hyps := (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R, P, fine] ++ ending ++ small ++ kept ++ conditions
           let whole ← instantiateMVars (← mkLambdaFVars hyps value)
           let claim ← instantiateMVars (← mkForallFVars hyps claim)
           withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type := claim, value := whole }
@@ -5035,6 +5315,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   lambdaTelescope what fun xs e => do
     for x in xs do
       let type ← inferType x
+      if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
       unless (← isProp type) || (← isWorld type) do sayable type
     sayable (← answerOf_ e).1
   let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
@@ -5067,11 +5348,13 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let sinks : MetaM Unit := do
     if careful then throw (.internal needsSpare)
     sunk.set true
-  let need ← addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place sinks
+  let onRefs ← lambdaTelescope what fun _ e => return (← answerOf_ e).2.2
+  -- Nobody counts how much room a function with references needs. That can depend on what's in them.
+  let need ← if onRefs then lambdaTelescope what fun xs _ => mkLambdaFVars xs (mkNatLit tooMuch) else addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place sinks
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
   lambdaTelescope what fun xs e => do
-    let (answer, isNew) ← answerOf_ e
+    let (answer, isNew, onRefs) ← answerOf_ e
     let answerInst ← madeOf? answer
     let some inst := answerInst | throwError "I can't describe yet what a value of this type is made of:{indentExpr answer}"
     -- The arguments of the second function.
@@ -5100,17 +5383,23 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     withLocalDeclsDND (if homed && !lifted then #[(`home, wordType)] else #[]) fun home => do
     let params := params ++ home ++ spare
     let spare := spare.map (ghostOut wordType)
-    let yType := if isNew then mkApp2 (mkConst ``Asks) (mkNatLit 64) answer else madeType
-    withLocalDeclsDND #[(`y, ghostType yType), (`R, ghostType holdersType), (`b, ghostType natType), (`n, ghostType natType), (`P, poolType)] fun more => do
-      let (y, R, b, n, P) := (more[0]!, more[1]!, more[2]!, more[3]!, more[4]!)
+    let yType := if isNew then mkApp2 (mkConst ``Asks) (mkNatLit 64) answer else if onRefs then withStore answer else madeType
+    -- What's in the references is the last argument but one, and the world comes after it.
+    let has := has ++ (if onRefs then [.store args[args.size - 2]!] else [])
+    let counts := if onRefs then #[] else #[(`b, ghostType natType), (`n, ghostType natType)]
+    withLocalDeclsDND (#[(`y, ghostType yType), (`R, ghostType holdersType)] ++ counts ++ #[(`P, poolType)]) fun more => do
+      let (y, R, P) := (more[0]!, more[1]!, more.back!)
+      let (b, n) := if onRefs then (ghost natType (mkNatLit 0), ghost natType (mkNatLit 0)) else (more[2]!, more[3]!)
       let cur := what.beta args
       let made := mkApp2 (mkConst ``MadeOf.made) answer inst
       let few ← leOf (← addOf (ghostOut natType b) (need.beta (args ++ spare))) (← addOf (leftOf desk P) (ghostOut natType n))
-      let maker : Maker := { way, desk, y, R, b, n, answer, made, isNew, what, self := default, args, values, params := params ++ more, measure?, lowFor, need? := some need, spare? := spare[0]?, home? := home[0]?, placed, lifted, root }
+      let maker : Maker := { way, desk, y, R, b, n, answer, made, isNew, onRefs, what, self := default, args, values, params := params ++ more, measure?, lowFor, need? := some need, spare? := spare[0]?, home? := home[0]?, placed, lifted, root }
       let same ← (sameFor cur).run maker
-      let pre := mkAnd (way.fine desk P (← sayAll has maker.tail)) (mkAnd same (← match spare[0]? with
+      if onRefs && (homed || spares) then throwError "So far a function that works with references can't get another function or make one, unless it's clear from the start which one."
+      let rest ← match spare[0]? with
         | none => pure few
-        | some x => (mkAnd few ·) <$> smallSpare x))
+        | some x => (mkAnd few ·) <$> smallSpare x
+      let pre := mkAnd (way.fine desk P (← sayAll has maker.tail)) (if onRefs then same else mkAnd same rest)
       -- The code of a new function finds out from its cell where it is itself.
       let homeIs ← if let some x := home[0]? then pure (some x) else if !homed then pure none else do
         some <$> mkAppM ``BitVec.ofNat #[mkNatLit 64, ← mkAppM ``Prod.fst #[args[0]!]]
@@ -5140,8 +5429,10 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
           let body ← (do
             noting (← inferType (.proj ``And 0 h)) (.proj ``And 0 h) fun fine => do
               let h' := Expr.proj ``And 1 h
-              noting same (.proj ``And 0 h') fun same => do
+              noting same (if onRefs then h' else .proj ``And 0 h') fun same => do
                 let h' := Expr.proj ``And 1 h'
+                -- With references, there's nothing more to know.
+                let noting (p h : Expr) (k : Expr → MakeM Expr) : MakeM Expr := if onRefs then k h else noting p h k
                 notingHome name fine P homeIs h' fun h' => do
                 notingSmall h' fun h' => do
                 noting few h' fun few => do
@@ -5149,8 +5440,13 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
                   naming_ args #[] fun names => do
                     let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
                     let known := known.map fun k => { k with v := sub k.v, type := sub k.type }
-                    let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | h => h
+                    let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | .store S => .store (sub S) | h => h
                     let needs := need.beta (names ++ spare)
+                    let start (s : Now) : MakeM Expr := do
+                      let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
+                      withReader ({ · with args := names, values := values.map sub }) do running (← opening s)
+                    let s : Now := { P, fine, has, known, cur := what.beta names, same, needs := mkNatLit 0, atom := mkNatLit 0, bits := ← way.natBits, intBits := ← way.intBits, short := true }
+                    if onRefs then return ← start s
                     unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
                     let s : Now := { P, fine, has, known, cur := what.beta names, same, needs, atom, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
                     let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
@@ -5257,6 +5553,10 @@ where
     return { (← s.swap (← inferType s.cur) id s.cur e' same?) with said := s.said }
   inside? (e : Expr) : MetaM (Option (Expr × Option Expr)) := do
     let .const g us := e.getAppFn | return none
+    if let some eq := ranStep? (← getEnv) g then
+      let h := mkAppN (mkConst eq) e.getAppArgs
+      let some (_, _, rhs) := (← inferType h).eq? | throwError "no equation"
+      return some (rhs, some h)
     if let some thm ← getUnfoldEqnFor? g (nonRec := true) then
       -- `f = g` is an equation without arguments, so they come afterwards.
       let some eq := (← getEnv).find? thm | throwError "I can't look into '{g}'."
@@ -5314,7 +5614,7 @@ where
         let body ← (costing s).run maker
         addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
       return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
-  noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 v)) | _ => none
+  noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 (noLets v))) | _ => none
   /-- `f x` for a function that somebody handed over, the way that people write it. -/
   plainCalls (e : Expr) : Expr := e.replace fun e =>
     if e.isAppOfArity ``applied 4 then some (.app (plainCalls (e.getArg! 2)) (get (plainCalls e.appArg!)))
@@ -5375,14 +5675,15 @@ where
         let body := (body.replaceFVar self f).replaceFVars all (← unpacked x)
         mkLambdaFVars #[x, again] (← Core.betaReduce body)
     let args := #[α, motive, sizeOf, step]
-    let whole' := mkAppN (mkConst ``bySize [0]) args
+    let level := [.zero, ((← getLevel α).dec).getD .zero]
+    let whole' := mkAppN (mkConst ``bySize level) args
     define (← mkLambdaFVars all (mkApp whole' whole))
     let does := name ++ `does
     let me := mkAppN (mkAppN (mkConst name) lib)
     let f ← forallTelescope (← inferType self) fun ys _ => do mkLambdaFVars ys (me ys.pop)
     let rhs ← Core.betaReduce (body.replaceFVar self f)
     let u ← getLevel result
-    addDecl <| .thmDecl { name := does, levelParams := [], type := ← mkForallFVars (lib ++ all) (eqOf result (me all) rhs u), value := ← mkLambdaFVars (lib ++ all) (mkApp (mkAppN (mkConst ``bySize_eq [0]) args) whole) }
+    addDecl <| .thmDecl { name := does, levelParams := [], type := ← mkForallFVars (lib ++ all) (eqOf result (me all) rhs u), value := ← mkLambdaFVars (lib ++ all) (mkApp (mkAppN (mkConst ``bySize_eq level) args) whole) }
     if made then modifyEnv (forLoops.addEntry · (name, ← mkLambdaFVars (lib ++ all) measure, does))
 
 /-- Is this a function that makes a value? One that answers with a number or with blocks goes another way. -/
@@ -5401,7 +5702,7 @@ partial def makesValue (f : Name) : MetaM Bool := do
     if type.isSort || (← isProp type) || (← isNumber type) then return false
     if (← passing? type).isSome then return false
     unless type.getAppFn.isConst do return false
-    return (← madeOf? type).isSome
+    return (← anyLib do madeOf? type).isSome
 where
   /-- A number, one of several names, or a structure with only that in it. -/
   isNumber (type : Expr) : MetaM Bool := do
@@ -5455,6 +5756,8 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
       if isMarkedBorrowed (argument info.type i) && ((← mattersFor type) == .linked || ((← whnf type).isForall && !(← isProp type))) then
         throwError "So far a function that makes values gets everything to keep, so leave out the @& in front of the type of '{x}'."
     mkLambdaFVars xs (mkAppN (mkConst name) xs)
+  -- With references, it's about what comes of the function, given what's in them.
+  let what := (← ranOf? name after).getD what
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   let low ← withSpare false fun how => do

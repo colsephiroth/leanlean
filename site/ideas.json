@@ -15,6 +15,8 @@
     "handed",
     "closures",
     "with-io",
+    "unknown-values",
+    "references",
     {
      "name": "Hand values both ways",
      "state": "scope"
@@ -170,7 +172,8 @@
     "small-types",
     "below-zero",
     "handed",
-    "with-io"
+    "with-io",
+    "unknown-values"
    ]
   },
   {
@@ -434,17 +437,28 @@
      "steps": [
       {
        "say": "The machine code is what the small steps turn into.",
-       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte.",
+       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.",
        "by": [
-        "LeanLean.Compile.Pieces.bytesOf"
+        "LeanLean.Compile.Pieces.shape",
+        "LeanLean.Compile.sameShape_eq"
+       ]
+      },
+      {
+       "say": "Each call goes to the right function.",
+       "why": "Every function that it needs is there once, further on in the same code. Lean works out where each of them begins, and checks that each gap has the call that goes there.",
+       "by": [
+        "LeanLean.Compile.Pieces.Linked",
+        "LeanLean.Compile.Pieces.shape_filled"
+       ],
+       "see": [
+        "calls"
        ]
       },
       {
        "say": "Everything fits.",
        "why": "There are enough registers, and each jump gets where it has to go. Those are questions with a yes or a no, and Lean works them out.",
        "by": [
-        "LeanLean.Compile.ok_are",
-        "LeanLean.Compile.fits_are"
+        "LeanLean.Compile.Pieces.ok"
        ]
       },
       {
@@ -1055,7 +1069,7 @@
    "name": "Functions that call functions",
    "state": "built",
    "does": "One compiled function calls another. The proof of the caller uses only what the other one promises, not how it works.",
-   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too.",
+   "why": "That's how small proofs add up to big ones. How much stack it all takes is worked out and proved too. The code of each function is there once, however many others call it.",
    "proof": [
     {
      "of": "LeanLean.Compile.Pieces.Between.call",
@@ -1110,7 +1124,8 @@
     }
    ],
    "on": [
-    "LeanLean/Middle.lean | def Answers"
+    "LeanLean/Middle.lean | def Answers",
+    "LeanLean/Code.lean | def Linked"
    ],
    "tried": [
     "Tests/Functions.lean | def nineTimes",
@@ -1123,6 +1138,13 @@
      "lean": "LeanLean.Compile.Answers",
      "name": "Answers",
      "purpose": "All that a caller may know about the function it calls: that function's own promise."
+    },
+    {
+     "lean": "LeanLean.Compile.Pieces.Linked",
+     "name": "Linked",
+     "purpose": "It says where everybody stands in code that functions share. The proof about a function holds in any code where this is so.",
+     "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b > a with Linked(g, code, b), and f's calls go to b",
+     "english": "The function is there, and everything that it calls is there further on. Two functions that call the same one can both point to one copy of it."
     }
    ]
   },
@@ -2716,12 +2738,41 @@
    ]
   },
   {
+   "id": "unknown-values",
+   "name": "Hand on what nobody can describe",
+   "state": "built",
+   "does": "A function can keep a value, hand it on or let go of it, even if nobody here can say what it looks like in memory: a number with a decimal point in a list, a `Thunk` or a `Task`. It can also be a part of a bigger value.",
+   "why": "The settings that Lean's own compiler takes along have such parts. With this, a function in `CoreM` can compile.",
+   "gap": "The function can't look inside. What such a value is made of stays open in the claim, and whoever has one says what it is.",
+   "on": [
+    "LeanLean/Functions.lean | other : ∀ {α : Type}, α → Made",
+    "LeanLean/Describe.lean"
+   ],
+   "tried": [
+    "Tests/Unknown.lean",
+    "Tests/X86/Unknown.lean",
+    "Tests/X86/UnknownClaims.lean",
+    "Tests/Arm/Unknown.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Lib",
+     "name": "Lib",
+     "purpose": "Everything that's known about the rest of the program: the code of the functions that get handed around, how much memory those need, and what the values are made of that nobody here can describe."
+    }
+   ],
+   "kids": [
+    "make-values",
+    "handed"
+   ]
+  },
+  {
    "id": "with-io",
    "name": "Functions in IO",
    "state": "built",
-   "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle.",
+   "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle. It can also get, make and call other functions in `IO`.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
-   "gap": "Nothing outside of the function's own values: no references, no time, no tasks, no files and no printing. It also can't get another function that's in `IO` itself.",
+   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing.",
    "proof": [
     {
      "of": "LeanLean.each_way",
@@ -2772,6 +2823,9 @@
     "Tests/X86/WithIO.lean",
     "Tests/X86/WithIOLoops.lean",
     "Tests/X86/WithIOClaims.lean",
+    "Tests/FreshIO.lean",
+    "Tests/X86/FreshIO.lean",
+    "Tests/Arm/FreshIO.lean",
     "Tests/Arm/WithIO.lean",
     "Tests/Arm/WithIOLoops.lean"
    ],
@@ -2785,6 +2839,87 @@
    "kids": [
     "make-values",
     "layout"
+   ]
+  },
+  {
+   "id": "references",
+   "name": "References",
+   "state": "built",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
+   "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
+   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one.",
+   "proof": [
+    {
+     "of": "LeanLean.Fine.ref_swap",
+     "show": "One instruction writes a new link into a reference. Afterwards the store says what's in there now, every count is still right, and whoever wrote it holds what was in there before.",
+     "start": "A pool that's in order. Somebody holds a reference and a value, and the store says what's in each reference.",
+     "steps": [
+      {
+       "say": "Find the cell of the reference.",
+       "why": "The word for a reference leads to a cell that has its number. The store says what that number has in it, and the link in the cell stands for just that.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      },
+      {
+       "say": "Only the eight boxes of the link change.",
+       "why": "No two cells share a box, and the head of this one lies in other boxes. So all other cells say what they said before, and this one still has its number and its count.",
+       "by": [
+        "LeanLean.Good.swap"
+       ]
+      },
+      {
+       "say": "Every count is still right.",
+       "why": "Before, the old value had a link here, and somebody held the new one. Now it's the other way round. For each cell, the links and the holders together are as many as before, so no count has to change."
+      },
+      {
+       "say": "No other value has changed.",
+       "why": "A value may lead to this reference. But then it only says which reference it is, and never what's in there. So a list with this reference in it is still the same list."
+      },
+      {
+       "say": "The new store is right too.",
+       "why": "This number has the new thing now. No other cell has this number, and the other references are as they were.",
+       "by": [
+        "LeanLean.Agrees"
+       ]
+      }
+     ],
+     "end": "So writing takes one instruction, and then the old value gets cleaned up. All of this is about a pool, and a pool belongs to one thread. If another thread could write here too, nobody could say for sure what's in there.",
+     "see": [
+      "four-rules",
+      "make-values"
+     ]
+    }
+   ],
+   "on": [
+    "LeanLean/Refs.lean",
+    "LeanLean/Doing.lean",
+    "LeanLean/Doings.lean",
+    "LeanLean/Does.lean"
+   ],
+   "tried": [
+    "Tests/Refs.lean",
+    "Tests/X86/Refs.lean",
+    "Tests/X86/RefsClaims.lean",
+    "Tests/Arm/Refs.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Doing",
+     "name": "Doing",
+     "purpose": "What a function does with references, as a list of steps: read this one, write that one, make a new one. `compile_def` writes it down for each function, and proves that with Lean's own references it's the same function.",
+     "math": "a step is done(y), read(r, k), write(r, x, k) or new(x, k), where k is what comes next, for each thing that the step can give",
+     "english": "`k` gets what was in the reference, or the new reference, and says how it goes on."
+    },
+    {
+     "lean": "LeanLean.MakesOn",
+     "name": "MakesOn",
+     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0 if there's no room."
+    }
+   ],
+   "kids": [
+    "with-io",
+    "make-values"
    ]
   },
   {
@@ -4030,6 +4165,42 @@
      "lean": "LeanLean.leanCounts",
      "name": "leanCounts",
      "purpose": "Where Lean counts who holds a value, and when a value stays for good."
+    }
+   ]
+  },
+  {
+   "id": "four-rules",
+   "name": "What a reference does",
+   "state": "trusted",
+   "how": "Four rules, not proved",
+   "does": "You read what was written last. Writing changes that one reference and no other. A new reference is none of the ones that there are. And when a function is done, nothing changes any more. These rules are only for references that no other thread can get to, and each claim has that as a condition.",
+   "why": "Lean seals off `mkRef`, `get` and `set`, so no theorem can say what they do. Somebody has to write it down.",
+   "wrong": "The code would still do what the rules say, but that wouldn't be what Lean's own references do. The rules are a definition and not an axiom, so they can't make anything false provable.",
+   "tested": "Ten compiled functions that use references ran thousands of times on real chips, and what was in the references was compared with what should be. Nobody has compared them with references that Lean's own runtime made.",
+   "by": [
+    "real-chips"
+   ],
+   "marks": [
+    "LeanLean.Doing.on"
+   ],
+   "on": [
+    "LeanLean/Doing.lean | noncomputable def on"
+   ],
+   "tried": [
+    "Tests/X86/RefsClaims.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Doing.on",
+     "name": "on",
+     "purpose": "The four rules, one line for each.",
+     "math": "on(done(y), S) = (y, S), on(read(r, k), S) = on(k(S(r)), S), on(write(r, x, k), S) = on(k(S(r)), S[r ↦ x]) and on(new(x, k), S) = on(k(r'), S[r' ↦ x]), where r' is the next reference that isn't in S",
+     "english": "`S` is what's in the references. If `r` isn't in it, nobody promises anything."
+    },
+    {
+     "lean": "LeanLean.EnoughRefs",
+     "name": "EnoughRefs",
+     "purpose": "Lean doesn't say that there's always another reference to make. Whoever wants to say something about a new one assumes this."
     }
    ]
   },

@@ -28,7 +28,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 ![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
 
-*That's the program. It's an ordinary Lean `main`, compiled to a file of 60,840 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
+*That's the program. It's an ordinary Lean `main`, compiled to a file of 19,456 bytes, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
 This file is the design, together with the chapters in `Snippets/`, one for [each layer](#the-layers). They show the Lean with its math and its plain English. Apart from the sketch in layer 6, every piece of Lean in them also stands in the code. A check on GitHub compares them once a day, and opens an issue if something doesn't match.
 
@@ -165,7 +165,8 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If it's less than the claim says, Linux stops the program. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. Each piece of C that gets replaced or proved comes off this list.
 7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
-8. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
+8. **What references do.** Lean says nothing about `IO.mkRef`, `get` and `set`, so [four rules](Snippets/Compiler.md#functions-that-work-with-references) of ours do: `Doing.on` in `Doing.lean`. This only matters for functions that work with references. The rules are only for references that no other thread can get to, and each claim has that as a condition: they have to be in memory that belongs to this function alone. They're a definition, so they can't make anything false provable. But if Lean's own references did something else, the claim would be about other ones than yours. Whoever wants to say what a new reference does also assumes that Lean never runs out of them (`EnoughRefs`).
+9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`).
 
 ## The order of work
 
@@ -321,6 +322,10 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Compile.lean` | the command `compile_def` |
 | 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
 | 5 | `LeanLean/BigText.lean` | a number of any size as text, 18 digits at a time, and its lowest word |
+| 5 | `LeanLean/Refs.lean` | what a reference looks like in memory, and reading, writing and making one |
+| 5 | `LeanLean/Doing.lean` | what a function does with references, as a list of steps, and the four rules that say what comes of each |
+| 5 | `LeanLean/Doings.lean` | what a function with references promises, and the same rules one step at a time |
+| 5 | `LeanLean/Does.lean` | writing down that list for a function, with the proof that it's the same function |
 | 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
 | 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
 
@@ -389,6 +394,11 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Days.lean`, `X86/Days.lean` and `Arm/Days.lean`: functions that work with names and with a `Bool` in a structure, and their machine code.
 - `WithIO.lean`, `X86/WithIO.lean`, `X86/WithIOLoops.lean`, `Arm/WithIO.lean` and `Arm/WithIOLoops.lean`: functions in `IO` that work something out, and their machine code.
 - `X86/WithIOClaims.lean`: what such a claim looks like, and what comes of one of the functions.
+- `Unknown.lean`, `X86/Unknown.lean` and `Arm/Unknown.lean`: functions that hand on values that nobody here can describe, and their machine code.
+- `X86/UnknownClaims.lean`: what such a claim looks like.
+- `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
+- `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code.
+- `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.
 - `LettersLook.lean`, `X86/LettersLook.lean` and `Arm/LettersLook.lean`: functions that answer with a letter or a number of two or four bytes, and ones that look at the letters of a string.

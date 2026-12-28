@@ -7,7 +7,7 @@ be a whole tree, and this file has the loop that goes through all of it without 
 
 namespace LeanLean
 
-variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Word} {o : Obj}
+variable {bits : Nat} {L : Layout} {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Note} {o : Obj}
 
 attribute [local instance] lowestFirst
 
@@ -35,8 +35,32 @@ theorem Obj.room_cell (form : o.form = .cell) : o.room L = L.room o.kinds := by 
 theorem Obj.marks_cell (C : Counts L) (form : o.form = .cell) : o.marks C = (o.links.length, o.room L) := by rw [Obj.marks, Obj.room, form]
 /-- What's in a cell for a constructor. -/
 theorem Shown.cell (s : Shown C c o) (form : o.form = .cell) :
-    (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).PartOf c ∧ o.parts ≠ [] ∧ (∀ s, Kind.inside s ∈ o.kinds → s ≤ 8) ∧ L.room o.kinds < cellTop := by
+    (L.bytes (o.at_.setWidth bits) ⟨o.tag, o.parts⟩).PartOf c ∧ o.parts ≠ [] ∧ (∀ s, Kind.inside s ∈ o.kinds → s ≤ 8) ∧ L.room o.kinds < cellTop ∧ o.tag ≠ C.refTag := by
   have := s.in_; simpa only [Obj.In, form] using this
+/-- What's in a reference: one link, and it's where every cell has its first one. -/
+theorem Shown.ref (s : Shown C c o) {i : Nat} (form : o.form = .ref i) (narrow : bits ≤ 64) (fits : o.at_.toNat + o.room L ≤ 2 ^ bits) :
+    o.tag = C.refTag ∧ o.links = [c.num (o.at_.toNat + C.linkAt)] ∧ o.parts = [.linked (c.num (o.at_.toNat + C.linkAt))] ∧ C.linkAt + 8 ≤ o.room L ∧ (C.headAt + 8 ≤ C.linkAt ∨ C.linkAt + 8 ≤ C.headAt) ∧
+      L.room o.kinds < cellTop ∧ o.room L = L.room o.kinds := by
+  have in_ := s.in_; simp only [Obj.In, form] at in_
+  obtain ⟨h, tag, ⟨w, parts⟩, small⟩ := in_
+  have room : o.room L = L.room o.kinds := by rw [Obj.room, form]
+  rw [room] at fits
+  have kinds : o.kinds = [.linked] := by rw [Obj.kinds, parts]; rfl
+  have kind : o.kinds[0]? = some .linked := by rw [kinds]; rfl
+  have e := C.link_at o.kinds 0 (by rw [kinds]; intro s h; cases h with | tail _ h => cases h) kind
+  rw [show linksBefore o.kinds 0 = 0 by simp [linksBefore], Nat.mul_zero, Nat.add_zero] at e
+  have ins := L.part_inside o.kinds 0 _ kind
+  have ap := C.head_apart o.kinds 0 _ kind
+  have le := L.size_le_room o.kinds
+  rw [e] at ins ap
+  simp only [Kind.size] at ins ap
+  have h := h
+  have there := L.word_there (o.at_.setWidth bits) ⟨o.tag, o.parts⟩ (by show L.size o.kinds ≤ _; omega) (i := 0) (by show o.parts[0]? = some (.linked w); rw [parts]; rfl) rfl
+  simp only [Part.number, BitVec.ofNat_toNat, BitVec.setWidth_eq] at there
+  rw [show o.parts.map Part.kind = o.kinds from rfl, e, box_at narrow (by omega)] at there
+  have is : c.num (o.at_.toNat + C.linkAt) = w := Compile.number_is (by omega) fun x v hv => h x v (there x v hv)
+  rw [is]
+  exact ⟨tag, by rw [Obj.links, parts]; rfl, parts, by omega, by omega, small, room⟩
 
 /-- **Math:** link i is at linkAt + 8i, inside the cell and off its head
 
@@ -44,7 +68,7 @@ theorem Shown.cell (s : Shown C c o) (form : o.form = .cell) :
 theorem Shown.link (s : Shown C c o) (form : o.form = .cell) (narrow : bits ≤ 64) (room : o.at_.toNat + o.room L ≤ 2 ^ bits) {i : Nat} (hi : i < o.links.length) :
     c.num (o.at_.toNat + (C.linkAt + 8 * i)) = o.links[i] ∧ C.linkAt + 8 * i + 8 ≤ o.room L ∧ (C.headAt + 8 ≤ C.linkAt + 8 * i ∨ C.linkAt + 8 * i + 8 ≤ C.headAt) := by
   obtain ⟨k, at_, n⟩ := link_index o.parts i hi
-  obtain ⟨parts, _, small, _⟩ := s.cell form
+  obtain ⟨parts, _, small, _, _⟩ := s.cell form
   rw [Obj.room_cell form] at *
   have kind : o.kinds[k]? = some .linked := by rw [Obj.kinds, List.getElem?_map, at_]; rfl
   have e := C.link_at o.kinds k small kind
@@ -132,11 +156,11 @@ def Made.slots (L : Layout) : Made → List (Nat × Made)
   | .cell _ ps => ps.zipIdx.filterMap (slot? L (ps.map Part.kind))
   | _ => []
 
-/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(int(…)) = row(fn(…)) = true
+/-- **Math:** row(array(…)) = row(bytes(…)) = row(text(…)) = row(nat(…)) = row(int(…)) = row(fn(…)) = row(ref(…)) = true
 
-**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` or `Int` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. -/
+**English:** can the block that it's in be something else than a cell for a constructor? A big `Nat` or `Int` has a row of words. For a function there is such a cell, but what's in it is nobody's business who only has the function. And what's in a reference can change. -/
 def Made.row : Made → Bool
-  | .array _ | .bytes _ | .text .. | .nat _ | .int _ | .fn _ => true
+  | .array _ | .bytes _ | .text .. | .nat _ | .int _ | .fn _ | .ref _ => true
   | _ => false
 
 /-- How many boxes a pool gives to the first cell of this value. -/
@@ -233,6 +257,7 @@ theorem Good.slots (g : Good C desk c M free rooms lo hi notes) (r : Right L M (
   | bytes => cases row
   | text => cases row
   | fn => cases row
+  | ref => cases row
   | boxed o' mem' is at_' tag form parts =>
     obtain rfl := same_obj r.once mem mem' (hw.trans at_'.symm)
     exact ⟨form, by rw [Obj.room_cell form, Obj.kinds, parts]; rfl, by rw [Obj.links, parts]; rfl, nofun, nofun⟩
@@ -537,7 +562,7 @@ theorem last (h : Loose C desk c M w s D R) (real : L.real w) (n1 : C.count.get 
   have sh := g.shown o (.head _)
   have one := (sh.says (by decide) C.most_pos).1 n1
   have gone := r.gone one
-  refine ⟨o, M', free, lo, hi, rfl, p, sh, one, g.gone, gone, fun x n k => ?_, t⟩
+  refine ⟨o, M', free, lo, hi, rfl, p, sh, one, g.gone fun S h => Agrees.gone r one (g.noted _ h), gone, fun x n k => ?_, t⟩
   refine ((v x n k).grow (.perm p)).keep r.once (.tail o) gone.closed r.real fun e => gone.holds ?_ e
   exact List.mem_append_right _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, k, .head _⟩))
 
@@ -559,17 +584,35 @@ private theorem small_tags (C : Counts L) {n : Nat} (h : n < 2 ^ C.tag.width) : 
   Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by have := C.tag.fits; omega))
 private theorem word_small {n : Nat} (h : n < 2 ^ 64) : (BitVec.ofNat 64 n).toNat = n := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
-/-- **Is it a cell or a row?** The size in the head says so. -/
-theorem Shown.is_cell (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) : o.form = .cell := by
+/-- Is this the head of a reference? A reference says that it has no links, so that's when to look. -/
+def Counts.isRef (C : Counts L) (head : Word) : Prop := C.links.get head = 0 ∧ C.tag.get head = BitVec.ofNat 64 C.refTag
+
+/-- **Is it a cell or a row?** The size in the head says so. And a cell can be a reference. -/
+theorem Shown.is_cell (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) (no : ¬ C.isRef (c.num (o.at_.toNat + C.headAt))) : o.form = .cell := by
   rw [s.size_is] at z
+  rw [Counts.isRef, s.links_is, s.tag_is] at no
+  have in_ := s.in_
   cases form : o.form with
   | cell => rfl
+  | ref => simp only [Obj.In, form] at in_; exact absurd ⟨by rw [Obj.marks, form]; rfl, by rw [in_.2.1]⟩ no
   | _ => simp only [Obj.marks, form] at z; exact absurd rfl z
-theorem Shown.is_row (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) = 0) : o.form ≠ .cell := fun form => by
-  rw [s.size_is, Obj.marks_cell C form] at z
-  have := s.fit.size; rw [Obj.marks_cell C form] at this
-  have := (same_count (small_boxes C this) (m := 0) (by decide)).1 z
-  have := s.size.spot; omega
+theorem Shown.is_ref (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) (is : C.isRef (c.num (o.at_.toNat + C.headAt))) : ∃ i, o.form = .ref i := by
+  rw [s.size_is] at z
+  rw [Counts.isRef, s.links_is, s.tag_is] at is
+  have in_ := s.in_
+  cases form : o.form with
+  | cell => simp only [Obj.In, form] at in_; exact absurd ((same_count (small_tags C s.fit.tag) (small_tags C C.ref_tag)).1 is.2) in_.2.2.2.2
+  | ref i => exact ⟨i, rfl⟩
+  | _ => simp only [Obj.marks, form] at z; exact absurd rfl z
+theorem Shown.is_row (s : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) = 0) : o.form.isRow = true := by
+  have room : o.form.isRow = false → (o.marks C).2 = o.room L := fun h => by cases form : o.form <;> rw [form] at h <;> first | (simp only [Obj.marks, Obj.room, form]; done) | (cases h; done)
+  cases row : o.form.isRow with
+  | true => rfl
+  | false =>
+    rw [s.size_is, room row] at z
+    have := s.fit.size; rw [room row] at this
+    have := (same_count (small_boxes C this) (m := 0) (by decide)).1 z
+    have := s.size.spot; omega
 
 /-- **Math:** 8 · cap + linksAt for an array, cap + bytesAt for a `ByteArray`, and cap + textAt for a string, where cap is what it says about its room. For a big number, 8 · bigRoom(size) + bigAt
 
@@ -584,7 +627,7 @@ private theorem boxes_array {r a : Nat} (r8 : r % 8 = 0) (a8 : a % 8 = 0) (le : 
   simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, show (8 : Word).toNat = 8 from rfl]
   rw [Nat.mod_eq_of_lt (a := (r - a) / 8) (by omega), Nat.mod_eq_of_lt (a := a) (by omega)]; omega
 
-theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form ≠ .cell) : (rowBoxes C (c.num (o.at_.toNat + C.headAt)) (c.num (o.at_.toNat + L.rows.sizeAt)) (c.num (o.at_.toNat + C.roomAt))).toNat = o.room L := by
+theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form.isRow = true) : (rowBoxes C (c.num (o.at_.toNat + C.headAt)) (c.num (o.at_.toNat + L.rows.sizeAt)) (c.num (o.at_.toNat + C.roomAt))).toNat = o.room L := by
   have tag := s.tag_is; have fit := small_tags C s.fit.tag; have in_ := s.in_; have size := s.size.spot
   obtain ⟨t1, t2, t3, _, n1, n2, n3⟩ := C.row_tags
   obtain ⟨t4, n4, n5, n6⟩ := C.big_tags
@@ -593,7 +636,7 @@ theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form 
   obtain ⟨⟨_, _, _, l8⟩, _⟩ := C.row_first
   rw [rowBoxes, tag]
   cases form : o.form <;> simp only [Obj.In, Obj.room, form] at *
-  case cell => exact absurd rfl row
+  case cell | ref => cases row
   case array r =>
     obtain ⟨a, b, e, s, t, l⟩ := in_
     rw [ite_eq_left (by rw [a]), t]; exact boxes_array size.1 l8 (by omega) small
@@ -611,22 +654,22 @@ theorem Shown.boxes (s : Shown C c o) (small : o.room L < 2 ^ 64) (row : o.form 
     exact boxes_array size.1 big.2.2.2.1 (by omega) small
 
 /-- An array, by its head. -/
-theorem Shown.is_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) = BitVec.ofNat 64 C.arrayTag) : ∃ r, o.form = .array r := by
+theorem Shown.is_array (s : Shown C c o) (row : o.form.isRow = true) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) = BitVec.ofNat 64 C.arrayTag) : ∃ r, o.form = .array r := by
   rw [s.tag_is] at tag
   obtain ⟨t1, t2, t3, _, n1, n2, n3⟩ := C.row_tags
   have tag := (same_count (small_tags C s.fit.tag) (small_tags C t1)).1 tag
   have in_ := s.in_
   cases form : o.form <;> simp only [Obj.In, form] at in_
-  case cell => exact absurd form row
+  case cell | ref => rw [form] at row; cases row
   case array r => exact ⟨r, rfl⟩
   case bytes => exact absurd (tag.symm.trans in_.1) n1
   case text => exact absurd (tag.symm.trans in_.1) n2
   case big => exact absurd (tag.symm.trans in_.1) C.big_tags.2.1
-theorem Shown.no_array (s : Shown C c o) (row : o.form ≠ .cell) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) ≠ BitVec.ofNat 64 C.arrayTag) : o.links = [] := by
+theorem Shown.no_array (s : Shown C c o) (row : o.form.isRow = true) (tag : C.tag.get (c.num (o.at_.toNat + C.headAt)) ≠ BitVec.ofNat 64 C.arrayTag) : o.links = [] := by
   rw [s.tag_is] at tag
   have in_ := s.in_
   cases form : o.form <;> simp only [Obj.In, form] at in_
-  case cell => exact absurd form row
+  case cell | ref => rw [form] at row; cases row
   case array r => exact absurd (by rw [in_.1]) tag
   case bytes => rw [Obj.links, in_.2.1]; rfl
   case text => rw [Obj.links, in_.2.1]; rfl
@@ -701,28 +744,39 @@ private theorem leaf_of (h : Letting C desk c w s k R) (real : L.real w) (n1 : C
   have := (p.map fun o => o.links.length).sum_nat
   rw [toLetGo, real_none C hz]; simp only [List.map_cons, List.sum_cons] at this; omega
 
+/-- What a cell or a reference says about its size. -/
+private theorem size_says {o : Obj} (sh : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) :
+    (C.size.get (c.num (o.at_.toNat + C.headAt))).toNat = o.room L ∧ slotOf (o.room L) = o.room L := by
+  have fit := small_boxes C sh.fit.size
+  have in_ := sh.in_
+  rw [sh.size_is] at z ⊢
+  rw [word_small fit]
+  cases form : o.form <;> simp only [Obj.marks, Obj.room, Obj.In, form] at *
+  case cell => exact ⟨trivial, slotOf_small in_.2.2.2.1⟩
+  case ref => exact ⟨trivial, slotOf_small in_.2.2.2⟩
+  all_goals exact absurd rfl z
+
 /-- What a cell says about itself. -/
-private theorem cell_says {o : Obj} (sh : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) :
+private theorem cell_says {o : Obj} (sh : Shown C c o) (z : C.size.get (c.num (o.at_.toNat + C.headAt)) ≠ 0) (no : ¬ C.isRef (c.num (o.at_.toNat + C.headAt))) :
     o.form = .cell ∧ (C.size.get (c.num (o.at_.toNat + C.headAt))).toNat = o.room L ∧ slotOf (o.room L) = o.room L ∧ C.links.get (c.num (o.at_.toNat + C.headAt)) = BitVec.ofNat 64 o.links.length ∧
       o.links.length < 2 ^ 64 ∧ C.Fit o.tag o.links.length (o.room L) (o.count.getD 0) ∧ c.num (o.at_.toNat + C.headAt) = C.head o.tag o.links.length (o.room L) (o.count.getD 0) := by
-  have form := sh.is_cell z
+  have form := sh.is_cell z no
   have m := Obj.marks_cell C form
   have fit := sh.fit; rw [m] at fit
   have hd := sh.head; rw [m] at hd
-  refine ⟨form, ?_, slotOf_small (by rw [Obj.room_cell form]; exact (sh.cell form).2.2.2), by rw [sh.links_is, m], small_links C fit.links, fit, hd⟩
-  rw [sh.size_is, m, word_small (small_boxes C fit.size)]
+  exact ⟨form, (size_says sh z).1, (size_says sh z).2, by rw [sh.links_is, m], small_links C fit.links, fit, hd⟩
 
 /-- A cell without links, and nobody has it any more: give it back. -/
 theorem leaf (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
-    (l0 : C.links.get (c.num (w.toNat + C.headAt)) = 0) (hz : ¬ L.real z) :
+    (l0 : C.links.get (c.num (w.toNat + C.headAt)) = 0) (no : C.tag.get (c.num (w.toNat + C.headAt)) ≠ BitVec.ofNat 64 C.refTag) (hz : ¬ L.real z) :
     0 < k ∧ Letting C desk (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat) z s (k - 1) R ∧
       (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat).left desk = c.left desk := by
   obtain ⟨o, rfl, sh, -, a⟩ := h.leaf_of real n1 hz fun o e sh _ => by
     subst e
-    have k := cell_says sh cell
+    have k := cell_says sh cell fun h => no h.2
     exact List.eq_nil_of_length_eq_zero ((same_count k.2.2.2.2.1 (m := 0) (by decide)).1 (k.2.2.2.1.symm.trans l0))
-  have k := cell_says sh cell
-  rw [k.2.1, ← k.2.2.1]; exact a
+  have k := size_says sh cell
+  rw [k.1, ← k.2]; exact a
 
 /-- A row with nothing in it that has to be let go of. `cap` is what it says about its room. -/
 theorem row_leaf (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (row : C.size.get (c.num (w.toNat + C.headAt)) = 0)
@@ -743,26 +797,48 @@ theorem row_leaf (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.
   have e : n = o.room L := sh.boxes small (sh.is_row row)
   rw [e]; exact ⟨sh.size, a⟩
 
-/-- A cell with one link: give the cell back, and go on with what it links to. -/
-theorem one (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
-    (l1 : C.links.get (c.num (w.toNat + C.headAt)) = 1) :
+private theorem one_of (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
+    (is : ∀ o, o.at_ = w → Shown C c o → bits ≤ 64 → o.at_.toNat + o.room L ≤ 2 ^ bits → o.links = [c.num (w.toNat + C.linkAt)]) :
     0 < k ∧ Letting C desk (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat) (c.num (w.toNat + C.linkAt)) s (k - 1) R ∧
       (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat).left desk = c.left desk := by
   obtain ⟨M, D, h, le⟩ := h
   rw [toLetGo, real_one C real] at le
   obtain ⟨o, M', free, lo, hi, rfl, p, sh, -, g, r, v, t⟩ := h.last real n1
-  have says := cell_says sh cell
-  have l1 := (same_count says.2.2.2.2.1 (m := 1) (by decide)).1 (says.2.2.2.1.symm.trans l1)
-  obtain ⟨x, one_⟩ := List.length_eq_one_iff.1 l1
-  have hx := (sh.link says.1 g.narrow (by have := g.room_in (.head _); simp only at this; omega) (i := 0) (by omega)).1
-  simp only [Nat.mul_zero, Nat.add_zero, one_, List.getElem_cons_zero] at hx
-  rw [says.2.1, hx, ← says.2.2.1]
+  have says := size_says sh cell
+  have one_ := is o rfl sh g.narrow (by have := g.room_in (.head _); simp only at this; omega)
+  generalize c.num (o.at_.toNat + C.linkAt) = x at one_ ⊢
+  have l1 : o.links.length = 1 := by rw [one_]; rfl
+  rw [says.1, ← says.2]
   obtain ⟨g', left⟩ := g.give sh.size
   refine ⟨by omega, ⟨M', D, ⟨⟨_, lo, hi, g'⟩, by simpa [one_] using r, v,
     t.same (fun e he => freed_same g sh.size (List.mem_append_left _ (List.mem_map_of_mem he))) (g.fits fun e he => .tail _ (List.mem_append_left _ (List.mem_map_of_mem he)))⟩, ?_⟩, left⟩
   have := (p.map fun o => o.links.length).sum_nat
   have := real_le C x
   rw [toLetGo]; simp only [List.map_cons, List.sum_cons] at *; omega
+
+/-- A cell with one link: give the cell back, and go on with what it links to. -/
+theorem one (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
+    (l1 : C.links.get (c.num (w.toNat + C.headAt)) = 1) :
+    0 < k ∧ Letting C desk (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat) (c.num (w.toNat + C.linkAt)) s (k - 1) R ∧
+      (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat).left desk = c.left desk :=
+  h.one_of real n1 cell fun o e sh narrow room => by
+    subst e
+    have says := cell_says sh cell fun h => absurd (l1.symm.trans h.1) (by decide)
+    have l1 := (same_count says.2.2.2.2.1 (m := 1) (by decide)).1 (says.2.2.2.1.symm.trans l1)
+    obtain ⟨x, one_⟩ := List.length_eq_one_iff.1 l1
+    have hx := (sh.link says.1 narrow room (i := 0) (by omega)).1
+    simp only [Nat.mul_zero, Nat.add_zero, one_, List.getElem_cons_zero] at hx
+    rw [one_, hx]
+
+/-- A reference: give it back, and go on with what's in it. -/
+theorem ref (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
+    (is : C.isRef (c.num (w.toNat + C.headAt))) :
+    0 < k ∧ Letting C desk (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat) (c.num (w.toNat + C.linkAt)) s (k - 1) R ∧
+      (freed c desk w (C.size.get (c.num (w.toNat + C.headAt))).toNat).left desk = c.left desk :=
+  h.one_of real n1 cell fun o e sh narrow room => by
+    subst e
+    obtain ⟨i, form⟩ := sh.is_ref cell is
+    exact (sh.ref form narrow room).2.1
 
 /-- A cell with more links: it goes on the list of what's still to do, and its first link goes first. -/
 theorem many (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
@@ -772,7 +848,7 @@ theorem many (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get 
   obtain ⟨M, D, h, le⟩ := h
   rw [toLetGo, real_one C real] at le
   obtain ⟨o, M', free, lo, hi, rfl, p, sh, c1, g, r, v, t⟩ := h.last real n1
-  obtain ⟨form, says, slot, links, ll, fit, hd⟩ := cell_says sh cell
+  obtain ⟨form, says, slot, links, ll, fit, hd⟩ := cell_says sh cell fun h => l0 h.1
   rw [c1] at fit hd
   rw [links] at l0 l1
   have l0 : o.links.length ≠ 0 := fun h => l0 (by rw [h]; rfl)
@@ -787,7 +863,7 @@ theorem many (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get 
   rw [hx]
   obtain ⟨g', others, near⟩ := g.write s in0
   refine ⟨by omega, ⟨M', ⟨o, 1⟩ :: D, ⟨⟨free, lo, hi, g'⟩, ?_, v, rfl, s, .cell ⟨form, (near _ (by omega) (by omega)).trans hd, fit, Piece.num_putNum _ (by omega) _, fun i hi n => ?_, fun i hi => (ls i hi).2, Nat.le_refl _, by simp only; omega, hin,
-      ⟨sh.size.spot.1, sh.size.spot.2.1, by rw [Obj.room_cell form]; exact (sh.cell form).2.2.2⟩, ?_⟩,
+      ⟨sh.size.spot.1, sh.size.spot.2.1, by rw [Obj.room_cell form]; exact (sh.cell form).2.2.2.1⟩, ?_⟩,
     t.same (fun e he => others _ (List.mem_append_left _ (List.mem_map_of_mem (f := Going.room L) he))) (g.fits fun e he => .tail _ (List.mem_append_left _ (List.mem_map_of_mem he)))⟩, ?_⟩, g'.left.trans g.left.symm⟩
   · have r := r; rw [split] at r; simpa [Going.words, form] using r
   · simp only at n
@@ -996,11 +1072,20 @@ theorem can_link (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.
     (l0 : C.links.get (c.num (w.toNat + C.headAt)) ≠ 0) : Can c w C.linkAt := by
   obtain ⟨M, D, h, le⟩ := h
   obtain ⟨o, M', free, lo, hi, rfl, p, sh, c1, g, r, v, t⟩ := h.last real n1
-  have says := cell_says sh cell
+  have says := cell_says sh cell fun h => l0 h.1
   rw [says.2.2.2.1] at l0
   have l0 : o.links.length ≠ 0 := fun h => l0 (by rw [h]; rfl)
   have rin := g.room_in (.head _); simp only at rin
   have := (sh.link says.1 g.narrow (by omega) (i := 0) (by omega)).2.1
+  exact ⟨g.narrow, by omega, fun y hy => g.room_has (.head _) (by simp only [Tile.Has] at *; omega)⟩
+/-- What's in a reference is where a cell has its first link. -/
+theorem can_ref (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (cell : C.size.get (c.num (w.toNat + C.headAt)) ≠ 0)
+    (is : C.isRef (c.num (w.toNat + C.headAt))) : Can c w C.linkAt := by
+  obtain ⟨M, D, h, le⟩ := h
+  obtain ⟨o, M', free, lo, hi, rfl, p, sh, c1, g, r, v, t⟩ := h.last real n1
+  obtain ⟨i, form⟩ := sh.is_ref cell is
+  have rin := g.room_in (.head _); simp only at rin
+  have := (sh.ref form g.narrow (by omega)).2.2.2.1
   exact ⟨g.narrow, by omega, fun y hy => g.room_has (.head _) (by simp only [Tile.Has] at *; omega)⟩
 /-- What a row says about its size and its room, and where the first link of an array is. -/
 theorem can_row (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.get (c.num (w.toNat + C.headAt)) = 1) (row : C.size.get (c.num (w.toNat + C.headAt)) = 0) :
@@ -1013,7 +1098,7 @@ theorem can_row (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.g
   have both : L.rows.sizeAt + 8 ≤ o.room L ∧ C.roomAt + 8 ≤ o.room L := by
     have in_ := sh.in_; have form := sh.is_row row
     cases e : o.form <;> simp only [Obj.In, Obj.room, e] at in_ ⊢
-    case cell => exact absurd e form
+    case cell | ref => rw [e] at form; cases form
     all_goals omega
   refine ⟨can _ (by omega), can _ both.1, can _ both.2, fun tag l0 => ?_⟩
   obtain ⟨n, form⟩ := sh.is_array (sh.is_row row) tag
@@ -1027,10 +1112,10 @@ theorem can_give (h : Letting C desk c w s k R) (real : L.real w) (n1 : C.count.
   obtain ⟨M, D, h, le⟩ := h
   obtain ⟨o, M', free, lo, hi, rfl, p, sh, c1, g, r, v, t⟩ := h.last real n1
   have rin := g.room_in (.head _); have spot := sh.size.spot
-  have says := cell_says sh cell
+  have says := size_says sh cell
   simp only at rin
-  rw [says.2.1]
-  exact ⟨⟨g.narrow, by omega, fun y hy => g.room_has (.head _) (by simp only [Tile.Has] at *; omega)⟩, g.can_desk (by rw [says.2.2.1] at spot; omega)⟩
+  rw [says.1]
+  exact ⟨⟨g.narrow, by omega, fun y hy => g.room_has (.head _) (by simp only [Tile.Has] at *; omega)⟩, g.can_desk (by rw [says.2] at spot; omega)⟩
 /-- Any place on the desk. -/
 theorem can_desk (h : Letting C desk c w s k R) {n : Nat} (hn : n + 8 ≤ deskSize) : Can c desk n := let ⟨_, _, ⟨⟨_, _, _, g⟩, _⟩, _⟩ := h; g.can_desk hn
 theorem can_first (h : Letting C desk c w s k R) (no : ¬ L.real w) (ne : s ≠ 0) (cell : C.size.get (c.num (s.toNat + C.headAt)) ≠ 0) :
@@ -1158,7 +1243,7 @@ def rowSlot {_bits : Nat} {L : Layout} (C : Counts L) (head size cap : Word) : W
 /-- **The loop.** `w` is the word to let go of, and `s` leads to the cells that are on their way out.
 
 If `w` isn't an address, there's nothing to do for it, and the list says what comes next. If others hold the cell too, it's one less in the count. Otherwise nobody needs the cell. If it has no links or one, it's given
-back right away. If it has more, it goes on the list. An array with something in it goes on the list too, and a `ByteArray` or a string has nothing to let go of. -/
+back right away. So is a reference, and what was in it goes next. If it has more, it goes on the list. An array with something in it goes on the list too, and a `ByteArray` or a string has nothing to let go of. -/
 def letGoFrom (C : Counts L) (desk w s : Word) (k l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
     (h : Letting C desk P.bytes.out w s k.out R.out ∧ l.out ≤ P.bytes.out.left desk) : {P' : Pool bits // Went C desk l.out R.out P'} :=
   if real : w &&& BitVec.ofNat 64 C.mask = 0 then
@@ -1192,7 +1277,15 @@ def letGoFrom (C : Counts L) (desk w s : Word) (k l : Erased Nat) (R : Erased (L
       let links := C.links.get head
       if l0 : links = 0 then
         have can := h.1.can_give real' n1' cell
-        have t := h.1.leaf real' n1' cell (hh ▸ l0) (Letting.no_address C)
+        if tag : C.tag.get head = BitVec.ofNat 64 C.refTag then
+          have is : C.isRef (P.bytes.out.num (w.toNat + C.headAt)) := hh ▸ ⟨l0, tag⟩
+          have t := h.1.ref real' n1' cell is
+          let x := P.get w C.linkAt (h.1.can_ref real' n1' cell is)
+          let P' := P.give desk w (C.size.get head) can.1 (hh ▸ can.2)
+          letGoFrom C desk x s (.mk (k.out - 1)) l R P'.1 (by
+            simp only [x, Pool.get_eq]; rw [P'.2, hh, Erased.out_mk]; exact ⟨t.2.1, by rw [t.2.2]; exact h.2⟩)
+        else
+        have t := h.1.leaf real' n1' cell (hh ▸ l0) (hh ▸ tag) (Letting.no_address C)
         let P' := P.give desk w (C.size.get head) can.1 (hh ▸ can.2)
         letGoFrom C desk (BitVec.ofNat 64 C.mask) s (.mk (k.out - 1)) l R P'.1 (by
           rw [P'.2, hh, Erased.out_mk]; exact ⟨t.2.1, by rw [t.2.2]; exact h.2⟩)

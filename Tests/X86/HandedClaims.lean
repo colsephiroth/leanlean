@@ -25,6 +25,7 @@ abbrev here (base : Word) : Lib linux leanCounts where
   text := inFront.code
   base := base
   room _ _ _ := 24
+  other _ := .other
 
 /-- **Math:** if base < 2⁶³, then a word that stands for (base, x, none) stands for the function xs ↦ x :: xs too
 

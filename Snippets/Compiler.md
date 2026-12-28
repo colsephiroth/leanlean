@@ -208,6 +208,18 @@ theorem nineTimes_compiled (x : UInt64) : Returns linux nineTimes.code x (nineTi
 - **Math:** for every x and every start s that calls the code with x and 32 free boxes of stack, the run ends with rax = 9x mod 2⁶⁴, rsp′ = rsp + 8, and mem′ = mem outside {rsp − 32, …, rsp − 1}
 - **English:** one proof covers all 54 bytes, and those hold `tripled` too. The proof about `nineTimes` uses only the promise of `tripled`, not how it works.
 
+**Each function is there once.** The code of a function has its own part first, and then the part of every function that it needs, whoever calls it. So `nineTimes` calls `tripled` twice, and there's one `tripled`. If two functions call a third one, both calls go to the same place:
+
+```lean
+theorem nineTimes_anywhere (whole : List Byte) (at_ : Nat) (there : nineTimes.linked whole at_) (x : UInt64) :
+    Returns linux (whole.drop at_) x (nineTimes x) 32
+```
+
+- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and the part of `tripled` somewhere behind it, with the distance to it in both calls. Then the bytes from at_ on always come back from x with 9x mod 2⁶⁴
+- **English:** the proof about a function is for any place that it can stand in, so it's done once. To put code together, the compiler fills in how far each call goes, and Lean checks that everybody is where the calls say. `nineTimes.linked` says that, and `nineTimes.anywhere` is this theorem.
+
+Functions that a program hands around as values are the exception: the code of each of them stands by itself, with everything that it needs.
+
 A function can also lend its block for a call, get it back, and then write to it. The compiler works out how much stack a function needs, everything that it calls included, and that number is proved.
 
 ## Choices
@@ -454,6 +466,7 @@ inductive Made where
   | bytes (items : List UInt8)
   | text (items : List UInt8) (letters : Nat)
   | fn (stands : List Obj → Word → Prop)
+  | ref (number : Nat)
   | other
 
 class MadeOf (α : Type) where
@@ -461,7 +474,7 @@ class MadeOf (α : Type) where
 ```
 
 - **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `ref` is for [a reference](#functions-that-work-with-references), and only says which one it is. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -611,13 +624,14 @@ inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
   | note (s : Word)
+  | store (S : List Made)
 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 ```
 
-- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number.
-- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. A cell can also say that it stays for good. Then nobody counts, as in Lean.
+- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference.
+- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. Only a reference that leads to itself can stay for good. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references. A cell can also say that it stays for good. Then nobody counts, as in Lean.
 
 And this is what a compiled function promises about it:
 
@@ -663,7 +677,7 @@ compile_def Task.turn
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
 
-**Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can't read or change anything outside yet:
+**Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can also [read and write references](#functions-that-work-with-references), and that's all they can get to from outside so far:
 
 ```lean
 def notZero (x : UInt64) : IO (List UInt64) := if x != 0 then return [x] else throw (.userError "zero")
@@ -701,6 +715,43 @@ compile_def allNotZero
 
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
 - **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
+
+A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
+
+```lean
+def actions (n : Nat) : List (IO Nat) := [return n, return n + 1, throw (.userError "no")]
+
+compile_def actions
+```
+
+- **Math:** actions(n) = [(world ↦ ok n), (world ↦ ok (n + 1)), (world ↦ error "no")]
+- **English:** each thing to do is a new function that wants the world. Whoever does one calls it and hands over a word for the world. There's nothing in that word, but a call always hands over one word for each thing. What it means that a cell stands for such a function is the same as for any other: call it, and out comes what the function gives.
+
+**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
+
+```lean
+structure Settings where
+  deep  : Nat
+  say   : String → IO Unit
+  extra : USize
+
+structure Job where
+  name  : String
+  how   : Settings
+  steps : List Nat
+
+def Job.add (j : Job) (n : Nat) : Job := { j with steps := n :: j.steps }
+compile_def Job.add
+
+theorem job_add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made j) :: .value v (made n) :: others)) :
+    MakesAnywhere lib.on Job.add.code leanCounts desk (desk, w, v, P) (j.add n) others P (Job.add.room j n) 256
+```
+
+- **Math:** add((name, how, steps), n) = (name, how, n :: steps), for every map lib.other that says what a value of `Settings` is made of
+- **English:** `Settings` has a number in it that Lean's compiler keeps in a way of its own, so nobody here says what a `Settings` looks like. `lib.other` stands for that, and the claim holds whatever it is. So the new job has the very same settings as the old one, and nothing in them got lost or was given back twice. Whoever has a real `Settings` can say what it is.
+
+This is how a function can take the settings of Lean's own compiler along. `nameOr : Option String → CoreM String` in `Tests/Unknown.lean` is one of those.
 
 **Catching it when there's no room.** To Lean, `half xs` is simply a list, and nothing can go wrong with it. So in a function that wants to do something else when there's no room, one word says where that can happen, `make`:
 
@@ -753,13 +804,13 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
-- In `IO`: a reference (`IO.mkRef`), the time, tasks, files and printing. Getting a function that's in `IO` itself. `compile_program` can print and wait, with a claim of its own.
+- In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Calling something whose stack depends on its input, again and again from a function that calls itself. Putting a whole list into a tree is like that. The same limit holds for functions on numbers.
-- Small code. A function brings along the code of everything that it calls, so the code that cleans up is in there several times. `half` is 8,369 bytes.
+- Small code. A function brings along the code of everything that it needs, each part once. That's 3,489 bytes for `half`, and most of it cleans up.
 - Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has used yet, so with many free cells a function can need much less than it says.
 
 ## Making and changing arrays
@@ -1096,7 +1147,7 @@ This is what works so far, in functions that make values:
 
 - Functions that answer with a number and only look at values, so ones that get an `Int` with `@&`. They don't know what an `Int` looks like. Without the mark it works, and then the function cleans the value up.
 - Powers, bits and `toString`.
-- Short code. A function that adds two `Int`s has about 40,000 bytes, because everything that it calls comes along each time. With two small numbers only a small part of that runs.
+- Short code. `intAdd` has 8,773 bytes, with everything that it needs. With two small numbers only a small part of that runs.
 
 ## Functions that get a function
 
@@ -1136,10 +1187,11 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
+  other : ∀ {α : Type}, α → Made
 ```
 
-- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s.
-- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s, and what each x is made of that nobody here can describe.
+- **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. `other` is for [values that nobody here can describe](#making-values-and-cleaning-up), and a claim holds for every `other`. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
 
@@ -1219,7 +1271,7 @@ def shiftEach (x : UInt64) (ks : List UInt64) : List UInt64 := callAll x (shifts
 
 theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (ks : List UInt64) (desk w s : Word) (enough : 1536 + 256 * ks.length ≤ s.toNat) (small : s.toNat < 2 ^ 31)
     (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made ks) :: .note s :: others)) :
-    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 3702, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
+    MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2230, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
 ```
 
 - **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
@@ -1237,6 +1289,80 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 - Making one in a function in `New`.
 - One that compares two letters.
 - The list of costs says how big the code of the function itself is, and not yet how big the row with the code of its new functions is.
+
+## Functions that work with references
+
+`IO.mkRef` makes a reference: a place that a function can read and write. Lean's own code gets most of its state that way.
+
+```lean
+@[noinline] def push (r : IO.Ref (List Nat)) (x : Nat) : BaseIO Unit := do
+  let xs ← r.get
+  r.set (x :: xs)
+
+compile_def push
+```
+
+- **Math:** push(r, x) puts x :: S(r) in r, where S(r) is what's in there now
+- **English:** it reads the list that's in `r`, puts one more number in front, and writes that back.
+
+To Lean, `mkRef`, `get` and `set` are sealed boxes. No theorem says that you read what you wrote, so nothing can be proved about `push` itself. That's why `compile_def` writes the function a second time, as a list of what it does with references, one step after the other:
+
+```lean
+theorem push_does : push.does r x = .read r fun xs => .write r (x :: xs) fun _ => .done ()
+```
+
+- **Math:** push.does(r, x) = read(r, xs ↦ write(r, x :: xs, _ ↦ done))
+- **English:** read `r`, and call that `xs`. Then write `x :: xs`. Then it's done. `push.does_is` is the proof that with Lean's own `get` and `swap` for these steps, this is `push`.
+
+**The four rules.** Somebody has to say what comes of such a step, and that's these four lines. A store is a list of what's in all the references, by their numbers.
+
+```lean
+noncomputable def on : Doing σ α → Store → Option (α × Store)
+  | done y, S => some (y, S)
+  | read r k, S => (S.get? r).bind fun x => (k x).on S
+  | write r x k, S => (S.get? r).bind fun old => (k old).on (S.put r x)
+  | new x k, S => if refNumber (refOf S.length) = S.length then (k ⟨refOf S.length, ⟨x⟩⟩).on (S ++ [⟨x⟩]) else none
+```
+
+- **Math:** for a store S and a reference r in it:
+  1. on(done(y), S) = (y, S)
+  2. on(read(r, k), S) = on(k(S(r)), S)
+  3. on(write(r, x, k), S) = on(k(S(r)), S[r ↦ x])
+  4. on(new(x, k), S) = on(k(r'), S[r' ↦ x]), where r' is the next reference that isn't in S
+- **English:** when it's done, nothing changes any more. Reading gives what was written last. Writing changes that one reference and no other, and hands back what was there before. A new reference is none of the ones that there are.
+
+If `r` isn't in the store, the answer is `none`: there's no rule, and nobody promises anything. The rules are a definition and not an axiom. So they can't make anything false provable, whatever they say. You only have to believe that they say what references do. The number in the last rule is there because Lean doesn't say that there are enough references to make another one. `EnoughRefs` says it, and whoever wants to know what comes of a new one assumes it.
+
+The claim is about the machine code and those rules:
+
+```lean
+theorem push_compiled (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (MadeOf.made r) :: .value v (MadeOf.made x) :: .store S.made :: others)) (answer : Unit) (does : (push.does r x).on S = some (answer, S')) :
+    MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' others P 208
+
+theorem push_says (is : S.get? r = some xs) : (push.does r x).on S = some ((), S.put r (x :: xs))
+```
+
+- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. If S(r) = xs, then S' = S[r ↦ x :: xs].
+- **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. If there isn't enough room, the code comes back with 0, everything is cleaned up, and there's still a store, but the claim doesn't say what's in it.
+
+Two references can be the same one, and one can lead to another. Functions like these can call each other and themselves, run in loops, and stop with an error. What was written before the error stays written. `StateRefT` works too, and that's how most of Lean's own code hands its state along:
+
+```lean
+def counted (xs : List Nat) : StateRefT Nat BaseIO (List Nat) := do
+  modify (· + 1)
+  let n ← get
+  return n :: xs
+
+compile_def counted
+```
+
+- **Math:** counted(xs) turns the state n into n + 1, and its answer is (n + 1) :: xs
+- **English:** the state is in a reference, and that comes along as one more argument.
+
+No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. In a function whose claim has no store, there can't be a reference that nobody knows of.
+
+So far the claim doesn't say how much room such a function needs, because that would depend on what's in the references. And it can't make a function on the way, or get one.
 
 ## What a function costs
 

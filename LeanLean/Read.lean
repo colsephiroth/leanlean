@@ -36,9 +36,13 @@ structure Backend extends Computer where
   /-- How many bits an address has. -/
   bits   : Nat := 64
   ok     : Whole → Bool
-  fits   : Whole → Bool
-  /-- The bytes of a function, and how much of the stack a call takes. -/
-  whole  : Whole → List Byte
+  /-- How long code can get. -/
+  reach  : Nat
+  /-- The bytes of a function with gaps for its calls, how to fill them in, the bytes of one call, and how much of the stack a call takes. -/
+  shape  : Nat → Tree → Shape
+  filled : (Option Nat → Nat) → Shape → List Byte
+  call   : Nat → Nat → List Byte
+  even   : Nat
   frame  : Nat → Nat → List Num → Nat → Nat
   /-- The name of its `Pieces`, for the proofs. -/
   pieces : Name
@@ -65,6 +69,31 @@ def Backend.of (b : Backend) (c : Name) (args : Array Expr) : Expr := mkAppN (mk
 
 /-- What's known about the machine code of `f`. -/
 def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := b.toComputer.callee?
+
+/-- What has to be known about a function to put it into the code of another one. -/
+structure Part where
+  /-- How long its own part is. -/
+  length : Nat
+  /-- Its calls: which of the others, and where. -/
+  gaps   : Array (Option Nat × Nat)
+  /-- The functions that it calls, under the names that come before `code`. -/
+  others : Array Name
+  deriving Inhabited
+
+initialize parts : SimplePersistentEnvExtension (Name × Part) (NameMap Part) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m (n, c) => m.insert n c
+    addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
+
+/-- What the reader writes for where things stand: the whole code, where this function begins in it, where the functions that it calls begin, and that they do. -/
+structure Places where
+  whole  : Expr
+  at_    : Expr
+  begins : Expr
+  links  : Expr
+
+/-- The code from byte `b` on. -/
+def codeFrom (whole b : Expr) : Expr := mkApp3 (mkConst ``List.drop [0]) (mkConst ``Byte) b whole
 
 /-- A permission that the reader has met. -/
 structure Token where
@@ -198,7 +227,7 @@ structure Reading where
   infos   : Array Expr := #[]
   acts    : Array Expr := #[]
   /-- The functions that it calls. -/
-  fns     : Array (Name × Fn) := #[]
+  fns     : Array Name := #[]
   /-- Everything that the reader has written something else for, oldest first. -/
   holes   : Array (Expr × Expr) := #[]
   /-- What the first `closed` of these stand for, with no placeholders left in it. -/
@@ -260,6 +289,7 @@ structure Mark where
 /-- What doesn't change while the reader goes through a function. -/
 structure Reader where
   backend : Backend
+  places  : Places
   /-- The function that's being compiled. -/
   self    : Name
   loop?   : Option Loop
@@ -559,24 +589,24 @@ macro "small_question" : tactic => `(tactic| first
   | (simp_all; done)
   | (simp_all; omega))
 
-/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. One of those can be deep inside of another, and the same part can come up many times, so it remembers what became of each. -/
-partial def bareGhosts (e : Expr) : Expr :=
-  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else (go e).run' {} |>.run
+/-- `(Erased.mk x).out` is `x`. This says it that way, to compare things. Such terms stand inside of each other, and the same one stands in many places, so each gets looked at only once. -/
+def bareGhosts (e : Expr) : Expr :=
+  if (e.find? (·.isConstOf ``Erased.mk)).isNone then e else (go e).run' {}
 where
-  go (e : Expr) : StateT (Std.HashMap ExprStructEq Expr) Id Expr := do
+  go (e : Expr) : StateM (Std.HashMap ExprStructEq Expr) Expr := do
     if e.isAtomic then return e
-    if let some r := (← get)[ExprStructEq.mk e]? then return r
-    let r ← match e with
-      | .app (.app (.const ``Erased.out _) _) (.app (.app (.const ``Erased.mk _) _) x) => go x
-      | .app f a => do let (f', a') := (← go f, ← go a); pure (if f == f' && a == a' then e else .app f' a')
-      | .lam n t b i => return .lam n (← go t) (← go b) i
-      | .forallE n t b i => return .forallE n (← go t) (← go b) i
-      | .letE n t v b i => return .letE n (← go t) (← go v) (← go b) i
-      | .mdata d b => return .mdata d (← go b)
-      | .proj n i b => return .proj n i (← go b)
+    if let some out := (← get)[(e : ExprStructEq)]? then return out
+    let out ← match e with
+      | mkApp2 (.const ``Erased.out _) _ (mkApp2 (.const ``Erased.mk _) _ x) => go x
+      | .app f x => pure <| e.updateApp! (← go f) (← go x)
+      | .lam _ t b _ => pure <| e.updateLambdaE! (← go t) (← go b)
+      | .forallE _ t b _ => pure <| e.updateForallE! (← go t) (← go b)
+      | .letE _ t v b _ => pure <| e.updateLetE! (← go t) (← go v) (← go b)
+      | .mdata _ b => pure <| e.updateMData! (← go b)
+      | .proj _ _ b => pure <| e.updateProj! (← go b)
       | _ => pure e
-    modify (·.insert ⟨e⟩ r)
-    return r
+    modify (·.insert e out)
+    return out
 
 /-- `q`, from `h : p`, where both are the same once `(Erased.mk x).out` is `x`. -/
 partial def sameBare (p q h : Expr) : MetaM (Option Expr) := do
@@ -2489,8 +2519,9 @@ def Backend.proof (b : Backend) (trust? : Option Trust) (lib? : Option Expr := n
   let speaks := mkAppN (mkConst ``Speaks.with) ((← inferType plain.2).getAppArgs ++ #[plain.2, none_, mkAppN (mkConst ``Lib.base) all, mkAppN (mkConst ``Lib.text) all])
   return (mkAppN (mkConst ``Lib.on) all, speaks)
 
-/-- The function `f` with these arguments keeps its promise: the proof, and how much of the stack it needs. Also its number in the list of what gets called. -/
-def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Expr) := do
+/-- The function `f` with these arguments keeps its promise: the proof, and how much of the stack it needs. Also its number in the list of what gets called, what the promise says, and its code.
+Code that this compiler made can stand anywhere in shared code, so then the promise is about that place. Any other code is what it is. -/
+def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Expr × Expr) := do
   let r ← read
   let some callee := r.backend.callee? (← getEnv) f |
     if ← callsItself f then throwError "'{f}' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
@@ -2502,7 +2533,14 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
   let that (c : Name) : Expr := ((r.trust?.map (·.that)).getD #[]).find? (·.1 == c) |>.map (·.2) |>.getD (mkConst c)
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
-  let compiled := mkConst (f ++ r.backend.names ++ `compiled)
+  let fns := (← get).fns
+  let i := (fns.findIdx? (· == f)).getD fns.size
+  let (compiled, theirs) :=
+    if ((parts.getState (← getEnv)).contains (f ++ r.backend.names)) then
+      let begins := mkApp r.places.begins (mkNatLit i)
+      (mkAppN (mkConst (f ++ r.backend.names ++ `anywhere)) #[r.places.whole, begins, mkApp2 r.places.links (mkConst (f ++ r.backend.names ++ `linked)) (mkNatLit i)],
+        codeFrom r.places.whole begins)
+    else (mkConst (f ++ r.backend.names ++ `compiled), mkConst (f ++ r.backend.names ++ `code))
   let (proof, move) ← match callee.isC, r.trust? with
     | true, _ => pure (mkAppN (that f) args, false)
     | false, none => pure (mkAppN compiled args, false)
@@ -2532,10 +2570,8 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
   if let (true, some t) := (move, r.trust?) then
     proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
     type ← inferType proof
-  if let some i := (← get).fns.findIdx? (·.1 == f) then return (i, proof, stack, type)
-  let code ← bytesOf (f ++ r.backend.names ++ `code)
-  modify fun s => { s with fns := s.fns.push (f, { code }) }
-  return ((← get).fns.size - 1, proof, stack, type)
+  if i == fns.size then modify fun s => { s with fns := s.fns.push f }
+  return (i, proof, stack, type, theirs)
 
 /-- The function calls itself: something has to get smaller, and all its numbers have to fit in registers still. -/
 def selfWith (l : Loop) (e : Expr) (args : Array Expr) : ReadM Self := do
@@ -3235,8 +3271,7 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
     let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, e, stack, mkConst ``False, me.mark])
     makeCall e parts came e { fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps }
   | none =>
-    let (i, h, stack, claim) ← promiseOf f (← withPlaces fType args)
-    let theirs := mkConst (f ++ r.backend.names ++ `code)
+    let (i, h, stack, claim, theirs) ← promiseOf f (← withPlaces fType args)
     -- With a text in memory, that's another computer than the one that most claims are about.
     let target := claim.getArg! 1
     let all := common.set! 0 target ++ #[theirs, came, e, stack, h]
@@ -3259,7 +3294,9 @@ where
     let keeps := f ++ b.names ++ `keeps
     unless (← getEnv).contains keeps do return none
     let promise := if promise.isAppOf b.moves then promise.appArg! else promise
-    return some (mkAppN (mkConst keeps) promise.getAppArgs)
+    -- Where its code stands makes no difference to that.
+    let args := promise.getAppArgs
+    return some (mkAppN (mkConst keeps) (if promise.isAppOf (f ++ b.names ++ `anywhere) then args[3:].toArray else args))
 
 /-- The other function is called with `came`, and answers `y`. -/
 partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee) (line? : Option Nat := none) : ReadM Found := do
