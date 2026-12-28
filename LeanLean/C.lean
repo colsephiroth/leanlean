@@ -150,11 +150,28 @@ private def clang {α : Type} (computer : Computer) (source : String) (args : Ar
     if out.exitCode ≠ 0 then return .error s!"The C compiler says:\n{out.stderr.replace dir.toString ""}"
     then_ out.stdout
 
+/-! ### C with a lot of data of its own
+
+Linux stops a program that runs out of stack, because it keeps a page below every stack that nobody may touch. A page is 4,096 boxes. C puts all of its own data on the stack in one step, and that step can
+be longer than a page. Then the C lands behind the page, in memory that belongs to something else, and nobody notices. So the C compiler gets told to touch the stack on the way down:
+
+- `-fstack-clash-protection` makes it do that at all. A C compiler that can't do it for some chip says so, and `-Werror` makes that an error here.
+- `-mstack-probe-size=2048` makes it touch the stack every 2,048 boxes. It would be every 4,096, and on x86-64 that isn't enough: C may use 128 boxes below the stack pointer, and a call puts 8 more there.
+  Those come on top, and then a step can still be a bit longer than a page.
+- `-fstack-usage` makes it write down if a function's piece of the stack grows while it runs, as it does for `uint8_t t[n]` and `alloca`. That gets refused. On x86-64, Clang doesn't touch all of it if such a
+  piece has to begin at a round address, or if a big structure gets handed over after it. And `stack n` is one number for every argument, so it could hardly be right.
+
+Assembly inside the C can still move the stack pointer by itself. If it says so, the C compiler refuses it, and if it doesn't, nobody notices. -/
+
 /-- Let the C compiler turn a bit of C into the bytes of the function called `name`. -/
 private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte)) :=
   IO.FS.withTempDir fun dir => do
     let o := dir / "code.o"
-    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-o", o.toString] fun _ => return functionIn computer (← IO.FS.readBinFile o) name
+    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
+      if ((← IO.FS.readFile (dir / "code.su")).splitOn "\tdynamic").length ≠ 1 then
+        return .error "Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack \
+          without anybody noticing. Give the array a fixed size."
+      return functionIn computer (← IO.FS.readBinFile o) name
 
 /-! ### Numbers that don't fill a register
 
@@ -307,6 +324,8 @@ def cCode (computer : Computer) (f n : Syntax) (source : TSyntax `str) (stack : 
 `f.code`, the bytes that Lean's own C compiler turns it into. `c_code f for arm stack n := "…"` does the same for a 64-bit Arm, and makes `f.arm.code`.
 
 Nobody proves here that the C does what `f` says. Any claim that rests on it has that as a condition.
+
+Nobody checks `n` either. All of the C's own data counts, also the parts that it never uses, because the C touches the stack on its way down. If there's less stack left than it needs, Linux stops the program.
 
 The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. A number can have any type in C that it fits in, like
 `uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. Two numbers come back as a structure of two that take 8 bytes each. -/
