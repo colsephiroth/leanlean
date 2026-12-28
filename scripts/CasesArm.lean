@@ -41,6 +41,7 @@ import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ways
+import Tests.Arm.Places
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
 
