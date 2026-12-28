@@ -17,7 +17,8 @@ variable {bits : Nat}
 
 **Math:** a hardware h, a map pc : Core → Address, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
 call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, a relation between two
-cores, a row of bytes with an address, and either nothing or a map elsewhere : Core × Address → Byte that no step changes
+cores, a row of bytes with an address, either nothing or a map elsewhere : Core × Address → Byte that no step changes, a set there(c) of addresses
+for every core c, a relation between cores and numbers, and one between rows of bytes and two numbers
 
 **English:**
 - `chip`: what the chip does.
@@ -31,7 +32,13 @@ cores, a row of bytes with an address, and either nothing or a map elsewhere : C
 - `text`, `base`: code that's there already, and where. It's empty, unless functions get handed to each other while the program runs. `Functions.lean` is about those.
 - `elsewhere`: on most computers, code lies in the same memory as everything else. Then there's nothing to say here, and the place of a byte of code is its address. On others, like WebAssembly, the code is somewhere that the
 program can't read or write. Then this says which byte of code is at which place, and a place has nothing to do with an address in memory, even if both are the same number.
-- `stays`: no step changes the code that's elsewhere. If the code is in memory, a claim says that itself. -/
+- `stays`: no step changes the code that's elsewhere. If the code is in memory, a claim says that itself.
+
+The last three are about computers that refuse something. On x86-64 and Arm all of them always hold, so there they say nothing. Each of them is a condition in a claim, so whoever describes a computer
+has to show that somebody can really meet it.
+- `there`: which boxes there are. WebAssembly may have less memory than there are addresses, and it stops a program that goes to a box that isn't there.
+- `enough`: some computers keep track of calls outside of memory, where a program can't get at it. That takes room too. This says that there's room for `n` boxes there.
+- `accepts`: some computers look at code before they run it, and may refuse it. This says that this one takes the code as a function that gets this many numbers and gives back this many. -/
 structure Target (bits : Nat) where
   chip     : Hardware bits Empty
   pc       : chip.Core → Address bits
@@ -45,6 +52,9 @@ structure Target (bits : Nat) where
   base     : Address bits := 0
   elsewhere : Option (chip.Core → Address bits → Byte) := none
   stays    : ∀ code, elsewhere = some code → ∀ s t es, chip.step s = some (t, es) → code t.1 = code s.1 := by exact nofun
+  there    : chip.Core → Address bits → Prop := fun _ _ => True
+  enough   : chip.Core → (n : Nat) → Prop := fun _ _ => True
+  accepts  : (code : List Byte) → (gets gives : Nat) → Prop := fun _ _ _ => True
 
 /-- **Math:** code(s, a) = elsewhere(core(s), a) if there's such a map, and mem(s)(a) if there isn't
 
@@ -80,7 +90,8 @@ structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List
 
 The code is there, in memory or wherever this kind of computer has it, and the core has the argument. The place to go back to is outside the code. The memory that the function
 gets to change is apart from the code, from what the function is only lent, and from the slip that says where to go back to: what somebody may
-write to, nobody else may look at. If the function needs `stack` boxes of the stack, then those are free: they're apart from all of that too.
+write to, nobody else may look at. If the function needs `stack` boxes of the stack, then those are free: they're apart from all of that too. All of these boxes are really there. And if this kind of computer
+keeps track of calls outside of memory, there's enough room for that.
 Everything else can be anything: the other registers, the rest of the memory, where the code is, and where the argument's memory is. A function may
 even be lent its own code to read. -/
 structure Call (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat := 0) : Prop where
@@ -91,6 +102,8 @@ structure Call (T : Target bits) {α : Type} [Passed α bits] (code : List Byte)
   apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
   room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  there    : ∀ a, (Passed.memory x).Has a ∨ T.stack s.1 stack a ∨ Passed.Lends x a ∨ T.slip s.1 a → T.there s.1 a
+  enough   : T.enough s.1 stack
 
 /-- **Math:** back(s) means pc(s) = back
 
@@ -105,7 +118,7 @@ abbrev Target.until (T : Target bits) (back : Address bits) : Hardware bits Empt
 /-- **Math:** let n = stack. For every start s that has x and n free boxes of stack, there's a t with s →* t and pc(t) = back that has y. For every
 address a outside memory(x) ∪ stack(s, n), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) ∪ stack(s, n) handed over, and only the code
 itself, lent(x) and the slip lent. dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅. |words(x)| ≤ |argument|. For every state u on the way
-from s to t, pc(u) is in the code. And n < 2³¹, whole(x) and whole(y).
+from s to t, pc(u) is in the code. n < 2³¹, whole(x) and whole(y). And accepts(code, |words(x)|, |words(y)|).
 
 **English:** call this code with `x`, and it always comes back, with `y`. It changes no memory apart from what came with `x` and the free stack
 that it was handed, and it leaves alone the registers that the rules for calls tell a function to leave alone. It never writes to its own code, or
@@ -117,8 +130,10 @@ nobody could call the code, and then the rest would promise nothing. And until i
 mention it, it's 0: then the function writes nowhere but in memory that came with `x`. It's always less than 2 GB. Otherwise somebody could ask for more
 stack than there is memory, and that would be another promise that nobody can ever call on.
 
-The last line, `whole`, is about numbers without a limit. A Lean `Nat` can be as big as you like, and a register can't. So the claim is only about numbers below 2⁶⁴. A claim about any
+The line `whole` is about numbers without a limit. A Lean `Nat` can be as big as you like, and a register can't. So the claim is only about numbers below 2⁶⁴. A claim about any
 other `Nat` would be false, and nobody can make one by mistake.
+
+The last line says that this kind of computer takes the code. A chip runs any bytes. But WebAssembly refuses a whole file if one instruction in it gets the wrong kind of number, and then nobody could call the code either.
 
 There's no way out in here, like "or it ran out of memory". A function that asks for memory has an error for that among its answers, and then `y` is that error. Running out of stack isn't a way out either:
 the number is in the claim, so the caller can know beforehand. -/
@@ -136,6 +151,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
+  accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length
 
 /-! ## For functions that ask for new memory
 

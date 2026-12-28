@@ -353,7 +353,7 @@ theorem poolMem_far {n : Byte} {code : List Byte} (short : code.length ≤ 100) 
 theorem is_a_pool_call (n : Nat) (code : List Byte) (short : code.length ≤ 100) {P : Pool} (is : P.bytes.out = poolsPiece (BitVec.ofNat 8 n)) :
     Call linux code 0 100 ((4096 : Word), (8192 : Word), P) (tryPool (BitVec.ofNat 8 n) code) := by
   have mem : ∀ a, (Passed.memory (bits := 64) ((4096 : Word), (8192 : Word), P)) a = poolsPiece (BitVec.ofNat 8 n) a := by intro a; rw [← is]; rfl
-  refine ⟨fun i hi => ?_, rfl, ⟨?_, ?_, nofun⟩, ⟨fun _ _ => rfl, ?_⟩, fun a ha => ?_, ?_, fun _ h => (no_stack h).elim⟩
+  refine ⟨fun i hi => ?_, rfl, ⟨?_, ?_, nofun⟩, ⟨fun _ _ => rfl, ?_⟩, fun a ha => ?_, ?_, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   · have e : (0 + BitVec.ofNat 64 i : Word).toNat = i := by simp; omega
     show poolMem _ code _ = _
     unfold poolMem

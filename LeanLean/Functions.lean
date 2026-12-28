@@ -61,8 +61,8 @@ structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
   whole : Passed.whole bits x ∧ Passed.whole bits y
 
 /-- If there's no text, that's more than `Returns` says. -/
-theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = []) :
-    Returns T code x y stack := h.works.returns none_ h.fits h.small h.whole
+theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = [])
+    (accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length := by exact trivial) : Returns T code x y stack := h.works.returns none_ h.fits h.small h.whole accepted
 
 /-! ## What a function costs -/
 
@@ -132,8 +132,9 @@ def MakesAnywhere (T : Target 64) (code : List Byte) (C : Counts L) {α β : Typ
 
 /-- That's more than `Makes`, if there's no text. -/
 theorem MakesAnywhere.makes {T : Target 64} {code : List Byte} {C : Counts L} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room stack : Nat}
-    (h : MakesAnywhere T code C desk x v others P room stack) (none_ : T.text = []) : Makes T code C desk x v others P room stack :=
-  let ⟨r, a, b⟩ := h; ⟨r, a.returns none_, b⟩
+    (h : MakesAnywhere T code C desk x v others P room stack) (none_ : T.text = []) (accepts : ∀ gets gives, T.accepts code gets gives := by exact fun _ _ => trivial) :
+    Makes T code C desk x v others P room stack :=
+  let ⟨r, a, b⟩ := h; ⟨r, a.returns none_ (accepts ..), b⟩
 
 /-! That's all that a claim says. From here on it's proofs, and nobody has to read them. -/
 
@@ -154,7 +155,7 @@ theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {�
     have loaded := e.loaded; have apart := e.apart; have room := e.room
     simp only [Target.with_code, Target.with_takes] at loaded apart room ⊢
     exact let ⟨t, p, h⟩ := w.runs place back s ⟨loaded, e.begins, ⟨e.argument.1, e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
-      fun a ha => let ⟨x, y, z, u⟩ := room a ha; ⟨x, y, fun h => z (.inl h), u⟩⟩ out
+      fun a ha => let ⟨x, y, z, u⟩ := room a ha; ⟨x, y, fun h => z (.inl h), u⟩, fun a ha => e.there a (ha.imp id (.imp id (.imp id .inl))), e.enough⟩ out
     ⟨t, (p.mono (fun a h => .inl (h.resolve_right (by rw [Target.Runs, none_]; exact Nat.not_lt_zero _))) (fun _ => id) fun a h => .inr (h.imp id (.imp id .inl))).with,
       h.1, ⟨h.2.1.1, h.2.1.2, h.2.1.3⟩, h.2.2⟩
   yours := w.yours
@@ -189,7 +190,7 @@ theorem _root_.LeanLean.Comes.more {C : Chip} {R : Calls C} {T : Target 64} (K :
     refine ⟨fun place back s e o => ?_, h.works.yours, h.works.over⟩
     have wide (a : Word) (h : T.stack s.1 n a) : T.stack s.1 m a := by
       rw [K.stack, row_depth (Nat.le_refl _) (by omega)] at h ⊢; omega
-    obtain ⟨t, p, home, holds, rest, kept⟩ := h.works.runs place back s ⟨e.loaded, e.begins, e.argument, e.called, e.apart, fun a h => e.room a (wide a h)⟩ o
+    obtain ⟨t, p, home, holds, rest, kept⟩ := h.works.runs place back s ⟨e.loaded, e.begins, e.argument, e.called, e.apart, fun a h => e.room a (wide a h), fun _ _ => K.there .., K.enough ..⟩ o
     exact ⟨t, p.mono (fun _ => id) (fun a h => h.imp id (wide a)) fun _ => .inr, home, holds, fun a h h' => rest a h fun k => h' (wide a k), kept⟩
   fits := h.fits
   small := small
@@ -234,7 +235,7 @@ theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {
       exact h.elim (fun h => (e.apart b h).2.2 (lent b h')) fun h => (e.room b h).2.2.1 (lent b h')
     have can : T.called code a back (K.set s.1 c, s.2) := has.can back _ <| K.called.2 ⟨⟨⟨fun _ h => absurd h (Nat.not_lt_zero _), l'.even, b'⟩, by rw [K.get_set, sp]; exact es, K.ready_set _ rd⟩, l'⟩
     have enters : Enters T code a back x (K.set s.1 c, s.2) n := by
-      refine ⟨fun i h => ?_, by rw [K.pc, K.get_set]; exact pc, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_⟩
+      refine ⟨fun i h => ?_, by rw [K.pc, K.get_set]; exact pc, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_, fun _ _ => K.there .., K.enough ..⟩
       · rw [K.code, ← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
       · have := e.argument.1 i h
         rw [K.argument i (by omega)] at this ⊢

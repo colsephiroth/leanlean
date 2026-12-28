@@ -143,7 +143,7 @@ theorem is_a_real_call (real : RealChip) (r : real.Rest) (ready : real.ready r) 
     (loaded : ∀ i (h : i < code.length), (tryReal code).2 (0 + BitVec.ofNat 64 i) = code[i]) (slip : wordAt (tryReal code).2 296 = 100) :
     Call (linuxOn real) code 0 100 (5 : UInt64) (((tryReal code).1, r), (tryReal code).2) := by
   refine ⟨loaded, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨⟨fun _ _ => rfl, slip⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code short,
-    fun _ h => (Nat.not_lt_zero _ h).elim⟩
+    fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ => rfl
 
 /-- If it comes back with something other than `y`, then no real chip makes it right. -/
@@ -212,7 +212,7 @@ theorem plain_bytes_leave_something (real : RealChip) (r : real.Rest) (ready : r
   have call : Call (linuxOn real) lowBytePlain 0 100 (300 : UInt64) (((try300 lowBytePlain).1, r), (try300 lowBytePlain).2) := by
     refine ⟨(by decide +kernel : ∀ i (h : i < lowBytePlain.length), (try300 lowBytePlain).2 (0 + BitVec.ofNat 64 i) = lowBytePlain[i]), rfl, ⟨fun i hi => ?_, nofun, nofun⟩,
       ⟨⟨fun _ _ => rfl, (by decide +kernel : wordAt (try300 lowBytePlain).2 296 = 100)⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code (by decide),
-      fun _ h => (Nat.not_lt_zero _ h).elim⟩
+      fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ => rfl
   obtain ⟨t, run, back, has, -⟩ := (trust 300).answers _ _ _ call
   have stop {u : real.chip.S} (h : u.1.1.pc = 100) : ((linuxOn real).until 100).step u = none := ite_eq_left (c := (linuxOn real).BackAt 100 u) h
@@ -403,7 +403,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       ((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
     fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 6),
-    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, trivial, trivial⟩
+    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, ⟨trivial, trivial⟩, trivial⟩
   · match i, hi with
     | 0, _ =>
       have : s.1.1.r rdi = x.toBitVec := Option.some.inj (call.argument.words 0 (by decide : 0 < 1))

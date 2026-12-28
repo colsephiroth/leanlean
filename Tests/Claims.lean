@@ -1,4 +1,5 @@
 import Tests.Decided
+import Tests.Random
 import LeanLean
 import Tests.Functions
 import Tests.New
@@ -8,25 +9,13 @@ import Tests.Handed
 import Tests.Fresh
 import Tests.Rules
 
-/-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and how much of the stack each claim says that its function needs. -/
+/-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: how much of the stack each claim says that its function needs. -/
 
 namespace Tests
 open LeanLean LeanLean.Compile LeanLean.Compile.Command
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
-
-def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
-
-/-- A random number, and often one where something special happens. -/
-def number : IO Word := do
-  match ← below 4 with
-  | 0 => return BitVec.ofNat 64 (← below (2 ^ 64))
-  | 1 => return [0, 1, -1, 15, 16, 127, 128, 255, 256, BitVec.intMin 64, BitVec.intMax 64][← below 11]!
-  | 2 => return BitVec.ofNat 64 (← below 300)
-  | _ => return - BitVec.ofNat 64 (← below 300)
-
-def numbers (l : List Nat) : String := " ".intercalate (l.map toString)
 
 open Lean Meta in
 /-- Every function that has code, for somebody outside. For a function that makes values, the compiler writes a second one with the pool in its hands, `f.making`, and the code is for that one. -/

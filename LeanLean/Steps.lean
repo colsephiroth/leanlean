@@ -430,7 +430,7 @@ def MakesNew (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [P
 
 /-- What's true for an answer with a proof is true for the answer. -/
 theorem _root_.LeanLean.Returns.without {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [Passed β 64] {p : β → Prop} {x : α} {y : {y // p y}} {stack : Nat} (h : Returns T code x y stack) :
-    Returns T code x y.1 stack := ⟨fun p b s c => let ⟨t, a, b, k, r⟩ := h.answers p b s c; ⟨t, a, b, ⟨k.1, k.2, k.3⟩, r⟩, h.safe, h.yours, h.over, h.fits, h.stays, h.small, h.whole⟩
+    Returns T code x y.1 stack := ⟨fun p b s c => let ⟨t, a, b, k, r⟩ := h.answers p b s c; ⟨t, a, b, ⟨k.1, k.2, k.3⟩, r⟩, h.safe, h.yours, h.over, h.fits, h.stays, h.small, h.whole, h.accepted⟩
 
 theorem none_first {c : Piece 64} {a : Address 64} : (Piece.empty.join c).Has a ↔ c.Has a := by simp [Piece.Has, Piece.join, Piece.empty]
 theorem comes_last {α β : Type} [Passed α 64] [Passed β 64] (x : α) (y : β) {c : Piece 64} (e : (Passed.memory x : Piece 64) = .empty) (h : ∀ a, c.Has a → (Passed.memory y : Piece 64).Has a) :
