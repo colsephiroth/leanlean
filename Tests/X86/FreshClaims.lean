@@ -93,14 +93,6 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
 
 /-! ## What's refused -/
 
-def sameList (xs : List Nat) : Option (List Nat → Bool) := some fun ys => xs = ys
-/--
-error: So far I can only compare numbers, and this compares values:
-  x_1.snd = x_2.get
--/
-#guard_msgs in
-compile_def sameList
-
 def inNew (k : Nat) : New (List (Nat → Nat)) := make [fun x => x + k]
 /--
 error: So far a function in `New` can't get another function or make one, unless it's clear from the start which one.

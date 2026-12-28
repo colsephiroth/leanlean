@@ -24,6 +24,7 @@ import Tests.Arm.WithIOLoops
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs
+import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
