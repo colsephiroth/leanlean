@@ -288,6 +288,8 @@ of the register of every answer, so they'd give something else than Lean if anyt
 @[noinline] def nextByte (x : UInt8) : UInt8 := x.wrappingAdd 1
 /-- A byte as a number with a sign, in 64 bits: 255 stands for -1, and that's 2⁶⁴ - 1 here. -/
 @[noinline] def withSign (x : UInt8) : UInt64 := if x < 128 then x.toUInt64 else x.toUInt64 ||| 0xffffffffffffff00
+/-- The C for this one has 200,000 boxes of its own, far more than it needs. -/
+@[noinline] def roomy (x : UInt64) : UInt64 := x.wrappingAdd 77
 
 def lowOnes (x : UInt64) : UInt64 :=
   ((lowByte x).toUInt64.wrappingMul 3).wrappingAdd (((lowTwo x).toUInt64.wrappingMul 5).wrappingAdd ((lowFour x).toUInt64.wrappingMul 7))

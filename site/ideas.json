@@ -4507,12 +4507,13 @@
    "why": "C comes without a proof, and it can write anywhere. If you describe the instructions that it uses and prove its bytes, the condition goes away.",
    "goal": "Only on the way there. Some of Lean's C will still be needed when the first parts of Lean already run as our code. Then this is the honest way to say so, and at the goal there's nothing left in it.",
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
-   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
+   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. If there's less than it needs, Linux stops the program: `c_code` has the C touch the stack on its way down, so it can't step over the end, and a check on a real x86-64 chip tries that. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
    "on": [
     "LeanLean/C.lean | #trusts"
    ],
    "tried": [
-    "Tests/X86/CallsC.lean"
+    "Tests/X86/CallsC.lean",
+    "Tests/X86/NativeStack.lean"
    ]
   }
  ],
