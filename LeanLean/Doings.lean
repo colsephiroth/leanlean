@@ -331,7 +331,8 @@ theorem Began.on [MadeOf β] {S S' : Store} {r : ST.Ref σ β} {x : β} {b n : N
 **Math:** if r₁ ≠ 0, then Fine(r₂, (r₁, y) :: store(S) :: R) and b ≤ left(r₂) + n. If r₁ = 0, then Fine(r₂, store(T) :: R) for some T with may(T), and b < n.
 
 **English:** the word stands for the right answer, and whoever called has it now. The references have in them what the four rules say. 0 means that there wasn't enough room. Then the function stopped somewhere on the way, and `may`
-says what can be in the references there. The rest is for the claim about how much room is enough: if `b` boxes were free at the start, then at most `n` of them are gone, and it fails only if there were fewer than `n`. -/
+says what can be in the references there. The rest is for the claim about how much room is enough: if there were `b` boxes at the start that nobody had ever used, then at most `n` of them are used now, and it fails only if
+there were fewer than `n`. -/
 structure GivesOn (C : Counts L) (desk : Word) (y : Made) (S : List Made) (may : Store → Prop) (R : List Holder) (b n : Nat) (r : Word × Pool) : Prop where
   found : r.1 ≠ 0 → Fine C desk r.2.bytes.out (.value r.1 y :: .store S :: R) ∧ b ≤ r.2.bytes.out.left desk + n
   none  : r.1 = 0 → (∃ T : Store, may T ∧ Fine C desk r.2.bytes.out (.store T.made :: R)) ∧ b < n
@@ -351,8 +352,8 @@ theorem GivesOn.fail {y : Made} {S : List Made} {may : Store → Prop} {T : Stor
 **English:** call this code with `x`, which has the desk, the words of the arguments and the pool in it. It always comes back, it's safe, and it changes nothing outside the pool. What it answers is a word and the pool:
 
 - If the word isn't 0, it stands for `y`, and `S'` is what's in the references now.
-- If it's 0, there wasn't enough room. That happens only if fewer than `room` boxes in a row were free. The function stopped after some of its steps, and what's in the references is what those steps wrote, by the same four rules.
-  So there's still something in each one, and it has the right type.
+- If it's 0, there wasn't enough room. That happens only if there were fewer than `room` boxes that nobody had ever used, the same as in `Makes`. The function stopped after some of its steps, and what's in the references is what those
+  steps wrote, by the same four rules. So there's still something in each one, and it has the right type.
 
 `room` can depend on what's in the references, so it comes from `S` too. Everybody else in `others` still has exactly what they had, and the pool still has all the boxes that it had. -/
 def MakesOn (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (y : β) (S' : Store) {σ γ : Type} (t : Doing σ γ) (S : Store) (others : List Holder) (P : Pool)

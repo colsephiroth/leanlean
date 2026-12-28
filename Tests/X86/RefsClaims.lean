@@ -8,8 +8,8 @@ open ST.Internal (Void)
 
 variable {S S' : Store} {r s : IO.Ref (List Nat)} {xs ys : List Nat} {x : Nat}
 
-/-- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0. That happens only if there are less than room(push, r, x, S) boxes, and then what's in the
-references is what some of the steps of push(r, x) wrote. -/
+/-- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0. That happens only if there were fewer than room(push, r, x, S) boxes that nobody had ever used, and
+then what's in the references is what some of the steps of push(r, x) wrote. -/
 theorem push_compiled (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (MadeOf.made r) :: .value v (MadeOf.made x) :: .store S.made :: others)) (answer : Unit) (does : (push.does r x).on S = some (answer, S')) :
     MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' (push.does r x) S others P (push.room r x S world) 208 :=

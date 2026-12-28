@@ -2845,7 +2845,7 @@
    "id": "references",
    "name": "References",
    "state": "built",
-   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end, and how much room is enough. If there isn't enough, they hold what the function had written until then.",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
    "gap": "Only references that no other thread can get to. Such a function can't get another function yet, or make one.",
    "proof": [
@@ -2915,7 +2915,7 @@
     {
      "lean": "LeanLean.MakesOn",
      "name": "MakesOn",
-     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0. It may say 0 only if there's less room than the claim names, and then the references hold what the function's first steps wrote."
+     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0. It may say 0 only if there's too little memory that nobody has ever used, and then the references hold what the function's first steps wrote."
     },
     {
      "lean": "LeanLean.Doing.Stops",

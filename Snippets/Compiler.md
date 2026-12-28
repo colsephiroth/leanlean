@@ -1345,7 +1345,7 @@ theorem push_says (is : S.get? r = some xs) : (push.does r x).on S = some ((), S
 theorem push_room (is : S.get? r = some xs) (world : Void IO.RealWorld) : push.room r x S world = 24
 ```
 
-- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0, but only if there are less than room(push, r, x, S) boxes. If S(r) = xs, then S' = S[r ↦ x :: xs] and room(push, r, x, S) = 24.
+- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0, but only if there were fewer than room(push, r, x, S) boxes that nobody had ever used. If S(r) = xs, then S' = S[r ↦ x :: xs] and room(push, r, x, S) = 24.
 - **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. `push.room` says how much room is enough. That can depend on what's in the references, so it gets the store too. Here it's always one new cell.
 
 **When there isn't enough room.** Then the code comes back with 0, and everything is cleaned up. What it had written until then stays written, just as with any other error. `first n` is the first `n` steps of a function, and `Stops` says that `T` is what's in the references after some of them, by the same four rules:

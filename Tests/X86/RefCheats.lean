@@ -54,7 +54,7 @@ compile_def giveUp
 
 /-- **Math:** if n ≤ left(P), then giveUp.code doesn't keep the promise with n boxes, for any steps t, any answer y and any store S'
 
-**English:** with enough room there's no reason to give up, whatever the function does with references. -/
+**English:** with enough boxes that nobody has ever used, there's no reason to give up, whatever the function does with references. -/
 theorem giving_up_breaks_it {place back : Word} {w : Word} {s : chip.S} (call : Call linux giveUp.code place back (desk, w, P) s) (t : Doing σ γ) (S S' : Store) (y : β) (n : Nat) (enough : n ≤ P.bytes.out.left desk) :
     ¬ MakesOn linux giveUp.code leanCounts desk (desk, w, P) y S' t S R P n := by
   rintro ⟨r, returns, gives, -⟩
