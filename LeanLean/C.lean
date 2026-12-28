@@ -81,8 +81,20 @@ unsafe def bytesOfUnsafe (code : Name) : CoreM (List Byte) := do
   -- Only the packed one runs, if there is one: see `addBytes` in `Compile.lean`.
   let packed := (Compiler.CSimp.ext.getState (← getEnv)).map.find? code
   evalConst (List Byte) (packed.elim code (·.toDeclName))
-/-- Work out what `f.code` is. -/
+/-- Work out what `f.code` is, by running it. That's quick, and it's enough to know how long some code is. For bytes that will run, there's `provedBytes`. -/
 @[implemented_by bytesOfUnsafe] opaque bytesOf (code : Name) : CoreM (List Byte)
+
+/-- What `f.code` is, and Lean's proof checker says so too.
+
+A claim is about `f.code` the way the proofs see it, and what comes out when Lean runs it can be something else: with `@[implemented_by]`, anybody can put another list there without a proof. So whoever takes the
+bytes out of Lean asks for these. -/
+def provedBytes (code : Name) : CoreM (List Byte) := do
+  let same (a b : Expr) : CoreM Bool := do ofExceptKernelException (Kernel.isDefEq (← getEnv) {} a b)
+  unless ← same (← getConstInfo code).type (mkApp (mkConst ``List [0]) (mkConst ``Byte)) do throwError "'{code}' isn't a list of bytes."
+  let bytes ← bytesOf code
+  unless ← same (mkConst code) (toExpr bytes) do
+    throwError "When '{code}' runs, other bytes come out than the ones that the proofs are about. Something takes the place of a part of it without a proof, like @[implemented_by] does."
+  return bytes
 
 /-! ## From C to bytes
 

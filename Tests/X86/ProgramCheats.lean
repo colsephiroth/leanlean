@@ -177,4 +177,30 @@ theorem tooManyEntries_fails {f : List Byte} (text : String) (many : 1170 < fiel
   obtain ⟨i, h⟩ := p.starts
   rw [loads, ite_eq_right (by omega)] at h; cases h
 
+/-! ## Another file than the one in the proof
+
+`writeProgram` gets the file by running `main.file`. Here the part that makes the text is somebody's own, and its code is something else when it runs: a single `ret`. The proof about it holds, because for the proofs it's
+the code of `top`. -/
+
+def onlyRet : List Byte := [0xc3]
+@[implemented_by onlyRet] def swappedTop : List Byte := top.code
+def topToo (xs : List UInt64) : String := top xs
+def topToo.code : List Byte := swappedTop
+open Lean in
+run_meta addDecl <| .thmDecl {
+  name := `Tests.X86.Program.topToo.compiled, levelParams := [], value := mkConst ``top.compiled
+  type := (← getConstInfo ``top.compiled).type.replace fun e => if e.isConstOf ``top then some (mkConst ``topToo) else if e.isConstOf ``top.code then some (mkConst ``topToo.code) else none }
+
+def swappedPart : IO Unit := do
+  let mut left : List UInt64 := [3, 2, 1]
+  for _ in [0:4] do
+    IO.print (topToo left)
+    IO.sleep 100
+    left := rest left
+/--
+error: When 'Tests.X86.Program.swappedPart.file' runs, other bytes come out than the ones that the proofs are about. Something takes the place of a part of it without a proof, like @[implemented_by] does.
+-/
+#guard_msgs in
+compile_program swappedPart with 1 MB
+
 end Tests.X86.Program
