@@ -25,14 +25,19 @@ variable {bits : Nat}
 
 /-- The same computer, with some code already in memory.
 
-**Math:** T with text = t and base = b. slip(c) is slip(c) ∪ {b, …, b + |t| − 1}, and called also says that for every i < |t|, mem(b + i) = tᵢ, and that this is code that can be called.
+**Math:** T with text = t and base = b. slip(c) is slip(c) ∪ Takes(b, |t|), and called also says that for every i < |t|, code(s, b + i) = tᵢ, and that this is code that can be called.
 
 **English:** nobody has written to that code since it was put there, and whoever calls a function only lends it. -/
 abbrev Target.with (T : Target bits) (base : Address bits) (text : List Byte) : Target bits :=
   { T with
     text, base
-    slip   := fun c a => T.slip c a ∨ row base text.length a
-    called := fun code place back s => T.called code place back s ∧ T.called text base back s ∧ ∀ i (h : i < text.length), s.2 (base + BitVec.ofNat bits i) = text[i] }
+    slip   := fun c a => T.slip c a ∨ T.Takes base text.length a
+    called := fun code place back s => T.called code place back s ∧ T.called text base back s ∧ ∀ i (h : i < text.length), T.code s (base + BitVec.ofNat bits i) = text[i] }
+
+theorem Target.with_code {T : Target bits} {base : Address bits} {text : List Byte} : (T.with base text).code = T.code := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
+theorem Target.with_takes {T : Target bits} {base : Address bits} {text : List Byte} : (T.with base text).Takes = T.Takes := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
 
 /-- This code is a part of the text.
 
@@ -144,9 +149,12 @@ theorem Path.with {T : Target bits} {base : Address bits} {text : List Byte} {co
 
 theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop}
     (none_ : T.text = []) (w : Works T code x y n far) : Works (T.with base text) code x y n far where
-  runs place back s e out :=
-    let ⟨t, p, h⟩ := w.runs place back s ⟨e.loaded, e.begins, ⟨e.argument.1, e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := e.apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
-      fun a ha => let ⟨x, y, z, u⟩ := e.room a ha; ⟨x, y, fun h => z (.inl h), u⟩⟩ out
+  runs place back s e out := by
+    have e : Enters (T.with base text) code place back x s n := e
+    have loaded := e.loaded; have apart := e.apart; have room := e.room
+    simp only [Target.with_code, Target.with_takes] at loaded apart room ⊢
+    exact let ⟨t, p, h⟩ := w.runs place back s ⟨loaded, e.begins, ⟨e.argument.1, e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
+      fun a ha => let ⟨x, y, z, u⟩ := room a ha; ⟨x, y, fun h => z (.inl h), u⟩⟩ out
     ⟨t, (p.mono (fun a h => .inl (h.resolve_right (by rw [Target.Runs, none_]; exact Nat.not_lt_zero _))) (fun _ => id) fun a h => .inr (h.imp id (.imp id .inl))).with,
       h.1, ⟨h.2.1.1, h.2.1.2, h.2.1.3⟩, h.2.2⟩
   yours := w.yours
@@ -156,12 +164,12 @@ theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {�
 def Speaks.with {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (none_ : T.text = [] ∧ T.base = 0) (base : Word) (text : List Byte) : Speaks C R (T.with base text) :=
   { K with
     slip := fun c a => by
-      show T.slip c a ∨ row base text.length a ↔ _
-      rw [K.slip, Target.Runs, none_.1, or_iff_left none_runs]; rfl
+      show T.slip c a ∨ T.Takes base text.length a ↔ _
+      rw [K.takes, K.slip, Target.Runs, none_.1, or_iff_left none_runs]; rfl
     called := fun {code place back s} => by
       show T.called code place back s ∧ T.called text base back s ∧ _ ↔ _
       rw [K.called, K.called, none_.1, none_.2]
-      exact ⟨fun ⟨a, b, l⟩ => ⟨a.1, l, b.1.1.1, b.1.1.2.1⟩, fun ⟨a, l⟩ => ⟨⟨a, .none⟩, ⟨⟨⟨l.fresh, l.even, a.1.2.2⟩, a.2⟩, .none⟩, l.bytes⟩⟩ }
+      exact ⟨fun ⟨a, b, l⟩ => ⟨a.1, fun i h => (K.code ..).symm.trans (l i h), b.1.1.1, b.1.1.2.1⟩, fun ⟨a, l⟩ => ⟨⟨a, .none⟩, ⟨⟨⟨l.fresh, l.even, a.1.2.2⟩, a.2⟩, .none⟩, fun i h => (K.code ..).trans (l.bytes i h)⟩⟩ }
 
 /-- Code that starts at a place in the text where code can start. -/
 theorem _root_.LeanLean.Target.Has.of {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {code : List Byte} {k : Nat} (sits : Sits T.text code k) (even : C.even ∣ k) :
@@ -227,15 +235,16 @@ theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {
     have can : T.called code a back (K.set s.1 c, s.2) := has.can back _ <| K.called.2 ⟨⟨⟨fun _ h => absurd h (Nat.not_lt_zero _), l'.even, b'⟩, by rw [K.get_set, sp]; exact es, K.ready_set _ rd⟩, l'⟩
     have enters : Enters T code a back x (K.set s.1 c, s.2) n := by
       refine ⟨fun i h => ?_, by rw [K.pc, K.get_set]; exact pc, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_⟩
-      · rw [← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
+      · rw [K.code, ← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
       · have := e.argument.1 i h
         rw [K.argument i (by omega)] at this ⊢
         rw [K.get_set, args i (by omega)]; exact this
       · have := e.apart b h
-        exact ⟨fun h => this.2.2 (lent b (own b h)), this.2.1, fun h => this.2.2 ((slip b).1 h)⟩
+        exact ⟨fun h => this.2.2 (lent b (own b (K.row.1 h))), this.2.1, fun h => this.2.2 ((slip b).1 h)⟩
       · have := e.room b ((stack b).1 h)
-        exact ⟨fun h => this.2.2.1 (lent b (own b h)), this.2.1, fun h => this.2.2.1 ((slip b).1 h), this.2.2.2⟩
+        exact ⟨fun h => this.2.2.1 (lent b (own b (K.row.1 h))), this.2.1, fun h => this.2.2.1 ((slip b).1 h), this.2.2.2⟩
     obtain ⟨t, q, home, holds, rest, kept⟩ := w.runs a back _ enters nofun
+    rw [K.takes] at q ⊢
     refine ⟨t, p.trans (q.mono (fun b h => .inr (h.elim (own b) id)) (fun b h => h.imp id (stack b).1) fun b h => .inr ?_), home, holds, fun b h h' => rest b h fun h => h' ((stack b).1 h), ?_⟩
     · exact h.elim (fun h => .inr (.inr (lent b (own b h)))) fun h => .inr (h.imp id (slip b).1)
     · have := K.kept.1 kept
@@ -350,9 +359,9 @@ theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr}
   obtain ⟨can, num⟩ := fine.first small
   refine w'.jump K has (Nat.le_trans (show 3 ≤ 4 by decide) J.room) fun place back s e => ?_
   obtain ⟨⟨⟨fresh, even, -⟩, -⟩, -⟩ := K.called.1 e.called
-  have loaded : Loaded H _ place (K.get s.1) s.2 := ⟨e.loaded, fresh, even⟩
+  have loaded : Loaded H _ place (K.get s.1) s.2 := ⟨fun k hk => (K.code ..).symm.trans (e.loaded k hk), fresh, even⟩
   have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 spare.toNat b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
-    fun b h => h.elim (fun h => (e.apart b h).1) fun h => (e.room b h).1
+    fun b h => h.elim (fun h => mt K.row.2 (e.apart b h).1) fun h => mt K.row.2 (e.room b h).1
   have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 spare.toNat b)
       (fun b => row place (H.assemble (is ++ [jump])).length b ∨ Passed.Lends (desk, w, v, P) b ∨ lib.on.slip s.1 b) := ⟨fun _ => .inl, apart⟩
   have w1 : H.r (K.get s.1) (A.argument 1) = w := by

@@ -118,7 +118,7 @@ theorem Path.whole {back : Address bits} {s t : T.chip.S} (p : Path T code mine 
 theorem path_of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n)
     {place back : Address bits} {s : T.chip.S} (call : Call T bytes place back x s n) :
     ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
-        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+        (fun a => T.Takes place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 := by
   obtain ⟨t, run, home, holds, rest, kept⟩ := r.answers _ _ _ call
   obtain ⟨own, safe⟩ := r.safe _ _ _ call
@@ -129,7 +129,7 @@ theorem path_of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes 
   have away' {u' : T.chip.S} (h : u.1 = u'.1) : ¬ T.BackAt back u' := by unfold Target.BackAt at *; rwa [← h]
   have mine (a : Address bits) (h : own u a) := (safe.owns_only hu a h).elim id False.elim
   cases no_events es
-  have f : Fine T (row place bytes.length) (own u) (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) u := by
+  have f : Fine T (row place bytes.length) (own u) (fun a => T.Takes place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) u := by
     refine ⟨(r.stays _ _ _ call u hu).resolve_left away, ?_, ?_, ?_⟩
     · rw [← until_same away, st]; rfl
     · intro u' look w es' st'
@@ -148,12 +148,12 @@ end that this is a run in the sense of `Returns`. -/
 
 /-- A call as in `Call`, only that the place to go back to may be in the code itself. -/
 structure Enters (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
-  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat bits i) = code[i]
+  loaded   : ∀ i (h : i < code.length), T.code s (place + BitVec.ofNat bits i) = code[i]
   begins   : T.pc s.1 = place
   argument : Holds T.argument x s
   called   : T.called code place back s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
-  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
+  room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
 
 theorem Enters.of_call {α : Type} [Passed α bits] {bytes : List Byte} {place back : Address bits} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
     Enters T bytes place back x s n := ⟨c.loaded, c.begins, c.argument, c.called, c.apart, c.room⟩
@@ -163,7 +163,7 @@ the path may go through that too. -/
 structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
   runs : ∀ place back s, Enters T bytes place back x s n → (far → ¬ row place bytes.length back) →
     ∃ t, Path T (fun a => row place bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
-        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+        (fun a => T.Takes place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
@@ -181,7 +181,7 @@ theorem Works.returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : 
     (alone : T.text = []) (fits : (Passed.words bits x).length ≤ T.argument.length) (small : n < 2 ^ 31) (whole : Passed.whole bits x ∧ Passed.whole bits y) : Returns T bytes x y n := by
   have none_ (a : Address bits) : ¬ T.Runs a := by rw [Target.Runs, alone]; exact Nat.not_lt_zero _
   have go {place back s} (call : Call T bytes place back x s n) : ∃ t, Path T (row place bytes.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
-        (fun a => row place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+        (fun a => T.Takes place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1 :=
     let ⟨t, p, h⟩ := w.runs place back s (.of_call call) fun _ => call.outside
     ⟨t, p.mono (fun a h => h.resolve_right (none_ a)) (fun _ => id) fun _ => .inr, h⟩

@@ -79,25 +79,26 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
   have fits : (Passed.words 64 x).length ≤ R.args := E.args ▸ r.fits
   have go {place back : Word} {s : T'.chip.S} (call : Call T' code place back x s n) :
       ∃ t, Path T' (row place code.length) (fun a => (Passed.memory x).Has a ∨ T'.stack s.1 n a)
-          (fun a => row place code.length a ∨ Passed.Lends x a ∨ T'.slip s.1 a) s t ∧ T'.BackAt back t ∧ Holds T'.answer y t ∧
+          (fun a => T'.Takes place code.length a ∨ Passed.Lends x a ∨ T'.slip s.1 a) s t ∧ T'.BackAt back t ∧ Holds T'.answer y t ∧
         (∀ a, ¬ (Passed.memory x).Has a → ¬ T'.stack s.1 n a → t.2 a = s.2 a) ∧ T'.kept s.1 t.1 := by
     let c := E.make (K'.get s.1)
     have get : K.get c = K'.get s.1 := E.get_make _
     have back_ : K'.set s.1 (K.get c) = s.1 := by rw [get, K'.set_get]
     have stack (a : Word) : T.stack c n a ↔ T'.stack s.1 n a := by rw [K.stack, K'.stack, get]
     have slip (a : Word) : T.slip c a ↔ T'.slip s.1 a := by rw [K.slip, K'.slip, get, Target.Runs, Target.Runs, none_.1, none', or_iff_left none_runs, or_iff_left none_runs]
+    have takes : T.Takes = T'.Takes := K.takes.trans K'.takes.symm
     have called := (K'.called.1 call.called).1
     have call' : Call T code place back x (c, s.2) n := by
-      refine ⟨call.loaded, by rw [K.pc, get, ← K'.pc]; exact call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩,
+      refine ⟨fun k hk => (K.code ..).trans ((K'.code ..).symm.trans (call.loaded k hk)), by rw [K.pc, get, ← K'.pc]; exact call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩,
         K.called.2 ⟨by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩, by rw [none_.1, none_.2]; exact .none⟩, fun a h => ?_, call.outside, fun a h => ?_⟩
       · have h := call.argument.words i hi
         rw [K'.argument i (by omega)] at h
         rw [K.argument i (by omega), get]; exact h
-      · rw [slip]; exact call.apart a h
-      · rw [slip]; exact call.room a ((stack a).1 h)
+      · rw [slip, takes]; exact call.apart a h
+      · rw [slip, takes]; exact call.room a ((stack a).1 h)
     obtain ⟨t, path, home, holds, rest, kept⟩ := path_of_returns r call'
     have path := path_on E K' s.1 path
-    simp only [stack, slip, back_] at path rest
+    simp only [stack, slip, back_, takes] at path rest
     obtain ⟨⟨sp, same⟩, -⟩ := K.kept.1 kept
     have get' : K'.get (K'.set s.1 (K.get t.1)) = K.get t.1 := K'.get_set ..
     refine ⟨_, path, ?_, ⟨fun i hi => ?_, holds.memory, holds.lent⟩, rest, K'.kept.2 ⟨⟨?_, fun q hq => ?_⟩, K'.ready_set _ called.2.2⟩⟩
