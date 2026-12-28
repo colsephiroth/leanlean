@@ -1676,12 +1676,13 @@ It knows every kind of claim in this chapter, for x86-64 and for Arm, and the on
 **A condition that never holds.** If it can never hold, the claim is still true, and it's worth nothing. Lean can't object, because anything follows from something false:
 
 ```lean
+def next (x : UInt64) : UInt64 := x.wrappingAdd 1
 def next.code : List Byte := []
 theorem next.compiled (h : (1 : Nat) < 0) (x : UInt64) : Returns linux next.code x (next x) := absurd h (by decide)
-#trusts next   -- The claim about 'next' is worth nothing, because this can never hold: - `1 < 0`
+#trusts Trusts.next   -- The claim about 'Trusts.next' is worth nothing, because this can never hold: - `1 < 0`
 ```
 
 - **Math:** 1 < 0 ⇒ Returns(next), and that's true for any bytes at all, also for none
-- **English:** `#trusts` tries to prove that the conditions can't all hold, and gives a warning if it finds a proof. No program can always find out. So if there's a condition that it doesn't know, it shows that condition and says that it can't tell.
+- **English:** these are no bytes at all, and still there's a "proof" that they add 1. `#trusts` tries to prove that the conditions can't all hold, and gives a warning if it finds a proof. No program can always find out. So if there's a condition that it doesn't know, it shows that condition and says that it can't tell.
 
 The claims that `compile_def` writes only have conditions that `#trusts` knows, and a test goes over all of ours. But a claim can also be your own. So `#trusts` looks at more than the conditions: if the proof is finished, if it rests on an axiom of somebody's own, and if the claim is about this function, all of its arguments and one of our computers. It works for a theorem too, like `#trusts my_theorem`. The claim itself still counts, and not what `#trusts` says about it: nobody has proved that its words are right.

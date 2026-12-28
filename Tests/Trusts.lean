@@ -2,6 +2,7 @@ import LeanLean.Trusts
 import Tests.All
 import Tests.Claims
 import Tests.Elsewhere
+import Tests.X86.Program
 
 /-! `#trusts` has to say everything that a claim leaves to somebody else. "Proved all the way down" is only for a claim with nothing in front of it. -/
 
@@ -209,32 +210,127 @@ that's_all
 /-! ## Every kind of claim that we have -/
 
 /-! Nothing in front: this one is proved all the way down. -/
+/-- info: 'Tests.double' trusts no other code. It's proved all the way down. -/
+#guard_msgs in
 #trusts Tests.double
+/-- info: 'Tests.double' trusts no other code. It's proved all the way down. -/
+#guard_msgs in
 #trusts Tests.double for arm
 
 /-! A function on numbers, and one that asks for memory. -/
+/--
+info: 'Tests.gcd' trusts no other code.
+The proof is about calls where this holds:
+- `a < 2 ^ 64`: `a` fits in a register
+- `b < 2 ^ 64`: `b` fits in a register
+-/
+#guard_msgs in
 #trusts Tests.gcd
+/--
+info: 'Tests.copy' trusts no other code.
+The proof is about calls where this holds:
+- `b.size < 2 ^ 64`: `b.size` fits in a register
+-/
+#guard_msgs in
 #trusts Tests.copy
+/--
+info: 'Tests.copy' trusts no other code.
+The proof is about calls where this holds:
+- `b.size < 2 ^ 64`: `b.size` fits in a register
+-/
+#guard_msgs in
 #trusts Tests.copy for arm
 
 /-! One that looks at a value. -/
+/--
+info: 'Tests.Values.total' trusts no other code.
+The proof is about calls where this holds:
+- `xs` is in memory where `xs_at` says, the way `leanLayout` puts it there
+- `48 * xs.length < 2 ^ 31`: it needs less than 2 GB of stack
+-/
+#guard_msgs in
 #trusts Tests.Values.total
 
 /-! One that makes values, one that catches it when there's no room, one that gets a function, and one that makes functions. -/
+/--
+info: 'Tests.Making.half' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `xs_word` stands for `xs`, and everybody else in `others` has what they should
+-/
+#guard_msgs in
 #trusts Tests.Making.half
+/--
+info: 'Tests.Making.orNothing' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `xs_word` stands for `xs`, and everybody else in `others` has what they should
+-/
+#guard_msgs in
 #trusts Tests.Making.orNothing
+/--
+info: 'Tests.Handed.twice' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `f_word` stands for `f`, `xs_word` stands for `xs`, `spare` is the note on the desk about how much of the stack is left for functions that it gets, and everybody else in `others` has what they should
+- `BitVec.toNat spare < 2 ^ 31`: it needs less than 2 GB of stack
+-/
+#guard_msgs in
 #trusts Tests.Handed.twice
+/--
+info: 'Tests.Fresh.adders' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `ks_word` stands for `ks`, and everybody else in `others` has what they should
+- `Fresh.adders.making.kept lib home`: the code of the functions that it makes is in memory, and ends at `home`
+- `64 * ks.length + 240 < 2 ^ 31`: it needs less than 2 GB of stack
+-/
+#guard_msgs in
 #trusts Tests.Fresh.adders
+/--
+info: 'Tests.Fresh.adders' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `ks_word` stands for `ks`, and everybody else in `others` has what they should
+- `Fresh.adders.arm.making.kept lib home`: the code of the functions that it makes is in memory, and ends at `home`
+- `80 * ks.length + 256 < 2 ^ 31`: it needs less than 2 GB of stack
+-/
+#guard_msgs in
 #trusts Tests.Fresh.adders for arm
 
 /-! One that works with references. -/
+/--
+info: 'Tests.Refs.push' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `r_word` stands for `r`, `x_word` stands for `x`, `S` is what's in all the references that this pool has, which no other thread can get to, and everybody else in `others` has what they should
+- with `S` in the references, it answers `answer` and leaves `S'` there, by the rules in `Doing.on`
+-/
+#guard_msgs in
 #trusts Tests.Refs.push
 
 /-! Whole programs. -/
+/--
+info: 'Tests.X86.Program.main' trusts no other code.
+The proof needs this:
+- `gcd 1071 462 < 2 ^ 64`: the number that it prints fits in a register
+About the claim itself:
+- It says that the file shows this: `toString (gcd 1071 462) ++ "\n"`. Lean doesn't say in any proof what 'Tests.X86.Program.main' itself shows, so look if that's the same
+-/
+#guard_msgs in
 #trusts Tests.X86.Program.main
+/--
+info: 'Tests.X86.Program.countdown' trusts no other code.
+The proof needs this:
+- all the values that it makes fit in the 1 MB of memory that it brings along
+About the claim itself:
+- It says that the file shows this: `reel X86.Program.top X86.Program.rest 100000000 4 [3, 2, 1]`. Lean doesn't say in any proof what 'Tests.X86.Program.countdown' itself shows, so look if that's the same
+-/
+#guard_msgs in
 #trusts Tests.X86.Program.countdown
 
 /-! A theorem of our own, about a computer that has its code outside of memory. -/
+/--
+info: 'Tests.Elsewhere.mark_returns' trusts no other code.
+About the claim itself:
+- It's about a computer that isn't one of ours: `Elsewhere.machine bits`
+- On that computer, code lies outside of memory, and nobody can write to it
+-/
+#guard_msgs in
 #trusts Tests.Elsewhere.mark_returns
 
 /-! ## It knows them all
@@ -244,14 +340,16 @@ This goes over every function here that has a claim, for both kinds of computer.
 
 open Lean Elab Command Compile.Command Compile.Trusts in
 run_cmd liftTermElabM do
-  let mut count := 0
+  let mut count : Nat := 0
   for (f, c) in ← forOthers do
     if c.isC then continue
     let computer := if (`arm).isSuffixOf f then arm64 else x64
     let g := if computer.names.isAnonymous then f else f.getPrefix
     -- `Layouts.lean` and `OtherCounts.lean` compile some for a made-up layout too. Nobody can ask for those by name.
     unless (← getEnv).contains g do continue
-    let r ← readClaim computer (f ++ `compiled) g
+    -- `Flag` has a `Passed` that somebody wrote by hand, and that's right to say.
+    if (`Tests.Flag).isPrefixOf g then continue
+    let r ← Core.withCurrHeartbeats <| readClaim computer (f ++ `compiled) g
     unless r.unknown.isEmpty && r.notes.isEmpty && r.axioms.isEmpty && !r.bad do logError r.says
     count := count + 1
   if count < 600 then throwError "There should be more than {count} claims here."

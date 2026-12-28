@@ -83,8 +83,9 @@ def Claim.part? (c : Claim) (n : Name) : MetaM (Option Expr) := do
 
 /-- The arguments of the function, as they are in the claim. -/
 def Claim.its (c : Claim) : MetaM (Array Expr) := do
-  let some f := c.f? | return #[]
   let some y ← c.part? c.kind.answer | return #[]
+  -- For somebody's own theorem, it's whatever function the answer comes from.
+  let some f := c.f? | return if c.kind.onComputer && y.getAppFn.isConst then y.getAppArgs else #[]
   -- What a function does with references has a name of its own, `f.does`.
   return if y.getAppFn.isConstOf f || y.getAppFn.isConstOf (f ++ c.computer.names ++ `does) then y.getAppArgs else #[]
 
@@ -128,6 +129,13 @@ partial def ofArguments (e : Expr) : MetaM Bool := do
       ``UInt8.toNat, ``UInt16.toNat, ``UInt32.toNat, ``UInt64.toNat, ``Char.toNat].contains f || (← isProjectionFn f) then return ← ofArguments e.appArg!
   return false
 
+/-- Did `compile_def` write this claim? For a function that makes values, the code is the one of a second function, `f.making`. -/
+def Claim.ours (c : Claim) : MetaM Bool := do
+  let some f := c.f? | return false
+  let env ← getEnv
+  let chip := c.computer.names
+  return [f, f ++ `making, f ++ chip ++ `making].any fun g => (c.computer.callee? env g).any (!·.isC)
+
 /-- What a condition asks for, in words. There's none if it isn't this kind of condition. -/
 abbrev Reader := Claim → Expr → MetaM (Option MessageData)
 
@@ -141,9 +149,7 @@ def fits : Reader := fun c p => do
   let says (what : String) : MetaM (Option MessageData) := return some m!"{← quoted p}: {what}"
   if most == 2 ^ 31 then
     -- Somebody could hide something in a number of their own. `compile_def` works it out from the code.
-    let env ← getEnv
-    let itsOwn := c.f?.any fun f => (c.computer.callee? env f).any (!·.isC)
-    if let some stack ← c.part? `stack then if (largestOf stack).any (· == a) && (itsOwn || (← ofArguments a)) then return ← says "it needs less than 2 GB of stack"
+    if let some stack ← c.part? `stack then if (largestOf stack).any (· == a) && ((← c.ours) || (← ofArguments a)) then return ← says "it needs less than 2 GB of stack"
   unless most == 2 ^ 64 && p.isAppOf ``LT.lt do return none
   if ← ofArguments a then return ← says s!"{← quoted a} fits in a register"
   -- The answer itself, or a part of it.
@@ -157,10 +163,17 @@ def fits : Reader := fun c p => do
 def apart : Reader := fun _ p => do
   let (``Piece.Apart, #[_, a, b]) := p.getAppFnArgs | return none
   let whose (e : Expr) : MetaM (Option String) := do
-    unless e.isAppOf ``Passed.memory && e.appArg!.getUsedConstants.all (· == ``Prod.mk) && e.appArg!.hasFVar do return none
-    return some (← quoted e.appArg!)
+    unless e.isAppOf ``Passed.memory do return none
+    -- A number has no memory, so nobody needs to hear about it.
+    let owners ← (alone e.appArg!).filterM fun x => return !(← inferType x).isConstOf ``Nat
+    if owners.isEmpty || !owners.all (·.isFVar) then return none
+    return some (" and ".intercalate (← owners.mapM quoted))
   let (some a, some b) := (← whose a, ← whose b) | return none
   return some m!"{a} and {b} have no box of memory in common"
+where
+  alone (e : Expr) : List Expr := match e with
+    | .app (.app (.app (.app (.const ``Prod.mk _) _) _) a) b => alone a ++ alone b
+    | e => [e]
 
 /-- A block can go back to the heap. -/
 def keepable : Reader := fun _ p => do
@@ -200,7 +213,7 @@ def pool : Reader := fun c p => do
 def codeOfNew : Reader := fun c p => do
   let (.const k _, #[lib, home]) := (p.getAppFn, p.getAppArgs) | return none
   let some f := c.f? | return none
-  unless (`kept).isSuffixOf k && home.isFVar && lib.isFVar && (c.computer.callee? (← getEnv) f).any (!·.isC) do return none
+  unless f.isPrefixOf k && (`making.kept).isSuffixOf k && home.isFVar && lib.isFVar && (← c.ours) do return none
   return some m!"{← quoted p}: the code of the functions that it makes is in memory, and ends at {← quoted home}"
 
 /-- What the function does with references, by the four rules in `Doing.on`. -/
@@ -211,7 +224,7 @@ def references : Reader := fun c p => do
   let (``Option.some, #[_, y]) := b.getAppFnArgs | return none
   let (``Prod.mk, #[_, _, y, s']) := y.getAppFnArgs | return none
   unless t == t' && S == s && S' == s' && y.isFVar && S.isFVar && S'.isFVar do return none
-  return some m!"with {← quoted S} in the references, it answers {← quoted y} and leaves {← quoted S'} there, by the rules in {.ofConstName ``Doing.on}"
+  return some m!"with {← quoted S} in the references, it answers {← quoted y} and leaves {← quoted S'} there, by the rules in `{.ofConstName ``Doing.on}`"
 
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
@@ -231,7 +244,7 @@ def readers : List Reader := [
 /-! ## What's in front of a claim, and isn't a condition -/
 
 /-- These can be anything, and there's always one. So a claim that begins with one of them leaves out nothing. -/
-def always : List Name := [``Pool, ``Heap, ``Lib, ``X86.RealChip, ``Arm.RealChip, ``ST.Internal.Void, ``List, ``BitVec]
+def always : List Name := [``Buf, ``Pool, ``Heap, ``Lib, ``X86.RealChip, ``Arm.RealChip, ``ST.Internal.Void, ``List, ``BitVec]
 
 /-- Is there always one of these? -/
 partial def thereIs (type : Expr) : MetaM Bool := do
@@ -328,8 +341,10 @@ def aboutAnswer (c : Claim) : MetaM (Array MessageData) := do
     let from_ ← c.xs.anyM fun h => return (← references c (← inferType h)).isSome
     unless from_ do says := says.push m!"It doesn't say that the answer comes from what '{f}' does with the references"
   let mut seen : Array Expr := #[]
+  -- Some functions are for addresses of any size, and code is for one of them. That's a part of the computer.
+  let bits ← c.part? `bits
   for a in ← c.its do
-    if (← isProof a) || (← isClass? (← inferType a)).isSome then continue
+    if (← isProof a) || (← isClass? (← inferType a)).isSome || some a == bits then continue
     if !a.isFVar || seen.contains a then says := says.push m!"It's not about every argument, but about this one: {← quoted a}"
     else unless ← getsIt c a do says := says.push m!"It doesn't say how the code gets {← quoted a}"
     seen := seen.push a
@@ -414,7 +429,8 @@ def readClaim (computer : Computer) (compiled : Name) (f? : Option Name) : TermE
       could := could.push x
       r := { r with unknown := r.unknown.push (← shown x) }
   if ← neverHold xs could f? then r := { r with never := ← could.mapM fun h => shown h }
-  if let some i ← byHandIn? info.type |>.run' {} then
+  -- A function can answer with something like a way to add. That's what it does, and not what the claim goes by.
+  if let some i ← byHandIn? info.type |>.run' (f?.elim {} NameSet.empty.insert) then
     r := { r with notes := r.notes.push m!"It goes by '{.ofConstName i}', and somebody wrote that by hand: what a value looks like, how it gets handed over, or what a sign like `<` means" }
   let axioms := (← collectAxioms compiled).filter fun a => ![``propext, ``Classical.choice, ``Quot.sound].contains a
   if info.isUnsafe then r := { r with unproved := r.unproved.push m!"its claim is marked unsafe" }
