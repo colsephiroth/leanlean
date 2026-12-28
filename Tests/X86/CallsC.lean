@@ -266,6 +266,30 @@ c_code bothOf stack 0 := "typedef struct { uint64_t x, low; } two; two bothOf(ui
 #guard_msgs in
 c_code halfOf stack 0 := "uint64_t halfOf(float x) { return (int)x; }"
 
+/-! ## C with a lot of data of its own
+
+This one takes 200,000 boxes of the stack in one step. Linux keeps a page of 4,096 boxes below every stack that nobody may touch, and stops whoever does. A step of 200,000 goes right over it. So `c_code` has
+the C compiler touch the stack on its way down: `C.lean` has more about that. `NativeStack.lean` runs these very bytes where there isn't enough stack. -/
+
+c_code roomy stack 200016 := "uint64_t roomy(uint64_t x) { uint8_t t[200000]; uint8_t* volatile p = t; p[8] = 77; return p[8] + x; }"
+
+/-- It goes down 2,048 boxes at a time, and writes a 0 there each time, before it goes any further: `sub rsp, 2048`, `mov qword ptr [rsp], 0`, `cmp rsp, r11` and `jne` back to the first of them. -/
+example : (roomy.code.drop 10).take 20 = [0x48, 0x81, 0xec, 0x00, 0x08, 0x00, 0x00,  0x48, 0xc7, 0x04, 0x24, 0x00, 0x00, 0x00, 0x00,  0x4c, 0x39, 0xdc,  0x75, 0xec] := rfl
+
+/-! If a function's piece of the stack grows while it runs, the C compiler doesn't always touch all of it. And `stack` is one number for every argument. So there's an error. -/
+
+@[noinline] def growing (x : UInt64) : UInt64 := x.wrappingAdd 77
+/--
+error: Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack without anybody noticing. Give the array a fixed size.
+-/
+#guard_msgs in
+c_code growing stack 4096 := "uint64_t growing(uint64_t x) { uint8_t t[x % 99 + 9]; uint8_t* volatile p = t; p[8] = 77; return p[8] + x; }"
+/--
+error: Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack without anybody noticing. Give the array a fixed size.
+-/
+#guard_msgs in
+c_code growing stack 65536 := "uint64_t growing(uint64_t x) { uint8_t* volatile p = __builtin_alloca_with_align(x % 99 + 9, 8 * 16384); p[8] = 77; return p[8] + x; }"
+
 /-! ## A condition can be proved away
 
 `square` is simple, and our compiler makes the very same bytes for it as the C compiler. So the proof that comes with ours is about the C too. Then nothing is left to trust. -/
