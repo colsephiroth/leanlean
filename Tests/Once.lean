@@ -488,7 +488,7 @@ error: `c` is forgotten in some cases.
 It has to go somewhere: a `Change` may not be forgotten.
 -/
 #guard_msgs in
-def andThen (c : Change) (q : Bool) : Bool := q && c.save == ""
+def saveIf (c : Change) (q : Bool) : Bool := q && c.save == ""
 
 def andBefore (c : Change) (q : Bool) : Bool := c.save == "" && q
 
@@ -497,24 +497,24 @@ error: `c` is forgotten in some cases.
 It has to go somewhere: a `Change` may not be forgotten.
 -/
 #guard_msgs in
-def orElse (c : Change) (x : Option String) : String := x.getD c.save
+def saveUnless (c : Change) (x : Option String) : String := x.getD c.save
 
 /-! ## Functions and actions as values
 
 Something in `New` is a list of things to do. As long as nobody runs it, nothing in it has happened. And if it runs twice, everything happens twice. -/
 
-def runs (a : New String) : New String := do
+def doesIt (a : New String) : New String := do
   let text ← a
   return text ++ "!"
-def runsIt (c : Change) : New String := runs do return c.save
+def runsIt (c : Change) : New String := doesIt do return c.save
 
-def never (_a : New String) : Nat := 5
+def neverDoes (_a : New String) : Nat := 5
 /--
 error: `c` is kept inside a function that might never run.
 That isn't possible: a `Change` may not be forgotten.
 -/
 #guard_msgs in
-def neverRuns (c : Change) : Nat := never do return c.save
+def neverRuns (c : Change) : Nat := neverDoes do return c.save
 
 /--
 error: `c` is forgotten.
@@ -580,17 +580,17 @@ It was already used up on this line. There's only one: a `Buf` may not be copied
 To look at it, do that before you use it up.
 -/
 #guard_msgs in
-def looksTooLate (b : Buf) (h : 0 < b.size) : Buf × Nat := callAndSet (fun _ => size b) b h
+def looksAfter (b : Buf) (h : 0 < b.size) : Buf × Nat := callAndSet (fun _ => size b) b h
 
 structure Later where
   run : Nat → String
-def later (f : Nat → String) : Later := ⟨f⟩
+def keep (f : Nat → String) : Later := ⟨f⟩
 /--
 error: `c` is kept inside a function that could run many times.
 That isn't possible: a `Change` may not be copied.
 -/
 #guard_msgs in
-def keptForLater (c : Change) : Later := later fun _ => c.save
+def keptForLater (c : Change) : Later := keep fun _ => c.save
 
 /-! ## Handing it to somebody else
 
