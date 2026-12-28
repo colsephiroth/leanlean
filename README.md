@@ -107,7 +107,7 @@ To run the compiled code on your own computer, from a normal Lean program (Linux
 lake exe native
 ```
 
-To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked:
+To compare the description of x86-64 with the chip of your own computer, one instruction at a time, and to try the compiled code with everything around it checked. Every function in `Tests/` that has code for x86-64 runs, except for the ones that `Tests/Claims.lean` gives a reason for:
 
 ```sh
 sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
@@ -454,7 +454,9 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Tools.lean`: what the tests for each chip share.
-- `Claims.lean`: what the two programs in `scripts/` share.
+- `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
+- `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
+- `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
 
 `Demo/` isn't part of the normal build:
 
