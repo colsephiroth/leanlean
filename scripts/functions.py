@@ -1313,6 +1313,26 @@ def power_room(n, k):
     return sum(product_room(n**i, n) for i in range(k))
 
 
+def up_room(x, k):
+    """The same for `x << k`, which is a power of 2 and a product."""
+    return power_room(2, k) + product_room(x, 2**k)
+
+
+def down_room(x, k):
+    """The same for `x >> k`."""
+    return power_room(2, k) + share_room(x, 2**k)
+
+
+def cut_to(x, w):
+    """The same for the lowest `w` bits of `x`."""
+    return power_room(2, w) + share_room(x, 2**w)
+
+
+def bits_room(x, y):
+    """The same for `x & y`, `x | y` or `x ^ y`."""
+    return number_room(max(x, y), max(words_of(x), words_of(y)))
+
+
 PIECE = 10**18
 
 
@@ -1489,7 +1509,7 @@ MAKES = {
     # Functions that ask for a proof, and ones that call those and ask the question first.
     "backFrom": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1], lambda xs, i: CONS * i, None),
     "backFromAny": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1] if i <= len(xs) else [], lambda xs, i: CONS * i if i <= len(xs) else 0, None),
-    "addUp": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)], lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)), None),
+    "addUp": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)], lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)), lambda xs, ys: sum(sum_room(x, y) for x, y in zip(xs, ys))),
     "sums": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)] if len(xs) == len(ys) else [],
              lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)) if len(xs) == len(ys) else 0, None),
     "headAgain": ([NATS], NATS, lambda xs: xs[:1] + xs, lambda xs: CONS, None),
@@ -1599,6 +1619,23 @@ MAKES = {
     "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
     "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
     "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
+    # Numbers whose width is an argument. In memory each one is a plain number, and it's below 2ʷ.
+    "wideSum": (["nat"] * 3, "nat", lambda w, x, y: (x + y) % 2**w, lambda w, x, y: sum_room(x, y) + cut_to(x + y, w), None),
+    "wideMinus": (["nat"] * 3, "nat", lambda w, x, y: (x - y) % 2**w, lambda w, x, y: power_room(2, w) + number_room(2**w, words_of(2**w)) + sum_room(2**w - y, x) + cut_to(2**w - y + x, w), None),
+    "wideTimes": (["nat"] * 3, "nat", lambda w, x, y: x * y % 2**w, lambda w, x, y: product_room(x, y) + cut_to(x * y, w), None),
+    "wideUp": (["nat"] * 3, "nat", lambda w, x, k: (x << k) % 2**w, lambda w, x, k: up_room(x, k) + cut_to(x << k, w), None),
+    "wideNot": (["nat"] * 2, "nat", lambda w, x: 2**w - 1 - x, lambda w, x: power_room(2, w) + number_room(2**w, words_of(2**w)) + bits_room(2**w - 1, x), None),
+    "sideBySide": (["nat"] * 4, "nat", lambda v, w, x, y: x << w | y, lambda v, w, x, y: up_room(x, w) + bits_room(x << w, y), None),
+    "cutOut": (["nat"] * 4, "nat", lambda w, x, hi, lo: (x >> lo) % 2**(max(hi - lo, 0) + 1), lambda w, x, hi, lo: down_room(x, lo) + cut_to(x >> lo, max(hi - lo, 0) + 1), None),
+    "turnedBits": (["nat"] * 3, "nat", lambda w, x, k: (x << k) % 2**w | x >> max(w - k, 0),
+                   lambda w, x, k: up_room(x, k) + cut_to(x << k, w) + down_room(x, max(w - k, 0)) + bits_room((x << k) % 2**w, x >> max(w - k, 0)), None),
+    "ones": (["nat"] * 2, "nat", lambda w, x: x.bit_count(), lambda w, x: sum(down_room(x, i) + share_room(x >> i, 2) for i in range(w)) + cut_to(x.bit_count(), w), None),
+    "topBit.any": (["nat"] * 2, "answer", lambda w, x: x >> w - 1 if w else 0, lambda w, x: down_room(x, w - 1) + share_room(x >> w - 1, 2) if w else 0, None),
+    "sameBits": (["nat"] * 3, "answer", lambda w, x, y: int(x == y), lambda w, x, y: 0, None),
+    "lessBits": (["nat"] * 3, "answer", lambda w, x, y: int(x < y), lambda w, x, y: 0, None),
+    "clockTimes": (["nat"] * 3, "nat", lambda n, a, b: a * b % n, lambda n, a, b: product_room(a, b) + share_room(a * b, n), None),
+    "clockBack": (["nat"] * 3, "nat", lambda n, a, b: (a - b) % n, lambda n, a, b: number_room(n, words_of(n)) + sum_room(n - b, a) + share_room(n - b + a, n), None),
+    "onClock": (["nat"] * 2, "nat", lambda n, k: k % (n + 1), lambda n, k: adds([n], 1) + share_room(k, n + 1), None),
     # Values that nobody can describe. The functions never look inside, so here they're something that's easy to compare.
     "joinFloats": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
     "pick": (["bare answer", WORDS, WORDS], ("option", WORDS), lambda first, a, b: (a if first else b,), lambda first, a, b: 16, None),
@@ -1679,6 +1716,12 @@ def merge(xs, ys):
     while xs and ys:
         out.append(xs.pop() if xs[-1] <= ys[-1] else ys.pop())
     return out + xs[::-1] + ys[::-1]
+
+
+# How many widths each of these gets first.
+WIDE = {"Making." + n: 2 if n == "sideBySide" else 1 for n in ("wideSum", "wideMinus", "wideTimes", "wideUp", "wideNot", "sideBySide", "cutOut", "turnedBits", "ones", "topBit.any", "sameBits", "lessBits")}
+# And in these there are two numbers of the same width.
+WIDE_PAIRS = ["Making." + n for n in ("wideSum", "wideMinus", "wideTimes", "sameBits", "lessBits")]
 
 
 def check_making(codes, call, blocks_memory, now, same_memory, on):
@@ -1776,6 +1819,19 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     xs[2] = random.randrange(4)
                 if name == "Making.insert" and random.random() < 0.3 and xs[0]:
                     xs[1] = random.choice(in_order(xs[0]))
+                if name in WIDE:
+                    # The first one or two are widths, and then come numbers that are this wide. What's left is a number of bits.
+                    widths = WIDE[name]
+                    for i in range(widths):
+                        w = few() if name == "Making.ones" else random.choice([few(), 62, 63, 64, 65, random.randrange(130)])
+                        xs[i] = w
+                        for j in range(widths + i, len(xs) if name in WIDE_PAIRS else widths + i + 1):
+                            xs[j] = random.choice([0, 2**w - 1, 2**w >> 1, random.getrandbits(w), random.getrandbits(w)])
+                    if name in ("Making.wideUp", "Making.turnedBits", "Making.cutOut"):
+                        xs[2:] = [random.choice([few(), 64, random.randrange(130)]) for _ in xs[2:]]
+                if name in ("Making.clockTimes", "Making.clockBack"):
+                    xs[0] = xs[0] or 1
+                    xs[1:] = [random.choice([x % xs[0], xs[0] - 1]) for x in xs[1:]]
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
                 # Somebody else may have some of these values, or a part of one.

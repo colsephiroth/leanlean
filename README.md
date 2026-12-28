@@ -387,6 +387,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Answers.lean`, `X86/Answers.lean` and `Arm/Answers.lean`: functions that answer with a number of any size, and their machine code.
 - `Dividing.lean`, `X86/Dividing.lean` and `Arm/Dividing.lean`: functions that divide them and make powers of them, and their machine code.
 - `X86/AnySizeClaims.lean`: what such a claim looks like, and that small numbers need no more memory than before.
+- `Widths.lean`, `X86/Widths.lean` and `Arm/Widths.lean`: functions on numbers whose width is an argument, like `BitVec w` and `Fin n`, and their machine code.
+- `X86/WidthsClaims.lean`: what such a claim looks like, and that such a number is a plain one in memory.
 - `Whole.lean`, `X86/Whole.lean`, `X86/WholeMore.lean`, `Arm/Whole.lean` and `Arm/WholeMore.lean`: functions on numbers that can be below 0, and their machine code.
 - `X86/WholeClaims.lean`: what such a claim looks like, and how much memory it takes.
 - `Handed.lean`, `X86/Handed.lean` and `Arm/Handed.lean`: functions that get another function, a few to hand over, and their machine code.

@@ -1162,6 +1162,39 @@ This is what works so far, for numbers of any size:
 - Looking at a value that's marked `@&`, with a number from 2⁶³ on in it. The claim says that the value lies in memory the way small numbers do. Without the mark it works, and then the function cleans the value up.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
 
+### Numbers whose width is an argument
+
+A `BitVec 64` fits in a register. In a function on `BitVec w`, nobody knows how large `w` is until the function runs, so there the number can have any size:
+
+```lean
+def wideSum (w : Nat) (x y : BitVec w) : BitVec w := x + y
+def ones (w : Nat) (x : BitVec w) : BitVec w := x.cpop
+def clockTimes (n : Nat) (a b : Fin n) : Fin n := a * b
+
+compile_def wideSum
+
+theorem wideSum_compiled (w : Nat) (x y : BitVec w) (desk a b c : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value a (made w) :: .value b (made x) :: .value c (made y) :: others)) :
+    Makes linux wideSum.code leanCounts desk (desk, a, b, c, P) (x + y) others P (wideSum.room w x y) 656
+```
+
+- **Math:** wideSum(w, x, y) = (x + y) mod 2ʷ, for every w and all x, y < 2ʷ. ones(x) is how many bits of x are 1, and clockTimes(n, a, b) = (a · b) mod n, for a, b < n.
+- **English:** the machine code adds the two numbers, works out 2ʷ, and keeps what's left over. The claim holds for every width, and there's no condition on how large it is.
+
+In memory, such a number is only the number:
+
+```lean
+theorem wide_is_nat (w : Nat) (x : BitVec w) : made x = made x.toNat
+theorem below_is_nat (n : Nat) (i : Fin n) : made i = made i.val
+```
+
+- **Math:** made(x) = made(nat(x)), and made(i) = made(nat(i)) for i < n
+- **English:** that it's below 2ʷ, or below n, is a proof, and proofs aren't there when the program runs. Lean's own runtime keeps these numbers the same way.
+
+If a width is only in the type of something else, the function lets go of it as soon as nothing works with it any more.
+
+**What doesn't work yet:** a function that goes through the width itself, like `BitVec.reverse`, which takes one bit off and calls itself with a smaller `w`. A structure that has numbers of such a width in it, like the one that `BitVec` divides with bit by bit. And one that puts a lot of steps on `BitVec`s in a row, like dividing with a sign, gets very long, because each step is written out where it's used.
+
 ### Which way a function goes
 
 A function like `def twice (n : Nat) : Nat` needs no pool. If its numbers fit, it's three instructions. So `compile_def` tries the small way first, and there are two versions to have:
