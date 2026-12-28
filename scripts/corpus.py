@@ -244,7 +244,7 @@ def first_line(all_):
 def page(path):
     all_ = lines(path)
     ps = [p for p in all_ if "functions" in p]
-    out = ["# What compiles today", "", "`python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean, and how old they can be.", "", f"**{first_line(all_)}**", ""]
+    out = ["# What compiles today", "", "`python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.", "", f"**{first_line(all_)}**", ""]
     by = collections.defaultdict(list)
     alone = collections.Counter()
     for p in ps:
