@@ -916,17 +916,6 @@ def sameWidth (x : Expr) : MetaM Expr := do
 
 def cannotPass {α : Type} (type : Expr) : MetaM α := throwError "I don't know yet how a function gets or gives back something of type{indentExpr type}"
 
-/-- `{ default := a }.default` is `a`, and it's the same for any structure with only one thing in it. If Lean finds that out by itself, it opens up `a` too. -/
-def onlyOut (e : Expr) : MetaM Expr := Meta.transform e (post := fun e => do
-  let some f := e.getAppFn.constName? | return .done e
-  let some info ← getProjectionFnInfo? f | return .done e
-  let some (.ctorInfo whole) := (← getEnv).find? info.ctorName | return .done e
-  unless whole.induct != ``Subtype && (← onlyField? whole.induct) == some info.i do return .done e
-  let args := e.getAppArgs
-  let some (.ctorInfo c) := (args[info.numParams]?.bind (·.getAppFn.constName?)).bind (← getEnv).find? | return .done e
-  let some x := args[info.numParams]!.getAppArgs[info.numParams + info.i]? | return .done e
-  return if c.name == info.ctorName then .done (mkAppN x args[info.numParams + 1:]) else .done e)
-
 /-- The numbers that a value is made of. -/
 partial def numbers (v : Expr) : MetaM (Array Expr) := do
   if let some (a, b) ← pair? v then return (← numbers a) ++ (← numbers b)
@@ -940,7 +929,7 @@ partial def numbers (v : Expr) : MetaM (Array Expr) := do
         | mkApp2 (.const ``Lent.value _) _ (mkApp2 (.const ``Lent.mk _) _ b) => some b
         | .app (.app (.app (.app (.app (.app (.const ``At.word _) _) _) _) _) _) x => if x.isAppOfArity ``At.mk 8 then some (x.getArg! 6) else none
         | _ => none
-      go xs (out.push (← sameWidth (← onlyOut x)))
+      go xs (out.push (← sameWidth x))
     | _ => throwError "I can't tell which numbers these are:{indentExpr v}"
   go (wordsOf (← inferType v) inst v) #[]
 

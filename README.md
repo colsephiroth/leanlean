@@ -397,6 +397,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Unknown.lean`, `X86/Unknown.lean` and `Arm/Unknown.lean`: functions that hand on values that nobody here can describe, and their machine code.
 - `X86/UnknownClaims.lean`: what such a claim looks like.
 - `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
+- `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
+- `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.

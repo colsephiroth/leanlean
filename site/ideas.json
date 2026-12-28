@@ -16,6 +16,7 @@
     "closures",
     "with-io",
     "unknown-values",
+    "ways",
     "references",
     {
      "name": "Hand values both ways",
@@ -173,7 +174,8 @@
     "below-zero",
     "handed",
     "with-io",
-    "unknown-values"
+    "unknown-values",
+    "ways"
    ]
   },
   {
@@ -2764,6 +2766,28 @@
    "kids": [
     "make-values",
     "handed"
+   ]
+  },
+  {
+   "id": "ways",
+   "name": "Answer with a way to do something",
+   "state": "built",
+   "does": "A function can give back a default value, a place to go on from in a list, or a way to compare, hash, order or add things. When the program runs, a structure with one thing in it is that thing. If it only says what's true, nothing is left of it.",
+   "why": "Lean's own code is full of these. Each `instance` that gets an argument is a function like that.",
+   "gap": "For an instance that only says what's true, like what `<` means, the claim promises nothing about which one it is, because the machine has nothing of it. An instance without any argument doesn't compile yet.",
+   "on": [
+    "LeanLean/Describe.lean"
+   ],
+   "tried": [
+    "Tests/Ways.lean",
+    "Tests/X86/Ways.lean",
+    "Tests/X86/WaysClaims.lean",
+    "Tests/Arm/Ways.lean"
+   ],
+   "kids": [
+    "make-values",
+    "closures",
+    "small-types"
    ]
   },
   {
