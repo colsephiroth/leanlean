@@ -1151,6 +1151,8 @@ def Spot.once (s : Spot) : MetaM Spot := do
     unless s.todo matches .again _ (some _) .. do return s
     let whole := s.fill s.e
     let type ← inferType s.e
+    -- A width is a `Nat`. For anything else there's no need to go through all of it.
+    unless type.isConstOf ``Nat do return s
     let speaks ← withLocalDeclD `z type fun z => do
       let new := s.fill z
       -- If it isn't anywhere else, there's nothing to change with it.
