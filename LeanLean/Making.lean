@@ -697,9 +697,10 @@ def fewWith (has : List Has) (rest : Expr) (n : Expr) (less? : Option (Expr × E
   let m ← read
   let some sites := m.sites? | throwError "nobody counts here"
   let c := (has.filter fun | .value .. => true | _ => false).length
-  let fixed? ← if n.getAppFn == m.most then pure none else depth? (← Now.unlet n m.args)
+  let spent := (n.find? (·.isAppOf ``spend)).isSome
+  let fixed? ← if n.getAppFn == m.most then pure none else if let some n ← depth? n then pure (some n) else if spent then pure none else depth? (← Now.unlet n m.args)
   let site ← if n.getAppFn == m.most then pure (.again c) else if let some n := fixed? then pure (.fixed (n + c)) else
-    if (n.find? (·.isAppOf ``spend)).isSome then pure (.spent c) else do
+    if spent then pure (.spent c) else do
       let all ← Now.unlet (← addOf n (mkNatLit c)) m.args
       pure (.other (← lambdaTelescope m.what fun xs _ => do
         withLocalDeclsDND (if m.spare?.isSome then #[(`spare, wordType)] else #[]) fun spare => do
