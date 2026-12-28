@@ -120,6 +120,9 @@ stack than there is memory, and that would be another promise that nobody can ev
 The last line, `whole`, is about numbers without a limit. A Lean `Nat` can be as big as you like, and a register can't. So the claim is only about numbers below 2⁶⁴. A claim about any
 other `Nat` would be false, and nobody can make one by mistake.
 
+Somebody else may use the stack in the middle of a run, below the stack pointer, like Linux does when a signal comes. This doesn't say anything about that. So code that counts on what's down there can have this
+claim and still go wrong. Ours doesn't count on it: `Tests/AllSignals.lean` goes over every instruction.
+
 There's no way out in here, like "or it ran out of memory". A function that asks for memory has an error for that among its answers, and then `y` is that error. Running out of stack isn't a way out either:
 the number is in the claim, so the caller can know beforehand. -/
 structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
