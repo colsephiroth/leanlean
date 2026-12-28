@@ -24,25 +24,21 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
-                       read_made)
+from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_values,
+                       read_function, read_made)
 
-cases, words, codes, heap_codes, value_codes, row_codes, make_codes, ref_codes, hand_codes, new_codes, algebra, formulas = [], [], {}, {}, {}, {}, {}, {}, {}, {}, {}, []
+cases, words, found, formulas = [], [], {k: {} for k in KINDS}, []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
         cases.append((parts[0], int(parts[1]), *([int(n) for n in p.split()] for p in parts[2:])))
     elif kind == "word":
         words.append((int(parts[0]), parts[1]))
-    elif kind in ("code", "heap", "value", "row", "make", "refs", "hand"):
-        {"code": codes, "heap": heap_codes, "value": value_codes, "row": row_codes, "make": make_codes, "refs": ref_codes, "hand": hand_codes}[kind][parts[0]] = [int(n) for n in parts[1].split()], bytes(int(n) for n in parts[2].split())
-    elif kind == "algebra":
-        algebra[parts[0]] = int(parts[1]), bytes(int(n) for n in parts[2].split())
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
-    elif kind == "new":
-        new_codes[parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
-if len(cases) < 1000 or not (words and codes and heap_codes):
+    else:
+        read_function(kind, parts, found)
+if len(cases) < 1000 or not (words and found["code"] and found["heap"]):
     sys.exit("The cases from Lean are missing.")
 random.seed(1)
 
@@ -56,7 +52,9 @@ SINGLE = b"".join(word.to_bytes(4, "little") for _, word, *_ in cases)
 if any(before[0] != CODE + 4 * i for i, (_, _, before, *_) in enumerate(cases)):
     sys.exit("The single instructions aren't where they should be.")
 PLACE, functions = {}, b""
-for name, (_, code) in {**codes, **heap_codes, **value_codes, **row_codes, **{"Making." + n: c for n, c in make_codes.items()}, **ref_codes, **hand_codes, **{n: (s, c + b) for n, (s, c, b) in new_codes.items()}, **algebra}.items():
+for name, code in [(name, b"".join(code)) for kind in KINDS for name, (_, *code) in found[kind].items()]:
+    if name in PLACE:
+        sys.exit(f"Two functions are called {name}.")
     PLACE[name] = READ_ONLY + len(functions)
     functions += code.ljust(-(-(len(code) + 1) // PAGE) * PAGE, b"\0")
 BACK = READ_ONLY + len(functions)
@@ -321,15 +319,14 @@ def same_memory(name):
         sys.exit(f"{name} left something in memory that shouldn't be there.")
 
 
-check(codes, {"polynomialTwice"}, call, memory[BLOCKS], same_memory, machine.on)
-check_heap(heap_codes, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
-check_values(value_codes, call, memory[BLOCKS], same_memory, machine.on)
-check_rows(row_codes, call, memory[BLOCKS], same_memory, machine.on)
-check_making({"Making." + n: c for n, c in make_codes.items()}, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
-check_refs(ref_codes, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check(found["code"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
+check_heap(found["heap"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_values(found["value"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
+check_rows(found["row"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
+check_making(found["make"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_refs(found["refs"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 # All the functions are in memory at once here, so the ones to hand over are there already.
-check_handed(hand_codes, call, lambda name, code, others: (code, {n: PLACE["Handed." + n] for n in others}), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
-check_fresh(new_codes, call, lambda name, code, block, calling: (code, calling, PLACE[name] + len(code) + len(block)), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_handed(found["hand"], ONLY_X86, call, lambda name, code, others: (code, {n: PLACE["Handed." + n] for n in others}), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_fresh(found["new"], found["hand"], ONLY_X86, call, lambda pieces: {n: (code, PLACE[n] + len(code) + len(block)) for n, code, block in pieces}, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
-for name, (stack, code) in algebra.items():
-    check_algebra(name, stack, code, formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)
+check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)

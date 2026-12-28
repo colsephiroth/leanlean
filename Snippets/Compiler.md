@@ -1345,7 +1345,7 @@ theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (x
 ```
 
 - **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, the note says 1280, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 1280 boxes of stack, or with 0 if there were fewer than 48 boxes that nobody had ever used
-- **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
+- **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over, and with ones that another function has made there.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
 
