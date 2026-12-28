@@ -1031,6 +1031,7 @@ Tests.X86.Program.zero.answer | 7 | 0 | 0
 Tests.X86.Program.zero.file | 659 | - | -
 Tests.X86.another | 1204 | 120 | ?
 Tests.X86.forget | 1506 | 192 | 0
+Tests.X86.lowByteToo | 5 | 0 | 0
 Tests.X86.minusOne | 38 | 32 | 0
 Tests.X86.next | 2645 | 304 | Tests.X86.next.room xs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.X86.plusMany | 13 | 0 | 0
@@ -1151,6 +1152,8 @@ Tests.lendsThenWrites | 36 | 0 | 0
 Tests.lendsThenWrites.arm | 20 | 0 | 0
 Tests.lengthOf | 4 | 0 | 0
 Tests.lengthOf.arm | 4 | 0 | 0
+Tests.lowOnes | 126 | 48 | 0
+Tests.lowOnes.arm | 180 | 32 | 0
 Tests.many | 1228 | 120 | ?
 Tests.many.arm | 1564 | 160 | ?
 Tests.mark | 20 | 0 | 0
@@ -1221,6 +1224,8 @@ Tests.sixNumbers | 25 | 0 | 0
 Tests.sixNumbers.arm | 24 | 0 | 0
 Tests.sizeOnly | 364 | 104 | ?
 Tests.sizeOnly.arm | 496 | 144 | ?
+Tests.smallOnes | 204 | 48 | 0
+Tests.smallOnes.arm | 360 | 48 | 0
 Tests.stamp | 61 | 32 | 0
 Tests.stamp.arm | 88 | 32 | 0
 Tests.sumBoth | 158 | max (32 + 32 * m) (max (32 + 32 * n) 48) | 0

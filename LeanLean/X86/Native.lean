@@ -26,6 +26,8 @@ def asC (type : String) (code : List Byte) : String :=
 /-- `run_code f.code in "type" "how" def g … := …` means that `g` runs the bytes `f.code`. The first text says how C should see the bytes, and
 the second how to call them: `CODE` stands for the bytes there, and `#1` for the first argument.
 
+A small number has to go in as a `uint64_t`. The claims want zeros in front of it, and for a `uint8_t` C may leave anything there. What comes out can be a `uint8_t`.
+
 Lean believes this without a proof, as it does with any `@[extern]`. So say next to it why `g` is what the bytes do. -/
 elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Command.optDeclSig " := " val:term : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
