@@ -175,6 +175,7 @@ This is the same on x86-64 and on Arm.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
+- **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
 - **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
@@ -503,6 +504,8 @@ structure Layout where
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
+It says where a constructor puts its parts, so it only helps if that constructor is the one that runs. For a type with a `@[computed_field]`, Lean runs others that keep that field in the cell too, and the numbers behind it move back. Lean's own `Expr`, `Level` and `Name` are made that way. So far `compile_def` doesn't look into such a value or make one, and it says why. A list of them is fine, and so is a structure with one in it.
+
 The two together say what it means that a value is in memory:
 
 ```lean
@@ -541,7 +544,7 @@ A program uses one layout all the way through, and every claim says which one. T
 **What doesn't work yet:**
 
 - Looking at an `Int`, a float, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
-- A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, because a normal Lean program could have a big one there.
+- A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, however deep it sits, because a normal Lean program could have a big one there. It's the same for an `Int`. It goes by the claim: a part that the claim says nothing about, like a function or a `Thunk`, can have any number in it.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
 - A function that calls itself and also calls another one whose stack depends on its input.
@@ -614,7 +617,7 @@ theorem half_compiled (xs : List UInt64) (desk w : Word) (others : List Holder) 
     Makes linux half.code leanCounts desk (desk, w, P) (half xs) others P (64 * xs.length) 304
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the list xs, and where the others hold whatever they hold. Then the code always comes back, in 304 boxes of stack, with a word that stands for [⌊x / 2⌋ : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than 64 · |xs| boxes in a row were free.
+- **Math:** let P be a pool where everything is right, where w stands for the list xs, and where the others hold whatever they hold. Then the code always comes back, in 304 boxes of stack, with a word that stands for [⌊x / 2⌋ : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than 64 · |xs| boxes that nobody had ever used.
 - **English:** the answer is right, and nobody else's value changes. Not a byte of memory gets lost, and none is given back twice. There's no word like `clone` or `free` anywhere: `compile_def` puts all of that in. If nobody else has the list, it's changed in place, box by box, and takes no new memory. If somebody has it, or only its last half, then that part gets copied. When there's not enough memory, everything that the function had is cleaned up, and whoever called gets a 0.
 
 **Who has what.** Many can have the same cell, so there can't be one permission for each cell. There's one for all of them together. The memory with all the cells in it is a *pool*, and every cell in there says how many have it. This is what it means that everything in a pool is right:
@@ -625,13 +628,14 @@ inductive Holder where
   | room (a : Word) (n : Nat)
   | note (s : Word)
   | store (S : List Made)
+  | forGood (K : Word → Prop) (n : Nat)
 
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 ```
 
-- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference.
-- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If the counts are right, a cell with no holder can't be there, so nothing is ever lost. Only a reference that leads to itself can stay for good. A pool where a cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references. A cell can also say that it stays for good. Then nobody counts, as in Lean.
+- **Math:** there are a set M of cells, some free cells, and a row of boxes that nobody has used yet, such that the bytes say just that, and every box of the pool is in exactly one of them. For every cell o in M that's counted, count(o) = |links to o| + |holders in R that have o| > 0. And for every (w, m) in R, w stands for m. At most one entry of R is a note, and then the note on the desk says that number. At most one is a store S, and then thing i of S is what's in reference number i. Without one, no cell is a reference. For every forGood(K, n) in R, all boxes of the pool lie in a row of n, and every cell in M that isn't counted is in K.
+- **English:** `R` has an entry for everybody outside who has something: an argument, a variable, somebody who waits further up. If a cell is counted, then somebody has it. So a pool where a counted cell got lost, was given back twice, or has a count that's off by one isn't `Fine`, whatever anybody says. A cell can also say that it stays for good. Then nobody counts, as in Lean. That would be an easy way to lose one, so an entry can say which cells do that: with `.forGood K n` in `R`, only the ones in `K`. A new pool has none (`Fine.start`), and every pool has an entry like that that fits (`Fine.forGood`). Only a reference that leads to itself can still get lost, because it has a holder: itself. An entry can also be an empty cell that somebody has, or the note about how much of the stack is left, which only matters for functions that get other functions. Or it's what's in all the references.
 
 And this is what a compiled function promises about it:
 
@@ -641,11 +645,15 @@ structure Gives (C : Counts L) (desk : Word) (y : Made) (R : List Holder) (b n :
   none  : r.1 = 0 → Fine C desk r.2.bytes.out R ∧ b < n
 
 def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (v : β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
-  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+  ∃ r : Word × Pool 64, Returns T code x r stack ∧ Gives C desk (MadeOf.made v) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+def still (C : Counts L) (R : List Holder) (stack : Nat) : List Holder := R.filter fun
+  | .forGood _ n => decide (n + 8 * (held R + stack + 1024) ≤ 8 * C.most)
+  | _ => true
 ```
 
-- **Math:** the code always comes back from x with some (w, P′). If w ≠ 0, then w stands for v in P′, everything there is right, and at most *room* boxes that nobody had used are used now. If w = 0, everything in P′ is right for the others alone, and there were fewer than *room* boxes to begin with. P′ has all the boxes of P.
-- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards.
+- **Math:** the code always comes back from x with some (w, P′). If w ≠ 0, then w stands for v in P′, everything there is right, and at most *room* boxes that nobody had used are used now. If w = 0, everything in P′ is right for the others alone, and there were fewer than *room* boxes that nobody had ever used to begin with. P′ has all the boxes of P. The others are the same as before, but without every forGood(K, n) for which n + 8 · (h + stack + 1024) > 8 · most. Here h is how many values they have, and for Lean's own counts, most is 2³¹ − 1.
+- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards. `still` says who's still there: everybody who has a value, and whoever knows which cells stay for good. So the function can't get rid of a cell by saying that it stays for good, and nothing gets lost. There's one exception. If a cell gets more holders than a count can say, then it has to stay, in Lean's own runtime too. Each holder takes eight boxes somewhere. So in a pool with less than 16 GB, minus a bit for the stack and the values outside, that can't happen. In a larger one, everything else in the claim still holds, but it doesn't say any more which cells stay for good. `Gives` only counts the part of the pool that nobody has ever used, and not the cells that came back. The code looks for one of those first, but the claim doesn't promise that it helps. So in a program that has used up its new memory, the claim allows 0 for every function that needs any, also if everything is free again.
 
 **How it works.** For each function, `compile_def` first writes a second one in Lean, `half.making`, which has the pool in its hands and takes one step after the other: look at a cell, take it apart, fill a new one, let go of something. Each step is a small function with a proof about counts, and the type of `half.making` already says what the claim says. Then that function goes through the same compiler as every other. So nothing new has to be trusted for it, and the shared code that makes and cleans up is compiled and proved once, in `Pool/Code.lean`.
 
@@ -697,7 +705,7 @@ theorem bothOf_says (x y : UInt64) (world : Void IO.RealWorld) :
     bothOf x y world = if x = 0 ∨ y = 0 then .error (.userError "zero") world else .ok [[x], [y]] world
 ```
 
-- **Math:** bothOf(x, y) = error "zero" if x = 0 or y = 0, and else ok [[x], [y]]. For all x, y and every world, the code comes back from (x, y) with that, or with 0 if there's less than room(bothOf, x, y) free.
+- **Math:** bothOf(x, y) = error "zero" if x = 0 or y = 0, and else ok [[x], [y]]. For all x, y and every world, the code comes back from (x, y) with that, or with 0 if there were fewer than room(bothOf, x, y) boxes that nobody had ever used.
 - **English:** to Lean, a function in `IO` gets one more thing, the world, and hands it on with its answer. The world has nothing in it that anybody can look at, so like a proof, it isn't there when the program runs, and the claim holds for every world. What comes back is a small cell: number 0 with the answer in it, or number 1 with the error. That's how Lean's own runtime does it too. In a `BaseIO` nothing can go wrong, so there it's only the answer.
 
 An error also stops a loop, and `return` in the middle of one works:
@@ -726,6 +734,25 @@ compile_def actions
 
 - **Math:** actions(n) = [(world ↦ ok n), (world ↦ ok (n + 1)), (world ↦ error "no")]
 - **English:** each thing to do is a new function that wants the world. Whoever does one calls it and hands over a word for the world. There's nothing in that word, but a call always hands over one word for each thing. What it means that a cell stands for such a function is the same as for any other: call it, and out comes what the function gives.
+
+**How often something gets done** isn't in the claim. If a function gets something to do, its claim only says what the function answers:
+
+```lean
+def once (a : IO UInt64) : IO UInt64 := a
+def twice (a : IO UInt64) : IO UInt64 := do let _ ← a; a
+
+compile_def once
+compile_def twice
+
+theorem once_passes_for_twice (lib : Lib linux leanCounts) (a : IO UInt64) (world : Void IO.RealWorld) (desk w spare : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made a) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
+    ∃ room, MakesAnywhere lib.on once.code leanCounts desk (desk, w, P) (twice a world) (.note spare :: others) P room (max 192 spare.toNat)
+```
+
+- **Math:** for every a and every world there's a number *room* such that the code of once always comes back with twice(a), or with 0 if fewer than *room* boxes in a row were free
+- **English:** that's the claim about `twice`, and the code of `once` has it too. To Lean, `twice a` can end in another world than `once a`. But the world isn't there when the program runs, so the claim leaves it out. It can't tell once from twice, or which of two things came first.
+
+Nothing that's proved is wrong because of that. The word for something to do promises to leave everything else as it was, what's in the references too, and `changes_nothing` in `Tests/X86/HowOften.lean` proves it. So these claims are for things to do that only work something out, like the ones in `actions`. One that really does something, like writing to a reference, can't keep the promise. `compile_def` refuses to make one, and if somebody hands one over, the claim says nothing.
 
 **Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
 
@@ -769,7 +796,7 @@ theorem orNothing_says (xs : List UInt64) (enough : Prop) (r : Except OutOfMemor
     (orNothing xs).Comes enough r ↔ r = .ok (half xs) ∨ ¬ enough ∧ r = .ok []
 ```
 
-- **Math:** let *enough* say that 64 · |xs| boxes in a row are free at the start. The code always comes back with a word for some r that orNothing(xs) can come to. That's [⌊x / 2⌋ : x ∈ xs], or [] if not *enough*. The others hold what they held, and no memory is lost.
+- **Math:** let *enough* say that at the start, there are 64 · |xs| boxes that nobody has ever used. The code always comes back with a word for some r that orNothing(xs) can come to. That's [⌊x / 2⌋ : x ∈ xs], or [] if not *enough*. The others hold what they held, and no memory is lost.
 - **English:** `make (half xs)` works the list out now, and says so if there's no room. It's the same `New` as for blocks, with the same `try`, `catch` and `throw`. What the function had is cleaned up on the way to the `catch`, except for what's needed there. If the `catch` uses `xs` again, `half` can't change it in place, because then somebody else still needs it.
 
 What a function in `New` can come to is ordinary math, with no pool in it:
@@ -805,13 +832,14 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - Handing these functions to normal Lean with `use_compiled`. Their memory comes from a pool, and Lean's own comes from Lean's runtime. Both sides need to take it from the same place first.
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
+- In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Small code. A function brings along the code of everything that it needs, each part once. That's 3,489 bytes for `half`, and most of it cleans up.
-- Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has used yet, so with many free cells a function can need much less than it says.
+- Joining free cells. A cell that comes back is used again for one of the same size, so memory that was in small cells doesn't become a big one again. And `room` only counts boxes that nobody has ever used, so with many free cells a function can need much less than it says. A claim that counts free cells too would say that a loop which gives back what it takes can go on forever. There isn't one yet.
 
 ## Making and changing arrays
 
@@ -832,7 +860,7 @@ theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P
 theorem sort_same (xs : Array Nat) : (sort xs).Perm xs
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs) boxes in a row were free. And sort(xs) is a permutation of xs.
+- **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(xs) boxes that nobody had ever used. And sort(xs) is a permutation of xs.
 - **English:** it's the same promise as for lists, and the second theorem is ordinary math about an ordinary function. If nobody else has the array, every swap happens right where it is, with no new memory. If somebody has it, the first swap makes a copy, and the rest happens in there. So nobody ever sees their own array change.
 
 `xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` is refused, because it makes up an answer.
@@ -890,7 +918,7 @@ theorem hello_compiled (name : String) (desk w : Word) (others : List Holder) (P
 theorem hello_is (name : String) : hello name = "Hello, " ++ name ++ "!"
 ```
 
-- **Math:** let P be a pool where everything is right, and where w stands for the string name. Then the code always comes back, in 368 boxes of stack, with a word that stands for “Hello, ” · name · “!”, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(name) boxes in a row were free. Here s · t is t written behind s.
+- **Math:** let P be a pool where everything is right, and where w stands for the string name. Then the code always comes back, in 368 boxes of stack, with a word that stands for “Hello, ” · name · “!”, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(name) boxes that nobody had ever used. Here s · t is t written behind s.
 - **English:** it's the same promise as for lists and arrays. The answer is the string that Lean says it is, with the right number of letters, also if some of them take four bytes.
 
 A string is a block like an array's, with one byte for each place. It says how many bytes there are, how many letters they make, and how much room there is. `s ++ t` puts the bytes of `t` behind the ones of `s`, right where they are, if nobody else has `s` and there's room. Otherwise it goes
@@ -989,6 +1017,88 @@ def itemAt (xs : List String) (i : Fin xs.length) : List String := [xs.get i]
 
 The claim about the compiled function asks for the same proof, so it says nothing about arguments that don't fit. Lean makes sure that nobody calls the function with those. Somebody who calls the machine code from C has to make sure of it themselves.
 
+### Deciding a question
+
+`if a = b` works for numbers, because a chip can compare those. For a type of your own, somebody has to say how to find out. Lean writes that function when you ask for it, and it gives a `Decidable (a = b)`: yes or no, with the proof.
+
+```lean
+inductive Chain where
+  | stop
+  | link (n : Nat) (more : Chain)
+  deriving DecidableEq
+
+def oneIfSame (a b : Chain) (xs : List Nat) : List Nat := if a = b then 1 :: xs else xs
+
+compile_def instDecidableEqChain.decEq
+compile_def oneIfSame
+```
+
+- **Math:** oneIfSame(a, b, xs) = [1, x₁, …, xₙ] if a = b, and xs otherwise
+- **English:** `Chain` is a type of our own, and `instDecidableEqChain.decEq` is what Lean wrote for it. It calls itself, so it's compiled first. If one doesn't call itself, that isn't needed.
+
+When the program runs, the proof isn't there, and what's left is a `Bool`. So the code is for `f.decided`, or for `f.arm.decided` with `for arm` behind it:
+
+```lean
+def nothingIn (xs : @& List UInt64) : Decidable (xs = []) := inferInstance
+
+compile_def nothingIn
+```
+
+- **Math:** nothingIn.decided(xs) = 1 if xs = [], and 0 otherwise
+- **English:** the claim is about `nothingIn.decided`, which is `true` where `nothingIn` has a proof that the list is empty, and `false` where it has one that it isn't.
+
+The compiler goes through the function the way it's written, and leaves out every proof in it. This works for `if`, `a == b`, `decide`, and for `∧`, `∨` and `¬` of such questions. For two lists, a function that makes values gets one of its own that compares only those. A function that only looks can't do that yet.
+
+### Functions that answer with a way to do something
+
+Lean's own code is full of functions that give back a default value, a way to order things, or a place to go on from in a list. In Lean, each of those is a structure, and what's in it decides what it is when the program runs.
+
+**One thing in it:** then it's that thing, with nothing around it.
+
+```lean
+def startWith (n : Nat) : Inhabited (List Nat) := ⟨[n, n]⟩
+def through (xs : List Nat) : Std.Iter (α := Std.Iterators.Types.ListIterator Nat) Nat := xs.iter
+def oneMore (x : UInt64) : Inhabited UInt64 := ⟨x.wrappingAdd 1⟩
+
+compile_def startWith
+compile_def through
+compile_def oneMore
+
+theorem startWith_compiled (n : Nat) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
+    Makes linux startWith.code leanCounts desk (desk, w, P) (startWith n) others P 48 192
+
+theorem oneMore_compiled (x : UInt64) : Returns linux oneMore.code x (oneMore x)
+```
+
+- **Math:** startWith(n) = \[n, n\], through(xs) = xs and oneMore(x) = (x + 1) mod 2⁶⁴
+- **English:** `Inhabited` holds a default value. The first function gives back a list and the last one a number in a register, just as if they said `List Nat` and `UInt64`. An iterator over a list remembers what's still to come, and that's a list too. So `through` has nothing to do.
+
+**A function in it:** then the program [makes a new function](#functions-that-make-a-function).
+
+```lean
+def hashFrom (k : UInt64) : Hashable UInt64 := ⟨fun x => x ^^^ k⟩
+
+compile_def hashFrom
+```
+
+- **Math:** hashFrom(k) = (x ↦ x ⊕ k)
+- **English:** a way to turn a number into a hash. The new function remembers `k`, and whoever has it can call it. It's the same for a way to compare two values, to add them or to put one behind the other.
+
+**Only something that's true:** then nothing is left of it.
+
+```lean
+def farBelow (k : Nat) : LT Nat := ⟨fun a b => a + k < b⟩
+
+compile_def farBelow
+
+theorem order_is_nothing (i : LT Nat) : made i = .cell 0 []
+```
+
+- **Math:** made(i) = cell(0), for every way i to order numbers
+- **English:** `farBelow` says what `<` means, and no program ever asks that. Lean's own programs hand over a word that says "constructor 0", so the machine code gives that word. The claim promises no more: it's the same for every order.
+
+Somebody's own `LT Nat` or `Add Nat` can be around while the compiler writes a claim. It pays no attention to them, so in a claim `<` and `+` always mean what they mean for everybody.
+
 ## Numbers of any size
 
 A `Nat` in Lean has no limit, and in a function that makes values it has none here either:
@@ -1005,7 +1115,7 @@ theorem add_compiled (xs : List Nat) (k : Nat) (desk v w : Word) (others : List 
 theorem add_small (xs : List Nat) (k : Nat) (small : ∀ x ∈ xs, x + k < 2 ^ 63) : add.room xs k = 48 * xs.length
 ```
 
-- **Math:** let P be a pool where everything is right, where v stands for the list xs and w for the number k. Then the code always comes back, in 544 boxes of stack, with a word that stands for [x + k : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(xs, k) boxes in a row were free. If x + k < 2⁶³ for all x ∈ xs, then room(xs, k) = 48 · |xs|.
+- **Math:** let P be a pool where everything is right, where v stands for the list xs and w for the number k. Then the code always comes back, in 544 boxes of stack, with a word that stands for [x + k : x ∈ xs], or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(xs, k) boxes that nobody had ever used. If x + k < 2⁶³ for all x ∈ xs, then room(xs, k) = 48 · |xs|.
 - **English:** there's no condition on how large a number is. The answer is right for all of them, and a function that only meets small numbers needs no more new memory than before.
 
 **What a number looks like.** Up to 2⁶³ − 1 it goes in the link itself, as before. From 2⁶³ on it has a block of its own, which is counted, shared and cleaned up like every other one:
@@ -1052,6 +1162,39 @@ This is what works so far, for numbers of any size:
 - Looking at a value that's marked `@&`, with a number from 2⁶³ on in it. The claim says that the value lies in memory the way small numbers do. Without the mark it works, and then the function cleans the value up.
 - Using a number's block again for the answer, if nobody else has it. Each large answer gets a new one, and the old one is free again afterwards. Lean does the same.
 
+### Numbers whose width is an argument
+
+A `BitVec 64` fits in a register. In a function on `BitVec w`, nobody knows how large `w` is until the function runs, so there the number can have any size:
+
+```lean
+def wideSum (w : Nat) (x y : BitVec w) : BitVec w := x + y
+def ones (w : Nat) (x : BitVec w) : BitVec w := x.cpop
+def clockTimes (n : Nat) (a b : Fin n) : Fin n := a * b
+
+compile_def wideSum
+
+theorem wideSum_compiled (w : Nat) (x y : BitVec w) (desk a b c : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value a (made w) :: .value b (made x) :: .value c (made y) :: others)) :
+    Makes linux wideSum.code leanCounts desk (desk, a, b, c, P) (x + y) others P (wideSum.room w x y) 656
+```
+
+- **Math:** wideSum(w, x, y) = (x + y) mod 2ʷ, for every w and all x, y < 2ʷ. ones(x) is how many bits of x are 1, and clockTimes(n, a, b) = (a · b) mod n, for a, b < n.
+- **English:** the machine code adds the two numbers, works out 2ʷ, and keeps what's left over. The claim holds for every width, and there's no condition on how large it is.
+
+In memory, such a number is only the number:
+
+```lean
+theorem wide_is_nat (w : Nat) (x : BitVec w) : made x = made x.toNat
+theorem below_is_nat (n : Nat) (i : Fin n) : made i = made i.val
+```
+
+- **Math:** made(x) = made(nat(x)), and made(i) = made(nat(i)) for i < n
+- **English:** that it's below 2ʷ, or below n, is a proof, and proofs aren't there when the program runs. Lean's own runtime keeps these numbers the same way.
+
+If a width is only in the type of something else, the function lets go of it as soon as nothing works with it any more.
+
+**What doesn't work yet:** a function that goes through the width itself, like `BitVec.reverse`, which takes one bit off and calls itself with a smaller `w`. A structure that has numbers of such a width in it, like the one that `BitVec` divides with bit by bit. And one that puts a lot of steps on `BitVec`s in a row, like dividing with a sign, gets very long, because each step is written out where it's used.
+
 ### Which way a function goes
 
 A function like `def twice (n : Nat) : Nat` needs no pool. If its numbers fit, it's three instructions. So `compile_def` tries the small way first, and there are two versions to have:
@@ -1068,7 +1211,7 @@ theorem twice_any (n : Nat) (desk w : Word) (others : List Holder) (P : Pool)
   Makes linux twice.any.code leanCounts desk (desk, w, P) (twice n) others P (twice.any.room n) 480
 ```
 
-- **Math:** the first one says that for all n with n < 2⁶⁴ and 2n < 2⁶⁴, calling the code with n always comes back with 2n. The second one says that for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if fewer than room(n) boxes in a row were free.
+- **Math:** the first one says that for all n with n < 2⁶⁴ and 2n < 2⁶⁴, calling the code with n always comes back with 2n. The second one says that for all n, in a pool where w stands for n, the code comes back with a word that stands for 2n, or with 0 if there were fewer than room(n) boxes that nobody had ever used.
 - **English:** both are proved to give what the same Lean function gives. So they can't disagree, whoever picks one of them. The first one is 7 bytes and takes about a nanosecond. The second one is 5,853 bytes, takes about 7 for a small number, and has no limit.
 
 If a function doesn't fit in registers at all, `compile_def` goes through a pool on its own. That's so for two kinds:
@@ -1095,7 +1238,7 @@ theorem turn_compiled (p : Place) (desk w : Word) (others : List Holder) (P : Po
 theorem turn_small (p : Place) (small : -2 ^ 31 < p.y ∧ p.y < 2 ^ 31) : Place.turn.room p = 24
 ```
 
-- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 336 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than room(p) boxes in a row were free. If −2³¹ < y < 2³¹, then room(p) = 24.
+- **Math:** let P be a pool where everything is right, where w stands for the point p = (x, y). Then the code always comes back, in 336 boxes of stack, with a word that stands for (−y, x), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(p) boxes that nobody had ever used. If −2³¹ < y < 2³¹, then room(p) = 24.
 - **English:** it turns a point by a quarter around the middle. The 24 boxes are for the new point, and small numbers in it need none.
 
 **What an `Int` looks like.** An `Int` can be as large as you like, above 0 and below. From −2³¹ to 2³¹ − 1 it goes into a word:
@@ -1134,7 +1277,7 @@ theorem int_add : Int.add = intAdd
 
 `Pool/Whole.lean` compiles it once, together with `-`, `*`, `/` and `%`, and every program calls those. Nobody has to trust any of it: if one of these functions were wrong, its proof wouldn't go through. `i / j` and `i % j` follow Lean, so what's left is never below 0, and `i / 0` is 0.
 
-**What a claim says.** The same as for a large `Nat`: for all inputs, the right answer or "out of memory", and the second one only if fewer than `f.room` boxes in a row were free. As long as every number stays between −2³¹ and 2³¹ − 1, the numbers themselves need no room at all.
+**What a claim says.** The same as for a large `Nat`: for all inputs, the right answer or "out of memory", and the second one only if there were fewer than `f.room` boxes that nobody had ever used. As long as every number stays between −2³¹ and 2³¹ − 1, the numbers themselves need no room at all.
 
 This is what works so far, in functions that make values:
 
@@ -1165,7 +1308,7 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
     MakesAnywhere lib.on twice.code leanCounts desk (desk, w, v, P) (f (f xs)) (.note spare :: others) P (twice.room lib f xs spare) (max 192 spare.toNat)
 ```
 
-- **Math:** for every function f and every s < 2³¹: if w stands for f and v for xs in a pool P where everything is right, and the note on the desk says s, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(192, s) boxes of stack. 0 only comes if s < 1280, or if fewer than room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes in a row were free.
+- **Math:** for every function f and every s < 2³¹: if w stands for f and v for xs in a pool P where everything is right, and the note on the desk says s, then the code always comes back with a word that stands for f(f(xs)), or with 0. It needs max(192, s) boxes of stack. 0 only comes if s < 1280, or if there were fewer than room(f, xs, s − 256) + room(f, f(xs), s − 256) boxes that nobody had ever used.
 - **English:** it's the same promise as for every other function that makes values, and it holds for any `f` that anybody could hand over. Nobody has to know which one. `twice` lets `f` be shared or lets go of it, like any other value.
 
 **What it means that a word stands for a function.** For a number or a list, that's a question about the bytes in a cell. For a function it can't be, because nobody can look at code and see which function it is. So here a word comes with a promise:
@@ -1174,7 +1317,7 @@ theorem twice_compiled (lib : Lib linux leanCounts) (f : List UInt64 → List UI
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
-      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: others) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
 - **Math:** w stands for f if it leads to a cell whose first link is a number a that fits in a link, there's code at a, and for every x, every s with 1024 ≤ s < 2³¹ and every pool where v stands for x and the note says s, that code always comes back from (w, v) with a word for f(x), in s boxes of stack and room(f, x, s) boxes of new memory, or with 0
@@ -1201,7 +1344,7 @@ theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (x
     MakesAnywhere (linux.with base inFront.code) twice.code leanCounts desk (desk, w, v, P) (x :: x :: xs) (.note 1280 :: others) P 48 1280
 ```
 
-- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, the note says 1280, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 1280 boxes of stack, or with 0 if fewer than 48 boxes in a row were free
+- **Math:** if base < 2⁶³, w stands for (base, x, none) and v for xs, the note says 1280, and the code of `inFront` is at base, then the code of `twice` always comes back with x :: x :: xs, in 1280 boxes of stack, or with 0 if there were fewer than 48 boxes that nobody had ever used
 - **English:** `twice` was compiled without knowing about `inFront`, and the two together still have a proof with no gap in it. The tests also do this on real chips, with four functions to hand over.
 
 **Coming by twice.** `Returns` watches the chip until it's back at the caller. With functions that get handed around, that isn't enough: `f` can call `g`, and `g` can call `f` again, so the chip can come by at the caller's address in the middle of it. So these claims are about the whole way from the call to the end:
@@ -1226,6 +1369,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 - A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
+- If the function that it gets is something to do in `IO`, the claim is only about the answer, and [not about how often it gets done](#making-values-and-cleaning-up).
 
 ## Functions that make a function
 
@@ -1243,7 +1387,7 @@ theorem adders_compiled (lib : Lib linux leanCounts) (ks : List Nat) (desk w hom
     MakesAnywhere lib.on adders.code leanCounts desk (desk, w, home, P) (adders ks) others P (adders.room ks) (64 * ks.length + 240)
 ```
 
-- **Math:** let ks be a list of n numbers with 64n + 240 < 2³¹. If w stands for ks in a pool where everything is right, and the code of `fun x => x + k` lies in the text and ends at home, then the code always comes back from (w, home) with a word that stands for [x ↦ x + k : k ∈ ks], or with 0 if there weren't room(ks) free boxes in a row. It needs 64n + 240 boxes of stack.
+- **Math:** let ks be a list of n numbers with 64n + 240 < 2³¹. If w stands for ks in a pool where everything is right, and the code of `fun x => x + k` lies in the text and ends at home, then the code always comes back from (w, home) with a word that stands for [x ↦ x + k : k ∈ ks], or with 0 if there were fewer than room(ks) boxes that nobody had ever used. It needs 64n + 240 boxes of stack.
 - **English:** you get a real list of real functions, and each remembers its own `k`. What a word for one of them promises is the same as [above](#functions-that-get-a-function), so whoever can call a function can call these.
 
 **How it's done.** `compile_def` turns `fun x => x + k` into a function of its own. It gets the new cell and `x`, and it finds `k` in the cell:
@@ -1255,7 +1399,7 @@ structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Typ
   there : lib.on.Has code a
   small : L.nat.of a.toNat < 2 ^ 64
   keeps : ∀ (e : E) (desk : Word) (x : α) (w v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (made (a.toNat, e)) :: .value v (made x) :: .note spare :: others) →
-    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: others) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
+    ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
       ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 ```
 
@@ -1274,7 +1418,7 @@ theorem shiftEach_alone (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (
     MakesAnywhere (linux.with base shiftEach.making.block) shiftEach.code leanCounts desk (desk, x, w, base + 2203, P) (ks.map x.wrappingAdd) (.note s :: others) P (104 * ks.length) s.toNat
 ```
 
-- **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if fewer than 104n boxes in a row were free. It needs s boxes of stack.
+- **Math:** let base < 2⁶³, n = |ks| and 1536 + 256n ≤ s < 2³¹. If w stands for ks and the note says s, then with the code of the new function at base, the code always comes back from (x, w) with [(x + k) mod 2⁶⁴ : k ∈ ks], or with 0 if there were fewer than 104n boxes that nobody had ever used. It needs s boxes of stack.
 - **English:** the two pieces of code are all that there is, and nothing in the claim is unknown any more. The 104 boxes for each number are 48 for the function and its place in the first list, and 56 for the answer and its place in the second.
 
 **However deep it goes.** Whoever calls an unknown function can't know how much of the stack that needs. So a new function looks at the note itself before it calls itself in the middle, like for each item of a list or each part of a tree, and so does everything that it calls. If too little is left, that's the same error as for no memory. A function like `doubled` can have two versions of its code that way: this one for new functions, and the one without the note, whose claim says how much stack it needs.
@@ -1338,13 +1482,28 @@ The claim is about the machine code and those rules:
 ```lean
 theorem push_compiled (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (MadeOf.made r) :: .value v (MadeOf.made x) :: .store S.made :: others)) (answer : Unit) (does : (push.does r x).on S = some (answer, S')) :
-    MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' others P 208
+    MakesOn linux push.code leanCounts desk (desk, w, v, P) (ST.Out.mk answer world : ST.Out IO.RealWorld Unit) S' (push.does r x) S others P (push.room r x S world) 208
 
 theorem push_says (is : S.get? r = some xs) : (push.does r x).on S = some ((), S.put r (x :: xs))
+
+theorem push_room (is : S.get? r = some xs) (world : Void IO.RealWorld) : push.room r x S world = 24
 ```
 
-- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. If S(r) = xs, then S' = S[r ↦ x :: xs].
-- **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. If there isn't enough room, the code comes back with 0, everything is cleaned up, and there's still a store, but the claim doesn't say what's in it.
+- **Math:** if push(r, x) leads from S to S', then the code always comes back, and S' is what's in the references then. Or it comes back with 0, but only if there were fewer than room(push, r, x, S) boxes that nobody had ever used. If S(r) = xs, then S' = S[r ↦ x :: xs] and room(push, r, x, S) = 24.
+- **English:** `h` says that all the references in the store are in memory that only this function may touch. So the claim says nothing about a reference that another thread can get to, because somebody else could write in between. `push.room` says how much room is enough. That can depend on what's in the references, so it gets the store too. Here it's always one new cell.
+
+**When there isn't enough room.** Then the code comes back with 0, and everything is cleaned up. What it had written until then stays written, just as with any other error. `first n` is the first `n` steps of a function, and `Stops` says that `T` is what's in the references after some of them, by the same four rules:
+
+```lean
+def Stops (t : Doing σ α) (S T : Store) : Prop := ∃ n, (t.first n).on S = some ((), T)
+
+theorem Stops.get? {t : Doing σ α} {S T : Store} (h : t.Stops S T) {τ : Type} [MadeOf β] {r : ST.Ref τ β} {x : β} (is : S.get? r = some x) : ∃ x', T.get? r = some x'
+
+theorem push_stops {T : Store} (is : S.get? r = some xs) (h : (push.does r x).Stops S T) : T = S ∨ T = S.put r (x :: xs)
+```
+
+- **Math:** T is what's in the references after some of the steps of t if on(first(n, t), S) = ((), T) for some n. Then every reference in S has something in T too, of the same type. For push(r, x) with S(r) = xs, T is S or S[r ↦ x :: xs].
+- **English:** so whoever gets the 0 can go on with the references. Code that writes something else in them before it gives up breaks the promise, and so does code that gives up when there's enough room. `Tests/X86/RefCheats.lean` has one of each, with a proof.
 
 Two references can be the same one, and one can lead to another. Functions like these can call each other and themselves, run in loops, and stop with an error. What was written before the error stays written. `StateRefT` works too, and that's how most of Lean's own code hands its state along:
 
@@ -1360,9 +1519,11 @@ compile_def counted
 - **Math:** counted(xs) turns the state n into n + 1, and its answer is (n + 1) :: xs
 - **English:** the state is in a reference, and that comes along as one more argument.
 
-No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. In a function whose claim has no store, there can't be a reference that nobody knows of.
+No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. It still has a holder, so the claim doesn't rule that out. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
-So far the claim doesn't say how much room such a function needs, because that would depend on what's in the references. And it can't make a function on the way, or get one.
+So far such a function can't make a function on the way, or get one.
+
+A function that never looks at a reference itself, and only hands it on to something that it gets, does compile. For an `a : StateRefT Nat BaseIO Unit`, `do a; a` is one of those. But its claim is the ordinary one, about the answer. The answer here is always `()`, so the claim says nothing about what `a` does with the state, or [how often](#making-values-and-cleaning-up).
 
 ## A whole part of Lean
 
@@ -1375,7 +1536,7 @@ theorem toPoly_means (e : Expr) (desk w spare : Word) (others : List Holder) (P 
     (h : Fine leanCounts desk P.bytes.out (.value w (made e) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
     ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 672 spare.toNat) ∧
       (r.1 = 0 → P.bytes.out.left desk < Expr.toPoly.room e spare) ∧
-      (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: .note spare :: others) ∧
+      (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: still leanCounts (.note spare :: others) (max 672 spare.toNat)) ∧
         ∀ {α : Type} [CommRing α] (x : Context α), p.denote x = e.denote x)
 ```
 
@@ -1464,4 +1625,17 @@ theorem polynomial_compiled (real : RealChip)
 - **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
 - **English:** it reads the theorem itself, so it shows every condition. It can't tell you if a condition is true. If one is false, the claim says nothing, and Lean can't notice.
 
-This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+C can use its own small types, like `uint8_t` and `_Bool`:
+
+```lean
+@[noinline] def lowByte (x : UInt64) : UInt8 := x.toUInt8Wrapping
+
+c_code lowByte stack 0 := "uint8_t lowByte(uint64_t x) { return x; }"
+
+theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real) lowByte.code x (lowByte x)
+```
+
+- **Math:** for every x, lowByte.code comes back from x with x mod 2⁸, on any real chip
+- **English:** a byte leaves 56 bits of a register over. The rules for calls say that C may leave anything in those, on x86-64 and on Arm. But `Returns` is about the whole register, with zeros in front. So `c_code` lets the C compiler make one more function around yours, which gives back a `uint64_t`, and takes the bytes of that. Then C that's right can meet its condition. For `lowByte` that's one instruction, and often it's none. Alone, the bytes of `lowByte` could never meet it: `plain_bytes_leave_something` proves that for every real chip.
+
+This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.

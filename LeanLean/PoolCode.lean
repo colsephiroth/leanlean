@@ -181,7 +181,7 @@ partial def straighten (e : Expr) : MetaM Expr := do
 def poolType : Expr := mkApp (mkConst ``Pool) (mkNatLit 64)
 def wordType : Expr := Lean.mkConst ``LeanLean.Word
 /-- What's in the references can be of any type, so that lives one level higher than the values themselves. -/
-def ghostLevel (α : Expr) : List Level := if (α.find? (·.isConstOf `LeanLean.Store)).isSome then [2] else [1]
+def ghostLevel (α : Expr) : List Level := if (α.find? fun e => e.isConstOf `LeanLean.Store || e.isConstOf `LeanLean.Doing.Aim).isSome then [2] else [1]
 def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased (ghostLevel α)) α
 def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk (ghostLevel α)) α v
 def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out (ghostLevel α)) α v
@@ -204,6 +204,7 @@ structure Way where
 
 def Way.C (w : Way) : Expr := mkConst w.counts
 def Way.fine (w : Way) (desk P : Expr) (holders : Expr) : Expr := mkAppN (mkConst ``LeanLean.Fine) #[mkNatLit 64, w.layout, w.C, desk, poolBytes P, holders]
+def Way.few (w : Way) (holders n : Expr) : Expr := mkApp4 (mkConst ``LeanLean.Few) w.layout w.C holders n
 def leftOf (desk P : Expr) : Expr := mkApp3 (mkConst ``Piece.left) (mkNatLit 64) (poolBytes P) desk
 def valueHolder (w m : Expr) : Expr := mkApp2 (mkConst ``Holder.value) w m
 def roomHolder (a : Expr) (n : Nat) : Expr := mkApp2 (mkConst ``Holder.room) a (mkNatLit n)

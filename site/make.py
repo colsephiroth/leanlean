@@ -258,6 +258,10 @@ for x in ideas.values():
         if here_or_bad(i, d["lean"]): told[same[d["lean"]][0]] = d
     for d in x.get("more", []) + x.get("marks", []) + x.get("unless", []): here_or_bad(i, d)
     for p in x.get("proof", []): walked(i, p)
+# How our goal needs each thing, or what it's there for if compiling Lean doesn't need it. A checked version from before December 28 doesn't have these yet.
+if hand.get("goal"):
+    for i, x in [(i, x) for i, x in ideas.items() if i != "leanlean"] + [(f"{i}, {d['lean']}", d) for i, x in ideas.items() for d in x.get("defs", [])]:
+        if bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -350,6 +354,7 @@ def about(i, d):
     if d:
         if d.get("code"): n["code"] = d["code"]
         n["purpose"] = d["purpose"]
+        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)})
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
         if (not n["math"] or not n["english"]) and not outdated & {ours[k]["name"] for k in ring}: bad.append(f"{d['name']} has no math or no English in the code, the README or Snippets any more")
     n["axioms"] = mask(x["axioms"])
@@ -451,7 +456,7 @@ def claim_in_math(shown):
         x, y, room, stack = in_math(says[5][:-4] + ")"), in_math(says[6], proofs), in_math(says[9], proofs), in_math(bare(says[10])) if len(says) == 11 else "0"
         if None in (x, y, room, stack): return None
         return (f"let P be a pool where everything is right, {''.join(f'where {w}, ' for w in stand)}and where the others hold whatever they hold. " + (f"If {' and '.join(given)}, then the" if given else "Then the")
-            + f" code always comes back from {x}, in {stack} boxes of stack, with a word that stands for {bare(y)}, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if fewer than {bare(room)} boxes in a row were free."
+            + f" code always comes back from {x}, in {stack} boxes of stack, with a word that stands for {bare(y)}, or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than {bare(room)} boxes that nobody had ever used."
             + "".join(f" Here {w}." for w in where))
     return None
 costs = {l[0]: l[1:] for l in (r.split(" | ") for r in read("costs.txt").split("\n")) if len(l) == 4 and l[1].isdigit()}
@@ -609,14 +614,10 @@ def needs(i):
             elif inside(j): found.update(home.get(number.get(j), ()))
             else: todo.append(j)
     return got, sorted(found, key=lambda o: (-found[o], o))      # always in the same order, because this gets compared
-# How big the program is comes from the demo itself, where Lean checks it.
-size = re.search(r"^example : main\.file\.length = (\d+) ", read("Demo/Program.lean"), re.M)
-size = f"{int(size[1]):,}" if size else ""
 found = {i: needs(i) for i in pieces}
 def under(i): return {j for k in found[i][0] for j in {k} | under(k)}
 life = []
 for i, d in pieces.items():
-    d = {k: v.replace("{size}", size) if isinstance(v, str) else v for k, v in d.items()}
     n, (got, rests) = about(i, d), found[i]
     got = [j for j in got if not any(j in under(k) for k in got)]      # what another one brings along doesn't need a link of its own
     if d.get("code") and d["code"] not in read(n["file"]): bad.append(f"Game of Life: '{d['code']}' isn't in {n['file']}")
@@ -641,7 +642,7 @@ data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    names=hand.get("names", {}), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand.get("names", {}), goal=hand.get("goal"), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
@@ -649,11 +650,7 @@ with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.d
 os.makedirs(os.path.join(folder, "code"), exist_ok=True)
 for k, p in pages.items():
     with open(os.path.join(folder, "code", k + ".json"), "w", encoding="utf-8") as f: json.dump(p, f, ensure_ascii=False, separators=(",", ":"))
-for f in ("map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
-with open(os.path.join(here, "index.html"), encoding="utf-8") as f: page = f.read()
-page, there = re.subn(r"<!--size-->[\d,]*<!--/size-->", size, page)
-if not size or not there: bad.append("the size of Game of Life isn't in Demo/Program.lean or on the page any more")
-with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f: f.write(page)
+for f in ("index.html", "map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
     json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)

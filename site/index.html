@@ -490,7 +490,7 @@ footer{margin-top:20px}
 <figure class="film">
 <div class="screen" data-sk="btn"><canvas id="film" width="640" height="440" role="img" aria-label="Game of Life. A pattern in the top left corner sends out gliders, one after the other. They come back in on the other side, and in the end they run into the pattern that made them."></canvas></div>
 <div class="reel"><button type="button" id="play" disabled>Play</button><button type="button" id="again0" disabled>Start over</button><span id="at" class="note">Getting the pictures…</span></div>
-<figcaption class="stick" data-sk="idea"><h3>This is a whole program, written in Lean</h3><p>It plays Conway's Game of Life. It became a file of <b><!--size-->19,456<!--/size--> bytes</b> with nothing in it from C or from Lean's runtime, and it's proved that every cell in all 840 pictures is the way the rules say.</p></figcaption>
+<figcaption class="stick" data-sk="idea"><h3>This is a whole program, written in Lean</h3><p>It plays Conway's Game of Life. It became a file of <b>about 20 kB</b> with nothing in it from C or from Lean's runtime, and it's proved that every cell in all 840 pictures is the way the rules say.</p></figcaption>
 <p class="note">You're watching a recording: these are the pictures that the program printed on Linux, at the speed it asks for.</p>
 </figure></div></div>
 
@@ -594,7 +594,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <section id="gol" aria-labelledby="gh">
 <div class="band game"><div class="in">
 <h1 id="gh">Game of Life</h1>
-<p class="lead">A whole program, written in Lean and compiled with LeanLean. It's a file of <!--size-->19,456<!--/size--> bytes with nothing in it from C or from Lean's runtime. For all 840 pictures, it's proved that every cell is the way the rules say. Press one to check it yourself.</p>
+<p class="lead">A whole program, written in Lean and compiled with LeanLean. It's a file of about 20 kB with nothing in it from C or from Lean's runtime. For all 840 pictures, it's proved that every cell is the way the rules say. Press one to check it yourself.</p>
 <div class="stage">
 <div><div class="screen" data-sk="btn"><canvas id="film2" width="1280" height="880" tabindex="0" role="application" aria-label="The board of Game of Life, 64 cells wide and 44 high. The arrow keys go from cell to cell." aria-describedby="told"></canvas></div>
 <div class="reel"><button type="button" id="play2" disabled>Play</button><span class="step"><button type="button" id="back2" disabled aria-label="One picture back">‹</button><button type="button" id="next2" disabled aria-label="One picture on">›</button></span><input type="range" id="slide2" min="0" max="839" value="0" disabled aria-label="Which picture"><span id="at2" class="note">Getting the pictures…</span></div></div>
@@ -836,27 +836,29 @@ const LOW=['₀₁₂₃₄₅₆₇₈₉ᵢₖ₊₋','0123456789ik+−'],HIGH
 const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=b.querySelector('pre'),m=b.querySelector('.m'),c=colors(p.textContent,m.textContent);
  p.innerHTML=c.lean(p.textContent);m.innerHTML=low(c.math(m.textContent))}
  for(const e of document.querySelectorAll('#home p code,#gol p code'))if(!e.className){const h=e.closest('section')?.querySelector('pre'),c=h?colors(h.textContent,h.textContent):bare;e.outerHTML=txt('`'+e.textContent+'`',c)}};
+/* how our goal needs this one, or what it's there for if compiling Lean doesn't need it. The goal itself stands on the first note. */
+const forGoal=(x,c,of)=>x.goal||x.extra?`<h4>${x.goal?'How <a href="#leanlean">our goal</a> needs it':'<a href="#leanlean">Compiling Lean</a> doesn\'t need it'}</h4><p>${txt(x.goal||x.extra,c,of)}</p>`:'';
 /* what's on a note. The explorer shows the same under a function, and says with `here` which one that is. */
 function details(k,here){const n=N.get(k),x=n.x;let h='';
  const depends=m=>{const l=needs(m);return l.length?`<h4 class="ties">Depends on, without a proof</h4>${chips(l)}`:''};
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id),
    part=(h4,t)=>t?`<h4>${h4}</h4><p>${txt(t)}</p>`:'',
-   defs=ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'',colors(ld[0].code,ld[0].math),ld[0])}</p>`+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):'',
+   defs=ld[0]?`<h4 style="font-size:18px;margin-top:28px">Its main definition: <code>${esc(ld[0].name)}</code></h4>`+body(ld[0])+`<h4>Purpose</h4><p>${txt(ld[0].purpose||'',colors(ld[0].code,ld[0].math),ld[0])}</p>`+forGoal(ld[0],colors(ld[0].code,ld[0].math),ld[0])+(ld[1]?'<h4>Its other definitions</h4>'+chips(ld.slice(1).map(z=>z.key)):''):'',
    files=x.on?`<details><summary>Files on main that show it</summary><ul>${x.on.map(f=>f.split(' | ')[0]).map(f=>`<li><a href="${esc(link({file:f}))}">${esc(f)}</a></li>`).join('')}</ul></details>`:'';
   h=`<h3 tabindex="-1">${esc(x.name)}</h3>`;
   if(n.trusted){const r=resting(x),all=parts().length;
-   h+=`<p class="st"><i class="sw" data-sk="trust"></i>${x.how=='Tested, not proved'?'Tested, but not proved. We depend on it.':'Not proved, and we depend on it.'}</p>`+part('What we trust',x.does)+part('If that\'s wrong',x.wrong)+part('Why there\'s no proof',x.why)+part('How far it\'s checked',x.tested)+(x.by?chips(x.by):'')+part('What it leaves out',x.gap)
+   h+=`<p class="st"><i class="sw" data-sk="trust"></i>${x.how=='Tested, not proved'?'Tested, but not proved. We depend on it.':'Not proved, and we depend on it.'}</p>`+part('What we trust',x.does)+forGoal(x)+part('If that\'s wrong',x.wrong)+part('Why there\'s no proof',x.why)+part('How far it\'s checked',x.tested)+(x.by?chips(x.by):'')+part('What it leaves out',x.gap)
    +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
    +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
   else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
-  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k,here)+steps(x)
+  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+(k=='leanlean'&&G.goal?`<h4>Our goal</h4><p>${txt(G.goal.says)}</p><h4>In Cole's words</h4><ul class="said">${G.goal.quotes.map(q=>`<li>“${esc(q.says)}” <a style="white-space:nowrap" href="#log-${q.log}">${esc(q.at)}</a>${q.note?`<br><span class="note">${esc(q.note)}</span>`:''}</li>`).join('')}</ul>`:'')+forGoal(x)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k,here)+steps(x)
   +(defs||(s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':''))
   +(x.rests?.length?'<h4>Uses, says Lean</h4>'+chips(x.rests):'')+(x.kids?.length?`<h4>${s?'Needs, written by hand':'Inside it'}</h4>`+chips(x.kids.map(z=>[z,'hand'])):'')
   +(by.length?'<h4>Other ideas use it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')+files}
  else if(n.t=='lean'){const ax=AX.filter(a=>(x.axioms||0)&a[0]),says=(x.says||[]).map(i=>G.lean[i].key),uses=(x.uses||[]).map(i=>G.lean[i].key),lb=(x.lib||[]).length+(x.plain||0);
   h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)+(z=>z&&z.key!=here?`<h4>See the machine code</h4><div class="chips"><a class="lean" href="#code-${z.key}">${esc(z.name)}</a></div>`:'')(G.functions.find(f=>f.full.replace('LeanLean.','')==x.name))
   +(l=>l.length?`<h4>Told step by step, on this note</h4>${chips(l.map(y=>y.id))}`:'')(G.ideas.filter(y=>y.proof?.some(p=>G.lean[p.of[0]]==x)))
-  +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose,colors(x.code,x.math),x)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)
+  +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose,colors(x.code,x.math),x)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)+forGoal(x,colors(x.code,x.math),x)
   +(x.with?`<h4>Defined together with</h4><p><code>${x.with.map(esc).join('</code>, <code>')}</code></p>`:'')
   +(says.length?`<h4>What it says mentions</h4>`+chips(says):'')+(uses.length?`<h4>${x.kind=='theorem'?'The proof':'The rest of it'} uses</h4>`+chips(uses):'')
   +(lb?`<p class="src note">And ${lb} thing${lb>1?'s':''} from Lean's own library${(x.lib||[]).length?`, ${x.lib.length} of which rest${x.lib.length==1?'s':''} on an axiom`:''}.</p>`:'')

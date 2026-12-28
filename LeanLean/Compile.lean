@@ -814,11 +814,11 @@ def Leaf.agree (l : Leaf) (xs : Expr) : Expr × Expr × Expr := Id.run do
 def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
   if let some (measure, _) := forLoop? (← getEnv) f then return measure
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
-    return ← forallTelescope (← typeAt f) fun xs _ => do
+    return ← forallTelescope (← typeAt f) fun xs _ => onlyOurs do
       let x := (← withSize f xs)[s.recArgPos]!
       let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
       mkLambdaFVars xs n
-  forallTelescope (← typeAt f) fun xs _ => do
+  forallTelescope (← typeAt f) fun xs _ => onlyOurs do
     -- Lean keeps the measure in the function's definition.
     let mut e := (info.value?.getD (mkConst f)).beta (← withSize f xs)
     for _ in [0:3] do
@@ -878,7 +878,7 @@ where
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
 def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   let info ← getConstInfo f
-  forallTelescope info.type fun xs _ => do
+  forallTelescope info.type fun xs _ => onlyOurs do
     let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
     let came ← together parts.toList
     let y := mkAppN (mkConst f) xs
@@ -914,7 +914,7 @@ where
   let (outside, instances) := (← getLCtx, ← getLocalInstances)
   let measure? ← if ← callsItself name then some <$> measureOf name info else pure none
   let type ← typeAt name
-  forallTelescope type fun params result => do
+  forallTelescope type fun params result => onlyOurs do
   -- A function that may ask for new memory gets a heap too, after its own arguments.
   let new? := let r := (← whnfR result); if r.isAppOfArity ``Asks 2 then some r.appArg! else none
   let withHeapFor (params : Array Expr) (k : Array Expr → MetaM Unit) : MetaM Unit := if new?.isSome then withLocalDeclD `heap (sized ``Heap) fun h => k (params.push h) else k params

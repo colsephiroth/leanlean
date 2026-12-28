@@ -239,20 +239,21 @@ theorem itemMade_eq {ms : List Made} {i : Nat} (h : i < ms.length) : itemMade ms
 set_option linter.panic false in
 /-- **One holder more** for each thing in the array `w`, from number `i` on. There are `k` of them. -/
 def shareRow (C : Counts L) (desk w i k : Word) (n : Erased Nat) (ws : Erased (List Word)) (ms : Erased (List Made)) (c₀ : Erased Piece) (R : Erased (List Holder)) (P : Pool)
-    (h : SharingRow C desk c₀.out P.bytes.out w n.out ws.out ms.out i.toNat R.out ∧ k.toNat = ws.out.length) :
+    (h : SharingRow C desk c₀.out P.bytes.out w n.out ws.out ms.out i.toNat R.out ∧ k.toNat = ws.out.length ∧ Space C R.out ws.out.length) :
     {P' : Pool // SharingRow C desk c₀.out P'.bytes.out w n.out ws.out ms.out ws.out.length R.out} :=
-  if e : i = k then ⟨P, by rw [← h.2, ← e]; exact h.1⟩ else
-    have more : i.toNat < ws.out.length := Nat.lt_of_le_of_ne h.1.upto fun j => e (BitVec.eq_of_toNat_eq (j.trans h.2.symm))
-    have small : ws.out.length < 2 ^ 64 := h.2 ▸ k.isLt
+  if e : i = k then ⟨P, by rw [← h.2.1, ← e]; exact h.1⟩ else
+    have more : i.toNat < ws.out.length := Nat.lt_of_le_of_ne h.1.upto fun j => e (BitVec.eq_of_toNat_eq (j.trans h.2.1.symm))
+    have small : ws.out.length < 2 ^ 64 := h.2.1 ▸ k.isLt
     let x := P.next w i L.rows.linksAt (h.1.now more).1
     have hx : x = ws.out[i.toNat] := (P.next_eq ..).trans (h.1.now more).2.1
     let P' := share C desk x (.mk (itemMade ms.out i.toNat)) (.mk (holders (ws.out.take i.toNat) (ms.out.take i.toNat) ++ R.out)) P (by
-      rw [Erased.out_mk, Erased.out_mk, itemMade_eq (h.1.len ▸ more), hx]; exact (h.1.now more).2.2)
+      rw [Erased.out_mk, Erased.out_mk, itemMade_eq (h.1.len ▸ more), hx]
+      exact ⟨(h.1.now more).2.2, Space.holders (n := i.toNat) (h.2.2.less (by omega)) (by rw [List.length_take]; omega)⟩)
     shareRow C desk w (i + 1) k n ws ms c₀ R P'.1 (by
       have s := P'.2
       simp only [Erased.out_mk, itemMade_eq (h.1.len ▸ more), hx] at s
       exact ⟨by rw [word_next more small]; exact h.1.next more s, h.2⟩)
 termination_by k.toNat - i.toNat
-decreasing_by rw [word_next more small, h.2]; omega
+decreasing_by rw [word_next more small, h.2.1]; omega
 
 end LeanLean

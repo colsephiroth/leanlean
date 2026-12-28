@@ -485,6 +485,9 @@ def reelRoom {σ : Type} (next : σ → σ) (forLook forNext : σ → Nat) : (co
 def Pooled (N : Nat) (R : List Holder) (left : Nat) (m : Mem 64) : Prop :=
   ∃ P : Pool, (∀ a, P.bytes.out.Has a → row desk N a) ∧ P.bytes.out.In m ∧ Fine leanCounts desk P.bytes.out R ∧ left ≤ P.bytes.out.left desk
 
+/-- The program doesn't say which cells stay for good, because its own promise is only about what it prints. -/
+theorem nobody_knows {w : Word} {m : Made} {n : Nat} : Space leanCounts [.value w m] n := fun _ _ h => by cases List.mem_singleton.1 h
+
 section
 variable {σ : Type} [MadeOf σ] {first : σ} {look : σ → String} {next : σ → σ} {codeFirst codeLook codeNext : List Byte} {forFirst : Nat} {forLook forNext : σ → Nat} {k₁ k₂ k₃ : Nat}
   {count nanos toShare toDrop toFirst toLook toNext : Nat}
@@ -500,7 +503,7 @@ theorem call_makes (room : Room whole codeAt (owned N S) lent) (small : N + S �
     (inside : ∀ a, P.bytes.out.Has a → row desk N a) (enough : need + left ≤ P.bytes.out.left desk) {c : Core} {m : Mem 64} (there : P.bytes.out.In m) (ready : Ready whole off c m) (sp : c.r rsp = top N S)
     (words : ∀ i (h : i < (Passed.words 64 x).length), linux.argument[i]?.map (· c) = some (Passed.words 64 x)[i])
     (sits : Sits whole (callTo off to) off) (sits' : Sits whole their to) (away : off + 5 < to) :
-    ∃ c' m', Path linux (row codeAt whole.length) (owned N S) lent (c, m) (c', m') ∧ Ready whole (off + 5) c' m' ∧ Pooled N (.value (c'.r rax) (made v) :: others) left m' ∧ ∀ q ∈ ours, c'.r q = c.r q := by
+    ∃ c' m', Path linux (row codeAt whole.length) (owned N S) lent (c, m) (c', m') ∧ Ready whole (off + 5) c' m' ∧ Pooled N (.value (c'.r rax) (made v) :: still leanCounts others k) left m' ∧ ∀ q ∈ ours, c'.r q = c.r q := by
   obtain ⟨⟨w, P'⟩, r, gives, -⟩ := makes
   obtain ⟨c', m', path, ready', holds, kept⟩ := call_pool room small short r deep mem no inside there ready sp words sits sits' away rfl
   have ax : c'.r rax = w := Option.some.inj (holds.words 0 (by show 0 < 1; decide))
@@ -542,8 +545,8 @@ theorem looks_at {x : σ} {left : Nat} {c : Core} {m : Mem 64} (r : Ready whole 
     ∃ c' m', Path linux (row codeAt whole.length) (owned N S) lent (c, m) (c', m') ∧ Ready whole 80 c' m' ∧ Pooled N [.value (c'.r rax) (made (look x)), .value (c.r rbx) (made x)] left m' ∧ ∀ q ∈ ours, c'.r q = c.r q := by
   obtain ⟨P, inside, there, fine, enough⟩ := has
   obtain ⟨c₁, p₁, r₁, di₁, si₁, o₁⟩ := with_it K K.at_.it₁ r
-  have shared := leanCounts.share.compiled desk (c.r rbx) (.mk (made x)) (.mk [.value (c.r rbx) (made x)]) P (by simp only [Erased.out_mk]; exact Seen.of_fine fine (.head _))
-  have what := (leanCounts.share desk (c.r rbx) (.mk (made x)) (.mk [.value (c.r rbx) (made x)]) P (by simp only [Erased.out_mk]; exact Seen.of_fine fine (.head _))).2
+  have shared := leanCounts.share.compiled desk (c.r rbx) (.mk (made x)) (.mk [.value (c.r rbx) (made x)]) P (by simp only [Erased.out_mk]; exact ⟨Seen.of_fine fine (.head _), nobody_knows⟩)
+  have what := (leanCounts.share desk (c.r rbx) (.mk (made x)) (.mk [.value (c.r rbx) (made x)]) P (by simp only [Erased.out_mk]; exact ⟨Seen.of_fine fine (.head _), nobody_knows⟩)).2
   generalize leanCounts.share desk (c.r rbx) (.mk (made x)) (.mk [.value (c.r rbx) (made x)]) P _ = y at shared what
   simp only [Erased.out_mk] at what
   have K1 := K.away.1; have K3 := K.away.2.2.1; have D := K.deep
@@ -865,7 +868,7 @@ theorem opens (room : Room whole codeAt (owned N S) lent) (small : N + S ≤ 2 ^
       simp only [putWord, BitVec.toNat_sub, BitVec.toNat_add, show desk.toNat = memoryAt from rfl, show (8 : Word).toNat = 8 from rfl]
       rw [ite_eq_right (by simp only [memoryAt] at *; omega), ite_eq_right (by simp only [memoryAt] at *; omega), zero]
       apply BitVec.eq_of_toNat_eq; simp)
-  exact ⟨P, fun a h => (has a).1 h, there, start.1, by rw [start.2]; exact Nat.le_refl _⟩
+  exact ⟨P, fun a h => (has a).1 h, there, Fine.less (R := [.forGood (fun _ => False) N]) (R' := []) rfl rfl ⟨nofun, Nat.zero_le _, Nat.zero_le _, fun ⟨_, h, k⟩ => by cases List.mem_singleton.1 h; cases k⟩ (fun _ _ h => nomatch h) start.1, by rw [start.2]; exact Nat.le_refl _⟩
 
 /-- **Math:** let the three pieces of code come back with first, look(x) and next(x) for every x. If 4096 + room ≤ N, where room is what the first thing, all pictures and all steps can take, then the file plays
 reel(look, next, nanos, count, first).

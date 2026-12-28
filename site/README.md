@@ -2,7 +2,7 @@
 
 The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, a code explorer, Game of Life, and the chat log.
 
-- **`index.html`:** the page. The only thing that gets filled in is the size of Game of Life, from `Demo/Program.lean`.
+- **`index.html`:** the page. It goes on the site as it is.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
@@ -128,6 +128,13 @@ Change `ideas.json`. A part goes in once it's on main, so there are only two kin
 
 - **`ideas`:** what's built. `on` names the files of the library that show it. `gap` says what its limits are. If it's a tool or a check and not a proof, `how` says so, and `unproved` says why nobody has to trust it, or who does.
 - **`trusted`:** what isn't proved, and what everything else depends on. Each one needs `does` (what we trust), `why` (why there's no proof), `wrong` (what happens if it's wrong) and `tested` (how far it's checked). `on` and `defs` name the definitions in the library that say it, and Lean's links to those become the lines over the border. For something without a definition, `marks` or `rests` do that. A theorem that says one of the names under `unless` doesn't count: where values go inside a whole program is up to us, and not to Lean's runtime.
+
+The goal itself stands once, in `goal` at the top of the file, and the map shows it on its first note. Everything else in `ideas` and `trusted`, and every definition under `defs`, says how the goal needs it, right after what it's for. That's one of these two:
+
+- **`goal`:** how our goal needs this, or what would go wrong without it. If another part needs it and the goal needs that one, say so. A sentence that would fit any other part as well says nothing.
+- **`extra`:** what it's there for, if compiling Lean doesn't need it. Lean can help to find out: it knows if the code for lists, strings and the like really uses something.
+
+`make.py` stops if one has neither, or both.
 
 `lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
 
