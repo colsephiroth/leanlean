@@ -1,0 +1,117 @@
+# Do ordinary Lean programs still compile, and do they still give the same answers as with Lean's own compiler? Corpus/README.md says which programs, and how that's tried.
+#
+# On a pull request that can make a difference, this tries every function that Corpus/count.jsonl says compiles, and nothing else. Each one gets a lot of time, so it doesn't matter how busy the computer is.
+# Once a day, it also tries all the rest on main. When something compiles that didn't before, the run's page says so. Then `count.jsonl` can have it, and from then on a pull request can't lose it unnoticed.
+#
+# No merge waits for this. When something got lost on main, it opens an issue, and closes it again once everything is back.
+# To run it at once: Actions > Try ordinary programs > Run workflow.
+name: Try ordinary programs
+
+on:
+  schedule:
+    - cron: "17 9 * * *"   # by UTC, so it's night in New York
+  workflow_dispatch:
+  pull_request:
+    paths: [LeanLean/**, LeanLean.lean, Corpus/**, scripts/Corpus.lean, scripts/Said.lean, scripts/corpus.*, lakefile.toml, lean-toolchain, .github/workflows/corpus.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    name: compile and compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: See if anything has changed since this passed
+        id: look
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # If GitHub doesn't answer, everything runs.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/corpus.yml/runs?branch=main&status=success&per_page=20" --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- LeanLean LeanLean.lean Corpus scripts lean-toolchain lakefile.toml lake-manifest.json .github/workflows/corpus.yml; then
+            echo "::notice::Neither the compiler nor the programs have changed since this passed, so there's nothing to try today."
+            echo "skip=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get the Lean that lean-toolchain asks for
+        if: steps.look.outputs.skip != 'yes'
+        run: |
+          version=$(sed 's|^leanprover/lean4:||' lean-toolchain)
+          mkdir ~/lean
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" | tar x --zstd --strip-components=1 -C ~/lean
+          echo "$HOME/lean/bin" >> "$GITHUB_PATH"
+      # Only main's own check writes this, after every proof has passed. check.yml says more. Whatever has changed since then gets built here.
+      - name: Start from what main has built
+        if: steps.look.outputs.skip != 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake
+          key: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
+      - name: Build the compiler, and the tool that tries the programs
+        if: steps.look.outputs.skip != 'yes'
+        run: python3 -I scripts/corpus.py build
+      - name: Does Corpus/Count.md say what's in Corpus/count.jsonl?
+        if: steps.look.outputs.skip != 'yes'
+        run: |
+          python3 -I scripts/corpus.py page Corpus/count.jsonl
+          git diff --exit-code Corpus/Count.md
+      - name: Do the programs that only print still print the right thing with Lean's own compiler?
+        if: steps.look.outputs.skip != 'yes'
+        run: python3 -I scripts/corpus.py said
+      - name: Does everything still compile, with the same answers?
+        if: steps.look.outputs.skip != 'yes'
+        run: python3 -I scripts/corpus.py check
+      - name: Try all the rest too
+        if: github.event_name != 'pull_request' && steps.look.outputs.skip != 'yes'
+        run: |
+          # Its answers have to be right too. What's only slower today doesn't count, because the step before had more time.
+          python3 -I scripts/corpus.py count new.jsonl
+          { echo '```'; python3 -I scripts/corpus.py compare Corpus/count.jsonl new.jsonl | grep -v ^::error || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the new count
+        if: always() && github.event_name != 'pull_request' && steps.look.outputs.skip != 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: count
+          path: new.jsonl
+          if-no-files-found: ignore
+
+  tell:
+    name: say if something got lost
+    needs: corpus
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/tell.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PASSED: ${{ needs.corpus.result == 'success' }}
+          JOBS: compile and compare
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Something in the corpus doesn't work any more
+          MEANS: An ordinary Lean program that compiled before doesn't any more, or it gives another answer than with Lean's own compiler. The proofs are checked somewhere else, so they still hold.
