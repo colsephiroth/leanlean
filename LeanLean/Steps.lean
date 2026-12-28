@@ -35,7 +35,7 @@ theorem of_heq {α : Type} {p : α → Prop} {x w : α} (h : p x) (same : HEq w 
 **Math:** if r₁ ≠ 0, then Fine(r₂, (r₁, y) :: R) and b ≤ left(r₂) + n. If r₁ = 0, then Fine(r₂, R) and b < n.
 
 **English:** the word stands for the right answer, and whoever called has it now. 0 means that there wasn't enough room, and then everything that went in is cleaned up. The rest is for the claim about how much room is
-enough: if `b` boxes were free at the start, then at most `n` of them are gone, and it fails only if there were fewer than `n`. -/
+enough: if there were `b` boxes at the start that nobody had ever used, then at most `n` of them are used now, and it fails only if there were fewer than `n`. Cells that somebody gave back don't count. -/
 structure Gives (C : Counts L) (desk : Word) (y : Made) (R : List Holder) (b n : Nat) (r : Word × Pool) : Prop where
   found : r.1 ≠ 0 → Fine C desk r.2.bytes.out (.value r.1 y :: R) ∧ b ≤ r.2.bytes.out.left desk + n
   none  : r.1 = 0 → Fine C desk r.2.bytes.out R ∧ b < n
@@ -56,7 +56,7 @@ theorem Gives.fail {y : Made} {b n : Nat} {P : Pool} (h : Fine C desk P.bytes.ou
 
 **Math:** let enough be n ≤ b. If r₁ ≠ 0, then there's a v with m ⇝ ok v and Fine(r₂, (r₁, v) :: R). If r₁ = 0, then m ⇝ error and Fine(r₂, R). In both cases, b ≤ left(r₂) + n.
 
-**English:** the word stands for an answer that the function really can have, and 0 is the error. If there were `n` boxes in a row at the start, then no `make` failed. -/
+**English:** the word stands for an answer that the function really can have, and 0 is the error. If there were `n` boxes at the start that nobody had ever used, then no `make` failed. -/
 structure GivesNew (C : Counts L) (desk : Word) {β : Type} (made : β → Made) (m : Asks 64 β) (R : List Holder) (b n : Nat) (r : Word × Pool) : Prop where
   found : r.1 ≠ 0 → ∃ v, m.Comes (n ≤ b) (.ok v) ∧ Fine C desk r.2.bytes.out (.value r.1 (made v) :: R)
   none  : r.1 = 0 → m.Comes (n ≤ b) (.error .outOfMemory) ∧ Fine C desk r.2.bytes.out R
@@ -395,7 +395,8 @@ theorem noted_u64 (n : UInt64) : n = UInt64.ofBitVec (noted n.toBitVec) := rfl
 **English:** call this code with `x`, which has the desk, the words of the arguments and the pool in it. It always comes back, it's safe, and it changes nothing outside the pool. What it answers is a word and the pool:
 
 - If the word isn't 0, it stands for `v`, and whoever called has it now.
-- If it's 0, there wasn't enough room. That happens only if fewer than `room` boxes in a row were free.
+- If it's 0, there wasn't enough room. That happens only if there were fewer than `room` boxes that nobody had ever used. Free cells don't count: the code uses them first, but this doesn't say so. `Tests/X86/PoolCheats.lean`
+  shows what that leaves open.
 
 Either way, everybody else in `others` still has exactly what they had. The arguments belong to the function: it changes them in place, uses their cells again or gives them back, and it can do that only with cells that
 nobody else has. Not one cell gets lost, and none is given back twice. The pool still has all the boxes that it had. -/
@@ -406,8 +407,8 @@ def Makes (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Pass
 
 **Math:** ∃ r. Returns(code, x, r) ∧ GivesNew(desk, m, others, left(P), room, r) ∧ dom(P) ⊆ dom(r₂)
 
-**English:** the same promise, and 0 is the function's own error. Everything that `make` says is in `m`: which value there is if there was room, and what the function does if there wasn't. If `room` boxes in a row
-were free, every `make` got its value. If not, some of them may have failed, and nothing here says which. -/
+**English:** the same promise, and 0 is the function's own error. Everything that `make` says is in `m`: which value there is if there was room, and what the function does if there wasn't. If there were
+`room` boxes that nobody had ever used, every `make` got its value. If not, some of them may have failed, and nothing here says which. -/
 def MakesNew (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (m : Asks 64 β) (others : List Holder) (P : Pool 64) (room : Nat) (stack : Nat := 0) : Prop :=
   ∃ r : Word × Pool 64, Returns T code x r stack ∧ GivesNew C desk MadeOf.made m others (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 

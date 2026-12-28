@@ -56,7 +56,7 @@ example (r : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, 
   let ⟨m, start⟩ := can_start is r flags replies
   ⟨i, m, is, start⟩
 
-/-- The whole file. -/
-example : main.file.length = 19844 := by decide +kernel
+/-- The whole file: about 20 kB, and that's what the README and the site say. It isn't the exact number, because that changes with nearly everything we do to the compiler. `lake exe program` says it. -/
+example : 15000 < main.file.length ∧ main.file.length < 25000 := by decide +kernel
 
 end Life

@@ -127,6 +127,87 @@ error: I can't describe yet what a value of this type is made of:
 #guard_msgs in
 compile_def Vec.head
 
+/-! ## Constructors that never run
+
+Lean's compiler can put something else in the place of a constructor. Then the type doesn't say what's in memory, and code that goes by the type would read the wrong boxes. The one for `Hashed.isDeep` would give back a piece
+of `nodes`, and `X86/NativeValues.lean` shows it doing that. -/
+
+/--
+error: I can't turn this into x86-64 code yet:
+  h
+So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def Hashed.isDeep
+
+/-- It's the same without the `@&`. -/
+def keepsHashed (h : Hashed) : Bool := match h with | .leaf => false | .one deep _ => deep
+/--
+error: So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def keepsHashed
+
+def firstHashed (hs : @& List Hashed) : Bool := match hs with | .one deep _ :: _ => deep | _ => false
+/--
+error: I can't turn this into x86-64 code yet:
+  hs.head
+So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def firstHashed
+
+/-- One of Lean's own types. Whether it's a `have` is in the cell, behind a number with the hash in it. -/
+def isHave (e : @& Lean.Expr) : Bool := match e with | .letE _ _ _ _ nondep => nondep | _ => false
+/--
+error: I can't turn this into x86-64 code yet:
+  e
+So far I can't look into a value of type 'Lean.Expr', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def isHave
+
+/-- A choice between names can have a computed field too. -/
+inductive Coin where
+  | heads
+  | tails
+with
+  @[computed_field] worth : Coin → UInt64
+    | .heads => 5
+    | .tails => 6
+def Coin.isHeads (c : Coin) : Bool := match c with | heads => true | tails => false
+/--
+error: So far I can't look into a value of type 'Tests.Values.Coin', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def Coin.isHeads
+
+/-! Anybody can do that to a type of their own. -/
+
+structure Turned where
+  x : UInt64
+  y : UInt64
+unsafe def Turned.flipped (x y : UInt64) : Turned := unsafeCast (y, x)
+attribute [implemented_by Turned.flipped] Turned.mk
+def Turned.getX (p : @& Turned) : UInt64 := p.x
+/--
+error: I can't turn this into x86-64 code yet:
+  p
+So far I can't look into a value of type 'Tests.Values.Turned', or make one. When a program runs, 'Tests.Values.Turned.flipped' takes the place of 'Tests.Values.Turned.mk', so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def Turned.getX
+
+structure Handle where
+  number : UInt64
+attribute [extern "make_handle"] Handle.mk
+def Handle.get (h : Handle) : UInt64 := h.number
+/--
+error: So far I can't look into a value of type 'Tests.Values.Handle', or make one. When a program runs, code that isn't Lean takes the place of 'Tests.Values.Handle.mk', so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+compile_def Handle.get
+
 /-! ## What it does with it -/
 
 def anyLength {α : Type} (xs : @& List α) : Bool := xs.isEmpty

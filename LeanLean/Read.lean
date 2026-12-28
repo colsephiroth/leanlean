@@ -826,6 +826,8 @@ where
     | mkApp2 (.const ``Prod _) α β => return (← inside α) || (← inside β)
     | mkApp2 (.const ``Permission _) .. => return true
     | _ =>
+      -- `Owns p x` is a permission too. Its type says everything that's in there by now, so nobody should write that out only to ask this.
+      if (← whnfR type).isAppOf ``Permission then return true
       if let some b := (← get).carried[type]? then return b
       let b := !(← Once.atoms .copy (← known type)).isEmpty
       modify fun s => { s with carried := s.carried.insert type b }
@@ -1852,6 +1854,7 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
     let choice ← if isPlain then pure false else isChoiceType w.type
     unless isPlain || choice || (← isValueType w.type) do oops w.hole "I don't know yet what something like this looks like in memory."
     if (← whnf (madeAs w.type (← madeOf w.type) w.hole)).isConstOf ``Made.other then
+      if let some c := (← whnf w.type).getAppFn.constName? then if let some why ← swapped? c then oops w.hole why
       oops w.hole m!"I don't know yet what something of this type looks like in memory:{indentExpr w.type}"
     let word := mkApp2 (sized ``Piece.number) w.piece w.place
     let k ← loadPart w.loan w.piece w.place (mkApp (mkConst ``UInt64.ofBitVec) word) (.proj ``And 0 w.there) true
@@ -1904,6 +1907,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let type ← whnf (← inferType v)
   let .const c us := type.getAppFn | oops v "I can't look into a value of this type yet."
   let .inductInfo info ← getConstInfo c | oops v "I can't look into a value of this type yet."
+  if let some why ← swapped? c then oops v why
   let inst ← madeOf type
   if let some h := inst.getAppFn.constName? then if (← byHand? (mkConst h)).isSome then oops v m!"'{h}' says what this is made of, and somebody wrote that by hand. I can only look into a value if I worked that out myself."
   if let some i ← onlyField? c then

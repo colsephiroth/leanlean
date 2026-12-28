@@ -490,7 +490,7 @@ footer{margin-top:20px}
 <figure class="film">
 <div class="screen" data-sk="btn"><canvas id="film" width="640" height="440" role="img" aria-label="Game of Life. A pattern in the top left corner sends out gliders, one after the other. They come back in on the other side, and in the end they run into the pattern that made them."></canvas></div>
 <div class="reel"><button type="button" id="play" disabled>Play</button><button type="button" id="again0" disabled>Start over</button><span id="at" class="note">Getting the pictures…</span></div>
-<figcaption class="stick" data-sk="idea"><h3>This is a whole program, written in Lean</h3><p>It plays Conway's Game of Life. It became a file of <b><!--size-->19,844<!--/size--> bytes</b> with nothing in it from C or from Lean's runtime, and it's proved that every cell in all 840 pictures is the way the rules say.</p></figcaption>
+<figcaption class="stick" data-sk="idea"><h3>This is a whole program, written in Lean</h3><p>It plays Conway's Game of Life. It became a file of <b>about 20 kB</b> with nothing in it from C or from Lean's runtime, and it's proved that every cell in all 840 pictures is the way the rules say.</p></figcaption>
 <p class="note">You're watching a recording: these are the pictures that the program printed on Linux, at the speed it asks for.</p>
 </figure></div></div>
 
@@ -594,7 +594,7 @@ Plays(main.file, film(840, world(gun)))</p></div></div>
 <section id="gol" aria-labelledby="gh">
 <div class="band game"><div class="in">
 <h1 id="gh">Game of Life</h1>
-<p class="lead">A whole program, written in Lean and compiled with LeanLean. It's a file of <!--size-->19,844<!--/size--> bytes with nothing in it from C or from Lean's runtime. For all 840 pictures, it's proved that every cell is the way the rules say. Press one to check it yourself.</p>
+<p class="lead">A whole program, written in Lean and compiled with LeanLean. It's a file of about 20 kB with nothing in it from C or from Lean's runtime. For all 840 pictures, it's proved that every cell is the way the rules say. Press one to check it yourself.</p>
 <div class="stage">
 <div><div class="screen" data-sk="btn"><canvas id="film2" width="1280" height="880" tabindex="0" role="application" aria-label="The board of Game of Life, 64 cells wide and 44 high. The arrow keys go from cell to cell." aria-describedby="told"></canvas></div>
 <div class="reel"><button type="button" id="play2" disabled>Play</button><span class="step"><button type="button" id="back2" disabled aria-label="One picture back">‹</button><button type="button" id="next2" disabled aria-label="One picture on">›</button></span><input type="range" id="slide2" min="0" max="839" value="0" disabled aria-label="Which picture"><span id="at2" class="note">Getting the pictures…</span></div></div>

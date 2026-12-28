@@ -128,6 +128,32 @@ Lean runs this check by itself on every new function in a file that imports Lean
 - **Math:** reverse needs neither map. head? needs α → 1, because it drops the rest of the list. replicate needs both α → α × α and α → 1, because a list of length 0 forgets the value.
 - **English:** Lean's own functions work on memory you own, wherever they can. About half of the functions in Lean's `List` never copy an item, so those work for a list of blocks.
 
+Something that you must use can also get lost because a function stops early. In a `do` block, one line can end the whole block, and what comes after it doesn't run then. In `New`, that's every line that asks for memory. So the check looks at that way out too:
+
+```lean
+def slow (c : Change) : New String := do
+  let ⟨_b, _⟩ ← Buf.new 16
+  return c.save
+-- error: `c` gets lost if `Buf.new 16` fails.
+
+def saveFirst (c : Change) : New String := do
+  let text := c.save
+  let ⟨_b, _⟩ ← Buf.new 16
+  return text
+
+def saveOrUndo (c : Change) : New String := do
+  match ← observing (Buf.new 16) with
+  | .ok ⟨_b, _⟩ => return c.save
+  | .error e => c.undo; throw e
+```
+
+- **Math:** if there's a block of 16 boxes, slow(c) = saveFirst(c) = saveOrUndo(c) = save(c). Otherwise all three are the error. slow(c) then has nothing in it that comes from c, saveFirst(c) worked out save(c) before that, and saveOrUndo(c) did undo(c).
+- **English:** `slow` could end with a change that nobody saved or threw away. `saveFirst` saves it before anything can go wrong. `saveOrUndo` looks at the error first, and says what happens to the change in both cases.
+
+It's the same in `Option`, `Except` and `IO`, for a `throw`, and for a loop that can stop. `a && b` and `x.getD b` may not work out `b` either. The check follows this through your own functions and finds out which lines can't fail, like `b.free`, or one with a `catch` around it. What comes after those is fine.
+
+What you hand to a function counts as used, also if that function ends with an error. Not losing it is up to that function, and the check has looked at it where it was written. The exception is a function that isn't written in Lean: nobody checks what that one does with it.
+
 The check isn't proved. It's there for early, readable errors. The compiler keeps its own account of permissions, which is proved, so it refuses bad and made-up permissions without asking the check. The check also stops someone from making up a permission, which Lean's `private` alone doesn't. It sees functions that are written in a file. A program that adds functions to Lean behind its back gets past it, but not past the compiler.
 
 ## When something goes wrong
@@ -179,6 +205,7 @@ It's an ordinary Lean lint, so nothing stops building because of it, unless you 
 | A search that finds nothing and still gives a number or a place | `[1, 2].idxOf 9` is 2, and `"ab".find 'x'` is the end of the text | if Lean can't rule it out and nobody checks the answer |
 | A plain `+`, `-`, `*` or `-x` on numbers with a fixed size | `200 + 100` is 44 in a `UInt8` | if Lean can't show that the answer fits |
 | Making such a number from a bigger one | `Nat.toUInt8 300` is 44 | the same |
+| Moving the bits of such a number too far, with `<<<` or `>>>` | `x >>> 70` is `x >>> 6` for a `UInt64` | if Lean can't show that there are that many places. For a number that's written there, like 70, it knows |
 | A change to a list that does nothing | `[1, 2].set 9 0` is `[1, 2]`, and `[].tail` is `[]` | if Lean can't show that the place is there |
 | A list that ends too early | `[1, 2].zip [3]` is `[(1, 3)]`, and `[1, 2].take 9` is `[1, 2]` | if Lean can't show that there's enough |
 
@@ -199,7 +226,12 @@ Your own code is whatever is in the same package. A function from somewhere else
 
 What gets through:
 
-- a few that are the point, or that nearly everybody means: a `BitVec` and a `Fin`, which are made for wrapping around, bits that fall out with `<<<`, powers, and pieces of a text
+- a few that are the point, or that nearly everybody means: a `BitVec` and a `Fin`, which are made for wrapping around, bits that fall out with `<<<`, powers, and pieces of a text. On a `BitVec`, `x >>> 70` is right as it is: every bit is gone, so it's 0
+- the same bits read with a sign and without one: `(-1 : Int64).toUInt64` is 18446744073709551615, and `(200 : UInt8).toInt8` is -56
+- the smallest number with a sign, which has nothing on the other side of 0: `(-128 : Int8) / -1` and `(-128 : Int8).abs` are both -128
+- math that somebody else's function does, or that's called by its name and not written as `+`: `[200, 100].sum` is 44 for `UInt8`, and so is `(200 : UInt8).add 100`. Only `shiftLeft` and `shiftRight` count by name too
+- pieces of an array that stop at its end, like `xs[2:10]`, and `splitAt` for a list
+- what doesn't fit when it comes from a letter or a `Float`: `'Ā'.toUInt8` is 0, and a `Float` of 10³⁰ becomes 255
 - everything that Lean tries to rule out, if it's in a function from another package, with either setting
 - a search whose answer gets checked, but then used anyway
 - a function that isn't written in Lean and doesn't come with Lean
@@ -270,6 +302,8 @@ They're ordinary functions in `LeanLean/Named.lean`, each with such a theorem be
 | `wrappingAdd`, `wrappingSub`, `wrappingMul`, `wrappingNeg` | `UInt8` to `UInt64`, `Int8` to `Int64`, `USize` and `ISize` | it goes on at the other end |
 | `saturatingAdd`, `saturatingSub`, `saturatingMul` | the same, and `saturatingSub` for a `Nat` | it stops at the biggest or the smallest number |
 | `checkedAdd`, `checkedSub`, `checkedMul`, `checkedDiv`, `checkedMod` | the same, but the last two only from 0 on. For a `Nat`, `checkedSub`, `checkedDiv` and `checkedMod` | `none` |
+| `wrappingShiftLeft`, `wrappingShiftRight` | all of those again | after the last place, it starts again at 0 |
+| `checkedShiftLeft`, `checkedShiftRight` | the same | `none` if there aren't that many places |
 | `ofNatWrapping`, `ofIntWrapping`, `ofNat?`, `ofInt?`, and Lean's own `ofNatClamp`, `ofIntClamp` and `Int.toNat?` | making one of those numbers from a `Nat` or an `Int` | it wraps, it's `none`, or it stops |
 | `toUInt8Wrapping` and the like | making one from a bigger one of the same kind | only the lowest bits stay |
 | `setIfInBounds`, `modifyIfInBounds`, `eraseIdxIfInBounds`, `insertIdxIfInBounds` | `List`. Lean has most of these for `Array` | nothing changes |
@@ -289,6 +323,20 @@ def withSmallTip (price tip : UInt8) (_ : price.toNat + tip.toNat < 2 ^ 8 := by 
 
 - **Math:** withTip(p, t) = (p + t) mod 2⁸. withSmallTip(p, t) is there only if p + t < 2⁸, and then it's p + t.
 - **English:** a price of 200 and a tip of 100 make 44. The second one has a [rule](#rules-for-values) that this can't happen, so its `+` is fine. The warning writes out that rule, ready to paste. An `if` in the function would do as well.
+
+Moving bits has the same trap:
+
+```lean
+example (x : UInt64) : x >>> 70 = x >>> 6 := rfl
+
+def tooFar (x : UInt64) : UInt64 := x >>> 70
+-- `x >>> 70` quietly moves the bits by 6, because a `UInt64` has only 64 of them.
+
+example (x y : UInt64) : (x.wrappingShiftRight y).toNat = x.toNat / 2 ^ (y.toNat % 64) := x.toNat_wrappingShiftRight y
+```
+
+- **Math:** tooFar(x) = ⌊x / 2⁶⌋, and not ⌊x / 2⁷⁰⌋ = 0. wrappingShiftRight(x, y) = ⌊x / 2^(y mod 64)⌋.
+- **English:** after 63 places, it starts again at 0. The chip does that too, so it's fast, and `wrappingShiftRight` is for when you want it. `x >>> (n % 64)` gets no warning, because Lean sees that it can't go too far.
 
 This changes nothing about what a program does, and in other people's code it's never more than a warning. If you want to be sure, there's the strict mode. Then code with a made-up answer doesn't build, unless a name says so:
 

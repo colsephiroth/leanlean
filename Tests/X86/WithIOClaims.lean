@@ -6,7 +6,7 @@ namespace Tests.Making
 open LeanLean Compile LeanLean.X86
 open ST.Internal (Void)
 
-/-- **Math:** for all x, y and every world, the code always comes back from (x, y) with bothOf(x, y), or with 0 if there are less than room(bothOf, x, y) boxes -/
+/-- **Math:** for all x, y and every world, the code always comes back from (x, y) with bothOf(x, y), or with 0 if there were fewer than room(bothOf, x, y) boxes that nobody had ever used -/
 theorem bothOf_compiled (x y : UInt64) (world : Void IO.RealWorld) (desk : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out others) :
     Makes linux bothOf.code leanCounts desk (desk, x, y, P) (bothOf x y world) others P (bothOf.room x y world) 288 := bothOf.compiled x y world desk others P h
 
