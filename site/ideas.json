@@ -1931,7 +1931,10 @@
     "Tests/Arm/Proofs.lean",
     "Tests/Decided.lean",
     "Tests/X86/Decided.lean",
-    "Tests/Arm/Decided.lean"
+    "Tests/Arm/Decided.lean",
+    "Tests/Places.lean",
+    "Tests/X86/Places.lean",
+    "Tests/Arm/Places.lean"
    ],
    "defs": [
     {
@@ -2394,7 +2397,7 @@
    "id": "strings",
    "name": "Make and change strings",
    "state": "built",
-   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. If nobody else has the string and there's room, more goes in right where it is.",
+   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "goal": "Nearly every name in Lean is made of strings, and every error message ends up as one. The C code that Lean writes today is text too.",
    "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",

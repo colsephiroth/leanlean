@@ -41,6 +41,7 @@ import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ways
+import Tests.Arm.Places
 import Tests.Arm.Algebra
 
 /-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder
