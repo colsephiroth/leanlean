@@ -1466,6 +1466,8 @@ MAKES = {
     "twoOf": (["bare word"], WORDS, lambda x: [x, x], lambda x: 2 * (CONS + BOX), None),
     "between": (["bare word", WORDS], ("list", WORDS), lambda x, xs: [[x, x], xs, [(x + 1) % 2**64] * 2], lambda x, xs: 4 * (CONS + BOX) + 3 * CONS, None),
     "threeOf": ([NATS], ("list", NATS), lambda xs: [[x] * 3 for x in xs], lambda xs: 4 * CONS * len(xs), None),
+    "fourMore": (["nat"], NATS, lambda x: [x] * 4, lambda x: 4 * CONS, None),
+    "fourOf": ([NATS], ("list", NATS), lambda xs: [[x] * 4 for x in xs], lambda xs: 5 * CONS * len(xs), None),
     "head": ([NATS], ("option", "nat"), lambda xs: (xs[0],) if xs else None, lambda xs: 16, None),
     "tryAdd": (["bare word"] * 2, ("option", "word"), lambda x, y: (x + y,) if x + y < 2**64 else None, lambda x, y: 16 + BOX, None),
     "firstOnes": ([NATS, "nat"], NATS, lambda xs, n: xs[:n], lambda xs, n: CONS * len(xs) + downs(n, xs), lambda xs, n: downs(n, xs)),
