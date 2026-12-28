@@ -562,6 +562,26 @@ That isn't possible: a `Buf` may not be copied.
 #guard_msgs in
 def copiesInside (b : Buf) : Buf × Buf := callsTwice 1 fun _ => b
 
+/-! A function that only gets called may look at things as often as it likes. But what it looks at has to be there for as long. -/
+
+def looksEachTime (b : Buf) (xs : List Nat) : Nat × Buf := (xs.foldl (fun sum x => sum + x + size b) 0, b)
+
+/--
+error: `b` is kept inside a function that could run many times.
+That isn't possible: a `Buf` may not be copied.
+-/
+#guard_msgs in
+def usesEachTime (b : Buf) (xs : List Nat) : List Buf := xs.foldl (fun bs _ => b :: bs) []
+
+def callAndSet (f : Unit → Nat) (b : Buf) (h : 0 < b.size) : Buf × Nat := (b.set 0 7, f ())
+/--
+error: `b` is gone here.
+It was already used up on this line. There's only one: a `Buf` may not be copied.
+To look at it, do that before you use it up.
+-/
+#guard_msgs in
+def looksTooLate (b : Buf) (h : 0 < b.size) : Buf × Nat := callAndSet (fun _ => size b) b h
+
 structure Later where
   run : Nat → String
 def later (f : Nat → String) : Later := ⟨f⟩

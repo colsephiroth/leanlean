@@ -584,10 +584,12 @@ where
       let mut inside ← finishAll xs (← visit call (mkAppN e xs))
       if n.outlives then inside ← takesAll inside
       if n.needs.isEmpty then return inside
+      -- If it only ever gets called, with all its arguments, then it runs right there, and nobody keeps it. So it may look at things as often as it likes.
+      let inPlace := n.inPlace || !n.outlives && xs.size ≤ n.calls && !(← whnf (← inferType (mkAppN e xs))).isForall
       for (x, v) in inside.vars do
-        for m in if n.inPlace then v.used else v.used ++ v.read do
+        for m in if inPlace then v.used else v.used ++ v.read do
           let type ← typeOfPart x m.path
-          if ← isFunction type then need x { needs := n.needs, calls := 0 }
+          if ← isFunction type then need x { needs := n.needs, calls := if inPlace then 100 else 0 }
           kept type { say := m!"", var := ← x.getUserName, nth := m.nth } n.needs step
       return { inside with dead := false }
   /-- Nobody knows when a task is done with something that it looks at. So a loan isn't enough, and it has to take it. -/
@@ -831,11 +833,9 @@ where
           out ← out.andThen (← mention x [] lend)
         else if !matters || (n.calls = 0 && !arg.isLambda && !(← isAction (← inferType arg))) then
           out ← out.andThen (← visit call arg)
-        else if inPlace then
-          -- The loop starts once everything else is worked out, so what each turn looks at has to be there after that.
-          onLoan ← onLoan.andThen (← later call arg n)
         else
-          out ← out.andThen (← later call arg n step)
+          -- It runs once everything else is worked out, so what it looks at has to be there after that.
+          onLoan ← onLoan.andThen (← later call arg n step)
       else
         let u ← visit call arg (lend := isMarkedBorrowed dom)
         if (← partOf? arg).isNone then out ← out.andThen u
