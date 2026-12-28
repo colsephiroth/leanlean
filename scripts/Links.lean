@@ -716,11 +716,11 @@ open Listing LeanLean LeanLean.Compile in
 unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.FilePath) (options : Options) : IO (Array Json) := do
   let bytesOf (code : Name) : IO (List Byte) := IO.ofExcept (env.evalConst (List Byte) {} (if env.contains (code ++ `packed) then code ++ `packed else code))
   -- How an instruction is written comes from the same place as in the comparison with real chips, and an assembler that other people wrote reads it there.
-  let words {I : Type} (file : String) (chip : Name) : IO (I → String) := do
-    let env ← definitionsOf env s!"scripts/{file}.lean" [`LeanLean, chip] [`name, `name32, `name8, `orSp, `place, `spelled]
+  let words {I : Type} (chip : Name) : IO (I → String) := do
+    let env ← definitionsOf env s!"LeanLean/{chip}/Spelled.lean" [`LeanLean, `LeanLean ++ chip] [`name, `name32, `name8, `orSp, `place, `spelled]
     IO.ofExcept (unsafe env.evalConst (I → String) {} `spelled)
-  let x86 : X86.Instr → String ← words "CasesX86" `LeanLean.X86
-  let arm : Arm.Instr → String ← words "CasesArm" `LeanLean.Arm
+  let x86 : X86.Instr → String ← words `X86
+  let arm : Arm.Instr → String ← words `Arm
   -- Each program, by the file of the function that it's for. What isn't in a file is a part that the compiler made for a function: the turns of a loop, or the version that takes care of memory.
   let mut programs : NameMap (Array (Name × Name × Bool)) := {}
   for m in modules do

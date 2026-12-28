@@ -3,9 +3,12 @@
  * `list.js` has the list of everything, and `items/NAME.js` all there is about one thing. The tool in this folder made both out of the finished build. Nothing here works anything out about a proof. It only puts what Lean
  * says next to what somebody wrote about it. What a person wrote is set in handwriting, and all the rest in type. */
 const $ = id => document.getElementById(id), H = explorer.head, LIST = explorer.list, at = new Map(LIST.map((x, i) => [x.name, i]));
+/** The name in a web address, with only letters, digits and hyphens, because some places drop the rest. */
+const key = n => n.replace(/[^A-Za-z0-9]/g, c => c == '.' ? '-' : c == '_' ? '--' : `-u${c.codePointAt(0).toString(16)}-`), names = new Map(LIST.map(x => [key(x.name), x.name]));
+const named = h => names.get(h) || decodeURIComponent(h);
 const list_ = x => x || [], plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n == 1 ? one : many}`;
 const last = n => n.split('.').pop(), dir = x => x.module.split('.').slice(0, 2).join('.');
-const link = (n, text) => at.has(n) ? `<a href="#${encodeURIComponent(n)}">${text || esc(n)}</a>` : `<span>${text || esc(n)}</span>`;
+const link = (n, text) => at.has(n) ? `<a href="#${key(n)}">${text || esc(n)}</a>` : `<span>${text || esc(n)}</span>`;
 const source = (x, words) => { const f = x.module.replaceAll('.', '/') + '.lean'; return H.repo && H.commit ? `<a href="${H.repo}/blob/${H.commit}/${f}#L${x.line}">${f}, line ${x.line}</a>` : `${f}, line ${x.line}` };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
@@ -114,7 +117,7 @@ function lights() {
 function map(d) {
   const me = at.get(d.name), x = LIST[me], down = [...new Set([...list_(x.says), ...list_(x.uses)])].filter(i => i != me), up = LIST.map((y, i) => i).filter(i => i != me && (list_(LIST[i].says).includes(me) || list_(LIST[i].uses).includes(me)));
   if (!down.length && !up.length) return '';
-  const some = (l, k) => l.slice(0, 9).map(i => `<a class="node${LIST[i].kind == 'theorem' ? ' claim_' : ''}" data-side="${k}" data-in="${k == 'up' ? list_(LIST[i].says).includes(me) : list_(x.says).includes(i)}" href="#${encodeURIComponent(LIST[i].name)}">${esc(LIST[i].name.replace(/^(LeanLean|Tests)\./, ''))}<small>${LIST[i].kind == 'theorem' ? 'claim' : LIST[i].kind}</small></a>`).join('') + (l.length > 9 ? `<p class="note">and ${l.length - 9} more</p>` : '') || '<p class="note">Nothing in this project.</p>';
+  const some = (l, k) => l.slice(0, 9).map(i => `<a class="node${LIST[i].kind == 'theorem' ? ' claim_' : ''}" data-side="${k}" data-in="${k == 'up' ? list_(LIST[i].says).includes(me) : list_(x.says).includes(i)}" href="#${key(LIST[i].name)}">${esc(LIST[i].name.replace(/^(LeanLean|Tests)\./, ''))}<small>${LIST[i].kind == 'theorem' ? 'claim' : LIST[i].kind}</small></a>`).join('') + (l.length > 9 ? `<p class="note">and ${l.length - 9} more</p>` : '') || '<p class="note">Nothing in this project.</p>';
   return `<h2>What rests on what</h2><p class="lead">Lean gives these links. A solid line means that you need the one to know what the other says, and a dashed line that only the proof or the body mentions it. Claims have a green border.</p>
 <div class="map" id="map"><svg aria-hidden="true"></svg><div><h4>It rests on</h4>${some(down, 'down')}</div><div><span class="node me">${esc(last(d.name))}<small>${d.kind == 'theorem' ? 'claim' : d.kind}</small></span></div><div><h4>These rest on it</h4>${some(up, 'up')}</div></div>`;
 }
@@ -170,23 +173,23 @@ function home() {
   document.title = `${H.name} proofs`; shown = null;
   const by = new Map(); for (const x of LIST) { const k = dir(x); if (!by.has(k)) by.set(k, []); by.get(k).push(x) }
   const done = l => l.filter(x => !x.wrong && !x.missing).length, wrong = LIST.filter(x => x.wrong), claims = LIST.filter(x => x.kind == 'theorem'), chips = LIST.filter(x => list_(x.chips).length);
-  $('main').innerHTML = `<p class="big">${plural(claims.length, 'claim')}, and what each one is worth.</p>${H.goal ? `<p class="goal hand"><b>What all of this is for:</b> ${words(H.goal)}</p>` : ''}
+  $('main').innerHTML = `<p class="big">${plural(claims.length, 'claim')}, next to their proofs.</p>${H.goal ? `<p class="goal hand"><b>What all of this is for:</b> ${words(H.goal)}</p>` : ''}
 <section class="fits"><div><b>${plural(LIST.length, 'thing')} that somebody wrote in Lean</b><ul><li>${plural(done(LIST), 'has', 'have')} all their words, and the words line up</li><li class="missing">${plural(LIST.length - done(LIST) - wrong.length, 'still lacks', 'still lack')} some</li>${wrong.length ? `<li class="wrong">${plural(wrong.length, 'has', 'have')} words that don't fit</li>` : ''}<li>${plural(chips.length, 'function')} with proved machine code</li></ul></div>
 <div class="key"><span class="hand">Handwriting is what somebody wrote. The tool can see that it's about the right step, but not if it's true.</span><span class="lean">Type comes from Lean: the finished build, after its proof checker said yes.</span></div></section>
-${H.first ? `<h2>Start here</h2><div class="chips">${H.first.filter(n => at.has(n)).map(n => `<a class="node" href="#${encodeURIComponent(n)}">${esc(n)}<small>${LIST[at.get(n)].kind == 'theorem' ? 'claim' : LIST[at.get(n)].kind}</small></a>`).join('')}</div>` : ''}
-${wrong.length ? `<h2>Words that don't fit</h2><div class="chips">${wrong.map(x => `<a class="node" href="#${encodeURIComponent(x.name)}">${esc(x.name)}</a>`).join('')}</div>` : ''}
+${H.first ? `<h2>Start here</h2><div class="chips">${H.first.filter(n => at.has(n)).map(n => `<a class="node" href="#${key(n)}">${esc(n)}<small>${LIST[at.get(n)].kind == 'theorem' ? 'claim' : LIST[at.get(n)].kind}</small></a>`).join('')}</div>` : ''}
+${wrong.length ? `<h2>Words that don't fit</h2><div class="chips">${wrong.map(x => `<a class="node" href="#${key(x.name)}">${esc(x.name)}</a>`).join('')}</div>` : ''}
 <h2>File by file</h2><div class="scroll"><table class="table"><thead><tr><th>Files</th><th>With all their words</th><th>Things</th></tr></thead><tbody>${[...by].map(([k, l]) => `<tr><td>${esc(k)}</td><td><span class="meter"><i style="width:${100 * done(l) / l.length}%"></i></span>${done(l)}</td><td>${l.length}</td></tr>`).join('')}</tbody></table></div>
 <h2>What gets checked</h2><div class="lead" style="display:grid;gap:10px"><p>Every step of a proof needs an explanation and a reason. The steps come out of the proof that Lean checked: a named fact, a case, a part of the claim, and the end. One that follows by plain logic needs no words, and the page says so.</p><p>The same goes for each way through a function, and each condition of a claim. An explanation for a step that isn't there any more is an error.</p><p>Not in the list: what Lean or a command wrote by itself, like the proof that <span class="lean">compile_def</span> makes. Those stand on the page of their function. Things without a name, like an <span class="lean">example</span>, aren't in it either.</p></div>`;
 }
 
 /* ---- the list on the left */
 function side() {
-  const q = $('find').value.trim().toLowerCase(), lacking = $('lacking').checked, now = decodeURIComponent(location.hash.slice(1)), by = new Map();
+  const q = $('find').value.trim().toLowerCase(), lacking = $('lacking').checked, now = named(location.hash.slice(1)), by = new Map();
   for (const x of LIST) { if (q && !x.name.toLowerCase().includes(q) || lacking && !x.wrong && !x.missing) continue; const k = x.module; if (!by.has(k)) by.set(k, []); by.get(k).push(x) }
-  $('list').innerHTML = [...by].map(([k, l]) => `<details${q || l.some(x => x.name == now) || by.size < 6 ? ' open' : ''}><summary>${esc(k)}<small>${l.length}</small></summary><ul>${l.slice(0, 300).map(x => `<li><a href="#${encodeURIComponent(x.name)}"${x.name == now ? ' aria-current="page"' : ''}><span class="dot${x.wrong ? ' wrong' : x.missing ? ' missing' : ''}"></span>${esc(last(x.name))}</a></li>`).join('')}</ul></details>`).join('') || '<p class="note">Nothing has that in its name.</p>';
+  $('list').innerHTML = [...by].map(([k, l]) => `<details${q || l.some(x => x.name == now) || by.size < 6 ? ' open' : ''}><summary>${esc(k)}<small>${l.length}</small></summary><ul>${l.slice(0, 300).map(x => `<li><a href="#${key(x.name)}"${x.name == now ? ' aria-current="page"' : ''}><span class="dot${x.wrong ? ' wrong' : x.missing ? ' missing' : ''}"></span>${esc(last(x.name))}</a></li>`).join('')}</ul></details>`).join('') || '<p class="note">Nothing has that in its name.</p>';
 }
 async function go() {
-  const n = decodeURIComponent(location.hash.slice(1)); $('side').classList.remove('open'); $('open').setAttribute('aria-expanded', false); side(); scrollTo(0, 0);
+  const n = named(location.hash.slice(1)); $('side').classList.remove('open'); $('open').setAttribute('aria-expanded', false); side(); scrollTo(0, 0);
   try { if (at.has(n)) await page(n); else home() } catch (e) { console.error(e); $('main').innerHTML = `<p class="gap wrong">This page didn't load: ${esc(e.message)}. Make the explorer again.</p>` }
 }
 $('name').textContent = `${H.name} proofs`;

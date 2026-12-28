@@ -135,7 +135,13 @@ def waysOf (f : Name) : MetaM (Array Way) := do
 
 /-! ## Claims -/
 
-/-- Numbers to try for the arguments of a claim, to see that its conditions can hold. -/
+/-- Is this a type of plain values, like numbers? With anything else, an example that Lean makes up says little, and working it out can take forever. -/
+partial def isPlain (t : Expr) : Bool :=
+  let t := t.consumeMData
+  if t.isAppOf ``List || t.isAppOf ``Array || t.isAppOf ``Option || t.isAppOf ``Prod then t.getAppArgs.all isPlain
+  else [``Nat, ``Int, ``Bool, ``Char, ``String, ``ByteArray, ``Unit, ``BitVec, ``Fin, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize].any t.isAppOf
+
+/-- Values to try for the arguments of a claim, to see that its conditions can hold. -/
 def someCase? (type : Expr) : MetaM (Option String) := do
   try
     withCurrHeartbeats <| withTheReader Core.Context (fun c => { c with maxHeartbeats := 20000 * 1000 }) do
@@ -151,6 +157,7 @@ def someCase? (type : Expr) : MetaM (Option String) := do
           type := b.instantiate1 v
           any := true
         else
+          unless bi.isInstImplicit || isPlain d do return none
           let v ← if d.isConstOf ``Nat then pure (mkNatLit (if bi.isExplicit then 1 else 0)) else if bi.isInstImplicit then synthInstance d else mkAppOptM ``default #[d, none]
           if bi.isExplicit then said := said.push s!"{plainName n} = {← shown (← whnfR v)}"
           type := b.instantiate1 v

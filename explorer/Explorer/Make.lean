@@ -23,6 +23,11 @@ structure Asked where
   check   : Bool := false
   /-- Put what holds now in place of what was kept. -/
   keep    : Bool := false
+  /-- Say each name before reading it, with the time in milliseconds, to find what takes long. -/
+  loud    : Bool := false
+  /-- The folder of the explorer itself. -/
+  home    : System.FilePath := "."
+
 
 /-- Every file of the project that's built, by the name that Lean has for it. -/
 partial def filesIn (project : System.FilePath) (roots : Array Name) : IO (Array Name) := do
@@ -49,8 +54,18 @@ def git (project : System.FilePath) (args : Array String) : IO String := do
 def assets : List (String × String) := [
   ("index.html", include_str "../page/index.html"), ("explorer.js", include_str "../page/explorer.js"), ("colors.js", include_str "../page/colors.js"), ("explorer.css", include_str "../page/explorer.css")]
 
-/-- Read everything that somebody asked for. -/
-unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Entry × Graph × Files) := do
+/-- Write what every page needs. -/
+def writeFrame (asked : Asked) (folder : System.FilePath) : IO Unit := do
+  IO.FS.createDirAll (folder / "items")
+  for (name, text) in assets do IO.FS.writeFile (folder / name) text
+  -- The fonts stand in this package, next to the page.
+  let fonts : System.FilePath := asked.home / "page" / "fonts"
+  if ← fonts.isDir then
+    IO.FS.createDirAll (folder / "fonts")
+    for f in ← fonts.readDir do IO.FS.writeBinFile (folder / "fonts" / f.fileName) (← IO.FS.readBinFile f.path)
+
+/-- Read everything that somebody asked for, and write a page for each. -/
+unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read × Graph) := do
   let env ← getEnv
   let roots := config.modules
   let isOurs : NameSet := env.header.moduleNames.foldl (fun s m => if rootOf roots m then s.insert m else s) {}
@@ -66,8 +81,16 @@ unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Entry
   -- The code of a function can be in another file than the function.
   let modules := env.header.moduleNames.filter isOurs.contains
   let programs ← LeanLean.Listing.programsOf env modules asked.project (← getOptions) picked.contains
+  let g := graphOf env wanted ours
+  -- For each thing, the claims that people wrote about it.
+  let mut about : NameMap (Array Name) := {}
+  for n in wanted do
+    if env.find? n matches some (.thmInfo _) then
+      for m in (((g.says.find? n).getD #[]).map (madeFor env)).toList.eraseDups do about := about.insert m (((about.find? m).getD #[]).push n)
+  if let some folder := asked.out then writeFrame asked folder
   let mut out := #[]
   for n in wanted do
+    if asked.loud then IO.eprintln s!"{← IO.monoMsNow} {n}"
     try
       let i ← liftTermElabM <| itemOf files asked.project ours programs n
       let opened := (around (← linesOf files asked.project i.module) i.line).splitOn "\n" |>.filter (·.startsWith "open ") |>.flatMap fun l => ((l.splitOn " ").drop 1).map String.toName
@@ -79,56 +102,37 @@ unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Entry
       let near := spaces ++ spaces.flatMap fun a => spaces.map (a ++ ·)
       let problems ← liftTermElabM <| problemsOf near i
       let (tried, bad) ← tryAll files asked.project i
-      out := out.push { item := i, problems := problems ++ bad, tried }
+      let e : Entry := { item := i, problems := problems ++ bad, tried }
+      if let some folder := asked.out then
+        let j := itemJson env g config (← linesOf files asked.project i.module) e ((about.find? n).getD #[])
+        IO.FS.writeFile (folder / "items" / s!"{key n}.js") s!"explorer.put({(toJson (str n)).compress},{j.compress});\n"
+      out := out.push (.of e)
     catch e => IO.eprintln s!"I can't read {n}: {← e.toMessageData.toString}"
-  return (out, graphOf env wanted ours, files)
+  return (out, g)
 
-/-- Write the pages. -/
-def write (asked : Asked) (config : Config) (folder : System.FilePath) (entries : Array Entry) (g : Graph) (files : Files) : CommandElabM Unit := do
+/-- Write the list of everything. -/
+def writeList (asked : Asked) (config : Config) (folder : System.FilePath) (entries : Array Read) (g : Graph) : CommandElabM Unit := do
   let env ← getEnv
-  IO.FS.createDirAll (folder / "items")
-  for (name, text) in assets do IO.FS.writeFile (folder / name) text
-  let fonts : System.FilePath := asked.project / "site" / "fonts"
-  if ← fonts.isDir then
-    IO.FS.createDirAll (folder / "fonts")
-    for f in ← fonts.readDir do IO.FS.writeBinFile (folder / "fonts" / f.fileName) (← IO.FS.readBinFile f.path)
-  -- For each thing, the claims that people wrote about it.
-  let mut about : NameMap (Array Name) := {}
-  for e in entries do
-    if e.item.kind == "theorem" then
-      for m in (((g.says.find? e.item.name).getD #[]).map (madeFor env)).toList.eraseDups do
-        about := about.insert m (((about.find? m).getD #[]).push e.item.name)
   let mut number : NameMap Nat := {}
-  for e in entries, k in [0:entries.size] do number := number.insert e.item.name k
-  let link (l : Array Name) : Json := toJson (((l.map (madeFor env)).toList.eraseDups.filterMap number.find?).toArray)
+  for e in entries, k in [0:entries.size] do number := number.insert e.name k
+  let link (l : Option (Array Name)) : Json := toJson ((((l.getD #[]).map (madeFor env)).toList.eraseDups.filterMap number.find?).toArray)
   let list := entries.map fun e =>
-    let i := e.item
-    obj [("name", str i.name), ("key", if key i.name == str i.name then "" else key i.name), ("kind", i.kind), ("module", i.module.toString), ("line", i.line), ("docs", i.docs), ("private", i.isPrivate),
-      ("wrong", toJson (e.problems.filter (·.weight == .wrong)).size), ("missing", toJson (e.problems.filter (·.weight == .missing)).size),
-      ("steps", toJson (if i.kind == "function" then i.ways.size else i.steps.size)), ("chips", toJson (i.machine.map (·.chip))),
-      ("says", link ((g.says.find? i.name).getD #[])), ("uses", link ((g.uses.find? i.name).getD #[]))]
+    obj [("name", str e.name), ("key", if key e.name == str e.name then "" else key e.name), ("kind", e.kind), ("module", e.module.toString), ("line", e.line), ("docs", e.docs), ("private", e.isPrivate),
+      ("wrong", e.wrong.size), ("missing", e.missing.size), ("steps", e.steps), ("chips", toJson e.chips), ("says", link (g.says.find? e.name)), ("uses", link (g.uses.find? e.name))]
   let commit ← git asked.project #["rev-parse", "HEAD"]
   let head := obj [("name", config.name), ("goal", config.goal), ("repo", config.repo), ("commit", commit), ("date", ← git asked.project #["log", "-1", "--format=%cI"]), ("changed", (← git asked.project #["status", "--porcelain"]) != ""),
     ("lean", Lean.versionString), ("trusted", toJson config.trusted), ("first", toJson (config.first.map str))]
   IO.FS.writeFile (folder / "list.js") s!"explorer.start({head.compress},[\n{",\n".intercalate (list.map (·.compress)).toList}\n]);\n"
-  for e in entries do
-    let j := itemJson env g config (← linesOf files asked.project e.item.module) e ((about.find? e.item.name).getD #[])
-    IO.FS.writeFile (folder / "items" / s!"{key e.item.name}.js") s!"explorer.put({(toJson (str e.item.name)).compress},{j.compress});\n"
-
-/-- One line for each problem, with the place in the file, the way that a compiler says it. -/
-def lineOf (e : Entry) (p : Problem) : String :=
-  s!"{modToFilePath "" e.item.module "lean"}:{e.item.line}: {str e.item.name}: {if p.part == "" then "" else p.part ++ ": "}{Words.one p.text}"
 
 unsafe def run (asked : Asked) (config : Config) : CommandElabM UInt32 := do
-  let (entries, g, files) ← readAll asked config
-  if let some folder := asked.out then
-    write asked config folder entries g files
-  let wrong := entries.flatMap fun e => (e.problems.filter (·.weight == .wrong)).map (lineOf e)
-  let missing := entries.flatMap fun e => (e.problems.filter (·.weight == .missing)).map (lineOf e)
+  let (entries, g) ← readAll asked config
+  if let some folder := asked.out then writeList asked config folder entries g
+  let wrong := entries.flatMap (·.wrong)
+  let missing := entries.flatMap (·.missing)
   let kept ← if asked.only.isEmpty then keepUp asked.project entries asked.keep else pure #[]
   for l in wrong ++ kept do IO.println l
   if asked.check then for l in missing do IO.println l
-  let whole := (entries.filter fun e => e.problems.isEmpty).size
+  let whole := (entries.filter fun e => e.wrong.isEmpty && e.missing.isEmpty).size
   IO.println s!"{entries.size} things that somebody wrote, {whole} of them with all their words. {wrong.size + kept.size} don't fit, and {missing.size} words are missing."
   return if wrong.isEmpty && kept.isEmpty then 0 else 1
 

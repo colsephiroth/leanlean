@@ -47,18 +47,44 @@ def linesFor (e : Entry) : Array Line := Id.run do
   for m in i.machine do out := out.push { at_ := str m.claim, lean := Words.one m.says, words := "-" }
   return out
 
-def noWords (entries : Array Entry) : Array String := (entries.filter fun e => e.problems.any (·.weight == .missing)).map fun e => str e.item.name
+/-- What stays in memory about a thing after its page is written. A page can have thousands of lines of Lean on it. -/
+structure Read where
+  name      : Name
+  module    : Name
+  line      : Nat
+  kind      : String
+  docs      : Bool
+  isPrivate : Bool
+  /-- How many steps its proof has, or how many ways it can go. -/
+  steps     : Nat
+  chips     : Array String
+  /-- Problems, a line for each. -/
+  wrong     : Array String
+  missing   : Array String
+  kept      : Array Line
+
+/-- One line for a problem, with the place in the file, the way that a compiler says it. -/
+def lineOf (e : Entry) (p : Problem) : String :=
+  s!"{modToFilePath "" e.item.module "lean"}:{e.item.line}: {str e.item.name}: {if p.part == "" then "" else p.part ++ ": "}{Words.one p.text}"
+
+def Read.of (e : Entry) : Read :=
+  let i := e.item
+  let lines (w : Weight) := (e.problems.filter (·.weight == w)).map (lineOf e)
+  { name := i.name, module := i.module, line := i.line, kind := i.kind, docs := i.docs, isPrivate := i.isPrivate, steps := if i.kind == "function" then i.ways.size else i.steps.size,
+    chips := i.machine.map (·.chip), wrong := lines .wrong, missing := lines .missing, kept := linesFor e }
+
+def noWords (entries : Array Read) : Array String := (entries.filter (!·.missing.isEmpty)).map fun e => str e.name
 
 def head : String := "The claims that have words, as Lean has them, with their conditions and the steps of their proofs. The explorer writes this file, and `lake exe explorer --keep` brings it up to date.
 In the middle is a short number for the words, so a change to them shows. At the end are the things that still need words. Nothing new may go in there."
 
-def textOf (entries : Array Entry) : String :=
-  let lines := (entries.flatMap linesFor).map (·.text) |>.qsort (· < ·)
+def textOf (entries : Array Read) : String :=
+  let lines := (entries.flatMap (·.kept)).map (·.text) |>.qsort (· < ·)
   let left := (noWords entries).qsort (· < ·)
   s!"{head}\n\n{"\n".intercalate lines.toList}\n\nStill without all their words: {left.size}\n{"\n".intercalate left.toList}\n"
 
 /-- Compare with what was kept, and give back what doesn't fit. Without such a file there's nothing to compare. -/
-def keepUp (project : System.FilePath) (entries : Array Entry) (keep : Bool) : IO (Array String) := do
+def keepUp (project : System.FilePath) (entries : Array Read) (keep : Bool) : IO (Array String) := do
   let path := project / "explained.txt"
   let now := textOf entries
   if keep then
@@ -71,7 +97,7 @@ def keepUp (project : System.FilePath) (entries : Array Entry) (keep : Bool) : I
   let was : Std.HashMap String Line := (a.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ l | none => m) {}
   let left : Std.HashSet String := (b.splitOn "\n").foldl (·.insert ·) {}
   let mut out := #[]
-  for l in entries.flatMap linesFor do
+  for l in entries.flatMap (·.kept) do
     if let some o := was[l.at_]? then
       if o.lean != l.lean && o.words == l.words && l.words != "-" then
         out := out.push s!"explained.txt: {l.at_} says something else now, and its words are the same as before. It said: {o.lean} -- Now it says: {l.lean} -- Read the words again. If they still fit, `--keep` it."
