@@ -4166,12 +4166,14 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For every pull request, and for `main` after a merge, this runs on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
-   "why": "A file could switch off Lean's first check. This catches that.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For `main`, after a merge, this happens on a new computer, where none of our files has ever run. For a pull request it's part of the build, on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
+   "why": "A file could switch off Lean's first check. This catches that. And while Lean builds a file, that file can change anything on the computer, so for `main` the check runs on another one.",
    "goal": "The point of a compiled Lean is that you don't have to take anybody's word for it. A file that got around Lean's check would look like all the others, so a second program goes over every proof.",
+   "gap": "While it's built, a file could change what gets built from another one. Every proof would still have to hold, but maybe not of the claim that you read in that other file. Nothing checks that yet.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
-    ".github/workflows/check.yml | lake build"
+    ".github/workflows/check.yml | lake build",
+    ".github/again/check.sh"
    ],
    "rests": [
     "checker"
@@ -4243,7 +4245,7 @@
    "why": "A checker can't vouch for itself. We use Lean's own and don't change it, so you don't have to trust anything that every other proof in Lean doesn't need too.",
    "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. The checker itself is C++ today. The goal needs one that's written in Lean, and even that one would be going over the proof about itself.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again.",
+   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. For `main`, that happens on a computer where none of our files has ever run.",
    "by": [
     "build-checks"
    ]
