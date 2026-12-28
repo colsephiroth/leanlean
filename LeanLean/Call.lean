@@ -15,9 +15,9 @@ variable {bits : Nat}
 
 /-- A kind of computer to make code for: the chip, and the rules that programs on it follow when they call each other.
 
-**Math:** a hardware h, a map pc : Core → Word, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
+**Math:** a hardware h, a map pc : Core → Address, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
 call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, a relation between two
-cores, and a row of bytes with an address
+cores, a row of bytes with an address, and either nothing or a map elsewhere : Core × Address → Byte that no step changes
 
 **English:**
 - `chip`: what the chip does.
@@ -28,7 +28,10 @@ cores, and a row of bytes with an address
 - `slip`: the boxes that say where to go back to, if that's in memory. The caller lends those.
 - `stack`: the next `n` boxes of the stack, where nobody keeps anything yet. The caller hands those over.
 - `kept`: what a function has to leave as it was, from the first core to the last.
-- `text`, `base`: code that's somewhere in memory already, and where. It's empty, unless functions get handed to each other while the program runs. `Functions.lean` is about those. -/
+- `text`, `base`: code that's there already, and where. It's empty, unless functions get handed to each other while the program runs. `Functions.lean` is about those.
+- `elsewhere`: on most computers, code lies in the same memory as everything else. Then there's nothing to say here, and the place of a byte of code is its address. On others, like WebAssembly, the code is somewhere that the
+program can't read or write. Then this says which byte of code is at which place, and a place has nothing to do with an address in memory, even if both are the same number.
+- `stays`: no step changes the code that's elsewhere. If the code is in memory, a claim says that itself. -/
 structure Target (bits : Nat) where
   chip     : Hardware bits Empty
   pc       : chip.Core → Address bits
@@ -40,10 +43,28 @@ structure Target (bits : Nat) where
   kept     : chip.Core → chip.Core → Prop
   text     : List Byte := []
   base     : Address bits := 0
+  elsewhere : Option (chip.Core → Address bits → Byte) := none
+  stays    : ∀ code, elsewhere = some code → ∀ s t es, chip.step s = some (t, es) → code t.1 = code s.1 := by exact nofun
+
+/-- **Math:** code(s, a) = elsewhere(core(s), a) if there's such a map, and mem(s)(a) if there isn't
+
+**English:** the byte of code at this place. -/
+def Target.code (T : Target bits) (s : T.chip.S) (a : Address bits) : Byte :=
+  match T.elsewhere with
+  | none => s.2 a
+  | some code => code s.1 a
+
+/-- **Math:** Takes(p, n) = {p, …, p + n − 1} if the code is in memory, and ∅ if it's elsewhere
+
+**English:** the boxes of memory that `n` bytes of code take up, if they start at `place`. Code that's elsewhere takes up none. -/
+def Target.Takes (T : Target bits) (place : Address bits) (n : Nat) : Address bits → Prop :=
+  match T.elsewhere with
+  | none => row place n
+  | some _ => nothing
 
 /-- **Math:** Runs(a) means a ∈ {base, …, base + |text| − 1}
 
-**English:** this box has some of the code that's there already. -/
+**English:** some of the code that's there already is at this place. -/
 def Target.Runs (T : Target bits) (a : Address bits) : Prop := row T.base T.text.length a
 
 /-- **Math:** (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and lent(v) ⊆ mem
@@ -57,19 +78,19 @@ structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List
 
 /-- Somebody calls the code, the way every program on this kind of computer calls a function.
 
-The code sits somewhere in memory, and the core has the argument. The place to go back to is outside the code. The memory that the function
+The code is there, in memory or wherever this kind of computer has it, and the core has the argument. The place to go back to is outside the code. The memory that the function
 gets to change is apart from the code, from what the function is only lent, and from the slip that says where to go back to: what somebody may
 write to, nobody else may look at. If the function needs `stack` boxes of the stack, then those are free: they're apart from all of that too.
 Everything else can be anything: the other registers, the rest of the memory, where the code is, and where the argument's memory is. A function may
 even be lent its own code to read. -/
 structure Call (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat := 0) : Prop where
-  loaded   : ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat bits i) = code[i]
+  loaded   : ∀ i (h : i < code.length), T.code s (place + BitVec.ofNat bits i) = code[i]
   begins   : T.pc s.1 = place
   argument : Holds T.argument x s
   called   : T.called code place back s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
-  room     : ∀ a, T.stack s.1 stack a → ¬ row place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
 
 /-- **Math:** back(s) means pc(s) = back
 
@@ -110,7 +131,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   safe : ∀ place back s, Call T code place back x s stack →
     ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
-      (fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
+      (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
   fits : (Passed.words bits x).length ≤ T.argument.length
