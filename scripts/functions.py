@@ -157,6 +157,8 @@ ON_NUMBERS |= {
     "twiceIfSmall": ([lambda: random.choice([999, 1000, random.randrange(2000), anything()])], lambda x: 2 * x if x < 1000 else x),
     "discount": ([lambda: random.randrange(10000), PERCENT], lambda price, off: price * off // 100), "quarterOf": ([PERCENT], lambda p: p // 4),
     "percentAtMost": ([lambda: random.choice([99, 100, 101, SMALL(), anything()])], lambda n: min(n, 100)), "upTo": ([SMALL], lambda n: n)}
+# Numbers where something may be missing, and then it's what Lean has as the default.
+ON_NUMBERS |= {"Bang.more": ([lambda: random.choice([3, 4, SMALL(), HALF()])], lambda n: n + 1 if n > 3 else 0), "Bang.function": ([lambda: random.choice([0, SMALL(), HALF()]), HALF], lambda n, x: x + n if n else 0)}
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n}
 
@@ -729,15 +731,18 @@ def check_defaults(cases):
 
     for name, args, answer in cases:
         args, answer = json.loads(args), json.loads(answer)
+        short = name.split(".", 1)[1]
         if name.startswith("Rows."):
-            right = BANGS[name.removeprefix("Rows.")](*args)
+            right = BANGS[short](*args)
+        elif short in ON_NUMBERS:
+            right = ON_NUMBERS[short][1](*args)
         else:
-            gets, gives, what, *_ = MAKES[name.removeprefix("Making.")]
+            gets, gives, what, *_ = MAKES[short]
             args, answer = [read(k, x) for k, x in zip(gets, args)], read(gives, answer)
             right = what(*args)
         if right != answer:
             sys.exit(f"This script says that {name}{tuple(args)} is {right}, and Lean's own code says {answer}.")
-    if {name for name, *_ in cases} != {"Rows." + n for n in BANGS} | {"Making." + n for n in MAKES if n.startswith("Bang.")}:
+    if {name for name, *_ in cases} != {"Rows." + n for n in BANGS} | {"Making." + n for n in [*MAKES, *ON_NUMBERS] if n.startswith("Bang.")}:
         sys.exit("There are functions with a default that Lean's own code wasn't asked about.")
     print(f"Functions where something may be missing: in {len(cases)} calls, Lean's own code gives what this script expects of the machine code.")
 
@@ -1664,14 +1669,12 @@ MAKES = {
     "Bang.last": ([("array", "text")], "text", lambda xs: xs[-1] if xs else "", lambda xs: literal(""), None),
     "Bang.head": ([TEXTS], "text", lambda xs: at(xs, 0, ""), lambda xs: literal(""), None),
     "Bang.rest": ([NATS], NATS, lambda xs: xs[1:], lambda xs: 0, 0),
-    "Bang.nth": ([NATS, "nat"], "nat", lambda xs, i: at(xs, i, 0), lambda xs, i: 0, None),
+    "Bang.nth": ([NATS, "nat"], "nat", lambda xs, i: at(xs, i, 0), lambda xs, i: (len(xs) + 1) * number_room(i, words_of(i)), None),
     "Bang.inside": ([("option", NATS)], NATS, lambda x: x[0] if x else [], lambda x: 0, 0),
     "Bang.cell": ([("array", ARRAY), "nat", "nat"], "nat", lambda t, i, j: at(at(t, i, []), j, 0), lambda t, i, j: room_for(0), None),
     "Bang.set": ([ARRAY, "nat", "nat"], ARRAY, lambda xs, i, x: put(xs, i, x) if i < len(xs) else xs, lambda xs, i, x: room_for(len(xs)), 0),
     "Bang.never": (["nat"], NATS, lambda n: at([[1], [2, 2]], n, []), lambda n: 2 * CONS, None),
     "Bang.says": (["nat"], "text", lambda n: "fine" if n else "", lambda n: literal("fine"), None),
-    "Bang.more": (["nat"], "nat", lambda n: n + 1 if n > 3 else 0, lambda n: adds([n], 1), None),
-    "Bang.function": (["nat"] * 2, "nat", lambda n, x: x + n if n else 0, lambda n, x: 32 + sum_room(x, n), None),
     "Bang.entry": ([("array", ENTRY), "nat"], ENTRY, lambda xs, i: at(xs, i, ("", [], 0)), lambda xs, i: literal("") + 32, None),
     "Bang.grade": ([("list", ("pair", "nat", "text"))], ("pair", "nat", "text"), lambda xs: at(xs, 0, (6, "none")), lambda xs: literal("none") + CONS, None),
     "Bang.orFail": ([ARRAY, "nat"], ("or error", "nat"), lambda xs, i: ("error", NO_ERROR) if i == 5 else at(xs, i, 0), lambda xs, i: literal(NO_ERROR) + 16 + 16, None),
