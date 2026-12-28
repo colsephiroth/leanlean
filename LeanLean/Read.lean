@@ -581,6 +581,9 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
       fun e => if e.isInterrupt then throw e else return none
   -- Often it's about two plain numbers, or it follows from very little. Then the facts would only be in the way, and there can be many, about big things.
   if !p.hasFVar && !p.hasMVar then if let some h ← try' p `(tactic| decide) then return h
+  -- What's in a register fits in a register. The rest of it can be long, and nobody has to look at that.
+  if let mkApp4 (.const ``LT.lt _) _ _ (mkApp2 (.const ``BitVec.toNat _) w x) most := p then
+    if most == mkApp2 (.const ``Nat.pow []) (mkNatLit 2) w || (most.isAppOfArity ``HPow.hPow 6 && most.getArg! 4 == mkNatLit 2 && most.getArg! 5 == w) then return some (mkApp2 (mkConst ``BitVec.isLt) w x)
   -- Has somebody said just that?
   -- That there's a letter with some number says how big it is.
   let said ← facts.mapM fun h => do Core.betaReduce (← deltaExpand (← instantiateMVars (← inferType h)) fun f => f == ``UInt32.isValidChar || f == ``Nat.isValidChar)

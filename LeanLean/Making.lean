@@ -1590,6 +1590,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if (s.knownFor e).isSome || s.closed.any fun (_, p) => p.role == .linked && p.v == e then return ← if linked || !native then ready .done else ready (.unbox e)
     unless native do return ← ready .done
   if let some e' ← limited? e then return ← ready (.again e' none)
+  -- The first of two answers can settle it. Then nobody has to work out the second one.
+  match e.getAppFnArgs with
+  | (``and, #[.const ``Bool.true _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.true_and) x)))
+  | (``and, #[no@(.const ``Bool.false _), x]) => return ← ready (.again no (some (mkApp (mkConst ``Bool.false_and) x)))
+  | (``or, #[.const ``Bool.false _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.false_or) x)))
+  | (``or, #[yes@(.const ``Bool.true _), x]) => return ← ready (.again yes (some (mkApp (mkConst ``Bool.true_or) x)))
+  | _ => pure ()
   if native && isPure s e then
     -- Which case it is may be clear by now.
     if let .const c _ := e.getAppFn then if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome then
@@ -2407,6 +2414,16 @@ where
       if mentions z β then throwError "So far I can't look at something when the type of the rest depends on it:{indentExpr a}"
       return mkAppN (mkConst ``congrArg [← getLevel α, ← getLevel β]) #[α, β, a, b, ← mkLambdaFVars #[z] to, ← mkExpectedTypeHint h (← mkEq a b)]
 
+/-- Is there an answer to such a question already, about one of the same numbers? -/
+partial def askedBefore (p : Expr) : MetaM Bool := do
+  let numbers (p : Expr) : Array Expr := if p.isAppOfArity ``Eq 3 then #[p.getArg! 1, p.getArg! 2] else if p.isAppOfArity ``LT.lt 4 || p.isAppOfArity ``LE.le 4 then #[p.getArg! 2, p.getArg! 3] else #[]
+  let mine := (numbers p).filter (·.isFVar)
+  if mine.isEmpty then return false
+  (← getLCtx).anyM fun d => do
+    if d.isImplementationDetail then return false
+    let q := (← instantiateMVars d.type).cleanupAnnotations
+    return q.getAppFn == p.getAppFn && (numbers q).any mine.contains || (q.not?.any fun q => q.getAppFn == p.getAppFn && (numbers q).any mine.contains)
+
 /-- A question about numbers. -/
 partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MetaM Spot := do
   if p.getAppFn.isLambda then return ← asking s e p.headBeta inst put yes no
@@ -2465,6 +2482,12 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
     if p' != p then return { e, todo := .again (put p' inst) none }
   let f := p.getAppFn
   let args := p.getAppArgs
+  -- It may have been asked before about the same number, like whether a width is 0. Then only one answer is left.
+  if ← askedBefore p then
+    for is in [true, false] do
+      if let some h ← byNumbers? (if is then p else mkNot p) then
+        let (e', same?) ← if is then yes h else no h
+        return { e, todo := .again e' same? }
   if isPure s p then
     -- The answer may be clear by now.
     for a in args, i in [0:args.size] do
@@ -2589,7 +2612,8 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
     -- A power or a shift is a product or a division from here on, for the count too.
-    if (numeral? e).isSome || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || ((e'.isFVar || e'.isAppOf ``Char.mk) && (type.isConstOf ``Char || isShortType type)) then (e, e', h) :: s.said else s.said
+    -- And `true` is only `true`.
+    if (numeral? e).isSome || e'.isConstOf ``Bool.true || e'.isConstOf ``Bool.false || [``HPow.hPow, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight].any e.isAppOf then s.said else if e.isFVar || type.isConstOf ``Nat || type.isConstOf ``UInt64 || type.isConstOf ``UInt8 || type.isConstOf ``Bool || ((e'.isFVar || e'.isAppOf ``Char.mk) && (type.isConstOf ``Char || isShortType type)) then (e, e', h) :: s.said else s.said
   | none => s.said
 
 /-- Put `e'` in the place of the part that's next. -/
