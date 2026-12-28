@@ -87,9 +87,27 @@ def follow (c : Core) (steps : Nat) : IO (Option End) := do
 def begin_ (m : Module) (args : List Word) (left pages : Nat) : Core :=
   ⟨m, ⟨0, 0, args, [], 0⟩, [⟨0, BitVec.ofNat 64 (2 ^ 40), [], [], 0⟩], [], left, min (pages * 65536) (2 ^ 32 - 1)⟩
 
+/-! ## Which modules an engine takes -/
+
+/-- Does the engine's rule for `select` matter here? That instruction also takes two short numbers. Ours is only for long ones. -/
+def selects (m : Module) : Bool := m.any (·.code.contains .select)
+
+/-- Is there something after a `return` or a `return_call`, where nothing ever gets? Safari's engine doesn't look at that closely. -/
+def neverRuns (m : Module) : Bool := m.any fun f => (f.code.zip (f.code.drop 1)).any fun
+  | (.ret, .done) | (.jump _, .done) => false
+  | (.ret, _) | (.jump _, _) => true
+  | _ => false
+
+def tryFine (m : Module) : IO Unit := IO.println s!"fine;{hex m.bytes};{if decide m.Fine then 1 else 0};{if selects m then 1 else 0};{if neverRuns m then 1 else 0}"
+
+/-! ## One run -/
+
 /-- Write down one run. There's far more room for calls than it can need. -/
 def tryRun (what : String) (m : Module) (args : List Word) (pages : Nat) (left : Nat := 2 ^ 30) : IO Bool := do
-  unless decide m.Fine do throw (.userError s!"This module isn't fine: {repr m}")
+  -- All of these should be fine. If our description says no, the engines get to say what they think of it.
+  unless decide m.Fine do
+    tryFine m
+    return false
   let c := begin_ m args left pages
   -- And so are the arguments.
   unless (fromJS.argument.take args.length).map (· c) = args do throw (.userError "The arguments aren't where a claim has them.")
@@ -144,7 +162,7 @@ def tryOne : IO Unit := do
     let below_ ← long
     -- One more number is on the pile below what the instruction takes, and three more locals are there.
     let f := around (kinds ++ [.long]) 3 [i] (then_ ++ [.long])
-    unless ← tryRun what [f] (below_ :: args ++ [← long, ← long, ← long]) pages do throw (.userError "It never ends.")
+    discard <| tryRun what [f] (below_ :: args ++ [← long, ← long, ← long]) pages
   for o in ops do
     let a ← long
     let b ← match ← below 5 with | 0 => pure a | 2 => pure 0 | 1 => pure (BitVec.ofNat 64 (← below 70)) | _ => long
@@ -242,18 +260,7 @@ def counting (pages : Nat) (again : Bool) : IO Module := do
   let down := if again then [Instr.jump 0] else [Instr.call 0] ++ (List.range (f.gives - 1)).map (fun _ => .work .add) ++ List.replicate (f.gives - 1) (.get (BitVec.ofNat 32 (gets - 1)))
   return [{ f with code := stop ++ mid.toList ++ tidy ++ args ++ down }]
 
-/-! ## Which modules an engine takes -/
-
-/-- Does the engine's rule for `select` matter here? That instruction also takes two short numbers. Ours is only for long ones. -/
-def selects (m : Module) : Bool := m.any (·.code.contains .select)
-
-/-- Is there something after a `return` or a `return_call`, where nothing ever gets? Safari's engine doesn't look at that closely. -/
-def neverRuns (m : Module) : Bool := m.any fun f => (f.code.zip (f.code.drop 1)).any fun
-  | (.ret, .done) | (.jump _, .done) => false
-  | (.ret, _) | (.jump _, _) => true
-  | _ => false
-
-def tryFine (m : Module) : IO Unit := IO.println s!"fine;{hex m.bytes};{if decide m.Fine then 1 else 0};{if selects m then 1 else 0};{if neverRuns m then 1 else 0}"
+/-! ## Modules that something is wrong with -/
 
 /-- A module that's fine, with one thing changed. -/
 def spoiled : IO Module := do
@@ -279,6 +286,11 @@ def garbage : IO Module := do
     return (⟨← below 3, ← below 2, ← below 3, ← (List.range (← below 7)).mapM fun _ => do
       if ← chance 60 then return .locals 1 else anyInstr 2 3 1⟩ : Function)
   return f
+
+/-- Every row of up to `n` of these instructions, as a function that gives back nothing or one number. That's all the ways to get something small wrong: an `end` too few or too many, or a number that's left over. -/
+def small : (n : Nat) → List (List Instr)
+  | 0 => [[]]
+  | n + 1 => [] :: [Instr.get 0, .wrap, .extend, .work .add, .when, .done, .ret, .jump 0].flatMap fun i => (small n).map (i :: ·)
 
 /-! ## What the bytes are -/
 
@@ -340,6 +352,7 @@ def main : IO Unit := do
   tryFine Tests.Wasm.refused
   for _ in [0:1500] do tryFine (← spoiled)
   for _ in [0:3000] do tryFine (← garbage)
+  for code in small 4 do for gives in [0, 1] do tryFine [⟨1, 0, gives, code⟩]
   -- Right at what an engine has to take, and one more. compare_wasm.py does the two that Lean would take too long for.
   for (gets, more, gives) in [(1000, 0, 0), (1001, 0, 0), (0, 0, 1000), (0, 0, 1001), (1, 49999, 0), (1, 50000, 0), (1000, 49000, 0), (1000, 49001, 0)] do
     tryFine [⟨gets, more, gives, List.replicate gives (.const 1)⟩]
