@@ -101,30 +101,35 @@ end Pool
 
 /-- Somebody who has something of a pool: a value, or an empty cell of `n` boxes. If the address of the cell is 0, then it's nothing at all.
 Or somebody who knows what the note at the end of the desk says. There's only one note, so only one of them can be there.
-Or somebody who knows what's in all the references of this pool. Only one can know that too. A pool belongs to one thread, so these are the references that no other thread can get to. -/
+Or somebody who knows what's in all the references of this pool. Only one can know that too. A pool belongs to one thread, so these are the references that no other thread can get to.
+Or somebody who knows which cells stay for good: only ones in `K`. They also know that all boxes of the pool lie in a row of `n`. -/
 inductive Holder where
   | value (w : Word) (m : Made)
   | room (a : Word) (n : Nat)
   | note (s : Word)
   | store (S : List Made)
+  | forGood (K : Word → Prop) (n : Nat)
 
 namespace Holder
 def words : Holder → List Word
   | value w _ => [w]
-  | room .. | note _ | store _ => []
+  | room .. | note _ | store _ | forGood .. => []
 def rooms : Holder → List (Word × Nat)
-  | value .. | note _ | store _ => []
+  | value .. | note _ | store _ | forGood .. => []
   | room a n => if a = 0 then [] else [(a, n)]
 def notes : Holder → List Note
   | note s => [.word s]
   | store S => [.store S]
+  | forGood K n => [.forGood K n]
   | _ => []
 end Holder
 
-/-- **Math:** there are a set M of cells, some free cells and an unused row such that the memory c says just that, every count is right, and for every (w, m) in R, w stands for m.
+/-- **Math:** there are a set M of cells, some free cells and an unused row such that the memory c says just that, every count is right, and for every (w, m) in R, w stands for m. For every forGood(K, n) in R, all boxes of c lie in a row
+of n, and every cell in M that has no count is in K.
 
 **English:** the pool is fine, and `R` are all who hold something of it. Each of them has the value that it says there. Every count says how many hold the cell, and every box of the pool is either on the desk,
-unused, in a free cell, in an empty cell that somebody in `R` has, or in a cell that somebody in `R` can get to. So no box is lost, and nothing is given back twice. -/
+unused, in a free cell, in an empty cell that somebody in `R` has, or in a cell with something in it. If that one has a count, then somebody holds it. If it has none, then it stays for good, and `.forGood K n` in `R` says
+that only the cells in `K` do. So whoever knows that knows that no box is lost. And nothing is given back twice. A reference that leads to itself holds itself, so that one stays too. -/
 def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop :=
   ∃ M free lo hi, Good C desk c M free (R.flatMap Holder.rooms) lo hi (R.flatMap Holder.notes) ∧ Right L M (R.flatMap Holder.words) ∧ ∀ w m, .value w m ∈ R → Is L M w m
 
@@ -133,24 +138,108 @@ def Fine (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) : Prop 
 **English:** how many boxes are left that nobody has ever used. -/
 noncomputable def Piece.left (c : Piece bits) (desk : Word) : Nat := (c.num (desk.toNat + 8)).toNat.saturatingSub (c.num desk.toNat).toNat
 
+/-! ### Which cells stay for good
+
+A count has only so many bits. If a cell gets more holders than that, then nobody can count them any more, and the cell stays for good. Each holder is a link in the pool or a value that somebody in `R` has. So that can't
+happen as long as there are fewer places than that. -/
+
+/-- **Math:** how many (w, m) there are in R
+
+**English:** how many values they have, all together. -/
+def held (R : List Holder) : Nat := (R.flatMap Holder.words).length
+
+/-- **Math:** R without every forGood(K, n) for which n + 8 · (held(R) + stack + 1024) > 8 · most
+
+**English:** who still knows which cells stay for good, after a call that needs `stack` boxes of the stack. Everybody does, unless one cell could get more holders than a count can say. A link takes 8 boxes, so the pool has
+places for `n / 8` of them. The values in `R` are others, and a function can have some on the stack, and up to 1024 in registers. -/
+def still (C : Counts L) (R : List Holder) (stack : Nat) : List Holder := R.filter fun
+  | .forGood _ n => decide (n + 8 * (held R + stack + 1024) ≤ 8 * C.most)
+  | _ => true
+
+/-- **Math:** for every forGood(K, n) in R, n + 8 · (held(R) + d) ≤ 8 · most
+
+**English:** if somebody in `R` knows which cells stay for good, then `d` more values are no problem: no cell can get more holders than a count can say. -/
+def Few (C : Counts L) (R : List Holder) (d : Nat) : Prop := ∀ K n, .forGood K n ∈ R → n + 8 * (held R + d) ≤ 8 * C.most
+
+/-- **Math:** for every forGood(K, n) in R, n + 8 · (held(R) + d) ≤ 8 · most + (all boxes of the empty cells in R)
+
+**English:** the same, and there are no links in an empty cell, so each 8 boxes of one make room for one more. -/
+def Space (C : Counts L) (R : List Holder) (d : Nat) : Prop := ∀ K n, .forGood K n ∈ R → n + 8 * (held R + d) ≤ 8 * C.most + ((R.flatMap Holder.rooms).map (·.2)).sum
+
 variable {C : Counts L} {desk : Word} {c d : Piece bits} {R : List Holder} {M : List Obj} {free rooms : List (Word × Nat)} {lo hi : Nat} {notes : List Note}
+
+namespace Few
+variable {k l n : Nat} {w : Word} {m : Made}
+
+theorem less (h : Few C R l) (le : k ≤ l) : Few C R k := fun K n i => by have := h K n i; omega
+theorem space (h : Few C R k) : Space C R k := fun K n i => by have := h K n i; omega
+theorem value (h : Few C R (k + 1)) : Few C (.value w m :: R) k := fun K n i => by
+  have := h K n ((List.mem_cons.1 i).resolve_left nofun)
+  simp only [held, List.flatMap_cons, Holder.words, List.length_append, List.length_singleton] at *; omega
+theorem room (h : Few C R k) : Few C (.room w n :: R) k := fun K n i => h K n ((List.mem_cons.1 i).resolve_left nofun)
+theorem store {S : List Made} (h : Few C R k) : Few C (.store S :: R) k := fun K n i => h K n ((List.mem_cons.1 i).resolve_left nofun)
+theorem note (h : Few C R k) : Few C (.note w :: R) k := fun K n i => h K n ((List.mem_cons.1 i).resolve_left nofun)
+theorem ghost (h : Few C R k) : Few C (Erased.mk R).out k := by rwa [Erased.out_mk]
+/-- An empty cell makes room for as many values as it has links. -/
+theorem block (h : Few C R k) (ne : w ≠ 0) (le : 8 * l ≤ n) : Space C (.room w n :: R) (k + l) := fun K i m => by
+  have := h K i ((List.mem_cons.1 m).resolve_left nofun)
+  simp only [held, List.flatMap_cons, Holder.words, Holder.rooms, List.length_append, List.length_nil, List.map_append, List.sum_append, ne, ite_false, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at *; omega
+end Few
+theorem Space.less {k l : Nat} (h : Space C R l) (le : k ≤ l) : Space C R k := fun K n i => by have := h K n i; omega
+
+theorem still_parts (C : Counts L) (R : List Holder) (stack : Nat) : (still C R stack).flatMap Holder.words = R.flatMap Holder.words ∧ (still C R stack).flatMap Holder.rooms = R.flatMap Holder.rooms := by
+  unfold still
+  generalize held R = k
+  induction R with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons h R ih =>
+    cases h with
+    | forGood K n =>
+      by_cases ok : n + 8 * (k + stack + 1024) ≤ 8 * C.most <;> simp [ok, Holder.words, Holder.rooms, ih]
+    | _ => simp only [List.filter_cons, List.flatMap_cons, ih, ite_true, and_self]
+
+/-- **After a call, there are still few enough.** -/
+theorem Few.still {stack k : Nat} (le : k ≤ stack + 1024) : Few C (LeanLean.still C R stack) k := fun K n i => by
+  have := of_decide_eq_true (List.mem_filter.1 i).2
+  have e : held (LeanLean.still C R stack) = held R := congrArg List.length (still_parts C R stack).1
+  rw [e]; omega
+
+/-- If there's little enough memory, everybody still knows it. -/
+theorem still_all {stack : Nat} (h : ∀ K n, .forGood K n ∈ R → n + 8 * (held R + stack + 1024) ≤ 8 * C.most) : still C R stack = R :=
+  List.filter_eq_self.2 fun h' i => by cases h' with | forGood K n => exact decide_eq_true (h K n i) | _ => rfl
+theorem Few.still_all {stack k : Nat} (h : Few C R k) (le : stack + 1024 ≤ k) : LeanLean.still C R stack = R :=
+  LeanLean.still_all fun K n i => Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_left 8 (by rw [Nat.add_assoc]; exact Nat.add_le_add_left le _)) n) (h K n i)
+
+/-- With more stack, somebody may know less. -/
+theorem still_still (C : Counts L) (R : List Holder) {less more : Nat} (le : less ≤ more) : still C (still C R less) more = still C R more := by
+  have e : held (still C R less) = held R := congrArg List.length (still_parts C R less).1
+  unfold still at *
+  rw [List.filter_filter, e]
+  refine List.filter_congr fun h _ => ?_
+  cases h with
+  | forGood K n => simp only [← Bool.decide_and]; exact decide_eq_decide.2 ⟨fun h => h.1, fun h => ⟨h, Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_left 8 (Nat.add_le_add_right (Nat.add_le_add_left le _) _)) _) h⟩⟩
+  | _ => rfl
+theorem still_note (C : Counts L) (s : Word) (R : List Holder) (stack : Nat) : still C (.note s :: R) stack = .note s :: still C R stack := rfl
+theorem still_store (C : Counts L) (S : List Made) (R : List Holder) (stack : Nat) : still C (.store S :: R) stack = .store S :: still C R stack := rfl
 
 theorem Good.left (g : Good C desk c M free rooms lo hi notes) : c.left desk = hi - lo := by
   have := g.new_in; have := g.order; have := Nat.pow_le_pow_right (n := 2) (by decide) g.narrow
   rw [Piece.left, Nat.saturatingSub_eq, g.low, g.high, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
 
 /-- **Math:** if c is exactly the n boxes from desk on, at(c, desk) = desk + 4096, at(c, desk + 8) = desk + n, and at(c, desk + s) = 0 for every other s on the desk, then the pool is fine and nobody holds
-anything of it, and left(c) = n - 4096
+anything of it, no cell in it stays for good, and left(c) = n - 4096
 
 **English:** this is how a pool begins. The first number on the desk says that everything after the desk is unused, the second one where that ends, and there are no free cells yet. -/
 theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d1 : 1 ≤ desk.toNat) (n8 : n % 8 = 0) (long : deskSize ≤ n) (room : desk.toNat + n < 2 ^ bits)
     (has : ∀ y, c.Has y ↔ Tile.Has (desk.toNat, n) y) (low : c.num desk.toNat = desk + BitVec.ofNat 64 deskSize) (high : c.num (desk.toNat + 8) = desk + BitVec.ofNat 64 n)
-    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) : Fine C desk c [] ∧ c.left desk = n - deskSize := by
+    (empty : ∀ s, s % 8 = 0 → 16 ≤ s → s < deskSize → c.num (desk.toNat + s) = 0) : Fine C desk c [.forGood (fun _ => False) n] ∧ c.left desk = n - deskSize := by
   have small := Nat.pow_le_pow_right (n := 2) (by decide) narrow
   have e : ∀ k, k ≤ n → desk + BitVec.ofNat 64 k = BitVec.ofNat 64 (desk.toNat + k) := fun k hk => by
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add]
-  have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) [] := by
-    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, nofun, ⟨Nat.zero_le _, Nat.zero_le _⟩, nofun⟩
+  have g : Good C desk c [] [] [] (desk.toNat + deskSize) (desk.toNat + n) [.forGood (fun _ => False) n] := by
+    refine ⟨narrow, ⟨fun y => ?_, ?_, ?_⟩, by omega, by rw [low, e _ long], by rw [high, e _ (Nat.le_refl _)], fun s h => have k := h.spot; empty _ k.2.2.2.2 k.2.2.1 (by omega), nofun, nofun, fun s i => ?_, ⟨Nat.zero_le _, Nat.zero_le _⟩, nofun⟩
+    rotate_right
+    · cases List.mem_singleton.1 i; exact ⟨⟨desk.toNat, fun y hy => (has y).1 hy⟩, nofun⟩
     · rw [has]; simp only [tiles, List.map_nil, List.append_nil, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, Tile.Has]; omega
     · simp only [tiles, List.map_nil, List.append_nil, List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, Tile.Apart, List.Pairwise.nil, and_true]
       exact ⟨fun _ h => h ▸ .inl (Nat.le_refl _), nofun⟩
@@ -159,7 +248,42 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
       rintro t (rfl | rfl)
       · exact ⟨d1, d8, this, by simp only; omega⟩
       · exact ⟨by simp only; omega, by simp only; omega, by simp only; omega, by simp only; omega⟩
-  exact ⟨⟨[], [], _, _, g, ⟨.nil, nofun, nofun, by simp [uses], nofun⟩, nofun⟩, by rw [g.left]; omega⟩
+  exact ⟨⟨[], [], _, _, g, ⟨.nil, nofun, nofun, by simp [uses, Holder.words], nofun⟩, by simp⟩, by rw [g.left]; omega⟩
+
+/-- **Somebody may know less.** -/
+theorem Fine.less {R' : List Holder} (words : R'.flatMap Holder.words = R.flatMap Holder.words) (rooms : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (few : Note.Fewer (R'.flatMap Holder.notes) (R.flatMap Holder.notes))
+    (vals : ∀ w m, .value w m ∈ R' → .value w m ∈ R) (h : Fine C desk c R) : Fine C desk c R' := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  exact ⟨M, free, lo, hi, by rw [rooms]; exact g.fewer few, by rw [words]; exact r, fun w m i => v w m (vals w m i)⟩
+
+private theorem notes_sublist {R' : List Holder} (h : R'.Sublist R) : (R'.flatMap Holder.notes).Sublist (R.flatMap Holder.notes) := by
+  induction h with
+  | slnil => exact .slnil
+  | cons h _ ih => rw [List.flatMap_cons]; exact ih.trans (List.sublist_append_right ..)
+  | cons_cons h _ ih => rw [List.flatMap_cons, List.flatMap_cons]; exact (List.Sublist.refl _).append ih
+
+theorem Fine.still {A : List Holder} {stack : Nat} (h : Fine C desk c (A ++ R)) : Fine C desk c (A ++ LeanLean.still C R stack) := by
+  have sub : (LeanLean.still C R stack).Sublist R := List.filter_sublist
+  have notes := notes_sublist ((List.Sublist.refl A).append sub)
+  refine h.less (by rw [List.flatMap_append, List.flatMap_append, (still_parts C R stack).1]) (by rw [List.flatMap_append, List.flatMap_append, (still_parts C R stack).2])
+    ⟨fun t i => .inl (notes.subset i), (notes.filterMap _).length_le, (notes.filterMap _).length_le, ?_⟩ fun w m i => ((List.Sublist.refl A).append sub).subset i
+  rintro ⟨t, i, k⟩
+  obtain ⟨h, i, j⟩ := List.mem_flatMap.1 i
+  refine ⟨t, List.mem_flatMap.2 ⟨h, ?_, j⟩, k⟩
+  rcases List.mem_append.1 i with i | i
+  · exact List.mem_append_left _ i
+  · refine List.mem_append_right _ (List.mem_filter.2 ⟨i, ?_⟩)
+    cases h with
+    | forGood K n => cases List.mem_singleton.1 j; cases k
+    | _ => rfl
+
+/-- **For every pool there's a set of cells that stay for good.** Whoever has the pool can say so from now on. -/
+theorem Fine.forGood {n : Nat} (h : Fine C desk c R) (row : ∃ s, ∀ y, c.Has y → s ≤ y.toNat ∧ y.toNat < s + n) : ∃ K, Fine C desk c (.forGood K n :: R) := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  refine ⟨fun a => ∃ o ∈ M, o.count = none ∧ o.at_ = a, M, free, lo, hi, { g with noted := fun s i => ?_, one := g.one, known := fun o m k => let ⟨t, i, j⟩ := g.known o m k; ⟨t, .tail _ i, j⟩ }, r, fun w m i => v w m ((List.mem_cons.1 i).resolve_left nofun)⟩
+  rcases List.mem_cons.1 i with rfl | i
+  · exact ⟨row, fun o m e => ⟨o, m, e, rfl⟩⟩
+  · exact g.noted s i
 
 /-- The boxes on the desk are there. -/
 theorem Good.can_desk (g : Good C desk c M free rooms lo hi notes) {o : Nat} (h : o + 8 ≤ deskSize) : Can c desk o :=
@@ -237,6 +361,7 @@ theorem Note.others (t : Word) : ∀ {notes : List Note}, notes.filterMap Note.w
   | [], _ => rfl
   | .store S :: _, h => congrArg (Note.store S :: ·) (Note.others t h)
   | .refs :: _, h => congrArg (Note.refs :: ·) (Note.others t h)
+  | .forGood K n :: _, h => congrArg (Note.forGood K n :: ·) (Note.others t h)
 
 /-- **Write something else down.** Whoever knows what the note says knows it afterwards too, and nothing else changes. -/
 theorem Fine.renote {s : Word} (t : Word) {A B : List Holder} (h : Fine C desk c (A ++ .note s :: B)) :

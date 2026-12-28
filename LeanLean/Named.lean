@@ -7,23 +7,23 @@ function gives an answer that nobody asked for, and nobody tells you.
 
 Our rule is: no made-up answers unless the name says so. Here are names that say so. They're ordinary Lean functions, for any Lean program:
 
-- **wrapping:** start again at the other end. The chip does that anyway, so it costs nothing extra.
+- **wrapping:** start again at the other end. The chip does that anyway, so it costs nothing extra. When you move bits, it's the number of places that starts again: after 63 comes 0.
 - **saturating:** stop at the biggest number, or at the smallest one.
 - **checked:** `none` if there's no right answer.
 - **if in bounds:** change the list only if there is such a place.
 
-Behind each one is a theorem that says exactly what it gives. In proofs, `simp` and `grind` turn a wrapping one back into a plain `+`, `-` or `*`, so everything that Lean knows about those works.
+Behind each one is a theorem that says exactly what it gives. In proofs, `simp` and `grind` turn a wrapping one back into a plain `+` or `>>>`, so everything that Lean knows about those works.
 
 Lean's own library has some clear names already, and we use those. `UInt8.ofNatClamp` stops at the biggest number, `UInt8.ofNatLT` asks for a proof that it fits, and `Array.setIfInBounds`
 changes something only if it's there. The names here go on from there. -/
 
 /-! ## Numbers from 0 on
 
-`UInt8`, `UInt16`, `UInt32`, `UInt64` and `USize`. In the math, `size` is how many of them there are, like 256 for a `UInt8`. -/
+`UInt8`, `UInt16`, `UInt32`, `UInt64` and `USize`. In the math, `size` is how many of them there are, like 256 for a `UInt8`, and `bits` is how many bits one has, like 8. -/
 
 open Lean in
 set_option hygiene false in
-local macro "named_for_unsigned " T:ident : command => do
+local macro "named_for_unsigned " T:ident bits:term:max : command => do
   let own (s : Name) := mkIdent (T.getId ++ s)
   `(
 namespace $T
@@ -88,6 +88,26 @@ namespace $T
 **English:** what's left over after dividing, unless it's by 0. -/
 @[inline] def checkedMod (x y : $T) : Option $T := if y = 0 then none else some (x % y)
 
+/-- **Math:** wrappingShiftLeft(x, y) = x · 2^(y mod bits) mod size
+
+**English:** move the bits up by `y` places. After the biggest number of places that there is, it starts again at 0. That's what `<<<` does too, but this one says so. -/
+@[inline] def wrappingShiftLeft (x y : $T) : $T := x <<< y
+
+/-- **Math:** wrappingShiftRight(x, y) = ⌊x / 2^(y mod bits)⌋
+
+**English:** move the bits down by `y` places, and start again at 0 places like there. -/
+@[inline] def wrappingShiftRight (x y : $T) : $T := x >>> y
+
+/-- **Math:** checkedShiftLeft(x, y) = x · 2^y mod size if y < bits, otherwise none
+
+**English:** move the bits up, if there are that many places. Bits that fall out at the top are gone, as always. -/
+@[inline] def checkedShiftLeft (x y : $T) : Option $T := if y < .ofNat $bits then some (x <<< y) else none
+
+/-- **Math:** checkedShiftRight(x, y) = ⌊x / 2^y⌋ if y < bits, otherwise none
+
+**English:** move the bits down, if there are that many places. -/
+@[inline] def checkedShiftRight (x y : $T) : Option $T := if y < .ofNat $bits then some (x >>> y) else none
+
 /-- **Math:** ofNatWrapping(n) = n mod size
 
 **English:** the same number if it fits. Otherwise start again at 0 after the biggest one. -/
@@ -102,6 +122,8 @@ namespace $T
 @[simp, grind =] theorem wrappingSub_eq (x y : $T) : x.wrappingSub y = x - y := rfl
 @[simp, grind =] theorem wrappingMul_eq (x y : $T) : x.wrappingMul y = x * y := rfl
 @[simp, grind =] theorem wrappingNeg_eq (x : $T) : x.wrappingNeg = -x := rfl
+@[simp, grind =] theorem wrappingShiftLeft_eq (x y : $T) : x.wrappingShiftLeft y = x <<< y := rfl
+@[simp, grind =] theorem wrappingShiftRight_eq (x y : $T) : x.wrappingShiftRight y = x >>> y := rfl
 @[simp, grind =] theorem ofNatWrapping_eq (n : Nat) : ofNatWrapping n = .ofNat n := rfl
 
 /-- **English:** is there room for `x` above `y`? -/
@@ -171,6 +193,24 @@ theorem checkedMod_iff (x y z : $T) : x.checkedMod y = some z ↔ y.toNat ≠ 0 
   · next h => simp [h]
   · next h => rw [Option.some_inj, ← $(own `toNat_inj):ident, $(own `toNat_mod):ident]; exact ⟨fun e => ⟨fun e => h ($(own `toNat_inj).mp e), e⟩, (·.2)⟩
 
+theorem toNat_wrappingShiftLeft (x y : $T) : (x.wrappingShiftLeft y).toNat = x.toNat * 2 ^ (y.toNat % $bits) % size := by
+  rw [wrappingShiftLeft_eq, $(own `toNat_shiftLeft):ident, Nat.shiftLeft_eq] <;> rfl
+theorem toNat_wrappingShiftRight (x y : $T) : (x.wrappingShiftRight y).toNat = x.toNat / 2 ^ (y.toNat % $bits) := by
+  rw [wrappingShiftRight_eq, $(own `toNat_shiftRight):ident, Nat.shiftRight_eq_div_pow]
+/-- **English:** are there that many places? -/
+theorem lt_bits_iff (y : $T) : y < .ofNat $bits ↔ y.toNat < $bits := by
+  rw [lt_iff_toNat_lt, $(own `toNat_ofNat'):ident, Nat.mod_eq_of_lt (by first | decide | exact Nat.lt_two_pow_self)]
+theorem checkedShiftLeft_iff (x y z : $T) : x.checkedShiftLeft y = some z ↔ y.toNat < $bits ∧ x.toNat * 2 ^ y.toNat % size = z.toNat := by
+  have e := y.lt_bits_iff
+  unfold checkedShiftLeft; split
+  · next h => rw [Option.some_inj, ← $(own `toNat_inj):ident, ← wrappingShiftLeft_eq, toNat_wrappingShiftLeft, Nat.mod_eq_of_lt (e.mp h)]; exact ⟨(⟨e.mp h, ·⟩), (·.2)⟩
+  · next h => exact ⟨nofun, fun o => absurd (e.mpr o.1) h⟩
+theorem checkedShiftRight_iff (x y z : $T) : x.checkedShiftRight y = some z ↔ y.toNat < $bits ∧ x.toNat / 2 ^ y.toNat = z.toNat := by
+  have e := y.lt_bits_iff
+  unfold checkedShiftRight; split
+  · next h => rw [Option.some_inj, ← $(own `toNat_inj):ident, ← wrappingShiftRight_eq, toNat_wrappingShiftRight, Nat.mod_eq_of_lt (e.mp h)]; exact ⟨(⟨e.mp h, ·⟩), (·.2)⟩
+  · next h => exact ⟨nofun, fun o => absurd (e.mpr o.1) h⟩
+
 theorem toNat_ofNatWrapping (n : Nat) : (ofNatWrapping n).toNat = n % size := toNat_ofNat
 theorem ofNat?_iff (n : Nat) (z : $T) : ofNat? n = some z ↔ n = z.toNat := by
   unfold ofNat?; split
@@ -179,19 +219,32 @@ theorem ofNat?_iff (n : Nat) (z : $T) : ofNat? n = some z ↔ n = z.toNat := by
 
 end $T)
 
-named_for_unsigned UInt8
-named_for_unsigned UInt16
-named_for_unsigned UInt32
-named_for_unsigned UInt64
-named_for_unsigned USize
+named_for_unsigned UInt8 8
+named_for_unsigned UInt16 16
+named_for_unsigned UInt32 32
+named_for_unsigned UInt64 64
+named_for_unsigned USize System.Platform.numBits
 
 /-! ## Numbers on both sides of 0
 
 `Int8`, `Int16`, `Int32`, `Int64` and `ISize`. In the math, they go from `min` to `max`, like -128 to 127 for an `Int8`. -/
 
+/-- **English:** the remainder after dividing by a number above 0 is never below 0. -/
+private theorem toNat_smod {w : Nat} (y : BitVec w) {b : BitVec w} {k : Nat} (hb : b.toInt = k) (pos : 0 < k) : ((y.smod b).toNat : Int) = y.toInt % k := by
+  have e : (y.smod b).toInt = y.toInt % k := by rw [BitVec.toInt_smod, hb, Int.fmod_eq_emod_of_nonneg _ (by omega)]
+  have := Int.emod_nonneg y.toInt (show (k : Int) ≠ 0 by omega)
+  rw [← e] at this ⊢
+  rw [BitVec.toInt_eq_toNat_cond] at this ⊢
+  have small := (y.smod b).isLt
+  split at this
+  · next h => rw [ite_eq_left h]
+  · omega
+
 open Lean in
 set_option hygiene false in
-local macro "named_for_signed " T:ident : command => `(
+local macro "named_for_signed " T:ident bits:term:max : command => do
+  let own (s : Name) := mkIdent (T.getId ++ s)
+  `(
 namespace $T
 
 /-- **Math:** wrappingAdd(x, y) = the z with z ≡ x + y mod size and min ≤ z ≤ max
@@ -213,6 +266,27 @@ namespace $T
 
 **English:** the same number on the other side of 0. The smallest one has nothing there, so it stays. -/
 @[inline] def wrappingNeg (x : $T) : $T := -x
+
+/-- **Math:** wrappingShiftLeft(x, y) = the z with z ≡ x · 2^(y mod bits) mod size and min ≤ z ≤ max
+
+**English:** move the bits up by `y` places. After the biggest number of places that there is, it starts again at 0, and below 0 it goes on at the other end. That's what `<<<` does too, but this
+one says so. -/
+@[inline] def wrappingShiftLeft (x y : $T) : $T := x <<< y
+
+/-- **Math:** wrappingShiftRight(x, y) = ⌊x / 2^(y mod bits)⌋
+
+**English:** move the bits down by `y` places, counted like there. The sign stays. -/
+@[inline] def wrappingShiftRight (x y : $T) : $T := x >>> y
+
+/-- **Math:** checkedShiftLeft(x, y) = the z with z ≡ x · 2^y mod size and min ≤ z ≤ max if 0 ≤ y < bits, otherwise none
+
+**English:** move the bits up, if there are that many places. Bits that fall out at the top are gone, as always. -/
+@[inline] def checkedShiftLeft (x y : $T) : Option $T := if 0 ≤ y.toInt ∧ y.toInt < $bits then some (x <<< y) else none
+
+/-- **Math:** checkedShiftRight(x, y) = ⌊x / 2^y⌋ if 0 ≤ y < bits, otherwise none
+
+**English:** move the bits down, if there are that many places. -/
+@[inline] def checkedShiftRight (x y : $T) : Option $T := if 0 ≤ y.toInt ∧ y.toInt < $bits then some (x >>> y) else none
 
 /-- **Math:** ofInt?(i) = i if min ≤ i ≤ max, otherwise none
 
@@ -263,6 +337,8 @@ namespace $T
 @[simp, grind =] theorem wrappingSub_eq (x y : $T) : x.wrappingSub y = x - y := rfl
 @[simp, grind =] theorem wrappingMul_eq (x y : $T) : x.wrappingMul y = x * y := rfl
 @[simp, grind =] theorem wrappingNeg_eq (x : $T) : x.wrappingNeg = -x := rfl
+@[simp, grind =] theorem wrappingShiftLeft_eq (x y : $T) : x.wrappingShiftLeft y = x <<< y := rfl
+@[simp, grind =] theorem wrappingShiftRight_eq (x y : $T) : x.wrappingShiftRight y = x >>> y := rfl
 
 @[simp, grind =] theorem ofIntWrapping_eq (i : Int) : (ofIntWrapping i : $T) = .ofInt i := rfl
 @[simp, grind =] theorem ofNatWrapping_eq (n : Nat) : (ofNatWrapping n : $T) = .ofNat n := rfl
@@ -273,6 +349,15 @@ theorem toInt_wrappingAdd (x y : $T) : (x.wrappingAdd y).toInt = (x.toInt + y.to
 theorem toInt_wrappingSub (x y : $T) : (x.wrappingSub y).toInt = (x.toInt - y.toInt).bmod size := x.toInt_sub y
 theorem toInt_wrappingMul (x y : $T) : (x.wrappingMul y).toInt = (x.toInt * y.toInt).bmod size := x.toInt_mul y
 theorem toInt_wrappingNeg (x : $T) : x.wrappingNeg.toInt = (-x.toInt).bmod size := x.toInt_neg
+
+/-- **English:** how many places an `y` is, counted from 0 again after the last one. -/
+theorem places (y : $T) : (y.toBitVec.smod $bits).toNat = (y.toInt % $bits).toNat := by
+  have := toNat_smod y.toBitVec (b := $bits) (k := $bits) (by first | decide | rcases System.Platform.numBits_eq with h | h <;> simp [BitVec.toInt_eq_toNat_cond, h]) (by first | decide | exact System.Platform.numBits_pos)
+  rw [toInt_toBitVec] at this; omega
+theorem toInt_wrappingShiftLeft (x y : $T) : (x.wrappingShiftLeft y).toInt = (x.toInt * 2 ^ (y.toInt % $bits).toNat).bmod size := by
+  rw [wrappingShiftLeft_eq, ← toInt_toBitVec, $(own `toBitVec_shiftLeft):ident, BitVec.shiftLeft_eq', BitVec.toInt_shiftLeft_eq_toInt_shiftLeft_bmod, Int.shiftLeft_eq, places]; rfl
+theorem toInt_wrappingShiftRight (x y : $T) : (x.wrappingShiftRight y).toInt = x.toInt / 2 ^ (y.toInt % $bits).toNat := by
+  rw [wrappingShiftRight_eq, ← toInt_toBitVec, $(own `toBitVec_shiftRight):ident, BitVec.sshiftRight', BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow, places]; norm_cast
 
 theorem toInt_ofIntWrapping (i : Int) : (ofIntWrapping i : $T).toInt = i.bmod size := toInt_ofInt
 theorem toInt_ofNatWrapping (n : Nat) : (ofNatWrapping n : $T).toInt = (n : Int).bmod size := toInt_ofNat
@@ -297,13 +382,22 @@ theorem checkedAdd_iff (x y z : $T) : x.checkedAdd y = some z ↔ x.toInt + y.to
 theorem checkedSub_iff (x y z : $T) : x.checkedSub y = some z ↔ x.toInt - y.toInt = z.toInt := ofInt?_iff _ z
 theorem checkedMul_iff (x y z : $T) : x.checkedMul y = some z ↔ x.toInt * y.toInt = z.toInt := ofInt?_iff _ z
 
+theorem checkedShiftLeft_iff (x y z : $T) : x.checkedShiftLeft y = some z ↔ (0 ≤ y.toInt ∧ y.toInt < $bits) ∧ (x.toInt * 2 ^ y.toInt.toNat).bmod size = z.toInt := by
+  unfold checkedShiftLeft; split
+  · next h => rw [Option.some_inj, ← toInt_inj, ← wrappingShiftLeft_eq, toInt_wrappingShiftLeft, Int.emod_eq_of_lt h.1 h.2]; exact ⟨(⟨h, ·⟩), (·.2)⟩
+  · next h => exact ⟨nofun, fun o => absurd o.1 h⟩
+theorem checkedShiftRight_iff (x y z : $T) : x.checkedShiftRight y = some z ↔ (0 ≤ y.toInt ∧ y.toInt < $bits) ∧ x.toInt / 2 ^ y.toInt.toNat = z.toInt := by
+  unfold checkedShiftRight; split
+  · next h => rw [Option.some_inj, ← toInt_inj, ← wrappingShiftRight_eq, toInt_wrappingShiftRight, Int.emod_eq_of_lt h.1 h.2]; exact ⟨(⟨h, ·⟩), (·.2)⟩
+  · next h => exact ⟨nofun, fun o => absurd o.1 h⟩
+
 end $T)
 
-named_for_signed Int8
-named_for_signed Int16
-named_for_signed Int32
-named_for_signed Int64
-named_for_signed ISize
+named_for_signed Int8 8
+named_for_signed Int16 16
+named_for_signed Int32 32
+named_for_signed Int64 64
+named_for_signed ISize System.Platform.numBits
 
 /-! ## From one of those to a smaller one -/
 

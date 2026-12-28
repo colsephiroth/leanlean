@@ -17,7 +17,7 @@ Nearly every `-` is fine, so this only warns if Lean can't rule the odd case out
 A search that finds nothing is here too. `[1, 2].idxOf 9` is 2, the length of the list, and `"ab".find 'x'` is the end of the text. People often look at the answer first and check it after
 that, so an `if` or an `xs[i]?` that asks about it counts as well.
 
-`PanicFits.lean` has the rest: a plain `+` whose answer may not fit, and changes to a list that may do nothing.
+`PanicFits.lean` has the rest: a plain `+` whose answer may not fit, bits that move too far, and changes to a list that may do nothing.
 
 Lean's `omega` tries it first, and then `grind`. They get only a little time, so a warning doesn't mean that something is wrong. It means that nobody has shown that it's right.
 

@@ -43,6 +43,7 @@
     "closures",
     "with-io",
     "unknown-values",
+    "ways",
     "references",
     {
      "name": "Hand values both ways",
@@ -205,7 +206,8 @@
     "below-zero",
     "handed",
     "with-io",
-    "unknown-values"
+    "unknown-values",
+    "ways"
    ]
   },
   {
@@ -1764,7 +1766,7 @@
    "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more.",
    "why": "It's the second and biggest of the five pieces. With it you can compile things like `xs.map (· / 2)`, or put a number in a tree.",
    "goal": "Nearly everything that Lean does ends in a new value: an expression, a proof, a list of errors. Its source never says when memory can go back, so the machine code has to find that out by itself.",
-   "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share.",
+   "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share. The claim about when memory runs out doesn't count what came back, so for a program that runs for long it promises too little.",
    "proof": [
     {
      "of": "LeanLean.leanCounts.letGo.compiled",
@@ -1836,7 +1838,7 @@
      "of": "LeanLean.leanCounts.share.compiled",
      "name": "Sharing a value",
      "show": "If a value is needed in two places, nobody makes a copy. Its cell says that one more holds it, and after that, both have it.",
-     "start": "A pool that's in order, and somebody in it who has the value.",
+     "start": "A pool that's in order, and somebody in it who has the value. If somebody else knows which cells stay for good, then there also has to be so little memory that no cell can get more holders than a count can say.",
      "steps": [
       {
        "say": "If the word isn't an address, there's nothing to do.",
@@ -1855,8 +1857,9 @@
       },
       {
        "say": "If the count is as high as it can get, the cell stops counting.",
-       "why": "One more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, and it's never wrong.",
+       "why": "One more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, but no value is ever wrong. If somebody knows which cells stay for good, this can't happen, because there isn't enough memory for that many holders.",
        "by": [
+        "LeanLean.Good.not_full",
         "LeanLean.Seen.share_most"
        ]
       }
@@ -1898,26 +1901,35 @@
     "Tests/Arm/Single.lean",
     "Tests/Proofs.lean",
     "Tests/X86/Proofs.lean",
-    "Tests/Arm/Proofs.lean"
+    "Tests/Arm/Proofs.lean",
+    "Tests/Decided.lean",
+    "Tests/X86/Decided.lean",
+    "Tests/Arm/Decided.lean"
    ],
    "defs": [
     {
      "lean": "LeanLean.Makes",
      "name": "Makes",
-     "purpose": "It's the promise for functions that make values: the right answer, or no room, and either way nobody else notices a thing.",
+     "purpose": "It's the promise for functions that make values: the right answer, or an error if there's too little memory that nobody has ever used. Either way, nobody else notices a thing, and nothing gets lost.",
      "goal": "A great many functions in Lean's source give back a new value, like an expression, and change nothing else. This is the claim that they get."
     },
     {
      "lean": "LeanLean.Fine",
      "name": "Fine",
-     "purpose": "Says that every count is right and that no memory is lost.",
+     "purpose": "Says that every count is right, that every box is in one place, and which cells stay for good.",
      "goal": "If one count is wrong, a running Lean frees a list that somebody still reads. So each function gets the pool in order and has to leave it that way, or nothing is proved for the next one."
     },
     {
      "lean": "LeanLean.Gives",
      "name": "Gives",
-     "purpose": "What a function owes when it's done. Everything has to be counted right, so code that loses a cell can't keep this.",
+     "purpose": "What a function owes when it's done. Everything has to be counted right, and only the cells that were known before can stay for good. So code that loses a cell can't keep this.",
      "goal": "One function of Lean's goes on where another one stopped. For that it has to know three things: where the answer is, that the counts are right, and that its own values are still there."
+    },
+    {
+     "lean": "LeanLean.still",
+     "name": "still",
+     "purpose": "Who still knows after a call which cells stay for good. That's everybody, unless there's so much memory that a cell could get more holders than a count can say.",
+     "goal": "A compiled Lean runs for hours in an editor, so memory that gets lost adds up. Without this, a claim would also be true of code that marks a cell as staying for good and never gives it back."
     }
    ],
    "kids": [
@@ -2490,10 +2502,10 @@
    "id": "big-numbers",
    "name": "Numbers of any size",
    "state": "built",
-   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own. A function whose numbers may not fit in a register gets this code by itself. For any other one there's `compile_def f at any size`. It works for every number, but it's more code, and it can say that memory ran out.",
+   "does": "Lean's `Nat` can be as big as you like, and a function that makes values can work with any of them: adding, subtracting, multiplying, dividing, powers, bits, comparing, counting down, and `toString n`. A small number stays in a word, and a large one gets a block of its own. A number whose width is an argument, like a `BitVec w` or a `Fin n`, is one of these too. A function whose numbers may not fit in a register gets this code by itself. For any other one there's `compile_def f at any size`. It works for every number, but it's more code, and it can say that memory ran out.",
    "why": "Then a claim no longer has to say “if the number is below 2⁶⁴”. It's the fourth of the five pieces.",
    "goal": "The numbers in a theorem can be as large as you like, and Lean works with them while it looks for a proof. If compiled Lean started again at 0 somewhere, it would work out something wrong and go on with it.",
-   "gap": "A function that only looks at a value still needs the numbers in it to fit in a register.",
+   "gap": "A function that only looks at a value still needs the numbers in it to fit in a register. And a function can't go through a width yet, one bit less each time.",
    "proof": [
     {
      "of": "LeanLean.leanCounts.divNat.compiled",
@@ -2589,6 +2601,10 @@
     "Tests/X86/AnySize.lean",
     "Tests/X86/AnySizeMore.lean",
     "Tests/X86/AnySizeClaims.lean",
+    "Tests/Widths.lean",
+    "Tests/X86/Widths.lean",
+    "Tests/X86/WidthsClaims.lean",
+    "Tests/Arm/Widths.lean",
     "Tests/Arm/AnySize.lean",
     "Tests/Arm/AnySizeMore.lean",
     "Tests/Dividing.lean",
@@ -2892,13 +2908,36 @@
    ]
   },
   {
+   "id": "ways",
+   "name": "Answer with a way to do something",
+   "state": "built",
+   "does": "A function can give back a default value, a place to go on from in a list, or a way to compare, hash, order or add things. When the program runs, a structure with one thing in it is that thing. If it only says what's true, nothing is left of it.",
+   "why": "Lean's own code is full of these. Each `instance` that gets an argument is a function like that.",
+   "goal": "How to compare two names, what an empty table is, how to go on in a list: Lean's source hands such things around as values, and each `instance` that gets an argument is a function that makes one.",
+   "gap": "For an instance that only says what's true, like what `<` means, the claim promises nothing about which one it is, because the machine has nothing of it. An instance without any argument doesn't compile yet.",
+   "on": [
+    "LeanLean/Describe.lean"
+   ],
+   "tried": [
+    "Tests/Ways.lean",
+    "Tests/X86/Ways.lean",
+    "Tests/X86/WaysClaims.lean",
+    "Tests/Arm/Ways.lean"
+   ],
+   "kids": [
+    "make-values",
+    "closures",
+    "small-types"
+   ]
+  },
+  {
    "id": "with-io",
    "name": "Functions in IO",
    "state": "built",
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle. It can also get, make and call other functions in `IO`.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
    "goal": "Nearly everything in Lean's compiler that can stop with an error message, or changes what it knows so far, runs in `IO` or in something built on it. That's well over half of its files.",
-   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing.",
+   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. If it gets something to do, the claim is only about the answer. It doesn't say how often that thing got done, or in which order, so code that does it once also passes for doing it twice. So a claim like that is only for things to do that leave everything as it was.",
    "proof": [
     {
      "of": "LeanLean.each_way",
@@ -2952,6 +2991,7 @@
     "Tests/FreshIO.lean",
     "Tests/X86/FreshIO.lean",
     "Tests/Arm/FreshIO.lean",
+    "Tests/X86/HowOften.lean",
     "Tests/Arm/WithIO.lean",
     "Tests/Arm/WithIOLoops.lean"
    ],
@@ -2972,10 +3012,10 @@
    "id": "references",
    "name": "References",
    "state": "built",
-   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end.",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
    "goal": "While Lean works on a proof, it keeps what it has found out so far in references, and one function after the other reads and changes them. So this is about the code that does the actual work.",
-   "gap": "Only references that no other thread can get to. The claim doesn't say how much room such a function needs, and when there isn't enough, it says that everything is in order but not what's in the references. Such a function can't get another function yet, or make one.",
+   "gap": "Only references that no other thread can get to. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
    "proof": [
     {
      "of": "LeanLean.Fine.ref_swap",
@@ -3029,6 +3069,7 @@
     "Tests/Refs.lean",
     "Tests/X86/Refs.lean",
     "Tests/X86/RefsClaims.lean",
+    "Tests/X86/RefCheats.lean",
     "Tests/Arm/Refs.lean"
    ],
    "defs": [
@@ -3043,8 +3084,14 @@
     {
      "lean": "LeanLean.MakesOn",
      "name": "MakesOn",
-     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0 if there's no room.",
+     "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0. It may say 0 only if there's too little memory that nobody has ever used, and then the references hold what the function's first steps wrote.",
      "goal": "Many functions in Lean's compiler give back nothing at all, and only change what's in the references. A claim about their answer would be true and useless."
+    },
+    {
+     "lean": "LeanLean.Doing.Stops",
+     "name": "Stops",
+     "purpose": "What can be in the references if a function stops on the way. It goes by the same four rules, and only by the function's own steps. So each reference still has something in it, of the type that it should.",
+     "goal": "When a compiled Lean runs out of memory in the middle of something, whoever called still has the references. This says what's in them."
     }
    ],
    "kids": [
@@ -3513,11 +3560,11 @@
    "name": "The use-it-once check",
    "state": "built",
    "how": "A tool, not a proof",
-   "does": "Tells you right away when a function uses something twice that exists only once, like a block of memory.",
+   "does": "Tells you right away when a function uses something twice that exists only once, like a block of memory, or loses something that you must use. That includes losing it because memory runs out halfway.",
    "why": "You get an early, readable error. The compiler doesn't rely on it, because it keeps its own proved account.",
    "extra": "If a function uses a block twice, it gets no proof, with this check or without it. And Lean's source has no blocks like that. It's here so that people who write low-level code see the mistake while they type.",
    "unproved": "Nothing rests on it. It's there for early, readable errors, and the compiler keeps its own account, which is proved.",
-   "gap": "It refuses some code that's fine, like a `for` over a list of blocks.",
+   "gap": "It refuses some code that's fine, like a `for` over a list of blocks. And it can't say what a function that isn't written in Lean does with something that you must use.",
    "more": [
     "LeanLean.Once.onEveryCommand"
    ],
@@ -3699,7 +3746,7 @@
    "id": "names",
    "name": "Names for what happens if it doesn't fit",
    "state": "built",
-   "does": "`wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. There are such names for math, for making one kind of number from another, and for changes to a list.",
+   "does": "`wrappingAdd` starts again at 0, `saturatingAdd` stops at the biggest number, and `checkedAdd` says `none`. There are such names for math, for moving bits, for making one kind of number from another, and for changes to a list.",
    "why": "No made-up answers unless the name says so. That's one of the rules, because an answer that nobody asked for looks just like a real one.",
    "goal": "Our code adds large numbers in pieces of 64 bits, and carries over what doesn't fit into one. So each piece is meant to start again at 0 when it's full, and with these names the code says so. Lean's source just writes `+`.",
    "proof": [
@@ -3782,6 +3829,14 @@
      "goal": "It's in the code that adds Lean's large numbers, 64 bits at a time. When a piece is full, it's meant to start again at 0, with 1 more for the next piece. This name says that it's on purpose."
     },
     {
+     "lean": "UInt64.toNat_wrappingShiftRight",
+     "name": "toNat_wrappingShiftRight",
+     "purpose": "It says exactly what moving bits down gives, also if there aren't that many places.",
+     "extra": "No compiled code goes by it. It's for proofs about code of your own that says `wrappingShiftRight`, and Lean's source just writes `>>>`.",
+     "math": "wrappingShiftRight(x, y) = ⌊x / 2^(y mod 64)⌋",
+     "english": "After 63 places, it starts again at 0."
+    },
+    {
      "lean": "UInt64.toNat_saturatingAdd",
      "name": "toNat_saturatingAdd",
      "purpose": "It says exactly what the one that stops gives.",
@@ -3804,11 +3859,11 @@
    "name": "Warn if it may not fit",
    "state": "built",
    "how": "A tool, not a proof",
-   "does": "`200 + 100` is 44 in a `UInt8`, `[1, 2].set 9 0` changes nothing, and `[1, 2].zip [3]` leaves out the 2. Your editor marks spots like that too, unless Lean can work out that everything fits. It says which name to use if you want it that way.",
+   "does": "`200 + 100` is 44 in a `UInt8`, `x >>> 70` moves a `UInt64` by only 6 places, `[1, 2].set 9 0` changes nothing, and `[1, 2].zip [3]` leaves out the 2. Your editor marks spots like that too, unless Lean can work out that everything fits. It says which name to use if you want it that way.",
    "why": "A plain `+` should mean that the answer is right. If it wraps around, somebody should have said so.",
    "goal": "The sizes and addresses in our definitions are numbers with 64 bits. “This array fits” could come out true just because a sum started again at 0. This finds such a sum before any claim is made with it.",
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
-   "gap": "It leaves out a few that are the point or that nearly everybody means: a `BitVec`, a `Fin`, moving bits around, powers, and pieces of a text. And with two unknown numbers, a `*` is often too hard for it.",
+   "gap": "It leaves out a few that are the point or that nearly everybody means: a `BitVec`, a `Fin`, bits that fall out at the end, powers, and pieces of a text. It also says nothing yet when the same bits get read with a sign, like `(200 : UInt8).toInt8`, which is -56, or about `-128 / -1`, `x.add y`, `xs[2:10]`, and what comes from a letter or a `Float`. And with two unknown numbers, a `*` is often too hard for it.",
    "on": [
     "LeanLean/PanicFits.lean"
    ],
@@ -3829,8 +3884,8 @@
      "name": "unfit?",
      "purpose": "It knows what can fail to fit, and which name says so.",
      "goal": "It decides which spots in our own definitions get asked about. Whatever it doesn't know goes through without a question.",
-     "math": "unfit?(a + b) = fitsIn(T, a + b), unfit?(set(xs, i, a)) = (i < |xs|), unfit?(zip(xs, ys)) = (|xs| = |ys|), and none for anything else",
-     "english": "Is this math that may not fit, or a change to a list that may do nothing? If it is, say what has to hold so that it's fine."
+     "math": "unfit?(a + b) = fitsIn(T, a + b), unfit?(x >>> n) = (n < bits(T)), unfit?(set(xs, i, a)) = (i < |xs|), unfit?(zip(xs, ys)) = (|xs| = |ys|), and none for anything else",
+     "english": "Is this math that may not fit, a move that may go too far, or a change to a list that may do nothing? If it is, say what has to hold so that it's fine."
     }
    ],
    "kids": [
@@ -4139,7 +4194,7 @@
    "does": "A proof shows that a claim is true, not that it's the claim you wanted. `Returns` says what it means that code computes a function, `Prints` and `Plays` say what a program shows, and `Safe` says what does no damage. You take it on trust that those are the right words for it.",
    "why": "No proof can compare a sentence with what somebody had in mind. But they're short and written in Lean, so a person can read them.",
    "goal": "Nobody is going to read the machine code of all of Lean. People will read a few short definitions, and take them to mean “it does what Lean's source says”. If they don't, we'd have reached something else.",
-   "wrong": "The proof would still hold, only of something else. If `Returns` forgot to say that the code comes back, it would be true of code that hangs.",
+   "wrong": "The proof would still hold, only of something else. If `Returns` forgot to say that the code comes back, it would be true of code that hangs. Where we know that a claim leaves something out, the note on that part of the map says it, like how often something in `IO` gets done.",
    "tested": "Every definition that a claim uses was read once for spots where Lean makes up an answer. And the tests have harmful programs that an earlier version of `Safe` let through.",
    "by": [
     "made-up-check",
@@ -4348,7 +4403,7 @@
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "goal": "Only on the way there. While our functions and Lean's hand each other values, both have to mean the same by every byte. When all of the code is ours, nobody has to trust that any more.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. `lake exe native` goes over many thousands of values that Lean's runtime made. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. It doesn't look into a type if Lean runs something else in the place of its constructors, as it does for one with a `@[computed_field]`, like Lean's own `Expr`. Nobody checks that every other value comes from its type's constructors. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips"
    ],
@@ -4362,7 +4417,8 @@
    ],
    "tried": [
     "Tests/Layouts.lean",
-    "Tests/X86/NativeValues.lean"
+    "Tests/X86/NativeValues.lean",
+    "Tests/X86/RefusedNative.lean"
    ],
    "defs": [
     {
@@ -4427,7 +4483,7 @@
    "why": "C comes without a proof, and it can write anywhere. If you describe the instructions that it uses and prove its bytes, the condition goes away.",
    "goal": "Only on the way there. Some of Lean's C will still be needed when the first parts of Lean already run as our code. Then this is the honest way to say so, and at the goal there's nothing left in it.",
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
-   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C.",
+   "tested": "Nobody checks the condition, or the number that says how much stack the C needs. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
    "on": [
     "LeanLean/C.lean | #trusts"
    ],
@@ -4587,8 +4643,8 @@
    "where": "program code",
    "purpose": "The program, as anybody would write it. The last line makes a file out of it that Linux can start.",
    "code": "def main : IO Unit := do\n  let mut board := gun\n  for _ in [0:840] do\n    IO.print board.show\n    IO.sleep 50\n    board := board.next\n\ncompile_program main with 256 MB",
-   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds. main.file is that program as {size} bytes",
-   "english": "Print the board, wait a moment, take a step, 840 times. It runs as a normal Lean program too. `compile_program` makes `main.file`, all {size} bytes of it, with nothing in it from C or from Lean's runtime."
+   "math": "board₀ = gun and boardₖ₊₁ = next(boardₖ). For k = 0, …, 839, in this order: print show(boardₖ), then wait 0.05 seconds. main.file is that program as a file of about 20 kB",
+   "english": "Print the board, wait a moment, take a step, 840 times. It runs as a normal Lean program too. `compile_program` makes `main.file`, a file of about 20 kB, with nothing in it from C or from Lean's runtime."
   }
  ]
 }

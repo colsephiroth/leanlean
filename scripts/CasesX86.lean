@@ -21,7 +21,9 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Proofs
+import Tests.X86.Decided
 import Tests.X86.Unknown
+import Tests.X86.Widths
 import Tests.X86.Dividing
 import Tests.X86.Answers
 import Tests.X86.WhichWay
@@ -34,6 +36,7 @@ import Tests.X86.Refs
 import Tests.X86.Fresh
 import Tests.X86.FreshMore
 import Tests.X86.FreshIO
+import Tests.X86.Ways
 import Tests.Claims
 
 /-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every
@@ -208,7 +211,7 @@ def main : IO Unit := do
       ("fill", ``fill, fill.code), ("countDown", ``countDown, countDown.code), ("sumTo", ``sumTo, sumTo.code), ("fib", ``fib, fib.code),
       ("sumBoth", ``sumBoth, sumBoth.code), ("totalFor", ``totalFor, totalFor.code), ("firstFew", ``firstFew, firstFew.code),
       ("countFirst", ``countFirst, countFirst.code), ("fillFor", ``fillFor, fillFor.code), ("checksumToo", ``checksumToo, checksumToo.code),
-      ("product", ``product, product.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
+      ("product", ``product, product.code), ("lowByte", ``lowByte, lowByte.code), ("lowTwo", ``lowTwo, lowTwo.code), ("lowFour", ``lowFour, lowFour.code), ("atMost64", ``atMost64, atMost64.code), ("nextByte", ``nextByte, nextByte.code), ("withSign", ``withSign, withSign.code), ("lowOnes", ``lowOnes, lowOnes.code), ("smallOnes", ``smallOnes, smallOnes.code), ("factorial", ``factorial, factorial.code), ("dots", ``dots, dots.code), ("dotted", ``dotted, dotted.code),
       ("tenth", ``Tests.tenth, Tests.tenth.code), ("eighths", ``Tests.eighths, Tests.eighths.code), ("bigNumber", ``Tests.bigNumber, Tests.bigNumber.code), ("nearEdges", ``Tests.nearEdges, Tests.nearEdges.code), ("nearEdgesDown", ``Tests.nearEdgesDown, Tests.nearEdgesDown.code), ("masks", ``Tests.masks, Tests.masks.code), ("orThem", ``Tests.orThem, Tests.orThem.code), ("moves", ``Tests.moves, Tests.moves.code), ("between", ``Tests.between, Tests.between.code),
       ("triple", ``triple, triple.code), ("area", ``area, area.code), ("divide", ``Tests.divide, Tests.divide.code), ("average", ``average, average.code), ("roundUp", ``roundUp, roundUp.code), ("euclid", ``euclid, euclid.code), ("digits", ``digits, digits.code), ("power", ``power, power.code), ("blend", ``blend, blend.code), ("rotate", ``rotate, rotate.code), ("ones", ``ones, ones.code), ("twoBytes", ``twoBytes, twoBytes.code), ("fnv", ``fnv, fnv.code), ("bytes", ``Tests.bytes, Tests.bytes.code), ("hexDigit", ``hexDigit, hexDigit.code), ("shiftRight", ``shiftRight, shiftRight.code), ("shiftBoth", ``shiftBoth, shiftBoth.code), ("natBits", ``Tests.natBits, Tests.natBits.code), ("twice", ``Tests.Making.twice, Tests.Making.twice.code), ("commonOf", ``Tests.Making.commonOf, Tests.Making.commonOf.code), ("natMix", ``natMix, natMix.code),
       ("exactChange", ``exactChange, exactChange.code), ("twiceIfSmall", ``twiceIfSmall, twiceIfSmall.code), ("discount", ``discount, discount.code), ("quarterOf", ``quarterOf, quarterOf.code), ("percentAtMost", ``percentAtMost, percentAtMost.code), ("upTo", ``upTo, upTo.code), ("itemAt", ``itemAt, itemAt.code)] do
