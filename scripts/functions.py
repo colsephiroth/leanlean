@@ -1453,7 +1453,7 @@ MAKES = {
     # Functions that ask for a proof, and ones that call those and ask the question first.
     "backFrom": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1], lambda xs, i: CONS * i, None),
     "backFromAny": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1] if i <= len(xs) else [], lambda xs, i: CONS * i if i <= len(xs) else 0, None),
-    "addUp": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)], lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)), None),
+    "addUp": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)], lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)), lambda xs, ys: sum(sum_room(x, y) for x, y in zip(xs, ys))),
     "sums": ([NATS] * 2, NATS, lambda xs, ys: [x + y for x, y in zip(xs, ys)] if len(xs) == len(ys) else [],
              lambda xs, ys: sum(CONS + sum_room(x, y) for x, y in zip(xs, ys)) if len(xs) == len(ys) else 0, None),
     "headAgain": ([NATS], NATS, lambda xs: xs[:1] + xs, lambda xs: CONS, None),
