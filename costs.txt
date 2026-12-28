@@ -2,8 +2,28 @@ What every compiled function costs. The build checks these numbers, and Costs.le
 The stack and the new memory are what it needs at most, in boxes of one byte, and it can depend on the input. A ? is for something that the claim doesn't say.
 
 function | bytes of code | stack | new memory
+Lean.Expr.getAppFn | 2207 | 272 | Expr.getAppFn.room a: 0 for each turn of `getAppFn`
+Lean.Expr.getAppFn.arm | 2268 | 304 | Expr.getAppFn.arm.room a: 0 for each turn of `getAppFn`
+Lean.Expr.getAppNumArgs | 4995 | 512 | Expr.getAppNumArgs.room e: a block for a number, if it's too big for a word for each turn of `getAppNumArgsAux`
+Lean.Expr.getAppNumArgs.arm | 6740 | 800 | Expr.getAppNumArgs.arm.room e: a block for a number, if it's too big for a word for each turn of `getAppNumArgsAux`
+Lean.Expr.getNumHeadForalls | 5126 | 32 * LeanLean.deep a + 480 | Expr.getNumHeadForalls.room a: a block for a number, if it's too big for a word for each turn of `getNumHeadForalls`
+Lean.Expr.getNumHeadForalls.arm | 6772 | 32 * LeanLean.deep a + 752 | Expr.getNumHeadForalls.arm.room a: a block for a number, if it's too big for a word for each turn of `getNumHeadForalls`
+Lean.Expr.hasMVar | 3124 | 192 | 0
+Lean.Expr.hasMVar.arm | 2972 | 208 | 0
+Lean.Expr.isConstOf | 4712 | 336 | Expr.isConstOf.room a a_1: 0 for each turn of `beq`
+Lean.Expr.isConstOf.arm | 6308 | 400 | Expr.isConstOf.arm.room a a_1: 0 for each turn of `beq`
+Lean.Expr.isHaveEx | 2117 | 192 | 0
+Lean.Expr.isHaveEx.arm | 2236 | 208 | 0
+Lean.Expr.looseBVarRange | 2512 | 192 | Expr.looseBVarRange.room e: and it always fails if a number gets too big for a word
+Lean.Expr.looseBVarRange.arm | 2636 | 208 | Expr.looseBVarRange.arm.room e: and it always fails if a number gets too big for a word
 Lean.Grind.CommRing.Expr.toPoly | 71353 | max 672 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 56 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 2 blocks for numbers that are too big for a word for each turn of `powOver`, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
 Lean.Grind.CommRing.Expr.toPoly.arm | 127112 | max 1104 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.arm.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 32 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 2 blocks for numbers that are too big for a word for each turn of `powOver`, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Lean.Level.isNeverZero | 2325 | 48 * LeanLean.deep a + 272 | Level.isNeverZero.room a: 0 for each turn of `isNeverZero`
+Lean.Level.isNeverZero.arm | 2560 | 48 * LeanLean.deep a + 304 | Level.isNeverZero.arm.room a: 0 for each turn of `isNeverZero`
+Lean.Name.getPrefix | 2044 | 272 | 0
+Lean.Name.getPrefix.arm | 2204 | 304 | 0
+Lean.Name.isAnonymous | 1570 | 192 | 0
+Lean.Name.isAnonymous.arm | 1544 | 208 | 0
 LeanLean.Buf.wipe | 53 | 0 | 0
 LeanLean.Buf.wipe.arm | 40 | 0 | 0
 LeanLean.Heap.Raw.close | 85 | 0 | ?
@@ -131,6 +151,22 @@ Tests.Arm.sumsUp | 80 | 56 | 0
 Tests.Arm.sumsUp.arm | 128 | 64 | 0
 Tests.Arm.timesItself.arm | 8 | 0 | 0
 Tests.Arm.twiceIfSmall'.arm | 20 | 0 | 0
+Tests.Exprs.bothData | 718 | 0 | 0
+Tests.Exprs.bothData.arm | 512 | 0 | 0
+Tests.Exprs.firstWith | 2644 | 272 | Tests.Exprs.firstWith.room ns h: 0 for each turn of `firstWith` and 16 at its end
+Tests.Exprs.firstWith.arm | 2968 | 320 | Tests.Exprs.firstWith.arm.room ns h: 0 for each turn of `firstWith` and 16 at its end
+Tests.Exprs.hasFVar | 799 | 0 | 0
+Tests.Exprs.hasFVar.arm | 524 | 0 | 0
+Tests.Exprs.hashOf | 63 | 0 | 0
+Tests.Exprs.hashOf.arm | 52 | 0 | 0
+Tests.Exprs.hashes | 4955 | 208 | 80
+Tests.Exprs.hashes.arm | 6116 | 224 | 80
+Tests.Exprs.isHave | 273 | 0 | 0
+Tests.Exprs.isHave.arm | 192 | 0 | 0
+Tests.Exprs.remember | 2586 | 288 | Tests.Exprs.remember.room n h: 0 for each turn of `remember` and 40 at its end
+Tests.Exprs.remember.arm | 2848 | 320 | Tests.Exprs.remember.arm.room n h: 0 for each turn of `remember` and 40 at its end
+Tests.Exprs.ups | 121 | 0 | 0
+Tests.Exprs.ups.arm | 108 | 0 | 0
 Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0
@@ -797,6 +833,7 @@ Tests.Refs.pushBoth | 4994 | 496 | Tests.Refs.pushBoth.room r s x S world: 48 an
 Tests.Refs.pushBoth.arm | 6928 | 752 | Tests.Refs.pushBoth.arm.room r s x S world: 48 and a block for a number, if it's too big for a word
 Tests.RefusedNative.Closed.get | 8 | 0 | 0
 Tests.RefusedNative.Knot.x | 8 | 0 | 0
+Tests.RefusedNative.Late.getX | 28 | 0 | 0
 Tests.RefusedNative.Pairs.get | 8 | 0 | 0
 Tests.RefusedNative.Sized.any | 27 | 0 | 0
 Tests.RefusedNative.Sized.isEven | 54 | 0 | 0
@@ -980,6 +1017,10 @@ Tests.Sizes.fillAll | 47 | 0 | 0
 Tests.Sizes.mark | 20 | 0 | 0
 Tests.Sizes.mark.arm | 12 | 0 | 0
 Tests.Sizes.sevens | 944 | 120 | ?
+Tests.Values.Coin.isHeads | 27 | 0 | 0
+Tests.Values.Coin.isHeads.arm | 24 | 0 | 0
+Tests.Values.Coin.twice | 41 | 0 | 0
+Tests.Values.Coin.twice.arm | 32 | 0 | 0
 Tests.Values.Color.isLast | 27 | 0 | 0
 Tests.Values.Color.isLast.arm | 24 | 0 | 0
 Tests.Values.Color.isLast.tiny | 27 | 0 | 0
@@ -992,6 +1033,10 @@ Tests.Values.Even.sum | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.arm | 112 | 48 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tiny | 100 | 64 * LeanLean.deep n | 0
 Tests.Values.Even.sum.tinyArm | 128 | 48 * LeanLean.deep n | 0
+Tests.Values.Hashed.isDeep | 29 | 0 | 0
+Tests.Values.Hashed.isDeep.arm | 28 | 0 | 0
+Tests.Values.Hashed.size | 28 | 0 | 0
+Tests.Values.Hashed.size.arm | 28 | 0 | 0
 Tests.Values.Labeled.get | 8 | 0 | 0
 Tests.Values.Meters.add | 7 | 0 | 0
 Tests.Values.Meters.add.arm | 8 | 0 | 0
