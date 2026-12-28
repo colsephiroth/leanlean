@@ -37,6 +37,10 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 - **`main` isn't in the count of functions**, but a program only compiles whole if its `main` does too.
 - **The same answer for a few calls is no proof.** The claim is the proof, and it's about all of them.
 
+## What got lost
+
+- **`Tally.log` in HumanEval155** compiled before #159, and doesn't since then: Lean refuses the proof that `compile_def` makes for it. When it's back, this line goes.
+
 ## Try it
 
 It needs Linux on an Intel or AMD chip.
