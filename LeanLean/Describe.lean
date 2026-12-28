@@ -35,8 +35,8 @@ def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int, ``ST.Ref]
 
-/-- What's known about the constructors that really run, for the types that somebody asked about: the computed fields in each cell, or why nobody can look into such a value. -/
-initialize runs : EnvExtension (NameMap (Except MessageData (NameMap (Array Name)))) ← registerEnvExtension (pure {})
+/-- What's known about the constructors that really run, for the types that somebody asked about: what was in the place of each one then, and the computed fields in each cell, or why nobody can look into such a value. -/
+initialize runs : EnvExtension (NameMap (List (Option Name × Bool) × Except MessageData (NameMap (Array Name)))) ← registerEnvExtension (pure {})
 
 /-- With `@[computed_field] hash : Tm → UInt64`, Lean makes `Tm.one deep sub` with another constructor. That one is `Tm.one._impl`, and it has the hash in front of `deep`. It gets the hash from `Tm.one._override`,
 which runs in the place of `Tm.one`.
@@ -72,8 +72,10 @@ then this says why nobody can look into such a value. Asking Lean where the part
 def whatRuns (c : Name) : MetaM (Except MessageData (NameMap (Array Name))) := do
   if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return .ok {}
   let .inductInfo info ← getConstInfo c | return .ok {}
-  if let some known := (runs.getState (← getEnv)).find? c then return known
   let env ← getEnv
+  let place := info.ctors.map fun ctor => (Compiler.getImplementedBy? env ctor, isExtern env ctor)
+  let known? := (runs.getState env).find? c
+  if let some (before, known) := known? then if before == place then return known
   let because (why : MessageData) : MessageData := .tagged `swapped m!"So far I can't look into a value of type '{c}', or make one. {why}, so the type doesn't say what's in memory."
   let look : MetaM (Except MessageData (NameMap (Array Name))) := do
     let mut all := {}
@@ -84,7 +86,9 @@ def whatRuns (c : Name) : MetaM (Except MessageData (NameMap (Array Name))) := d
       if isExtern env ctor then return .error (because m!"When a program runs, code that isn't Lean takes the place of '{ctor}'")
     return .ok all
   let found ← withoutModifyingState look
-  modifyEnv (runs.modifyState · (·.insert c found))
+  -- Somebody can put something in the place of a constructor later on. Then what's written down about the type isn't true any more, even if this is a computed field.
+  if let (some (_, .ok _), .ok _) := (known?, found) then return .error (because "Something else takes the place of its constructors than before")
+  modifyEnv (runs.modifyState · (·.insert c (place, found)))
   return found
 
 /-- Why nobody can look into a value of this type, if Lean runs something in place of its constructors that we don't know. -/

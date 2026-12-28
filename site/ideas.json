@@ -1599,7 +1599,7 @@
    "id": "look-values",
    "name": "Look at lists and your own types",
    "state": "built",
-   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. It can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
+   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
    "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register. And Lean's own expressions can't be made so far, only looked at.",
@@ -3246,7 +3246,7 @@
      "purpose": "It's what runs when you write `use_compiled f`.",
      "goal": "Only for the way there. It tells Lean's own compiler to call our bytes where it would have used its own code, and in a finished compiled Lean there's no such place.",
      "math": "for a compiled f with the machine code f.code: f.native = f, and f.native runs f.code",
-     "english": "It makes a second version of the function that runs the proved bytes, and tells Lean's own compiler to take that one wherever a program says `f`."
+     "english": "It has Lean's proof checker compare the bytes with the ones in the proof. Then it makes a second version of the function that runs them, and tells Lean's own compiler to take that one wherever a program says `f`."
     }
    ],
    "rests": [
@@ -4439,7 +4439,7 @@
    "why": "They're large programs that nobody has proved. Lean itself takes it on faith: whatever is marked `@[extern]` gets believed without a proof.",
    "goal": "Only on the way there. As long as our functions work inside a normal Lean program, these three put them there. They'd have had no part in a Lean that's a whole program of ours.",
    "wrong": "The program could run other bytes than the proved ones, hand them the wrong arguments, or run out of stack, because nobody checks how much is left.",
-   "tested": "For every pull request, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
+   "tested": "Before any of them gets the bytes, Lean's proof checker compares those with the ones in the proof. And for every pull request, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
    "by": [
     "real-chips"
    ],

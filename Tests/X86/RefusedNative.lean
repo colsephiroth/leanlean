@@ -1,6 +1,7 @@
 import LeanLean.X86.Native
 
-/-! What `use_compiled` says no to, because the claim isn't about every value that a normal Lean program could hand over. `main` tries what would go wrong if it said yes. It's part of `lake exe native`. -/
+/-! What `use_compiled` says no to: claims that aren't about every value that a normal Lean program could hand over, and tricks that would pass off the wrong bytes. `main` tries what would go wrong if it said yes.
+It's part of `lake exe native`. -/
 
 namespace Tests.RefusedNative
 open LeanLean Compile LeanLean.X86
@@ -173,6 +174,217 @@ error: Lean's compiler hands over argument 1 of 'Tests.RefusedNative.afterFloat'
 #guard_msgs in
 use_compiled afterFloat
 
+/-! ## The wrong bytes
+
+Each of these is a few lines that somebody writes on purpose, to pass off the code of `six` as the code of another function. If one of them got through, a normal Lean program would print 6 where Lean proves 4, and
+`main` tries that. -/
+
+def six (_x : UInt64) : UInt64 := 6
+compile_def six
+def less (x : UInt64) : UInt64 := x.wrappingSub 1
+compile_def less
+
+/-- For the proofs, `honest` is the code of `less`. When it runs, it's the code of `six`. -/
+def swapped : List Byte := six.code
+@[implemented_by swapped] def honest : List Byte := less.code
+def less₁ (x : UInt64) : UInt64 := less x
+def less₁.code : List Byte := honest
+theorem less₁.compiled (x : UInt64) : Returns linux less₁.code x (less₁ x) := less.compiled x
+/--
+error: When 'Tests.RefusedNative.less₁.code' runs, other bytes come out than the ones that the proofs are about. Something takes the place of a part of it without a proof, like @[implemented_by] does.
+-/
+#guard_msgs in
+use_compiled less₁
+/--
+error: When 'Tests.RefusedNative.less₁.code' runs, other bytes come out than the ones that the proofs are about. Something takes the place of a part of it without a proof, like @[implemented_by] does.
+-/
+#guard_msgs in
+run_code less₁.code in "uint64_t (*)(uint64_t)" "CODE(#1)" def runsLess₁ (x : UInt64) : UInt64 := less₁ x
+/-- error: 'Tests.RefusedNative.six' isn't a list of bytes. -/
+#guard_msgs in
+run_code six in "uint64_t (*)(uint64_t)" "CODE(#1)" def runsSix (x : UInt64) : UInt64 := six x
+
+/-- A condition that's never true. With that, there's nothing to prove. -/
+def less₂ (x : UInt64) : UInt64 := less x
+def less₂.code : List Byte := six.code
+theorem less₂.compiled (x : UInt64) (room : 2 ^ 31 < 2 ^ 31) : Returns linux less₂.code x (less₂ x) (2 ^ 31) := absurd room (by decide)
+/--
+error: This claim says nothing about a call that needs 2 GB of stack or more:
+  2 ^ 31 < 2147483648
+That's fine if `compile_def` worked out how much it needs. Here somebody wrote it by hand, so I can't tell which calls it leaves out. If 'Tests.RefusedNative.less₂' is the same as a function 'g' that you compiled, prove that, and Lean runs the code of 'g' for it:
+  @[csimp] theorem less₂_eq : @less₂ = @g.native := …
+-/
+#guard_msgs in
+use_compiled less₂
+
+/-- Never true for just one number, the one where the code is wrong. -/
+def less₃ (x : UInt64) : UInt64 := if x = 7 then 5 else 6
+def less₃.code : List Byte := six.code
+theorem less₃.compiled (x : UInt64) (room : (if x = 7 then 2 ^ 31 else 0) < 2 ^ 31) : Returns linux less₃.code x (less₃ x) (if x = 7 then 2 ^ 31 else 0) := by
+  by_cases h : x = 7
+  · rw [ite_eq_left h] at room; exact absurd room (by decide)
+  · rw [ite_eq_right h, less₃, ite_eq_right h]; exact six.compiled x
+/--
+error: This claim says nothing about a call that needs 2 GB of stack or more:
+  (if x = 7 then 2 ^ 31 else 0) < 2147483648
+That's fine if `compile_def` worked out how much it needs. Here somebody wrote it by hand, so I can't tell which calls it leaves out. If 'Tests.RefusedNative.less₃' is the same as a function 'g' that you compiled, prove that, and Lean runs the code of 'g' for it:
+  @[csimp] theorem less₃_eq : @less₃ = @g.native := …
+-/
+#guard_msgs in
+use_compiled less₃
+
+/-- It looks like the usual condition, but here `<` is never true. -/
+def less₄ (x : UInt64) : UInt64 := less x
+def less₄.code : List Byte := six.code
+section
+local instance (priority := high) never : LT Nat := ⟨fun _ _ => False⟩
+theorem less₄.compiled (x : UInt64) (room : 0 < 2 ^ 31) : Returns linux less₄.code x (less₄ x) := room.elim
+/-- error: There's no proof that the code is right. -/
+#guard_msgs in
+use_compiled less₄
+end
+
+/-- A definition that's `unsafe` can rest on itself, so it proves nothing. -/
+def less₅ (x : UInt64) : UInt64 := less x
+def less₅.code : List Byte := six.code
+set_option linter.defProp false in
+unsafe def less₅.compiled (x : UInt64) : Returns linux less₅.code x (less₅ x) := less₅.compiled x
+/-- error: There's no proof that the code is right. -/
+#guard_msgs in
+use_compiled less₅
+
+open Lean Elab Command in
+/-- Run these commands and forget what they made. No file of ours may keep an axiom, not even here. -/
+elab "and_forget " cs:command+ " that's_all" : command => do
+  let env ← getEnv
+  try for c in cs do elabCommand c finally setEnv env
+
+/-- An axiom is only a claim. Somebody who wants to believe it has to say so. -/
+def less₇ (x : UInt64) : UInt64 := less x
+def less₇.code : List Byte := six.code
+/--
+error: The proof that the code is right rests on 'Tests.RefusedNative.less₇.compiled', and nobody has proved that.
+To use it anyway, say so: use_compiled Tests.RefusedNative.less₇ trusting Tests.RefusedNative.less₇.compiled.
+-/
+#guard_msgs in
+and_forget
+  axiom less₇.compiled (x : UInt64) : Returns linux less₇.code x (less₇ x)
+  use_compiled less₇
+  use_compiled less₇ trusting less₇.compiled
+that's_all
+/--
+error: The proof that the code is right rests on 'sorryAx', and nobody has proved that.
+To use it anyway, say so: use_compiled Tests.RefusedNative.less₇ trusting sorryAx.
+-/
+#guard_msgs (error, drop warning) in
+and_forget
+  theorem less₇.compiled (x : UInt64) : Returns linux less₇.code x (less₇ x) := sorry
+  use_compiled less₇
+that's_all
+
+/-- C that's right, but what it should do is said with something that makes it wrong. Then the condition is never true, and whoever trusts the C gets a claim for nothing. -/
+structure Tally where
+  n : UInt64
+instance oneLess : Passed Tally 64 where
+  words x := [(x.n.wrappingSub 1).toBitVec]
+  memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := by cases x; cases y; simp [UInt64.toBitVec_inj] at h; congr
+def Tally.get (t : Tally) : UInt64 := t.n
+c_code Tally.get stack 0 := "uint64_t get(uint64_t n) { return n; }"
+def less₆ (x : UInt64) : UInt64 := less x
+def less₆.code : List Byte := less.code
+theorem less₆.compiled (real : RealChip) (_ : ∀ t : Tally, Returns (linuxOn real) Tally.get.code t t.get) (x : UInt64) : Returns (linuxOn real) less₆.code x (less₆ x) := on_real real (less.compiled x)
+/--
+error: What 'Tests.RefusedNative.Tally.get' should do is said with 'Tests.RefusedNative.oneLess', and somebody wrote that by hand. So I can't tell if the C could ever do it.
+-/
+#guard_msgs in
+use_compiled less₆ trusting Tally.get
+
+/-! ## Something else in the place of a constructor, later on
+
+When `compile_def` looked at these, their constructors were the ones that run. -/
+
+structure Turned where
+  x : UInt64
+  y : UInt64
+def Turned.getX (p : @& Turned) : UInt64 := p.x
+compile_def Turned.getX
+def firstX (ps : @& List Turned) : UInt64 := match ps with | [] => 0 | p :: _ => p.x
+compile_def firstX
+
+inductive Twig where
+  | leaf (x y : UInt64)
+  | more (twigs : List Twig)
+def Twig.getX (t : @& Twig) : UInt64 := match t with | .leaf x _ => x | .more _ => 0
+compile_def Twig.getX
+
+unsafe def Turned.flipped (x y : UInt64) : Turned := ⟨y, x⟩
+attribute [implemented_by Turned.flipped] Turned.mk
+unsafe def Twig.flipped (x y : UInt64) : Twig := .leaf y x
+attribute [implemented_by Twig.flipped] Twig.leaf
+
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Turned', or make one. When a program runs, 'Tests.RefusedNative.Turned.flipped' takes the place of 'Tests.RefusedNative.Turned.mk', so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled Turned.getX
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Turned', or make one. When a program runs, 'Tests.RefusedNative.Turned.flipped' takes the place of 'Tests.RefusedNative.Turned.mk', so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled firstX
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Twig', or make one. When a program runs, 'Tests.RefusedNative.Twig.flipped' takes the place of 'Tests.RefusedNative.Twig.leaf', so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled Twig.getX
+
+/-! Here somebody gives a type a computed field later on, with Lean's own function for that. If it had been there from the start, it would be fine. But `Late.getX` already goes by the cell without it. -/
+
+inductive Late where
+  | none
+  | some (x y : UInt64)
+def Late.getX (l : @& Late) : UInt64 := match l with | .some x _ => x | .none => 0
+compile_def Late.getX
+
+def Late.sum : Late → UInt64 | .some x y => x.wrappingAdd y | .none => 0
+open Lean in
+run_meta do
+  modifyEnv (Elab.ComputedFields.computedFieldAttr.ext.addEntry · ``Late.sum)
+  Elab.ComputedFields.setComputedFields #[(``Late, #[``Late.sum])]
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Late', or make one. Something else takes the place of its constructors than before, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled Late.getX
+
+/-! ## Proved by hand, and fine
+
+All of this is only about tricks. Whoever proves a claim of their own can use it, and it doesn't matter where the bytes come from. -/
+
+def before (x : UInt64) : UInt64 := (0 : UInt64).wrappingSub ((1 : UInt64).wrappingSub x)
+theorem before_eq (x : UInt64) : before x = less x := by unfold before less; grind
+def before.code : List Byte := less.code
+theorem before.compiled (x : UInt64) : Returns linux before.code x (before x) := before_eq x ▸ less.compiled x
+use_compiled before
+
+/-- The bytes can come out of anything that Lean's proof checker can work out. -/
+def cut (x : UInt64) : UInt64 := less x
+def cut.code : List Byte := (less.code ++ six.code).take less.code.length
+theorem cut.compiled (x : UInt64) : Returns linux cut.code x (cut x) := by rw [show cut.code = less.code by decide]; exact less.compiled x
+use_compiled cut
+
+/-- For a function that calls itself, how much stack it needs depends on what it gets. Here it's enough to prove that it's the same as one that `compile_def` knows. -/
+def sum (xs : @& List UInt64) : UInt64 := match xs with | [] => 0 | x :: xs => (sum xs).wrappingAdd x
+compile_def sum
+use_compiled sum
+def sumToo (xs : @& List UInt64) : UInt64 := xs.foldr (fun x n => n.wrappingAdd x) 0
+@[csimp] theorem sumToo_eq : @sumToo = @sum.native := by
+  funext xs; show xs.foldr _ 0 = sum xs
+  induction xs with
+  | nil => rfl
+  | cons x xs h => rw [List.foldr_cons, h, sum]
+
 /-! ## The program -/
 
 private def check (name : String) (right : Bool) : IO Unit := unless right do throw (.userError s!"{name} went wrong")
@@ -184,7 +396,12 @@ def main : IO Unit := do
     check "a number that's too big" (!(Sized.isEven ⟨3, by decide, 2 ^ 64 + 2 * big + 1⟩) && Sized.isEven ⟨3, by decide, 2 ^ 64 + 2 * big⟩)
     check "a light" (light x == if x < 5 then .red else .green)
     check "a count" ((counted x).n == x)
+    check "one less" ([less₁, less₂, less₄, less₅, less₆, less₇, before, cut].all fun f => f 5 == 4 && f x == x.wrappingSub 1)
+    check "the number in the middle" (less₃ 7 == 5)
+    let xs ← (List.range (← IO.rand 0 9)).mapM fun _ => return (.ofNatWrapping (← IO.rand 0 (2 ^ 64)) : UInt64)
+    check "a sum" (sumToo xs == xs.foldl (·.wrappingAdd ·) 0)
     check "a closed value" (Closed.get ⟨3, by decide, ⟨fun _ => 2 ^ 64 + big⟩, .pure (2 ^ 64 + big), (· + big), .more big (.more big (.more big .done))⟩ == 3)
+  IO.println "six: its code runs for nobody else. before, cut, sumToo, which somebody proved by hand: right 2000 times"
   IO.println "Sized, Light, Count: Lean's own code still runs for these. Closed: right 2000 times, with big numbers in the parts that nobody looks at"
 
 end Tests.RefusedNative
