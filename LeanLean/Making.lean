@@ -738,11 +738,38 @@ def isIn (s : Now) (v : Expr) : Bool :=
 def reaches (s : Now) (v e : Expr) : Bool :=
   mentions v e || (s.packs && (s.inside v).any fun x => mentions x e && !s.has.any (fun | .value v .. => v == x | _ => false))
 
+/-- When something comes out of the cell of `k`, for a step that's about `e`: which of the others are in the cell of yet another one too? They don't have to be in a register now, because they can come out of there again. -/
+def spare (s : Now) (k e : Expr) (args : Array Expr) (h : Has) : Bool := s.packs && match h with
+  | .value v _ _ false => v != k && !args.contains v && !mentions v e && s.has.any fun | .value u .. => u != v && (s.partsInside u).any (fun p => p.role == .linked && p.v == v) | _ => false
+  | _ => false
+
 /-- What's known about the others. -/
 def knownBut (s : Now) (v : Expr) : List Known := if s.packs then s.known.filter (·.v != v) else s.known
 
+/-- Which of the values that are in a register does `e` need, if as few as possible stay? Something that it needs can be in two cells at once, and then one of those is enough: the one with the most in it that's needed. -/
+def keepers (s : Now) (e : Expr) : Array Expr := Id.run do
+  let held := (s.has.filterMap fun | .value v .. => some v | _ => none).toArray
+  let mut out := held.filter (mentions · e)
+  let mut cells := s.known.toArray.filterMap fun k => if held.contains k.v && !out.contains k.v then some (k.v, s.inside k.v) else none
+  let mut needed := cells.flatMap (·.2.filter fun x => mentions x e && !held.contains x)
+  for v in out do
+    let inside := s.inside v
+    needed := needed.filter (!inside.contains ·)
+  while !needed.isEmpty do
+    let count (c : Expr × Array Expr) : Nat := (c.2.filter needed.contains).size
+    let best := cells.foldl (init := cells[0]!) fun best c => if count c > count best || count c == count best && c.2.size < best.2.size then c else best
+    if count best == 0 then break
+    out := out.push best.1
+    needed := needed.filter (!best.2.contains ·)
+  return out
+
 /-- Is `v` in `e`, or something that's still in the cell of `v`? -/
 def wants (s : Now) (v e : Expr) : Bool := mentions v e || s.closed.any fun (k, p) => k.v == v && s.reaches p.v e
+
+/-- May this go now? While something is on its way out of a cell in a cell, everything stays that it can still come from. `ready` says that it's all there. -/
+def unwanted (s : Now) (ready : Bool) (h : Has) : Bool := match h with
+  | .value v .. => if s.packs && ready then !(s.keepers s.cur).contains v else !s.wants v s.cur
+  | _ => false
 
 /-- Something that has to come out of a cell for `e`. -/
 def inCell? (s : Now) (e : Expr) : Option (Known × Piece') := s.closed.find? (fun (_, p) => mentions p.v e) <|> s.closed.find? fun (_, p) => s.reaches p.v e
@@ -4341,7 +4368,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
     let about := spot.about s
-    let unwanted (h : Has) : Bool := match h with | .value v .. => !s.wants v s.cur | _ => false
+    let unwanted := s.unwanted (s.inCell? about).isNone
     -- If it's too much already, there's no need to write the rest of it this way.
     if !m.way.packs then
       let words := (s.has.filterMap fun | .value _ w _ _ => some w | .room a .. => some a).eraseDups
@@ -4358,11 +4385,12 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
         let mine := what == m.what
         let asks ← if mine then pure !spot.whole else pure (← m.lowFor what).spare
         if asks then return ← affording s spare fun s _ => running s
+      if s.has.any (s.spare k.v about m.args) then return ← dropAll (← s.itself) (s.spare k.v about m.args) running
       if p.role matches .inside _ then return ← loading s k.v p running
       let small ← pure !(← isOnly k.type) <&&> neverAddress (← inferType p.v)
       if small && spot.looks then return ← peeking s k.v p running
-      -- With few registers left, a question about one thing gets a copy of just that one, and the rest of the cell stays where it is.
-      if !m.way.early && !(← isOnly k.type) && (← spot.copies) then return ← gettingAt s k.v running p
+      -- With few registers left, a question about one thing gets a copy of just that one, and the rest of the cell stays where it is. With hardly any, everything does.
+      if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← gettingAt s k.v running p
       return ← gettingAt s k.v running
     let s ← s.itself
     dropAll s unwanted fun s => do
@@ -4458,12 +4486,13 @@ partial def costing (s : Now) : MakeM Expr := do
     return ← costing (put e { s with said := means?.toList ++ said })
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     return (← instantiateMVars (← costing (put (← go fact).1))).replaceFVar fact h
-  let clean (s : Now) : Now := { s with has := s.has.filter fun h => match h with | .value v .. => s.wants v s.cur | _ => false }
-  let s := if m.way.early then s else clean s
+  let clean (s : Now) (ready : Bool := true) : Now := { s with has := s.has.filter fun h => h matches .value .. && !s.unwanted ready h }
+  let s := if m.way.early then s else clean s (s.inCell? (spot.about s)).isNone
   if let some (k, p) := s.inCell? (spot.about s) then
+    let s := { s with has := s.has.filter (!s.spare k.v (spot.about s) m.args ·) }
     if p.role matches .inside _ then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
-    if !m.way.early && !(← isOnly k.type) && (← spot.copies) then return ← costing (← have_ s p.v false)
+    if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
   let s := clean s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
