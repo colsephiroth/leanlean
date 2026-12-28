@@ -10,6 +10,9 @@ set_option linter.panic false
 
 def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
 
+/-- Yes, once in `n` times. -/
+def oneIn (n : Nat) : IO Bool := return (← below n) = 0
+
 /-- A random number, and often one where something special happens. -/
 def number : IO Word := do
   match ← below 4 with

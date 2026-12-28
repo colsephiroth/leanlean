@@ -12,7 +12,6 @@ set_option linter.panic false
 
 def hex (xs : List Byte) : String := String.ofList <| xs.flatMap fun b => [Nat.digitChar (b.toNat / 16), Nat.digitChar (b.toNat % 16)]
 def oneOf {α : Type} [Inhabited α] (xs : List α) : IO α := return xs[← below xs.length]!
-def chance (n : Nat) : IO Bool := return (← below n) = 0
 
 /-- The way that LLVM writes it. -/
 def spelled : Instr → String
@@ -72,7 +71,7 @@ def follow (c : Core) (steps : Nat) : IO (Option End) := do
       let i := Instr.decode fun k => bytes[place + k]?.getD 0
       if let some i := i then boxes := written s.1 i ++ boxes
       let next := i.bind (s.1.exec s.2)
-      if ← chance 100 then
+      if ← oneIn 100 then
         let same : Bool := match machine.step s, next with
           | some ((c, _), _), some (c', _) => c.now.place == c'.now.place && c.now.pile == c'.now.pile && c.now.locals == c'.now.locals && c.left == c'.left
           | none, none => true
@@ -284,7 +283,7 @@ def spoiled : IO Module := do
 def garbage : IO Module := do
   let f ← (List.range (1 + (← below 2))).mapM fun _ => do
     return (⟨← below 3, ← below 2, ← below 3, ← (List.range (← below 7)).mapM fun _ => do
-      if ← chance 60 then return .locals 1 else anyInstr 2 3 1⟩ : Function)
+      if ← oneIn 60 then return .locals 1 else anyInstr 2 3 1⟩ : Function)
   return f
 
 /-- Every row of up to `n` of these instructions, as a function that gives back nothing or one number. That's all the ways to get something small wrong: an `end` too few or too many, or a number that's left over. -/
@@ -344,7 +343,7 @@ def main : IO Unit := do
     let m ← match ← below 6 with | 0 => counting pages true | 1 => counting pages false | _ => anyModule pages
     let some f := m.head? | continue
     let rounds := BitVec.ofNat 64 (← below 20)
-    let args ← (List.range f.gets).mapM fun i => do if i = 0 then return rounds else if ← chance 3 then return BitVec.ofNat 64 (← address pages) else number
+    let args ← (List.range f.gets).mapM fun i => do if i = 0 then return rounds else if ← oneIn 3 then return BitVec.ofNat 64 (← address pages) else number
     discard <| tryRun "whole" m args pages
   -- The modules in Tests/Wasm.lean, which there are proofs about.
   for (m, args) in [(Tests.Wasm.double, [[0], [5], [2 ^ 63 + 1]]), (Tests.Wasm.twice, [[5], [2 ^ 62 + 3]]), (Tests.Wasm.rounds, [[0], [1], [200]]), (Tests.Wasm.clear, [[1, 0], [10, 65535], [1, 65536]]), (Tests.Wasm.peek, [[5], [65535], [65536]])] do
