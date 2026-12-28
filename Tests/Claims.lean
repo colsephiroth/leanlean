@@ -30,11 +30,19 @@ def number : IO Word := do
 
 def numbers (l : List Nat) : String := " ".intercalate (l.map toString)
 
+/-- For a function that nobody proved to end, the code is made for `f.run`, and the claim is about `f`. A loop in it has a `run` of its own. -/
+def endingOf? (env : Lean.Environment) (f : Name) : Option Name :=
+  let (front, rest) := f.components.span (· != `run)
+  -- For Arm, both can have the name of the chip in them.
+  if rest.isEmpty || !env.contains (front.foldl (· ++ ·) .anonymous ++ `within) then none else some ((front.filter (· != `arm) ++ rest.tail).foldl (· ++ ·) .anonymous)
+
 open Lean Meta in
 /-- Every function that has code, for somebody outside. For a function that makes values, the compiler writes a second one with the pool in its hands, `f.making`, and the code is for that one. -/
 def forOthers : MetaM (List (Name × Compiled)) := do
   (callees.getState (← getEnv)).toList.filterMapM fun (f, c) => do
     if f.components.any fun part => "making_".isPrefixOf part.toString then return none
+    if let some outer := endingOf? (← getEnv) ((f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous) then
+      return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
     if f.components.contains `making then
       let outer := (f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous
       return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
@@ -81,18 +89,12 @@ makes while it runs. -/
 def mainOf (f : Name) : Name :=
   (f.components.takeWhile fun part => !("making".isPrefixOf part.toString || "_".isPrefixOf part.toString)).foldl (· ++ ·) .anonymous
 
-/-- For a function that nobody proved to end, the code is made for `f.run`, and the claim is about `f`. A loop in it has a `run` of its own. -/
-def endingOf? (env : Lean.Environment) (f : Name) : Option Name :=
-  let (front, rest) := f.components.span (· != `run)
-  if rest.isEmpty || !env.contains (front.foldl (· ++ ·) .anonymous ++ `within) then none else some ((front ++ rest.tail).foldl (· ++ ·) .anonymous)
-
 open Lean Meta in
 /-- Which of the three it is. The kind comes from what the claim is about. -/
 def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   let env ← getEnv
   if let some (_, why) := notCalledAt.find? (f.components.contains ·.1) then return .out why
   if let some (_, why) := notCalled.find? (·.1.isPrefixOf f) then return .out why
-  if env.contains ((f.components.filter (· != `arm)).foldl (· ++ ·) .anonymous ++ `within) && !env.contains (f ++ `compiled) then return .inside
   if !c.isC && !env.contains (mainOf f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
   -- A loop, or a new function that somebody makes.
   if mainOf f != f then return .inside
@@ -117,7 +119,11 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
   let whole (f : Name) :=
     let f := if f.components.contains `making then mainOf f else f
     (endingOf? env f).getD f
-  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (whole f) c)
+  let fateOf (f : Name) (c : Compiled) : MetaM Fate := do
+    -- A loop of its own, in one that nobody proved to end.
+    if (endingOf? env f).isSome && !env.contains (whole f ++ `compiled) then return .inside
+    fateOf (whole f) c
+  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (if f.components.contains `making then mainOf f else f) c)
   -- From the ones that run to everything that they have inside.
   let news := all.map (·.1) |>.filter fun f => f.components.any fun part => "making_new".isPrefixOf part.toString
   let mut seen : NameSet := {}

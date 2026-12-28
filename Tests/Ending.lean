@@ -84,6 +84,17 @@ def nextPrime (n : Nat) : Nat := Id.run do
     p := p + 1
   return p
 
+/-- The other way around, in the same array. -/
+def turned (xs : Array Nat) : Array Nat := Id.run do
+  let mut xs := xs
+  let mut i := 0
+  let mut j := xs.size
+  while i + 1 < j do
+    j := j.saturatingSub 1
+    xs := xs.swapIfInBounds i j
+    i := i + 1
+  return xs
+
 /-- A loop inside of a `for`. -/
 def allBelow (limit : Nat) (xs : Array Nat) : Array Nat := Id.run do
   let mut out := #[]

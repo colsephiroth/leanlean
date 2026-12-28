@@ -1972,6 +1972,7 @@ MAKES |= {
     "Ending.digits": (["nat"], ARRAY, lambda n: [int(d) for d in str(n)[::-1]] if n else [], lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n), None),
     "Ending.nextPrime": (["nat"], "nat", next_prime, lambda n: CONS + 16, None),
     "Ending.allBelow": (["nat", ARRAY], ARRAY, all_below, lambda k, xs: room_for(0) + pushes(len(xs)) + sum(map(halvings, xs)), None),
+    "Ending.turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
     "Ending.shrink": (["nat", ARRAY], "nat", shrink, lambda n, xs: 16 + 2 * adds(xs, 1), None),
     "Ending.merge": ([NATS] * 2, NATS, None, lambda xs, ys: 2 * CONS * (len(xs) + len(ys)), None),
     "Ending.firstSpace": ([("array", "letter")], ("option", "nat"), lambda xs: (xs.index(32),) if 32 in xs else None, lambda xs: 16, None),

@@ -5459,11 +5459,12 @@ partial def costing (s : Now) : MakeM Expr := do
   if let .again e same? _ means? := spot.todo then
     let type ← inferType spot.e
     let said := if spot.everywhere then s.said else s.renamed type spot.e e same?
+    -- A proof about what stood there, like the one that something is short enough, has to be about the new one then.
+    let proved ← if same?.isSome then hasProofAbout spot.e s.cur else pure false
     let s := put e { s with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole }
     -- A name may have to go, just as in `Now.swap`. If a structure came apart everywhere, there can be a proof about it anywhere. And a number can have a proof with it that it's below a limit, which has to be about the new number then, because it can stay in the count.
     let some h := same? | return ← costing s
-    -- Neither can a proof about what stood there, like the one that something is short enough.
-    unless spot.everywhere || (← hasProofAbout spot.e s.cur) || (s.cur.find? fun e => e.isLet || e.isAppOf ``Fin.mk || e.isAppOf ``BitVec.ofNatLT).isSome do return ← costing s
+    unless spot.everywhere || proved || (s.cur.find? fun e => e.isLet || e.isAppOf ``Fin.mk || e.isAppOf ``BitVec.ofNatLT).isSome do return ← costing s
     return ← costing { s with cur := (← spot.changing type).elim s.cur (·.beta #[e, h]) }
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     let (e, same) ← go fact
@@ -5556,9 +5557,12 @@ partial def costing (s : Now) : MakeM Expr := do
     if type.isConstOf ``Bool then
       let is (b : Name) (h : Expr) : MetaM (Expr × Option Expr) := do
         let new := spot.e.replaceFVar v (mkConst b)
-        unless ← hasProofAbout spot.e s.cur do return (new, none)
+        -- If the type changes too, like for the answer to a question about it, there's no equation.
+        unless ← pure !(mentions v (← inferType spot.e)) <&&> hasProofAbout spot.e s.cur do return (new, none)
         let h ← if b == ``true then pure h else mkAppM ``Bool.eq_false_of_ne_true #[h]
-        return (new, some (← mkCongrArg (← mkLambdaFVars #[v] spot.e) h))
+        -- `v` can be a name for something, so another one takes its place.
+        let f ← withLocalDeclD `b (mkConst ``Bool) fun b => do mkLambdaFVars #[b] (spot.e.replaceFVar v b)
+        return (new, some (← mkCongrArg f h))
       return ← asked (eqOf type v (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) v (mkConst ``true)) (is ``true) (is ``false)
     number v (!type.isConstOf ``Nat) fun z => spot.fill (spot.e.replaceFVar v z)
   | .bind => number spot.e false spot.fill
@@ -6087,7 +6091,12 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
     throwError "These functions call each other, and so far I can only do that for one that calls itself: {MessageData.andList names}"
   if doing.length > 40 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
-  let short := match what.getLambdaBody.getAppFn with | .const c _ => c.components.getLast!.toString | _ => "part"
+  let env ← getEnv
+  let short := match what.getLambdaBody.getAppFn with
+    -- One that nobody proved to end has its code in `f.run`, and `f` is what people call it.
+    | .const (.str f "run") _ => if env.contains (f ++ `within) then toString ((f.components.filter (!chip.components.contains ·)).getLastD f) else "run"
+    | .const c _ => c.components.getLast!.toString
+    | _ => "part"
   lambdaTelescope what fun xs e => onlyOurs do
     for x in xs do
       let type ← inferType x

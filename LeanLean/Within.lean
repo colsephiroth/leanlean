@@ -39,6 +39,8 @@ structure Self where
   turn? : Option Expr := none
 
 structure Ctx where
+  /-- The function that somebody wants to compile, and what all the names here begin with. -/
+  given : Name
   root  : Name
   /-- The names that are taken. The functions for those come as soon as they're written. -/
   names : IO.Ref NameSet
@@ -659,7 +661,7 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
   if (← (← read).writing.get).contains (nameless what) then
     throwError "'{c}' calls itself through something else, like through a loop in it, or through another function that calls it back. So far I can't say what that comes to if nobody proved that it ends."
   (← read).writing.modify (nameless what :: ·)
-  let root := (← read).root
+  let (given, root) := ((← read).given, (← read).root)
   let mut name := name?.getD (root ++ if (loops.lookup c).isSome then `loop else .mkSimple c.components.getLast!.toString)
   if name?.isNone then
     let base := name
@@ -721,7 +723,7 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
       -- Whatever else may go on forever gets what's left of the limit.
       let others := mentions limit o.opt
       unless others || (o.opt.find? fun x => x.isAppOfArity ``Option.some 2).isSome do
-        throwError (if c == ``repeatM then m!"There's a loop in '{root}' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing."
+        throwError (if c == ``repeatM then m!"There's a loop in '{given}' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing."
           else m!"'{c}' calls itself on every way through, so no call of it ever ends, and a claim about the calls that end would say nothing.")
       let timesOf (selfType once k nothing : Expr) : MetaM Expr := do
         unless others do return mkAppN (mkConst ``Nat.repeat [0]) #[selfType, once, k, nothing]
@@ -788,9 +790,11 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
 
 end
 
-/-- `f.within` and what goes with it, for a function that somebody wants to compile. -/
-def start (f : Name) : TermElabM Known := do
-  if let some k := (known.getState (← getEnv)).find? (·.name == f) then return k
+/-- `f.within` and what goes with it, for a function that somebody wants to compile. For Arm it's `f.arm.within`, because another file can have the ones for x86-64 already, and then somebody may want both files.
+If they're known right here, there's no need for others. -/
+def start (backend : Backend) (f : Name) : TermElabM Known := do
+  let root := f ++ backend.names
+  if let some k := (known.getState (← getEnv)).find? fun k => k.name == f || k.name == root then return k
   let info ← getConstInfo f
   unless info.levelParams.isEmpty do throwError "So far I can only compile functions for one fixed type."
   let what ← forallTelescopeReducing info.type fun xs _ => do
@@ -799,13 +803,13 @@ def start (f : Name) : TermElabM Known := do
   let names ← IO.mkRef {}
   let writing ← IO.mkRef []
   let before ← saveState
-  try (write what (some f)).run { root := f, limit := default, names, writing }
+  try (write what (some root)).run { given := f, root, limit := default, names, writing }
   catch e =>
     unless e.toMessageData.hasTag (· == `still) do throw e
     before.restore
     names.set {}
     writing.set []
-    (write what (some f)).run { root := f, limit := default, names, writing, still := false }
+    (write what (some root)).run { given := f, root, limit := default, names, writing, still := false }
 
 /-! ## The claim -/
 
@@ -884,7 +888,7 @@ partial def neededFor (k : Known) (all : Array Known := #[]) : MetaM (Array Know
 
 /-- The code for `f.run`, and the claim about `f`. Code that only uses registers comes first, as everywhere. -/
 def compileEnding (backend : Backend) (stx : Syntax) (f : Name) : TermElabM Unit := do
-  let k ← start f
+  let k ← start backend f
   let run := k.name ++ `run
   let all ← neededFor k
   let pool := compileMaking backend (mkIdent run)
@@ -912,7 +916,7 @@ def compileMaybe (backend : Backend) (stx : Ident) : Lean.Elab.Command.CommandEl
   unless goesOn do throwUnsupportedSyntax
   Lean.Elab.Command.liftTermElabM <| withRef stx do
     let before ← saveState
-    try discard <| start f catch e =>
+    try discard <| start backend f catch e =>
       before.restore
       let ordinary := e.toMessageData.hasTag (· == `ordinary)
       let (stx', f') ← decided backend stx f

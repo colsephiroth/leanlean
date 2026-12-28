@@ -357,7 +357,11 @@ partial def trusted : Expr → List Name
 
 /-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
 def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
-  | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && o.appArg!.isAppOf (f ++ `within)
+  | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
+  | _ => false
+where about (e : Expr) : Bool := match e.getAppFn.constName? with
+  -- For another computer, its name comes in between.
+  | some (.str g "within") => g == f || g.getPrefix == f
   | _ => false
 
 def showTrusts (computer : Computer) (f : Syntax) : CommandElabM Unit := do

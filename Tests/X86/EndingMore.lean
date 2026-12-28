@@ -8,6 +8,7 @@ namespace Tests.Ending
 
 compile_def nextPrime
 compile_def merge
+compile_def turned
 compile_def path
 compile_def countDown
 compile_def halve

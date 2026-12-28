@@ -339,7 +339,7 @@ theorem gcd_loop_within (k : Nat) : gcd.loop.within k = Nat.repeat gcd.loop.once
 ```
 
 - **Math:** within(k) = once(once(… once(nothing) …)), k times
-- **English:** `gcd.within k a b` is the answer if there are never more than `k` calls inside of each other, and otherwise nothing. For 48 and 18 it takes four: three turns, and one more look at the condition. Both are ordinary Lean, so anybody can read them and try them.
+- **English:** `gcd.within k a b` is the answer if there are never more than `k` calls inside of each other, and otherwise nothing. For 48 and 18 it takes four: three turns, and one more look at the condition. Both are ordinary Lean, so anybody can read them and try them. With `for arm` behind it, it's `gcd.arm.within`, unless the same file has compiled `gcd` for x86-64 before.
 
 ```lean
 theorem gcd_is (a b r : UInt64) (k : Nat) (h : gcd.within k a b = some r) : gcd a b = r

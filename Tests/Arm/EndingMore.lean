@@ -8,6 +8,7 @@ namespace Tests.Ending
 
 compile_def nextPrime for arm
 compile_def merge for arm
+compile_def turned for arm
 compile_def path for arm
 compile_def countDown for arm
 compile_def halve for arm
