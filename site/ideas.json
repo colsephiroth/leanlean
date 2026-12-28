@@ -272,6 +272,7 @@
    "kids": [
     "build-checks",
     "real-chips",
+    "ordinary-programs",
     "readme-check",
     "made-up-check"
    ]
@@ -4252,6 +4253,26 @@
    ]
   },
   {
+   "id": "ordinary-programs",
+   "name": "Programs that other people wrote",
+   "state": "built",
+   "how": "A check, not a proof",
+   "does": "Takes 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. It tries which of their functions compile, runs those on a real x86-64 chip, and compares the answers with the ones from Lean's own compiler. What compiled before has to compile again. GitHub does it for every pull request that changes the compiler, and once a day on `main`. A merge doesn't wait for it.",
+   "why": "Our own tests only have what we thought of. These programs were written without thinking of LeanLean.",
+   "goal": "Lean itself is a large ordinary Lean program. The more of these small ones compile, the less of it is still out of reach, and nothing that worked once gets lost on the way.",
+   "unproved": "No claim rests on it. It tries a few calls for each function, and the proof about a function covers all of them.",
+   "gap": "Most of the programs don't compile whole yet. `Corpus/Count.md` says how many do, and what stops the others.",
+   "on": [
+    "Corpus/README.md",
+    "Corpus/Count.md",
+    "scripts/Corpus.lean",
+    "scripts/Said.lean",
+    "scripts/corpus.py",
+    "scripts/corpus.c",
+    ".github/workflows/corpus.yml"
+   ]
+  },
+  {
    "id": "readme-check",
    "name": "The design matches the code",
    "state": "built",
@@ -4534,7 +4555,8 @@
    "wrong": "Our code would read something else than what Lean put there.",
    "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. It doesn't look into a type if Lean runs something else in the place of its constructors, as it does for one with a `@[computed_field]`, like Lean's own `Expr`. Nobody checks that every other value comes from its type's constructors. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
-    "real-chips"
+    "real-chips",
+    "ordinary-programs"
    ],
    "unless": [
     "LeanLean.X86.Prints",
