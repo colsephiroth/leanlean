@@ -147,7 +147,7 @@ function count(l) {
 function fits(l) {
   if (l.every(d => d.private && !list_(d.problems).length)) return '<section class="fits" style="grid-template-columns:1fr"><div><b>A helper that only its own file can use, so it can do without words.</b></div></section>';
   const c = count(l.filter(d => !d.private || list_(d.problems).length)), line = ([a, b], s) => b ? `<li class="${a == b ? '' : 'missing'}">${s(a, b)}</li>` : '';
-  return `<section class="fits"><div><b>${c.wrong ? `${plural(c.wrong, 'thing')} in the words ${c.wrong == 1 ? "doesn't" : "don't"} fit the Lean.` : c.missing ? `The words that are here fit, and ${plural(c.missing, 'more is', 'more are')} missing.` : 'The words line up with the Lean, step by step.'}</b><ul>
+  return `<section class="fits"><div><b>${c.wrong ? `${plural(c.wrong, 'thing')} in the words ${c.wrong == 1 ? "doesn't" : "don't"} fit the Lean.` : l.every(d => !d.docs) ? 'It has no words yet.' : c.missing ? `The words that are here fit, and ${plural(c.missing, 'more is', 'more are')} missing.` : 'The words line up with the Lean, step by step.'}</b><ul>
 ${line(c.ways, (a, b) => `${a} of ${plural(b, 'way')} through the function ${b == 1 ? 'has' : 'have'} an explanation and a reason`)}${line(c.steps, (a, b) => `${a} of ${plural(b, 'step')} in the proofs ${b == 1 ? 'has' : 'have'} an explanation and a reason`)}${line(c.conds, (a, b) => `${a} of ${plural(b, 'condition')} explained`)}${line(c.examples, (a, b) => `${a} of ${plural(b, 'example')} ran and held`)}${line(c.refuses, (a, b) => `${a} of ${plural(b, 'piece')} of wrong code turned down by this same claim`)}${c.wrong ? `<li class="wrong">${plural(c.wrong, 'thing')} to put right, marked below</li>` : ''}</ul></div>
 <div class="key"><span class="hand">Handwriting is what somebody wrote. The tool can see that it's about the right step, but not if it's true.</span><span class="lean">Type comes from Lean: the finished build, after its proof checker said yes.</span></div></section>`;
 }
@@ -193,7 +193,7 @@ function side() {
   $('list').innerHTML = [...by].map(([k, l]) => `<details${q || l.some(x => x.name == now) || by.size < 6 ? ' open' : ''}><summary>${esc(k)}<small>${l.length}</small></summary><ul>${l.slice(0, 300).map(x => `<li><a href="#${key(x.name)}"${x.name == now ? ' aria-current="page"' : ''}><span class="dot${x.wrong ? ' wrong' : x.missing ? ' missing' : ''}"></span>${esc(last(x.name))}</a></li>`).join('')}</ul></details>`).join('') || '<p class="note">Nothing has that in its name.</p>';
 }
 async function go() {
-  const n = named(location.hash.slice(1)); $('side').classList.remove('open'); $('open').setAttribute('aria-expanded', false); side(); scrollTo(0, 0);
+  const n = named(location.hash.slice(1)); $('side').classList.remove('open'); $('open').setAttribute('aria-expanded', false); side(); $('side').querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); scrollTo(0, 0);
   try { if (at.has(n)) await page(n); else home() } catch (e) { console.error(e); $('main').innerHTML = `<p class="gap wrong">This page didn't load: ${esc(e.message)}. Make the explorer again.</p>` }
 }
 $('name').textContent = `${H.name} proofs`;
