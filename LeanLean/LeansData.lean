@@ -40,7 +40,29 @@ theorem marks_two (a b : Bool) : let m := a.toUInt64 ||| b.toUInt64 <<< 1; markI
 def marksOf (a b c d : UInt64) : UInt64 := a ||| b <<< 1 ||| c <<< 2 ||| d <<< 3
 def marksOf₂ (a b : UInt64) : UInt64 := a ||| b <<< 1
 
-/-- `x`, a number that still has choices in it. It gets a function of its own, so that whatever comes after it is only there once. -/
+/-! Each of these asks something. With a function of its own, the question is only there, and not once more in everything that comes after it. -/
+
+/-- The larger one of two numbers. -/
+@[noinline] def larger (a b : UInt32) : UInt32 := if a ≤ b then b else a
+/-- One less, but 0 stays 0. -/
+@[noinline] def oneLess (a : UInt32) : UInt32 := if _h : a = 0 then 0 else a - 1
+/-- One of two numbers. -/
+@[noinline] def oneOf (yes : Bool) (a b : UInt32) : UInt32 := if yes = true then a else b
+
+theorem larger_is (a b : UInt32) : max a.toNat b.toNat = (larger a b).toNat := by
+  rw [larger]; split <;> rename_i h <;> rw [UInt32.le_iff_toNat_le] at h <;> omega
+theorem oneLess_is (a : UInt32) : a.toNat - 1 = (oneLess a).toNat := by
+  rw [oneLess]; split <;> rename_i h
+  · subst h; rfl
+  · have : a.toNat ≠ 0 := fun k => h (UInt32.toNat_inj.mp k)
+    rw [UInt32.toNat_sub_of_le _ _ (UInt32.le_iff_toNat_le.mpr (by show 1 ≤ _; omega))]; rfl
+
+theorem one_more (x : UInt32) (h : x ≤ 16777214) : x.toNat + 1 = (x + 1).toNat ∧ x.toNat + 1 ≤ 16777215 := by
+  have h : x.toNat ≤ 16777214 := UInt32.le_iff_toNat_le.mp h
+  have : (x + 1).toNat = x.toNat + 1 := by rw [UInt32.toNat_add]; exact Nat.mod_eq_of_lt (by show x.toNat + 1 < 4294967296; omega)
+  exact ⟨this.symm, by omega⟩
+
+/-- `x`, a number that takes many steps. It gets a function of its own if there are more numbers to remember on the way. -/
 def byItself {α : Type} (x : α) : α := x
 
 /-- `x`, but no program can work it out: Lean itself stops there. -/
@@ -70,7 +92,6 @@ theorem range_small (c : Expr.Data) : c.looseBVarRange.toNat ≤ 1048575 := by
   exact Nat.le_trans (Nat.mod_le ..) (Nat.le_of_lt_succ h)
 theorem max_small {a b m : Nat} (ha : a ≤ m) (hb : b ≤ m) : max a b ≤ m := Nat.max_le.mpr ⟨ha, hb⟩
 theorem sub_small {a b m : Nat} (h : a ≤ m) : a - b ≤ m := Nat.le_trans (Nat.sub_le ..) h
-theorem max_and {a b m : Nat} (h : a + 1 ≤ m ∧ b + 1 ≤ m) : Nat.max a b + 1 ≤ m := Nat.max_lt.mpr h
 
 
 end LeanLean
@@ -111,6 +132,23 @@ partial def bitOf (b : Expr) : MetaM (Expr × Expr) := do
     e := e'.headBeta
   return (whole, mkApp2 (mkConst ``rfl [1]) u64 whole)
 
+/-- `r`, which is a `Nat`, as a number that always fits in 32 bits, and the proof that it's the same. -/
+partial def in32? (r : Expr) : MetaM (Option (Expr × Expr)) := do
+  let r := r.consumeMData
+  let two (f same : Name) (a b : Expr) : MetaM (Option (Expr × Expr)) := do
+    let (some (x, hx), some (y, hy)) := (← in32? a, ← in32? b) | return none
+    let around ← withLocalDeclsDND #[(`a, mkConst ``Nat), (`b, mkConst ``Nat)] fun xs => do mkLambdaFVars xs (← mkAppM ``Max.max xs)
+    return some (mkApp2 (mkConst f) x y, saying (eqOf (mkConst ``Nat) r (mkApp (mkConst ``UInt32.toNat) (mkApp2 (mkConst f) x y))) (← mkEqTrans (← mkCongr (← mkCongrArg around hx) hy) (mkApp2 (mkConst same) x y)))
+  match r.getAppFnArgs with
+  | (``UInt32.toNat, #[x]) => return some (x, mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) r)
+  | (``Max.max, #[_, _, a, b]) | (``Nat.max, #[a, b]) => two ``larger ``larger_is a b
+  | (``HSub.hSub, #[_, _, _, _, a, one]) => do
+    unless numeral? one == some 1 do return none
+    let some (x, hx) ← in32? a | return none
+    let around ← withLocalDeclD `a (mkConst ``Nat) fun a => do mkLambdaFVars #[a] (← mkAppM ``HSub.hSub #[a, one])
+    return some (mkApp (mkConst ``oneLess) x, saying (eqOf (mkConst ``Nat) r (mkApp (mkConst ``UInt32.toNat) (mkApp (mkConst ``oneLess) x))) (← mkEqTrans (← mkCongrArg around hx) (mkApp (mkConst ``oneLess_is) x)))
+  | _ => return none
+
 /-- The proof that `r ≤ limit`, if it's clear from how the number is made. -/
 partial def isBelow? (r : Expr) (limit : Nat) : MetaM (Option Expr) := do
   let r := r.consumeMData
@@ -127,46 +165,70 @@ partial def isBelow? (r : Expr) (limit : Nat) : MetaM (Option Expr) := do
     | _ => return none
   | _ => return none
 
+/-- What Lean's own numbers are made of, with nothing in it that would ask a question. By definition it's the same. -/
+def plain (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
+  let some c := e.getAppFn.constName? | return .continue
+  let args := e.getAppArgs
+  let (u32, u64) := (mkConst ``UInt32, mkConst ``UInt64)
+  -- Everybody else writes these with `>>>` and `&&&`.
+  let op (f inst own : Name) : Expr := mkAppN (mkConst f [0, 0, 0]) (#[u64, u64, u64, mkApp2 (mkConst inst [0]) u64 (mkConst own)] ++ args)
+  if c == ``UInt64.shiftRight && args.size == 2 then return .visit (op ``HShiftRight.hShiftRight ``instHShiftRightOfShiftRight ``instShiftRightUInt64)
+  if c == ``UInt64.land && args.size == 2 then return .visit (op ``HAnd.hAnd ``instHAndOfAndOp ``instAndOpUInt64)
+  if c == ``Max.max && args.size == 4 && args[0]! == u32 then return .visit (mkApp2 (mkConst ``larger) args[2]! args[3]!)
+  if c == ``ite && args.size == 5 && args[0]! == u32 then if let some (_, b, yes) := args[1]!.eq? then if yes.isConstOf ``Bool.true then
+    return .visit (mkApp3 (mkConst ``oneOf) b args[3]! args[4]!)
+  if (`Lean.Expr.Data).isPrefixOf c || (`Lean.Level.Data).isPrefixOf c then if let some e' ← unfoldDefinition? e then return .visit e'.headBeta
+  return .continue)
+
 /-- `Expr.mkData` or `Level.mkData`, the way that Lean's own C gets it here, and the proof that it's the same. If the range or the depth could be too large, there's a question first. -/
 def fromC (e : Expr) : MetaM (Expr × Expr) := do
   let args := e.getAppArgs
   let expr := e.isAppOf ``Expr.mkData
   let (first, limit) := if expr then (3, 1048575) else (2, 16777215)
+  let nat := mkConst ``Nat
+  let α ← inferType e
   let r := args[1]!
   let bits ← args[first:].toArray.mapM bitOf
   let marks := mkConst (if expr then ``marksOf else ``marksOf₂)
   let is ← bits.foldlM (fun h (_, hb) => mkCongr h hb) (← mkEqRefl marks)
   let some m ← unfoldDefinition? (mkAppN marks (bits.map (·.1))) | throwError "I can't look into '{marks}'."
-  -- What's in such a number is only a few steps away from it.
-  let plain (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
-    let some c := e.getAppFn.constName? | return .continue
-    if (`Lean.Expr.Data).isPrefixOf c || (`Lean.Level.Data).isPrefixOf c then if let some e' ← unfoldDefinition? e then return .visit e'.headBeta
-    return .continue)
-  let own := args[:first].toArray ++ (if expr then args[3:].toArray else args[2:].toArray)
-  let same (small : Expr) : MetaM (Expr × Expr) := do
-    let h := mkAppN (mkConst (if expr then ``mkData_expr else ``mkData_level)) (own ++ #[m, is, small])
-    let mut now := mkAppN (mkConst (if expr then ``exprData else ``levelData)) (← (args[:first].toArray.push m).mapM fun a => do plain a)
-    let some (α, _, _) := (← inferType h).eq? | throwError "no equation"
-    now := mkApp2 (mkConst ``byItself) α now
-    return (now, saying (eqOf α e now) h)
-  if let some small ← isBelow? r limit then return ← same small
-  let two? := match r.getAppFnArgs with
-    | (``HAdd.hAdd, #[_, _, _, _, x, one]) => if numeral? one == some 1 then match x.getAppFnArgs with | (``Nat.max, #[a, b]) => some (a, b) | _ => none else none
-    | _ => none
-  let p ← match two? with
-    | some (a, b) => pure (mkAnd (← leOf (← addOf a (mkNatLit 1)) (mkNatLit limit)) (← leOf (← addOf b (mkNatLit 1)) (mkNatLit limit)))
-    | none => leOf r (mkNatLit limit)
-  let p ← plain p
-  withLocalDeclD `small p fun q => do
-    let small ← match two? with
-      | some (a, b) => pure (mkAppN (mkConst ``max_and) #[a, b, mkNatLit limit, q])
-      | none => pure q
-    let (now, h) ← same small
-    let α ← inferType e
+  -- With `r'` for `r`, where `is' : r = r'`.
+  let same (r' is' small : Expr) : MetaM (Expr × Expr) := do
+    let h := mkAppN (mkConst (if expr then ``mkData_expr else ``mkData_level)) (args ++ #[m, is, small])
+    let f := mkConst (if expr then ``exprData else ``levelData)
+    let with_ (r : Expr) : Expr := mkAppN f ((args[:first].toArray.set! 1 r).push m)
+    let around ← withLocalDeclD `r nat fun z => do mkLambdaFVars #[z] (with_ z)
+    let now := mkApp2 (mkConst ``byItself) α (← plain (with_ r'))
+    return (now, saying (eqOf α e now) (← mkEqTrans h (← mkCongrArg around is')))
+  let itself := mkApp2 (mkConst ``rfl [1]) nat r
+  if let some small ← isBelow? r limit then
+    let (r', is') := match ← in32? r with | some (x, h) => (mkApp (mkConst ``UInt32.toNat) x, h) | none => (r, itself)
+    return ← same r' is' small
+  let (``HAdd.hAdd, #[_, _, _, _, a, one]) := r.getAppFnArgs | throwError "I can't tell how large this can get:{indentExpr r}"
+  let oneMore (a : Expr) : Expr := mkAppN r.getAppFn (r.getAppArgs.set! 4 a)
+  -- `x`, if `p` says that it's small enough. `more` gets the proof of `p`, and gives back one more than `a` the way that the C gets it, why it's the same, and why it's small enough.
+  let asked (p : Expr) (more : Expr → MetaM (Expr × Expr × Expr)) : MetaM (Expr × Expr) := do
     let d ← synthInstance (mkApp (mkConst ``Decidable) p)
-    let then_ ← mkLambdaFVars #[q] now
-    let h := mkAppN (mkConst ``ask_first) #[α, e, p, d, then_, ← mkLambdaFVars #[q] h]
-    let now := mkAppN (mkConst ``dite [1]) #[α, p, d, then_, .lam `h (mkNot p) (mkApp2 (mkConst ``cannot) α e) .default]
+    withLocalDeclD `small p fun q => do
+      let (r', is', small) ← more q
+      let (now, h) ← same r' is' small
+      let then_ ← mkLambdaFVars #[q] now
+      let h := mkAppN (mkConst ``ask_first) #[α, e, p, d, then_, ← mkLambdaFVars #[q] h]
+      return (mkAppN (mkConst ``dite [1]) #[α, p, d, then_, .lam `h (mkNot p) (mkApp2 (mkConst ``cannot) α e) .default], h)
+  if !expr && numeral? one == some 1 then if let some (x, isA) ← in32? a then
+    -- The depth is a number in a register, and stays there. It gets a name, because it's there more than once.
+    let x ← plain x
+    let around ← withLocalDeclD `a nat fun z => do mkLambdaFVars #[z] (oneMore z)
+    let (now, h) ← asked (← leOf x (← mkNumeral (mkConst ``UInt32) 16777214)) fun q => do
+      let both := mkApp2 (mkConst ``one_more) x q
+      let xn := mkApp (mkConst ``UInt32.toNat) x
+      let r' := mkApp (mkConst ``UInt32.toNat) (← mkAppM ``HAdd.hAdd #[x, ← mkNumeral (mkConst ``UInt32) 1])
+      let first := saying (eqOf nat r (oneMore xn)) (← mkCongrArg around isA)
+      let is' := saying (eqOf nat r r') (← mkEqTrans first (← mkAppM ``And.left #[both]))
+      return (r', is', ← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_of_eq #[first], ← mkAppM ``And.right #[both]])
+    let now ← if x.isFVar then pure now else pure (.letE `depth (mkConst ``UInt32) x (← kabstract now x) false)
     return (now, saying (eqOf α e now) h)
+  let (now, h) ← asked (← leOf r (mkNatLit limit)) fun q => return (r, itself, q)
+  return (now, saying (eqOf α e now) h)
 
 end LeanLean.Compile.Command

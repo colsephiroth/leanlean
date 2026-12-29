@@ -2995,10 +2995,10 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       return ← goThrough (← workedOut (put r.val)) last
     oops e "Lean works this out when it makes a value, and so far I can only load it from one that's there already."
   -- The rest of what Lean keeps in its own values comes from its own C.
+  if f == ``byItself && args.size == 2 then return ← goThrough args[1]! last
   if f == ``Expr.mkData || f == ``Level.mkData then
     let (val, same) ← fromC e
     return ← next e { val, same? := some same } last
-  if f == ``byItself && args.size == 2 then return ← goThrough args[1]! last
   if f == ``cannot then oops e "Lean itself stops the whole program when this number gets too large, so there's no answer then:"
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>

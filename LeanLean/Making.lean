@@ -1247,9 +1247,23 @@ where
     -- A constructor without parts.
     let bareIs ← if v.isFVar then do
         let some { now? := some (now, is, _), .. } := s.knownFor v | throwError "I don't know why this isn't an address:{indentExpr v}"
+        let (now, is) ← onlyIn s now is
         bareOf type v mv now is
-      else pure rflTrue
+      else do
+        let (now, is) ← onlyIn s v (← mkEqRefl v)
+        if now == v then pure rflTrue else mkExpectedTypeHint (← mkCongrArg (← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (mkApp (mkConst ``Made.bare) (← madeOfValue type x))) is) (← mkEq (mkApp (mkConst ``Made.bare) mv) (mkConst ``true))
     return mkAppN (mkConst ``Fine.bare_free) #[L, m.way.C, m.desk, restE, w, mv, s.bytes, s.fine, bareIs]
+  /-- A structure with one thing in it is that thing, so what counts is which constructor that one is. -/
+  onlyIn (s : Now) (now is : Expr) : MetaM (Expr × Expr) := do
+    let some (.ctorInfo info) := now.getAppFn.constName?.bind (← getEnv).find? | return (now, is)
+    let some i ← onlyField? info.induct | return (now, is)
+    let j := info.numParams + i
+    let x := now.getAppArgs[j]!
+    let some { now? := some (now', is', _), .. } := s.knownFor x | return (now, is)
+    let (now', is') ← onlyIn s now' is'
+    let put (z : Expr) := mkAppN now.getAppFn (now.getAppArgs.set! j z)
+    let f ← withLocalDeclD `z (← inferType x) fun z => do mkLambdaFVars #[z] (put z)
+    return (put now', ← mkEqTrans is (← mkCongrArg f is'))
   /-- `mv.bare = true`, because `v` is a constructor without parts. -/
   bareOf (type v mv now is : Expr) : MakeM Expr := do
     let f ← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (mkApp (mkConst ``Made.bare) (mv.replaceFVar v x))
@@ -1943,7 +1957,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | (``Expr.mkDataForBinder, _) | (``Expr.mkDataForLet, _) => return ← ready (.again (← unfoldDefinition e) none)
   | (``byItself, #[_, x]) =>
     if let some (part, spot) ← outOf s x true then return spot.inside fun z => mkApp e.appFn! (x.replace fun y => if y == part then some z else none)
-    return ← ready (if ← isQuiet x then .again x none else .aside)
+    return ← ready (if (collectFVars {} x).fvarIds.size ≤ 1 && (← isQuiet x) then .again x none else .aside)
   | (``cannot, _) => return ← ready .limit
   | _ => pure ()
   let native ← isNative (← inferType e)
@@ -2149,15 +2163,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
-    let (roles, only?) ← rolesHere info args
-    for i in [0:info.numFields] do
-      let j := info.numParams + i
-      unless j < args.size do throwError "This constructor doesn't have all its fields:{indentExpr e}"
-      -- A structure with only one thing in it is that thing, so that has to be a value already.
-      let linked? := match roles[i]! with | .gone => none | .inside _ => some (only? == some i) | .linked => some true
-      if let some linked := linked? then
-        let spot ← find s args[j]! linked
-        unless spot.todo matches .done do return spot.inside fun z => mkAppN f (args.set! j z)
+    if let some spot ← fieldsOf s e info then return spot
     -- What Lean keeps in there too comes first. The new cell has a place for each of those.
     let first ← hiddenOf e
     if first.isEmpty then return ← ready .alloc
@@ -2172,7 +2178,11 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     let spot ← find s h (role == .linked)
     unless spot.todo matches .done do return spot.inside put
     if role != .linked && !isSmall h then return { todo := .bind, e := h, fill := put, whole := false }
-    unless x.isAppOf ``withKept do return ← ready .alloc
+    unless x.isAppOf ``withKept do
+      let some (.ctorInfo info) := x.getAppFn.constName?.bind env.find? | throwError "not a constructor"
+      -- While the number got worked out, a part of the value may have come apart.
+      if let some spot ← fieldsOf s x info then return spot.inside fun z => mkAppN f (args.set! 2 z)
+      return ← ready .alloc
     let spot ← find s x linked
     return ← if spot.todo matches .alloc then ready .alloc else return spot.inside fun z => mkAppN f (args.set! 2 z)
   -- A field of a structure.
@@ -2187,7 +2197,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
       let some e' ← unfoldDefinition? e | throwError "I can't look into this:{indentExpr e}"
       return ← ready (.again e' none)
-  if native then if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
+  if native then if isC env c || (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
     if let some spot ← boxedIn s e args then return spot
   -- Another function.
   if let some thm ← faster? c then
@@ -2665,6 +2675,20 @@ partial def boxedIn (s : Now) (e : Expr) (args : Array Expr) : MetaM (Option Spo
     match spot.todo with
     | .done => if (← whnfR t).isConstOf ``Nat && !isSmall a then return some { todo := .bind, e := a, fill := put, whole := false }
     | _ => return some (spot.inside put)
+  return none
+
+/-- What the new value `e` is made of has to be there first. -/
+partial def fieldsOf (s : Now) (e : Expr) (info : ConstructorVal) : MetaM (Option Spot) := do
+  let (f, args) := (e.getAppFn, e.getAppArgs)
+  let (roles, only?) ← rolesHere info args
+  for i in [0:info.numFields] do
+    let j := info.numParams + i
+    unless j < args.size do throwError "This constructor doesn't have all its fields:{indentExpr e}"
+    -- A structure with only one thing in it is that thing, so that has to be a value already.
+    let linked? := match roles[i]! with | .gone => none | .inside _ => some (only? == some i) | .linked => some true
+    if let some linked := linked? then
+      let spot ← find s args[j]! linked
+      unless spot.todo matches .done do return some <| spot.inside fun z => mkAppN f (args.set! j z)
   return none
 
 /-- What has to be there before the number `e` is only about numbers: a part of it, and what to do for that. A `Nat` in a value can be too large for a register, so with `nats := false` nobody asks for those yet. -/
@@ -6287,8 +6311,8 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     i := i + 1
     name := base.appendIndexAfter i
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
-  if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
   if what.getLambdaBody.isAppOfArity ``byItself 2 then return ← onItsOwn name
+  if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
   let measure? ← measureFor? what
   let used ← IO.mkRef (#[] : Array Low)
   let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do

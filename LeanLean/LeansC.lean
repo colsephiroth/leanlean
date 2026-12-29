@@ -1,6 +1,8 @@
 import LeanLean.PoolCode
 import LeanLean.C
 import LeanLean.LeansData
+import LeanLean.X86.Target
+import LeanLean.Arm.Target
 
 /-! # Layer 5: the numbers that Lean keeps in its own values, from Lean's own C
 
@@ -176,6 +178,17 @@ uint64_t numberHash(uint64_t a) {
     const mpz_object * n = (const mpz_object *) a;
     return hash_digits(n->digits, n->size);
 }"
+
+/-! ## The few steps that aren't C
+
+These are ordinary Lean, and proved like anything else. -/
+
+compile_def larger
+compile_def oneLess
+compile_def oneOf
+compile_def larger for arm
+compile_def oneLess for arm
+compile_def oneOf for arm
 
 /-! ## What the compiler knows about them -/
 

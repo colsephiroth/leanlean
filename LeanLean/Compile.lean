@@ -896,7 +896,7 @@ where
 def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   let info ← getConstInfo f
   forallTelescope info.type fun xs answer => onlyOurs do
-    for x in xs do getReady (← inferType x)
+    for (x, _) in ← realArgs xs do getReady (← inferType x)
     getReady answer
     let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
     let came ← together parts.toList
