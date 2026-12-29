@@ -752,8 +752,9 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
       -- A function of Lean's own, like the algebra behind `grind`, isn't in one of our files. So there's no place on the site for its code.
       unless modules.contains file do continue
       programs := programs.insert file (((programs.find? file).getD #[]).push (f, program, isArm))
-  let mut rows := #[]
-  for (file, l) in programs do
+  -- Each file by itself, so that they can go side by side.
+  let one (file : Name) (l : Array (Name × Name × Bool)) : IO (Array Program) := do
+    let mut rows := #[]
     let text ← IO.FS.readFile (folder / System.FilePath.mk ((file.toString.replace "." "/") ++ ".lean"))
     let map := text.toFileMap
     let (env', sources) ← sourcesOf env file text (l.foldl (fun s x => s.insert (unmangle x.1)) {})
@@ -788,6 +789,8 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
       let position (a : String.Pos.Raw) := map.toPosition a
       let steps := steps.map fun s => Said.mk s.depth s.text s.says (s.spans.map fun (a, b) => (position a, position b))
       rows := rows.push (Program.mk f p isArm own.length all.length calls starts args lines steps)
-  return rows
+    return rows
+  let tasks ← programs.toList.mapM fun (file, l) => IO.asTask (one file l)
+  return (← tasks.mapM fun t => IO.ofExcept t.get).toArray.flatten
 
 end LeanLean.Listing

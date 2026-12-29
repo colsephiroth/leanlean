@@ -65,7 +65,7 @@ def writeFrame (asked : Asked) (folder : System.FilePath) : IO Unit := do
     for f in ← fonts.readDir do IO.FS.writeBinFile (folder / "fonts" / f.fileName) (← IO.FS.readBinFile f.path)
 
 /-- Read everything that somebody asked for, and write a page for each. -/
-unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read × Graph) := do
+unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read × Graph × NameMap String) := do
   let env ← getEnv
   let roots := config.modules
   let isOurs : NameSet := env.header.moduleNames.foldl (fun s m => if rootOf roots m then s.insert m else s) {}
@@ -75,50 +75,61 @@ unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read 
   -- With `only`, take what people wrote about those as well.
   let mut wanted := all
   unless asked.only.isEmpty do
-    let near := all.filter fun n => (asked.only.contains n) || (env.find? n matches some (.thmInfo _)) && (let (a, _) := mentions env ours n false; a.any fun m => asked.only.contains (madeFor env m))
+    let near := all.filter fun n => (asked.only.contains (unmangle n)) || (env.find? n matches some (.thmInfo _)) && (let (a, _) := mentions env ours n false; a.any fun m => asked.only.contains (madeFor env m))
     wanted := near
   let picked : NameSet := wanted.foldl (·.insert ·) {}
   -- The code of a function can be in another file than the function.
   let modules := env.header.moduleNames.filter isOurs.contains
+  let say (s : String) : IO Unit := do if asked.loud then IO.eprintln s!"{← IO.monoMsNow} {s}"
+  say "the machine code"
   let programs ← LeanLean.Listing.programsOf env modules asked.project (← getOptions) picked.contains
+  say "what mentions what"
   let g := graphOf env wanted ours
   -- For each thing, the claims that people wrote about it.
   let mut about : NameMap (Array Name) := {}
   for n in wanted do
     if env.find? n matches some (.thmInfo _) then
       for m in (((g.says.find? n).getD #[]).map (madeFor env)).toList.eraseDups do about := about.insert m (((about.find? m).getD #[]).push n)
+  let keys := keysOf wanted
   if let some folder := asked.out then writeFrame asked folder
+  let one (n : Name) : CommandElabM Read := do
+    say n.toString
+    let i ← liftTermElabM <| itemOf files asked.project ours programs n
+    let lines ← linesOf files asked.project i.module
+    let opened := (around lines i.line).splitOn "\n" |>.filter (·.startsWith "open ") |>.flatMap fun l => ((l.splitOn " ").drop 1).map String.toName
+    let mut spaces : List Name := opened
+    let mut p := (unmangle n).getPrefix
+    while !p.isAnonymous do
+      spaces := spaces ++ [p]
+      p := p.getPrefix
+    let near := spaces ++ spaces.flatMap fun a => spaces.map (a ++ ·)
+    let problems ← liftTermElabM <| problemsOf near i
+    let (tried, bad) ← tryAll files asked.project i
+    -- A private one is a helper that only its own file can use. Its words have to fit, and it can do without any.
+    let e : Entry := { item := i, problems := (problems ++ bad).filter fun p => !i.isPrivate || p.weight == .wrong, tried }
+    if let some folder := asked.out then
+      IO.FS.writeFile (folder / "items" / s!"{(keys.find? n).getD (str n)}.js") s!"explorer.put({(toJson (str n)).compress},{(itemJson env g config lines e ((about.find? n).getD #[])).compress});\n"
+    return .of e
+  -- A page needs none of the others, so a few get made at the same time.
+  let ctx ← read
+  let start ← get
+  let tasks ← (Array.range (wanted.size / 50 + 1)).mapM fun k => IO.asTask do
+    (wanted.extract (50 * k) (50 * k + 50)).mapM fun n => do
+      match ← ((one n).run ctx |>.run' start).toBaseIO with
+      | .ok r => return r
+      | .error e => throw <| .userError s!"I can't read {n}: {← e.toMessageData.toString}"
   let mut out := #[]
-  for n in wanted do
-    if asked.loud then IO.eprintln s!"{← IO.monoMsNow} {n}"
-    try
-      let i ← liftTermElabM <| itemOf files asked.project ours programs n
-      let opened := (around (← linesOf files asked.project i.module) i.line).splitOn "\n" |>.filter (·.startsWith "open ") |>.flatMap fun l => ((l.splitOn " ").drop 1).map String.toName
-      let mut spaces : List Name := opened
-      let mut p := (unmangle n).getPrefix
-      while !p.isAnonymous do
-        spaces := spaces ++ [p]
-        p := p.getPrefix
-      let near := spaces ++ spaces.flatMap fun a => spaces.map (a ++ ·)
-      let problems ← liftTermElabM <| problemsOf near i
-      let (tried, bad) ← tryAll files asked.project i
-      -- A private one is a helper that only its own file can use. Its words have to fit, and it can do without any.
-      let e : Entry := { item := i, problems := (problems ++ bad).filter fun p => !i.isPrivate || p.weight == .wrong, tried }
-      if let some folder := asked.out then
-        let j := itemJson env g config (← linesOf files asked.project i.module) e ((about.find? n).getD #[])
-        IO.FS.writeFile (folder / "items" / s!"{key n}.js") s!"explorer.put({(toJson (str n)).compress},{j.compress});\n"
-      out := out.push (.of e)
-    catch e => IO.eprintln s!"I can't read {n}: {← e.toMessageData.toString}"
-  return (out, g)
+  for t in tasks do out := out ++ (← IO.ofExcept t.get)
+  return (out, g, keys)
 
 /-- Write the list of everything. -/
-def writeList (asked : Asked) (config : Config) (folder : System.FilePath) (entries : Array Read) (g : Graph) : CommandElabM Unit := do
+def writeList (asked : Asked) (config : Config) (folder : System.FilePath) (entries : Array Read) (g : Graph) (keys : NameMap String) : CommandElabM Unit := do
   let env ← getEnv
   let mut number : NameMap Nat := {}
   for e in entries, k in [0:entries.size] do number := number.insert e.name k
   let link (l : Option (Array Name)) : Json := toJson ((((l.getD #[]).map (madeFor env)).toList.eraseDups.filterMap number.find?).toArray)
   let list := entries.map fun e =>
-    obj [("name", str e.name), ("key", if key e.name == str e.name then "" else key e.name), ("kind", e.kind), ("module", e.module.toString), ("line", e.line), ("docs", e.docs), ("private", e.isPrivate),
+    obj [("name", str e.name), ("key", match keys.find? e.name with | some k => if k == str e.name then "" else k | none => ""), ("kind", e.kind), ("module", e.module.toString), ("line", e.line), ("docs", e.docs), ("private", e.isPrivate),
       ("wrong", e.wrong.size), ("missing", e.missing.size), ("steps", e.steps), ("chips", toJson e.chips), ("says", link (g.says.find? e.name)), ("uses", link (g.uses.find? e.name))]
   let commit ← git asked.project #["rev-parse", "HEAD"]
   let head := obj [("name", config.name), ("goal", config.goal), ("repo", config.repo), ("commit", commit), ("date", ← git asked.project #["log", "-1", "--format=%cI"]), ("changed", (← git asked.project #["status", "--porcelain"]) != ""),
@@ -126,14 +137,14 @@ def writeList (asked : Asked) (config : Config) (folder : System.FilePath) (entr
   IO.FS.writeFile (folder / "list.js") s!"explorer.start({head.compress},[\n{",\n".intercalate (list.map (·.compress)).toList}\n]);\n"
 
 unsafe def run (asked : Asked) (config : Config) : CommandElabM UInt32 := do
-  let (entries, g) ← readAll asked config
-  if let some folder := asked.out then writeList asked config folder entries g
+  let (entries, g, keys) ← readAll asked config
+  if let some folder := asked.out then writeList asked config folder entries g keys
   let wrong := entries.flatMap (·.wrong)
   let missing := entries.flatMap (·.missing)
   let kept ← if asked.only.isEmpty then keepUp asked.project entries asked.keep else pure #[]
   for l in wrong ++ kept do IO.println l
   if asked.check then for l in missing do IO.println l
-  let whole := (entries.filter fun e => e.wrong.isEmpty && e.missing.isEmpty).size
+  let whole := (entries.filter fun e => !e.isPrivate && e.wrong.isEmpty && e.missing.isEmpty).size
   IO.println s!"{entries.size} things that somebody wrote, {whole} of them with all their words. {wrong.size + kept.size} don't fit, and {missing.size} words are missing."
   return if wrong.isEmpty && kept.isEmpty then 0 else 1
 

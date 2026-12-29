@@ -68,6 +68,8 @@ structure Graph where
 partial def madeFor (env : Environment) (n : Name) : Name := if written env n || n.isAnonymous then n else madeFor env n.getPrefix
 
 def graphOf (env : Environment) (names : Array Name) (ours : Name → Bool) : Graph := Id.run do
+  -- They don't need each other, so they can go side by side.
+  let ready : NameMap (Task (Array Name × Array Name)) := names.foldl (fun m n => m.insert n (Task.spawn fun _ => mentions env ours n true)) {}
   let mut says : NameMap (Array Name) := {}
   let mut uses : NameMap (Array Name) := {}
   -- What the commands made has a place in here too, because a claim about `f.code` is about something else than one about `f`.
@@ -78,7 +80,7 @@ def graphOf (env : Environment) (names : Array Name) (ours : Name → Bool) : Gr
     todo := rest
     if seen.contains n then continue
     seen := seen.insert n
-    let (a, b) := mentions env ours n true
+    let (a, b) := match ready.find? n with | some t => t.get | none => mentions env ours n true
     let (a, b) := (a.filter ours, b.filter ours)
     says := says.insert n a
     uses := uses.insert n b

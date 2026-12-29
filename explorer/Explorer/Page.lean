@@ -10,13 +10,24 @@ open LeanLean.Listing (unmangle written)
 
 set_option linter.panic false
 
-def str (n : Name) : String := (unmangle n).toString (escape := false)
+/-- What the pages call it. Two files can each have a private helper with the same name, so those have the name of their file in front: `LeanLean.LetGo:LeanLean.word_small`. -/
+def str (n : Name) : String :=
+  let s := (unmangle n).toString (escape := false)
+  match privatePrefix? n with
+  | some (.num p _) => s!"{p.replacePrefix `_private .anonymous}:{s}"
+  | _ => s
 
-/-- A name for a file. Letters that a file system may not like become a `-`, and then a number keeps two of them apart. -/
-def key (n : Name) : String :=
-  let s := str n
-  let t := String.ofList (s.toList.map fun c : Char => if c.isAlphanum || "._-".contains c then c else '-')
-  if t == s then s else s!"{t}-{(hash s).toNat % 100000}"
+/-- A name for the file of each page. Letters that a file system may not like become a `-`. Some file systems don't tell `Row` from `row`, so if two names come out the same, a number keeps them apart. -/
+def keysOf (names : Array Name) : NameMap String := Id.run do
+  let mut out := {}
+  let mut taken : Std.HashSet String := {}
+  for n in names do
+    let s := str n
+    let t := String.ofList (s.toList.map fun c : Char => if c.isAlphanum || "._-".contains c then c else '-')
+    let t := if taken.contains t.toLower then s!"{t}-{(hash s).toNat % 1000000}" else t
+    taken := taken.insert t.toLower
+    out := out.insert n t
+  return out
 
 /-- Leave out what there's nothing to say about. -/
 def obj (l : List (String × Json)) : Json := Json.mkObj (l.filter fun (_, j) => !(j matches .null | .str "" | .bool false) && !(match j with | .arr a => a.isEmpty | _ => false))
