@@ -27,6 +27,9 @@ def getD (xs : @& Array UInt64) (i : UInt64) : UInt64 := xs.getD i.toNat 5
 def lastOr (xs : @& Array UInt64) (other : UInt64) : UInt64 := xs.back?.getD other
 def size (xs : @& Array String) : UInt64 := .ofNatWrapping xs.size
 def none? (xs : @& Array UInt64) : Bool := xs.isEmpty
+def noItems (xs : @& Array UInt64) : Bool := xs = #[]
+/-- The answer to the question is the proof that there is a first one. -/
+def firstOr (xs : @& Array UInt64) (other : UInt64) : UInt64 := if h : #[] ≠ xs then xs[0]'(Array.size_pos_iff.2 h.symm) else other
 
 /-- **Math:** Σ xs[i] -/
 def sum (xs : @& Array UInt64) : UInt64 := Id.run do

@@ -2037,7 +2037,10 @@
     "Tests/Arm/Places.lean",
     "Tests/Matches.lean",
     "Tests/X86/Matches.lean",
-    "Tests/Arm/Matches.lean"
+    "Tests/Arm/Matches.lean",
+    "Tests/Circles.lean",
+    "Tests/X86/Circles.lean",
+    "Tests/Arm/Circles.lean"
    ],
    "defs": [
     {

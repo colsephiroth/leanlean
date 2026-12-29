@@ -1827,7 +1827,6 @@ def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
 
 theorem same_width {w : Nat} (a b : BitVec w) : (a = b) = (a.toNat = b.toNat) := propext BitVec.toNat_inj.symm
 
-<<<<<<< HEAD
 theorem not_true_is (a : Bool) : ((!a) = true) = ¬ (a = true) := by cases a <;> simp
 theorem beq_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a == b) = true) = (a = b) := propext beq_iff_eq
 theorem bne_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a != b) = true) = ¬ (a = b) := propext bne_iff_ne
@@ -1872,10 +1871,7 @@ where
     let some law ← synthInstance? (mkApp2 (mkConst ``LawfulBEq [0]) α inst) | return none
     return some (q, mkApp5 (mkConst same) α inst law x y)
 
-/-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. -/
-=======
 /-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. And an array is `#[]` if its size is 0. -/
->>>>>>> For xs = #[], ask if the size is 0
 def inOneThing? (p : Expr) : MetaM (Option (Expr × Expr)) := do
   let (``Eq, #[α, a, b]) := p.getAppFnArgs | return none
   if let some r ← bySize? p then return some r
@@ -1931,13 +1927,9 @@ where
     let e ← headFirst (← if ← isMatcherApp e then made e else pure e)
     if let .fvar x := e then if let some v ← x.getValue? then if (v.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then return v
     if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
-<<<<<<< HEAD
     if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
     -- What's known about how long an array is says it this way.
     if e.isAppOfArity ``Array.size 2 && !(e.appArg!.isAppOf ``Array.mk) then return e
-=======
-    if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize || e.isAppOf ``Array.size then return e
->>>>>>> For xs = #[], ask if the size is 0
     if let .proj c i b := e then
       let b ← plain b
       match ← projectCore? b i with

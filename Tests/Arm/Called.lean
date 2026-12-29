@@ -44,6 +44,7 @@ import Tests.Arm.Ending
 import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
+import Tests.Arm.Circles
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
 import Tests.Arm.Bang
