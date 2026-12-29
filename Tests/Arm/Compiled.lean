@@ -32,7 +32,7 @@ theorem double_code_doubles (x : UInt64) : Returns bare double.arm.code x (2 * x
 theorem double_can_be_called (x : UInt64) : ∃ s, Call bare double.arm.code 0 100 x s := by
   refine ⟨(⟨fun r => if r = 0 then x.toBitVec else 100, 2048, noFlags, 0, fun _ => false⟩, testMem double.arm.code),
     testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code (by decide),
-    fun _ h => (no_stack h).elim⟩
+    fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   intro i hi
   match i, hi with | 0, _ => rfl
 

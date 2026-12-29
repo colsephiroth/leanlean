@@ -155,7 +155,7 @@ def forget (w : Walk) (kept : Nat → Token → Bool) : ReadM Walk := do
       throwError "'{(← read).self}' forgets memory that can't go back to the heap:{indentExpr (← known t.term)}\n\
         Only a whole block can do that, and only one that came from the heap."
     let s ← get
-    let mine := mkAppN (sized ``Account.mine) #[(← read).start, (← read).lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, t.piece, isThere t.piece,
+    let mine := mkAppN (sized ``Ledger.mine) #[(← read).start, (← read).lent, s.done, heldList s.tokens, s.account, mkNatLit (s.spot i), t.piece, isThere t.piece,
       ← memoryPiece b, ← pieceIs (← memoryPiece b) t.piece]
     let (h, apart, keep) ← giveBack w b
     let head ← w.moveHead h (mkAppN (sized ``Heap.after_head) #[w.heap, b, apart, keep])
@@ -203,7 +203,7 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let some (i, _) ← gather? came | oops e "There's no heap here."
   let s ← get
   let m ← memoryPiece came
-  let mine := mkAppN (sized ``Account.mine) #[r.start, r.lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
+  let mine := mkAppN (sized ``Ledger.mine) #[r.start, r.lent, s.done, heldList s.tokens, s.account, mkNatLit (s.spot i), s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
     m, ← isOut m]
   let goes := mkAppN (sized ``Asks.Goes.mono) #[γ, w.all, .lam `a addressType (mkApp2 (sized ``Piece.Has) m (.bvar 0)) .default, e, w.heap, heap y, answer y, goes, mine]
   let f ← makeCall e parts came y callee (line? := some i)

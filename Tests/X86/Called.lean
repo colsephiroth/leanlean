@@ -21,6 +21,7 @@ import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
@@ -41,6 +42,7 @@ import Tests.X86.Ways
 import Tests.X86.Places
 import Tests.X86.Algebra
 import Tests.X86.Exprs
+import Tests.X86.Bang
 import Tests.X86.CallsC
 import Tests.X86.MakingClaims
 import Tests.X86.WaysClaims

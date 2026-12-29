@@ -3,6 +3,7 @@ import Tests.X86.Native
 import Tests.X86.NativeRows
 import Tests.X86.ProgramCheats
 import Tests.PanicClaims
+import Tests.Trusts
 import Tests.AllSignals
 import Tests.X86.Called
 import Tests.Arm.Called

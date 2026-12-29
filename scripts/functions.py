@@ -157,6 +157,8 @@ ON_NUMBERS |= {
     "twiceIfSmall": ([lambda: random.choice([999, 1000, random.randrange(2000), anything()])], lambda x: 2 * x if x < 1000 else x),
     "discount": ([lambda: random.randrange(10000), PERCENT], lambda price, off: price * off // 100), "quarterOf": ([PERCENT], lambda p: p // 4),
     "percentAtMost": ([lambda: random.choice([99, 100, 101, SMALL(), anything()])], lambda n: min(n, 100)), "upTo": ([SMALL], lambda n: n)}
+# Numbers where something may be missing, and then it's what Lean has as the default.
+ON_NUMBERS |= {"Making.Bang.more": ([lambda: random.choice([3, 4, SMALL(), HALF()])], lambda n: n + 1 if n > 3 else 0), "Making.Bang.function": ([lambda: random.choice([0, SMALL(), HALF()]), HALF], lambda n, x: x + n if n else 0)}
 # Small ones that others call, or that are here to be compared with something else.
 ON_NUMBERS |= {
     "timesItself": ([A], lambda x: x * x), "lowByteToo": ([A], lambda x: x % 2**8), "polynomialOnce": ([A], lambda x: x * x + 5 * x + 1), "negative": ([A], lambda x: -x),
@@ -846,9 +848,42 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
 
+# Functions that look at an array or at bytes where something may be missing, and what they answer.
+BANGS = {"Bang.at_": lambda xs, i: at(xs, i, 0), "Bang.last": lambda xs, _=0: xs[-1] if xs else 0, "Bang.byte": lambda b, i: at(b, i, 0), "Bang.byteToo": lambda b, i: at(b, i, 0), "Bang.sum": lambda xs, i: sum(xs[:i]) % 2**64}
+
+
+def check_defaults(cases):
+    """What this script calls right where something is missing has to be what Lean's own code answers. Lean ran the same functions, and here's what it said."""
+    def read(kind, x):
+        if kind[0] == "or error":
+            return tuple(x) if isinstance(x, list) else read(kind[1], x)
+        if kind[0] == "option":
+            return (read(kind[1], x[0]),) if x else None
+        if kind[0] == "pair":
+            return tuple(map(read, kind[1:], x))
+        return [read(kind[1], y) for y in x] if kind[0] in ("list", "array") else x
+
+    for name, args, answer in cases:
+        args, answer = json.loads(args), json.loads(answer)
+        short = name.split(".", 1)[1]
+        if name.startswith("Rows."):
+            right = BANGS[short](*args)
+        elif name in ON_NUMBERS:
+            right = ON_NUMBERS[name][1](*args)
+        else:
+            gets, gives, what, *_ = MAKES[short]
+            args, answer = [read(k, x) for k, x in zip(gets, args)], read(gives, answer)
+            right = what(*args)
+        if right != answer:
+            sys.exit(f"This script says that {name}{tuple(args)} is {right}, and Lean's own code says {answer}.")
+    if {name for name, *_ in cases} != {"Rows." + n for n in BANGS} | {"Making." + n for n in MAKES if n.startswith("Bang.")} | {n for n in ON_NUMBERS if n.startswith("Making.Bang.")}:
+        sys.exit("There are functions with a default that Lean's own code wasn't asked about.")
+    print(f"Functions where something may be missing: in {len(cases)} calls, Lean's own code gives what this script expects of the machine code.")
+
+
 ROWS = {"Rows." + n for n in (
     "first last get maybe getD lastOr size none? sum sumByPlace sumFrom poly dot has allBelow anyTrue search biggest sumAll cell deep ages Person.letters Bush.kid Bush.near byteAt byteOr bytes hash sameBytes letters "
-    "length isEmpty firstByte letterAt nextPlace startsWithA readNumber often same differ known find").split()} | {"isLetterAt"}
+    "length isEmpty firstByte letterAt nextPlace startsWithA readNumber often same differ known find").split()} | {"Rows." + n for n in BANGS} | {"isLetterAt"}
 
 
 def check_rows(codes, without, call, blocks_memory, same_memory, on):
@@ -858,7 +893,6 @@ def check_rows(codes, without, call, blocks_memory, same_memory, on):
     data = lambda n=60: random.randbytes(random.choice([0, 1, 2, random.randrange(n)]))
     text = lambda n=8: "".join(random.choice("ab\0zé≤𝔸") for _ in range(random.choice([0, 1, 2, random.randrange(n)])))
     place = lambda xs: random.choice([0, len(xs), max(len(xs), 1) - 1, random.randrange(len(xs) + 2), 2**61, 2**64 - 1])
-    at = lambda xs, i, other: xs[i] if i < len(xs) else other
     person = lambda: (text(), anything(), [text() for _ in range(random.randrange(4))])
     bush = lambda n=2: (anything(), [bush(n - 1) for _ in range(random.randrange(4) if n else 0)])
 
@@ -924,6 +958,11 @@ def check_rows(codes, without, call, blocks_memory, same_memory, on):
             for z in b:
                 h = (h ^ z) * 435 % 2**64
             return {"byteAt": ([a, i], [at(b, i, 0)]), "byteOr": ([a, i], [at(b, i, 7)]), "bytes": ([a], [len(b)]), "hash": ([a, y], [h])}[name]
+        if name in BANGS:
+            b = data() if name.startswith("Bang.byte") else word()
+            i, a = place(b), v.bytes(b) if name.startswith("Bang.byte") else v.array(b, v.number)
+            i = i % 99 if name == "Bang.sum" else i
+            return [a] if name == "Bang.last" else [a, i], [BANGS[name](b, i)]
         if name == "sameBytes":
             b = data()
             c = random.choice([b, data(), b[:-1] + b"x", b + b"x"])
@@ -1597,6 +1636,15 @@ NAMED = ("pair", "nat", "text")
 LOW_NAMES = ["zero", "one", "two", "many"]
 
 
+# What Lean says when there's no error to speak of.
+NO_ERROR = "(`Inhabited.default` for `IO.Error`)"
+ENTRY = ("pair", "text", NATS, "nat")
+
+
+def at(xs, i, other):
+    return xs[i] if i < len(xs) else other
+
+
 def put(xs, i, x):
     return xs[:i] + [x] + xs[i + 1:]
 
@@ -1605,6 +1653,15 @@ def insert_var(v, vs):
     """In front of the first one that's larger, if `v` isn't there before that."""
     at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
     return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
+
+
+def open_counts(xs, k):
+    """How the count goes, letter by letter."""
+    return list(itertools.accumulate(xs, lambda n, c: n + 1 if c == ord("(") else 0 if c == ord(")") else n + 2, initial=k))
+
+
+def open_room(xs, k):
+    return sum(number_room(n + 2, words_of(n) + 1) for n in open_counts(xs, k))
 
 
 MAKES = {
@@ -1686,6 +1743,7 @@ MAKES = {
     "fromThere": ([SLICE, "nat"], ("option", SLICE), lambda s, p: ((s[0], s[1] + p, s[2]),) if p else None, lambda s, p: 32 + 16, None),
     "stretch?": ([NATS, "nat", "nat"], ("option", ("pair", "nat", "nat")), lambda xs, a, b: ((a, b),) if a <= b else None, lambda xs, a, b: CONS + 16, None),
     "other?": ([NATS, "nat", "nat"], ("option", "nat"), lambda xs, a, b: (a,) if a != b else None, lambda xs, a, b: 16, None),
+    "EvenOdd.count": ([("pair", "nat", "nat"), "letter"], ("pair", "nat", "nat"), lambda n, d: (n[0] + (d % 2 == 0), n[1] + d % 2), lambda n, d: CONS + adds([n[d % 2]], 1), None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1784,6 +1842,21 @@ MAKES = {
     "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
     "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
               lambda t, i, x: room_for(len(t)) + max([room_for(len(r) + 1) for r in t], default=0), None),
+    # Something may be missing here, and then it's what Lean has as the default. `check_defaults` compares this with what Lean's own code says.
+    "Bang.at_": ([ARRAY, "nat"], ARRAY, lambda xs, i: [at(xs, i, 0)], lambda xs, i: room_for(0) + pushes(1), None),
+    "Bang.name": ([("array", "text"), "nat"], "text", lambda xs, i: "Happy " + at(xs, i, ""), lambda xs, i: literal("Happy ") + literal("") + joins("Happy ", at(xs, i, "")), None),
+    "Bang.last": ([("array", "text")], "text", lambda xs: xs[-1] if xs else "", lambda xs: literal(""), None),
+    "Bang.head": ([TEXTS], "text", lambda xs: at(xs, 0, ""), lambda xs: literal(""), None),
+    "Bang.rest": ([NATS], NATS, lambda xs: xs[1:], lambda xs: 0, 0),
+    "Bang.nth": ([NATS, "nat"], "nat", lambda xs, i: at(xs, i, 0), lambda xs, i: (len(xs) + 1) * number_room(i, words_of(i)), None),
+    "Bang.inside": ([("option", NATS)], NATS, lambda x: x[0] if x else [], lambda x: 0, 0),
+    "Bang.cell": ([("array", ARRAY), "nat", "nat"], "nat", lambda t, i, j: at(at(t, i, []), j, 0), lambda t, i, j: room_for(0), None),
+    "Bang.set": ([ARRAY, "nat", "nat"], ARRAY, lambda xs, i, x: put(xs, i, x) if i < len(xs) else xs, lambda xs, i, x: room_for(len(xs)), 0),
+    "Bang.never": (["nat"], NATS, lambda n: at([[1], [2, 2]], n, []), lambda n: 2 * CONS, None),
+    "Bang.says": (["nat"], "text", lambda n: "fine" if n else "", lambda n: literal("fine"), None),
+    "Bang.entry": ([("array", ENTRY), "nat"], ENTRY, lambda xs, i: at(xs, i, ("", [], 0)), lambda xs, i: literal("") + 32, None),
+    "Bang.grade": ([("list", ("pair", "nat", "text"))], ("pair", "nat", "text"), lambda xs: at(xs, 0, (6, "none")), lambda xs: literal("none") + CONS, None),
+    "Bang.orFail": ([ARRAY, "nat"], ("or error", "nat"), lambda xs, i: ("error", NO_ERROR) if i == 5 else at(xs, i, 0), lambda xs, i: literal(NO_ERROR) + 16 + 16, None),
     "Pile.put": ([("pair", ARRAY, "nat"), "nat"], ("pair", ARRAY, "nat"), lambda p, x: (p[0] + [x], p[1] + 1), lambda p, x: room_for(len(p[0]) + 1) + CONS + adds([p[1]], 1), None),
     # Strings. A literal and the text of a number get blocks of their own, and `++` makes room for more if there isn't enough.
     "greeting": (["bare word"], "text", lambda _: "hi, é ∀ 🎉", lambda _: literal("hi, é ∀ 🎉"), None),
@@ -1818,6 +1891,20 @@ MAKES = {
     "allNotZero": ([WORDS], ("or error", WORDS_ARRAY), lambda xs: xs if all(xs) else ("error", "zero"), lambda xs: room_for(0) + pushes(len(xs)) + FAILS, None),
     "beforeZero": ([WORDS], WORDS, lambda xs: xs[:xs.index(0) if 0 in xs else None][::-1], lambda xs: 64 + 2 * CONS * len(xs), None),
     "arrayNotZero": ([ARRAY], ("or error", "nat"), lambda xs: ([0] + xs)[-1] if all(xs) else ("error", "zero"), lambda xs: 16 if all(xs) else FAILS, None),
+    # A `match` that takes more than one look at a constructor.
+    "kindOf": ([INTS], "nat", lambda xs: 0 if not xs else 1 if xs[0] == 0 else 2 if xs[0] == -1 else 3 if xs[:2] == [5, -7] else 0, lambda xs: 0, 0),
+    "placeOf": ([("array", "letter"), "nat"], ("option", "nat"), lambda xs, i: (0 if xs[i] == ord("z") else i,) if i < len(xs) else None, lambda xs, i: 16, None),
+    "openCount": ([("array", "letter"), "nat"], "nat", lambda xs, k: open_counts(xs, k)[-1], lambda xs, k: open_room(xs, k), None),
+    "upToTwo": ([ARRAY], "nat", lambda xs: sum(xs) if len(xs) < 3 else 9, lambda xs: sum_room(*xs) if len(xs) == 2 else 0, None),
+    "threeLess": ([("option", "nat")], "nat", lambda o: 7 if o is None else o[0] - 3 if o[0] > 2 else o[0] + 10, lambda o: downs(o[0], range(3)) if o else 0, None),
+    "takenApart": ([INTS], "nat", lambda xs: max(abs(xs[0]) - 1, 0) if xs else 0, lambda xs: 2 * number_room(abs(xs[0]), words_of(xs[0])) if xs else 0, None),
+    "unlessZero": (["int"], ("option", "int"), lambda i: (i,) if i else None, lambda i: 16, None),
+    "aboveThree": (["nat"], "nat", lambda n: n - 4, lambda n: downs(n, range(4)), None),
+    "firstTwo": ([NATS], "nat", lambda xs: xs[min(len(xs), 2) - 1] if xs else 7, lambda xs: 0, 0),
+    "frontOf": ([NATS], "nat", lambda xs: xs[0], lambda xs: 0, 0),
+    "fullOf": (["nat", ("array", "letter")], ("array", "letter"), lambda n, xs: xs + [ord("a")] * n, lambda n, xs: pushes(n, len(xs)), None),
+    "threeAnd": (["nat"], NATS, lambda k: [3, k], lambda k: room_for(0) + pushes(3) + 2 * CONS, None),
+    "noZ": ([("array", "letter")], NATS, lambda xs: [sum(x != ord("z") for x in xs)], lambda xs: CONS + (len(xs) + 1) * 2 * CONS, None),
     # Numbers whose width is an argument. In memory each one is a plain number, and it's below 2ʷ.
     "wideSum": (["nat"] * 3, "nat", lambda w, x, y: (x + y) % 2**w, lambda w, x, y: sum_room(x, y) + cut_to(x + y, w), None),
     "wideMinus": (["nat"] * 3, "nat", lambda w, x, y: (x - y) % 2**w, lambda w, x, y: power_room(2, w) + number_room(2**w, words_of(2**w)) + sum_room(2**w - y, x) + cut_to(2**w - y + x, w), None),
@@ -1969,11 +2056,11 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
                 if name in ("Making.power", "Making.raised", "Making.shifted"):
                     xs[1] = random.randrange(8) if name != "Making.shifted" else random.choice([few(), 64, random.randrange(100)])
-                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow"):
+                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow") or name.startswith("Making.Bang.") and gets[0][0] in ("array", "list") and random.random() < 0.9:
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
                 if name in ("Making.lettersFrom", "Making.letterThere"):
@@ -1986,6 +2073,9 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     ends = [i for i, _ in places(text)] + [len(text.encode())]
                     a, b = sorted(random.choices(ends, k=2))
                     xs = [(text, a, b)] + [random.choice([i for i in ends if a <= i <= b]) - a for _ in xs[1:]]
+                if name == "Making.EvenOdd.count":
+                    # There's a proof that it's a digit.
+                    xs[1] = ord(random.choice("0123456789"))
                 if name in ("Making.stretch?", "Making.other?"):
                     xs[1] = random.randrange(len(xs[0]) + 1)
                     xs[2] = random.choice([xs[1], random.randrange(len(xs[0]) + 1)])
@@ -2043,6 +2133,23 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] = [x or 1 for x in xs[0]]
                     if xs[0] and random.random() < 0.5:
                         xs[0][random.randrange(len(xs[0]))] = 0
+                if name == "Making.kindOf" and random.random() < 0.7:
+                    xs[0] = [random.choice([0, -1, 5, -7]) for _ in range(random.randrange(3))]
+                if name == "Making.takenApart" and random.random() < 0.7:
+                    xs[0] = [random.choice([0, 1, -1, 2, -2, some("int")])]
+                if name in ("Making.placeOf", "Making.openCount", "Making.noZ"):
+                    # Often a letter that the function knows, and a place in the array.
+                    xs[0] = [random.choice([x, *map(ord, "z()")]) for x in xs[0]]
+                    if name == "Making.placeOf":
+                        xs[1] = random.randrange(len(xs[0]) + 2)
+                if name == "Making.upToTwo":
+                    xs[0] = xs[0][:random.randrange(5)]
+                if name == "Making.threeLess" and xs[0] and random.random() < 0.7:
+                    xs[0] = (random.randrange(6),)
+                if name == "Making.aboveThree":
+                    xs[0] += 4
+                if name == "Making.frontOf":
+                    xs[0] = xs[0] or [some("nat")]
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":

@@ -55,9 +55,9 @@ If Lean already has a way to do something, LeanLean uses it.
 
 #### Every Lean program is a LeanLean program
 
-Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. Only `compile_def` says no to `xs[i]!` on an array, because it makes up an answer without saying so, and names what to use instead.
+Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. `compile_def` takes it too, and gives the default that Lean gives. The lint warns about it, and a project can make that an error in its own settings.
 
-- **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](https://leanlean.fillinger.xyz/#log-HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](https://leanlean.fillinger.xyz/#log-1vfi1d73RaonfiY7sJVoD5)) and stayed as it was.
+- **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](https://leanlean.fillinger.xyz/#log-HH389G89Bm4eDqxpyteoXP)). After that, only `compile_def` said no to it, in every project. That came up again a day later ([Dec 26, 1:47 AM](https://leanlean.fillinger.xyz/#log-1vfi1d73RaonfiY7sJVoD5)) and stayed as it was until December 28, when Cole said “2 should be a project config kinda thing? i thought we just made it a lint”.
 - **README:** rule 1
 - **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](https://leanlean.fillinger.xyz/#log-22kG3KGV1rqjqLAEABkWiX) · “Merge both” [Dec 26, 7:29 PM](https://leanlean.fillinger.xyz/#log-M23qtCXmP8kHZiVowCtKQz)
 

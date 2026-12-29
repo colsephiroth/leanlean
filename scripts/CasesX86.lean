@@ -21,9 +21,10 @@ def room (pages : List Nat) (n : Nat) : IO Word := do
 
 /-- A 2 stands for a flag that nobody knows anything about. -/
 def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map fun f => f.elim 2 Bool.toNat
-def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ (List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat)
+def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ ((List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat) ++ (List.range 16).map fun q => (c.x (BitVec.ofNat 4 q)).toNat)
 
 def name (q : Reg) : String := #["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"][q.toNat]!
+def nameX (q : Reg) : String := s!"xmm{q.toNat}"
 def name32 (q : Reg) : String := #["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"][q.toNat]!
 def name8 (q : Reg) : String := #["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil", "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"][q.toNat]!
 def place (b : Reg) (i : BitVec 32) (much := "byte") : String :=
@@ -65,6 +66,14 @@ def spelled : Instr → String
   | .shrNum d n => s!"shr {name d}, {n.toNat}"
   | .low32 d s => s!"mov {name32 d}, {name32 s}"
   | .jmpReg s => s!"jmp {name s}"
+  | .movp d s => s!"cmovp {name d}, {name s}"
+  | .toPoint x s => s!"movq {nameX x}, {name s}"
+  | .ofPoint d x => s!"movq {name d}, {nameX x}"
+  | .reckon op x y => s!"{match op with | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .sqrt => "sqrt"}sd {nameX x}, {nameX y}"
+  | .ask what x y => s!"cmp{match what with | .same => "eq" | .below => "lt" | .atMost => "le"}sd {nameX x}, {nameX y}"
+  | .order x y => s!"ucomisd {nameX x}, {nameX y}"
+  | .ofWhole x s => s!"cvtsi2sd {nameX x}, {name s}"
+  | .toWhole d x => s!"cvttsd2si {name d}, {nameX x}"
 
 /-- What's in memory where nobody put anything else. It looks different everywhere, and the script has the same. -/
 def filled (a : Nat) : Nat := (a * a / 7 + 3 * a) % 251
@@ -86,6 +95,7 @@ structure Hidden where
 
 def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
   let mut regs ← (List.range 16).mapM fun _ => number
+  let mut points ← (List.range 16).mapM fun _ => return (← Points.pair).1
   -- The numbers inside of instructions are big, so without this the answer is hardly ever close to 0.
   if ← oneIn 2 then
     let near := BitVec.ofNat 64 (← below 3) - 1
@@ -117,6 +127,13 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
         regs := regs.set 2 (regs[2]! % regs[s.toNat]!)
       else if ← oneIn 4 then regs := regs.set s.toNat 0
     | .jmpReg s => regs := regs.set s.toNat (← below (2 ^ 47))
+    | .reckon _ x y | .ask _ x y | .order x y =>
+      let (a, b) ← Points.pair
+      points := (points.set x.toNat a).set y.toNat b
+      if (match i with | .reckon .. => false | _ => true) && (← oneIn 4) then points := points.set x.toNat points[y.toNat]!
+    | .ofWhole _ s => regs := regs.set s.toNat (← Points.whole)
+    -- Often one that fits.
+    | .toWhole _ x => if ← oneIn 2 then points := points.set x.toNat (Points.withExponent points[x.toNat]! (1010 + (← below 80)))
     | _ => pure ()
   -- Sometimes, nobody knows some of the flags.
   let unknown ← oneIn 4
@@ -124,12 +141,14 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
   -- The core has written to one box already. If that's one of the instruction's own, it can't run it.
   let old ← do if ← oneIn 16 then pure (pc + BitVec.ofNat 64 (← below i.bytes.length)) else pure (spot + BitVec.ofNat 64 (← below 24) - 8)
   let r := regs.toArray
-  let c : Core := ⟨fun q => r[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => a = old⟩
+  let xs := points.toArray
+  let c : Core := ⟨fun q => r[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => a = old, fun q => xs[q.toNat]!⟩
   let code := i.bytes.toArray
   let was := there.toArray
   let m : Mem 64 := fun a =>
     if (a - pc).toNat < code.size then code[(a - pc).toNat]! else BitVec.ofNat 8 (was[(a - spot).toNat]?.getD (filled a.toNat))
-  let says : WrongX86.Says := (chip.step (c, m)).map (·.1)
+  -- The script leaves the setting for numbers with a point as every program has it.
+  let says : WrongX86.Says := (hereIn true c m).map fun i => c.exec m i
   let near (a : Word) (n : Nat) : List Word := (List.range (n + 8)).map fun k => a + BitVec.ofNat 64 k - 8
   let further ← if ← oneIn 4 then pure (near r[4]! 8 ++ near pc 8 ++ near r[← below 16]! 8 ++ near r[← below 16]! 8) else pure []
   let around := old :: near spot 16 ++ further
@@ -174,6 +193,16 @@ def main : IO Unit := do
           tryOne (.sub a b)
           tryOne (.cmp a b)
         tryOne (.low a b)
+        tryOne (.toPoint a b)
+        tryOne (.ofPoint a b)
+        for op in [Point.Calc.add, .sub, .mul, .div, .sqrt] do
+          for _ in [0:2] do tryOne (.reckon op a b)
+        for what in [Point.Ask.same, .below, .atMost] do tryOne (.ask what a b)
+        for _ in [0:2] do
+          tryOne (.order a b)
+          tryOne (.ofWhole a b)
+          tryOne (.toWhole a b)
+          tryOne (.movp a b)
         tryOne (.load a b (← far))
         tryOne (.store a (← far) b)
         tryOne (.loadWord a b (← far))
@@ -221,5 +250,9 @@ def main : IO Unit := do
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
   -- Lean's own names, levels and expressions for the functions that look into those, with Lean's own answers.
   for line in ← Exprs.lines do IO.println line
+  -- What Lean's own code answers where something may be missing.
+  let (answers, messages) ← Bang.quietly
+  if messages < 30 then throw (.userError "Lean's own code should have a message each time that something is missing.")
+  answers.forM fun line => IO.println line
   -- If something goes wrong above, this is missing, and the script stops.
   IO.println "end"
