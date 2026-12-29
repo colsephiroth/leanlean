@@ -1,3 +1,6 @@
+import LeanLean.Listing
+import LeanLean.X86.Spelled
+import LeanLean.Arm.Spelled
 import Tests.All
 import Tests.X86.Native
 import Tests.X86.NativeRows

@@ -168,7 +168,7 @@ structure Out where
 def isPropM (e : Expr) : MetaM Bool := do try isProp e catch _ => return false
 
 /-- Everything that comes in at the start of `e`, and then go on. -/
-partial def comeIn (e : Expr) (extra : Array Expr) (k : Array Expr → Expr → MetaM α) (xs : Array Expr := #[]) (most : Nat := 1000) : MetaM α := do
+partial def comeIn {α : Type} (e : Expr) (extra : Array Expr) (k : Array Expr → Expr → MetaM α) (xs : Array Expr := #[]) (most : Nat := 1000) : MetaM α := do
   match e, most with
   | .mdata _ e, _ => comeIn e extra k xs most
   | .lam n t b bi, m + 1 => withLocalDecl n bi (t.consumeMData) fun x => comeIn (b.instantiate1 x) extra k (xs.push x) m

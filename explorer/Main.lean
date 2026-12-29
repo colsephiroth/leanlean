@@ -2,6 +2,14 @@ import Explorer.Make
 
 open Lean Explorer
 
+/-! LeanLean has two functions that read and write memory, and only its own compiler can make code for them. For Lean's compiler they come from somewhere else, so a program that has LeanLean in it doesn't link without them. This one
+never calls them. -/
+
+set_option linter.panic false in
+@[export leanlean_read] def noRead (_ : Nat) : Nat := panic! "only code that LeanLean compiled can read memory"
+set_option linter.panic false in
+@[export leanlean_write] def noWrite (_ : Nat) : Nat := panic! "only code that LeanLean compiled can write memory"
+
 def help : String := "Make the proof explorer of a project that has been built.
 
     lake exe explorer [--project FOLDER] [--out FOLDER] [--only NAME]... [--check] [--keep]
@@ -34,7 +42,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | .ok a => pure a
     | .error e => IO.eprintln e; return 2
   let config : Config ← IO.ofExcept ((Json.parse (← IO.FS.readFile (a.project / "explorer.json"))).bind fromJson?)
-  initSearchPath (← findSysroot)
+  initSearchPath (← findSysroot) [a.project / ".lake" / "build" / "lib" / "lean"]
   enableInitializersExecution
   let modules ← filesIn a.project config.modules
   let env ← importModules (modules.map fun n => { module := n, importAll := true }) {} (trustLevel := 0) (loadExts := true)
