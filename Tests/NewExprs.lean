@@ -17,6 +17,8 @@ def onItself (e : Expr) : Expr := .app e e
 def withMark (e : Expr) : Expr := match e with
   | .app f a => .app (withMark f) a
   | e => .mdata {} e
+/-- Whether there's a free variable in it is an answer that somebody hands over here. -/
+def saysOpen (e : Expr) (yes : Bool) : List UInt64 := [Expr.mkData e.hash.toUInt32Wrapping 0 1 yes]
 /-- The number of a level is there to ask for. `Level.zero` has no cell, so for that one it gets worked out here. -/
 def levelNumber (l : @& Level) : UInt64 := l.data
 
@@ -52,7 +54,8 @@ def newLevelLine (l m : Level) (k : Nat) : String :=
   s!"try;{sayLevel l};;\{{right [("Lean.mkLevelSucc", "same", sayLevel (mkLevelSucc l)), ("Lean.mkLevelMax", "same", s!"{sayLevel (mkLevelMax l m)},{sayLevel m}"), ("Lean.mkLevelIMax", "same", s!"{sayLevel (mkLevelIMax l m)},{sayLevel m}"),
     ("Lean.Level.addOffset", "same", s!"{sayLevel (l.addOffset k)},{sayNat k}"), ("Lean.mkSort", "same", sayExpr (mkSort l)), ("Exprs.levelNumber", "register", toString (levelNumber l))]}}"
 def newExprLine (e a : Expr) : String :=
-  s!"try;{sayExpr e};;\{{right [("Lean.mkApp", "same", s!"{sayExpr (mkApp e a)},{sayExpr a}"), ("Exprs.onItself", "same", sayExpr (onItself e)), ("Exprs.withMark", "same", sayExpr (withMark e)), ("high", "", toString (tall e))]}}"
+  s!"try;{sayExpr e};;\{{right [("Lean.mkApp", "same", s!"{sayExpr (mkApp e a)},{sayExpr a}"), ("Exprs.onItself", "same", sayExpr (onItself e)), ("Exprs.withMark", "same", sayExpr (withMark e)),
+    ("Exprs.saysOpen", "same", s!"{sayList sayWord (saysOpen e e.hasLevelParam)},{e.hasLevelParam.toNat}"), ("high", "", toString (tall e))]}}"
 /-- Lean keeps how many variables are open in 20 bits. With more than that, Lean's own code stops the whole program, and the code here gives up, the same as when there's no room. -/
 def newNatLine (n : Nat) : String :=
   let var := if n < 2 ^ 20 - 1 then ("same", sayExpr (mkBVar n)) else ("limit", "0")

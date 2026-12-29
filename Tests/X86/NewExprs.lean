@@ -13,6 +13,7 @@ compile_def plainLet trusting mixHash32 exprData
 compile_def onItself trusting Lean.Expr.mkAppData
 compile_def withMark trusting mixHash32 exprData Lean.Expr.mkAppData
 compile_def levelNumber trusting levelData
+compile_def saysOpen trusting exprData
 compile_def oneDeeper
 compile_def nodesOfNew
 end Tests.Exprs

@@ -13,6 +13,7 @@ compile_def plainLet for arm trusting mixHash32 exprData
 compile_def onItself for arm trusting Lean.Expr.mkAppData
 compile_def withMark for arm trusting mixHash32 exprData Lean.Expr.mkAppData
 compile_def levelNumber for arm trusting levelData
+compile_def saysOpen for arm trusting exprData
 compile_def oneDeeper for arm
 compile_def nodesOfNew for arm
 end Tests.Exprs

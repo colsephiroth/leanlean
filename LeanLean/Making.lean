@@ -4270,18 +4270,28 @@ where
 partial def asideOf (e : Expr) : MakeM Expr := do
   -- A part of it may get a function of its own too.
   let e ← Meta.transform e.appArg! (pre := fun x => do if x.isAppOfArity ``byItself 2 then return .done (← asideOf x) else return .continue) >>= fun x => return mkApp e.appFn! x
-  let xs := (← sortFVarIds (collectFVars {} e).fvarIds).map mkFVar
+  -- They come in the order in which they're there. While we count how much room there has to be, the same numbers have other names, and it should be the same function then.
+  let xs := (collectFVars {} e).fvarIds.map mkFVar
   -- The machine has a number in a register, and the function gets it as a number.
   let xs ← xs.mapM fun x => do
     let number := mkApp (mkConst ``UInt64.ofBitVec) x
     return if (← whnfR (← inferType x)).isAppOf ``BitVec && (e.replace fun y => if y == number then some (.sort .zero) else none).containsFVar x.fvarId! == false then number else x
-  let types ← xs.mapM fun x => do
+  let nats ← xs.mapM fun x => return (← whnfR (← inferType x)).isConstOf ``Nat
+  let types ← xs.zip nats |>.mapM fun (x, nat) => do
     let t ← inferType x
-    return (`n, if (← whnf t).isConstOf ``UInt64 then mkConst ``UInt64 else t)
+    let whole := (← whnf t).isConstOf ``UInt64
+    return (`n, if nat then wordType else if whole then mkConst ``UInt64 else t)
+  -- A `Nat` is in a register too by then.
+  let toNat (n : Expr) := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) n
   let what ← withLocalDeclsDND types fun ns => do
-    mkLambdaFVars ns (e.replace fun y => (xs.idxOf? y).map (ns[·]!))
+    let e := e.replace fun y => (xs.idxOf? y).map fun i => if nats[i]! then toNat ns[i]! else ns[i]!
+    -- A part of it that has a function of its own already gets the register, and nothing around it.
+    mkLambdaFVars ns (e.replace fun y => match y.getAppFnArgs with
+      | (``BitVec.ofNat, #[_, n]) => if n.isAppOfArity ``BitVec.toNat 2 && ns.contains n.appArg! then some n.appArg! else none
+      | _ => none)
   if what.hasFVar then throwError "I didn't expect this in a number:{indentExpr e}"
-  return mkAppN (mkConst (← (← read).lowFor what xs).name) xs
+  let args := xs.zip nats |>.map fun (x, nat) => if nat then mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) x else x
+  return mkAppN (mkConst (← (← read).lowFor what args).name) args
 
 /-- Get a number out of its box. -/
 def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -6948,13 +6958,20 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   asked.set (some { root := name, may })
+  -- If it says no, nothing stays behind.
+  let before ← getEnv
   let low ← try withSpare (some name) false fun how => do
       let low ← makeLow way backend after [] what how
       compileNow backend low how
       return low
+    catch e =>
+      setEnv before
+      throw e
     finally asked.set none
   let trusts := trustsOf backend (← getEnv) low.name
-  for c in may do unless trusts.contains c do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
+  for c in may do unless trusts.contains c do
+    setEnv before
+    throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
   -- The claim.
   let code := after ++ `code
   addAndCompile <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkConst (low.name ++ backend.names ++ `code), hints := .abbrev, safety := .safe }
