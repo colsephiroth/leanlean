@@ -20,6 +20,7 @@ import Tests.Arm.Single
 import Tests.Arm.Days
 import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
+import Tests.Arm.Iters
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Proofs

@@ -966,7 +966,7 @@ This is what works so far:
 
 **What doesn't work yet:**
 
-- Lean's own functions that go through a whole string, like `s.toUpper`, `s.splitOn` and `s.toList`. A function of your own that does the same works, as [below](#the-letters-of-a-string).
+- A few of Lean's own functions that go through a whole string, like `s.toUpper` and `s.splitOn`. Most of them do, as [below](#lean-s-own-loops).
 - Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
 - Negative numbers and fractions as text.
 
@@ -1006,6 +1006,46 @@ This works in functions that make values, and in ones that only look:
 - **With a letter:** `=`, `<`, `≤`, `c.toNat`, `c.val`, `c.utf8Size`, `c.toUpper`, `c.toLower`, `c.isDigit`, `c.isAlpha`, `c.isWhitespace` and their kind, and `match c with | 'a' => …`. The same goes for `match s with | "yes" => …` on a string
 - **From a number:** `Char.ofNat n`, and `Char.ofNatAux n h` with a proof that there's such a letter
 - **Numbers like that in general:** a letter is a `UInt32`, so those work too, and `UInt16`. Like all numbers here, they go in a register, and in a list they sit in the word itself.
+
+### Lean's own loops
+
+Lean has one way to go through a string, a range or a list: an iterator, which says each time what's next. Then `filter`, `take` and `zip` work for all of them:
+
+```lean
+def smallDivisors (n : Nat) : List Nat := (2...=n).iter.takeWhile (fun x => x * x ≤ n) |>.filter (· ∣ n) |>.toList
+
+def pieces (s : String) : List String := (s.split ' ').toList.map (·.copy)
+```
+
+- **Math:** smallDivisors(n) = [x | x = 2, 3, …, n; x² ≤ n; x ∣ n], and pieces(s₁ · ␣ · … · ␣ · sₖ) = [s₁, …, sₖ] if there's no space ␣ in any sᵢ
+- **English:** the divisors of `n` from 2 up to its square root, and the pieces of a text between its spaces.
+
+Lean writes the loop for all iterators at once, and at that point nobody knows yet if it ends. So that loop asks an axiom whether there's a proof, and no machine can do that. The compiler has a loop of its own, for iterators that can say how many steps are left at most:
+
+```lean
+class OneByOne (σ β : Type) where
+  step   : σ → IterStep σ β
+  left   : σ → Nat
+  yields : ∀ {s s' x}, step s = .yield s' x → left s' < left s
+  skips  : ∀ {s s'}, step s = .skip s' → left s' < left s
+```
+
+- **Math:** a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′
+- **English:** from where it is now, an iterator gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends.
+
+For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/IterWays.lean` is that proof for `for x in it do …`.
+
+What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits.
+
+This works so far:
+
+- **Ranges:** `a...b`, `a...=b`, `*...b` and their kind for `Nat`, with `for x in …`, `for h : x in …`, `.toList`, `.toArray` and `.iter`
+- **Lists and arrays:** `xs.iter`, and `for x in xs[a...b]`
+- **From one iterator to another:** `map`, `filter`, `filterMap`, `take`, `drop`, `takeWhile`, `dropWhile` and `zip`
+- **What comes out:** `fold`, `toList`, `toArray`, `any`, `all` and `for`
+- **Strings:** `for c in s`, `s.toList`, `s.foldl`, `s.chars`, `s.any`, `s.all`, `s.contains`, `s.split`, `s.isNat`, `s.toNat?`, and `copy` for a piece. What they look for is a letter or a function on letters. A longer text doesn't work yet.
+
+An iterator with no end, like `1...*`, doesn't work yet, not even with `take`.
 
 ### Functions that ask for a proof
 

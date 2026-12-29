@@ -682,7 +682,9 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
     let h? ← withLocalDeclsDND (hidden.map fun _ => (`z, mkConst ``Nat)) fun zs => do
       let hide (t : Expr) : Expr := t.replace fun e => (hidden.findIdx? (· == e)).map (zs[·]!)
       -- What's long isn't about numbers, and a proof in there could need to know what's hidden.
-      let few ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100 && (← isTypeCorrect (hide t))
+      let few ← (facts.zip said).filterM fun (_, t) => do
+        -- Where there's nothing to hide, there's nothing to check. That can take forever if there's a proof in there about where a letter begins.
+        if (← t.numObjs) > 100 then return false else let t' := hide t; return t' == t || (← isTypeCorrect t')
       let p' := hide p
       unless ← isTypeCorrect p' do return none
       let some h ← try' (← mkForallFVars zs (← few.foldrM (fun (_, t) p => mkArrow (hide t) p) p')) `(tactic| (intros; omega)) | return none

@@ -2395,13 +2395,102 @@
    ]
   },
   {
+   "id": "iterators",
+   "name": "Lean's own loops",
+   "state": "built",
+   "does": "Lean goes through ranges, lists, arrays and strings with iterators, which say each time what's next. A function can use those: `for i in 1...=n`, `xs.iter.zip ys.iter`, `s.split ' '`, and `map`, `filter`, `take`, `drop`, `takeWhile`, `dropWhile`, `fold` and `toList` on them.",
+   "why": "Lean writes the loop for all iterators at once, and asks an axiom whether it ends. No machine can do that. So the compiler has a plain loop for iterators that can say how many steps are left, with a proof that it does the same.",
+   "goal": "Lean's own functions on strings are all written like that, and so is every `for` over a range in newer code.",
+   "gap": "Looking for a longer text in a string, iterators with no end, `flatMap`, and taking every second or third thing.",
+   "proof": [
+    {
+     "of": "LeanLean.iter_way",
+     "name": "Lean's loop is a plain one",
+     "show": "`for x in it do …` gives the same as `overWalk`, our own function that calls itself, for every iterator that can say how many steps are left.",
+     "start": "Lean's loop, which says what one turn does if there's a proof that it ends. And for this kind of iterator, a plain way to say where it is and what it does next, with a number that gets smaller.",
+     "steps": [
+      {
+       "say": "The iterator ends, so Lean's loop is what one turn of it does.",
+       "why": "The number of steps that are left gets smaller each time. That's the proof that Lean's loop asks for.",
+       "by": [
+        "LeanLean.default_step"
+       ]
+      },
+      {
+       "say": "Both do the same step.",
+       "why": "That's shown once for each kind of iterator: where Lean's one goes, the plain one goes too, and they give the same thing.",
+       "by": [
+        "LeanLean.Walks"
+       ]
+      },
+      {
+       "say": "From there on, both do the same again.",
+       "why": "There are fewer steps left, and for that many we know it already.",
+       "by": [
+        "LeanLean.default_way"
+       ]
+      }
+     ],
+     "end": "So nothing changes for whoever wrote the function. The claim is about their loop, and it holds for `IO` and everything else that a loop can run in.",
+     "see": [
+      "loops",
+      "with-io"
+     ],
+     "names": {
+      "it": "The iterator: where it is now, and with that, what's still to come."
+     }
+    }
+   ],
+   "on": [
+    "LeanLean/IterWays.lean",
+    "LeanLean/MoreIters.lean",
+    "LeanLean/TextWays.lean",
+    "LeanLean/PieceWays.lean"
+   ],
+   "tried": [
+    "Tests/Iters.lean",
+    "Tests/X86/Iters.lean",
+    "Tests/Arm/Iters.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.OneByOne",
+     "name": "OneByOne",
+     "purpose": "What an iterator is when the program runs: where it is, what it does next, and a number that gets smaller with each step.",
+     "goal": "Lean's own step comes with a proof about the iterator in its type. The compiler needs one that's only about what's there when the program runs.",
+     "math": "a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′",
+     "english": "From where it is now, it gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends."
+    },
+    {
+     "lean": "LeanLean.overWalk",
+     "name": "overWalk",
+     "purpose": "`for x in it do …`, written as a function that calls itself.",
+     "goal": "The compiler knows how to turn a function that calls itself into a loop. This is the one for all of Lean's iterators.",
+     "math": "over(f, s, a) = a if s is done; over(f, s′, a) if s skips to s′; and if s gives x and goes on with s′, then f(x, a) >>= (yield(b) ↦ over(f, s′, b), done(b) ↦ pure(b))",
+     "english": "Take a step. If there's something, do a turn of the loop with it, and go on if the turn says so."
+    },
+    {
+     "lean": "LeanLean.nextFit",
+     "name": "nextFit",
+     "purpose": "Where the next letter begins that fits.",
+     "goal": "`s.contains`, `s.all` and `s.split` all look for the next letter of some kind. Here that's one small loop over a number.",
+     "math": "next(p, t, e, i) = i if i ≥ e or p(t[i]), and otherwise next(p, t, e, after(i))",
+     "english": "Look at the letter at byte `i`. If it fits or there's none left, that's it, and otherwise look at the one after it."
+    }
+   ],
+   "kids": [
+    "loops",
+    "arrays"
+   ]
+  },
+  {
    "id": "strings",
    "name": "Make and change strings",
    "state": "built",
-   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. If nobody else has the string and there's room, more goes in right where it is.",
+   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. And Lean's own functions work: `for c in s`, `s.toList`, `s.split`, `s.contains`, `s.all` and `s.toNat?`. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "goal": "Nearly every name in Lean is made of strings, and every error message ends up as one. The C code that Lean writes today is text too.",
-   "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
+   "gap": "Looking for a longer text in a string, `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
    "proof": [
     {
      "of": "LeanLean.bytes_number",
@@ -2526,7 +2615,8 @@
     }
    ],
    "kids": [
-    "arrays"
+    "arrays",
+    "iterators"
    ]
   },
   {

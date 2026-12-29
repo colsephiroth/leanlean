@@ -326,6 +326,10 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
 | 5 | `LeanLean/RowMade.lean` | the same steps, said about a Lean array |
 | 5 | `LeanLean/RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
+| 5 | `LeanLean/IterWays.lean` | iterators that say how many steps are left, and that a plain loop over one of those does the same as Lean's |
+| 5 | `LeanLean/MoreIters.lean` | the first few, the rest, two side by side, a string from the back, and the pieces between two letters |
+| 5 | `LeanLean/TextWays.lean` | loops over the letters of a string and over ranges, as loops over a number |
+| 5 | `LeanLean/PieceWays.lean` | looking for a letter, cutting a string in pieces, and one loop in place of two for `map` and `filter` |
 | 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
 | 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
 | 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
@@ -428,6 +432,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
 - `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
+- `Iters.lean`, `X86/Iters.lean` and `Arm/Iters.lean`: Lean's own loops over ranges, lists and the letters of a string, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
