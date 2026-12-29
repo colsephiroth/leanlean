@@ -46,7 +46,7 @@ libc.mmap.restype = ctypes.c_void_p
 libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t] + [ctypes.c_int] * 3 + [ctypes.c_long]
 libc.ptrace.restype = ctypes.c_long
 libc.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
-TRACE_ME, GO, STEP, GET, SET, GET_REST = 0, 7, 9, 12, 13, 14
+TRACE_ME, GO, STEP, GET, SET, GET_REST, SET_REST = 0, 7, 9, 12, 13, 14, 15
 
 
 def ptrace(what, pid, data=None):
@@ -76,7 +76,7 @@ def other_process():
 
 
 def rest(pid):
-    """Everything about floating point, which none of our instructions should change."""
+    """Everything about numbers with a point. Only the instructions for those should change any of it, and nothing should change the chip's setting for them."""
     out = ctypes.create_string_buffer(512)
     ptrace(GET_REST, pid, out)
     return out.raw
@@ -117,12 +117,49 @@ def put(state, core, now=None):
     return out
 
 
+# Where the setting for numbers with a point is in there. The chip notes in its lowest six bits what happened in a calculation, and Lean leaves those out. And where the registers are: 16 bytes for each.
+SETTING, POINTS = 24, 160
+
+
+def put_points(core, now=None):
+    """All of that, with these numbers in the lower halves of the registers. The upper halves have anything in them, or what's in them `now`."""
+    out = bytearray(now or rest_before)
+    if not now:
+        out[SETTING] ^= random.randrange(64)
+    for i, v in enumerate(core[23:39]):
+        at = POINTS + 16 * i
+        out[at:at + 8] = v.to_bytes(8, "little")
+        if not now:
+            out[at + 8:at + 16] = random.randbytes(8)
+    return bytes(out)
+
+
+def points_differ(text, want, now):
+    """What's wrong with these registers, if anything is. Lean doesn't say what's in the upper half of the one that gets the answer, and what the chip notes about a calculation."""
+    what, first = (*text.replace(",", "").split(), "")[:2]
+    want, now = bytearray(want), bytearray(now)
+    if what in CALCULATES:
+        want[SETTING] = want[SETTING] & ~63 | now[SETTING] & 63
+    if first.startswith("xmm") and what != "ucomisd":
+        upper = POINTS + 16 * int(first[3:]) + 8
+        want[upper:upper + 8] = now[upper:upper + 8]
+    if want == now:
+        return None
+    at = next(i for i in range(len(now)) if want[i] != now[i])
+    if at < POINTS:
+        return "it changes the setting for numbers with a point, or something next to it"
+    at = (at - POINTS) // 16
+    says, has = (int.from_bytes(b[POINTS + 16 * at:POINTS + 16 * at + 16], "little") for b in (want, now))
+    return f"Lean says xmm{at} = {says:#034x}, and the chip {has:#034x}"
+
+
+CALCULATES = {"addsd", "subsd", "mulsd", "divsd", "sqrtsd", "cmpeqsd", "cmpltsd", "cmplesd", "ucomisd", "cvtsi2sd", "cvttsd2si"}
 CARRY, PARITY, HALF, ZERO, SIGN, OVER = range(6)
 # The flags that an instruction leaves behind, if it isn't on this list, are either all worked out (`add`, `sub` and `cmp`) or the old ones. For these, Intel's manual says that some of them are undefined.
 # Then this chip does something, and another one may do something else. So no chip can tell us, and Lean has to say that nobody knows them, and that of no others.
 OPEN = {"and": {HALF}, "or": {HALF}, "xor": {HALF}, "imul": {PARITY, HALF, ZERO, SIGN}, "div": {CARRY, PARITY, HALF, ZERO, SIGN, OVER}}
 # What these look at.
-LOOKS = {"jne": ZERO, "cmovne": ZERO, "jae": CARRY}
+LOOKS = {"jne": ZERO, "cmovne": ZERO, "jae": CARRY, "cmovp": PARITY}
 
 
 def open_flags(text, before):
@@ -132,7 +169,7 @@ def open_flags(text, before):
     if what in ("shl", "shr"):
         n = (before[7 + 1] if last == "cl" else int(last)) % 64
         return old if n == 0 else {HALF} if n == 1 else {HALF, OVER}
-    return set() if what in ("add", "sub", "cmp") else OPEN.get(what, old)
+    return set() if what in ("add", "sub", "cmp", "ucomisd") else OPEN.get(what, old)
 
 
 def step(state, code, data):
@@ -175,9 +212,11 @@ def disagrees(case):
     # If nobody knows a flag, Lean has to be right with it on and with it off.
     for value in (0, FLAG_BITS) if unknown else (0,):
         state = put(start, before, dict(flags=value))
+        points = put_points(before)
+        ptrace(SET_REST, pid, points)
         sign, now, changed = step(state, code, data)
-        if rest(pid) != rest_before:
-            return "it changes something else"
+        if differ := points_differ(text, put_points(after or before, points), rest(pid)):
+            return differ
         if not after:
             # The chip has to refuse it too. It then turns on a flag of its own for debuggers, which no program sees.
             now["flags"] &= ~RESUME
@@ -209,6 +248,8 @@ def kind(text):
         first = text.split(maxsplit=1)[1].split(", ")[0]
         return ("load" if what == "movzx" and "ptr" in text else "low byte" if what == "movzx" else "store" if first.startswith("byte") else "store eight" if first.startswith("qword") else
                 "load eight" if "ptr" in text else "number" if last.isdigit() else "low four bytes" if last.strip("e") in SHORT else "mov")
+    if what == "movq":
+        return "to xmm" if text.split()[1].startswith("xmm") else "from xmm"
     return "jump to a register" if text.startswith("jmp r") else what + " number" if ", " in text and last.lstrip("-").isdigit() else what
 
 
@@ -218,8 +259,9 @@ for case in cases:
         sys.exit(f"'{case[0]}' ({bytes(case[1]).hex(' ')}) from {case[2]}: {wrong}.")
     kinds[kind(case[0])] += 1
     unclear += not case[6]
-if len(kinds) != 35:
+if len(kinds) != 49:
     sys.exit("Not every instruction was tried.")
+ptrace(SET_REST, pid, rest_before)
 with open("/proc/cpuinfo") as f:
     chip = next(line.split(":")[1].strip() for line in f if line.startswith("model name"))
 print(f"{len(cases)} single instructions ({', '.join(f'{n} {k}' for k, n in kinds.items())}): this chip agrees ({chip}). In {unclear} of them, Lean says that it has no meaning.")
@@ -229,6 +271,17 @@ for what, case in planted:
     if not disagrees(case):
         sys.exit(f"This is wrong on purpose, and nobody notices: {what}. The case is '{case[0]}' from {case[2]}.")
 print(f"{len(planted)} descriptions that are wrong on purpose: this chip disagrees with every one of them.")
+
+# A claim about numbers with a point has a condition: the chip has the usual setting for them. With another one, the chip has to do something else. If it didn't, the condition would be for nothing.
+usual = rest_before
+for what, bits in (("rounds down", 1 << 13), ("rounds up", 1 << 14), ("rounds towards 0", 3 << 13), ("makes very small answers 0", 1 << 15), ("takes very small numbers for 0", 1 << 6)):
+    setting = int.from_bytes(usual[SETTING:SETTING + 4], "little")
+    rest_before = usual[:SETTING] + (setting | bits).to_bytes(4, "little") + usual[SETTING + 4:]
+    if not any(disagrees(case) for case in cases if case[0].split()[0] in CALCULATES):
+        sys.exit(f"With a setting that {what}, this chip does the same, so nobody needs the condition about it.")
+rest_before = usual
+ptrace(SET_REST, pid, rest_before)
+print("5 other settings for numbers with a point: with each of them, this chip does something else.")
 
 
 # Whole functions, at full speed. The place to go back to has an instruction that stops the process.

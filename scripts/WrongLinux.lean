@@ -33,6 +33,7 @@ def asks : List Wrong := [
   ⟨"r11 stays as it was", fun o p _ _ => core (·.set 11 (p.core.r 11)) o⟩,
   ⟨"rdx is what's left to write", fun o _ _ w => match w with | .write _ n => core (fun c => c.set rdx (BitVec.ofNat 64 n - c.r rax)) o | _ => none⟩,
   ⟨"it cleans up rdi", fun o _ _ _ => core (·.set rdi 0) o⟩,
+  ⟨"it cleans up the registers for numbers with a point", fun o _ _ _ => core (fun c => { c with x := fun _ => 0 }) o⟩,
   ⟨"the flags stay, and nobody promises that", fun o p _ _ => core (fun c => { c with flags := p.core.flags }) o⟩,
   ⟨"it asks again", fun o p _ _ => core (fun c => { c with pc := p.core.pc }) o⟩,
   -- What somebody outside sees.

@@ -49,7 +49,7 @@ theorem nineTimes_in_plain_words (x : UInt64) (place back : Word) (s : chip.S) (
 /-- The promise isn't empty: there is a way to call it. -/
 theorem nineTimes_can_be_called (x : UInt64) : Call linux nineTimes.code 0 100 x (callWith nineTimes.code x.toBitVec 0) 32 := by
   refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩,
-    ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem nineTimes.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_⟩
+    ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem nineTimes.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_, fun _ _ => trivial, trivial⟩
   · intro i hi
     match i, hi with | 0, _ => rfl
   · have h : (a - (300 - BitVec.ofNat 64 32)).toNat < 32 := h
@@ -152,7 +152,7 @@ def tryFive (code : List Byte) : chip.S := callWith code 5 0
 
 /-- That's a proper call, if there's room for the code and the stack. -/
 theorem is_a_call_with_5 (code : List Byte) (short : code.length ≤ 100) (n : Nat) (small : n ≤ 150) : Call linux code 0 100 (5 : UInt64) (tryFive code) n := by
-  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short 5 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_⟩
+  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short 5 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
   · have h : 0 < depth 300 a ∧ depth 300 a ≤ n := by
       have := (row_depth (sp := 300) (a := a) (Nat.le_refl n) (by omega)).1 h; omega
