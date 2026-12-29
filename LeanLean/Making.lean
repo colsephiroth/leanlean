@@ -2629,6 +2629,11 @@ partial def yesOrNo (s : Now) (e q inst : Expr) : MetaM Spot := do
     let under (t : Expr) (z : Expr) : Expr := .lam `h t (get (q.liftLooseBVars 0 1) (.headBeta (.app (z.liftLooseBVars 0 1) (.bvar 0)))) .default
     return ← again (mkApp5 (mkConst ``dite [1]) (mkConst ``Bool) p d (under p a) (under (mkNot p) b)) (some (mkApp5 (mkConst ``decide_dite) q p d a b))
   | _, _ => pure ()
+  -- For two arrays there are two ways too. One goes through the lists of all that's in there, and Lean's compiler takes the other one, which goes from place to place.
+  if c == ``Array.instDecidableEq then
+    let some (_, _, d) := (← inferType (mkConst ``Array.instDecidableEq_csimp inst.getAppFn.constLevels!)).eq? | throwError "no equation"
+    let d' := mkAppN d args
+    return ← again (get q d') (some (mkAppN (mkConst ``decide_back) #[q, q, ← mkEqRefl q, d', inst]))
   if [``Eq.ndrec, ``Eq.ndrec_symm, ``Eq.rec].contains c && args.size == 6 then
     -- Both are about the same thing, and only the proof is another one.
     let some p ← decides? (← inferType args[3]!) | throwError "I can't look into this:{indentExpr inst}"
