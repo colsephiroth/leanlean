@@ -35,7 +35,7 @@ def callWith (code : List Byte) (first second : Word) : chip.S :=
 theorem double_can_be_called (x : UInt64) : Call linux double.code 0 100 x (callWith double.code x.toBitVec 0) := by
   refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩,
     ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem double.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide),
-    fun _ h => (no_stack h).elim⟩
+    fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   intro i hi
   match i, hi with | 0, _ => rfl
 

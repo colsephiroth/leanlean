@@ -108,6 +108,9 @@ def onLinux : Speaks asChip calls linux where
   set_get _ := rfl
   set_set _ _ _ := rfl
   inMemory := rfl
+  there _ _ := trivial
+  enough _ _ := trivial
+  accepts _ _ _ := trivial
   step {c m i} h := (congrArg (Option.map fun i => (c.exec m i, [])) (show here c m = some i from h) :)
   reads h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
   writes h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
@@ -139,6 +142,9 @@ def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
   set_get _ := rfl
   set_set _ _ _ := rfl
   inMemory := rfl
+  there _ _ := trivial
+  enough _ _ := trivial
+  accepts _ _ _ := trivial
   step h := real.step_known h
   reads {c m i a} h r := by
     have h := hereIn_of_here (real.usual c.2) (show here c.1 m = some i from h)

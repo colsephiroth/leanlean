@@ -214,8 +214,8 @@ theorem lets_through {is : List Instr} {stack : Nat} (small : stack < 2 ^ 31) (o
     (gives : ∀ c m, (asChip.run (c, m) is).1.r rax = c.r rdi ∧ (asChip.run (c, m) is).1.r rsp = c.r rsp ∧ ∀ q ∈ theirs, (asChip.run (c, m) is).1.r q = c.r q)
     (inside : ∀ c m a, asChip.Looks (c, m) is a ∨ asChip.Stores (c, m) is a → row (c.r rsp - BitVec.ofNat 64 stack) stack a) (x : UInt64) :
     Returns linux (assemble is ++ Instr.ret.bytes) x x stack := by
-  refine Works.returns (far := False) ⟨?_, fun _ h => h, rfl⟩ rfl (show 1 ≤ 6 by decide) small ⟨trivial, trivial⟩
-  rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, ⟨fresh, slip⟩, apart, room⟩ -
+  refine Works.returns (far := False) ⟨?_, fun _ h => h, rfl⟩ rfl (show 1 ≤ 6 by decide) small ⟨trivial, trivial⟩ trivial
+  rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, ⟨fresh, slip⟩, apart, room, -, -⟩ -
   have begins : c.pc = place := begins
   have came : c.r rdi = x.toBitVec := Option.some.inj (argument.words 0 (show 0 < 1 by decide))
   generalize hw : assemble is ++ Instr.ret.bytes = whole at *

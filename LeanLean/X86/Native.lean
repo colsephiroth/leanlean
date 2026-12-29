@@ -18,10 +18,19 @@ open Lean Elab Command Compile.Command
 -- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
-/-- The bytes as something that C can call. `type` is how C should see it. -/
-def asC (type : String) (code : List Byte) : String :=
-  let bytes := ",".intercalate (code.map fun b => toString b.toNat)
-  "({ static const unsigned char code[] __attribute__((section(\".text.leanlean\"), aligned(16))) = {" ++ bytes ++ "}; (" ++ type ++ ")code; })"
+/-- The bytes of `code` as something that C can call. `type` is how C should see them.
+
+Lean's C can go to a C compiler for any other computer. The bytes would go in there too, and be wrong: another chip reads something else in them, and Windows puts the first argument in another register. So the C
+compiler looks first what it's building for, and stops with a sentence if that's not Linux on x86-64 with addresses of 64 bits. For these three, the C compiler itself decides how a call goes. Only somebody who tells
+it to call by other rules on Linux too (`gcc -mabi=ms`) gets past this, and then all of Lean's own library gets called the wrong way as well.
+
+`%:` is another way to write `#` in C. Lean would put an argument in the place of a `#`. -/
+def asC (type : String) (code : Name) : CoreM String := do
+  let bytes := ",".intercalate ((← provedBytes code).map fun b => toString b.toNat)
+  let stop := s!"'{code}' is machine code for Linux on a 64-bit Intel or AMD chip (x86-64), and this build is for something else. There it would crash or give wrong answers. If it's in your program because of \
+    use_compiled, take that line out, and Lean's own code runs instead."
+  return "({ static const unsigned char code[]\n%:if defined(__linux__) && defined(__x86_64__) && defined(__LP64__)\n__attribute__((section(\".text.leanlean\"), aligned(16)))\n%:else\n%:error " ++ stop.quote ++
+    "\n%:endif\n= {" ++ bytes ++ "}; (" ++ type ++ ")code; })"
 
 /-- `run_code f.code in "type" "how" def g … := …` means that `g` runs the bytes `f.code`. The first text says how C should see the bytes, and
 the second how to call them: `CODE` stands for the bytes there, and `#1` for the first argument.
@@ -31,14 +40,14 @@ A small number has to go in as a `uint64_t`. The claims want zeros in front of i
 Lean believes this without a proof, as it does with any `@[extern]`. So say next to it why `g` is what the bytes do. -/
 elab "run_code " code:ident " in " type:str c:str " def " id:ident sig:Parser.Command.optDeclSig " := " val:term : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
-  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (provedBytes name)))
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (← liftCoreM (asC type.getString name))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $id:ident $sig:optDeclSig := $val))
 
 /-- The same for code that does something in memory that Lean's own programs don't know about, like taking a block from the heap. `g` has no meaning in Lean then, so no proof can say
 anything about it. It has to be in `BaseIO`, because it matters when it runs. -/
 elab "run_code " code:ident " in " type:str c:str " opaque " id:ident sig:Parser.Command.declSig : command => do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo code
-  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (asC type.getString (← liftCoreM (provedBytes name)))
+  let text := Syntax.mkStrLit <| c.getString.replace "CODE" (← liftCoreM (asC type.getString name))
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] opaque $id:ident $sig:declSig))
 
 /-! ## Memory from Linux
@@ -269,7 +278,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       unless trusting.contains c do
         throwError "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
     let types := ", ".intercalate (args.toList.map fun (_, c) => if c == "uint8_t" then "uint64_t" else c)
-    return asC s!"{answer} (*)({types})" (← provedBytes code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
+    return (← asC s!"{answer} (*)({types})" code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
   let named (n : Name) := mkIdentFrom f (`_root_ ++ n)
   let text := Syntax.mkStrLit c
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $(named (name ++ `native)) : type_of% @$(named name) := @$(named name)))
@@ -280,7 +289,9 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
 It takes the proof as a condition: without `f.compiled` there's an error. If that claim rests on C that nobody has proved, or on an axiom that isn't one of Lean's own three, there's an error too, unless
 you say `use_compiled f trusting g`. You can also prove a claim yourself, about bytes that you got in any way you like. It only works in programs that are compiled, not with `#eval`.
 
-Nobody checks beforehand that there's enough stack left. `f.compiled` says how much it takes. Linux stops a program that runs out. -/
+Nobody checks beforehand that there's enough stack left. `f.compiled` says how much it takes. Linux stops a program that runs out.
+
+The bytes are for Linux on x86-64. If somebody builds the program for anything else, the C compiler stops and says so. -/
 elab (name := useCompiledCmd) "use_compiled " f:ident : command => useCompiled f
 
 @[inherit_doc useCompiledCmd]

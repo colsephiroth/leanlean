@@ -127,6 +127,53 @@ This description has twenty-eight instructions, and they do nearly the same: put
 
 A program with no operating system has to set up memory as ordinary memory first. Until then, a real core refuses to load or store eight bytes at an address that isn't a multiple of 8, and our description doesn't know about that.
 
+## Our WebAssembly
+
+**The target is any engine that follows WebAssembly 3.0, called from JavaScript.** Every browser has one, and so does Node. WebAssembly isn't a chip: the engine turns its code into code for the real one. For a program that makes no difference, so it gets described in the same form.
+
+This description has twenty-eight instructions. The numbers are the same as on the two chips: add, subtract, multiply, divide, the same five for bits, equal, and below. Then there's putting a number on the pile, getting and setting a local in three ways, picking one of two numbers, going from 64 bits to 32 and back, load and store a byte or eight bytes, `if` and its `end`, call, return, and a call that takes the place of the one that's running. The last one is the front of a function, which says how many locals it has. They take 1 to 11 bytes, and [the same theorem](#our-x86-64) says that no bytes can be read two ways.
+
+Four things are different from a chip:
+
+- **The code isn't in memory.** It's in a file of its own, and no instruction can get at it. A place in the code is the number of a byte in this file.
+- **There are no registers.** Each call has its own numbered locals, and a pile of numbers that instructions take from and put on.
+- **The engine keeps track of calls,** where no program can see it. How much room there is for that depends on the engine.
+- **The engine looks at the whole file first,** and refuses it if something doesn't fit. So a file has to be fine before anything in it means something.
+
+A file is a list of functions, all for numbers of 64 bits. JavaScript can call the first one, by the name `run`:
+
+```lean
+structure Function where
+  gets  : Nat
+  more  : Nat
+  gives : Nat
+  code  : List Instr
+  deriving DecidableEq, Repr
+```
+
+- **Math:** a function is (gets, more, gives, code), with three numbers and a row of instructions. A module is a row of functions f₀, f₁, …
+- **English:** how many numbers it gets, how many other locals it has, how many numbers it gives back, and its instructions.
+
+```lean
+def Module.Fine (m : Module) : Prop := 0 < m.length ∧ m.length ≤ most ∧ m.bytes.length ≤ 2 ^ 30 ∧ ∀ f ∈ m, f.Fine m
+```
+
+- **Math:** 0 < |m| ≤ 1000000, |bytes(m)| ≤ 2³⁰, and every function in m is fine
+- **English:** an engine takes the file. A function is fine if each instruction finds the right kind of numbers on the pile, if the right number of them is left at the end, and if it isn't too big. All browsers have the same limits for that.
+
+```lean
+theorem Module.bytes_once {m m' : Module} (fine : m.Short) (fine' : m'.Short) (h : m.bytes = m'.bytes) : m = m'
+```
+
+- **Math:** if bytes(m) = bytes(m′), then m = m′, for all m and m′ whose numbers and lengths are below 2³²
+- **English:** no file stands for two modules. Every fine module is short, so a claim about some bytes is about exactly one module.
+
+A loop is a function that calls itself with `return_call`. It gives its own room back first, so it can go on forever. Browsers can do that since Chrome 112, Firefox 121 and Safari 18.2.
+
+Nobody can see how much room an engine takes for a call. So we count 256 for each one, and 32 more for each local and for each number that's ever on the pile. That's more than we've measured in any engine: 164 for a call, and 21 for each local or number.
+
+**What it leaves out:** numbers with a point, SIMD, tables, tags, growing the memory, 64-bit addresses, and everything that a program could ask JavaScript for. Safari's engine has a quirk that isn't in the specification: if a memory has all 4 GB, one of its compilers stops a program that goes to the very last box. So that box doesn't count here.
+
 ## A program with only Linux under it
 
 A chip by itself can work things out, but nobody sees that. A program that wants something from outside asks Linux, with the instruction `syscall`. For the program that's one step, and `process` in `X86/Linux.lean` says what comes of it. Everything else that a program does is what the chip's description says. So far a program can ask for three things: write some bytes to its standard output, wait for a while, and quit.

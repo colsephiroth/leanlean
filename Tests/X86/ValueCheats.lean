@@ -77,7 +77,7 @@ theorem valueMem_loaded {code : List Byte} (short : code.length ≤ 100) : ∀ i
 /-- That's a proper call. -/
 theorem is_a_value_call {code : List Byte} (short : code.length ≤ 100) {x : Option UInt64} (x_at : At leanLayout x) (there : ∀ a v, x_at.piece a = some v → valueMem code a = v)
     (slip : wordAt (valueMem code) 300 = 100) : Call linux code 0 100 (x_at, (5 : UInt64)) (tryValue code x_at.word) := by
-  refine ⟨valueMem_loaded short, rfl, ⟨fun i hi => ?_, fun _ _ h => ?_, fun l hl a v h => ?_⟩, ⟨fun _ _ => rfl, slip⟩, fun a ha => ?_, outside_code short, fun _ h => (no_stack h).elim⟩
+  refine ⟨valueMem_loaded short, rfl, ⟨fun i hi => ?_, fun _ _ h => ?_, fun l hl a v h => ?_⟩, ⟨fun _ _ => rfl, slip⟩, fun a ha => ?_, outside_code short, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   · match i, hi with
     | 0, _ => rfl
     | 1, _ => rfl

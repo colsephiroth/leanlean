@@ -62,7 +62,7 @@ theorem is_a_look (code : List Byte) (short : code.length ≤ 100) (block : Word
   obtain ⟨b, size, address, one, -, in_, -⟩ := small_block block x y
   refine ⟨b, size, address, fun h => (Buf.getElem_eq b 0 h).trans (one h),
     ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, Lent.in_.2 (in_ _ hx hy)⟩, slip_is_right short 2 block, fun _ h => absurd rfl h, outside_code short,
-      fun _ h => (no_stack h).elim⟩⟩
+      fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩⟩
   match i, hi with
   | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
   | 1, _ => exact congrArg some address.symm

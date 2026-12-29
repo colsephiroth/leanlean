@@ -80,7 +80,7 @@ theorem moves_around_in_circles : ¬ ∀ (a n : Nat), a < 2 ^ 64 → n < 2 ^ 64 
   intro keeps
   refine caught_on (v := 0) (s := tryTwo movesAroundInCircles 1 64) (keeps 1 64 (by decide) (by decide)) 9 ?_ rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
   refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h,
-    outside_code (by decide), fun _ h => (no_stack h).elim⟩
+    outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ | 1, _ => rfl
 
 /-- For two bytes, 16 · 16 is 0. This code says 256, which isn't a byte at all. -/
@@ -89,7 +89,7 @@ theorem forgets_to_wrap : ¬ ∀ a b : UInt8, Returns bare forgetsToWrap (a, b) 
   intro keeps
   refine caught_on (v := 0) (s := tryTwo forgetsToWrap 16 16) (keeps 16 16) 9 ?_ rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
   refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h,
-    outside_code (by decide), fun _ h => (no_stack h).elim⟩
+    outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ | 1, _ => rfl
 
 end Tests.Arm

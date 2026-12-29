@@ -493,8 +493,8 @@
      "name": "Target",
      "purpose": "Keeps what differs between computers in one place, so the promise is the same for all of them.",
      "goal": "Any function of Lean's may end up calling any other. That only works if they all agree on where an argument goes and which registers have to stay as they are.",
-     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, and what a call may use and has to keep",
-     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was."
+     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, what a call may use and has to keep, and what the computer may refuse",
+     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was. Some computers also refuse code, or have less memory than there are addresses. A chip never does that."
     }
    ]
   },
@@ -3232,7 +3232,7 @@
    "name": "Call it from normal Lean",
    "state": "built",
    "how": "A command, not a proof",
-   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes.",
+   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes. If somebody builds that program for anything but x86-64 Linux, the C compiler stops and says why.",
    "why": "You can use it today, one function at a time, on x86-64 Linux.",
    "goal": "Only for the way there. A single compiled function can go to work inside the Lean that everybody has, and get compared with Lean's own version. A finished compiled Lean wouldn't need it.",
    "gap": "Arm, and functions on blocks: those need a bit of C in between.",
@@ -3243,7 +3243,8 @@
     "LeanLean/X86/Native.lean | use_compiled"
    ],
    "tried": [
-    "Tests/X86/Native.lean"
+    "Tests/X86/Native.lean",
+    "Tests/X86/RefusedNative.lean"
    ],
    "defs": [
     {
@@ -4039,13 +4040,14 @@
    "state": "built",
    "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
    "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
-   "extra": "It's for the browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
-   "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
+   "extra": "It's for WebAssembly, so for code in a browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
+   "gap": "The compiler only makes code for memory so far. For WebAssembly, there are only a few small modules by hand.",
    "on": [
     "LeanLean/Call.lean | def Target.Takes"
    ],
    "tried": [
-    "Tests/Elsewhere.lean | mark_returns"
+    "Tests/Elsewhere.lean | mark_returns",
+    "Tests/Wasm.lean | rounds_returns"
    ],
    "defs": [
     {
@@ -4059,7 +4061,16 @@
      "name": "Takes",
      "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free.",
      "goal": "A compiled Lean has all its code in memory, next to its lists and strings. This keeps the code out of what a function may change."
+    },
+    {
+     "lean": "LeanLean.Wasm.can_be_called",
+     "name": "can_be_called",
+     "purpose": "A claim that nobody can use would be worth nothing. This rules that out for WebAssembly: for every claim there's somebody who can call the code.",
+     "extra": "Lean on an ordinary PC never needs it. It's here because an engine refuses some files, and a chip never refuses anything."
     }
+   ],
+   "more": [
+    "LeanLean.Wasm.Module.bytes_once"
    ]
   },
   {
@@ -4217,7 +4228,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions that are wrong on purpose, and stops if one of them passes. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. GitHub does all of it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4230,6 +4241,9 @@
     ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
     "scripts/CasesLinux.lean",
+    "scripts/compare_wasm.py",
+    "scripts/engine_wasm.js",
+    "scripts/CasesWasm.lean",
     "scripts/WrongX86.lean | def special",
     "scripts/Points.lean",
     "scripts/WrongArm.lean | def special",
@@ -4396,6 +4410,54 @@
      "name": "bare",
      "purpose": "Says how functions call each other on Arm. It needs no operating system.",
      "extra": "Without it there'd be no claim about any function on Arm, and Lean on an ordinary PC never needs one."
+    }
+   ]
+  },
+  {
+   "id": "wasm",
+   "name": "WebAssembly, as we describe it",
+   "state": "trusted",
+   "how": "Tested, not proved",
+   "does": "What each of twenty-eight instructions does, which bytes it has, how a file is put together, and which files a browser takes. It also says how JavaScript calls a function in there. It's written by hand after the WebAssembly specification.",
+   "why": "WebAssembly has an exact specification, but what runs is a browser's engine. That's a large program in C++ or Rust, and nobody has a proof of it.",
+   "extra": "The goal is Lean on an ordinary PC, and that needs no browser. WebAssembly is here so that something from LeanLean can run right on a web page. It also shows early when a habit of the two chips slips into the parts for every kind of computer.",
+   "wrong": "The proofs would be about a machine that no browser has inside. In a real one, the same file could do something else, or not start at all.",
+   "tested": "2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome, in Firefox and in Safari's engine, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "gap": "The compiler doesn't make WebAssembly yet. Nobody promises how much room an engine needs for a call, so we count more than we've seen in any of them. The JavaScript that calls the function has to hand over the right memory, and nothing checks that.",
+   "by": [
+    "real-chips"
+   ],
+   "on": [
+    "LeanLean/Wasm.lean | def machine",
+    "LeanLean/Wasm/Target.lean | fromJS"
+   ],
+   "tried": [
+    "Tests/Wasm.lean | rounds_returns"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Wasm.machine",
+     "name": "machine",
+     "purpose": "All of WebAssembly in one definition, as far as we use it. Every claim about code for a browser is about this one.",
+     "extra": "It's a third machine, and for Lean on an ordinary PC the first one is enough."
+    },
+    {
+     "lean": "LeanLean.Wasm.Module.Fine",
+     "name": "Module.Fine",
+     "purpose": "An engine looks at the whole file before it runs any of it. This says when it takes one.",
+     "extra": "A chip runs any bytes, so nothing like it is needed on an ordinary PC."
+    },
+    {
+     "lean": "LeanLean.Wasm.Function.cost",
+     "name": "Function.cost",
+     "purpose": "Says how much room for one call we count. If a claim counted too little, a function could stop halfway in a real browser.",
+     "extra": "On Linux, a claim counts the boxes of stack that a function really uses, so nobody has to guess there."
+    },
+    {
+     "lean": "LeanLean.Wasm.fromJS",
+     "name": "fromJS",
+     "purpose": "Says how JavaScript calls a function: where its numbers go in, and where the answers come out.",
+     "extra": "Without it there'd be no claim about code in a browser. Lean on an ordinary PC never needs one."
     }
    ]
   },

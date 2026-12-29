@@ -80,10 +80,11 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
+  accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length
 ```
 
-- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x) and whole(y).
-- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The last line says that no number was too big for its register.
+- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x), whole(y), and accepts(code, |words(x)|, |words(y)|).
+- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The line `whole` says that no number was too big for its register. The last one is only about computers that look at code before they run it, like WebAssembly. A chip takes any bytes, so there it says nothing.
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
 
@@ -167,7 +168,7 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 
 ## Code that isn't in memory
 
-On x86-64 and Arm, code lies in the same memory as everything else. That isn't so everywhere: a WebAssembly program can't read or write its own code, and the place of a byte of code there isn't an address. So a `Target` can say that its code is elsewhere, and which byte of it is at which place. Then the code takes up no boxes of memory:
+On x86-64 and Arm, code lies in the same memory as everything else. That isn't so everywhere: a [WebAssembly](Hardware.md#our-webassembly) program can't read or write its own code, and the place of a byte of code there isn't an address. So a `Target` can say that its code is elsewhere, and which byte of it is at which place. Then the code takes up no boxes of memory:
 
 ```lean
 def Target.Takes (T : Target bits) (place : Address bits) (n : Nat) : Address bits → Prop :=
@@ -190,6 +191,61 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
 - **English:** somebody can really call the code like that. In one memory that's impossible, because the function would write over its own code.
 
 Whoever describes such a computer has to prove that no step changes the code. So the claim still says which bytes run. For x86-64 and Arm, `Tests/Before.lean` proves that the promise says what it always said. The compiler itself only makes code for memory so far.
+
+## How a call goes from JavaScript
+
+For WebAssembly, `code` is a whole file, and a call is this:
+
+```js
+const { instance } = await WebAssembly.instantiate(code, { js: { memory } })
+instance.exports.run(…)
+```
+
+The target says the same in Lean:
+
+```lean
+abbrev fromJS : Target 64 where
+  chip := machine
+  pc c := c.now.place
+  argument := arguments
+  answer := answers
+  called code place back s := place = 0 ∧ s.1.file.bytes = code ∧ s.1.file.Fine ∧ s.1.size < 2 ^ 32 ∧
+    (∃ f ∈ s.1.file.head?, s.1.now.locals.length = f.gets) ∧ s.1.now.number = 0 ∧ s.1.now.pile = [] ∧ s.1.now.open_ = 0 ∧ ∃ caller ∈ s.1.waiting.head?, caller.place = back
+  slip _ _ := False
+  stack _ _ _ := False
+  kept c c' := ∃ caller rest, c.waiting = caller :: rest ∧
+    c' = { c with now := { caller with pile := c'.gave.reverse ++ caller.pile }, waiting := rest, gave := c'.gave }
+  elsewhere := some fun c => c.file.code
+  stays := by
+    rintro _ ⟨⟩ s t es st
+    exact congrArg Module.code (machine_file st)
+  there c a := a.toNat < c.size
+  enough c n := n ≤ c.left
+  accepts code gets gives := ∃ m : Module, m.bytes = code ∧ m.Fine ∧ ∃ f ∈ m.head?, f.gets = gets ∧ f.gives = gives
+```
+
+- **Math:** argument = (local₀, …, local₉₉₉) and answer = (gave₀, …, gave₉₉₉). At the start place = 0, the file is fine, its bytes are the code, and there are fewer than 2³² boxes of memory. slip = stack = ∅. there(c) = {0, …, size(c) − 1}, enough(c, n) means n ≤ left(c), and accepts(code, k, l) means that code = bytes(m) for a fine m whose first function gets k numbers and gives l. At the end, whoever called has the answers on top of their pile, and everything else is as it was.
+- **English:** a function gets its numbers as its first locals, and they're `BigInt` in JavaScript. It gets no slip and no stack in memory, because the engine keeps those to itself. The number for the stack in a claim is how much room the engine needs for calls. A claim is only about files that an engine takes, and only for callers who hand over memory that's really there.
+
+The last three lines are things that a chip never asks for. Each of them could make a claim that sounds good and that nobody can use, so this is proved as well:
+
+```lean
+theorem can_be_called {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat} (claim : Returns fromJS code x y stack) {mem : Mem 64}
+    (has : (Passed.memory x).In mem) (lent : ∀ c ∈ Passed.lent x, c.In mem) (apart : ∀ a : Word, (Passed.memory x).Has a → ¬ Passed.Lends x a)
+    (near : ∀ a : Word, (Passed.memory x).Has a ∨ Passed.Lends x a → a.toNat < 2 ^ 32 - 1) : ∃ s, Call fromJS code 0 (BitVec.ofNat 64 (2 ^ 40)) x s stack
+```
+
+- **Math:** let Returns(code, x, y, n). If m has memory(x) and lent(x) in it, those two share no box, and all their boxes are below 2³² − 1, then there's a call of the code with x and n
+- **English:** every claim about WebAssembly has somebody who can call that code. Without the line `accepted` in the promise, any claim at all would be true about a file that every engine refuses.
+
+The compiler doesn't make WebAssembly yet. `Tests/Wasm.lean` has four small modules by hand, with their claims: twice a number, a function that calls another one, a loop, and a byte in memory. The loop takes as many rounds as its number says, and never more room than one of them needs:
+
+```lean
+theorem rounds_returns (x : UInt64) : Returns fromJS rounds.bytes x (x + x) 416
+```
+
+- **Math:** for every x, the file comes back from x with 2x mod 2⁶⁴, in 416 of room for calls
+- **English:** that's up to 2⁶⁴ − 1 rounds. With one less than the room it needs, a claim like this is false, and that's proved too.
 
 ## What it can compile
 
@@ -1391,11 +1447,11 @@ structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
 
-theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = []) :
-    Returns T code x y stack
+theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = [])
+    (accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length := by exact trivial) : Returns T code x y stack
 ```
 
-- **Math:** there's a way s → … → t from the call to the end where every step keeps to what was handed over or lent, with everything else as in `Returns`. If there's no text, Comes(code, x, y, n) ⇒ Returns(code, x, y, n).
+- **Math:** there's a way s → … → t from the call to the end where every step keeps to what was handed over or lent, with everything else as in `Returns`. If there's no text, and the computer accepts the code, Comes(code, x, y, n) ⇒ Returns(code, x, y, n).
 - **English:** the promise is the same one, said about the way and not about the first time that the chip is back. `MakesAnywhere` is `Makes` with this in the place of `Returns`.
 
 **How a function lies in memory.** It's a cell like the one for a pair, and not the special kind that Lean's own runtime has for functions. Lean's runtime could count and free ours, but neither side could call the other's anyway: our code gets the pool and can say that there's no room, and Lean's knows neither. So the simpler one it is, until both sides take their memory from the same place.

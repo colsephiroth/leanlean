@@ -18,7 +18,7 @@ theorem larger_finds_it : FindsTheLarger larger.code := larger_compiled
 def tryTwo (code : List Byte) (x y : UInt64) : chip.S := callWith code x.toBitVec y.toBitVec
 
 theorem is_a_call_with_two (code : List Byte) (short : code.length ≤ 100) (x y : UInt64) : Call linux code 0 100 (x, y) (tryTwo code x y) := by
-  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short _ _, fun _ h => absurd rfl h, outside_code short, fun _ h => (no_stack h).elim⟩
+  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short _ _, fun _ h => absurd rfl h, outside_code short, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ | 1, _ => rfl
 
 /-- What should be there in the end. -/
@@ -111,7 +111,7 @@ theorem forgets_the_zero : ¬ ∀ (a b : Nat), a < 2 ^ 64 → b < 2 ^ 64 → Ret
   let s := tryGcd 0 1
   have call : Call linux forgetsTheZero 0 100 (0, 1) s := by
     refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide),
-      fun _ h => (no_stack h).elim⟩
+      fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ | 1, _ => rfl
   obtain ⟨t, run, back, -⟩ := (keeps 0 1 (by decide) (by decide)).answers _ _ _ call
   refine never_gets_home (s := s) (fun t => t.2 = s.2 ∧ t.1.r rdi = 0 ∧ t.1.r rsi = 1 ∧
@@ -154,7 +154,7 @@ theorem is_a_call_to_add (code : List Byte) (short : code.length ≤ 100) : ∃ 
   have b0 : b[0]'(by omega) = 1 := (Buf.getElem_eq b 0 _).trans (one (by omega))
   have b1 : b[1]'(by omega) = 2 := (Buf.getElem_eq b 1 _).trans (two (by omega))
   refine ⟨b, size, address, ?_, testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, ?_⟩, slip_is_right short _ _, fun _ h => absurd rfl h, outside_code short,
-    fun _ h => (no_stack h).elim⟩
+    fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   · rw [total, dite_eq_left (by omega), total, dite_eq_left (by omega), total, dite_eq_right (by omega)]; rw [b0, b1]; decide
   · match i, hi with
     | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
@@ -224,7 +224,7 @@ theorem fills_too_much : ¬ Fills fillsTooMuch := by
     have mine (a : Word) (h : (Passed.memory (b, (0 : Nat), (0 : UInt8))).Has a) : (a - 200).toNat < 2 :=
       (boxes a).1 (by rw [only_first b ((0 : Nat), (0 : UInt8)) rfl (only_first _ _ rfl rfl)] at h; exact h)
     refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, ?_, nofun⟩, slip_is_right (by decide) _ _, fun a ha =>
-      ⟨apart_from_code (by decide) (mine a ha), (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩, outside_code (by decide), fun _ h => (no_stack h).elim⟩
+      ⟨apart_from_code (by decide) (mine a ha), (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩, outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     · match i, hi with
       | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
       | 1, _ => exact congrArg some address.symm
@@ -251,7 +251,7 @@ theorem sumTo_with_32 : SumsWith 32 sumTo.code := fun n h => sumTo_compiled n (b
 
 theorem is_a_call_to_sum (code : List Byte) (short : code.length ≤ 100) (n stack : Nat) (small : stack ≤ 150) :
     Call linux code 0 100 n (callWith code (BitVec.ofNat 64 n) 0) stack := by
-  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short _ 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_⟩
+  refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short _ 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
   · have h : 0 < depth 300 a ∧ depth 300 a ≤ stack := by
       have := (row_depth (sp := 300) (a := a) (Nat.le_refl stack) (by omega)).1 h; omega
