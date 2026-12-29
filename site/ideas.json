@@ -2437,7 +2437,7 @@
       "with-io"
      ],
      "names": {
-      "it": "The iterator: where it is now, and with that, what's still to come."
+      "IO": "Lean's type for something that a program does, which can also end with an error."
      }
     }
    ],
