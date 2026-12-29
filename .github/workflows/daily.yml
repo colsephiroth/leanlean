@@ -1,0 +1,46 @@
+# Starts the three checks that run once a day, demo.yml, snippets.yml and corpus.yml. due.py decides if it's time.
+#
+# They used to have a time of their own. The first time, GitHub started the demo's almost eleven hours late, and it doesn't promise more: a run like that can come late, or not at all.
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+# So this looks each time that main's check is done, which has always worked for site.yml. For the days without a merge, it also asks GitHub for four times a day, and one that comes is enough.
+#
+# GitHub stops the four times when nothing happens in the repository for 60 days, and sends a mail about that. The first merge after that starts the checks anyway.
+name: Start the daily checks
+
+on:
+  workflow_run:
+    workflows: [Check the proofs and run the code]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "17 2,8,14,20 * * *"
+  workflow_dispatch:
+  # Only says what it would do.
+  pull_request:
+    paths: [.github/workflows/daily.yml, .github/due.py]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  start:
+    name: start what's due
+    # When a newer merge takes the place of a check, GitHub calls that one cancelled, and the newer one gets here too.
+    if: github.event.workflow_run.conclusion != 'cancelled'
+    permissions:
+      contents: read
+      actions: write   # to start them
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -I .github/due.py $HOW
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOW: ${{ github.event_name == 'pull_request' && 'try' || '' }}

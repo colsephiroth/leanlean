@@ -101,7 +101,7 @@ ON_NUMBERS |= {
     "moves": ([A] * 2, lambda x, y: (x * 2 % 2**64 ^ y >> 63) + (y << 63 & 2**63 ^ x >> 1) + (x << 17) + (y >> 40)),
     "between": ([EDGE], lambda x: 0 if x == 0 else 1 + sum(x >= e for e in (4095, 4096, 2**31 - 1, 2**31, 2**31 + 1))),
     "triple": ([A], lambda x: 3 * x), "area": ([A] * 2, lambda x, y: x * y), "divide": ([A] * 2, div), "average": ([HALF] * 2, lambda a, b: (a + b) // 2),
-    "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "commonOf": ([A] * 2, math.gcd), "twice": ([HALF], lambda n: 2 * n), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
+    "roundUp": ([HALF], lambda n: -(-n // 16) * 16), "euclid": ([A] * 2, math.gcd), "Making.commonOf": ([A] * 2, math.gcd), "Making.twice": ([HALF], lambda n: 2 * n), "digits": ([A] * 2, digits), "power": ([A] * 3, lambda x, n, y: pow(x, n, 2**64) * y),
     "blend": ([A] * 3, lambda m, x, y: x & m | y & ~m), "rotate": ([A, FAR], rotate), "ones": ([A], lambda x: bin(x).count("1")),
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
@@ -157,8 +157,45 @@ ON_NUMBERS |= {
     "twiceIfSmall": ([lambda: random.choice([999, 1000, random.randrange(2000), anything()])], lambda x: 2 * x if x < 1000 else x),
     "discount": ([lambda: random.randrange(10000), PERCENT], lambda price, off: price * off // 100), "quarterOf": ([PERCENT], lambda p: p // 4),
     "percentAtMost": ([lambda: random.choice([99, 100, 101, SMALL(), anything()])], lambda n: min(n, 100)), "upTo": ([SMALL], lambda n: n)}
+# Small ones that others call, or that are here to be compared with something else.
+ON_NUMBERS |= {
+    "timesItself": ([A], lambda x: x * x), "lowByteToo": ([A], lambda x: x % 2**8), "polynomialOnce": ([A], lambda x: x * x + 5 * x + 1), "negative": ([A], lambda x: -x),
+    "minusOne": ([A], lambda x: -(x + 1)), "onlyThere": ([A], lambda x: x + 1), "twiceSmall": ([lambda: anything() % 2**63], lambda x: 2 * x), "twiceIfSmall'": ON_NUMBERS["twiceIfSmall"],
+    "halfOf": ([PERCENT], lambda p: p // 2), "sumsUp": ([SMALL, A], lambda n, x: x * (n + 1)),
+    "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
+    # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
+    "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
+    "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
+# These need so much of the stack that they run on the tall one, after everything else.
+TALL = {"roomy": ([A], lambda x: x + 77)}
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n}
+
+
+# Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
+ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
+ONLY_X86 = {
+    "polynomialOnce", "polynomialTwice", "lowByteToo", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
+    "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
+    *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "six", "less", "Turned.getX", "firstX", "Twig.getX", "sum"))}
+
+
+def exactly(codes, known, without, what):
+    """Does Lean send just the functions that this script knows, except for the ones in `without`, which have no code for this chip? With one too few, nobody would notice that it never runs."""
+    few, many = set(known) - without - set(codes), set(codes) - (set(known) - without)
+    if few or many:
+        sys.exit(f"The functions {what} aren't the ones that this script knows. Lean doesn't send {sorted(few)}, and the script doesn't expect {sorted(many)}.")
+
+
+# The kinds of tests, and in the lines from Lean each function has one of these in front.
+KINDS = ["code", "heap", "value", "row", "make", "refs", "hand", "new", "algebra"]
+
+
+def read_function(kind, parts, found):
+    """A line from Lean about one compiled function: its name, how much of the stack it needs, and its code."""
+    if kind not in found or parts[0] in found[kind]:
+        sys.exit(f"Lean sends {parts[0]}, and there's another one with that name, or it's of a kind that this script doesn't know: {kind}.")
+    found[kind][parts[0]] = [int(n) for n in parts[1].split()], *(bytes(int(n) for n in p.split()) for p in parts[2:])
 
 
 def nothing(b):
@@ -177,15 +214,17 @@ CHANGES = {
     "maybe": (1, nothing, lambda b: {} if len(b) == 3 else {0: 7}),
     "chooseThenWrite": (2, lambda b: (random.randrange(20),), lambda b, x: {**({0: 1} if x == 3 else {}), 1: 1 if x < 10 else 2}),
     "fill": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, v: {k: v for k in range(i, len(b))}),
-    "fillFor": (0, a_byte, lambda b, v: {k: v for k in range(len(b))})}
+    "fillFor": (0, a_byte, lambda b, v: {k: v for k in range(len(b))}), "mark": (1, nothing, lambda b: {0: 7}), "Sizes.mark": (1, nothing, lambda b: {0: 7}),
+    "Sizes.fillAll": (0, lambda b: (*a_byte(b), random.randrange(len(b) + 2)), lambda b, v, i: {k: v for k in range(i, len(b))})}
 # The same for the ones that only look.
 LOOKS = {"byteAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "itemAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "first": (1, nothing, lambda b: b[0]), "sumOfThree": (3, nothing, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, nothing, len),
          "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
          "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
          "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
-         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0]))}
-ON_A_BYTE = {"raise", "isRaised"}
-ON_TWO_BLOCKS = {"copyByte", "equal", "dots", "dotted"}
+         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0])),
+         "peek": (1, nothing, lambda b: b[0]), "isNothing": (0, nothing, lambda b: not b), "sumFrom": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, start: (start + sum(b[i:])) % 256)}
+ON_A_BYTE = {"Flag.raise", "Flag.isRaised"}
+ON_TWO_BLOCKS = {"copyByte", "copyInto", "equal", "equalFrom", "dots", "dotted"}
 
 
 def number(answer, want):
@@ -196,8 +235,8 @@ def number(answer, want):
 def check(codes, without, call, blocks_memory, same_memory, on):
     """Every function, 300 times each, except for the ones in `without`, which have no code for this chip. `call` calls the code with these numbers and comes back with the two registers for the answer. `blocks_memory` is what should be in
     memory at `BLOCKS`, and `same_memory` compares."""
-    if set(codes) | without != set(ON_NUMBERS) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS or set(codes) & without:
-        sys.exit("The compiled functions aren't the ones that this script knows.")
+    exactly(codes, set(ON_NUMBERS) | set(TALL) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS, without, "on numbers and blocks")
+    codes = {name: code for name, code in codes.items() if name not in TALL}
     for name, (stacks, code) in codes.items():
         for _ in range(300):
             stack, changed = stacks[0], {}
@@ -210,15 +249,20 @@ def check(codes, without, call, blocks_memory, same_memory, on):
             elif name in ON_TWO_BLOCKS:
                 # Two blocks, one after the other, often with nothing in between.
                 size = random.randint(1, SIZE // 2)
-                other = random.choice([size, random.randint(1, SIZE // 2)])
+                other = size if name == "equalFrom" else random.choice([size, random.randint(1, SIZE // 2)])
                 place, place2 = random.choice([SIZE // 2 - size, 0]), random.choice([SIZE // 2, SIZE - other])
-                if name == "equal":
+                if name in ("equal", "equalFrom"):
                     if size == other and random.random() < 0.7:
                         blocks_memory[place2:place2 + other] = blocks_memory[place:place + size]
                         if random.random() < 0.5:
                             blocks_memory[place2 + random.randrange(other)] ^= 1
-                    same = blocks_memory[place:place + size] == blocks_memory[place2:place2 + other]
-                    right = number(call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2), same)
+                    start = [random.choice([0, random.randrange(size + 2)])] if name == "equalFrom" else []
+                    same = blocks_memory[place:place + size][sum(start):] == blocks_memory[place2:place2 + other][sum(start):]
+                    right = number(call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2, *start), same)
+                elif name == "copyInto":
+                    i = random.choice([0, random.randrange(size + 2)])
+                    right = call(name, stack, code, size, BLOCKS + place, other, BLOCKS + place2, i) == (other, BLOCKS + place2)
+                    changed = {place2 + k: blocks_memory[place + k] for k in range(i, min(size, other))}
                 elif name != "copyByte":
                     n = [random.randint(0, min(size, other))] if name == "dots" else []
                     both = zip(blocks_memory[place:place + (n or [size])[0]], blocks_memory[place2:place2 + (n or [other])[0]])
@@ -235,8 +279,8 @@ def check(codes, without, call, blocks_memory, same_memory, on):
                 block, address = bytes(blocks_memory[place:place + size]), BLOCKS + place
                 args = more(block)
                 if name in ON_A_BYTE:
-                    right = number(call(name, stack, code, address), block[0] if name == "isRaised" else address)
-                    changed = {place: 1} if name == "raise" else {}
+                    right = number(call(name, stack, code, address), block[0] if name == "Flag.isRaised" else address)
+                    changed = {place: 1} if name == "Flag.raise" else {}
                 elif name in LOOKS:
                     right = number(call(name, stack, code, size, address, *args), what(block, *args))
                 else:
@@ -248,6 +292,18 @@ def check(codes, without, call, blocks_memory, same_memory, on):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
     print(f"{len(codes)} compiled functions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
+
+
+def check_tall(codes, call, same_memory, on):
+    """The same for the ones in `TALL`."""
+    for name, (gets, what) in TALL.items():
+        (stack,), code = codes[name]
+        for _ in range(100):
+            args = [g() for g in gets]
+            if not number(call(name, stack, code, *args), what(*args)):
+                sys.exit(f"{name} gave a wrong answer.")
+            same_memory(name)
+    print(f"{len(TALL)} function that needs a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in TALL)} bytes): right 100 times {on}.")
 
 
 # The heap, and functions that ask it for memory. The heap gets a row of boxes in BLOCKS, often a small one, so memory really runs out. Everything around it is somebody else's.
@@ -286,9 +342,16 @@ def notes(data, name, head, first, last):
     return rows
 
 
-def check_heap(heap_codes, call, blocks_memory, now, same_memory, on):
+# The heap itself, and then everything that uses it. One that only needs to know how much it asks for, or one that gets a block that somebody has.
+ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block"]
+HAS_ONE = ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree", "another"]
+HEAP = {"make", *ASKS, *HAS_ONE}
+
+
+def check_heap(heap_codes, without, call, blocks_memory, now, same_memory, on):
     """The same for the heap and the functions that use it. `now` reads what's really in memory at `BLOCKS`."""
     ran_out, asked = 0, collections.Counter()
+    exactly(heap_codes, HEAP, without, "that ask for memory")
     for _ in range(150):
         size = random.choice([24, 40, 64, 100, random.randint(24, 400), random.randint(24, SIZE), SIZE])
         first = BLOCKS + random.choice([0, SIZE - size, random.randint(0, SIZE - size)])
@@ -338,8 +401,8 @@ def check_heap(heap_codes, call, blocks_memory, now, same_memory, on):
             n = random.choice([0, 1, 15, 16, 17, 32, random.randrange(size), random.randrange(100), size, 2**63, 2**64 - 1])
             zeros = bytes(max(n, 16)) if n < 2**20 else b""
             mine = random.choice(list(blocks)) if blocks else None
-            what = random.choice(["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo"] +
-                                 ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree"] * (mine is not None))
+            # The list for `Values.block` needs some room outside of the heap.
+            what = random.choice([w for w in ASKS + HAS_ONE * (mine is not None) if w in heap_codes and (w != "Values.block" or size < SIZE // 2)])
             if what == "new":
                 want = model.new(n)
                 keep(what, run(what, H, n), want, zeros)
@@ -383,6 +446,24 @@ def check_heap(heap_codes, call, blocks_memory, now, same_memory, on):
                 got(what, run(what, n, H), (int(one != (0, 0)), 1))
             elif what == "justSayNo":
                 got(what, run(what, n, H), (0, 0))
+            elif what == "squared":
+                x, want = anything(), model.new(16)
+                keep(what, run(what, x, H), want, bytes([x * x % 256]) + bytes(15))
+            elif what == "Sizes.sevens":
+                want = model.new(n)
+                keep(what, run(what, n, H), want, b"\7" * want[0])
+            elif what == "Values.block":
+                # The bytes come from a list, and that's outside of the heap.
+                v, xs = Values(blocks_memory), [random.randrange(256) for _ in range(random.randrange(40))]
+                v.used[first - BLOCKS:first - BLOCKS + size] = b"\1" * size
+                at_, want = v.list(xs, bare), model.new(n)
+                keep(what, run(what, at_, n, H), want, (bytes(xs) + bytes(want[0]))[:want[0]])
+            elif what == "another":
+                # Nobody needs the first one any more, so that goes back.
+                del blocks[mine]
+                model.back(*mine)
+                want = model.new(16)
+                keep(what, run(what, *mine, H), want, bytes(16))
             elif what == "back":
                 del blocks[mine]
                 model.back(*mine)
@@ -583,11 +664,20 @@ def longer(xs, ys):
     return not longer(ys[1:], xs[1:]) and len(xs) != len(ys)
 
 
-def check_values(codes, call, blocks_memory, same_memory, on):
+VALUES = {
+    *("Values." + n for n in (
+        "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
+        "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
+        "inOrder.decided instDecidableEqShape.decEq.decided Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
+    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
+
+
+def check_values(codes, without, call, blocks_memory, same_memory, on):
     """The same for functions that look at lists and at types of their own, 300 times each. Each one gets values that nobody has seen before, and all of the memory has to stay as it was."""
     word = lambda n=40: [anything() for _ in range(random.choice([0, 1, 2, random.randrange(n)]))]
     few = lambda n=30: [random.randrange(6) for _ in range(random.randrange(n))]
     some = lambda: (anything(),)
+    exactly(codes, VALUES, without, "on values")
 
     def one(name, v):
         """The arguments, the answer, and which claim about the stack it is."""
@@ -682,6 +772,41 @@ def check_values(codes, call, blocks_memory, same_memory, on):
         if name == "Even.sum":
             xs = [(anything(), anything()) for _ in range(random.randrange(19))]
             return [v.even(xs)], sum(map(sum, xs)), 2 * len(xs)
+        if name == "firstItem":
+            xs = word() or [x]
+            return [v.numbers(xs)], xs[0], 0
+        if name == "Labeled.get":
+            return [v.cell(0, [anything()], [(8, x)])], x, 0
+        if name == "Unhashed.isDeep":
+            marks, at_ = [random.randrange(2) for _ in range(random.randrange(9))], NIL
+            for deep_ in reversed(marks):
+                at_ = v.cell(1, [at_], [(1, deep_)])
+            return [at_], marks[0] if marks else 0, 0
+        if name in ("howManyHashed", "pairCount"):
+            # Nobody looks at what's in this list, so it can be anything.
+            xs = word()
+            return [v.list(xs, lambda _: anything()), x], x + len(xs), 0
+        if name == "Making.instDecidableEqChain.decEq.decided":
+            xs, ys = [y % 2**63 for y in word(20)], [y % 2**63 for y in word(20)]
+            ys = random.choice([xs, xs, xs[:-1], xs + [0], [*xs[:-1], 5], ys])
+            return [v.list(xs, bare), v.list(ys, bare)], xs == ys, len(xs)
+        if name == "RefusedNative.sum":
+            xs = word()
+            return [v.numbers(xs)], sum(xs), len(xs)
+        if name.startswith("RefusedNative."):
+            n = y % 2**63
+            sized = lambda: v.cell(0, [bare(n)], [(8, x)])
+            two = lambda _=None: v.cell(0, [], [(8, y), (8, x)])
+            turned = lambda p: v.cell(0, [], [(8, p[0]), (8, p[1])])
+            at_, want = {
+                "Sized.isEven": lambda: (sized(), n % 2 == 0), "Wide.small": lambda: (sized(), x), "Pairs.get": lambda: (v.cell(0, [two()], [(8, x)]), x),
+                "Knot.x": lambda: (v.cell(0, [bare(n), v.list(word(3), lambda _: anything())], [(8, x)]), x), "Closed.get": lambda: (v.cell(0, [anything() for _ in range(4)], [(8, x)]), x),
+                "Sized.any": lambda: random.choice([(NIL, 0), (v.cell(1, [v.array([0] * 3, lambda _: v.cell(0, [bare(n % 256), sized()]))]), 1)]),
+                "anyInts": lambda: (lambda xs: (v.list(xs, lambda i: bare(i % 2**32)), bool(xs)))([random.randrange(-2**31, 2**31) for _ in word(4)]),
+                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.number(x), y),
+                "Turned.getX": lambda: (turned((x, y)), x), "firstX": lambda: (lambda ps: (v.list(ps, turned), ps[0][0] if ps else 0))([(anything(), anything()) for _ in word(4)]),
+                "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])()}[name.removeprefix("RefusedNative.")]()
+            return [at_, *([y] if name == "RefusedNative.afterFloat" else [])], want, 0
         if name == "Rose.child":
             more = [(anything(), []) for _ in word(4)]
             return [v.rose((x, more))], more[0][0] if more else x, 0
@@ -707,13 +832,17 @@ def check_values(codes, call, blocks_memory, same_memory, on):
             if not right:
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 45:
-        sys.exit("The functions on values aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at lists, structures and trees ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
 
-def check_rows(codes, call, blocks_memory, same_memory, on):
+ROWS = {"Rows." + n for n in (
+    "first last get maybe getD lastOr size none? sum sumByPlace sumFrom poly dot has allBelow anyTrue search biggest sumAll cell deep ages Person.letters Bush.kid Bush.near byteAt byteOr bytes hash sameBytes letters "
+    "length isEmpty firstByte letterAt nextPlace startsWithA readNumber often same differ known find").split()} | {"isLetterAt"}
+
+
+def check_rows(codes, without, call, blocks_memory, same_memory, on):
     """The same for functions that look at arrays, bytes and strings."""
+    exactly(codes, ROWS, without, "on arrays, bytes and strings")
     word = lambda n=30: [anything() for _ in range(random.choice([0, 1, 2, random.randrange(n)]))]
     data = lambda n=60: random.randbytes(random.choice([0, 1, 2, random.randrange(n)]))
     text = lambda n=8: "".join(random.choice("ab\0zé≤𝔸") for _ in range(random.choice([0, 1, 2, random.randrange(n)])))
@@ -793,14 +922,14 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             b, a = s.encode(), v.text(s)
             z = random.choice(b + b"a")
             return {"letters": ([a], [len(s)]), "length": ([a], [len(b)]), "isEmpty": ([a], [not s]), "firstByte": ([a], [at(b, 0, 0)]), "often": ([a, z], [b.count(z)])}[name]
-        if name in ("letterAt", "nextPlace", "startsWithA", "readNumber"):
+        if name in ("letterAt", "nextPlace", "startsWithA", "readNumber", "isLetterAt"):
             s = random.choice(["", "a", "é", *"0149", "12a"]) + random.choice([text(9), "0815", "42\0"])
             b, a = s.encode(), v.text(s)
             starts = dict(places(s))
             i = random.choice([place(b), random.choice([*starts, 0])])
             c = chr(starts.get(i, ord("A"))) if i < len(b) else ""
             digits_, v_ = "".join(itertools.takewhile(lambda c: c in "0123456789", map(chr, letters_from(s, i)))), y % 2**32
-            return {"letterAt": ([a, i], [ord(c or "?")]), "nextPlace": ([a, i], [i + len(c.encode()) if c else len(b)]), "startsWithA": ([a], [s[:1] == "a"]),
+            return {"isLetterAt": ([a, i], [i in starts and i < len(b)]), "letterAt": ([a, i], [ord(c or "?")]), "nextPlace": ([a, i], [i + len(c.encode()) if c else len(b)]), "startsWithA": ([a], [s[:1] == "a"]),
                     "readNumber": ([a, i, v_], [int(str(v_) + digits_) % 2**32])}[name]
         if name in ("same", "differ"):
             s = text(20)
@@ -821,8 +950,6 @@ def check_rows(codes, call, blocks_memory, same_memory, on):
             if not number(call(full, stacks[0], code, *args), want):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    if len(codes) != 43:
-        sys.exit("The functions on arrays and strings aren't the ones that this script knows.")
     print(f"{len(codes)} functions that look at arrays, bytes and strings ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right 300 times each {on}.")
 
 
@@ -1428,6 +1555,7 @@ TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
+SLICE = ("cell", "text", "nat", "nat")
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
@@ -1519,6 +1647,14 @@ MAKES = {
     "farBelow": (["nat"], "answer", lambda k: 0, lambda k: 0, 0),
     "onward": ([NATS], "answer", lambda xs: 0, lambda xs: 0, 0),
     "bySize": (["nat"], "answer", lambda n: 0, lambda n: 0, 0),
+    # A piece of a text is the text and two places in it. The proofs that go with them aren't there.
+    "wholeText": (["text"], SLICE, lambda s: (s, 0, len(s.encode())), lambda s: 32, None),
+    "atItsEnd": ([SLICE], ("pair", "nat", "nat"), lambda s: (s[2] - s[1],) * 2, lambda s: CONS, None),
+    "upToThere": ([SLICE, "nat", "nat"], ("pair", "nat", "nat"), lambda s, a, b: (min(a, b), b), lambda s, a, b: CONS, None),
+    "fromThere": ([SLICE, "nat"], ("option", SLICE), lambda s, p: ((s[0], s[1] + p, s[2]),) if p else None, lambda s, p: 32 + 16, None),
+    "stretch?": ([NATS, "nat", "nat"], ("option", ("pair", "nat", "nat")), lambda xs, a, b: ((a, b),) if a <= b else None, lambda xs, a, b: CONS + 16, None),
+    "other?": ([NATS, "nat", "nat"], ("option", "nat"), lambda xs, a, b: (a,) if a != b else None, lambda xs, a, b: 16, None),
+    "EvenOdd.count": ([("pair", "nat", "nat"), "letter"], ("pair", "nat", "nat"), lambda n, d: (n[0] + (d % 2 == 0), n[1] + d % 2), lambda n, d: CONS + adds([n[d % 2]], 1), None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -1674,7 +1810,15 @@ MAKES = {
     "Job.add": ([JOB, "nat"], JOB, lambda j, n: (j[0], j[1], [n] + j[2]), lambda j, n: CONS + 32, None),
     "Job.title": ([JOB], "text", lambda j: j[0], lambda j: 0, 0),
     "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
+    "bothMaps": ([WORDS], WORDS, lambda xs: [x // 2 + 1 for x in xs], lambda xs: 2 * (CONS + BOX) * len(xs), 0),
+    # These five aren't from the namespace `Tests.Making`.
+    "refund": (["nat", "nat"], ("option", "nat"), lambda paid, price: (paid - price,) if price <= paid else None, lambda paid, price: 16 + number_room(paid, words_of(paid)), None),
+    "Values.noMark": ([WORDS], "answer", lambda xs: int(not xs), lambda xs: 0, 0), "forget": ([BYTES], BYTES, lambda xs: [], lambda xs: 0, 0), "leaveIt": ([BYTES], BYTES, lambda xs: xs, lambda xs: 0, 0),
+    "next": ([BYTES], BYTES, lambda xs: [(x + 1) % 256 for x in xs], lambda xs: CONS * len(xs), 0),
     "names": (["nat"], TEXTS, lambda n: [str(n), "and", str(n // 2)], lambda n: number_text(n) + number_text(n // 2) + share_room(n, 2) + literal("and") + 3 * CONS, None)}
+
+
+NOT_IN_MAKING = {"refund", "Values.noMark", "forget", "leaveIt", "next"}
 
 
 # Functions to hand over: what each one remembers, what it does, and how much new memory a call can take. While a test runs, `ADDRESSES` says where the code of each one is.
@@ -1684,7 +1828,15 @@ HANDED = {
     "capped": ("nat", lambda k, x: (x,) if x < k else None, lambda k, x: 16),
     "fallback": (NATS, lambda ys, o: ([o[0]] if o else []) + ys, lambda ys, o: CONS)}
 ADDRESSES = {}
-apply = lambda f, x: HANDED[f[0]][1](f[1], x)
+# Which of them `apply` was asked for.
+CALLED = collections.Counter()
+
+
+def apply(f, x):
+    CALLED[f[0]] += 1
+    return HANDED[f[0]][1](f[1], x)
+
+
 applying = lambda f, x: HANDED[f[0]][2](f[1], x)
 LISTS, MAYBE, NAT = ("inFront", "behind"), ("capped",), ("fallback",)
 
@@ -1740,7 +1892,14 @@ CATCHES = {
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
     "firstTwice": ([WORDS], WORDS, lambda xs: [xs[:1] + xs, None] if xs else [None], lambda xs: 2 * CONS + BOX),
     "fourTimes": ([WORDS], WORDS, lambda xs: [xs[:1] * 3 + xs, None] if xs else [None], lambda xs: 6 * CONS + 3 * BOX),
-    "both": ([WORDS] * 2 + ["bare byte"], ("pair", WORDS, WORDS), both, lambda xs, ys, b: CONS * (2 * len(xs) + len(ys) + 1) + BOX * (len(xs) + len(ys)))}
+    "both": ([WORDS] * 2 + ["bare byte"], ("pair", WORDS, WORDS), both, lambda xs, ys, b: CONS * (2 * len(xs) + len(ys) + 1) + BOX * (len(xs) + len(ys))),
+    "halfAndOne": ([("option", WORDS), WORDS], WORDS, lambda o, zs: half_and_one(o, zs), lambda o, zs: (CONS + BOX) * (2 * len(o[0] if o else []) + 1))}
+
+
+def half_and_one(o, zs):
+    if not o or not o[0]:
+        return [[] if o else zs]
+    return [[1] + [x // 2 for x in o[0]], [1] + o[0] * 2, *([zs] if zs else []), None]
 
 
 def merge(xs, ys):
@@ -1756,11 +1915,10 @@ WIDE = {"Making." + n: 2 if n == "sideBySide" else 1 for n in ("wideSum", "wideM
 WIDE_PAIRS = ["Making." + n for n in ("wideSum", "wideMinus", "wideTimes", "sameBits", "lessBits")]
 
 
-def check_making(codes, call, blocks_memory, now, same_memory, on):
+def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     """The same for functions that make new values, 400 times each, in a pool that's often too small. Whoever else has a part of the values, their values have to stay as they were."""
     done, ran_out, in_place, caught = 0, 0, 0, 0
-    if set(codes) != {"Making." + n for n in [*MAKES, *CATCHES]}:
-        sys.exit("The functions that make values aren't the ones that this script knows.")
+    exactly(codes, [n if n in NOT_IN_MAKING else "Making." + n for n in [*MAKES, *CATCHES]], without, "that make values")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")}, "four": FOUR, "two": TWO, "bare two": TWO,
@@ -1791,6 +1949,18 @@ def check_making(codes, call, blocks_memory, now, same_memory, on):
                     # A string of up to 23 bytes, and in it where a letter starts, or any other place.
                     xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
                     xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
+                if gets[0] == SLICE:
+                    # Two places where a letter starts or the text ends, and then more of those in between, counted from the first one.
+                    text = xs[0][0]
+                    ends = [i for i, _ in places(text)] + [len(text.encode())]
+                    a, b = sorted(random.choices(ends, k=2))
+                    xs = [(text, a, b)] + [random.choice([i for i in ends if a <= i <= b]) - a for _ in xs[1:]]
+                if name == "Making.EvenOdd.count":
+                    # There's a proof that it's a digit.
+                    xs[1] = ord(random.choice("0123456789"))
+                if name in ("Making.stretch?", "Making.other?"):
+                    xs[1] = random.randrange(len(xs[0]) + 1)
+                    xs[2] = random.choice([xs[1], random.randrange(len(xs[0]) + 1)])
                 if name in ("Making.backFrom", "Making.backFromAny"):
                     xs[1] = random.randrange(len(xs[0]) + (1 if name == "Making.backFrom" else 3))
                 if name == "Making.addUp" or name == "Making.sums" and random.random() < 0.7:
@@ -1936,10 +2106,13 @@ def read_made(text):
     return value(json.loads(text))
 
 
-def check_algebra(name, least, code, cases, call, blocks_memory, now, same_memory, on):
+def check_algebra(codes, cases, call, blocks_memory, now, same_memory, on):
     """The algebra behind `grind`, from Lean itself: a formula goes in, and it comes back multiplied out and in order. The formulas come from Lean, and so do the right answers, which are those of the
     very same function when Lean compiles it. Now and then the memory or the stack is too small, and somebody else may have the formula too, or a part of it."""
     ran_out, products, longest = 0, 0, 0
+    name = "Lean.Grind.CommRing.Expr.toPoly"
+    exactly(codes, {name}, set(), "from Lean itself")
+    (least,), code = codes[name]
     for formula, right in cases:
         known = {"often": random.choice([0, 0, 0.3, 1])}
         w = build(FORMULA, formula, known)
@@ -2046,11 +2219,10 @@ REFS = {
     "counted": ([NATS, NUMBERED], ("plain", NATS), counted, lambda xs, r: CONS + adds([r.it], 1))}
 
 
-def check_refs(codes, call, blocks_memory, now, same_memory, on):
+def check_refs(codes, without, call, blocks_memory, now, same_memory, on):
     """The same for functions that work with references, 400 times each. Two references can be the same one, and others may have them too. Afterwards everybody has to see what was written."""
     done, ran_out, same = 0, 0, 0
-    if set(codes) != {"Refs." + n for n in REFS}:
-        sys.exit("The functions with references aren't the ones that this script knows.")
+    exactly(codes, {"Refs." + n for n in REFS}, without, "with references")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     nat = lambda: random.choice([0, random.randrange(24), random.getrandbits(62), a_nat()])
 
@@ -2109,12 +2281,12 @@ def check_refs(codes, call, blocks_memory, now, same_memory, on):
           f"never when there was enough, and what it had written until then was in the references. {same} times two references were the same one.")
 
 
-def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
+def check_handed(codes, without, call, beside, blocks_memory, now, same_memory, on):
     """The same for functions that get another function, and only find out which one when they run. `beside` puts the code of all of those next to the function's own, and says where each one is."""
-    done, ran_out = 0, 0
+    done, ran_out, called = 0, 0, collections.Counter()
     others = {n: codes["Handed." + n][1] for n in HANDED}
-    if not set(codes) >= {"Handed." + n for n in HANDS}:
-        sys.exit("The functions that get a function aren't the ones that this script knows.")
+    # `check_fresh` runs the ones in `TAKES`.
+    exactly(codes, {"Handed." + n for n in [*HANDS, *HANDED]} | {n for n in TAKES if n.startswith("Handed.")}, without, "that get a function")
     few = lambda: random.choice([0, 1, 2, random.randrange(9)])
     some = {"word": anything, "nat": lambda: random.randrange(9), "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [random.randrange(99) for _ in range(few())]}
 
@@ -2182,11 +2354,14 @@ def check_handed(codes, call, beside, blocks_memory, now, same_memory, on):
                 ran_out += 1
                 if unused >= most and spare == enough:
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
-            elif pool.read(gives, w) != what(*xs):
-                sys.exit(f"{name} gave a wrong answer.")
+            else:
+                CALLED.clear()
+                if pool.read(gives, w) != what(*xs):
+                    sys.exit(f"{name} gave a wrong answer.")
+                called += CALLED
             done += 1
-    if not 100 < ran_out < done // 2:
-        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
+    if not 100 < ran_out < done // 2 or min(called[n] for n in HANDED) < 100:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, and the functions to hand over got called this often: {called}.")
     sizes = ", ".join(f"{n} {len(codes['Handed.' + n][1])}" for n in HANDS)
     print(f"{len(HANDS)} functions that get another function ({sizes} bytes): right {done} times {on}, with {len(HANDED)} functions to hand over. "
           f"Memory ran out in {ran_out} of them, and every count was right afterwards.")
@@ -2218,99 +2393,172 @@ FRESH = {
     "actions": (["nat"], ("list", "new"), lambda n: [lambda _: n, lambda _: n + 1, lambda _: ("error", "no")], ["world"], ("or error", "nat")),
     "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
     "halfAll": ([NATS], ("or error", NATS), lambda ks: [k // 2 for k in ks] if all(ks) else ("error", "no"), [], None),
-    "halfFirst": ([NATS], ("or error", "nat"), lambda ks: next((k // 2 for k in ks if k), ("error", "no")), [], None)}
+    "halfFirst": ([NATS], ("or error", "nat"), lambda ks: next((k // 2 for k in ks if k), ("error", "no")), [], None),
+    # What the functions in `TAKES` want to get.
+    "below": (["nat"], ("option", "new"), lambda k: (lambda x: int(x < k),), ["nat"], "answer"),
+    "listFirst": (["nat"], ("option", "new"), lambda k: (lambda xs: lambda x: [x + k] + xs,), [NATS, "nat"], NATS),
+    "listLast": (["nat"], ("option", "new"), lambda k: (lambda x: lambda xs: [x + k] + xs,), ["nat", NATS], NATS)}
+
+
+def everywhere(f, t):
+    return t and (everywhere(f, t[0]), f(t[1]), everywhere(f, t[2]))
+
+
+# Functions that get one of those new ones, or all of them, and nobody could write one down for them by hand: who makes them, and then what it gets, what the answer is and what comes out of it.
+ONE, ALL = "one of the new ones", "all the new ones"
+TAKES = {
+    "Handed.maps": ("scaled", [ONE, WORDS], WORDS, lambda f, xs: [f(x) for x in xs]),
+    "Handed.everywhere": ("scaled", [ONE, "tree"], "tree", everywhere),
+    "Handed.keepIf": ("below", [ONE, NATS], NATS, lambda f, xs: [x for x in xs if f(x)]),
+    "Handed.keepIfArray": ("below", [ONE, ARRAY], ARRAY, lambda f, xs: [x for x in xs if f(x)]),
+    "Handed.fromLeft": ("listFirst", [ONE, NATS], NATS, lambda f, xs: functools.reduce(lambda ys, x: f(ys)(x), xs, [])),
+    "Handed.fromRight": ("listLast", [ONE, NATS], NATS, lambda f, xs: functools.reduce(lambda ys, x: f(x)(ys), xs[::-1], [])),
+    "Handed.both": ("listLast", [ONE, "nat", NATS], NATS, lambda f, x, xs: f(x)(f(x)(xs))),
+    "Fresh.callEach": ("adders", ["nat", ALL], NATS, lambda x, fs: [f(x) for f in fs]),
+    "Fresh.after": ("adders", [ONE, ONE], ("option", "new"), lambda f, g: (lambda x: f(g(x)),)),
+    "Fresh.twoOfIt": ("plusOrTimes", [ONE, "bare word"], WORDS, lambda f, x: [x, x])}
 # With this much memory it's sure to work.
 PLENTY = 4000
 
 
-def check_fresh(codes, call, beside, blocks_memory, now, same_memory, on):
-    """The same for functions that make new ones, and then a few calls of those. `beside` says where the new functions' code ends, and what to call for the function itself and for a new one."""
-    done, calls, ran_out = 0, 0, 0
-    if not set(codes) >= {"Fresh." + n for n in FRESH}:
-        sys.exit("The functions that make new ones aren't the ones that this script knows.")
+def check_fresh(codes, hand_codes, without, call, beside, blocks_memory, now, same_memory, on):
+    """The same for functions that make new ones, and then a few calls of those, or a call of a function that gets them. `beside` puts the code of a few functions next to each other, with the code of the new functions that
+    each of them makes. It says what to call for each of them, and where the code of its new functions ends."""
+    done, calls, taken, ran_out = 0, 0, collections.Counter(), 0
+    exactly(codes, {"Fresh.call"} | {"Fresh." + n for n in FRESH} | {n for n in TAKES if n.startswith("Fresh.")}, without, "that make new ones")
+    codes = {**codes, **{n: (*c, b"") for n, c in hand_codes.items()}}
     few = lambda: random.choice([0, 1, 2, random.randrange(9)])
     nat = lambda: random.choice([random.randrange(9), random.getrandbits(62), a_nat()])
-    some = {"word": anything, "bare word": anything, "nat": nat, "world": lambda: 0, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())], NATS: lambda: [nat() for _ in range(few())]}
-    for name_, (gets, gives, what, asks, answer) in FRESH.items():
+    some = {"word": anything, "bare word": anything, "nat": nat, "world": lambda: 0, "bare byte": lambda: random.randrange(2), WORDS: lambda: [anything() for _ in range(few())],
+            "tree": lambda: tree([anything() for _ in range(few())])}
+    some |= {k: lambda: [some["nat"]() for _ in range(few())] for k in (NATS, ARRAY)}
+    for name_, taker in [(n, None) for n in FRESH] + [(t[0], n) for n, t in TAKES.items() if n not in without]:
         name = "Fresh." + name_
-        stacks, code, block = codes[name]
+        gets, gives, what, asks, answer = FRESH[name_]
+        if taker:
+            _, asks, answer, take = TAKES[taker]
+            # These can make many new numbers, so none of them is very big.
+            some["nat"] = lambda: random.choice([random.randrange(9), random.getrandbits(62), 2**63 + random.randrange(9)])
+        stacks = codes[name][0]
         for _ in range(400):
-            first, again, home = beside(name, code, block, codes["Fresh.call"][1])
+            places = beside([(n, *codes[n][1:]) for n in (name, "Fresh.call", *([taker] if taker else []))])
             while True:
-                xs, ys = [some[k]() for k in gets], [some[k]() for k in asks]
+                xs, ys = [some[k]() for k in gets], [k if k in (ONE, ALL) else some[k]() for k in asks]
                 if name_ == "again":
                     xs[1] %= 9
                 if name_ in ("halfAll", "halfFirst"):
                     xs[0] = [random.choice([x or 1] * 6 + [0]) for x in xs[0]] if name_ == "halfAll" else [random.choice([x, 0]) for x in xs[0]]
+                # For the ones that say if a number is smaller, often a close one.
+                if taker and name_ == "below" and ys[1] and random.random() < 0.7:
+                    xs[0] = random.choice(ys[1]) + random.randrange(2)
                 known = {"often": random.choice([0, 0, 0.3, 1])}
                 words = [x if k[:4] == "bare" else build(k, x, known) for k, x in zip(gets, xs)]
-                # These are for the new functions, so until then they're ours.
-                later = [build(k, y, known) for k, y in zip(asks, ys)]
+                # These are for later, so until then they're ours.
+                later = [y if k in (ONE, ALL) or k[:4] == "bare" else build(k, y, known) for k, y in zip(asks, ys)]
                 theirs = [(k, x, w) for k, x, w in zip(gets, xs, words) if isinstance(w, Cell) and random.random() < 0.3]
                 unused = random.choice([0, 24, 48, 96, 200, PLENTY, PLENTY, PLENTY, PLENTY, PLENTY + 8 * random.randrange(99)])
                 try:
-                    pool = Pool(blocks_memory, [w for w, k in zip(words, gets) if k[:4] != "bare"] + later + [w for _, _, w in theirs], unused)
+                    pool = Pool(blocks_memory, [w for w in words + later if isinstance(w, Cell)] + [w for _, _, w in theirs], unused)
                     break
                 except MemoryError:
                     pass
             # Each function that calls another one of these takes 256 boxes of the stack for itself first. Now and then there isn't enough for all of them.
-            enough = 3584 if name_ in ("chained", "again", "deeper", "between", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
+            enough = 3584 if taker or name_ in ("chained", "again", "deeper", "between", "addEach", "shiftEach", "halfAll", "halfFirst") else 1536
             spare = random.choice([1024, 1264, 1280, 2000]) if random.random() < 0.05 else enough
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             theirs = [(k, x, pool.where(c)) for k, x, c in theirs]
             later = [pool.where(c) for c in later]
             n = xs[1] if name_ == "again" else max([len(x) for x in xs if isinstance(x, list)], default=0)
 
-            def do(what_, stack, bytes_, *args):
-                """One call, and a look at everything afterwards. `mine` is what's still held."""
+            def do(what_, stack, *args):
+                """One call, and a look at everything afterwards."""
                 had, before = pool.left(), bytes(blocks_memory)
-                w = call(what_, stack, bytes_, *args)[0]
+                code, home = places[what_]
+                w = call(what_, max(stack, spare), code, BLOCKS, *args, home)[0]
                 blocks_memory[:] = now()
                 same_memory(what_)
                 if any(pool.read(k, c) != x for k, x, c in theirs):
-                    sys.exit(f"{name} changed a value that isn't its own.")
+                    sys.exit(f"{what_} changed a value that isn't its own.")
                 if pool.word(BLOCKS + NOTE) != spare:
-                    sys.exit(f"{name} didn't put the note back the way it was.")
+                    sys.exit(f"{what_} didn't put the note back the way it was.")
                 mine = [False] * SIZE
                 for a, size in [(BLOCKS, DESK), *pool.tiles]:
                     mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
                 if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
-                    sys.exit(f"{name} changed something outside of the pool.")
+                    sys.exit(f"{what_} changed something outside of the pool.")
                 if w == 0 and had >= (PLENTY if what_ == name else PLENTY // 2) and spare >= enough:
-                    sys.exit(f"{name} said that memory ran out, and there was enough.")
+                    sys.exit(f"{what_} said that memory ran out, and there was enough.")
                 return w
 
+            # What's ours the whole time.
             held = [c for _, _, c in theirs]
-            w = do(name, max(stacks[n], spare), first, BLOCKS, *map(pool.where, words), home)
-            pool.right(name, held + later + [w] * (w != 0))
+            cells = lambda: [c for c, k in zip(later, asks) if k not in (ONE, ALL) and k[:4] != "bare"]
+            w = do(name, stacks[n], *map(pool.where, words))
+            pool.right(name, held + cells() + [w] * (w != 0))
             done += 1
             ran_out += w == 0
             if w == 0 or not asks:
                 if w != 0 and pool.read(gives, w) != what(*xs):
                     sys.exit(f"{name} gave a wrong answer.")
                 continue
-            made, wanted = pool.read(gives, w), what(*xs)
-            if gives == "new":
-                made, wanted = [made], [wanted]
-            if (made is None) != (wanted is None) or made is not None and len(made) != len(wanted):
-                sys.exit(f"{name} gave a wrong answer.")
-            if not made:
+
+            def look(gives, w, wanted, who):
+                """The new functions in an answer: the word for each of them, and what it should do."""
+                made = pool.read(gives, w)
+                if gives == "new":
+                    made, wanted = [made], [wanted]
+                if (made is None) != (wanted is None) or made is not None and len(made) != len(wanted):
+                    sys.exit(f"{who} gave a wrong answer.")
+                return list(zip(made or [], wanted or []))
+
+            def share_(f):
+                """Whatever it came in keeps it, so it needs to count us too."""
+                if f % 2 == 0:
+                    pool.put(f, (pool.word(f, 4) + 1).to_bytes(4, "little"))
+                return f
+
+            made = look(gives, w, what(*xs), name)
+            if not made and ONE in asks or not made and not taker:
                 continue
-            # Call one of the new ones. Whatever it came in keeps it, so it needs to count us too.
-            f, g = random.choice(list(zip(made, wanted)))
-            pool.put(f, (pool.word(f, 4) + 1).to_bytes(4, "little"))
+            held.append(w)
+            result = answer
+            if taker:
+                # Hand over the new ones, and whatever else it gets.
+                chosen = [random.choice(made) if k == ONE else (w, [g for _, g in made]) if k == ALL else (c, y) for k, c, y in zip(asks, later, ys)]
+                out = do(taker, codes[taker][0][0], *(share_(c) if k in (ONE, ALL) else c for k, (c, _) in zip(asks, chosen)))
+                pool.right(taker, held + [out] * (out != 0))
+                ran_out += out == 0
+                taken[taker] += out != 0
+                if out == 0:
+                    continue
+                wanted = take(*(y for _, y in chosen))
+                if taker != "Fresh.after":
+                    if pool.read(answer, out) != wanted:
+                        sys.exit(f"{taker} gave a wrong answer.")
+                    continue
+                # This one makes a new one itself.
+                (f, g), = look(answer, out, wanted, taker)
+                held.append(out)
+                result, ys = "nat", [random.randrange(2**62)]
+                later = [bare(ys[0])]
+            else:
+                f, g = random.choice(made)
+            share_(f)
+            # Call one of the new ones.
             for i, y in enumerate(ys):
                 g = g(y)
-                f = do("Fresh.call", spare, again, BLOCKS, f, later.pop(0))
-                pool.right(name, held + later + [w] + [f] * (f != 0))
+                f = do("Fresh.call", 0, f, later.pop(0))
+                pool.right(taker or name, held + [c for c in later if c % 2 == 0] + [f] * (f != 0))
                 calls += 1
                 ran_out += f == 0
                 if f == 0:
                     break
-            if f != 0 and pool.read(answer, f) != g:
-                sys.exit(f"A function that {name} made gave a wrong answer.")
-    if not 300 < ran_out < done:
-        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
+            if f != 0 and pool.read(result, f) != g:
+                sys.exit(f"A function that {taker or name} made gave a wrong answer.")
+    few_ = {n: taken[n] for n in TAKES if n not in without and taken[n] < 100}
+    if not 300 < ran_out < done or few_:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, and these didn't get enough new functions: {few_}.")
     sizes = ", ".join(f"{n} {len(codes['Fresh.' + n][1]) + len(codes['Fresh.' + n][2])}" for n in FRESH)
-    print(f"{len(FRESH)} functions that make new functions, with the code of those ({sizes} bytes): right {done} times {on}, and {calls} calls of the new ones too. Memory ran out in {ran_out} of all "
-          "these, and every count was right afterwards.")
+    others = ", ".join(f"{n} {len(codes[n][1])}" for n in TAKES if n not in without)
+    print(f"{len(FRESH)} functions that make new functions, with the code of those ({sizes} bytes): right {done} times {on}, and {calls} calls of the new ones too. {sum(n not in without for n in TAKES)} functions got one of the new ones "
+          f"({others} bytes), and were right {sum(taken.values())} times. Memory ran out in {ran_out} of all these, and every count was right afterwards.")
