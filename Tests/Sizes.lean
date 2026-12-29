@@ -83,7 +83,7 @@ theorem mark_memory (b : Buf bits) (h : 0 < b.size) (a : Address bits) (v : Byte
 
 **English:** the promise itself, and everything that's needed to prove it, works for any size of address. -/
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h) := by
-  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
+  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩ trivial
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, apart, -⟩ -
     have begins : c.pc = place := begins
     have called : c.back = back := called
@@ -169,7 +169,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
     have := BitVec.eq_of_toNat_eq (x := a - 200) (y := 0) (by rw [show (a - 200).toNat = 0 by omega]; rfl)
     rw [← BitVec.sub_add_cancel a 200, this]; rfl
   have at_ : ((200 : Address 32) - b.address).toNat = 0 := by rw [address]; rfl
-  refine ⟨b, h, ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, fun a v hv => ?_, nofun⟩, rfl, fun a ha => ⟨?_, (fun ⟨_, h, _⟩ => nomatch h), id⟩, ?_, nofun⟩, ?_⟩
+  refine ⟨b, h, ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, fun a v hv => ?_, nofun⟩, rfl, fun a ha => ⟨?_, (fun ⟨_, h, _⟩ => nomatch h), id⟩, ?_, nofun, fun _ _ => trivial, trivial⟩, ?_⟩
   · have e : (0 + BitVec.ofNat 32 i).toNat = i := by simp; omega
     have ne : (0 : Address 32) + BitVec.ofNat 32 i ≠ 200 := fun h => by rw [h] at e; simp at e; omega
     exact (ite_eq_right ne).trans (by rw [e, List.getElem?_eq_getElem hi]; rfl)

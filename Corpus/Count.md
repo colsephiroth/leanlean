@@ -2,47 +2,48 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**15 of 181 programs compile whole, and 136 of their 509 functions. 706 of 706 calls give the same answer as Lean's own code.**
+**19 of 181 programs compile whole, and 147 of their 509 functions. 766 of 766 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 44 | 23 | 61 | Compiling takes too long, or too much memory |
-| 43 | 27 | 53 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
+| 44 | 22 | 78 | Compiling takes too long, or too much memory |
+| 31 | 26 | 42 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
 | 22 | 13 | 42 | Ranges like `1...=n`, and iterators like `xs.iter` |
-| 18 | 3 | 58 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 15 | 3 | 44 | A `match` where it can't rule out a case, or a condition that it can't prove |
-| 15 | 0 | 25 | The compiler's own proof doesn't check |
+| 21 | 7 | 27 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
+| 18 | 3 | 59 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
+| 17 | 3 | 28 | The compiler's own proof doesn't check |
 | 14 | 3 | 20 | Types that it can't describe yet |
-| 12 | 5 | 14 | A number that may not fit in a register, from another function |
 | 10 | 6 | 15 | Seeing that a function ends, when it isn't one plain number that gets smaller |
-| 9 | 3 | 11 | Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!` |
-| 8 | 5 | 15 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
+| 10 | 5 | 13 | Pieces of strings, and their bytes |
+| 9 | 2 | 11 | Something else |
 | 6 | 3 | 13 | `USize` |
 | 6 | 3 | 20 | Making a `ByteArray` or a `FloatArray` |
-| 6 | 0 | 7 | Something else |
-| 6 | 2 | 8 | Pieces of strings, and their bytes |
+| 6 | 0 | 13 | A `match` where it can't rule out a case, or a condition that it can't prove |
 | 5 | 4 | 6 | Fractions, `Rat` |
-| 5 | 3 | 10 | `TreeMap` and `TreeSet` |
+| 5 | 3 | 11 | `TreeMap` and `TreeSet` |
+| 3 | 2 | 5 | A number that may not fit in a register, from another function |
 | 3 | 0 | 8 | Functions that call each other |
 | 3 | 2 | 17 | Numbers with a decimal point, `Float` |
-| 2 | 0 | 4 | Too much to remember at once for the registers |
-| 1 | 0 | 2 | Calling a function that works for any type and calls itself, like `List.replicate` |
+| 3 | 0 | 5 | Too much to remember at once for the registers |
+| 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 1 | 1 | 3 | Hash maps and hash sets, which need `USize` and a hash |
+| 1 | 0 | 1 | Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!` |
 
 ## Where they're from
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 10 of 93 | 48 of 185 |
-| `compile` | 5 of 75 | 58 of 220 |
-| `compile_bench` | 0 of 13 | 30 of 104 |
+| `HumanEval` | 11 of 93 | 51 of 185 |
+| `compile` | 8 of 75 | 65 of 220 |
+| `compile_bench` | 0 of 13 | 31 of 104 |
 
 ## What compiles whole
 
 - HumanEval/HumanEval102
 - HumanEval/HumanEval114
+- HumanEval/HumanEval12
 - HumanEval/HumanEval139
 - HumanEval/HumanEval28
 - HumanEval/HumanEval3
@@ -52,9 +53,12 @@
 - HumanEval/HumanEval52
 - HumanEval/HumanEval8
 - compile/534
+- compile/arrayMk
 - compile/escape
 - compile/link_lake
+- compile/module
 - compile/t1
+- compile/tuple
 - compile/unreachable
 
 ## Compiling takes too long, or too much memory
@@ -62,8 +66,6 @@
 - HumanEval/HumanEval109, `countBreakPoints`: too slow
 - HumanEval/HumanEval109, `move_one_ball`: too slow
 - HumanEval/HumanEval110, `VectorPair.exchange`: too slow
-- HumanEval/HumanEval12, `List.argmax`: too slow
-- HumanEval/HumanEval12, `List.argmax?`: too slow
 - HumanEval/HumanEval121, `solution`: too much memory
 - HumanEval/HumanEval122, `intToString`: too slow
 - HumanEval/HumanEval128, `prodSigns`: too slow
@@ -75,15 +77,12 @@
 - HumanEval/HumanEval35, `maxElement`: too slow
 - HumanEval/HumanEval44, `changeBase`: too slow
 - HumanEval/HumanEval49, `modp`: too slow
-- HumanEval/HumanEval50, `encodeShift`: too slow
-- HumanEval/HumanEval50, `decodeShift`: too slow
 - HumanEval/HumanEval77, `isCubeOfRange`: too slow
 - HumanEval/HumanEval77, `isCube`: too slow
-- HumanEval/HumanEval89, `encrypt`: too slow
+- compile/array, `main`: too slow
 - compile/array_mark_linear, `main`: too slow
 - compile/array_mark_linear_copy, `main`: too slow
 - compile/array_test, `main`: too slow
-- compile/bigctor, `mkFoo`: too slow
 - compile/bigctor, `Foo.yy10`: too slow
 - compile/bitvec_zero_counts, `main`: too slow
 - compile/bytearray_order, `instBEqResults.beq`: too slow
@@ -100,22 +99,44 @@
 - compile/closure_bug8, `f`: too slow
 - compile/float_cases_bug, `main`: too slow
 - compile/lazylist, `main`: too slow
-- compile/map_big, `main`: too much memory
-- compile/module, `main`: too slow
 - compile/nat_shiftl, `main`: too much memory
-- compile/nat_shiftr, `main`: too much memory
+- compile/nat_shiftr, `main`: too slow
 - compile/partial, `main`: too slow
 - compile/qsortBadLt, `main`: too much memory
 - compile/slice_order, `instBEqResults.beq`: too slow
 - compile/slice_order, `report`: too slow
 - compile/slice_order, `boundaries`: too much memory
-- compile/str, `showChars`: too slow
 - compile/str, `main`: too slow
 - compile/strictAndOr, `main`: too slow
 - compile/thunk, `test`: too slow
 - compile/trigraphs, `main`: too slow
 - compile_bench/iterators, `longChainOfCombinators`: too slow
 - compile_bench/iterators, `isolatedSteppedRange`: too much memory
+- compile_bench/rbmap, `balance2`: too slow
+- compile_bench/rbmap, `balance1`: too slow
+- compile_bench/rbmap, `ins`: too slow
+- compile_bench/rbmap, `insert`: too slow
+- compile_bench/rbmap, `mkMapAux`: too slow
+- compile_bench/rbmap, `mkMap`: too slow
+- compile_bench/rbmap, `main`: too slow
+- compile_bench/rbmap_checkpoint, `balance2`: too slow
+- compile_bench/rbmap_checkpoint, `balance1`: too slow
+- compile_bench/rbmap_checkpoint, `ins`: too slow
+- compile_bench/rbmap_checkpoint, `insert`: too slow
+- compile_bench/rbmap_checkpoint, `mkMapAux`: too slow
+- compile_bench/rbmap_checkpoint, `mkMap`: too slow
+- compile_bench/rbmap_checkpoint2, `balance2`: too slow
+- compile_bench/rbmap_checkpoint2, `balance1`: too slow
+- compile_bench/rbmap_checkpoint2, `ins`: too slow
+- compile_bench/rbmap_checkpoint2, `insert`: too slow
+- compile_bench/rbmap_checkpoint2, `mkMapAux`: too slow
+- compile_bench/rbmap_checkpoint2, `mkMap`: too slow
+- compile_bench/rbmap_fbip, `balance`: too slow
+- compile_bench/rbmap_fbip, `ins`: too slow
+- compile_bench/rbmap_fbip, `insert`: too slow
+- compile_bench/rbmap_fbip, `mkMapAux`: too slow
+- compile_bench/rbmap_fbip, `mkMap`: too slow
+- compile_bench/rbmap_fbip, `main`: too slow
 - compile_bench/unionfind, `mk`: too slow
 - compile_bench/unionfind, `mkNodes`: too slow
 - compile_bench/unionfind, `test`: too slow
@@ -133,7 +154,7 @@
 - HumanEval/HumanEval15, `stringSequence`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval16, `countDistinctCharacters`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval161, `reverseString`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- HumanEval/HumanEval161, `solve`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
+- HumanEval/HumanEval161, `solve`: So far I can only compare numbers, and this compares values: Std.Iter.anyM (fun x => pure ((fun x => match x with | String.Slice.Pattern.SearchStep.matched startPos endPos => true | x => false) x)) { internalState := { currPos := 
 - HumanEval/HumanEval18, `howManyTimes`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval19, `sortNumbers`: [axiom] I can't look into 'Classical.choice'.
 - HumanEval/HumanEval23, `strlen`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
@@ -153,29 +174,18 @@
 - HumanEval/HumanEval65, `reverse`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval66, `digitSum`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval67, `fruitDistribution`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- HumanEval/HumanEval7, `filterBySubstring`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
+- HumanEval/HumanEval7, `filterBySubstring`: So far I can only compare numbers, and this compares values: Std.Iter.anyM (fun x => pure ((fun x => match x with | String.Slice.Pattern.SearchStep.matched startPos endPos => true | x => false) x)) { internalState := String.Slice.
 - HumanEval/HumanEval78, `hexKey`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval80, `isHappy`: [axiom] I can't look into 'Classical.choice'.
 - HumanEval/HumanEval84, `solve`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - HumanEval/HumanEval86, `antiShuffle`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug1, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug2, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug3, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug4, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug5, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug6, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug7, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile/closure_bug8, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - compile/extract_uaf, `trim`: [axiom] I can't look into 'Classical.choice'.
+- compile/extract_uaf, `main`: [axiom] I can't look into 'Classical.choice'.
 - compile/slice_order, `slicesOf`: [proof] I can't look into 'Std.Rxc.Iterator.instIteratorLoop._proof_8'.
 - compile/string_mark_linear, `setUnicode`: [axiom] I can't look into 'Classical.choice'.
 - compile/string_mark_linear, `setAscii`: [axiom] I can't look into 'Classical.choice'.
 - compile/string_mark_linear, `main`: [axiom] I can't look into 'Classical.choice'.
-- compile_bench/binarytrees.st, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile_bench/nat_lit, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile_bench/nat_repr, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile_bench/rbmap_checkpoint, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
-- compile_bench/rbmap_checkpoint2, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
+- compile_bench/sigmaIterator, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 
 ## Ranges like `1...=n`, and iterators like `xs.iter`
 
@@ -221,6 +231,36 @@
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.inner`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.inner.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators.Typ
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.parameter`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.parameter.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators
 - compile_bench/sigmaIterator, `g`: I can't turn this into x86-64 code yet: f (Std.Iter.filter (fun x => decide True) (*...n).iter).sigma 0 So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make 
+
+## Comparing two values with `=` or `==` on the way, or asking `x ∈ xs`
+
+- HumanEval/HumanEval21, `rescaleToUnit`: So far I can only compare numbers, and this compares values: x_6 ≤ x_1[x_5]
+- HumanEval/HumanEval40, `triplesSumToZero'.loop₂`: So far I can only compare numbers, and this compares values: -(xs[j] + xs[k]) ∈ index
+- HumanEval/HumanEval40, `triplesSumToZero'.loop₁`: So far I can only compare numbers, and this compares values: -(x_1[x_2] + x_1[x_3]) ∈ x_4
+- HumanEval/HumanEval43, `pairsSumToZero.go`: So far I can only compare numbers, and this compares values: -head ∈ seen
+- HumanEval/HumanEval43, `pairsSumToZero`: So far I can only compare numbers, and this compares values: -head ∈ x_2
+- HumanEval/HumanEval57, `monotonic`: 'List.instDecidablePairwise' decides something with a function that calls itself. I have to call that, and it has no machine code yet. Compile it first, with compile_def.
+- HumanEval/HumanEval68, `pluck`: So far I can only compare numbers, and this compares values: (x_1 % 2 == 1, x_1) ≤ (head % 2 == 1, head)
+- compile/array_test2, `main`: So far I can only compare numbers, and this compares values: pure ((fun a => decide (a > 4)) x_1[x_4]) = true
+- compile/bytearray_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 = x_2
+- compile/bytearray_order, `viaRuntime`: So far I can only compare numbers, and this compares values: a = b
+- compile/bytearray_order, `check`: So far I can only compare numbers, and this compares values: x_1 = x_2
+- compile/closure_bug1, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug2, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug3, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug4, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug5, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug6, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug7, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/closure_bug8, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile/slice_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 < x_2
+- compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
+- compile/slice_order, `check`: So far I can only compare numbers, and this compares values: x_1 < x_2
+- compile_bench/binarytrees.st, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile_bench/nat_lit, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile_bench/nat_repr, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile_bench/rbmap_checkpoint, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
+- compile_bench/rbmap_checkpoint2, `main`: So far I can only compare numbers, and this compares values: (have lastWasDigit := false; do let __s ← forIn v✝ (none, lastWasDigit) fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (F
 
 ## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
 
@@ -280,61 +320,15 @@
 - compile_bench/binarytrees.st, `make'`: [partial] I can't look into 'make''.
 - compile_bench/binarytrees.st, `make`: [partial] I can't look into 'make''.
 - compile_bench/qsort, `checkSortedAux`: [partial] I can't look into 'checkSortedAux'.
+- compile_bench/qsort, `partition`: [partial] I can't look into '_private.0.partitionAux'.
 - compile_bench/qsort, `qsortAux`: [partial] I can't look into 'qsortAux'.
 - compile_bench/qsort, `qsort`: [partial] I can't look into 'qsortAux'.
-
-## A `match` where it can't rule out a case, or a condition that it can't prove
-
-- HumanEval/HumanEval65, `shiftString`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
-- compile/apply_m_overapp, `apply20`: I can't see that this holds: 2 * v✝.1 + 1 < 2 ^ 64
-- compile/overflow2, `OverflowFold`: I can't see that this holds: x_1[x_5] = 'z'
-- compile/overflow3, `OverflowLoop`: I can't see that this holds: x_1[x_2] = 'z'
-- compile/slice_order, `embed`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
-- compile/t2, `Expr.ln`: I can't see that this holds: a✝ = 1
-- compile/t4, `Expr.ln`: I can't see that this holds: a✝ = 1
-- compile/trailingZeros, `check`: I can't see that this holds: head = 0
-- compile/trailingZeros, `main`: I can't see that this holds: head = 0
-- compile/trie, `Array.matchPrefix`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
-- compile/vector_modify, `main`: I can't see that this holds: b.out ≤ (P✝.bytes 64).out.left desk + n.out
-- compile_bench/rbmap, `balance2`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `balance1`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `ins`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `insert`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `mkMapAux`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `mkMap`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap, `main`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `balance2`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `balance1`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `ins`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `insert`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `mkMapAux`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint, `mkMap`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `balance2`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `balance1`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `ins`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `insert`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `mkMapAux`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_checkpoint2, `mkMap`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `balance`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `ins`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `insert`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `mkMapAux`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `mkMap`: I don't know how to work this out: a✝¹
-- compile_bench/rbmap_fbip, `main`: I don't know how to work this out: a✝¹
-- compile_bench/unionfind, `find`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `numEqsAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `numEqs`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `findEntryAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `findEntry`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `union`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
-- compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
 ## The compiler's own proof doesn't check
 
 - HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
-- HumanEval/HumanEval155, `Tally.log`: (kernel) application type mismatch LeanLean.Fine.number_free (id (LeanLean.Fine.perm List.perm_middle (id h✝¹))) argument has type LeanLean.Fine LeanLean.leanCounts desk (P.bytes 64).out (LeanLean.Holder.value d_word (LeanLean.mad
 - HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
+- compile/append, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
 - compile/arity_bug1, `MyStateT.run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
 - compile/bytearray_order, `viaInstances`: I counted this another way before: LeanLean.Lib.room x✝ { get := if x_2 ≤ x_3 then x_3 else x_2 }.get (LeanLean.spend spare.out h✝²¹) and LeanLean.Lib.room x✝ x_3 (spare.out - 256)
@@ -346,13 +340,16 @@
 - compile/large_closure_bug, `State.m_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (self_word
 - compile/large_closure_bug, `NonDetT.bind`: Application type mismatch: The argument NonDetT Id UInt64 has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (NonDetT Id UInt64)
 - compile/large_closure_bug, `State.Label.toDomain`: Application type mismatch: The argument List Type has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (List Type)
-- compile/overflow1, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow2, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow3, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/map_big, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/overflow3, `main`: (kernel) deep recursion detected, use `set_option maxRecDepth <num>` to increase the limit
 - compile/phashmap, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/slice_order, `viaPackage`: The proof for 'corpusAt.viaPackage.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaPackage.m
 - compile/slice_order, `viaInstances`: The proof for 'corpusAt.viaInstances.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaInstanc
 - compile/string_fromUTF8Lossy, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/string_push, `mkChars`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/string_push, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/thunk, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/vector_mark_linear_copy, `bad`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes 0 n #[]) ⋯ argument has type (Array.replicate n 0).size = n but function has type (LeanLean.pushTimes 0 n #[]).size = n → Vector Nat n
 - compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
 - compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
 - compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
@@ -381,30 +378,13 @@
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.Monadic.modifyStep`: no one type
 - compile_bench/sigmaIterator, `f`: no one type
 
-## A number that may not fit in a register, from another function
-
-- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- compile/append, `main`: I can't see that this fits in a register: (List.replicate 1000000 1 ++ List.replicate 1000000 2).length
-- compile/apply_m_overapp, `main`: I can't see that this fits in a register: apply20 (mk 20)
-- compile/array, `main`: I can't see that this fits in a register: f #[2, 3, 4]
-- compile/arrayMk, `main`: I can't see that this fits in a register: step.size
-- compile/bigctor, `main`: I can't see that this fits in a register: (mkFoo 10).yy10
-- compile/large_closure_bug, `main`: I can't see that this fits in a register: [res].length
-- compile/overflow1, `OverflowIte`: I can't see that this fits in a register: default
-- compile/overflow1, `main`: I can't see that this fits in a register: ((OverflowIte longArray).run 0).fst
-- compile/overflow2, `main`: I can't see that this fits in a register: ((OverflowFold longArray).run 0).fst
-- compile/overflow3, `main`: I can't see that this fits in a register: ((OverflowLoop longArray).run 0).fst
-- compile/tuple, `main`: I can't see that this fits in a register: f (1, 2, 3)
-- compile_bench/iterators, `sum₂`: I can't see that this fits in a register: Id.run (BitVec.toNat u✝)
-
 ## Seeing that a function ends, when it isn't one plain number that gets smaller
 
 - HumanEval/HumanEval1, `maxBalance`: 'WellFounded.fixC' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i.
 - HumanEval/HumanEval1, `minBalance`: 'WellFounded.fixC' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i.
 - HumanEval/HumanEval11, `stringXor`: 'WellFounded.fixC' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i.
 - HumanEval/HumanEval130, `tri`: 'WellFounded.fixC' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i.
-- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - bound lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x bound : Nat acc : Array Nat h✝⁷ : autoParam (2 ≤ bound) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.
+- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.maki
 - HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
 - HumanEval/HumanEval47, `median`: I can't see that this gets smaller: v✝.size lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : Std.Slice (Std.Slice.Internal.SubarrayData Int) median.making_mergeSort.room : (x_1_1 : Std.Slice (Std.Slice.Internal.Suba
 - HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
@@ -416,37 +396,35 @@
 - compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 - compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 
-## Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!`
+## Pieces of strings, and their bytes
 
-- compile/bytearray_bug, `main`: This makes up an answer if there's nothing at that place: (have e := ByteArray.empty; e.push (UInt8.ofNat 10)).data[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or
-- compile/bytearray_order, `viaReference`: This makes up an answer if there's nothing at that place: x_1.data[x_2]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/char_escape, `main`: This makes up an answer if there's nothing at that place: badString.toUTF8[x_2]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/extract_uaf, `main`: This makes up an answer if there's nothing at that place: (fill 64 #[])[63]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/string_push, `mkChars`: This makes up an answer if there's nothing at that place: samples[v✝ / 65536 % samples.size]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/string_push, `main`: This makes up an answer if there's nothing at that place: samples[v✝ / 65536 % samples.size]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/vector_mark_linear, `shareUnmarked`: This makes up an answer if there's nothing at that place: (Vector.mk v✝³ ⋯)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/vector_mark_linear_copy, `bad`: This makes up an answer if there's nothing at that place: (Vector.mk (LeanLean.askFor ⋯ (n < v✝².size) (n.decLt v✝².size) (fun h => v✝².set v✝¹ v✝ h) fun x => v✝²) h)[0]! Show Lean that there is something, and write xs[i]. Or say 
-- compile/vector_mark_linear_copy, `main`: This makes up an answer if there's nothing at that place: (Vector.mk (LeanLean.putAt v✝² n v✝) h)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile_bench/qsort, `partition`: This makes up an answer if there's nothing at that place: as[n.toNat]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile_bench/sigmaIterator, `main`: This makes up an answer if there's nothing at that place: args[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
+- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
+- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.copy.1
+- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
+- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+- compile/vector_mark_linear_copy, `main`: [C with no meaning] I can't look into 'String.Internal.length'.
 
-## Comparing two values with `=` or `==` on the way, or asking `x ∈ xs`
+## Something else
 
-- HumanEval/HumanEval21, `rescaleToUnit`: So far I can only compare numbers, and this compares values: x_6 ≤ x_1[x_5]
-- HumanEval/HumanEval40, `triplesSumToZero'.loop₂`: So far I can only compare numbers, and this compares values: -(xs[j] + xs[k]) ∈ index
-- HumanEval/HumanEval40, `triplesSumToZero'.loop₁`: So far I can only compare numbers, and this compares values: -(x_1[x_2] + x_1[x_3]) ∈ x_4
-- HumanEval/HumanEval40, `triplesSumToZero'`: So far I can only compare numbers, and this compares values: -(x_1[x_2] + x_1[x_3]) ∈ x_4
-- HumanEval/HumanEval43, `pairsSumToZero.go`: So far I can only compare numbers, and this compares values: -head ∈ seen
-- HumanEval/HumanEval43, `pairsSumToZero`: So far I can only compare numbers, and this compares values: -head ∈ x_2
-- HumanEval/HumanEval57, `monotonic`: 'List.instDecidablePairwise' decides something with a function that calls itself. I have to call that, and it has no machine code yet. Compile it first, with compile_def.
-- HumanEval/HumanEval68, `pluck`: So far I can only compare numbers, and this compares values: (x_1 % 2 == 1, x_1) ≤ (head % 2 == 1, head)
-- compile/array_test2, `main`: So far I can only compare numbers, and this compares values: pure ((fun a => decide (a > 4)) x_1[x_4]) = true
-- compile/bytearray_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 = x_2
-- compile/bytearray_order, `viaRuntime`: So far I can only compare numbers, and this compares values: a = b
-- compile/bytearray_order, `check`: So far I can only compare numbers, and this compares values: x_1 = x_2
-- compile/slice_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 < x_2
-- compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
-- compile/slice_order, `check`: So far I can only compare numbers, and this compares values: x_1 < x_2
+- HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
+- compile/bytearray_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
+- compile/extractClosedMutualBlock, `main`: I can't turn this into x86-64 code yet: Foo.casesOn (odd ()) (fun a => (fun a => true) a) ((fun _ => false) ()) So far I can't choose between two ways to go on here.
+- compile/overflow1, `OverflowIte`: I can't turn this into x86-64 code yet: Nat.zero So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>.
+- compile/overflow1, `main`: I can't turn this into x86-64 code yet: Nat.zero So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>.
+- compile/overflow2, `OverflowFold`: I can't turn this into x86-64 code yet: Nat.zero So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>.
+- compile/overflow2, `main`: I can't turn this into x86-64 code yet: Nat.zero So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>.
+- compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
+- compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
+- compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
+- compile_bench/unionfind, `ExceptT'.lift`: I lost this value: x
 
 ## `USize`
 
@@ -462,7 +440,7 @@
 - compile/uset, `Point.y`: So far I can't describe a cell with something of this type in it: USize
 - compile/uset, `Point.right`: So far I can't describe a cell with something of this type in it: USize
 - compile/uset, `Point.x`: So far I can't do this with a value of this type: USize
-- compile/uset, `main`: So far I can't make this in one go: { toBitVec := BitVec.ofNat System.Platform.numBits v✝ }
+- compile/uset, `main`: So far I can't describe a cell with something of this type in it: USize
 
 ## Making a `ByteArray` or a `FloatArray`
 
@@ -487,26 +465,21 @@
 - compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 - compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 
-## Something else
+## A `match` where it can't rule out a case, or a condition that it can't prove
 
-- HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
-- compile/extractClosedMutualBlock, `main`: I can't turn this into x86-64 code yet: Foo.casesOn (odd ()) (fun a => (fun a => true) a) ((fun _ => false) ()) So far I can't choose between two ways to go on here.
-- compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
-- compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
-- compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
-- compile/thunk, `main`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v✝; List.foldl Nat.add 0 xs }
-- compile_bench/unionfind, `ExceptT'.lift`: I lost this value: x
-
-## Pieces of strings, and their bytes
-
-- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
-- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
-- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
-- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+- HumanEval/HumanEval65, `shiftString`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
+- compile/apply_m_overapp, `apply20`: I can't see that this holds: 2 * v✝.1 + 1 < 2 ^ 64
+- compile/slice_order, `embed`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
+- compile/trie, `Array.matchPrefix`: I can't see that this holds: ¬byteIdx✝¹ = { byteIdx := byteIdx✝ }.1 - { byteIdx := byteIdx }.1
+- compile/vector_modify, `main`: I can't see that this holds: b.out ≤ (P✝.bytes 64).out.left desk + n.out
+- compile_bench/unionfind, `find`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `numEqsAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `numEqs`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `findEntryAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `findEntry`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `union`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
+- compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
 ## Fractions, `Rat`
 
@@ -525,10 +498,19 @@
 - HumanEval/HumanEval123, `oddCollatz₀`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval26, `counter`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval26, `removeDuplicates`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
+- HumanEval/HumanEval40, `triplesSumToZero'`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval40, `triplesSumToZero`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval58, `common`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `search`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
+
+## A number that may not fit in a register, from another function
+
+- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+- compile/trailingZeros, `check`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
+- compile/trailingZeros, `main`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
 
 ## Functions that call each other
 
@@ -552,17 +534,18 @@
 - compile/float, `Foo.z`: So far I can't do this with a value of this type: Float
 - compile/float, `Foo.y`: So far I can't do this with a value of this type: Float
 - compile/float, `mkFoo`: So far I can't describe a cell with something of this type in it: Float
-- compile/float, `tst2`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
+- compile/float, `tst2`: So far I can't describe a cell with something of this type in it: Float
 - compile/float, `tst1`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
 - compile/float, `main`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScore?`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: So far I can't do this with a value of this type: optParam Float 0.1
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: So far I can't do this with a value of this type: optParam Float 0.2
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: So far I can't do this with a value of this type: Float
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: So far I can't do this with a value of this type: Float
 - compile_bench/workspaceSymbolsNewRanges, `bench`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
 - compile_bench/workspaceSymbolsNewRanges, `main`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
 
 ## Too much to remember at once for the registers
 
+- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
 - compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
 - compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
 - compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
@@ -572,9 +555,14 @@
 
 - HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
+- compile/bytearray_bug, `main`: I can't turn this into x86-64 code yet: #[].toList.concat (UInt8.ofNat 10) 'List.concat' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write
 
 ## Hash maps and hash sets, which need `USize` and a hash
 
 - compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
 - compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
 - compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+
+## Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!`
+
+- compile/vector_mark_linear, `shareUnmarked`: This makes up an answer if there's nothing at that place: (Vector.mk v✝³ ⋯)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.

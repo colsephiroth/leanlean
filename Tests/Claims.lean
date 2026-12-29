@@ -1,3 +1,4 @@
+import Tests.Random
 import LeanLean
 import Tests.Functions
 import Tests.New
@@ -5,7 +6,7 @@ import Tests.Values
 import Tests.Handed
 import Tests.Rules
 
-/-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: random numbers, and which functions they call on a chip. That's every one that has code, and Lean finds them itself. The few that nobody calls are in
+/-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: which functions they call on a chip. That's every one that has code, and Lean finds them itself. The few that nobody calls are in
 `notCalled`, each with a reason. `Tests/OnChips.lean` stops the build if one is missing. -/
 
 namespace Tests
@@ -14,21 +15,6 @@ open Lean (Name Expr)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
-
-def below (n : Nat) : IO Nat := IO.rand 0 (n - 1)
-
-/-- Yes, once in `n` times. -/
-def oneIn (n : Nat) : IO Bool := return (← below n) = 0
-
-/-- A random number, and often one where something special happens. -/
-def number : IO Word := do
-  match ← below 4 with
-  | 0 => return BitVec.ofNat 64 (← below (2 ^ 64))
-  | 1 => return [0, 1, -1, 15, 16, 127, 128, 255, 256, BitVec.intMin 64, BitVec.intMax 64][← below 11]!
-  | 2 => return BitVec.ofNat 64 (← below 300)
-  | _ => return - BitVec.ofNat 64 (← below 300)
-
-def numbers (l : List Nat) : String := " ".intercalate (l.map toString)
 
 /-- For a function that nobody proved to end, the code is made for `f.run`, and the claim is about `f`. A loop in it has a `run` of its own. -/
 def endingOf? (env : Lean.Environment) (f : Name) : Option Name :=
@@ -99,6 +85,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   -- A loop, or a new function that somebody makes.
   if mainOf f != f then return .inside
   let of (names : List Name) := names.any (·.isPrefixOf f)
+  if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
   if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt] then return .inside
   if c.isC then return .called "code" none
@@ -182,6 +169,7 @@ def Called.stacks (c : Called) : String :=
     -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
     else if c.kind = "hand" then [List.replicate 9 0, List.replicate 9 1536]
     else if c.kind = "new" then (List.range 24).map (List.replicate 9)
+    else if c.kind = "kept" then (List.range 24).map fun n => [n]
     else [[]]
   numbers (small.map c.stack)
 

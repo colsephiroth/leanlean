@@ -104,7 +104,8 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let args := e.getAppArgs
     let many := a.getAppNumArgs
     if args.size < many then continue
-    if ← isDefEq a (mkAppN e.getAppFn args[:many]) then
+    -- One argument after the other. If Lean gets to compare the two as a whole and one of them is off, it opens up the loop and runs it, and that can be very long.
+    if ← isDefEq a.getAppFn e.getAppFn <&&> (a.getAppArgs.zip args).allM fun (a, b) => isDefEq a b then
       let known ← xs.allM fun x => do if ← x.mvarId!.isAssigned then return true else lawful x
       unless known do continue
       let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
@@ -345,6 +346,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     if e' != e && !(← isMatcherAux e') then return ← same e'
     return ← matching e d app
   if let some (e', h) ← otherWay? e then return ← same e' (some h)
+  if let some e' ← default? e then return ← same e'
   -- A function: this one, one that has been written before, or a new one.
   let env ← getEnv
   let .defnInfo info ← getConstInfo c | throwError "There's no rule for what '{c}' does:{indentExpr e}"

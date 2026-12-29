@@ -339,6 +339,25 @@ error: So far I can't look into a value of type 'Tests.RefusedNative.Twig', or m
 #guard_msgs in
 use_compiled Twig.getX
 
+/-! Here somebody gives a type a computed field later on, with Lean's own function for that. If it had been there from the start, it would be fine. But `Late.getX` already goes by the cell without it. -/
+
+inductive Late where
+  | none
+  | some (x y : UInt64)
+def Late.getX (l : @& Late) : UInt64 := match l with | .some x _ => x | .none => 0
+compile_def Late.getX
+
+def Late.sum : Late → UInt64 | .some x y => x.wrappingAdd y | .none => 0
+open Lean in
+run_meta do
+  modifyEnv (Elab.ComputedFields.computedFieldAttr.ext.addEntry · ``Late.sum)
+  Elab.ComputedFields.setComputedFields #[(``Late, #[``Late.sum])]
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Late', or make one. Something else takes the place of its constructors than before, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled Late.getX
+
 /-! ## Proved by hand, and fine
 
 All of this is only about tricks. Whoever proves a claim of their own can use it, and it doesn't matter where the bytes come from. -/
@@ -365,6 +384,52 @@ def sumToo (xs : @& List UInt64) : UInt64 := xs.foldr (fun x n => n.wrappingAdd 
   induction xs with
   | nil => rfl
   | cons x xs h => rw [List.foldr_cons, h, sum]
+
+/-! ## For another chip or system
+
+The bytes are only right on x86-64 Linux. Lean turns this file into C like any other, and somebody can build that C for anything. So this takes the C of everything above, the way Lean writes it, and gives it to the C
+compiler that comes with Lean, once for each kind of computer. That one can read C for all of them. It only looks for errors: nothing gets linked, and nothing runs. -/
+
+/-- The errors in some C if it's for this kind of computer. Files that belong to another system aren't here, and Lean's C only needs an empty `math.h`. -/
+private def errorsFor (triple c : String) : IO (List String) := do
+  let lean := (← IO.appDir) / ".."
+  IO.FS.withTempDir fun dir => do
+    IO.FS.writeFile (dir / "math.h") ""
+    IO.FS.writeFile (dir / "code.c") c
+    let out ← IO.Process.output { cmd := (lean / "bin" / "clang").toString, args := #["-fsyntax-only", s!"--target={triple}", "-ffreestanding", "-nostdlibinc", "-I", dir.toString,
+      "-I", (lean / "include" / "clang").toString, "-I", (lean / "include").toString, "-w", "-ferror-limit=0", "-fno-caret-diagnostics", (dir / "code.c").toString] }
+    let errors := out.stderr.splitOn "\n" |>.filterMap fun line => match line.splitOn "error: " with
+      | [] | [_] => none
+      | _ :: rest => some ("error: ".intercalate rest)
+    unless (out.exitCode = 0) = errors.isEmpty do throw (.userError s!"The C compiler itself went wrong: {out.stderr}")
+    return errors
+
+/--
+info: Linux on x86-64: fine
+---
+info: Linux on Arm, Windows on x86-64 and on Arm, a Mac with Intel and with Arm, FreeBSD, Linux on x86-64 with short addresses, Linux on an old PC, and WebAssembly: it stops at every piece of code, and at nothing else. It says:
+"'Tests.RefusedNative.before.code' is machine code for Linux on a 64-bit Intel or AMD chip (x86-64), and this build is for something else. There it would crash or give wrong answers. If it's in your program because of use_compiled, take that line out, and Lean's own code runs instead."
+-/
+#guard_msgs in
+run_cmd do
+  let c ← Lean.Elab.Command.liftCoreM <| Lean.Compiler.LCNF.emitC (← Lean.getMainModule)
+  for triple in ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl"] do
+    let errors ← errorsFor triple c
+    unless errors.isEmpty do throwError "{triple}: {errors}"
+  Lean.logInfo "Linux on x86-64: fine"
+  let lines := c.splitOn "\n"
+  let stops := lines.filterMap fun line => if line.startsWith "%:error " then some (line.drop 8).toString else none
+  let some one := stops.find? (·.startsWith "\"'Tests.RefusedNative.before.code'") | throwError "There's no check in the C."
+  unless stops.length + 1 = (c.splitOn "unsigned char code[]").length do throwError "Some code has no check."
+  for triple in ["aarch64-unknown-linux-gnu", "x86_64-w64-windows-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "x86_64-apple-macos", "arm64-apple-macos", "x86_64-unknown-freebsd",
+      "x86_64-unknown-linux-gnux32", "i686-unknown-linux-gnu", "wasm32-unknown-unknown"] do
+    let errors ← errorsFor triple c
+    unless errors = stops do throwError "{triple}: {errors}"
+    -- Without the check, the C compiler would take all of it.
+    let without ← errorsFor triple ("\n".intercalate (lines.filter (!·.startsWith "%:error ")))
+    unless without.isEmpty do throwError "{triple}, without the check: {without}"
+  Lean.logInfo s!"Linux on Arm, Windows on x86-64 and on Arm, a Mac with Intel and with Arm, FreeBSD, Linux on x86-64 with short addresses, Linux on an old PC, and WebAssembly: it stops at every piece of code, \
+    and at nothing else. It says:\n{one}"
 
 /-! ## The program -/
 

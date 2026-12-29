@@ -22,6 +22,7 @@ import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
+import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
@@ -43,6 +44,8 @@ import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Algebra
+import Tests.Arm.Exprs
+import Tests.Arm.Bang
 import Tests.Sizes
 
 /-! The functions that `scripts/CasesArm.lean` calls on a real Arm chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/

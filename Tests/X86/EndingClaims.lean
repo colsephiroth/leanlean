@@ -1,5 +1,6 @@
 import Tests.X86.Ending
 import LeanLean.X86.Native
+import LeanLean.Trusts
 
 /-! What a claim about a function that nobody proved to end looks like, what comes of one, and what the compiler says no to. -/
 
@@ -20,8 +21,9 @@ theorem gcd_is (a b r : UInt64) (k : Nat) (h : gcd.within k a b = some r) : gcd 
 #guard_msgs in
 #eval (gcd.within 3 48 18, gcd.within 4 48 18)
 /--
-info: 'Tests.Ending.gcd' trusts no other code. It's proved all the way down.
-Nobody proved that every call of 'Tests.Ending.gcd' ends, so the claim is only about the calls that do. It says nothing about a call that goes on forever.
+info: 'Tests.Ending.gcd' trusts no other code.
+The proof is about calls where this holds:
+- this call of 'Tests.Ending.gcd' ends. Nobody proved that every call does, and the claim says nothing about one that goes on forever
 -/
 #guard_msgs in
 #trusts gcd

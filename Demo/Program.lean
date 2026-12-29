@@ -51,9 +51,9 @@ theorem main_plays : Plays main.file (film 840 gun.world) := by
   exact main.plays (by have := enough 840 gun rows; rw [gun_room]; omega)
 
 /-- Linux can start it. So the promise isn't empty. -/
-example (r : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, loads main.file = some i ∧ Starts i (⟨⟨r, i.entry, flags, fun _ => false⟩, replies, false⟩, m) :=
+example (r x : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, loads main.file = some i ∧ Starts i (⟨⟨r, i.entry, flags, fun _ => false, x⟩, replies, false⟩, m) :=
   let ⟨i, is⟩ := main_plays.starts
-  let ⟨m, start⟩ := can_start is r flags replies
+  let ⟨m, start⟩ := can_start is r x flags replies
   ⟨i, m, is, start⟩
 
 /-- The whole file: about 20 kB, and that's what the README and the site say. It isn't the exact number, because that changes with nearly everything we do to the compiler. `lake exe program` says it. -/

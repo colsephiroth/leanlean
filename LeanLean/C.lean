@@ -16,7 +16,7 @@ theorem f.compiled (real : RealChip) (trust_square : ∀ x, Returns (linuxOn rea
 **English:** if the C does what `square` says, then the whole program does what `f` says. The condition is about the very bytes that run, so it's either
 true or false, and nobody can swap them later. If it's false, the claim says nothing at all. That's why it has to be somewhere where everyone sees it.
 
-Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to thirty-five instructions, and C uses many more. For `linux`, the condition
+Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to forty-nine instructions, and C uses many more. For `linux`, the condition
 would be false for nearly all C, and then the claim would be empty. `linuxOn real` is a chip that does all that ours does, and more. On Arm it's the same, with `bareOn real` and `bare`.
 
 This file is about getting the bytes, and about seeing what a claim trusts. It isn't trusted itself: the claims say which bytes they mean.
@@ -337,7 +337,7 @@ elab "c_code " f:ident " for " &"arm" &" stack " n:num " := " source:str : comma
 /-! ## What does a claim trust? -/
 
 /-- The code that a statement of the form `∀ …, Returns … code …` or `∀ …, Runs … code …` is about. -/
-private partial def codeIn : Expr → Option Name
+partial def codeIn : Expr → Option Name
   | .forallE _ _ b _ => codeIn b
   | .mdata _ e => codeIn e
   | e =>
@@ -355,6 +355,20 @@ partial def trusted : Expr → List Name
   | .mdata _ e => trusted e
   | _ => []
 
+/-- Something that somebody wrote by hand and that decides what this statement means: what a value looks like, or what `<` is for the numbers of Lean's own library. That's for what C should do. With the wrong one,
+no C could ever do it, and then the claim that rests on it would say nothing. -/
+partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.getUsedConstants.findM? fun c => do
+  if (← get).contains c then return false
+  modify (·.insert c)
+  let env ← getEnv
+  let info ← getConstInfo c
+  let ours (n : Name) : Bool := (env.getModuleIdxFor? n).any fun i => [`LeanLean, `Init, `Std, `Lean].contains env.header.moduleNames[i.toNat]!.getRoot
+  if (described.getState env).contains c then return (← info.value?.mapM fun v => return (← byHandIn? v).isSome).getD false
+  if ours c then return false
+  Meta.forallTelescopeReducing info.type fun _ type => do
+    let type ← Meta.whnf type
+    return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
+
 /-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
 def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
   | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
@@ -364,36 +378,6 @@ where about (e : Expr) : Bool := match e.getAppFn.constName? with
   | some (.str g "within") => g == f || g.getPrefix == f
   | _ => false
 
-def showTrusts (computer : Computer) (f : Syntax) : CommandElabM Unit := do
-  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
-  let some info := (← getEnv).find? (name ++ computer.names ++ `compiled) |
-    if let some { isC := true, .. } := computer.callee? (← getEnv) name then
-      logInfoAt f m!"'{name}' is C itself. Nobody has proved what it does."
-    else throwErrorAt f "There's no claim about the machine code of '{name}'."
-  unless codeIn info.type = some (name ++ computer.names ++ `code) do
-    throwErrorAt f "'{name ++ computer.names}.compiled' isn't a claim about '{name ++ computer.names}.code'."
-  -- `Returns` takes the answer second to last, and that's `f` with its arguments.
-  let (conditions, ends) ← liftTermElabM <| Meta.forallTelescope info.type fun xs claim => do
-    let ends ← xs.anyM fun x => return saysItEnds name (← Meta.inferType x)
-    let xs ← xs.filterM fun x => return !saysItEnds name (← Meta.inferType x)
-    let its := (claim.getArg! (if claim.isAppOf ``Runs then 10 else 8)).getAppArgs
-    -- Whether a number fits, or whether two blocks are apart, is for whoever calls the function to know. That's no code.
-    let aboutArguments (p : Expr) := [``LT.lt, ``Piece.Apart, ``Heap.Keepable].any p.isAppOf
-    let conditions ← (← xs.filterM fun x => do return !its.contains x && (← Meta.isProp (← Meta.inferType x)) && !aboutArguments (← Meta.inferType x)).mapM fun x => do
-      let type ← Meta.inferType x
-      match codeIn type with
-      | some c => return m!"{computer.functionOf c}"
-      | none => return m!"{← Meta.ppExpr type}"
-    return (conditions, ends)
-  let ends : MessageData := if ends then m!"\nNobody proved that every call of '{name}' ends, so the claim is only about the calls that do. It says nothing about a call that goes on forever." else m!""
-  if conditions.isEmpty then logInfoAt f m!"'{name}' trusts no other code. It's proved all the way down.{ends}"
-  else logInfoAt f m!"'{name}' trusts this code to do what it should, without a proof: {MessageData.joinSep conditions.toList ", "}{ends}"
-
-/-- `#trusts f` says what the claim about `f`'s machine code takes for granted, and `#trusts f for arm` does the same for Arm. It reads the claim itself. Every condition counts that
-isn't one of `f`'s own arguments, so one that's hidden behind another name shows up too. For a function that's proved all the way down, there's nothing. -/
-elab (name := trustsCmd) "#trusts " f:ident : command => showTrusts x64 f
-
-@[inherit_doc trustsCmd]
-elab "#trusts " f:ident " for " &"arm" : command => showTrusts arm64 f
+/-! `#trusts` is in `Trusts.lean`. It has to know every kind of claim, and most of them come later than this file. -/
 
 end LeanLean.Compile.Command
