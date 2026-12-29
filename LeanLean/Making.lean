@@ -2163,10 +2163,17 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
     if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
-    if let some spot ← fieldsOf s e info then return spot
     -- What Lean keeps in there too comes first. The new cell has a place for each of those.
     let first ← hiddenOf e
-    if first.isEmpty then return ← ready .alloc
+    if first.isEmpty then return ← if let some spot ← fieldsOf s e info then return spot else ready .alloc
+    -- If one of the parts is new too, it's clear now which constructor that is. So it stays the way it is until the numbers are there, as long as it doesn't keep any itself.
+    let mut later := e
+    for a in args[info.numParams:] do
+      let some (.ctorInfo info') := a.getAppFn.constName?.bind env.find? | continue
+      if a.getAppNumArgs == info'.numParams || !(← hiddenOf a).isEmpty then continue
+      if let some spot ← fieldsOf s a info' then return spot.inside fun z => mkAppN f (args.map fun x => if x == a then z else x)
+      later := later.replace fun x => if x == a then some (.sort .zero) else none
+    if later == e then if let some spot ← fieldsOf s e info then return spot
     return ← ready (.again (← first.foldlM (init := e) fun x h => do mkAppM ``withKept #[x, h.appFn!, ← workedOut h]) none)
   if c == ``withKept && args.size == 5 then
     let (x, h) := (args[2]!, args[4]!)
@@ -4216,9 +4223,19 @@ where
     return some (q, saying (mkApp2 (mkConst ``Iff) p q) (← mkAppM ``Iff.trans #[← mkAppOptM ``eq_comm #[natType, a, b], h]))
 
 /-- The call of a function that works out the number `byItself x`. It gets the numbers that `x` speaks of. -/
-def asideOf (e : Expr) : MakeM Expr := do
+partial def asideOf (e : Expr) : MakeM Expr := do
+  -- A part of it may get a function of its own too.
+  let e ← Meta.transform e.appArg! (pre := fun x => do if x.isAppOfArity ``byItself 2 then return .done (← asideOf x) else return .continue) >>= fun x => return mkApp e.appFn! x
   let xs := (← sortFVarIds (collectFVars {} e).fvarIds).map mkFVar
-  let what ← withLocalDeclsDND (← xs.mapM fun x => return (`n, ← inferType x)) fun ns => do mkLambdaFVars ns (e.replaceFVars xs ns)
+  -- The machine has a number in a register, and the function gets it as a number.
+  let xs ← xs.mapM fun x => do
+    let number := mkApp (mkConst ``UInt64.ofBitVec) x
+    return if (← whnfR (← inferType x)).isAppOf ``BitVec && (e.replace fun y => if y == number then some (.sort .zero) else none).containsFVar x.fvarId! == false then number else x
+  let types ← xs.mapM fun x => do
+    let t ← inferType x
+    return (`n, if (← whnf t).isConstOf ``UInt64 then mkConst ``UInt64 else t)
+  let what ← withLocalDeclsDND types fun ns => do
+    mkLambdaFVars ns (e.replace fun y => (xs.idxOf? y).map (ns[·]!))
   if what.hasFVar then throwError "I didn't expect this in a number:{indentExpr e}"
   return mkAppN (mkConst (← (← read).lowFor what xs).name) xs
 
@@ -6315,6 +6332,8 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
   let measure? ← measureFor? what
   let used ← IO.mkRef (#[] : Array Low)
+  -- Once it's written down how much room it needs, a second try can't start from here.
+  let settled ← IO.mkRef false
   let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do
     -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
@@ -6335,7 +6354,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
         | none => pure false
       unless clear do throw (.internal needsCare)
       (compileNow backend low { careful, done := ← IO.mkRef none }).run'
-    unless old.contains low.name do how.done.set (some (← getEnv))
+    unless old.contains low.name || (← settled.get) do how.done.set (some (← getEnv))
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
   let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
@@ -6347,6 +6366,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     if careful then throw (.internal needsSpare)
     sunk.set true
   let need ← addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place sinks
+  settled.set true
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
   let found ← IO.mkRef (default : Expr)

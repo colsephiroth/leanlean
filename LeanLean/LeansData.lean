@@ -44,6 +44,8 @@ def marksOf₂ (a b : UInt64) : UInt64 := a ||| b <<< 1
 
 /-- The larger one of two numbers. -/
 @[noinline] def larger (a b : UInt32) : UInt32 := if a ≤ b then b else a
+/-- The largest one of three. -/
+@[noinline] def largest (a b c : UInt32) : UInt32 := larger (larger a b) c
 /-- One less, but 0 stays 0. -/
 @[noinline] def oneLess (a : UInt32) : UInt32 := if _h : a = 0 then 0 else a - 1
 /-- One of two numbers. -/
@@ -166,7 +168,7 @@ partial def isBelow? (r : Expr) (limit : Nat) : MetaM (Option Expr) := do
   | _ => return none
 
 /-- What Lean's own numbers are made of, with nothing in it that would ask a question. By definition it's the same. -/
-def plain (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
+def inSteps (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
   let some c := e.getAppFn.constName? | return .continue
   let args := e.getAppArgs
   let (u32, u64) := (mkConst ``UInt32, mkConst ``UInt64)
@@ -179,6 +181,13 @@ def plain (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
     return .visit (mkApp3 (mkConst ``oneOf) b args[3]! args[4]!)
   if (`Lean.Expr.Data).isPrefixOf c || (`Lean.Level.Data).isPrefixOf c then if let some e' ← unfoldDefinition? e then return .visit e'.headBeta
   return .continue)
+
+/-- `largest a b c` for `larger (larger a b) c`: one thing to do, with less to remember. -/
+partial def inFewer (e : Expr) : Expr := e.replace fun e => match e.getAppFnArgs with
+  | (``larger, #[ab, c]) => match ab.getAppFnArgs with
+    | (``larger, #[a, b]) => some (mkApp3 (mkConst ``largest) (inFewer a) (inFewer b) (inFewer c))
+    | _ => none
+  | _ => none
 
 /-- `Expr.mkData` or `Level.mkData`, the way that Lean's own C gets it here, and the proof that it's the same. If the range or the depth could be too large, there's a question first. -/
 def fromC (e : Expr) : MetaM (Expr × Expr) := do
@@ -198,7 +207,17 @@ def fromC (e : Expr) : MetaM (Expr × Expr) := do
     let f := mkConst (if expr then ``exprData else ``levelData)
     let with_ (r : Expr) : Expr := mkAppN f ((args[:first].toArray.set! 1 r).push m)
     let around ← withLocalDeclD `r nat fun z => do mkLambdaFVars #[z] (with_ z)
-    let now := mkApp2 (mkConst ``byItself) α (← plain (with_ r'))
+    let now := inFewer (← inSteps (with_ r'))
+    -- With three things or more, there's a lot to remember for the hash and the marks too.
+    let calls ← IO.mkRef 0
+    discard <| Meta.transform now.getAppArgs[0]! (pre := fun e => do
+      if e.isAppOfArity ``mixHash 2 || e.isAppOfArity ``mixHash32 2 then calls.modify (· + 1)
+      return .continue)
+    let now ← if (← calls.get) < 3 then pure now else do
+      let args := now.getAppArgs
+      let alone (x : Expr) : MetaM Expr := return mkApp2 (mkConst ``byItself) (← inferType x) x
+      pure (mkAppN f ((args.set! 0 (← alone args[0]!)).set! (args.size - 1) (← alone args.back!)))
+    let now := mkApp2 (mkConst ``byItself) α now
     return (now, saying (eqOf α e now) (← mkEqTrans h (← mkCongrArg around is')))
   let itself := mkApp2 (mkConst ``rfl [1]) nat r
   if let some small ← isBelow? r limit then
@@ -217,7 +236,7 @@ def fromC (e : Expr) : MetaM (Expr × Expr) := do
       return (mkAppN (mkConst ``dite [1]) #[α, p, d, then_, .lam `h (mkNot p) (mkApp2 (mkConst ``cannot) α e) .default], h)
   if !expr && numeral? one == some 1 then if let some (x, isA) ← in32? a then
     -- The depth is a number in a register, and stays there. It gets a name, because it's there more than once.
-    let x ← plain x
+    let x ← inSteps x
     let around ← withLocalDeclD `a nat fun z => do mkLambdaFVars #[z] (oneMore z)
     let (now, h) ← asked (← leOf x (← mkNumeral (mkConst ``UInt32) 16777214)) fun q => do
       let both := mkApp2 (mkConst ``one_more) x q
