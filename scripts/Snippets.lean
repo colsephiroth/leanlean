@@ -1,4 +1,5 @@
 import Tests.All
+import Tests.Trusts
 import Tests.X86.Native
 import Tests.X86.ProgramCheats
 

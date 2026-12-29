@@ -48,7 +48,7 @@ libc.mmap.restype = ctypes.c_void_p
 libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t] + [ctypes.c_int] * 3 + [ctypes.c_long]
 libc.ptrace.restype = ctypes.c_long
 libc.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
-TRACE_ME, STEP, GET, SET = 0, 9, 12, 13
+TRACE_ME, STEP, GET, SET, GET_POINTS, SET_POINTS = 0, 9, 12, 13, 14, 15
 regs = (ctypes.c_ulonglong * len(LINUX))()
 
 
@@ -65,6 +65,21 @@ def get(pid):
 def put(pid, state):
     regs[:] = [state[n] for n in LINUX]
     ptrace(SET, pid, regs)
+
+
+def get_points(pid):
+    """The registers for numbers with a point, and the chip's setting for them."""
+    points = ctypes.create_string_buffer(512)
+    ptrace(GET_POINTS, pid, points)
+    return points.raw
+
+
+def with_points(points, core):
+    """The same with these numbers in the lower halves of the registers. Each one has 16 bytes, from number 160 on."""
+    points = bytearray(points)
+    for i, v in enumerate(core[23:39]):
+        points[160 + 16 * i:168 + 16 * i] = v.to_bytes(8, "little")
+    return bytes(points)
 
 
 def step(pid, what):
@@ -234,6 +249,8 @@ def ask_disagrees(before, own, there, reply, after, *seen):
             asked["rdi"] = 8
     os.pwrite(box, text, TEXT)
     put(pid, asked)
+    points = with_points(get_points(pid), before)
+    ptrace(SET_POINTS, pid, points)
     begin_ = time.monotonic_ns()
     step(pid, "one question")
     lasted = time.monotonic_ns() - begin_
@@ -247,6 +264,8 @@ def ask_disagrees(before, own, there, reply, after, *seen):
     after = ints(after)
     if wrong := differs(now, with_core(start, after, now)):
         return wrong
+    if get_points(pid) != with_points(points, after):
+        return "Lean says something else about the registers for numbers with a point"
     if after[1:7] != [2] * 6:
         return "nobody promises what's in the flags, and Lean says something about them"
     if want == WAIT and not is_error:

@@ -22,6 +22,7 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Iters
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
@@ -38,9 +39,13 @@ import Tests.X86.Refs
 import Tests.X86.Fresh
 import Tests.X86.FreshMore
 import Tests.X86.FreshIO
+import Tests.X86.Ending
+import Tests.X86.EndingMore
 import Tests.X86.Ways
 import Tests.X86.Places
 import Tests.X86.Algebra
+import Tests.X86.Exprs
+import Tests.X86.Bang
 import Tests.X86.CallsC
 import Tests.X86.MakingClaims
 import Tests.X86.WaysClaims

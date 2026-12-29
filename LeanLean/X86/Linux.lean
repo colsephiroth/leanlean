@@ -183,6 +183,8 @@ theorem not_ours {c : Core} {m : Mem 64} (asks : c.Asks m) : here c m = none := 
     | jne => exact absurd (h1 0x85 (by simp [Instr.bytes]) rfl) (by decide)
     | jae => exact absurd (h1 0x83 (by simp [Instr.bytes]) rfl) (by decide)
     | ret => exact absurd (h0 0xc3 pos rfl) (by decide)
+    | toPoint | ofPoint | order => exact absurd (h0 0x66 pos rfl) (by decide)
+    | reckon | ask | ofWhole | toWhole => exact absurd (h0 0xf2 pos rfl) (by decide)
     | _ => exact absurd (h0 _ pos rfl) (front _ _ _)
 
 end LeanLean.X86

@@ -43,17 +43,6 @@ theorem sort_same (xs : Array Nat) : (sort xs).Perm xs := by
 
 /-! ## What it says no to -/
 
--- It's refused, and that's what this is about.
-set_option linter.panic false in
-def madeUp (xs : Array Nat) (i : Nat) : Array Nat := #[xs[i]!]
-/--
-error: This makes up an answer if there's nothing at that place:
-  xs[i]!
-Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
--/
-#guard_msgs in
-compile_def madeUp
-
 def bySteps (n : Nat) : Array Nat := Id.run do
   let mut ys := #[]
   for i in [0:n:2] do ys := ys.push i

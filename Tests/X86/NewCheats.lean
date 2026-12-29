@@ -155,7 +155,7 @@ theorem the_block : ∃ b : Buf, b.size = 16 ∧ b.address = 200 ∧ (∀ a v, P
 
 /-- Call the code with the numbers 16, 200 and 400: that's the block and the heap. -/
 def tryNew (code : List Byte) : chip.S :=
-  (⟨fun q => if q = rsp then 300 else if q = rdi then 16 else if q = rsi then 200 else if q = rdx then 400 else 0, 0, .ofAdd 0 0, fun _ => false⟩, newMem code)
+  (⟨fun q => if q = rsp then 300 else if q = rdi then 16 else if q = rsi then 200 else if q = rdx then 400 else 0, 0, .ofAdd 0 0, fun _ => false, fun _ => 0⟩, newMem code)
 
 theorem newMem_loaded {code : List Byte} (short : code.length ≤ 100) : ∀ i (h : i < code.length), newMem code (0 + BitVec.ofNat 64 i) = code[i] := by
   intro i hi
@@ -175,7 +175,7 @@ theorem is_a_new_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b 
   obtain ⟨b, size, address, zero, boxes⟩ := the_block
   obtain ⟨h, head, memory⟩ := the_heap
   have hboxes (a : Word) : heapsPiece.Has a ↔ heapsBoxes a := by unfold Piece.Has heapsPiece; split <;> simp_all
-  refine ⟨b, h, size, by rw [address, size]; exact ⟨by decide, by decide, by decide⟩, head, memory, boxes, newMem_loaded short, rfl, ⟨?_, ?_, nofun⟩, ⟨fun _ _ => rfl, ?_⟩, fun a ha => ?_, ?_, fun _ h => (no_stack h).elim⟩
+  refine ⟨b, h, size, by rw [address, size]; exact ⟨by decide, by decide, by decide⟩, head, memory, boxes, newMem_loaded short, rfl, ⟨?_, ?_, nofun⟩, ⟨fun _ _ => rfl, ?_⟩, fun a ha => ?_, ?_, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   · intro i hi
     match i, hi with
     | 0, _ => show some (16 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl

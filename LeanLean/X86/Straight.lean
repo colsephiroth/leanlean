@@ -24,7 +24,7 @@ theorem wrote_exec {c : Core} {m : Mem 64} {i : Instr} {a : Word} (h : (c.exec m
     rcases (Bool.or_eq_true ..).mp h with h | h
     · exact .inr (of_decide_eq_true (p := (a - (c.r rsp - 8)).toNat < 8) h)
     · exact .inl h
-  | jne | jae | movne => simp only [Core.exec] at h; split at h <;> exact .inl h
+  | jne | jae | movne | movp => simp only [Core.exec] at h; split at h <;> exact .inl h
   | _ => exact .inl h
 
 /-- What an instruction does to the core depends only on the boxes that it loads from. -/
@@ -108,6 +108,9 @@ def onLinux : Speaks asChip calls linux where
   set_get _ := rfl
   set_set _ _ _ := rfl
   inMemory := rfl
+  there _ _ := trivial
+  enough _ _ := trivial
+  accepts _ _ _ := trivial
   step {c m i} h := (congrArg (Option.map fun i => (c.exec m i, [])) (show here c m = some i from h) :)
   reads h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
   writes h := by rintro ⟨i, is, r⟩; cases h.symm.trans is; exact r
@@ -130,7 +133,7 @@ def onLinux : Speaks asChip calls linux where
   kept := ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
 
 theorem RealChip.step_known (real : RealChip) {c : Core} {r : real.Rest} {m : Mem 64} {i : Instr} (h : here c m = some i) :
-    real.chip.step ((c, r), m) = some ((((c.exec m i).1, r), (c.exec m i).2), []) := by simp only [RealChip.chip, h]
+    real.chip.step ((c, r), m) = some ((((c.exec m i).1, r), (c.exec m i).2), []) := by simp only [RealChip.chip, hereIn_of_here _ h]
 
 def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
   get c := c.1
@@ -139,12 +142,15 @@ def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
   set_get _ := rfl
   set_set _ _ _ := rfl
   inMemory := rfl
+  there _ _ := trivial
+  enough _ _ := trivial
+  accepts _ _ _ := trivial
   step h := real.step_known h
   reads {c m i a} h r := by
-    have h : here c.1 m = some i := h
+    have h := hereIn_of_here (real.usual c.2) (show here c.1 m = some i from h)
     simp only [RealChip.chip, h] at r; exact r
   writes {c m i a} h r := by
-    have h : here c.1 m = some i := h
+    have h := hereIn_of_here (real.usual c.2) (show here c.1 m = some i from h)
     simp only [RealChip.chip, h] at r; exact r
   notes {s t es a} st h := by
     obtain ⟨⟨c, r⟩, m⟩ := s
@@ -175,7 +181,7 @@ theorem set_same (c : Core) (d : Reg) (v : Word) : (c.set d v).r d = v := ite_eq
 
 /-- An instruction that goes on to the next one, whatever the state. -/
 def Onward : Instr → Prop
-  | .ret | .call _ | .jmp _ | .jne _ | .jae _ | .div _ | .movne _ _ | .jmpReg _ => False
+  | .ret | .call _ | .jmp _ | .jne _ | .jae _ | .div _ | .movne _ _ | .jmpReg _ | .movp _ _ | .reckon .. | .ask .. | .order .. | .ofWhole .. | .toWhole .. => False
   | _ => True
 
 theorem onward_goes {is : List Instr} (h : ∀ i ∈ is, Onward i) (s : Core × Mem 64) : asChip.Goes s is := by

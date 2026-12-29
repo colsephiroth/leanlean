@@ -80,10 +80,11 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
+  accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length
 ```
 
-- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x) and whole(y).
-- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The last line says that no number was too big for its register.
+- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x), whole(y), and accepts(code, |words(x)|, |words(y)|).
+- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The line `whole` says that no number was too big for its register. The last one is only about computers that look at code before they run it, like WebAssembly. A chip takes any bytes, so there it says nothing.
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
 
@@ -167,7 +168,7 @@ example (b : Buf 32) (h : 0 < b.size) : Returns (machine 32) code b (mark b h) :
 
 ## Code that isn't in memory
 
-On x86-64 and Arm, code lies in the same memory as everything else. That isn't so everywhere: a WebAssembly program can't read or write its own code, and the place of a byte of code there isn't an address. So a `Target` can say that its code is elsewhere, and which byte of it is at which place. Then the code takes up no boxes of memory:
+On x86-64 and Arm, code lies in the same memory as everything else. That isn't so everywhere: a [WebAssembly](Hardware.md#our-webassembly) program can't read or write its own code, and the place of a byte of code there isn't an address. So a `Target` can say that its code is elsewhere, and which byte of it is at which place. Then the code takes up no boxes of memory:
 
 ```lean
 def Target.Takes (T : Target bits) (place : Address bits) (n : Nat) : Address bits → Prop :=
@@ -191,6 +192,61 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
 
 Whoever describes such a computer has to prove that no step changes the code. So the claim still says which bytes run. For x86-64 and Arm, `Tests/Before.lean` proves that the promise says what it always said. The compiler itself only makes code for memory so far.
 
+## How a call goes from JavaScript
+
+For WebAssembly, `code` is a whole file, and a call is this:
+
+```js
+const { instance } = await WebAssembly.instantiate(code, { js: { memory } })
+instance.exports.run(…)
+```
+
+The target says the same in Lean:
+
+```lean
+abbrev fromJS : Target 64 where
+  chip := machine
+  pc c := c.now.place
+  argument := arguments
+  answer := answers
+  called code place back s := place = 0 ∧ s.1.file.bytes = code ∧ s.1.file.Fine ∧ s.1.size < 2 ^ 32 ∧
+    (∃ f ∈ s.1.file.head?, s.1.now.locals.length = f.gets) ∧ s.1.now.number = 0 ∧ s.1.now.pile = [] ∧ s.1.now.open_ = 0 ∧ ∃ caller ∈ s.1.waiting.head?, caller.place = back
+  slip _ _ := False
+  stack _ _ _ := False
+  kept c c' := ∃ caller rest, c.waiting = caller :: rest ∧
+    c' = { c with now := { caller with pile := c'.gave.reverse ++ caller.pile }, waiting := rest, gave := c'.gave }
+  elsewhere := some fun c => c.file.code
+  stays := by
+    rintro _ ⟨⟩ s t es st
+    exact congrArg Module.code (machine_file st)
+  there c a := a.toNat < c.size
+  enough c n := n ≤ c.left
+  accepts code gets gives := ∃ m : Module, m.bytes = code ∧ m.Fine ∧ ∃ f ∈ m.head?, f.gets = gets ∧ f.gives = gives
+```
+
+- **Math:** argument = (local₀, …, local₉₉₉) and answer = (gave₀, …, gave₉₉₉). At the start place = 0, the file is fine, its bytes are the code, and there are fewer than 2³² boxes of memory. slip = stack = ∅. there(c) = {0, …, size(c) − 1}, enough(c, n) means n ≤ left(c), and accepts(code, k, l) means that code = bytes(m) for a fine m whose first function gets k numbers and gives l. At the end, whoever called has the answers on top of their pile, and everything else is as it was.
+- **English:** a function gets its numbers as its first locals, and they're `BigInt` in JavaScript. It gets no slip and no stack in memory, because the engine keeps those to itself. The number for the stack in a claim is how much room the engine needs for calls. A claim is only about files that an engine takes, and only for callers who hand over memory that's really there.
+
+The last three lines are things that a chip never asks for. Each of them could make a claim that sounds good and that nobody can use, so this is proved as well:
+
+```lean
+theorem can_be_called {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat} (claim : Returns fromJS code x y stack) {mem : Mem 64}
+    (has : (Passed.memory x).In mem) (lent : ∀ c ∈ Passed.lent x, c.In mem) (apart : ∀ a : Word, (Passed.memory x).Has a → ¬ Passed.Lends x a)
+    (near : ∀ a : Word, (Passed.memory x).Has a ∨ Passed.Lends x a → a.toNat < 2 ^ 32 - 1) : ∃ s, Call fromJS code 0 (BitVec.ofNat 64 (2 ^ 40)) x s stack
+```
+
+- **Math:** let Returns(code, x, y, n). If m has memory(x) and lent(x) in it, those two share no box, and all their boxes are below 2³² − 1, then there's a call of the code with x and n
+- **English:** every claim about WebAssembly has somebody who can call that code. Without the line `accepted` in the promise, any claim at all would be true about a file that every engine refuses.
+
+The compiler doesn't make WebAssembly yet. `Tests/Wasm.lean` has four small modules by hand, with their claims: twice a number, a function that calls another one, a loop, and a byte in memory. The loop takes as many rounds as its number says, and never more room than one of them needs:
+
+```lean
+theorem rounds_returns (x : UInt64) : Returns fromJS rounds.bytes x (x + x) 416
+```
+
+- **Math:** for every x, the file comes back from x with 2x mod 2⁶⁴, in 416 of room for calls
+- **English:** that's up to 2⁶⁴ − 1 rounds. With one less than the room it needs, a claim like this is false, and that's proved too.
+
 ## What it can compile
 
 This is the same on x86-64 and on Arm.
@@ -198,11 +254,11 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray` and [a type with a computed field](#lists-and-types-of-your-own), like Lean's own `Expr` and `Name`. Those it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
-- **Loops:** `for`, and functions that call themselves. Not `while`, a `for` loop that asks for memory, or two functions that call each other.
+- **Loops:** `for`, `while`, and functions that call themselves. If nobody proved that they end, [the claim is about the calls that do](#functions-that-nobody-proved-to-end). Not a `for` loop that asks for memory, or two functions that call each other.
 - **Calls:** other compiled functions, and C.
 
 Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm, one function together with everything that it calls has to stay under 1 MB of code, because that's how far a jump there can go.
@@ -308,7 +364,68 @@ theorem gcd_compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : R
 - **Math:** for all a, b < 2⁶⁴, the code always comes back from (a, b) with gcd(a, b)
 - **English:** the machine code gives the same answer as Lean's own `Nat.gcd`. A `Nat` can be as big as you like and a register can't, so the claim says that both numbers fit. Whoever calls the function has to know that they do. The same goes for the length of a block, if the function compares it with something.
 
-The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. `partial` functions and `while` are refused.
+The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. Without such a proof, [the promise is a smaller one](#functions-that-nobody-proved-to-end).
+
+## Functions that nobody proved to end
+
+Lean doesn't always ask for a proof that a function ends. A `while` loop may go on forever, and so may a function with `partial_fixpoint` behind it.
+
+```lean
+def gcd (a b : UInt64) : UInt64 := Id.run do
+  let mut a := a
+  let mut b := b
+  while b != 0 do
+    (a, b) := (b, a % b)
+  return a
+
+compile_def gcd
+```
+
+- **Math:** gcd(a, b) = a if b = 0, and else gcd(b, a mod b)
+- **English:** the loop goes on until `b` is 0.
+
+The promise about this one is only about the calls that end. For that, `compile_def` first writes down what one turn of the loop does, if the rest of the loop may give nothing. Then it writes what comes of that if there are at most `k` turns:
+
+```lean
+theorem gcd_loop : gcd.loop.once = fun again a b => if (b != 0) = true then again b (a % b) else some a
+
+theorem gcd_loop_within (k : Nat) : gcd.loop.within k = Nat.repeat gcd.loop.once k fun _ _ => none
+
+#eval (gcd.within 3 48 18, gcd.within 4 48 18) -- (none, some 6)
+```
+
+- **Math:** within(k) = once(once(… once(nothing) …)), k times
+- **English:** `gcd.within k a b` is the answer if there are never more than `k` calls inside of each other, and otherwise nothing. For 48 and 18 it takes four: three turns, and one more look at the condition. Both are ordinary Lean, so anybody can read them and try them. With `for arm` behind it, it's `gcd.arm.within`, unless the same file has compiled `gcd` for x86-64 before.
+
+```lean
+theorem gcd_is (a b r : UInt64) (k : Nat) (h : gcd.within k a b = some r) : gcd a b = r
+
+theorem gcd_compiled (a b : UInt64) (k : Nat) (ends : (gcd.within k a b).isSome) : Returns linux gcd.code (a, b) (gcd a b) 32
+```
+
+- **Math:** for all a, b and k: if within(k)(a, b) is an answer, it's gcd(a, b), and the code always comes back from (a, b) with gcd(a, b)
+- **English:** if this call ends, the machine code gives what `gcd` gives. The claim says nothing about a call that goes on forever, and `#trusts` says that too.
+
+Where a loop has `break`, `return`, an error or another loop in it, `once` has all of that. What comes after the loop is in there as well, right where the loop ends. If a function calls another one that nobody proved to end, that one gets a `within` too, with what's left of `k`.
+
+If no call can ever end, like with `while true` and no way out, there's an error. A claim about the calls that end would say nothing then.
+
+**Calling it from normal Lean.** Lean may call `gcd` with any two numbers, and it takes for granted that something comes back. So `use_compiled` wants a proof that every call ends:
+
+```lean
+theorem gcd.ends (a b : UInt64) : ∃ k, (gcd.within k a b).isSome
+
+use_compiled gcd
+
+theorem gcd_always (a b : UInt64) : Returns linux gcd.code (a, b) (gcd a b) 32
+```
+
+- **Math:** for all a and b there's a k with within(k)(a, b) ≠ nothing, so the code always comes back from (a, b) with gcd(a, b)
+- **English:** `b` gets smaller with each turn, so every call ends. With that proof the condition is gone, and it's a claim like every other. `use_compiled` looks for a theorem with this name, and Lean checks that it says this.
+
+**When the function still has something to do after the inner call,** each call inside of another one takes a piece of the stack. Nobody knows beforehand how many there will be, so the claim has a stack that grows with `k`, like `32 * k + 496`, and the condition that this is less than 2 GB. A loop needs the same for every `k`.
+
+So far a `partial` function gets an error. Lean itself knows nothing about those, so their claim has to look different. A function that calls itself from inside of a loop, and two that call each other, get one too.
 
 ## Stack that grows with the input
 
@@ -530,7 +647,18 @@ structure Layout where
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
-It says where a constructor puts its parts, so it only helps if that constructor is the one that runs. For a type with a `@[computed_field]`, Lean runs others that keep that field in the cell too, and the numbers behind it move back. Lean's own `Expr`, `Level` and `Name` are made that way. So far `compile_def` doesn't look into such a value or make one, and it says why. A list of them is fine, and so is a structure with one in it.
+A type can have a `@[computed_field]`, and Lean's own `Expr`, `Level` and `Name` do. Lean works that field out once, when it makes the value, and keeps it in the cell. So the cell has more in it than the constructor says, and the layout gets that too, in front of everything else:
+
+```lean
+theorem name_made (p : Name) (s : String) : made (Name.str p s) = .cell 1 [.inside 8 (Name.str p s).hash.toNat, .linked (made p), .linked (made s)] := rfl
+```
+
+- **Math:** for every name p and string s, the name p.s is a cell with constructor 1, the number hash(p.s) in eight boxes, a link to p and a link to s
+- **English:** `hash` is Lean's own function. It ends in C code that Lean can't look into, and that's fine here: the claim only says that this number is the one in the cell. It's one more thing to trust about Lean, and the README says so.
+
+Asking such a value for the field loads that number, however big the value is. A constructor without parts has no cell, so there the compiler works it out. That goes for `Name.anonymous.hash`, which is 1723. It doesn't go for the number that a `Level` keeps, because Lean doesn't say how it gets the one for `Level.zero`.
+
+So far nobody here can make a new value of such a type, because the code would have to work the number out. If Lean runs anything else in the place of a constructor, with `implemented_by` or C code, `compile_def` doesn't look into such a value either, and it says why. A list of them is fine, and so is a structure with one in it.
 
 The two together say what it means that a value is in memory:
 
@@ -597,18 +725,12 @@ theorem sum_compiled (xs : Array UInt64) (xs_at : At leanLayout xs) : Returns li
 - **English:** the claims are the same kind as for lists. After `use_compiled`, a normal Lean program hands over its own arrays and strings, and nothing gets copied.
 
 `xs[i]` comes with a proof that there's something at `i`, so the machine doesn't ask again. It loads the link, and that's all. In `get`, the question is there because you wrote it, and `h` is the proof. When `i` can be anything, `xs[i]?` asks the question by itself, and
-`xs.getD i other` says in the code what the answer is if there's nothing. `xs[i]!` makes an answer up without saying so, and `compile_def` says no to that:
-
-```
-This makes up an answer if there's nothing at that place:
-  xs[i]!
-Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-```
+`xs.getD i other` says in the code what the answer is if there's nothing. `xs[i]!` works too, and has [a part of its own](#when-something-is-missing).
 
 This is what works so far:
 
-- **Arrays:** `xs[i]`, `xs[i]?`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
-- **`ByteArray`:** `b[i]`, `b[i]?`, `b.size`, `for x in b` and `==`.
+- **Arrays:** `xs[i]`, `xs[i]?`, `xs[i]!`, `xs.getD`, `xs.size`, `xs.back?`, `for x in xs`, `for h : i in [0:xs.size]`, `foldl`, `any`, `all` and `contains`. There can be anything in them that a function can look at, like other arrays, and a type of your own can have an array in it, even one of that same type.
+- **`ByteArray`:** `b[i]`, `b[i]?`, `b[i]!`, `b.size`, `for x in b` and `==`.
 - **Strings:** `s.length` and `s.utf8ByteSize`, which are both only one load, `==`, and the bytes: `s.getUTF8Byte` and `for b in s.toUTF8`. And [the letters](#the-letters-of-a-string), with `p.get? s`, `s.front?` and the like.
 
 `for x in xs` turns into a loop that counts, with `xs[i]` in the place of `x`. Lean has its own way to go through an array, and `for_in_array` in `Loop.lean` proves that it comes to the same. When two strings are compared, the code calls
@@ -616,6 +738,31 @@ This is what works so far:
 
 **What doesn't work yet:** text that's written in a function that only looks, like in `s == "yes"`. In a function that makes a value, it works. Making [arrays](#making-and-changing-arrays) and [strings](#making-strings) has parts of its own, further down. Lean's own functions that go through a whole string, like `s.any`. Going through an array with something else than the functions
 above, like `foldr`, and leaving a loop early with `return`.
+
+## When something is missing
+
+In Lean, `xs[i]!`, `xs.head!`, `x.get!`, `panic!`, `unreachable!` and `assert!` all carry on with a default. The machine code does the same:
+
+```lean
+def name (xs : Array String) (i : Nat) : String := "Happy " ++ xs[i]!
+
+theorem missing (xs : Array String) (i : Nat) (h : xs.size ≤ i) : name xs i = "Happy " := by simp [name, h]
+
+theorem name_compiled (xs : Array String) (i : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made i) :: others)) :
+    Makes linux name.code leanCounts desk (desk, w, v, P) (name xs i) others P (name.room xs i) 368
+```
+
+- **Math:** name(xs, i) = "Happy " followed by xsᵢ if i < |xs|, and "Happy " alone if not. The code comes back with name(xs, i) for every i, or with 0 if there wasn't enough room, and it needs at most 368 boxes of stack.
+- **English:** to Lean's logic, `xs[i]!` is an ordinary function, and `missing` is an ordinary proof about it. So the claim is the same kind as for every other function, and there's nothing new to trust.
+
+The default is the one that Lean has for that type: 0, `""`, `[]`, `#[]`, or what you said in your own `instance : Inhabited`. In `IO`, it's an error that you can catch.
+
+**What the claim doesn't say:** when something is missing, a program from Lean's own compiler also prints a message, like `PANIC at …`. Our code prints nothing, and goes on without a word. Nothing in Lean's logic says that there's a message, so no claim can speak of one. If you want to notice it, use `xs[i]?` or an error.
+
+Whether a project allows such answers is up to [the lint](Safe.md#when-something-goes-wrong), and not to the compiler. You get a warning where the function is written. If nobody could warn you there, like for one from Lean's library, it's at `compile_def`. With `weak.linter.panic.strict = true` in `lakefile.toml`, it's an error. LeanLean's own code has that on.
+
+**What doesn't work yet:** a default that's a new value, like the `#[]` in `rows[i]![j]!`, in a function that only borrows `rows` with `@&`. Without the `@&`, it works.
 
 ## Making values and cleaning up
 
@@ -710,6 +857,28 @@ compile_def Task.turn
 
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
+
+**A `match` that looks at more than a constructor.** A pattern can also have a letter or a number written in it, and it can keep a proof of what it found:
+
+```lean
+def placeOf (xs : Array Char) (i : Nat) : Option Nat :=
+  if h : i < xs.size then
+    match xs[i] with
+    | 'z' => some 0
+    | _   => some i
+  else none
+
+def firstTwo (xs : List Nat) : Nat := match h : xs.length with
+  | 0     => 7
+  | 1     => xs[0]
+  | _ + 2 => xs[1]
+
+compile_def placeOf
+compile_def firstTwo
+```
+
+- **Math:** placeOf(xs, i) = none if i ≥ |xs|, 0 if xsᵢ = z, and else i. And firstTwo(xs) = 7 if |xs| = 0, x₀ if |xs| = 1, and else x₁
+- **English:** Lean makes a function of its own from each `match`. For a letter, that one asks whether the two are the same, and carries what comes next over to the letter with a proof. Nothing of that proof is there when the program runs, so `compile_def` proves that the answer is the same without it, and goes on with a plain question. In `firstTwo`, `h` is what makes `xs[0]` and `xs[1]` allowed. It stays in the proofs, and the machine code only has the length.
 
 **Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can also [read and write references](#functions-that-work-with-references), and that's all they can get to from outside so far:
 
@@ -860,6 +1029,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
+- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
@@ -889,7 +1059,7 @@ theorem sort_same (xs : Array Nat) : (sort xs).Perm xs
 - **Math:** let P be a pool where everything is right, where w stands for the array xs, and where the others hold whatever they hold. Then the code always comes back, in 528 boxes of stack, with a word that stands for sort(xs), or with 0. After that, everything in the pool is right again, and the others hold just what they held. 0 only comes if there were fewer than room(xs) boxes that nobody had ever used. And sort(xs) is a permutation of xs.
 - **English:** it's the same promise as for lists, and the second theorem is ordinary math about an ordinary function. If nobody else has the array, every swap happens right where it is, with no new memory. If somebody has it, the first swap makes a copy, and the rest happens in there. So nobody ever sees their own array change.
 
-`xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` is refused, because it makes up an answer.
+`xs[i]` and `xs.swap i j` come with a proof that `i` and `j` are in range, and the machine doesn't ask again. Without a proof, say what should happen: `xs[i]?`, `xs.getD i v`, or `xs.setIfInBounds i v`, which leaves the array alone. `xs[i]!` gives [Lean's default](#when-something-is-missing).
 
 **When it grows.** A block for an array always has a power of 2 as its size. So there's often room for one more, and when there isn't, the new block is twice as big:
 
@@ -1431,11 +1601,11 @@ structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
 
-theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = []) :
-    Returns T code x y stack
+theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = [])
+    (accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length := by exact trivial) : Returns T code x y stack
 ```
 
-- **Math:** there's a way s → … → t from the call to the end where every step keeps to what was handed over or lent, with everything else as in `Returns`. If there's no text, Comes(code, x, y, n) ⇒ Returns(code, x, y, n).
+- **Math:** there's a way s → … → t from the call to the end where every step keeps to what was handed over or lent, with everything else as in `Returns`. If there's no text, and the computer accepts the code, Comes(code, x, y, n) ⇒ Returns(code, x, y, n).
 - **English:** the promise is the same one, said about the way and not about the first time that the chip is back. `MakesAnywhere` is `Makes` with this in the place of `Returns`.
 
 **How a function lies in memory.** It's a cell like the one for a pair, and not the special kind that Lean's own runtime has for functions. Lean's runtime could count and free ours, but neither side could call the other's anyway: our code gets the pool and can say that there's no room, and Lean's knows neither. So the simpler one it is, until both sides take their memory from the same place.
@@ -1692,14 +1862,6 @@ theorem polynomial_compiled (real : RealChip)
 
 `linuxOn real` is a chip that does what our description says, and also has the instructions that we haven't described. C uses many of those. Everything proved for `linux` holds there too, with no condition: that's `on_real`. On Arm it's `bareOn real` and `bare`, and `c_code square for arm` makes the bytes.
 
-```lean
-#trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
-#trusts nineTimes    -- 'nineTimes' trusts no other code. It's proved all the way down.
-```
-
-- **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
-- **English:** it reads the theorem itself, so it shows every condition. It can't tell you if a condition is true. If one is false, the claim says nothing, and Lean can't notice.
-
 C can use its own small types, like `uint8_t` and `_Bool`:
 
 ```lean
@@ -1714,3 +1876,32 @@ theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real)
 - **English:** a byte leaves 56 bits of a register over. The rules for calls say that C may leave anything in those, on x86-64 and on Arm. But `Returns` is about the whole register, with zeros in front. So `c_code` lets the C compiler make one more function around yours, which gives back a `uint64_t`, and takes the bytes of that. Then C that's right can meet its condition. For `lowByte` that's one instruction, and often it's none. Alone, the bytes of `lowByte` could never meet it: `plain_bytes_leave_something` proves that for every real chip.
 
 This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+
+## What a claim leaves to you
+
+A claim is only as good as what's in front of it. `#trusts` reads it and says that in words:
+
+```lean
+#trusts double       -- 'double' trusts no other code. It's proved all the way down.
+#trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
+#trusts gcd          -- 'gcd' trusts no other code. The proof is about calls where this holds: - `a < 2 ^ 64`: `a` fits in a register - `b < 2 ^ 64`: `b` fits in a register
+```
+
+- **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
+- **English:** `double` leaves nothing open. For `polynomial`, somebody has to make sure that the C squares a number. For `gcd`, whoever calls it has to have numbers that fit in a register.
+
+It knows every kind of claim in this chapter, for x86-64 and for Arm, and the ones for whole programs.
+
+**A condition that never holds.** If it can never hold, the claim is still true, and it's worth nothing. Lean can't object, because anything follows from something false:
+
+```lean
+def next (x : UInt64) : UInt64 := x.wrappingAdd 1
+def next.code : List Byte := []
+theorem next.compiled (h : (1 : Nat) < 0) (x : UInt64) : Returns linux next.code x (next x) := absurd h (by decide)
+#trusts Trusts.next   -- The claim about 'Trusts.next' is worth nothing, because this can never hold: - `1 < 0`
+```
+
+- **Math:** 1 < 0 ⇒ Returns(next), and that's true for any bytes at all, also for none
+- **English:** these are no bytes at all, and still there's a "proof" that they add 1. `#trusts` tries to prove that the conditions can't all hold, and gives a warning if it finds a proof. No program can always find out. So if there's a condition that it doesn't know, it shows that condition and says that it can't tell.
+
+The claims that `compile_def` writes only have conditions that `#trusts` knows, and a test goes over all of ours. But a claim can also be your own. So `#trusts` looks at more than the conditions: if the proof is finished, if it rests on an axiom of somebody's own, and if the claim is about this function, all of its arguments and one of our computers. It works for a theorem too, like `#trusts my_theorem`. The claim itself still counts, and not what `#trusts` says about it: nobody has proved that its words are right.

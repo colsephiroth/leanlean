@@ -717,7 +717,7 @@ unsafe def allCode (env : Environment) (modules : Array Name) (folder : System.F
   let bytesOf (code : Name) : IO (List Byte) := IO.ofExcept (env.evalConst (List Byte) {} (if env.contains (code ++ `packed) then code ++ `packed else code))
   -- How an instruction is written comes from the same place as in the comparison with real chips, and an assembler that other people wrote reads it there.
   let words {I : Type} (file : String) (chip : Name) : IO (I → String) := do
-    let env ← definitionsOf env s!"scripts/{file}.lean" [`LeanLean, chip] [`name, `name32, `name8, `orSp, `place, `spelled]
+    let env ← definitionsOf env s!"scripts/{file}.lean" [`LeanLean, chip] [`name, `nameX, `name32, `name8, `orSp, `place, `spelled]
     IO.ofExcept (unsafe env.evalConst (I → String) {} `spelled)
   let x86 : X86.Instr → String ← words "CasesX86" `LeanLean.X86
   let arm : Arm.Instr → String ← words "CasesArm" `LeanLean.Arm
