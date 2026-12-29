@@ -75,6 +75,8 @@ If a label has more in it, like `` `h : a < b` ``, then that has to be what Lean
 
 What has no words yet is in the list at the end of `explained.txt`. Nothing new may get in there.
 
+That file only counts once `--keep` has made it, and LeanLean doesn't have one yet. So for now, a new claim without words shows on the pages and stops nothing.
+
 ## For your own project
 
 Put an `explorer.json` next to your lakefile: `name`, `goal`, `repo`, `modules` (folders or files), `first` (what the first page points to), and `trusted`, a list of what nobody can prove, each with the definitions that say it.
