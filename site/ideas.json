@@ -1180,7 +1180,7 @@
       },
       {
        "say": "One more call around it changes nothing about that.",
-       "why": "The inner calls give nothing or the right answers, and then so does the one around them."
+       "why": "Say the inner calls give `w`. If that's nothing or the right answers, so if `P` is true for it, then `P` is also true for the call around them."
       },
       {
        "say": "So it's true for every number of calls.",
@@ -1204,7 +1204,7 @@
      "start": "A call with `k` more calls allowed, and `k` isn't 0.",
      "steps": [
       {
-       "say": "What it comes to is one call of `once`, around the same with `k − 1`.",
+       "say": "However `g` looks at the answer, what it sees is one call of `once`, around the same with `k − 1`.",
        "why": "That's how it's put together: `once`, `k` times inside of itself.",
        "code": "0 < k → g (Nat.repeat once k nothing) = g (once (Nat.repeat once (k - 1) nothing))",
        "math": "k > 0 ⇒ g(onceᵏ(nothing)) = g(once(onceᵏ⁻¹(nothing)))"
@@ -1247,7 +1247,9 @@
      "lean": "LeanLean.Limit",
      "name": "Limit",
      "purpose": "How many calls inside of each other something may take. The code gets it like any other argument, and nothing is left of it when the program runs.",
-     "goal": "With it, a loop that nobody proved to end goes through the same compiler as every other one."
+     "goal": "With it, a loop that nobody proved to end goes through the same compiler as every other one.",
+     "math": "k ∈ {0, 1, 2, …}",
+     "english": "`calls` is the largest number of calls that there may be inside of each other."
     }
    ]
   },
