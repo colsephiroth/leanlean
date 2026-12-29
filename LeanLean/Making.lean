@@ -1955,6 +1955,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | (``String.hash, #[x]) | (``Literal.natHash, #[x]) =>
     let spot ← find s x true
     return ← if spot.todo matches .done then ready .text else return spot.inside (mkApp e.appFn!)
+  -- What's in a new literal is clear already, and so is which hash it gets.
+  | (``Literal.hash, #[x]) => if x.getAppFn.constName?.bind (← getEnv).find? matches some (.ctorInfo _) then return ← ready (.again (← whnfCore (← unfoldDefinition e)) none)
   | (``Expr.mkData, _) | (``Level.mkData, _) =>
     let (e', same) ← fromC e
     return ← ready (.again e' (some same))
