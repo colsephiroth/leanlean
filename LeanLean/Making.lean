@@ -675,8 +675,11 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
     -- Maybe it never gets here, and then two others can say so. But don't look at all of them again for the same question.
     let key := facts.foldl (fun p (q, _) => mkApp p q) p
     if (← unclear.get).contains key then return none
+    -- If it does work out, the same question gets the same answer the next time. Otherwise a number could go into a box because nobody knows how large it is, and out again because somebody does, for ever.
     unclear.modify (·.insert key)
-    fromNear? p facts without (all := true)
+    let h ← fromNear? p facts without (all := true)
+    if h.isSome then unclear.modify (·.erase key)
+    return h
   -- With large numbers around, Lean can also get lost.
   let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
