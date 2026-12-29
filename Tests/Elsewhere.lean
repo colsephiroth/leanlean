@@ -53,7 +53,7 @@ def machine (bits : Nat) : Target bits where
 
 **English:** the same promise as in `Sizes.lean`, for the same bytes, on a machine that has them somewhere else. -/
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) Sizes.code b (Sizes.mark b h) := by
-  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩
+  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩ trivial
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, -, -⟩ -
     have begins : c.pc = place := begins
     have called : c.back = back := called
@@ -130,7 +130,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 2) :
     rw [size, address, show a - 0 = a from BitVec.sub_zero a] at h
     exact BitVec.eq_of_toNat_eq (by rw [show a.toNat = 0 by omega]; rfl)
   have at_ : ((0 : Address 32) - b.address).toNat = 0 := by rw [address]; rfl
-  refine ⟨b, h, ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, fun a v hv => ?_, nofun⟩, rfl, fun a _ => ⟨id, (fun ⟨_, h, _⟩ => nomatch h), id⟩, ?_, nofun⟩, ?_⟩
+  refine ⟨b, h, ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, fun a v hv => ?_, nofun⟩, rfl, fun a _ => ⟨id, (fun ⟨_, h, _⟩ => nomatch h), id⟩, ?_, nofun, fun _ _ => trivial, trivial⟩, ?_⟩
   · show code[(0 + BitVec.ofNat 32 i).toNat]?.getD 0 = _
     rw [show (0 + BitVec.ofNat 32 i).toNat = i by simp; omega, List.getElem?_eq_getElem hi]; rfl
   · match i, hi with

@@ -1,8 +1,8 @@
-import LeanLean.Hardware
+import LeanLean.Point
 
 /-! # Layer 3: a 64-bit Intel or AMD core (x86-64)
 
-Only the thirty-five instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
+Only the forty-nine instructions that a program has needed so far, written after Intel's Software Developer's Manual (volume 2). Anything
 else counts as an instruction without a meaning.
 
 It takes every address you hand over for plain memory that's really there.
@@ -98,6 +98,22 @@ inductive Instr where
   | low32 (d s : Reg)
   /-- `jmp s`: go on at the address in a register. -/
   | jmpReg (s : Reg)
+  /-- `cmovp d, s`: copy a register, but only if parity is on. After `ucomisd` that means: one of the two isn't a number. -/
+  | movp (d s : Reg)
+  /-- `movq x, s`: copy the 64 bits of a register into one for numbers with a point. -/
+  | toPoint (x s : Reg)
+  /-- `movq d, x`: copy them back. -/
+  | ofPoint (d x : Reg)
+  /-- `addsd x, y`, `subsd x, y`, `mulsd x, y`, `divsd x, y` and `sqrtsd x, y`: calculate with two numbers with a point. The answer goes to `x`. -/
+  | reckon (op : Point.Calc) (x y : Reg)
+  /-- `cmpeqsd x, y`, `cmpltsd x, y` and `cmplesd x, y`: compare two of them. All 64 bits of `x` are on afterwards if it's true, and off if not. -/
+  | ask (what : Point.Ask) (x y : Reg)
+  /-- `ucomisd x, y`: compare two of them. The answer is in the flags. -/
+  | order (x y : Reg)
+  /-- `cvtsi2sd x, s`: turn a whole number with a sign into one with a point. -/
+  | ofWhole (x s : Reg)
+  /-- `cvttsd2si d, x`: turn one with a point into a whole number with a sign. What's behind the point gets cut off. -/
+  | toWhole (d x : Reg)
   deriving DecidableEq, Repr
 
 /-! ## Which bytes stand for which instruction -/
@@ -116,6 +132,14 @@ def extra (b : Reg) : List Byte := if b.extractLsb' 0 3 = 4#3 then [0x24] else [
 
 /-- The four bytes of a number, lowest first. -/
 def four (v : BitVec 32) : List Byte := [v.extractLsb' 0 8, v.extractLsb' 8 8, v.extractLsb' 16 8, v.extractLsb' 24 8]
+
+/-- The byte that says which calculation it is. -/
+def calcByte : Point.Calc → Byte
+  | .add => 0x58 | .sub => 0x5c | .mul => 0x59 | .div => 0x5e | .sqrt => 0x51
+
+/-- The byte that says what's asked. -/
+def askByte : Point.Ask → Byte
+  | .same => 0 | .below => 1 | .atMost => 2
 
 /-- The bytes of an instruction. Instructions have different lengths here, from 1 byte to 9.
 
@@ -156,6 +180,14 @@ def bytes : Instr → List Byte
   | shrNum d n => [front true 0 d, 0xc1, regs 3 5 d, 0#2 ++ n]
   | low32 d s => [front false s d, 0x89, regs 3 s d]
   | jmpReg s => [front false 0 s, 0xff, regs 3 4 s]
+  | movp d s => [front true d s, 0x0f, 0x4a, regs 3 d s]
+  | toPoint x s => [0x66, front true x s, 0x0f, 0x6e, regs 3 x s]
+  | ofPoint d x => [0x66, front true x d, 0x0f, 0x7e, regs 3 x d]
+  | reckon op x y => [0xf2, front false x y, 0x0f, calcByte op, regs 3 x y]
+  | ask what x y => [0xf2, front false x y, 0x0f, 0xc2, regs 3 x y, askByte what]
+  | order x y => [0x66, front false x y, 0x0f, 0x2e, regs 3 x y]
+  | ofWhole x s => [0xf2, front true x s, 0x0f, 0x2a, regs 3 x s]
+  | toWhole d x => [0xf2, front true d x, 0x0f, 0x2c, regs 3 d x]
 
 /-- **Math:** f(k) = bytes(i)ₖ for every k < |bytes(i)|
 
@@ -171,8 +203,20 @@ def reg₂ (x y : Byte) : Reg := x.extractLsb' 0 1 ++ y.extractLsb' 0 3
 /-- Four bytes as one number, from the `k`th on. -/
 def join (f : Nat → Byte) (k : Nat) : BitVec 32 := f (k + 3) ++ f (k + 2) ++ f (k + 1) ++ f k
 
-/-- The only instruction that these bytes could stand for. -/
-def guess (f : Nat → Byte) : Instr :=
+/-- The only instruction for numbers with a point that these bytes could stand for. -/
+def guessPoint (f : Nat → Byte) : Instr :=
+  let x := reg₁ (f 1) (f 4)
+  let y := reg₂ (f 1) (f 4)
+  if f 3 = 0x6e#8 then toPoint x y
+  else if f 3 = 0x7e#8 then ofPoint y x
+  else if f 3 = 0x2e#8 then order x y
+  else if f 3 = 0x2a#8 then ofWhole x y
+  else if f 3 = 0x2c#8 then toWhole x y
+  else if f 3 = 0xc2#8 then ask (if f 5 = 0 then .same else if f 5 = 1 then .below else .atMost) x y
+  else reckon (if f 3 = 0x58#8 then .add else if f 3 = 0x5c#8 then .sub else if f 3 = 0x59#8 then .mul else if f 3 = 0x5e#8 then .div else .sqrt) x y
+
+/-- The only other instruction that these bytes could stand for. -/
+def guessPlain (f : Nat → Byte) : Instr :=
   let skip (y : Byte) := if y.extractLsb' 0 3 = 4#3 then 1 else 0
   if f 0 = 0xc3#8 then ret
   else if f 0 = 0xe8#8 then call (join f 1)
@@ -189,7 +233,7 @@ def guess (f : Nat → Byte) : Instr :=
   else if f 1 = 0x31#8 then xor (reg₂ (f 0) (f 2)) (reg₁ (f 0) (f 2))
   else if f 1 = 0xf7#8 then if (f 2).extractLsb' 3 3 = 2#3 then not (reg₂ (f 0) (f 2)) else div (reg₂ (f 0) (f 2))
   else if f 1 = 0xd3#8 then if (f 2).extractLsb' 3 3 = 4#3 then shl (reg₂ (f 0) (f 2)) else shr (reg₂ (f 0) (f 2))
-  else if f 1 = 0x0f#8 then if f 2 = 0xaf#8 then mul (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else if f 2 = 0x45#8 then movne (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else if (f 3).extractLsb' 6 2 = 3#2 then low (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else load (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) (join f (4 + skip (f 3)))
+  else if f 1 = 0x0f#8 then if f 2 = 0xaf#8 then mul (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else if f 2 = 0x45#8 then movne (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else if f 2 = 0x4a#8 then movp (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else if (f 3).extractLsb' 6 2 = 3#2 then low (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) else load (reg₁ (f 0) (f 3)) (reg₂ (f 0) (f 3)) (join f (4 + skip (f 3)))
   else if f 1 = 0x88#8 then store (reg₂ (f 0) (f 2)) (join f (3 + skip (f 2))) (reg₁ (f 0) (f 2))
   else if f 1 = 0x81#8 then
     (if (f 2).extractLsb' 3 3 = 0#3 then addNum else if (f 2).extractLsb' 3 3 = 5#3 then subNum else if (f 2).extractLsb' 3 3 = 4#3 then andNum
@@ -199,6 +243,9 @@ def guess (f : Nat → Byte) : Instr :=
   else if (f 1).extractLsb' 3 5 = 0b01010#5 then push (reg₂ (f 0) (f 1))
   else if (f 1).extractLsb' 3 5 = 0b01011#5 then pop (reg₂ (f 0) (f 1))
   else num (reg₂ (f 0) (f 1)) (join f 2)
+
+/-- The only instruction that these bytes could stand for. -/
+def guess (f : Nat → Byte) : Instr := if f 0 = 0xf2#8 ∨ f 0 = 0x66#8 then guessPoint f else guessPlain f
 
 /-- **English:** the instruction whose bytes these are, if there is one. -/
 def decode (f : Nat → Byte) : Option Instr := if Fits f (guess f) then some (guess f) else none
@@ -230,76 +277,82 @@ private theorem join_four (v : BitVec 32) :
   have := v.isLt
   simp only [cat, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]; omega
 
-private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f = i := by
+/-- Is this one of the instructions that only numbers with a point need? They begin with a byte of their own. -/
+private def marked : Instr → Bool
+  | toPoint .. | ofPoint .. | reckon .. | ask .. | order .. | ofWhole .. | toWhole .. => true
+  | _ => false
+
+private theorem plain_eq {f : Nat → Byte} {i : Instr} (plain : marked i = false) (h : Fits f i) : guessPlain f = i := by
   cases i with
+  | toPoint | ofPoint | reckon | ask | order | ofWhole | toWhole => cases plain
   | ret => exact ite_eq_left (h 0 (by decide))
   | mov d s | low32 d s | add d s | sub d s | cmp d s | and d s | or d s | xor d s =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
-    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), high_regs, wide_front, reg₁_eq, reg₂_eq]
+    simp [guessPlain, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), high_regs, wide_front, reg₁_eq, reg₂_eq]
   | num d v =>
     have g (k : Nat) (hk : k < 6) := h k (by simpa [bytes, four] using hk)
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide)
     have h4 := g 4 (by decide); have h5 := g 5 (by decide)
     simp only [bytes, four, List.cons_append, List.nil_append, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4 h5
     obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b10111#5 (d.extractLsb' 0 3) (.inl rfl)
-    simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
+    simp only [guessPlain, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
       ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num, join, h2, h3, h4, h5, join_four]
     rfl
   | push d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
     obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b01010#5 (d.extractLsb' 0 3) (.inr (.inl rfl))
-    simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
+    simp only [guessPlain, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
       ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num]
     rfl
   | pop d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
     obtain ⟨n1, n7, n2, n3, n4, n5, n6, m1, m2, m3, m4, m5, m6, m7, m8⟩ := num_ne 0b01011#5 (d.extractLsb' 0 3) (.inr (.inr rfl))
-    simp only [guess, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
+    simp only [guessPlain, h0, h1, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
       ite_eq_right n1, ite_eq_right n7, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4, ite_eq_right n5, ite_eq_right n6, ite_eq_right m1, ite_eq_right m2, ite_eq_right m3, ite_eq_right m4, ite_eq_right m5, ite_eq_right m6, ite_eq_right m7, ite_eq_right m8, num_high, reg₂_num]
     rfl
   | call v | jmp v =>
     have g (k : Nat) (hk : k < 5) := h k (by simpa [bytes, four] using hk)
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide); have h4 := g 4 (by decide)
     simp only [bytes, four, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4
-    simp only [guess, h0, join, h1, h2, h3, h4, join_four]
+    simp only [guessPlain, h0, join, h1, h2, h3, h4, join_four]
     rfl
   | jne v | jae v =>
     have g (k : Nat) (hk : k < 6) := h k (by simpa [bytes, four] using hk)
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide)
     have h4 := g 4 (by decide); have h5 := g 5 (by decide)
     simp only [bytes, four, List.cons_append, List.nil_append, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4 h5
-    simp only [guess, h0, h1, join, h2, h3, h4, h5, join_four]
+    simp only [guessPlain, h0, h1, join, h2, h3, h4, h5, join_four]
     rfl
   | addNum d v | subNum d v | andNum d v | orNum d v | cmpNum d v =>
     have g (k : Nat) (hk : k < 7) := h k (by simpa [bytes, four] using hk)
     have h0 := g 0 (by decide); have h1 := g 1 (by decide); have h2 := g 2 (by decide); have h3 := g 3 (by decide)
     have h4 := g 4 (by decide); have h5 := g 5 (by decide); have h6 := g 6 (by decide)
     simp only [bytes, four, List.cons_append, List.nil_append, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3 h4 h5 h6
-    simp [guess, h0, h1, h2, h3, h4, h5, h6, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one, join, join_four]
+    simp [guessPlain, h0, h1, h2, h3, h4, h5, h6, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one, join, join_four]
   | shlNum d n | shrNum d n =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes]); have h3 := h 3 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3
-    simp [guess, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one, short_six]
+    simp [guessPlain, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one, short_six]
   | not d | div d | shl d | shr d =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
-    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one]
+    simp [guessPlain, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), what_regs, reg₂_one]
   | jmpReg s =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2
-    simp [guess, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₂_short]
-  | mul d s | movne d s =>
+    simp [guessPlain, h0, h1, h2, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₂_short]
+  | mul d s | movne d s | movp d s =>
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h2 := h 2 (by simp [bytes]); have h3 := h 3 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3
-    simp [guess, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₁_eq, reg₂_eq]
+    simp [guessPlain, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), reg₁_eq, reg₂_eq]
   | low d s =>
     have h2 := h 2 (by simp [bytes])
     have h0 := h 0 (by simp [bytes]); have h1 := h 1 (by simp [bytes]); have h3 := h 3 (by simp [bytes])
     simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1 h2 h3
-    simp [guess, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
+    simp [guessPlain, h0, h1, h2, h3, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _),
       high_regs, reg₁_eq, reg₂_eq]
   | load d b i | store b i d | loadWord d b i | storeWord b i d =>
     simp only [Fits, bytes, extra, four] at h
@@ -311,7 +364,31 @@ private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f
       try have h7 := h 7 (by decide)
       try have h8 := h 8 (by decide)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ] at *
-      simp [guess, *, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), low_regs, high_regs, reg₁_eq, reg₂_eq, join, join_four]
+      simp [guessPlain, *, ite_eq_right (front_ne _ _ _), ite_eq_right (front_ne' _ _ _), ite_eq_right (front_ne₂ _ _ _), ite_eq_right (front_ne₃ _ _ _), low_regs, high_regs, reg₁_eq, reg₂_eq, join, join_four]
+
+private theorem point_eq {f : Nat → Byte} {i : Instr} (point : marked i = true) (h : Fits f i) : guessPoint f = i := by
+  cases i with
+  | toPoint x y | ofPoint x y | order x y | ofWhole x y | toWhole x y | reckon op x y =>
+    have h1 := h 1 (by simp [bytes]); have h3 := h 3 (by simp [bytes]); have h4 := h 4 (by simp [bytes])
+    simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h1 h3 h4
+    first | (cases op <;> simp [guessPoint, h1, h3, h4, reg₁_eq, reg₂_eq, calcByte]) | simp [guessPoint, h1, h3, h4, reg₁_eq, reg₂_eq]
+  | ask what x y =>
+    have h1 := h 1 (by simp [bytes]); have h3 := h 3 (by simp [bytes]); have h4 := h 4 (by simp [bytes]); have h5 := h 5 (by simp [bytes])
+    simp only [bytes, List.getElem_cons_zero, List.getElem_cons_succ] at h1 h3 h4 h5
+    cases what <;> simp [guessPoint, h1, h3, h4, h5, reg₁_eq, reg₂_eq, askByte]
+  | _ => cases point
+
+private theorem front_ne₄ : ∀ (w : Bool) (r b : Reg), ¬ (front w r b = 0xf2#8 ∨ front w r b = 0x66#8) := by decide +kernel
+
+private theorem guess_eq {f : Nat → Byte} {i : Instr} (h : Fits f i) : guess f = i := by
+  have h0 := h 0 (by cases i <;> simp [bytes])
+  cases e : marked i with
+  | false =>
+    refine (ite_eq_right ?_).trans (plain_eq e h)
+    rw [h0]; cases i <;> first | (cases e; done) | (simp only [bytes, List.cons_append, List.getElem_cons_zero]; first | exact front_ne₄ _ _ _ | (simp; done))
+  | true =>
+    refine (ite_eq_left ?_).trans (point_eq e h)
+    rw [h0]; cases i <;> first | cases e; done | exact .inl rfl | exact .inr rfl
 
 /-- **Math:** decode(f) = i if and only if f(k) = bytes(i)ₖ for every k < |bytes(i)|
 
@@ -408,8 +485,40 @@ def Flags.ofShift (old : Flags) (n : Nat) (v : Word) (out turned : Bool) : Flags
     sign := some (v.toInt < 0)
     over := if n = 1 then some turned else none }
 
+/-- **Math:** carry = NaN or a < b, zero = NaN or a = b, parity = NaN, and half = sign = over = 0, where NaN means that a or b isn't a number
+
+**English:** the flags after `ucomisd`. -/
+def Flags.ofOrder (a b : Word) : Flags :=
+  let odd := decide (Point.NaN a ∨ Point.NaN b)
+  { carry := some (odd || Point.Ask.below.lean (Point.model a) (Point.model b))
+    parity := some odd
+    half := some false
+    zero := some (odd || Point.Ask.same.lean (Point.model a) (Point.model b))
+    sign := some false
+    over := some false }
+
+/-- **Math:** quiet(a) if a is a NaN, else quiet(b) if b is one, else 0xfff8000000000000 if Lean says NaN, and else what Lean says. For the square root, a doesn't count.
+
+**English:** the bits that come out of a calculation, from `a` in the first register and `b` in the second one. It's what Lean says, and only a NaN looks different: if one goes in, then it comes out again,
+and if the numbers have no answer, it's the NaN with the sign on (Intel's manual, volume 1, table 4-7). -/
+def calculated (op : Point.Calc) (a b : Word) : Word :=
+  if op ≠ .sqrt ∧ Point.NaN a then Point.quiet a
+  else if Point.NaN b then Point.quiet b
+  else
+    let f := op.lean (Point.model a) (Point.model b)
+    if f.isNaN then 0xfff8000000000000#64 else Point.bits f
+
+/-- **Math:** a without what's behind the point, and -2⁶³ for a NaN and for everything that isn't at least -2⁶³ and below 2⁶³
+
+**English:** a number with a point as a whole number with a sign. If it doesn't fit, it's the smallest one. -/
+def whole (a : Word) : Word :=
+  let n := (Point.model a).unpack.toInt (-2 ^ 63) (2 ^ 63)
+  if Point.NaN a ∨ 2 ^ 63 ≤ n ∨ n < -2 ^ 63 then 0x8000000000000000#64 else BitVec.ofInt 64 n
+
 /-- The part of the state that isn't memory: the sixteen registers, the address of the next instruction, the flags, and which boxes this core
-has written to.
+has written to, and the sixteen registers for numbers with a point.
+
+Those are `xmm0` to `xmm15`. They have 128 bits, and `x` is about the lower 64. No instruction here looks at the others, and what's in them afterwards isn't said.
 
 No real core has a list like the last one. It's here because Intel's manual doesn't promise what happens when a core runs bytes that it has just
 written: that depends on the model, unless the program does something extra first (volume 3, "Handling self- and cross-modifying code"). That extra
@@ -419,9 +528,13 @@ structure Core where
   pc    : Word
   flags : Flags
   wrote : Word → Bool
+  x     : Reg → Word
 
 /-- **Math:** r[d ↦ v] -/
 def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if q = d then v else c.r q }
+
+/-- **Math:** x[d ↦ v] -/
+def Core.setPoint (c : Core) (d : Reg) (v : Word) : Core := { c with x := fun q => if q = d then v else c.x q }
 
 /-- **Math:** rsp := rsp - 8, and wrote := wrote ∪ {rsp - 8, …, rsp - 1}
 
@@ -460,6 +573,14 @@ set_option linter.panic false in
 - shlNum, shrNum: like shl and shr, with n in the instruction
 - low32: d := s mod 2³²
 - jmpReg: pc := s
+- movp: d := s if parity is on
+- toPoint: x := s
+- ofPoint: d := x
+- reckon: x := x + y, x - y, x · y, x / y or √y, rounded the way Lean does it, and with the chip's own NaN: see `calculated`
+- ask: x := 2⁶⁴ - 1 if x = y, x < y or x ≤ y, and 0 if not
+- order: only the flags, from x and y: see `Flags.ofOrder`
+- ofWhole: x := s, as a signed number, rounded to the nearest `Float`
+- toWhole: d := x without what's behind the point: see `whole`
 
 **English:** what each instruction does. A load clears the rest of the register. -/
 def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
@@ -512,6 +633,14 @@ def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
     ({ c'.set d v with flags := .ofShift c.flags n.toNat v ((c.r d).getLsbD (n.toNat - 1)) (v.msb != (c.r d).msb) }, m)
   | .low32 d s => (c'.set d (((c.r s).setWidth 32).setWidth 64), m)
   | .jmpReg s => ({ c with pc := c.r s }, m)
+  | .movp d s => (if c.flags.parity = some true then c'.set d (c.r s) else c', m)
+  | .toPoint x s => (c'.setPoint x (c.r s), m)
+  | .ofPoint d x => (c'.set d (c.x x), m)
+  | .reckon op x y => (c'.setPoint x (calculated op (c.x x) (c.x y)), m)
+  | .ask what x y => (c'.setPoint x (if what.lean (Point.model (c.x x)) (Point.model (c.x y)) then -1 else 0), m)
+  | .order x y => ({ c' with flags := .ofOrder (c.x x) (c.x y) }, m)
+  | .ofWhole x s => (c'.setPoint x (Point.bits (.ofInt (c.r s).toInt)), m)
+  | .toWhole d x => (c'.set d (whole (c.x x)), m)
 
 /-- **Math:** loads(load) = {b + i}, loads(loadWord) = {b + i, …, b + i + 7}, loads(ret) = loads(pop) = {rsp, …, rsp + 7}, and ∅ for the others
 
@@ -536,17 +665,34 @@ def Core.Fresh (c : Core) (i : Instr) : Prop := ∀ k < i.bytes.length, c.wrote 
 
 instance (c : Core) (i : Instr) : Decidable (c.Fresh i) := by unfold Core.Fresh; infer_instance
 
-/-- **Math:** able(div) means rdx < s, so that s ≠ 0 and ⌊(2⁶⁴ · rdx + rax) / s⌋ < 2⁶⁴. able(jne) = able(movne) means that zero is known, able(jae) that carry is, and the others always are.
+/-- **Math:** able(div) means rdx < s, so that s ≠ 0 and ⌊(2⁶⁴ · rdx + rax) / s⌋ < 2⁶⁴. able(jne) = able(movne) means that zero is known, able(jae) that carry is, and able(movp) that parity is. The ones in `Point` never are, and the others always are.
 
 **English:** some instructions have a meaning only in some states. If somebody divides by zero, or the answer doesn't fit in `rax`, the chip stops the program. And after some instructions
-nobody knows what's in a flag, so nobody can say what an instruction does that looks at it. -/
+nobody knows what's in a flag, so nobody can say what an instruction does that looks at it. What comes out of a calculation with a point depends on a setting of the chip, and nothing here says what
+that is. So those have no meaning by themselves. `Core.Can` is for a chip where it's known. -/
 def Core.Able (c : Core) : Instr → Prop
   | .div s => (c.r rdx).toNat < (c.r s).toNat
   | .jne _ | .movne _ _ => c.flags.zero ≠ none
   | .jae _ => c.flags.carry ≠ none
+  | .movp _ _ => c.flags.parity ≠ none
+  | .reckon .. | .ask .. | .order .. | .ofWhole .. | .toWhole .. => False
   | _ => True
 
 instance (c : Core) (i : Instr) : Decidable (c.Able i) := by cases i <;> unfold Core.Able <;> infer_instance
+
+/-- The instructions that depend on the chip's setting for numbers with a point. Copying their bits doesn't. -/
+def Instr.Point : Instr → Prop
+  | .reckon .. | .ask .. | .order .. | .ofWhole .. | .toWhole .. => True
+  | _ => False
+
+instance (i : Instr) : Decidable i.Point := by cases i <;> unfold Instr.Point <;> infer_instance
+
+/-- **English:** what the core can do if we know whether that setting is the usual one. It's in a register called MXCSR. The usual setting is the one that Linux starts every program with, and that
+all functions have to leave as it is: round to the nearest number, let very small numbers be what they are, and don't stop the program for a NaN and the like. No instruction here changes the setting. The chip also
+writes down there what happened in its calculations. We leave that out, and no instruction here looks at it. -/
+def Core.Can (usual : Bool) (c : Core) (i : Instr) : Prop := c.Able i ∨ usual = true ∧ i.Point
+
+instance (usual : Bool) (c : Core) (i : Instr) : Decidable (c.Can usual i) := by unfold Core.Can; infer_instance
 
 /-- The instruction at `pc`, if there is one that the core can run. -/
 def here (c : Core) (m : Mem 64) : Option Instr := (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).filter fun i => c.Fresh i ∧ c.Able i
@@ -554,6 +700,17 @@ def here (c : Core) (m : Mem 64) : Option Instr := (Instr.decode fun k => m (c.p
 theorem here_eq {c : Core} {m : Mem 64} {i : Instr} (is : Instr.decode (fun k => m (c.pc + BitVec.ofNat 64 k)) = some i)
     (fresh : c.Fresh i) (able : c.Able i) : here c m = some i := by
   rw [here, is]; simp [fresh, able]
+
+/-- The same, if we know whether the setting for numbers with a point is the usual one. -/
+def hereIn (usual : Bool) (c : Core) (m : Mem 64) : Option Instr := (Instr.decode fun k => m (c.pc + BitVec.ofNat 64 k)).filter fun i => c.Fresh i ∧ c.Can usual i
+
+/-- **English:** knowing more about the setting takes nothing away. -/
+theorem hereIn_of_here {c : Core} {m : Mem 64} {i : Instr} (usual : Bool) (h : here c m = some i) : hereIn usual c m = some i := by
+  obtain ⟨dec, can⟩ := Option.filter_eq_some_iff.1 h
+  obtain ⟨fresh, able⟩ := of_decide_eq_true can
+  rw [hereIn, dec]; simp [fresh, Core.Can, able]
+
+theorem hereIn_false (c : Core) (m : Mem 64) : hereIn false c m = here c m := by unfold hereIn here; congr 1; funext i; simp [Core.Can]
 
 /-- **Math:** step(c, m) = exec(c, m, i) if the bytes of i are at pc, the core didn't write them, and i is able, and undefined if there's no such i. It reads the boxes that the
 instruction is in and whatever it loads, and writes to whatever it stores to.

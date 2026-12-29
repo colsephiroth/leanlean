@@ -96,6 +96,10 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
   set_set : ∀ c k k', set (set c k) k' = set c k'
   /-- The code is in the same memory as everything else. -/
   inMemory : T.elsewhere = none
+  /-- Every box is there, calls take up no room outside of memory, and any code will do. -/
+  there : ∀ c a, T.there c a
+  enough : ∀ c n, T.enough c n
+  accepts : ∀ code gets gives, T.accepts code gets gives
   step : ∀ {c m i}, C.here (get c) m = some i → T.chip.step (c, m) = some ((set c (C.exec (get c) m i).1, (C.exec (get c) m i).2), [])
   reads : ∀ {c m i a}, C.here (get c) m = some i → T.chip.reads (c, m) a → row (C.pc (get c)) (C.bytes i).length a ∨ C.loads (get c) i a
   writes : ∀ {c m i a}, C.here (get c) m = some i → T.chip.writes (c, m) a → C.stores (get c) i a

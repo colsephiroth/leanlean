@@ -674,7 +674,7 @@ theorem Between.call {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
   have nwords : (Passed.words 64 x').length = args.length := by rw [words, List.length_map]
   have call : Enters T theirCode (place + BitVec.ofNat 64 (start f)) next x' (c₂, m₂) theirs_ := by
     refine ⟨fun k hk => ?_, by rw [K.pc, e₂]; exact pc₂, ⟨fun i hi => ?_, fun a v hv => ?_, fun l hl a v hv => ?_⟩, K.called.2 ⟨⟨⟨fun a ha => ?_, ?_, ?_⟩, ?_, ?_⟩, text₂⟩,
-      fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩⟩
+      fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩, fun _ _ => K.there .., K.enough ..⟩
     · rw [K.code]; show m₂ _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add, loaded₂.bytes _ (by have := there.long; omega)]; exact there.get k hk
     · have hi' : i < args.length := nwords ▸ hi
@@ -1661,7 +1661,7 @@ theorem Way.again (K : Speaks P.toChip P.calls T) {p : Whole} {β γ : Type} [Pa
   -- It's as if somebody called the code with `x'`.
   have call' : Enters T p.bytes place back x' (c₃, m₁) n' := by
     refine ⟨fun k hk => (K.code ..).trans (loaded₃.bytes k hk), by rw [K.pc, e₃]; exact pc₃, ⟨fun i hi => ?_, fun a v hv => ?_, fun l hl a v hv => ?_⟩, K.called.2 ⟨⟨⟨fun a ha => ?_, evenPlace, ?_⟩, ?_, ?_⟩, ?_⟩,
-      fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩⟩
+      fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩, fun _ _ => K.there .., K.enough ..⟩
     · have hi' : i < args.length := count ▸ hi
       have val : (Passed.words 64 x')[i] = args[i].eval (Passed.words 64 x) (view l gs) := by simp only [← gives, List.getElem_map]
       refine (K.argument i (by rw [P.args_is]; omega) c₃).trans ?_

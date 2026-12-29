@@ -56,7 +56,7 @@ theorem stamp_compiled (real : RealChip)
 /-! ## Seeing it at a glance
 
 A function that's proved all the way down has a claim about `linux`, with nothing in front. One that calls C has a claim about `linuxOn real`, with a `trust_…` for
-each bit of C. `#trusts` reads the claim and says which. -/
+each bit of C. `#trusts` reads the claim and says which. `Tests/Trusts.lean` has more about that. -/
 
 /-- info: 'Tests.polynomial' trusts this code to do what it should, without a proof: Tests.square -/
 #guard_msgs in
@@ -74,7 +74,11 @@ def innocent (x : UInt64) : UInt64 := x.wrappingAdd x
 abbrev innocent.code := plusTen.code
 def Harmless : Prop := ∀ x, Returns linux innocent.code x (innocent x)
 theorem innocent.compiled (h : Harmless) (x : UInt64) : Returns linux innocent.code x (innocent x) := h x
-/-- info: 'Tests.X86.innocent' trusts this code to do what it should, without a proof: Harmless -/
+/--
+info: The claim about 'Tests.X86.innocent' has a condition that I don't know. If it can never hold, then the claim is worth nothing:
+- `Harmless`
+I couldn't prove that it never holds. That doesn't mean that it ever does.
+-/
 #guard_msgs in
 #trusts innocent
 
@@ -143,7 +147,7 @@ theorem is_a_real_call (real : RealChip) (r : real.Rest) (ready : real.ready r) 
     (loaded : ∀ i (h : i < code.length), (tryReal code).2 (0 + BitVec.ofNat 64 i) = code[i]) (slip : wordAt (tryReal code).2 296 = 100) :
     Call (linuxOn real) code 0 100 (5 : UInt64) (((tryReal code).1, r), (tryReal code).2) := by
   refine ⟨loaded, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨⟨fun _ _ => rfl, slip⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code short,
-    fun _ h => (Nat.not_lt_zero _ h).elim⟩
+    fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ => rfl
 
 /-- If it comes back with something other than `y`, then no real chip makes it right. -/
@@ -212,7 +216,7 @@ theorem plain_bytes_leave_something (real : RealChip) (r : real.Rest) (ready : r
   have call : Call (linuxOn real) lowBytePlain 0 100 (300 : UInt64) (((try300 lowBytePlain).1, r), (try300 lowBytePlain).2) := by
     refine ⟨(by decide +kernel : ∀ i (h : i < lowBytePlain.length), (try300 lowBytePlain).2 (0 + BitVec.ofNat 64 i) = lowBytePlain[i]), rfl, ⟨fun i hi => ?_, nofun, nofun⟩,
       ⟨⟨fun _ _ => rfl, (by decide +kernel : wordAt (try300 lowBytePlain).2 296 = 100)⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code (by decide),
-      fun _ h => (Nat.not_lt_zero _ h).elim⟩
+      fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ => rfl
   obtain ⟨t, run, back, has, -⟩ := (trust 300).answers _ _ _ call
   have stop {u : real.chip.S} (h : u.1.1.pc = 100) : ((linuxOn real).until 100).step u = none := ite_eq_left (c := (linuxOn real).BackAt 100 u) h
@@ -304,7 +308,7 @@ theorem polynomial_with_everything_proved (real : RealChip) (x : UInt64) : Retur
 
 /-! ## Why the condition is about `linuxOn real`
 
-C also uses instructions that our description doesn't have. For `linux`, our own thirty-five instructions, the condition would be false for such C, because it has no meaning there. The
+C also uses instructions that our description doesn't have. For `linux`, our own forty-nine instructions, the condition would be false for such C, because it has no meaning there. The
 claim would be empty, and nobody would notice: the C is right. -/
 
 @[noinline] def negative (x : UInt64) : UInt64 := x.wrappingNeg
@@ -337,6 +341,7 @@ def neg (c : Core) : Core := { c.set rax (0 - c.r rax) with pc := c.pc + 3 }
 def knowsNeg : RealChip where
   Rest := Unit
   ready _ := True
+  usual _ := false
   step := fun ((c, r), m) => if IsNeg c m then some ((neg c, r), m) else none
   reads := fun ((c, _), _) a => row c.pc 3 a
   writes _ _ := False
@@ -359,12 +364,12 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
     have f0 : m c.pc = i.bytes[0]'(bytes_pos i) := by simpa using fits 0 (bytes_pos i)
     rw [h0] at f0
     cases i with
-    | ret | jmp | jne | jae => exact absurd f0 (by simp [Instr.bytes])
+    | ret | jmp | jne | jae | toPoint | ofPoint | reckon | ask | order | ofWhole | toWhole => exact absurd f0 (by simp [Instr.bytes])
     | jmpReg s =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | call => exact absurd f0 (by simp [Instr.bytes])
-    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
+    | mov | add | sub | cmp | store | loadWord | storeWord | mul | and | or | xor | shl | shr | movne | movp | addNum | subNum | andNum | orNum | cmpNum | shlNum | shrNum =>
       have f1 : m (c.pc + 1) = _ := fits 1 (by simp [Instr.bytes])
       rw [h1] at f1; simp [Instr.bytes] at f1
     | num d | push d | pop d =>
@@ -403,7 +408,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       rw [pc₁, BitVec.add_assoc, ← BitVec.ofNat_add]; exact in_row _ _ _ (by show 3 + i < 7; omega)
     have is : IsNeg c₁ m := ⟨by have h := byte 0 (by decide); rw [show c₁.pc + BitVec.ofNat 64 0 = c₁.pc from BitVec.add_zero _] at h; exact h, byte 1 (by decide), byte 2 (by decide)⟩
     have step {m' : Mem 64} (is : IsNeg c₁ m') : knowsNeg.chip.step ((c₁, ()), m') = some (((neg c₁, ()), m'), []) := by
-      simp only [RealChip.chip, neg_is_new is, knowsNeg, ite_eq_left is, Option.map_some]
+      simp only [RealChip.chip, knowsNeg, hereIn_false, neg_is_new is, ite_eq_left is, Option.map_some]
     have again {m' : Mem 64} (same : ∀ a, row place negative.code.length a → m a = m' a) : IsNeg c₁ m' := by
       have at_ (k : Nat) (hk : k < 3) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 3 k hk))
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
@@ -414,9 +419,9 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
         cases (step (again fun a h => same a (.inr (.inl h)))).symm.trans st
         refine ⟨fun w => ?_, rfl⟩
-        simp only [RealChip.chip, neg_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
+        simp only [RealChip.chip, show knowsNeg.usual () = false from rfl, hereIn_false, neg_is_new (again fun a h => same a (.inr (.inl h)))] at w; exact w
       · intro a _ h
-        simp only [RealChip.chip, neg_is_new is] at h; exact .inr (.inl (near a h))
+        simp only [RealChip.chip, show knowsNeg.usual () = false from rfl, hereIn_false, neg_is_new is] at h; exact .inr (.inl (near a h))
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩
         exact .inr ⟨_, _, _, step is, step (again fun a h => same a (.inr (.inl h))), rfl, same⟩
     have l₂ : Loaded asChip negative.code place (neg c₁) m := ⟨l.bytes, l₁.fresh, Nat.one_dvd _⟩
@@ -427,7 +432,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       ((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
     fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 6),
-    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, trivial, trivial⟩
+    fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, ⟨trivial, trivial⟩, trivial⟩
   · match i, hi with
     | 0, _ =>
       have : s.1.1.r rdi = x.toBitVec := Option.some.inj (call.argument.words 0 (by decide : 0 < 1))

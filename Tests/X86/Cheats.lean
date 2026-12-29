@@ -35,7 +35,7 @@ theorem is_a_call (code : List Byte) (short : code.length ≤ 100) : ∃ (b : Bu
   have h : 0 < b.size := by omega
   obtain ⟨words, m200, m201⟩ := small_good h size address second
   refine ⟨b, h, ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, in_ _ rfl rfl, nofun⟩, slip_is_right short 2 200, fun a ha =>
-    ⟨apart_from_code short ((boxes a).1 ha), (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩, outside_code short, fun _ h => (no_stack h).elim⟩, words, m200, m201, boxes⟩
+    ⟨apart_from_code short ((boxes a).1 ha), (fun ⟨_, h, _⟩ => nomatch h), fun slip => ?_⟩, outside_code short, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩, words, m200, m201, boxes⟩
   · match i, hi with
     | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
     | 1, _ => exact congrArg some address.symm
@@ -160,12 +160,12 @@ theorem never_comes_back : ¬ KeepsThePromise (assemble [.num rsp 400, .ret]) :=
   have circle : (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2 := by
     refine run.induct (h := linux.until 100)
       (motive := fun t => (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2) ⟨.inl rfl, rfl, rfl⟩ ?_
-    rintro ⟨⟨r, pc, flags, wrote⟩, m⟩ u es - st ⟨at_, rfl, rfl⟩
-    have go {i : Instr} (there : pc ≠ 100) (is : Instr.decode (fun k => s.2 (pc + BitVec.ofNat 64 k)) = some i) (able : Core.Able ⟨r, pc, flags, fun _ => false⟩ i) :
-        u = Core.exec ⟨r, pc, flags, fun _ => false⟩ s.2 i := by
-      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags, fun _ => false⟩, s.2)) there).symm.trans st
-      have st : (here ⟨r, pc, flags, fun _ => false⟩ s.2).map _ = _ := st
-      rw [here_eq (c := ⟨r, pc, flags, fun _ => false⟩) (m := s.2) is (fun _ _ => rfl) able] at st; cases st; rfl
+    rintro ⟨⟨r, pc, flags, wrote, x⟩, m⟩ u es - st ⟨at_, rfl, rfl⟩
+    have go {i : Instr} (there : pc ≠ 100) (is : Instr.decode (fun k => s.2 (pc + BitVec.ofNat 64 k)) = some i) (able : Core.Able ⟨r, pc, flags, fun _ => false, x⟩ i) :
+        u = Core.exec ⟨r, pc, flags, fun _ => false, x⟩ s.2 i := by
+      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags, fun _ => false, x⟩, s.2)) there).symm.trans st
+      have st : (here ⟨r, pc, flags, fun _ => false, x⟩ s.2).map _ = _ := st
+      rw [here_eq (c := ⟨r, pc, flags, fun _ => false, x⟩) (m := s.2) is (fun _ _ => rfl) able] at st; cases st; rfl
     rcases at_ with rfl | ⟨rfl, sp⟩
     · rw [go (i := .num rsp 400) (by decide) (by decide +kernel) trivial]
       exact ⟨.inr ⟨rfl, rfl⟩, rfl, rfl⟩

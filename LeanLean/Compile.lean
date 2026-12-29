@@ -1427,7 +1427,7 @@ where
       let wy := if clear then b else answerWhole answerFits
       let both := mkApp4 (mkConst ``And.intro) (wholeIn c.type c.inst c.came) (wholeType y) wx wy
       if c.target.isAppOf ``Lib.on then mkAppN (sized ``Comes.mk) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, S, a, few, room, both] else
-      mkAppN (sized ``Works.returns) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, S, mkConst ``False, a, alone, few, room, both]
+      mkAppN (sized ``Works.returns) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, S, mkConst ``False, a, alone, few, room, both, mkConst ``True.intro]
     let claim ← match new? with
       | none => if c.target.isAppOf ``Lib.on then mkAppM ``Comes #[c.target, whole, c.came, y, S] else mkAppM ``Returns #[c.target, whole, c.came, y, S]
       | some _ => do pure <| mkAppN (sized ``Runs) (← endsAt params)
@@ -1476,7 +1476,7 @@ where
           return mkApp5 (mkConst ``Exists.elim [1]) (← inferType begins) P goal l h
         let (hyps, proof) ← if new?.isSome then do
             let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit backend.limits.args) rflTrue
-            pure (before, mkAppN (sized ``Asks.Ends.runs) ((← endsAt params) ++ #[all, alone, few, room, allWhole fitsAre[:always]]))
+            pure (before, mkAppN (sized ``Asks.Ends.runs) ((← endsAt params) ++ #[all, alone, few, room, allWhole fitsAre[:always], .lam `y c.answer (mkConst ``True.intro) .default]))
           else pure (before ++ answerFits, result all room answerFits)
         let anywhere := of `anywhere
         withLocalDeclD `linked linked fun l => do
