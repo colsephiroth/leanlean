@@ -2043,7 +2043,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if let (some a, some b) := (← forgetsProof? a, ← forgetsProof? b) then return ← ready (.again (mkAppN (mkConst ``ite us) (#[args[0]!, p, inst, a, b] ++ args[5:])) none)
     if !isPure s p && (← whnf (← inferType args[0]!)).isSort then if (← inferType args[0]!) == .sort 1 then
       -- The answer is a proof, so what's asked should be what the proof is about.
-      if let some (q, is) ← askedByBool? p then if let some inst' ← synthInstance? (mkApp (mkConst ``Decidable) q) then
+      -- But `decide q` by itself is how some questions get asked in the first place.
+      let decides := match p.getAppFnArgs with | (``Eq, #[_, b, _]) => b.isAppOf ``Decidable.decide | _ => false
+      if let some (q, is) ← if decides then pure none else askedByBool? p then if let some inst' ← synthInstance? (mkApp (mkConst ``Decidable) q) then
         let same := mkAppN (mkConst ``dite_of_same) #[args[0]!, p, q, is, inst, inst', a, b]
         let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
         return ← ready (.again (mkAppN e' args[5:]) (some (← over args[5:] same)))
@@ -5275,14 +5277,19 @@ def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
     return true
   found.get
 
-/-- Does something in here get `x`, or something with `x` in it, and also a proof? It may be about that. -/
+/-- Is there something in here whose type says something about `x`, like a proof? -/
 partial def hasProofAbout (x e : Expr) : MetaM Bool := do
   if e == x || (e.find? (· == x)).isNone then return false
   match e with
   | .lam .. => lambdaTelescope e fun _ b => hasProofAbout x b
   | .app .. =>
     let args := e.getAppArgs
-    if ← args.anyM isProof then return true
+    let mut type ← inferType e.getAppFn
+    for a in args do
+      unless type.isForall do type ← whnf type
+      let .forallE _ d b _ := type | return true
+      if (d.find? (· == x)).isSome then return true
+      type := b.instantiate1 a
     (#[e.getAppFn] ++ args).anyM (hasProofAbout x)
   | .letE _ _ v b _ => if (v.find? (· == x)).isSome then return true else hasProofAbout x (b.instantiate1 v)
   | .mdata _ b | .proj _ _ b => hasProofAbout x b
