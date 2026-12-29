@@ -2,18 +2,18 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**17 of 181 programs compile whole, and 142 of their 509 functions. 750 of 750 calls give the same answer as Lean's own code.**
+**17 of 181 programs compile whole, and 143 of their 509 functions. 753 of 753 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 48 | 26 | 86 | Compiling takes too long, or too much memory |
+| 48 | 27 | 86 | Compiling takes too long, or too much memory |
 | 30 | 25 | 40 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
 | 23 | 13 | 43 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 21 | 7 | 27 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
 | 18 | 2 | 56 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 17 | 3 | 28 | The compiler's own proof doesn't check |
+| 16 | 3 | 27 | The compiler's own proof doesn't check |
 | 14 | 3 | 20 | Types that it can't describe yet |
 | 10 | 6 | 15 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 10 | 2 | 13 | Something else |
@@ -35,7 +35,7 @@
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 10 of 93 | 48 of 185 |
+| `HumanEval` | 10 of 93 | 49 of 185 |
 | `compile` | 7 of 75 | 63 of 220 |
 | `compile_bench` | 0 of 13 | 31 of 104 |
 
@@ -329,7 +329,6 @@
 ## The compiler's own proof doesn't check
 
 - HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
-- HumanEval/HumanEval155, `Tally.log`: (kernel) application type mismatch LeanLean.Fine.number_free (id (LeanLean.Fine.perm List.perm_middle (id h✝¹))) argument has type LeanLean.Fine LeanLean.leanCounts desk (P.bytes 64).out (LeanLean.Holder.value d_word (LeanLean.mad
 - HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
 - compile/append, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
