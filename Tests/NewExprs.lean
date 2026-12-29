@@ -37,6 +37,9 @@ def newHashedLine (deep : List Bool) : String :=
   let h := deep.foldr Values.Hashed.one .leaf
   s!"try;{sayHashed h};;\{{right [("Exprs.oneDeeper", "same", sayHashed (oneDeeper h)), ("Exprs.nodesOfNew", "same", sayList sayWord (nodesOfNew h))]}}"
 
+/-- How many parts a name has. A function that goes through all of them needs more stack for more parts. -/
+def partsOf : Name → Nat | .anonymous => 0 | .str p _ | .num p _ => partsOf p + 1
+
 def newNameLines (big : Bool) (n : Name) : IO (List String) := do
   let s ← pick "" ["x", "succ", "é∀", "_@.a.long.name.that.takes.more.than.one.word", "1234567", "12345678"]
   let i ← pick 0 [1, 7, 2 ^ 62, 2 ^ 63 - 1, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 70 + 5]
@@ -49,7 +52,7 @@ def newNameLines (big : Bool) (n : Name) : IO (List String) := do
     ("Lean.Name.replacePrefix", "same", s!"{sayName (n.replacePrefix p q)},{sayName p},{sayName q}"), ("Lean.mkLevelParam", "same", sayLevel (mkLevelParam n)), ("Lean.mkLevelMVar", "same", sayLevel (mkLevelMVar ⟨n⟩)),
     ("Lean.mkFVar", "same", sayExpr (mkFVar ⟨n⟩)), ("Lean.mkMVar", "same", sayExpr (mkMVar ⟨n⟩)), ("Lean.mkConst", "same", s!"{sayExpr (mkConst n l)},{sayList sayLevel l}"),
     ("Lean.mkLambda", "same", s!"{sayExpr (mkLambda n info t b)},{sayInfo info},{sayExpr t},{sayExpr b}"), ("Lean.mkForall", "same", s!"{sayExpr (mkForall n info t b)},{sayInfo info},{sayExpr t},{sayExpr b}"),
-    ("Lean.mkProj", "same", s!"{sayExpr (mkProj n i' b)},{sayNat i'},{sayExpr b}"), ("Exprs.plainLet", "same", s!"{sayExpr (plainLet n t v b)},{sayExpr t},{sayExpr v},{sayExpr b}")]}}"]
+    ("Lean.mkProj", "same", s!"{sayExpr (mkProj n i' b)},{sayNat i'},{sayExpr b}"), ("Exprs.plainLet", "same", s!"{sayExpr (plainLet n t v b)},{sayExpr t},{sayExpr v},{sayExpr b}"), ("high", "", toString (partsOf n))]}}"]
 def newLevelLine (l m : Level) (k : Nat) : String :=
   s!"try;{sayLevel l};;\{{right [("Lean.mkLevelSucc", "same", sayLevel (mkLevelSucc l)), ("Lean.mkLevelMax", "same", s!"{sayLevel (mkLevelMax l m)},{sayLevel m}"), ("Lean.mkLevelIMax", "same", s!"{sayLevel (mkLevelIMax l m)},{sayLevel m}"),
     ("Lean.Level.addOffset", "same", s!"{sayLevel (l.addOffset k)},{sayNat k}"), ("Lean.mkSort", "same", sayExpr (mkSort l)), ("Exprs.levelNumber", "register", toString (levelNumber l))]}}"

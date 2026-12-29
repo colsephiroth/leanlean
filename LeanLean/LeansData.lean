@@ -35,6 +35,9 @@ def constSteps (name : Name) (us : List Level) : UInt64 := exprData (byItself (m
 /-- The number that Lean keeps in a constant. It goes through the whole list of levels three times, so there's a lot to remember on the way, and it's a function of its own. -/
 @[noinline] def constData (name : @& Name) (us : @& List Level) : UInt64 := (Expr.const name us).data
 
+/-- `x`. When the program makes `x`, `f x` goes in its cell too, and that's `v`. The machine works out `v` first. -/
+@[reducible] def withKept.{u, v} {α : Type u} {β : Type v} (x : α) (_f : α → β) (_v : β) : α := x
+
 /-! ## What the compiler knows about them -/
 
 

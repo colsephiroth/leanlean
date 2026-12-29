@@ -27,9 +27,6 @@ set_option linter.panic false
 theorem word_of {x : UInt64} {n : Word} (h : n = x.toBitVec) : x = .ofBitVec n := h ▸ rfl
 theorem of_word {x n : UInt64} (h : n = x) : n.toBitVec = x.toBitVec := h ▸ rfl
 
-/-- `x`. When the program makes `x`, `f x` goes in its cell too, and that's `v`. The machine works out `v` first. -/
-@[reducible] def withKept.{u, v} {α : Type u} {β : Type v} (x : α) (_f : α → β) (_v : β) : α := x
-
 /-- What `f.compiled` needs to know about the second function of `f`. -/
 structure Low where
   name  : Name
@@ -2259,9 +2256,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if m == .gone || idle[i]?.getD false then continue
     -- Whether a loop goes on is something to do, and not something to keep.
     if (← whnfR (← inferType args[i]!)).isAppOf ``ForInStep then if ← settled s args[i]! then continue
-    -- Neither is there anything to make for a structure with only one thing in it, or for one that somebody just took apart, when this function gets opened up anyway. If it uses a new value only once, that can wait too: then it's clear
-    -- in there which constructor it is.
-    if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if s.known.any (·.now?.any (·.1 == args[i]!)) || (← onlyField? k.induct).isSome || (← usesOnce c i) then if ← settled s args[i]! then continue
+    -- Neither is there anything to make for a structure with only one thing in it, or for one that somebody just took apart, when this function gets opened up anyway. If it uses a new literal only once, that can wait too: then it's
+    -- clear in there which hash it needs.
+    if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if s.known.any (·.now?.any (·.1 == args[i]!)) || (← onlyField? k.induct).isSome || (k.induct == ``Literal && (← usesOnce c i)) then if ← settled s args[i]! then continue
     -- A number that's in a register can stay there, because the function doesn't get it: it gets opened up right here.
     if opens && native && m == .linked && isSmall args[i]! && !s.isValue args[i]! && (numeral? args[i]!).isNone then if (← whnfR (← inferType args[i]!)).isConstOf ``Nat then continue
     let spot ← find s args[i]! (m == .linked)
@@ -2324,6 +2321,9 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
   | (``Char.ofNat, #[n]) => if (numeral? n).isNone then return ← ready (.again (mkApp (mkConst ``letterOf) n) (some (mkApp (mkConst ``letterOf_is) n)))
   | (``UInt32.ofBitVec, #[b]) => if let some (_, n, h) := b.app3? ``BitVec.ofNatLT then return ← ready (.again (mkApp2 (mkConst ``UInt32.ofNatLT) n h) none)
   | (c@``UInt32.ofNatLT, #[n, h]) | (c@``UInt16.ofNatLT, #[n, h]) | (c@``UInt8.ofNatLT, #[n, h]) | (c@``UInt64.ofNatLT, #[n, h]) =>
+    -- A `Nat` from 2⁶³ on has a block, also if it fits in 64 bits. Then its lowest word is all of it.
+    if c == ``UInt64.ofNatLT && !((numeral? n).isSome || (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64))) then
+      return ← ready (.again (mkApp (mkConst ``lowOf) n) (some (← mkEqTrans (← mkAppOptM ``UInt64.ofNatLT_eq_ofNat #[n, h]) (mkApp (mkConst ``low_of) n))))
     -- The proof says that it fits, so all that's needed is the number itself.
     let spot ← find s n false
     unless spot.todo matches .done do return some (spot.inside fun z => mkApp2 (mkConst c) z h)

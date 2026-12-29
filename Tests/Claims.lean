@@ -93,7 +93,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   let of (names : List Name) := names.any (·.isPrefixOf f)
   -- Lean's own C for the numbers in its values. Every new one that a test makes has such a number in it.
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
-  if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.getPrefix == `Lean && "mk".isPrefixOf f.getString!) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
+  if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.components matches `Lean :: _ && f.components[1]?.any fun n => "mk".isPrefixOf n.toString) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
   if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt] then return .inside
   if c.isC then return .called "code" none
