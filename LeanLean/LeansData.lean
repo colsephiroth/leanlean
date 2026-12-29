@@ -12,14 +12,31 @@ open Lean
 def markIn (marks bit : UInt64) : Bool := marks &&& bit == bit
 
 /-- `Expr.mkData`, with its four `Bool`s as the four lowest bits of `marks`. Lean keeps the range in 20 bits, and stops the whole program if it's larger. Here it's 0 then, and nobody asks for that. -/
-@[irreducible] def exprData (h : UInt32) (range : Nat) (depth : UInt32) (marks : UInt64) : Expr.Data :=
-  if range ≤ 1048575 then Expr.mkData h range depth (markIn marks 1) (markIn marks 2) (markIn marks 4) (markIn marks 8) else (show UInt64 from 0)
+@[irreducible] def exprData (h : UInt32) (range : Nat) (depth : UInt32) (marks : UInt64) : UInt64 :=
+  if range ≤ 1048575 then Expr.mkData h range depth (markIn marks 1) (markIn marks 2) (markIn marks 4) (markIn marks 8) else 0
 
 /-- `Level.mkData`, with its two `Bool`s as the two lowest bits of `marks`. Lean keeps the depth in 24 bits, and does the same if it's larger. -/
-@[irreducible] def levelData (h : UInt64) (depth : Nat) (marks : UInt64) : Level.Data :=
-  if depth ≤ 16777215 then Level.mkData h depth (markIn marks 1) (markIn marks 2) else (show UInt64 from 0)
+@[irreducible] def levelData (h : UInt64) (depth : Nat) (marks : UInt64) : UInt64 :=
+  if depth ≤ 16777215 then Level.mkData h depth (markIn marks 1) (markIn marks 2) else 0
+
+/-- `b.toUInt64` -/
+@[noinline] def bitFor (b : Bool) : UInt64 := if b = true then 1 else 0
+theorem bitFor_is (b : Bool) : b.toUInt64 = bitFor b := by cases b <;> rfl
+
+/-- `x`, a number that takes many steps. It gets a function of its own if there are more numbers to remember on the way. -/
+def byItself {α : Type} (x : α) : α := x
+
+/-- What Lean's C has to know about the levels of a constant: is there an open one, and is there a parameter? -/
+@[noinline] def levelMarks (us : @& List Level) : UInt64 := bitFor (us.any Level.hasMVar) <<< 2 ||| bitFor (us.any Level.hasParam) <<< 3
+
+/-- The same as `constData`, the way that Lean's own C gets it. -/
+def constSteps (name : Name) (us : List Level) : UInt64 := exprData (byItself (mixHash 5 (mixHash name.hash (hash us)))).toUInt32 0 0 (levelMarks us)
+
+/-- The number that Lean keeps in a constant. It goes through the whole list of levels three times, so there's a lot to remember on the way, and it's a function of its own. -/
+@[noinline] def constData (name : @& Name) (us : @& List Level) : UInt64 := (Expr.const name us).data
 
 /-! ## What the compiler knows about them -/
+
 
 /-- One bit, as a number. -/
 theorem bit_of (x : UInt64) : ((x.land 1) == 1).toUInt64 = x &&& 1 := by
@@ -48,9 +65,6 @@ def marksOf₂ (a b : UInt64) : UInt64 := a ||| b <<< 1
 @[noinline] def largest (a b c : UInt32) : UInt32 := larger (larger a b) c
 /-- One less, but 0 stays 0. -/
 @[noinline] def oneLess (a : UInt32) : UInt32 := if _h : a = 0 then 0 else a - 1
-/-- `b.toUInt64` -/
-@[noinline] def bitFor (b : Bool) : UInt64 := if b = true then 1 else 0
-theorem bitFor_is (b : Bool) : b.toUInt64 = bitFor b := by cases b <;> rfl
 /-- One of two numbers. -/
 @[noinline] def oneOf (yes : Bool) (a b : UInt32) : UInt32 := if yes = true then a else b
 
@@ -67,15 +81,17 @@ theorem one_more (x : UInt32) (h : x ≤ 16777214) : x.toNat + 1 = (x + 1).toNat
   have : (x + 1).toNat = x.toNat + 1 := by rw [UInt32.toNat_add]; exact Nat.mod_eq_of_lt (by show x.toNat + 1 < 4294967296; omega)
   exact ⟨this.symm, by omega⟩
 
-/-- `x`, a number that takes many steps. It gets a function of its own if there are more numbers to remember on the way. -/
-def byItself {α : Type} (x : α) : α := x
-
 /-- `x`, but no program can work it out: Lean itself stops there. -/
 def cannot {α : Type} (x : α) : α := x
 
 theorem mkData_expr (h : UInt32) (r : Nat) (depth : UInt32) (a b c d : Bool) (m : UInt64) (is : marksOf a.toUInt64 b.toUInt64 c.toUInt64 d.toUInt64 = m) (small : r ≤ 1048575) :
     Expr.mkData h r depth a b c d = exprData h r depth m := by
   have := marks_four a b c d; dsimp only at this; rw [marksOf] at is; rw [is] at this; rw [exprData]; exact ((ite_eq_left small).trans (by rw [this.1, this.2.1, this.2.2.1, this.2.2.2])).symm
+theorem data_const (name : Name) (us : List Level) : (Expr.const name us).data = constSteps name us := by
+  refine (mkData_expr _ 0 0 false false (us.any Level.hasMVar) (us.any Level.hasParam) (levelMarks us) ?_ (Nat.zero_le _)).trans ?_
+  · rw [levelMarks, marksOf, ← bitFor_is, ← bitFor_is, show false.toUInt64 = 0 from rfl]
+    simp
+  · rfl
 theorem mkData_level (h : UInt64) (r : Nat) (a b : Bool) (m : UInt64) (is : marksOf₂ a.toUInt64 b.toUInt64 = m) (small : r ≤ 16777215) :
     Level.mkData h r a b = levelData h r m := by
   have := marks_two a b; dsimp only at this; rw [marksOf₂] at is; rw [is] at this; rw [levelData]; exact ((ite_eq_left small).trans (by rw [this.1, this.2])).symm
@@ -220,7 +236,7 @@ def fromC (e : Expr) : MetaM (Expr × Expr) := do
       let args := now.getAppArgs
       let alone (x : Expr) : MetaM Expr := return mkApp2 (mkConst ``byItself) (← inferType x) x
       pure (mkAppN f ((args.set! 0 (← alone args[0]!)).set! (args.size - 1) (← alone args.back!)))
-    let now := mkApp2 (mkConst ``byItself) α now
+    let now := mkApp2 (mkConst ``byItself) (mkConst ``UInt64) now
     return (now, saying (eqOf α e now) (← mkEqTrans h (← mkCongrArg around is')))
   let itself := mkApp2 (mkConst ``rfl [1]) nat r
   if let some small ← isBelow? r limit then

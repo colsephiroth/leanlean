@@ -2186,7 +2186,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if let some spot ← fieldsOf s a info' then return spot.inside fun z => mkAppN f (args.map fun x => if x == a then z else x)
       later := later.replace fun x => if x == a then some (.sort .zero) else none
     if later == e then if let some spot ← fieldsOf s e info then return spot
-    return ← ready (.again (← first.foldlM (init := e) fun x h => do mkAppM ``withKept #[x, h.appFn!, ← workedOut h]) none)
+    let worked (h : Expr) : MetaM Expr := if h.isAppOf ``Expr.data && c == ``Expr.const then pure (mkAppN (mkConst ``constData) args) else workedOut h
+    return ← ready (.again (← first.foldlM (init := e) fun x h => do mkAppM ``withKept #[x, h.appFn!, ← worked h]) none)
   if c == ``withKept && args.size == 5 then
     let (x, h) := (args[2]!, args[4]!)
     let role ← roleOf args[1]!
@@ -2736,7 +2737,9 @@ partial def outOfPart (s : Now) (e : Expr) (nats loads : Bool) : MetaM (Option (
 /-- The computed field `e`, of the value `x`. Once it's clear which constructor that is, there's a name for it. -/
 partial def hidden (s : Now) (e x : Expr) : MetaM Spot := do
   let put (z : Expr) := mkApp e.appFn! z
-  if x.getAppFn.constName?.bind (← getEnv).find? matches some (.ctorInfo _) then return { todo := .again (← workedOut e) none, e }
+  if x.getAppFn.constName?.bind (← getEnv).find? matches some (.ctorInfo _) then
+    if e.isAppOf ``Expr.data then if let (``Expr.const, args) := x.getAppFnArgs then return { todo := .again (mkAppN (mkConst ``constSteps) args) (some (mkAppN (mkConst ``data_const) args)), e }
+    return { todo := .again (← workedOut e) none, e }
   let spot ← find s x true
   unless spot.todo matches .done do return spot.inside put
   let some { now? := some (now, is, parts), .. } := s.knownFor x | return { todo := if ← hasOwn x then .text else .look x, e }
