@@ -32,7 +32,7 @@ def keysOf (names : Array Name) : NameMap String := Id.run do
 /-- Leave out what there's nothing to say about. -/
 def obj (l : List (String × Json)) : Json := Json.mkObj (l.filter fun (_, j) => !(j matches .null | .str "" | .bool false) && !(match j with | .arr a => a.isEmpty | _ => false))
 
-partial def entryJson (e : Words.Entry) : Json := obj [("label", e.label), ("says", e.says), ("why", e.why), ("inner", Json.arr (e.inner.map entryJson))]
+partial def entryJson (e : Words.Entry) : Json := obj [("label", e.label), ("also", toJson e.also), ("says", e.says), ("why", e.why), ("inner", Json.arr (e.inner.map entryJson))]
 
 def docJson (d : Words.Doc) (tried : Array Tried) : Json := obj [
   ("first", d.first),

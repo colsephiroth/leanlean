@@ -37,27 +37,30 @@ const uses = s => { const l = list_(s.uses), f = list_(s.found); return l.length
 const brings = (s, pens) => { const l = list_(s.brings).filter(([n, t]) => !/^(Nat|Int|Bool|\w*Word|UInt\d+)$/.test(t)); return l.length ? `<div class="brings"><span>with</span>${l.map(([n, t]) => `<div class="lean">${n ? `<b>${esc(n)}</b> : ` : ''}${pens.lean(t)}</div>`).join('')}</div>` : '' };
 /** Is this one a helper that only its own file can use? */
 let helper = false;
-function row(lean, e, problems, pens, { state, reason = true } = {}) {
+function row(lean, e, problems, pens, { state, with_ } = {}) {
   const wrong = problems.filter(p => p.wrong), missing = problems.filter(p => !p.wrong), s = state || (wrong.length ? 'wrong' : missing.length ? 'missing' : 'ok');
   return `<div class="row"><div>${lean}</div><div class="seam"><i class="${s == 'ok' ? '' : s}" title="${{ ok: 'Lean has this step, and it has words', missing: 'Words are missing', wrong: "The words don't fit", plain: 'Needs no words' }[s]}">${{ ok: '✓', wrong: '✕' }[s] || ''}</i></div><div>
-${e?.says ? `<p class="says hand">${firstBold(cap(e.says), pens)}</p>` : ''}${e?.why ? `<p class="why hand">${e.says ? `<b>Why:</b> ${words(e.why, pens)}` : words(cap(e.why), pens)}</p>` : ''}
+${with_ ? `<p class="note" style="margin-top:4px">Goes with <span class="lab">${esc(with_)}</span>, above.</p>` : ''}${!with_ && e?.says ? `<p class="says hand">${firstBold(cap(e.says), pens)}</p>` : ''}${!with_ && e?.why ? `<p class="why hand">${e.says ? `<b>Why:</b> ${words(e.why, pens)}` : words(cap(e.why), pens)}</p>` : ''}
 ${problems.map(p => `<p class="gap${p.wrong ? ' wrong' : ''}">${words(p.text)}</p>`).join('')}${s == 'plain' ? `<p class="note" style="margin-top:4px">${helper ? "It's in a helper, so it can do without words." : "It follows from what's there already, so it needs no words."}</p>` : ''}</div></div>`;
 }
+/** The words for this step, if there are some. One explanation can be about several, and then it stands next to the first. */
+const about_ = (l, label) => l.find(e => e.label == label || e.also?.includes(label)), goneOf = (l, there) => l.flatMap(e => [e.label, ...list_(e.also)].filter(x => !there.includes(x)).map(x => x == e.label ? e : { label: x }));
 const of = (d, name, label) => list_(d.problems).filter(p => p.part == name && (p.label || '') == label);
 function stepRows(d, pens, steps, written, under = '', deep = 0) {
   const kinds = { fact: 'a fact on the way', case: 'a case', part: 'a part of the claim', end: 'the end' };
   const known = steps.map(s => {
-    const full = under ? `${under} / ${s.label}` : s.label, e = written.find(e => e.label == s.label), p = of(d, 'Proof', full);
-    const inner = list_(s.inner).length ? (s.opens || list_(e?.inner).length ? `<div class="rows sub">${stepRows(d, pens, s.inner, list_(e?.inner), full, deep + 1)}</div>` : '') : '';
-    return row(`<span class="lab">${esc(s.label)}</span><span>${kinds[s.kind]}</span>${s.says ? `<div class="lean">${pens.lean(s.says)}</div>` : ''}${brings(s, pens)}${uses(s)}${inner ? '' : list_(s.inner).length ? `<div class="by">${plural(s.inner.length, 'smaller step')} inside</div>` : ''}`, e, p, pens, { state: !e && !p.length ? 'plain' : undefined }) + inner;
+    const full = under ? `${under} / ${s.label}` : s.label, e = about_(written, s.label), p = of(d, 'Proof', full), own = e?.label == s.label;
+    const inner = list_(s.inner).length ? (s.opens || own && list_(e.inner).length ? `<div class="rows sub">${stepRows(d, pens, s.inner, own ? list_(e.inner) : [], full, deep + 1)}</div>` : '') : '';
+    return row(`<span class="lab">${esc(s.label)}</span><span>${kinds[s.kind]}</span>${s.says ? `<div class="lean">${pens.lean(s.says)}</div>` : ''}${brings(s, pens)}${uses(s)}${inner ? '' : list_(s.inner).length ? `<div class="by">${plural(s.inner.length, 'smaller step')} inside</div>` : ''}`, e, p, pens, { state: !e && !p.length ? 'plain' : undefined, with_: e && !own ? e.label : '' }) + inner;
   });
-  const gone = written.filter(e => !steps.some(s => s.label == e.label)).map(e => row('<p class="gap wrong">The proof has no such step.</p>', e, of(d, 'Proof', under ? `${under} / ${e.label}` : e.label), pens));
+  const gone = goneOf(written, steps.map(s => s.label)).map(e => row('<p class="gap wrong">The proof has no such step.</p>', e, of(d, 'Proof', under ? `${under} / ${e.label}` : e.label), pens));
   return known.join('') + gone.join('');
 }
-const wayRows = (d, pens) => list_(d.ways).map(w => row(`<span class="lab">${pens.lean(w.label)}</span>${w.again ? '<span>calls itself</span>' : ''}<div class="lean"><span class="by">gives</span> ${pens.lean(w.gives)}</div>`, entries(d, 'Ways').find(e => e.label == w.label), of(d, 'Ways', w.label), pens)).join('')
-  + entries(d, 'Ways').filter(e => !list_(d.ways).some(w => w.label == e.label)).map(e => row('<p class="gap wrong">The function has no such way.</p>', e, of(d, 'Ways', e.label), pens)).join('');
-const condRows = (d, pens) => list_(d.conds).map(c => row(`<span class="lab">${esc(c.name)}</span><div class="lean">${pens.lean(c.says)}</div>`, entries(d, 'If').find(e => e.label == c.name), of(d, 'If', c.name), pens)).join('')
-  + entries(d, 'If').filter(e => !list_(d.conds).some(c => c.name == e.label)).map(e => row('<p class="gap wrong">The claim has no such condition.</p>', e, of(d, 'If', e.label), pens)).join('');
+const withOf = (l, label) => { const e = about_(l, label); return e && e.label != label ? e.label : '' };
+const wayRows = (d, pens) => list_(d.ways).map(w => row(`<span class="lab">${pens.lean(w.label)}</span>${w.again ? '<span>calls itself</span>' : ''}<div class="lean"><span class="by">gives</span> ${pens.lean(w.gives)}</div>`, about_(entries(d, 'Ways'), w.label), of(d, 'Ways', w.label), pens, { with_: withOf(entries(d, 'Ways'), w.label) })).join('')
+  + goneOf(entries(d, 'Ways'), list_(d.ways).map(w => w.label)).map(e => row('<p class="gap wrong">The function has no such way.</p>', e, of(d, 'Ways', e.label), pens)).join('');
+const condRows = (d, pens) => list_(d.conds).map(c => row(`<span class="lab">${esc(c.name)}</span><div class="lean">${pens.lean(c.says)}</div>`, about_(entries(d, 'If'), c.name), of(d, 'If', c.name), pens, { with_: withOf(entries(d, 'If'), c.name) })).join('')
+  + goneOf(entries(d, 'If'), list_(d.conds).map(c => c.name)).map(e => row('<p class="gap wrong">The claim has no such condition.</p>', e, of(d, 'If', e.label), pens)).join('');
 
 /* ---- what one claim says, and how its proof goes */
 const both = (lean, math, pens) => `<div class="two"><div><h4>In Lean</h4><pre>${pens.lean(lean)}</pre></div><div><h4>In math</h4>${math ? `<p class="math">${pens.math(math)}</p>` : '<p class="gap">Nobody has written the math.</p>'}</div></div>`;
@@ -133,7 +136,7 @@ const trust = d => { const l = list_(d.trusted).map(i => H.trusted[i]); return l
 /* ---- does it all fit? */
 function count(l) {
   const c = { ways: [0, 0], steps: [0, 0], conds: [0, 0], examples: [0, 0], refuses: [0, 0], wrong: 0, missing: 0 };
-  const go = (s, w, d, under) => { for (const x of s) { const e = w.find(e => e.label == x.label), full = under ? `${under} / ${x.label}` : x.label; if (x.needs || e) { c.steps[1]++; if (e?.says && e.why && !of(d, 'Proof', full).length) c.steps[0]++ } if (x.opens) go(list_(x.inner), list_(e?.inner), d, full) } };
+  const go = (s, w, d, under) => { for (const x of s) { const e = about_(w, x.label), full = under ? `${under} / ${x.label}` : x.label; if (x.needs || e) { c.steps[1]++; if (e?.says && e.why && !of(d, 'Proof', full).length) c.steps[0]++ } if (x.opens) go(list_(x.inner), list_(e?.inner), d, full) } };
   for (const d of l) {
     c.wrong += list_(d.problems).filter(p => p.wrong).length; c.missing += list_(d.problems).filter(p => !p.wrong).length;
     for (const w of list_(d.ways)) { c.ways[1]++; if (!of(d, 'Ways', w.label).length) c.ways[0]++ }

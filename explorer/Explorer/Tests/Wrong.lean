@@ -94,4 +94,24 @@ theorem twice_larger (n : Nat) (positive : 0 < n) : n < twice n := by unfold twi
 **Proof:** that's how `twice` is defined. -/
 theorem twice_eq (n : Nat) : twice n = n + n := rfl
 
+/-- **Math:** apart(a, b) ≤ a + b
+
+**English:** two numbers are never further apart than both together.
+
+**Extra:** one explanation for several small steps. Lean has a new one, and one of those with words is gone.
+
+**Proof:** both answers are small enough.
+- `one`, `other`, `third`: taking away gives less.
+  Why: that's how it goes with natural numbers.
+- `a < b`, `¬a < b`: so it holds both ways.
+  Why: the answer is one of the two. -/
+theorem apart_le (a b : Nat) : apart a b ≤ a + b := by
+  have one : b - a ≤ a + b := by omega
+  have other : a - b ≤ a + b := by omega
+  have added : 0 ≤ a := by omega
+  unfold apart
+  split
+  · exact one
+  · exact other
+
 end Explorer.Tests.Wrong

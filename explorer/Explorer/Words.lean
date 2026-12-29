@@ -32,6 +32,8 @@ namespace Explorer.Words
 /-- What somebody wrote about one step, one way, one condition or one piece of wrong code. -/
 structure Entry where
   label : String
+  /-- More of them that these words are about, "- `a`, `b`: says". Several small steps can be one thing to a reader. -/
+  also  : Array String := #[]
   /-- Behind the label, if it's there: what the step says in Lean, `h : a < b`. -/
   lean  : Option String := none
   says  : String := ""
@@ -84,10 +86,15 @@ def entry? (s : String) : Option Entry :=
   match (s.dropPrefix? "- `").map (·.copy.splitOn "`:") with
   | some (label :: says :: more) =>
     let says := trim ("`:".intercalate (says :: more))
-    match label.splitOn " : " with
-    | l :: t :: ts => some { label := l, lean := some (" : ".intercalate (t :: ts)), says }
-    | _ => some { label, says }
+    match label.splitOn "`, `" with
+    | l :: m :: ms => some { label := l, also := (m :: ms).toArray, says }
+    | _ => match label.splitOn " : " with
+      | l :: t :: ts => some { label := l, lean := some (" : ".intercalate (t :: ts)), says }
+      | _ => some { label, says }
   | _ => none
+
+def Entry.labels (e : Entry) : Array String := #[e.label] ++ e.also
+def Entry.about (e : Entry) (label : String) : Bool := e.labels.contains label
 
 /-- Put more text behind an entry: behind its reason if it has one by now. -/
 def Entry.more (e : Entry) (s : String) : Entry :=

@@ -59,4 +59,9 @@ run_cmd look `twice_larger
 #guard_msgs in
 run_cmd look `twice_eq
 
+/-- info: wrong: There's no step `third` any more. These have no words yet: `added`
+missing: The step `added` has no words. Lean says: 0 ≤ a -/
+#guard_msgs in
+run_cmd look `apart_le
+
 end Explorer.Tests

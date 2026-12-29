@@ -59,6 +59,8 @@ The steps don't come from the comment. The tool reads them out of the proof that
 Only the outer steps need words. If a case has a proof with two or more steps in it, those need words too. What `omega`, `simp` or `grind` finds is one step, however long it is. And a step that follows by plain logic from what's there
 needs none: the page shows it and says so.
 
+Several small steps can be one thing to a reader. Then one entry can be about all of them: ``- `small`, `short`: it all fits``, with their names one after the other. A new step still needs to get into one of them.
+
 If a label has more in it, like `` `h : a < b` ``, then that has to be what Lean says there. So the words can't go on talking about an older version of a step.
 
 ## What gets checked, and what doesn't

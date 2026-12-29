@@ -59,23 +59,28 @@ partial def lineUp (part what : String) (places : Array Place) (entries : Array 
   let mut last := 0
   let mut seen : Std.HashSet String := {}
   for e in entries do
-    let some k := places.findIdx? (·.label == e.label) |
-      let near := places.filter fun p => !entries.any (·.label == p.label)
-      out := out.push ⟨.wrong, part, full e.label, s!"There's no {what} `{e.label}` {if under == "" then "" else s!"in `{under}` "}any more.{if near.isEmpty then "" else s!" These have no words yet: {", ".intercalate (near.toList.map fun p => s!"`{p.label}`")}"}"⟩
-      continue
-    if seen.contains e.label then out := out.push ⟨.wrong, part, full e.label, s!"`{e.label}` is there twice."⟩
-    seen := seen.insert e.label
-    if k < last then out := out.push ⟨.wrong, part, full e.label, s!"`{e.label}` comes earlier in the Lean than in the words."⟩
-    last := max last k
-    let p := places[k]!
-    if let some l := e.lean then unless tight l == tight p.says do
-      out := out.push ⟨.wrong, part, full e.label, s!"The words are about `{e.label} : {l}`, and Lean has `{e.label} : {p.says}` now."⟩
-    if e.says == "" then out := out.push ⟨.missing, part, full e.label, s!"`{e.label}` has no explanation: what's true there?"⟩
-    if e.why == "" && !p.bare then out := out.push ⟨.missing, part, full e.label, s!"`{e.label}` has no reason: a line with \"Why:\" says what makes it true."⟩
-    out := out ++ lineUp part what p.inner e.inner (strict && p.inner.any (·.needs)) (full e.label)
+    let mut first := true
+    for l in e.labels do
+      let some k := places.findIdx? (·.label == l) |
+        let near := places.filter fun p => !entries.any (·.about p.label)
+        out := out.push ⟨.wrong, part, full l, s!"There's no {what} `{l}` {if under == "" then "" else s!"in `{under}` "}any more.{if near.isEmpty then "" else s!" These have no words yet: {", ".intercalate (near.toList.map fun p => s!"`{p.label}`")}"}"⟩
+        continue
+      if seen.contains l then out := out.push ⟨.wrong, part, full l, s!"`{l}` is there twice."⟩
+      seen := seen.insert l
+      let p := places[k]!
+      if first then
+        if k < last then out := out.push ⟨.wrong, part, full l, s!"`{l}` comes earlier in the Lean than in the words."⟩
+        last := max last k
+        if let some t := e.lean then unless tight t == tight p.says do
+          out := out.push ⟨.wrong, part, full l, s!"The words are about `{l} : {t}`, and Lean has `{l} : {p.says}` now."⟩
+        if e.says == "" then out := out.push ⟨.missing, part, full l, s!"`{l}` has no explanation: what's true there?"⟩
+        if e.why == "" && !p.bare then out := out.push ⟨.missing, part, full l, s!"`{l}` has no reason: a line with \"Why:\" says what makes it true."⟩
+      -- Words inside of an entry are about the first of its steps.
+      out := out ++ lineUp part what p.inner (if first then e.inner else #[]) (strict && p.inner.any (·.needs)) (full l)
+      first := false
   if strict || !entries.isEmpty then
     for p in places do
-      if p.needs && !entries.any (·.label == p.label) then out := out.push ⟨.missing, part, full p.label, s!"The {what} `{full p.label}` has no words. Lean says: {p.says}"⟩
+      if p.needs && !entries.any (·.about p.label) then out := out.push ⟨.missing, part, full p.label, s!"The {what} `{full p.label}` has no words. Lean says: {p.says}"⟩
   return out
 
 /-! ## Names in the text -/

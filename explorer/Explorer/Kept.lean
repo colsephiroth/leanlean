@@ -30,9 +30,9 @@ def Line.ofText? (s : String) : Option Line := match s.splitOn " | " with
   | _ => none
 
 partial def stepLines (under : String) (steps : Array Step) (entries : Array Words.Entry) : Array Line := steps.flatMap fun s =>
-  match entries.find? (·.label == s.label) with
+  match entries.find? (·.about s.label) with
   | none => #[]
-  | some e => #[{ at_ := s!"{under} / {s.label}", lean := Words.one s.says, words := mark (e.says ++ e.why) }] ++ stepLines s!"{under} / {s.label}" s.inner e.inner
+  | some e => #[{ at_ := s!"{under} / {s.label}", lean := Words.one s.says, words := mark (e.says ++ e.why) }] ++ stepLines s!"{under} / {s.label}" s.inner (if e.label == s.label then e.inner else #[])
 
 def linesFor (e : Entry) : Array Line := Id.run do
   let i := e.item
@@ -41,8 +41,8 @@ def linesFor (e : Entry) : Array Line := Id.run do
   let part (p : String) := ((i.doc.part? p).map (·.entries)).getD #[]
   let text (p : String) := (i.doc.text? p).getD ""
   let mut out := #[{ at_ := n, lean := Words.one i.code, words := mark (text "Math" ++ text "English") }]
-  for c in i.conds do if let some w := (part "If").find? (·.label == c.name) then out := out.push { at_ := s!"{n} / {c.name}", lean := Words.one c.says, words := mark w.says }
-  for w in i.ways do if let some x := (part "Ways").find? (·.label == w.label) then out := out.push { at_ := s!"{n} / {w.label}", lean := Words.one w.gives, words := mark (x.says ++ x.why) }
+  for c in i.conds do if let some w := (part "If").find? (·.about c.name) then out := out.push { at_ := s!"{n} / {c.name}", lean := Words.one c.says, words := mark w.says }
+  for w in i.ways do if let some x := (part "Ways").find? (·.about w.label) then out := out.push { at_ := s!"{n} / {w.label}", lean := Words.one w.gives, words := mark (x.says ++ x.why) }
   out := out ++ stepLines n i.steps (part "Proof")
   for m in i.machine do out := out.push { at_ := str m.claim, lean := Words.one m.says, words := "-" }
   return out
