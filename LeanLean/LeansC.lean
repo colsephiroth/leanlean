@@ -196,6 +196,11 @@ compile_def bitFor for arm
 
 /-! ## What the compiler knows about them -/
 
+/-- A yes or no that's in a word already is 1 or 0 in there, so that's all there is to `bitFor`. -/
+theorem Fine.bit_in {L : Layout} {C : Counts L} {desk : BitVec 64} {c : Piece} {w : Word} {R : List Holder} {x : Bool} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) :
+    bitFor x = .ofBitVec (w >>> i.shift) := by
+  rw [(h.number_in is).1]; cases x <;> decide
+
 theorem textHash_is (desk : Erased Word) (s : String) (w : Word) (R : Erased (List Holder)) (P : Pool) (h : Fine leanCounts desk.out P.bytes.out (.value w (made (Erased.mk s).out) :: R.out)) :
     s.hash = .ofBitVec (noted (textHash desk (.mk s) w R P h).toBitVec) := (congrArg String.hash (Erased.out_mk s)).symm
 theorem numberHash_is (desk : Erased Word) (n : Nat) (w : Word) (R : Erased (List Holder)) (P : Pool) (h : Fine leanCounts desk.out P.bytes.out (.value w (made (Erased.mk n).out) :: R.out)) :

@@ -1368,6 +1368,8 @@ inductive Todo where
   | box
   /-- Get the number `v` out of its box. -/
   | unbox (v : Expr)
+  /-- `bitFor v`: a yes or no that's in a word already is a number, and nobody has to ask which one it is. -/
+  | bit (v : Expr)
   /-- Work out a number, and give it a name. -/
   | bind
   /-- The world, for a function that somebody handed over. -/
@@ -1593,6 +1595,8 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
     -- Some of these start with a question too, like `Char.toUpper`.
     if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
   else unless (← getsCalled c) || isC env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
+  -- A function gets a yes or no the way it is, so nobody has to ask for it.
+  if ← getsCalled c then return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -1959,6 +1963,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if let some (part, spot) ← outOf s x true then return spot.inside fun z => mkApp e.appFn! (x.replace fun y => if y == part then some z else none)
     return ← ready (if (collectFVars {} x).fvarIds.size ≤ 1 && (← isQuiet x) then .again x none else .aside)
   | (``cannot, _) => return ← ready .limit
+  | (``bitFor, #[b]) => if b.isFVar && ((s.knownFor b).isSome || s.isIn b) then return ← ready (.bit b)
   | _ => pure ()
   let native ← isNative (← inferType e)
   if e.isFVar then
@@ -2706,10 +2711,15 @@ partial def fieldsOf (s : Now) (e : Expr) (info : ConstructorVal) : MetaM (Optio
       unless spot.todo matches .done do return some <| spot.inside fun z => mkAppN f (args.set! j z)
   return none
 
-/-- What has to be there before the number `e` is only about numbers: a part of it, and what to do for that. A `Nat` in a value can be too large for a register, so with `nats := false` nobody asks for those yet. -/
+/-- What has to be there before the number `e` is only about numbers: a part of it, and what to do for that. A `Nat` in a value can be too large for a register, so with `nats := false` nobody asks for those yet. What's in a cell already only has to be loaded, so that comes last:
+otherwise it would be in the way while other functions do their part. -/
 partial def outOf (s : Now) (e : Expr) (nats : Bool) : MetaM (Option (Expr × Spot)) := do
-  let ofValue (e : Expr) : Bool := e.isAppOfArity ``String.hash 1 || e.isAppOfArity ``Literal.natHash 1
-  if isPure s e && (e.find? ofValue).isNone then return none
+  if let some found ← outOfPart s e nats false then return some found
+  outOfPart s e nats true
+
+partial def outOfPart (s : Now) (e : Expr) (nats loads : Bool) : MetaM (Option (Expr × Spot)) := do
+  let ofValue (e : Expr) : Bool := e.isAppOfArity ``String.hash 1 || e.isAppOfArity ``Literal.natHash 1 || e.isAppOfArity ``bitFor 1
+  if isPure s e && (e.find? fun e => ofValue e && !e.isAppOf ``bitFor).isNone then return none
   -- Yes or no is a number too, and nobody has to ask for it here.
   if e.isFVar then if (← whnfR (← inferType e)).isConstOf ``Bool then return none
   let value : MetaM (Option (Expr × Spot)) := do
@@ -2717,10 +2727,11 @@ partial def outOf (s : Now) (e : Expr) (nats : Bool) : MetaM (Option (Expr × Sp
     if spot.todo matches .done then return if isSmall e then none else some (e, { todo := .bind, e, whole := false })
     return some (e, spot)
   unless e.isApp do return ← if !nats && (← whnfR (← inferType e)).isConstOf ``Nat then pure none else value
-  if ofValue e || (← asksHidden? e).isSome then return ← value
+  if (← asksHidden? e).isSome then return ← if loads then value else pure none
+  if ofValue e then return ← value
   let args := e.getAppArgs
   if ← args.anyM fun a => do let t ← inferType a; return (← mattersFor t) == .linked && !(← isNative t) then return ← value
-  args.findSomeM? fun a => do if (← mattersFor (← inferType a)) == .gone then return none else outOf s a nats
+  args.findSomeM? fun a => do if (← mattersFor (← inferType a)) == .gone then return none else outOfPart s a nats loads
 
 /-- The computed field `e`, of the value `x`. Once it's clear which constructor that is, there's a name for it. -/
 partial def hidden (s : Now) (e x : Expr) : MetaM Spot := do
@@ -4297,6 +4308,9 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
   let is ← mkExpectedTypeHint (← mkEqRefl alone) (← mkEq alone out)
   if out.isAppOfArity ``Option.some 2 then
     let shifted ← mkAppM ``UInt64.ofBitVec #[← mkAppM ``HShiftRight.hShiftRight #[w, mkNatLit (← inWord out.appArg!).1]]
+    if spot.todo matches .bit _ then
+      return ← naming `n (mkConst ``UInt64) shifted fun x => do
+        noting (← mkEq spot.e x) (← mkAppM ``Fine.bit_in #[s.fine, is]) fun is => do k (← s.swap (mkConst ``UInt64) spot.fill spot.e x (some is))
     if name then
       let h ← mkAppM ``Fine.which_in #[s.fine, is]
       let is ← mkAppM ``Choice.named_is #[h]
@@ -5454,9 +5468,9 @@ def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr 
                     k { s with has, fine, cur, passed, same := saying (← sameFor cur) (.proj ``And 1 (.proj ``And 1 h)) })
 
 /-- What the next step works with. -/
-def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .. => p | .look v | .unbox v | .size v | .short v => v | .done => s.cur | _ => spot.e
+def Spot.about (spot : Spot) (s : Now) : Expr := match spot.todo with | .ask p .. => p | .look v | .unbox v | .bit v | .size v | .short v => v | .done => s.cur | _ => spot.e
 /-- May this step just look at a number that's in a cell? -/
-def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box || spot.todo matches .text
+def Spot.looks (spot : Spot) : Bool := spot.todo matches .unbox _ || spot.todo matches .bit _ || spot.todo matches .ask .. || spot.todo matches .bind || spot.todo matches .box || spot.todo matches .text
 
 /-- With few registers left, may this step get a copy of just the one field that it's about? A question may, and so may a look into a structure: `p.x` for a pair `p` that's in a list. -/
 def Spot.copies (spot : Spot) : MetaM Bool := do
@@ -5624,7 +5638,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
             answer r (← mkAppOptM ``GivesNew.done #[m.way.layout, m.way.C, m.desk, m.tail, w, m.answer, m.made, ghostOut m.yType m.y, v,
               ghostOut natType m.b, ghostOut natType m.n, s.P, s.fine, s.same, left])
       | .look v => looking s v running
-      | .unbox v => unboxing s spot v running
+      | .unbox v | .bit v => unboxing s spot v running
       | .bind => binding s spot running
       | .box => boxing s spot running
       | .world => worldNow s spot running
@@ -5776,7 +5790,7 @@ partial def costing (s : Now) : MakeM Expr := do
       let is (b : Name) (_ : Expr) : MetaM (Expr × Option Expr) := return (spot.e.replaceFVar v (mkConst b), none)
       return ← asked (eqOf type v (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) v (mkConst ``true)) (is ``true) (is ``false)
     number v (!type.isConstOf ``Nat) fun z => spot.fill (spot.e.replaceFVar v z)
-  | .bind => number spot.e false spot.fill
+  | .bind | .bit _ => number spot.e false spot.fill
   | .box =>
     let type ← whnfR (← inferType spot.e)
     if !isSmall spot.e then if type.isConstOf ``Nat || type.isConstOf ``UInt64 then return ← number spot.e false spot.fill
