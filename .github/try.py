@@ -65,17 +65,20 @@ expect("a pull request that leaves the demo alone skips it", demo("pull_request"
 merge("site/film.txt.gz", "new"); expect("a pull request with a new recording runs it", demo("pull_request"), yes)
 
 def due(what, daily, want, *a):
-    started.clear(); runs["demo.yml"], runs["snippets.yml"] = daily, daily
+    started.clear(); runs["demo.yml"] = runs["snippets.yml"] = runs["corpus.yml"] = daily
     script("due.py", *a); expect(what, started, want)
-both, now = ["demo.yml", "snippets.yml"], git("rev-parse", "HEAD")
-due("two checks that never ran start", [], both)
+every, now = ["demo.yml", "snippets.yml", "corpus.yml"], git("rev-parse", "HEAD")
+due("checks that never ran start", [], every)
 due("a pull request starts nothing", [], [], "try")
-due("a day after they passed, both start if a proof has changed", [run(good, "success", 21)], both)
+due("a day after they passed, all of them start if a proof has changed", [run(good, "success", 21)], every)
 due("but not on the same day", [run(good, "success", 19)], [])
 due("and not if nothing has changed", [run(now, "success", 30)], [])
-due("a check that failed starts again the day after, also if nothing has changed", [run(now, "failure", 21), run(now, "success", 50)], both)
+due("a check that failed starts again the day after, also if nothing has changed", [run(now, "failure", 21), run(now, "success", 50)], every)
 due("one that runs right now doesn't start twice", [run(good, None, 21)], [])
-due("a run of a pull request and one that was called off don't count", [run(now, "success", 1, "pull_request"), run(now, "cancelled", 1), run(good, "success", 21)], both)
+due("a run of a pull request and one that was called off don't count", [run(now, "success", 1, "pull_request"), run(now, "cancelled", 1), run(good, "success", 21)], every)
 merge("README.md", "new")
 due("new text is only for the snippets", [run(now, "success", 21)], ["snippets.yml"])
+now = git("rev-parse", "HEAD")
+merge("Corpus/count.jsonl", "new")
+due("a new count is only for the ordinary programs", [run(now, "success", 21)], ["corpus.yml"])
 sys.exit(f"{wrong} went wrong" if wrong else 0)
