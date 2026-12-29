@@ -136,6 +136,13 @@ python3 -I scripts/corpus.py build
 python3 -I scripts/corpus.py check
 ```
 
+To read the claims and their proofs step by step, each next to its explanation and its machine code. [explorer](explorer/README.md) says how that works:
+
+```sh
+cd explorer
+lake exe explorer --project .. --out /tmp/explorer   # then open /tmp/explorer/index.html
+```
+
 ## The rules
 
 1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
@@ -350,6 +357,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Doing.lean` | what a function does with references, as a list of steps, and the four rules that say what comes of each |
 | 5 | `LeanLean/Doings.lean` | what a function with references promises, and the same rules one step at a time |
 | 5 | `LeanLean/Trusts.lean` | what a claim leaves to you, and the command `#trusts` |
+| 5 | `LeanLean/Listing.lean` | the code of a compiled function as a list, with the step that each instruction was made for |
 | 5 | `LeanLean/Does.lean` | writing down that list for a function, with the proof that it's the same function |
 | 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
 | 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
@@ -359,6 +367,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
 | 3 | `X86.lean` | `Arm.lean` | the chip, with thirty-five and twenty-eight instructions |
+| 3 | `X86/Spelled.lean` | `Arm/Spelled.lean` | how an instruction is written, for people who read the code |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 3 | `X86/Linux.lean` | | a program with only Linux under it: writing, waiting and quitting |
 | 3 | `X86/File.lean` | | what Linux makes of a program file, and a file of our own |
@@ -481,6 +490,8 @@ While Lean builds a file, that file can do anything on your computer, so a file 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 
 `Snippets/` has the chapters of the design, one for each layer from 2 to 6. New Lean that the design should show goes into one of them, with its math and its English under it. `scripts/Snippets.lean` finds out if this file or a chapter shows Lean that isn't in the code. It looks at every block marked `lean`: a definition or a theorem has to stand in the code word for word, and what Lean says in a comment behind a command has to be what Lean really says. It also wants the math and the English under each block. The rest of the text, numbers included, is up to whoever writes it. No merge waits for this. GitHub does it once a day if something has changed, and opens an issue if something doesn't match.
+
+`explorer/` is a package of its own that uses LeanLean as a library. It makes a page for each function, claim and definition out of the finished build and the comments above the Lean, and says where a step of a proof has no explanation. `explorer.json` tells it what to read. No claim rests on it.
 
 `site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` has the talks behind the design, and what was decided when and why.
 
