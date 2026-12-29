@@ -1219,9 +1219,12 @@ where
       -- Once it's in another structure, nobody needs to know any more what's in it. But it's still said how it was made.
       let env ← getEnv
       let made? := s.said.find? fun (old, new, _) => new == v && (old.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _)
+      let part := Expr.proj c i v
       let x := match ((s.knownFor v).bind (·.now?)).map (·.1) <|> made?.map (·.1) with
         | some now => now.getAppArgs[(t.getAppNumArgs) + i]!
-        | none => .proj c i v
+        | none => part
+      -- If it came in as an argument and somebody looked into it, there's only a proof that the two are the same. Here they have to be the same by definition.
+      let x ← if x == part then pure x else do pure (if ← isDefEq part x then x else part)
       let inner ← inferType x
       if ← onlyNumber inner then return ← notAddress s x w inner mv restE
     if type.isConstOf ``Nat then return mkAppN (mkConst ``Fine.nat_free) #[L, m.way.C, m.desk, restE, w, s.bytes, v, s.fine, ← wordFits m.way v]
