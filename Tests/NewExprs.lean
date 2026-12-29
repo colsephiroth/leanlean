@@ -66,7 +66,7 @@ def newLines : IO (List String) := do
   let nats ← (List.range 150).mapM fun _ => return newNatLine (← pick 0 [1, 2 ^ 20 - 3, 2 ^ 20 - 2, 2 ^ 20 - 1, 2 ^ 20, 2 ^ 62, 2 ^ 63 - 1, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 200 + 3, ← IO.rand 0 1000])
   let texts ← (List.range 150).mapM fun _ => do
     return newTextLine (String.ofList (← (List.range (← IO.rand 0 20)).mapM fun _ => pick 'a' ['Z', '0', ' ', 'é', '∀', '😀']))
-  let hashed ← (List.range 150).mapM fun _ => return newHashedLine (← (List.range (← IO.rand 0 6)).mapM fun _ => return (← IO.rand 0 1) = 0)
+  let hashed ← (List.range 150).mapM fun _ => return newHashedLine (← (List.range (← IO.rand 0 6)).mapM fun _ => pick true [false])
   return names ++ levels ++ exprs ++ nats ++ texts ++ hashed
 
 end Tests.Exprs

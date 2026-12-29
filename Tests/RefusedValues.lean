@@ -136,7 +136,7 @@ what else is in the cell, and `Values.lean` has some of those. Everything else i
 def levelData (l : @& Lean.Level) : UInt64 := l.data
 /--
 error: 'LeanLean.levelData' is C, and nobody has proved what it does.
-To use it anyway, say so: compile_def levelData trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
+To use it anyway, say so: compile_def Tests.Values.levelData trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
 compile_def levelData
