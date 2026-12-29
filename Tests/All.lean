@@ -38,6 +38,7 @@ import Tests.X86.MakingMore
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.Algebra
+import Tests.X86.Bang
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.Whole
@@ -98,6 +99,7 @@ import Tests.Arm.MakingMore
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.Algebra
+import Tests.Arm.Bang
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
@@ -132,5 +134,6 @@ import Tests.Once
 import Tests.Toy
 import Tests.Sizes
 import Tests.Elsewhere
+import Tests.Wasm
 import Tests.Safety
 import Tests.Gaps

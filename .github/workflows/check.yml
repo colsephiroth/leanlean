@@ -1,4 +1,4 @@
-# On each pull request, and on main after a merge: checks every proof, and runs the compiled code on a real x86-64 chip. arm.yml does the Arm chip, next to this and in a queue of its own.
+# On each pull request, and on main after a merge: checks every proof, runs the compiled code on a real x86-64 chip, and compares WebAssembly with real browsers. arm.yml does the Arm chip, next to this and in a queue of its own.
 #
 # A merge doesn't wait for this. We test a pull request before it goes in, and it gets checked here too, but it may go in before that's done. So main can have something in it that doesn't hold,
 # until its own check says so. On main, two checks can run at the same time. When more merges than that come close together, only the newest one waits. It has all the others in it, so the newest main
@@ -342,11 +342,11 @@ jobs:
       - *demo
       - *lean
       - *restore
-      - name: Get LLVM, which reads the same bytes
+      - name: Get LLVM, which reads the same bytes, and Safari's engine
         if: steps.look.outputs.skip != 'yes'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends llvm
+          sudo apt-get install -y --no-install-recommends llvm libjavascriptcoregtk-bin
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
         run: lake build CasesX86
@@ -361,6 +361,12 @@ jobs:
         run: |
           lake build CasesLinux
           lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+      - name: Compare our description of WebAssembly with real engines
+        # GitHub's computer has Chrome, Firefox and Node already.
+        if: steps.look.outputs.skip != 'yes'
+        run: |
+          lake build CasesWasm
+          lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py --all
       - name: Write the demo to the disk and run it
         if: steps.demo.outputs.changed == 'yes'
         run: |

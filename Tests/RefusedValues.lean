@@ -48,17 +48,6 @@ I don't know yet what something of this type looks like in memory:
 #guard_msgs in
 compile_def zeroFirst
 
-set_option linter.panic false in
-/-- Lean has an answer for this when there's nothing at `i`: 0. Nobody asked for that one. -/
-def orZero (xs : @& Array UInt64) (i : Nat) : UInt64 := xs[i]!
-/--
-error: This makes up an answer if there's nothing at that place:
-  xs[i]!
-Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
--/
-#guard_msgs in
-compile_def orZero
-
 /-- A text in the code is a value too, and so far nobody makes it. -/
 def isYes (s : @& String) : Bool := s = "yes"
 /--

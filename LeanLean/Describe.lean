@@ -64,6 +64,9 @@ def isWorld (type : Expr) : MetaM Bool := do
 /-- Is there nothing of this left when the program runs? -/
 def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
 
+/-- What `rolesIn` has found out. That's asked for the same few types all the time, thousands of times for a long function. -/
+initialize rolesKnown : EnvExtension (NameMap (Array Nat)) ← registerEnvExtension (pure {}) (asyncMode := .local)
+
 mutual
 
 /-- What the fields of a constructor are. That comes from how the type was written down, so what a type like `List` holds is always a link. -/
@@ -99,9 +102,12 @@ partial def isChoice (c : Name) : MetaM Bool := do
 
 /-- The fields that are there when the program runs, each with its place. This doesn't look at what they are. -/
 partial def rolesIn (ctor : Name) : MetaM (Array Nat) := do
+  if let some there := (rolesKnown.getState (← getEnv)).find? ctor then return there
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
-  forallTelescopeReducing info.type fun xs _ => do
-    return (← (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!)))
+  let there ← forallTelescopeReducing info.type fun xs _ => do
+    (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!))
+  modifyEnv (rolesKnown.modifyState · (·.insert ctor there))
+  return there
 
 /-- A structure with only one thing in it, apart from proofs, is that thing. Lean's compiler does it this way, and it's the number of the field. -/
 partial def onlyField? (c : Name) : MetaM (Option Nat) := do

@@ -1409,6 +1409,11 @@ def limitsFollow (e z new : Expr) : MetaM (Option Expr) := do
     -- If Lean gets lost in there, it's the check of the whole proof that finds out.
     if ← tryCatchRuntimeEx (isTypeCorrect new') fun e => if e.isInterrupt then throw e else return true then some <$> mkLambdaFVars #[z, is] new' else return none
 
+/-- Does this make sense to Lean? If it doesn't, Lean can look for a way to see it for minutes, one step at a time. So this gives up after a while. -/
+def makesSense (e : Expr) : MetaM Bool :=
+  tryCatchRuntimeEx (withCurrHeartbeats <| withTheReader Core.Context (fun c => { c with maxHeartbeats := 20000 * 1000 }) (isTypeCorrect e))
+    fun e => if e.isInterrupt then throw e else return false
+
 /-- Does a function or a constructor in `e` get `v` without anybody writing it, because the type of something else speaks of it? -/
 def inTypes (v e : Expr) : MetaM Bool := do
   let env ← getEnv
@@ -1421,7 +1426,7 @@ def inTypes (v e : Expr) : MetaM Bool := do
 The type of all of it can't change with that. -/
 def canSwap (e : Expr) (fill : Expr → Expr) : MetaM Bool := do
   withLocalDeclD `z (← inferType e) fun z => do
-    let same (new : Expr) : MetaM Bool := do if ← isTypeCorrect new then return !mentions z (← inferType new) else return false
+    let same (new : Expr) : MetaM Bool := do if ← makesSense new then return !mentions z (← inferType new) else return false
     let new := fill z
     if ← same new then return true
     withLocalDeclD `is (← mkEq e z) fun is => do same (← forEveryNamed e z is new)
@@ -1443,11 +1448,11 @@ def Spot.once (s : Spot) : MetaM Spot := do
       -- If it isn't anywhere else, there's nothing to change with it.
       unless s.e.hasFVar && (new.find? (· == s.e)).isSome do return false
       if (← limitsFollow s.e z new).isSome then return false
-      return !(← isTypeCorrect new) && !(← withLocalDeclD `is (← mkEq s.e z) fun is => do isTypeCorrect (← forEveryNamed s.e z is new))
+      return !(← makesSense new) && !(← withLocalDeclD `is (← mkEq s.e z) fun is => do makesSense (← forEveryNamed s.e z is new))
     return if speaks then { s with fill := fun z => whole.replace fun x => if x == s.e then some z else none } else s
   let whole := s.fill s.e
   let fill (z : Expr) : Expr := whole.replace fun x => if x == op then some (f z) else none
-  let ok ← if s.everywhere then canSwap s.e fill else withLocalDeclD `z (← inferType s.e) fun z => isTypeCorrect (fill z)
+  let ok ← if s.everywhere then canSwap s.e fill else withLocalDeclD `z (← inferType s.e) fun z => makesSense (fill z)
   return if ok then { s with fill } else { s with everywhere := false }
 
 /-- What to remember about a structure that comes apart everywhere: it's `e'`, and why. -/
@@ -1498,7 +1503,9 @@ def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSom
 def withoutProofs (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do if (← isProof e) then return .done (mkConst ``True.intro) else return .continue)
 
 /-- Is there something in here that hasn't got a number yet? A small number in a cell is one, also if that cell is in another one. -/
-def isPure (s : Now) (e : Expr) : Bool := !(s.known.any fun k => mentions k.v e) && !(s.closed.any fun (_, p) => p.role == .linked && (mentions p.v e || s.packs && s.leadsTo p.v e (values := true)))
+def isPure (s : Now) (e : Expr) : Bool :=
+  let linked := s.closed.filterMap fun (_, p) => if p.role == .linked then some p.v else none
+  !mentionsAny ((s.known.map (·.v) ++ linked).toArray) e && !(s.packs && linked.any fun v => s.leadsTo v e (values := true))
 
 /-- Lean's compiler knows faster ways to do some things, with a proof that they're the same. -/
 def faster? (f : Name) : MetaM (Option Name) := do
@@ -1558,7 +1565,7 @@ where
 
 /-- What `e` is, once the structure that it's a field of is there. -/
 def opened (e : Expr) : MetaM Expr := do
-  let e := e.headBeta
+  let e ← withDefaults e.headBeta
   match e.getAppFn with
   | .proj .. =>
     let f ← headFirst e.getAppFn
@@ -1739,10 +1746,10 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
     let α ← inferType old
     let f ← withLocalDeclD `z α fun z => do mkLambdaFVars #[z] (cur.replace fun x => if x == new then some z else none)
     -- What decides a question can depend on how it's asked, and a proof in a structure on its other fields.
-    unless ← isTypeCorrect f do
+    unless ← makesSense f do
       if α.isProp then continue
       let F ← withLocalDeclD `z α fun z => do withLocalDeclD `is (← mkEq new z) fun is => do mkLambdaFVars #[z, is] (← forEveryNamed new z is (f.beta #[z]))
-      unless ← isTypeCorrect F do continue
+      unless ← makesSense F do continue
       let cur' := F.beta #[old, ← mkEqSymm is]
       h := mkApp6 (mkConst ``Eq.trans [u]) type cur' cur e (← mkEqSymm (mkAppN (mkConst ``same_through [← getLevel α, u]) #[α, type, new, F, old, ← mkEqSymm is])) h
       cur := cur'
@@ -1765,7 +1772,7 @@ def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
   for (old, new, is) in s.said.reverse ++ (s.known.reverse.filterMap fun k => k.now?.map fun (now, is, _) => (k.v, now, is)) ++ s.whole.reverse do
     unless (cur.find? (· == old)).isSome && (new.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) do continue
     let f ← withLocalDeclD `z (← inferType old) fun z => do mkLambdaFVars #[z] (cur.replace fun x => if x == old then some z else none)
-    unless ← isTypeCorrect f do continue
+    unless ← makesSense f do continue
     let fields ← Meta.transform (f.beta #[new]) fun e => do
       let some c := e.getAppFn.constName? | return .continue
       let some info ← getProjectionFnInfo? c | return .continue
@@ -1827,6 +1834,8 @@ where
     if let .fvar x := e then if let some v ← x.getValue? then if (v.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then return v
     if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
     if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
+    -- What's known about how long an array is says it this way.
+    if e.isAppOfArity ``Array.size 2 && !(e.appArg!.isAppOf ``Array.mk) then return e
     if let .proj c i b := e then
       let b ← plain b
       match ← projectCore? b i with
@@ -1860,7 +1869,7 @@ partial def withoutPowers (p : Expr) : MetaM (Expr × Expr) := do
   let is := mkApp2 (mkConst thm) (x.getArg! 4) (x.getArg! 5)
   let some (_, _, new) := (← inferType is).eq? | throwError "no equation"
   let f ← withLocalDeclD `z natType fun z => do mkLambdaFVars #[z] (p.replace fun y => if y == x then some z else none)
-  unless ← isTypeCorrect f do return (p, ← mkEqRefl p)
+  unless ← makesSense f do return (p, ← mkEqRefl p)
   let p' := f.beta #[new]
   let (last, is') ← withoutPowers p'
   return (last, ← mkEqTrans (← mkExpectedTypeHint (← mkCongrArg f is) (← mkEq p p')) is')
@@ -1969,6 +1978,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if (s.knownFor e).isSome || s.isIn e then return ← if linked || !native then ready .done else ready (.unbox e)
     unless native do return ← ready .done
   if let some e' ← limited? e then return ← ready (.again e' none)
+  if let some e' ← default? e then return ← ready (.again e' none)
   -- The first of two answers can settle it. Then nobody has to work out the second one.
   match e.getAppFnArgs with
   | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
@@ -2447,9 +2457,6 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   | ``Array.size, #[α, xs] =>
     let spot ← find s xs true
     if spot.todo matches .done then ready (.size xs) else return some (spot.inside fun z => mkApp2 f α z)
-  | ``GetElem?.getElem!, _ | ``Array.get!Internal, _ | ``Array.back!, _ =>
-    throwError "This makes up an answer if there's nothing at that place:{indentExpr e}\n\
-      Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v."
   | ``Array.getInternal, #[α, xs, i, h] =>
     let less ← less i xs
     let some_ := mkApp (mkConst ``Nonempty [1]) α
@@ -3087,10 +3094,10 @@ def Spot.changing (s : Spot) (type : Expr) : MetaM (Option Expr) := do
   withLocalDeclD `z type fun z => do
     let new := s.fill z
     if let some F ← limitsFollow s.e z new then return some F
-    if ← isTypeCorrect new then return none
+    if ← makesSense new then return none
     withLocalDeclD `is (← mkEq s.e z) fun is => do
       let new ← forEveryNamed s.e z is new
-      if ← isTypeCorrect new then some <$> mkLambdaFVars #[z, is] new else return none
+      if ← makesSense new then some <$> mkLambdaFVars #[z, is] new else return none
 
 /-- Remember that a number is said in another way from here on. -/
 def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
@@ -3112,7 +3119,7 @@ def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same?
       let u ← getLevel type
       let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← answerMade (fill z))
       let known? ← withLocalDeclD `z type fun z => do limitsFollow e z (fill z)
-      if ← pure known?.isSome <||> return !(← isTypeCorrect f) then
+      if ← pure known?.isSome <||> return !(← makesSense f) then
         let β ← inferType (fill e)
         let some F ← (if known?.isSome then pure known? else Spot.changing { todo := .done, e, fill } type) | throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
         let cur := F.beta #[e', h]
@@ -3177,7 +3184,7 @@ def Now.answered (s : Now) (p : Expr) (yes : Bool) (h : Expr) (k : Now → MakeM
     let some (now, isNow, _) := kn.now? | return (p', is)
     if !mentions kn.v p' || (← isDefEq p' q) then return (p', is)
     let f ← withLocalDeclD `z kn.type fun z => do mkLambdaFVars #[z] (p'.replaceFVar kn.v z)
-    unless ← isTypeCorrect f do return (p', is)
+    unless ← makesSense f do return (p', is)
     let is ← mkEqTrans (← mkEqSymm (← mkExpectedTypeHint (← mkCongrArg f isNow) (← mkEq p' (f.beta #[now])))) is
     -- Only the names of its parts, or this would be about the value again.
     let (p', same) ← { s with said := ← s.said.filterM fun (old, new, _) => return old.isFVar && (← isNative (← inferType new)) }.before (f.beta #[now])
@@ -5531,7 +5538,7 @@ partial def costing (s : Now) : MakeM Expr := do
       withLocalDeclD `is (← mkEq e n) fun is => do
         -- There may be a proof about it in there. It gets to know why it's the same.
         let cur := fill n
-        let cur ← if ← isTypeCorrect cur then pure cur else forEveryNamed e n is cur
+        let cur ← if ← makesSense cur then pure cur else forEveryNamed e n is cur
         let s := { s with cur, said := (e, n, is) :: s.said }
         let go : MakeM Expr := costing s
         let body ← if !type.isConstOf ``Nat || free then go else do
@@ -5700,7 +5707,7 @@ where
 What the pool holds after a step depends on what went in, and a proof goes in with each step. So with all the proofs written out, what the pool holds after a hundred steps would have a hundred proofs in it, one inside of the
 other, and Lean would have to go through all of them each time that it compares two of those. -/
 partial def nameProofs (root : Name) (many : Bool) (e : Expr) : MetaM Expr := do
-  let c ← IO.mkRef {}
+  let c ← IO.mkRef { root? := root ++ `_proof }
   for d in ← getLCtx do Spoken.learn c d.fvarId
   (visit c true e).run' (1, 1)
 where
@@ -6433,9 +6440,9 @@ where
       let many := eq.type.getNumHeadForalls
       let args := e.getAppArgs
       let h ← args[many:].foldlM (fun h x => mkCongrFun h x) (mkAppN (mkConst thm us) args[:many])
-      if let some (_, _, rhs) := (← inferType h).eq? then return some (rhs.headBeta, some h)
+      if let some (_, _, rhs) := (← inferType h).eq? then return some (← withDefaults rhs.headBeta, some h)
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{g}'."
-    return some (e', none)
+    return some (← withDefaults e', none)
   /-- How much room it needs, written out, and the proof that it's the same. -/
   opened (need : Expr) (args : Array Expr) : MetaM (Expr × Expr) := do
     let .const room _ := need.getAppFn | throwError "no name"

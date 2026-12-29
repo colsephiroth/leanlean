@@ -43,7 +43,11 @@ example (real : RealChip) (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : Runs 
 
 /-! Nothing here rests on code that nobody proved, the heap included. With C it works as for any function: the C is a condition that everyone sees. -/
 
-/-- info: 'Tests.twoCopies' trusts no other code. It's proved all the way down. -/
+/--
+info: 'Tests.twoCopies' trusts no other code.
+The proof is about calls where this holds:
+- `b.size < 2 ^ 64`: `b.size` fits in a register
+-/
 #guard_msgs in
 #trusts twoCopies
 
