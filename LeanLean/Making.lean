@@ -2710,6 +2710,8 @@ partial def fieldsOf (s : Now) (e : Expr) (info : ConstructorVal) : MetaM (Optio
 partial def outOf (s : Now) (e : Expr) (nats : Bool) : MetaM (Option (Expr × Spot)) := do
   let ofValue (e : Expr) : Bool := e.isAppOfArity ``String.hash 1 || e.isAppOfArity ``Literal.natHash 1
   if isPure s e && (e.find? ofValue).isNone then return none
+  -- Yes or no is a number too, and nobody has to ask for it here.
+  if e.isFVar then if (← whnfR (← inferType e)).isConstOf ``Bool then return none
   let value : MetaM (Option (Expr × Spot)) := do
     let spot ← find s e false
     if spot.todo matches .done then return if isSmall e then none else some (e, { todo := .bind, e, whole := false })

@@ -187,10 +187,12 @@ compile_def larger
 compile_def largest
 compile_def oneLess
 compile_def oneOf
+compile_def bitFor
 compile_def larger for arm
 compile_def largest for arm
 compile_def oneLess for arm
 compile_def oneOf for arm
+compile_def bitFor for arm
 
 /-! ## What the compiler knows about them -/
 

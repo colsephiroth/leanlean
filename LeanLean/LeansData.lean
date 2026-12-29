@@ -48,6 +48,9 @@ def marksOf₂ (a b : UInt64) : UInt64 := a ||| b <<< 1
 @[noinline] def largest (a b c : UInt32) : UInt32 := larger (larger a b) c
 /-- One less, but 0 stays 0. -/
 @[noinline] def oneLess (a : UInt32) : UInt32 := if _h : a = 0 then 0 else a - 1
+/-- `b.toUInt64` -/
+@[noinline] def bitFor (b : Bool) : UInt64 := if b = true then 1 else 0
+theorem bitFor_is (b : Bool) : b.toUInt64 = bitFor b := by cases b <;> rfl
 /-- One of two numbers. -/
 @[noinline] def oneOf (yes : Bool) (a b : UInt32) : UInt32 := if yes = true then a else b
 
@@ -132,7 +135,7 @@ partial def bitOf (b : Expr) : MetaM (Expr × Expr) := do
     unless (`Lean).isPrefixOf c && (Elab.Structural.eqnInfoExt.find? (← getEnv) c).isNone && (Elab.WF.eqnInfoExt.find? (← getEnv) c).isNone do break
     let some e' ← unfoldDefinition? e | break
     e := e'.headBeta
-  return (whole, mkApp2 (mkConst ``rfl [1]) u64 whole)
+  return (mkApp (mkConst ``bitFor) b, mkApp (mkConst ``bitFor_is) b)
 
 /-- `r`, which is a `Nat`, as a number that always fits in 32 bits, and the proof that it's the same. -/
 partial def in32? (r : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -208,12 +211,12 @@ def fromC (e : Expr) : MetaM (Expr × Expr) := do
     let with_ (r : Expr) : Expr := mkAppN f ((args[:first].toArray.set! 1 r).push m)
     let around ← withLocalDeclD `r nat fun z => do mkLambdaFVars #[z] (with_ z)
     let now := inFewer (← inSteps (with_ r'))
-    -- With three things or more, there's a lot to remember for the hash and the marks too.
+    -- With many things, there's a lot to remember for the hash and the marks too.
     let calls ← IO.mkRef 0
     discard <| Meta.transform now.getAppArgs[0]! (pre := fun e => do
       if e.isAppOfArity ``mixHash 2 || e.isAppOfArity ``mixHash32 2 then calls.modify (· + 1)
       return .continue)
-    let now ← if (← calls.get) < 3 then pure now else do
+    let now ← if (← calls.get) < 3 && (collectFVars {} now).fvarIds.size < 4 then pure now else do
       let args := now.getAppArgs
       let alone (x : Expr) : MetaM Expr := return mkApp2 (mkConst ``byItself) (← inferType x) x
       pure (mkAppN f ((args.set! 0 (← alone args[0]!)).set! (args.size - 1) (← alone args.back!)))
