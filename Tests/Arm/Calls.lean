@@ -1,4 +1,5 @@
 import Tests.Arm.Lending
+import LeanLean.Trusts
 
 /-! Functions that call other functions on Arm, each with one proof for all of it: Lean functions, and C. They're the same functions as in `Tests/X86`. -/
 
@@ -46,7 +47,7 @@ def callWith (code : List Byte) (first second : Word) : chip.S :=
 /-- That's a proper call with one number, if there's room for the code and the stack. -/
 theorem is_a_call_with (x : UInt64) (code : List Byte) (short : code.length ≤ 100) (n : Nat) (small : n ≤ 1000) : Call bare code 0 100 x (callWith code x.toBitVec 0) n := by
   refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code short,
-    fun a h => ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), id, fun h => h rfl⟩⟩
+    fun a h => ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), id, fun h => h rfl⟩, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
   · have h : (a - (2048 - BitVec.ofNat 64 n)).toNat < n := h
     have h' : (a - 0).toNat < code.length := h'

@@ -2,46 +2,47 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**15 of 181 programs compile whole, and 135 of their 509 functions. 700 of 700 calls give the same answer as Lean's own code.**
+**17 of 181 programs compile whole, and 139 of their 509 functions. 710 of 710 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
 | 44 | 28 | 55 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
-| 44 | 23 | 61 | Compiling takes too long, or too much memory |
+| 39 | 18 | 52 | Compiling takes too long, or too much memory |
 | 23 | 13 | 43 | Ranges like `1...=n`, and iterators like `xs.iter` |
-| 18 | 0 | 31 | The compiler's own proof doesn't check |
 | 18 | 2 | 57 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
+| 17 | 0 | 30 | The compiler's own proof doesn't check |
 | 15 | 3 | 44 | A `match` where it can't rule out a case, or a condition that it can't prove |
 | 14 | 3 | 20 | Types that it can't describe yet |
 | 12 | 5 | 14 | A number that may not fit in a register, from another function |
 | 10 | 6 | 15 | Seeing that a function ends, when it isn't one plain number that gets smaller |
+| 10 | 5 | 13 | Pieces of strings, and their bytes |
 | 9 | 0 | 11 | Something else |
 | 8 | 5 | 15 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
-| 8 | 3 | 10 | Pieces of strings, and their bytes |
 | 6 | 3 | 13 | `USize` |
 | 6 | 3 | 19 | Making a `ByteArray` or a `FloatArray` |
 | 5 | 4 | 6 | Fractions, `Rat` |
 | 5 | 3 | 8 | `TreeMap` and `TreeSet` |
+| 4 | 1 | 6 | Too much to remember at once for the registers |
 | 3 | 0 | 8 | Functions that call each other |
 | 3 | 2 | 17 | Numbers with a decimal point, `Float` |
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
-| 2 | 0 | 4 | Too much to remember at once for the registers |
 | 1 | 1 | 3 | Hash maps and hash sets, which need `USize` and a hash |
 
 ## Where they're from
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 10 of 93 | 48 of 185 |
-| `compile` | 5 of 75 | 57 of 220 |
+| `HumanEval` | 11 of 93 | 51 of 185 |
+| `compile` | 6 of 75 | 58 of 220 |
 | `compile_bench` | 0 of 13 | 30 of 104 |
 
 ## What compiles whole
 
 - HumanEval/HumanEval102
 - HumanEval/HumanEval114
+- HumanEval/HumanEval12
 - HumanEval/HumanEval139
 - HumanEval/HumanEval28
 - HumanEval/HumanEval3
@@ -53,6 +54,7 @@
 - compile/534
 - compile/escape
 - compile/link_lake
+- compile/module
 - compile/t1
 - compile/unreachable
 
@@ -119,8 +121,6 @@
 - HumanEval/HumanEval109, `countBreakPoints`: too slow
 - HumanEval/HumanEval109, `move_one_ball`: too slow
 - HumanEval/HumanEval110, `VectorPair.exchange`: too slow
-- HumanEval/HumanEval12, `List.argmax`: too slow
-- HumanEval/HumanEval12, `List.argmax?`: too slow
 - HumanEval/HumanEval121, `solution`: too much memory
 - HumanEval/HumanEval122, `intToString`: too slow
 - HumanEval/HumanEval128, `prodSigns`: too slow
@@ -132,17 +132,12 @@
 - HumanEval/HumanEval35, `maxElement`: too slow
 - HumanEval/HumanEval44, `changeBase`: too slow
 - HumanEval/HumanEval49, `modp`: too slow
-- HumanEval/HumanEval50, `encodeShift`: too slow
-- HumanEval/HumanEval50, `decodeShift`: too slow
 - HumanEval/HumanEval77, `isCubeOfRange`: too slow
 - HumanEval/HumanEval77, `isCube`: too slow
-- HumanEval/HumanEval89, `encrypt`: too slow
 - compile/array_mark_linear, `main`: too slow
 - compile/array_mark_linear_copy, `main`: too slow
 - compile/array_test, `main`: too slow
-- compile/bigctor, `mkFoo`: too slow
 - compile/bigctor, `Foo.yy10`: too slow
-- compile/bitvec_zero_counts, `main`: too slow
 - compile/bytearray_order, `instBEqResults.beq`: too slow
 - compile/bytearray_order, `viaArray`: too slow
 - compile/bytearray_order, `report`: too slow
@@ -158,15 +153,13 @@
 - compile/float_cases_bug, `main`: too slow
 - compile/lazylist, `main`: too slow
 - compile/map_big, `main`: too much memory
-- compile/module, `main`: too slow
 - compile/nat_shiftl, `main`: too much memory
-- compile/nat_shiftr, `main`: too much memory
+- compile/nat_shiftr, `main`: too slow
 - compile/partial, `main`: too slow
 - compile/qsortBadLt, `main`: too much memory
 - compile/slice_order, `instBEqResults.beq`: too slow
 - compile/slice_order, `report`: too slow
 - compile/slice_order, `boundaries`: too much memory
-- compile/str, `showChars`: too slow
 - compile/str, `main`: too slow
 - compile/strictAndOr, `main`: too slow
 - compile/thunk, `test`: too slow
@@ -223,40 +216,6 @@
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.inner`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.inner.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators.Typ
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.parameter`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.parameter.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators
 - compile_bench/sigmaIterator, `g`: I can't turn this into x86-64 code yet: f (Std.Iter.filter (fun x => decide True) (*...n).iter).sigma 0 So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make 
-
-## The compiler's own proof doesn't check
-
-- HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
-- HumanEval/HumanEval155, `Tally.log`: (kernel) application type mismatch LeanLean.Fine.number_free (id (LeanLean.Fine.perm List.perm_middle (id h✝¹))) argument has type LeanLean.Fine LeanLean.leanCounts desk (P.bytes 64).out (LeanLean.Holder.value d_word (LeanLean.mad
-- HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
-- compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile/arity_bug1, `MyStateT.run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile/bytearray_order, `viaInstances`: I counted this another way before: LeanLean.Lib.room x✝ { get := if x_2 ≤ x_3 then x_3 else x_2 }.get (LeanLean.spend spare.out h✝²¹) and LeanLean.Lib.room x✝ x_3 (spare.out - 256)
-- compile/float, `tst5`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/large_closure_bug, `ExtractNonDet.pure'`: Application type mismatch: The argument ExtractNonDet (pure x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (pure x))
-- compile/large_closure_bug, `ExtractNonDet.liftM`: Application type mismatch: The argument ExtractNonDet (liftM x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (liftM x))
-- compile/large_closure_bug, `ExtractNonDet.bind`: Application type mismatch: The argument ExtractNonDet (x >>= f) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (x >>= f))
-- compile/large_closure_bug, `State.m_marked_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_marked_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (se
-- compile/large_closure_bug, `State.m_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (self_word
-- compile/large_closure_bug, `NonDetT.bind`: Application type mismatch: The argument NonDetT Id UInt64 has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (NonDetT Id UInt64)
-- compile/large_closure_bug, `State.Label.toDomain`: Application type mismatch: The argument List Type has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (List Type)
-- compile/overflow1, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow2, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow3, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/phashmap, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/slice_order, `viaPackage`: The proof for 'corpusAt.viaPackage.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaPackage.m
-- compile/slice_order, `viaInstances`: The proof for 'corpusAt.viaInstances.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaInstanc
-- compile/string_fromUTF8Lossy, `main`: I counted this another way before: _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (UInt8.ofNat (LeanLean.itemIn ⋯ x✝² x✝¹))) and _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (LeanLean.lowOf (LeanLean.itemIn ⋯ x✝²
-- compile/string_push, `mkChars`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/string_push, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/vector_mark_linear, `shareUnmarked`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes 0 n #[]) ⋯ argument has type (Array.replicate n 0).size = n but function has type (LeanLean.pushTimes 0 n #[]).size = n → Vector Nat n
-- compile/vector_mark_linear, `fill`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
-- compile/vector_mark_linear, `main`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
-- compile/vector_mark_linear_copy, `bad`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes 0 n #[]) ⋯ argument has type (Array.replicate n 0).size = n but function has type (LeanLean.pushTimes 0 n #[]).size = n → Vector Nat n
-- compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
-- compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
-- compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
 
 ## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
 
@@ -317,6 +276,39 @@
 - compile_bench/qsort, `partition`: [partial] I can't look into '_private.0.partitionAux'.
 - compile_bench/qsort, `qsortAux`: [partial] I can't look into 'qsortAux'.
 - compile_bench/qsort, `qsort`: [partial] I can't look into 'qsortAux'.
+
+## The compiler's own proof doesn't check
+
+- HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
+- HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
+- compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile/arity_bug1, `MyStateT.run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile/bytearray_order, `viaInstances`: I counted this another way before: LeanLean.Lib.room x✝ { get := if x_2 ≤ x_3 then x_3 else x_2 }.get (LeanLean.spend spare.out h✝²¹) and LeanLean.Lib.room x✝ x_3 (spare.out - 256)
+- compile/float, `tst5`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/large_closure_bug, `ExtractNonDet.pure'`: Application type mismatch: The argument ExtractNonDet (pure x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (pure x))
+- compile/large_closure_bug, `ExtractNonDet.liftM`: Application type mismatch: The argument ExtractNonDet (liftM x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (liftM x))
+- compile/large_closure_bug, `ExtractNonDet.bind`: Application type mismatch: The argument ExtractNonDet (x >>= f) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (x >>= f))
+- compile/large_closure_bug, `State.m_marked_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_marked_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (se
+- compile/large_closure_bug, `State.m_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (self_word
+- compile/large_closure_bug, `NonDetT.bind`: Application type mismatch: The argument NonDetT Id UInt64 has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (NonDetT Id UInt64)
+- compile/large_closure_bug, `State.Label.toDomain`: Application type mismatch: The argument List Type has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (List Type)
+- compile/overflow1, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/overflow2, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/overflow3, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/phashmap, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/slice_order, `viaPackage`: The proof for 'corpusAt.viaPackage.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaPackage.m
+- compile/slice_order, `viaInstances`: The proof for 'corpusAt.viaInstances.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaInstanc
+- compile/string_fromUTF8Lossy, `main`: I counted this another way before: _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (UInt8.ofNat (LeanLean.itemIn ⋯ x✝² x✝¹))) and _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (LeanLean.lowOf (LeanLean.itemIn ⋯ x✝²
+- compile/string_push, `mkChars`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/string_push, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/vector_mark_linear, `shareUnmarked`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes 0 n #[]) ⋯ argument has type (Array.replicate n 0).size = n but function has type (LeanLean.pushTimes 0 n #[]).size = n → Vector Nat n
+- compile/vector_mark_linear, `fill`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
+- compile/vector_mark_linear, `main`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
+- compile/vector_mark_linear_copy, `bad`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes 0 n #[]) ⋯ argument has type (Array.replicate n 0).size = n but function has type (LeanLean.pushTimes 0 n #[]).size = n → Vector Nat n
+- compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
+- compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
+- compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
 
 ## A `match` where it can't rule out a case, or a condition that it can't prove
 
@@ -423,6 +415,22 @@
 - compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 - compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 
+## Pieces of strings, and their bytes
+
+- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
+- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
+- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
+- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+- compile/vector_mark_linear_copy, `main`: [C with no meaning] I can't look into 'String.Internal.length'.
+
 ## Something else
 
 - HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: [function] I can't look into 'oddCollatz₀.collectOddCollatz'.
@@ -454,19 +462,6 @@
 - compile/slice_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 < x_2
 - compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
 - compile/slice_order, `check`: So far I can only compare numbers, and this compares values: x_1 < x_2
-
-## Pieces of strings, and their bytes
-
-- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
-- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
-- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
-- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
-- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
-- compile/vector_mark_linear_copy, `main`: [C with no meaning] I can't look into 'String.Internal.length'.
 
 ## `USize`
 
@@ -526,6 +521,15 @@
 - HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `search`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 
+## Too much to remember at once for the registers
+
+- compile/bitvec_zero_counts, `main`: 'said.making_eachNumber_3' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+
 ## Functions that call each other
 
 - compile/bytearray_order, `allUpTo`: These functions call each other, and so far I can only do that for one that calls itself: 'allUpTo' and '@List.mapTR.loop'
@@ -562,13 +566,6 @@
 - HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - compile/bytearray_bug, `main`: I can't turn this into x86-64 code yet: #[].toList.concat (UInt8.ofNat 10) 'List.concat' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write
-
-## Too much to remember at once for the registers
-
-- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
-- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
 
 ## Hash maps and hash sets, which need `USize` and a hash
 

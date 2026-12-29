@@ -12,5 +12,6 @@ compile_def upToThere for arm
 compile_def fromThere for arm
 compile_def stretch? for arm
 compile_def other? for arm
+compile_def EvenOdd.count for arm
 
 end Tests.Making

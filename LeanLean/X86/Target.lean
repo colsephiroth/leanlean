@@ -28,20 +28,22 @@ abbrev linux : Target 64 where
 
 /-! ## The real chip
 
-Our description knows thirty-five instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
+Our description knows forty-nine instructions. A C compiler uses many more. For a program that calls C, we can't say everything that the chip does, so
 here is how we say what we know about it: it does what our description says wherever that says something, and anything else can be anything. -/
 
 /-- What a real chip has on top of our description. Nobody has to fill this in: a claim about a program that calls C holds for every one of these.
 
 **English:**
-- `Rest`: registers that we haven't described, like the ones for numbers with a point.
+- `Rest`: registers that we haven't described, like the upper halves of the ones for numbers with a point.
 - `ready`: what Linux's rules say about those when a function is called and when it comes back, like that the direction flag is off.
+- `usual`: is the chip's setting for numbers with a point the usual one? Only then do the instructions that calculate with those have a meaning in our description: see `Core.Can`.
 - `step`: what the chip does where our description says nothing.
 - `reads` and `writes`: which boxes that takes something from, and which it puts something in.
 - `notes`: `wrote` still has every box that the core has written to. -/
 structure RealChip where
   Rest   : Type
   ready  : Rest → Prop
+  usual  : Rest → Bool
   step   : (Core × Rest) × Mem 64 → Option ((Core × Rest) × Mem 64)
   reads  : (Core × Rest) × Mem 64 → Word → Prop
   writes : (Core × Rest) × Mem 64 → Word → Prop
@@ -49,16 +51,16 @@ structure RealChip where
 
 /-- **Math:** step((c, r), m) = ((c', r), m') if our chip goes from (c, m) to (c', m'), and real.step((c, r), m) if our chip has no next step
 
-**English:** it does what our description says, and leaves the rest alone. Where our description has no meaning, it does what the real chip does. -/
+**English:** it does what our description says, and leaves the rest alone. That goes for the setting too, so if that's the usual one, it stays that way. Where our description has no meaning, it does what the real chip does. -/
 def RealChip.chip (real : RealChip) : Hardware 64 Empty where
   Core := Core × real.Rest
-  step := fun ((c, r), m) => match here c m with
+  step := fun ((c, r), m) => match hereIn (real.usual r) c m with
     | some i => some ((((c.exec m i).1, r), (c.exec m i).2), [])
     | none => (real.step ((c, r), m)).map (·, [])
-  reads := fun ((c, r), m) a => match here c m with
+  reads := fun ((c, r), m) a => match hereIn (real.usual r) c m with
     | some i => row c.pc i.bytes.length a ∨ c.loads i a
     | none => real.reads ((c, r), m) a
-  writes := fun ((c, r), m) a => match here c m with
+  writes := fun ((c, r), m) a => match hereIn (real.usual r) c m with
     | some i => c.stores i a
     | none => real.writes ((c, r), m) a
   gives := nofun

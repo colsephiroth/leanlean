@@ -316,6 +316,8 @@ Tests.Making.Bang.set | 3323 | 288 | Tests.Making.Bang.set.room xs i x: a block 
 Tests.Making.Bang.set.arm | 4076 | 336 | Tests.Making.Bang.set.arm.room xs i x: a block for an array
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
+Tests.Making.EvenOdd.count | 7657 | 496 | Tests.Making.EvenOdd.count.room n d: 24 and a block for a number, if it's too big for a word
+Tests.Making.EvenOdd.count.arm | 10540 | 768 | Tests.Making.EvenOdd.count.arm.room n d: 24 and a block for a number, if it's too big for a word
 Tests.Making.Job.add | 2805 | 256 | 56
 Tests.Making.Job.add.arm | 3304 | 272 | 56
 Tests.Making.Job.title | 1926 | 272 | 0

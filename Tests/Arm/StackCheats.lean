@@ -114,7 +114,7 @@ def tryTwo (code : List Byte) (x y : UInt64) : chip.S := callWith code x.toBitVe
 
 theorem is_a_call_with_two (code : List Byte) (short : code.length ≤ 100) (x y : UInt64) : Call bare code 0 100 (x, y) (tryTwo code x y) := by
   refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code short,
-    fun _ h => (no_stack h).elim⟩
+    fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ | 1, _ => rfl
 
 /-- What should be there in the end. -/
@@ -164,7 +164,7 @@ theorem fills_too_much : ¬ Fills fillsTooMuch := by
   have only : Passed.memory (b, (0 : Nat), (7 : UInt8)) = Passed.memory b := only_first b ((0 : Nat), (7 : UInt8)) rfl (only_first _ _ rfl rfl)
   have call : Call bare fillsTooMuch 0 100 (b, 0, (7 : UInt8)) s := by
     refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, ?_, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun a ha => ?_, outside_code (by decide),
-      fun _ h => (no_stack h).elim⟩
+      fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     · match i, hi with
       | 0, _ => show some (2 : Word) = some (BitVec.ofNat 64 b.size); rw [size]; rfl
       | 1, _ => exact congrArg some address.symm
