@@ -2099,6 +2099,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         -- The machine asked a function, and this is what the answer means.
         let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
         return ← sayMeant q' yes h p x
+      -- A number that's too large for a register was worked out on the way. Unfolding that would take forever, but `omega` can tell.
+      let large := (← plainly p).find? fun x => (numeral? x).any (· ≥ 2 ^ 63)
+      if large.isSome then
+        let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
+        let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) is h
+        let (goal, said) ← if yes then pure (← plainly p, ← zetaReduce q') else pure (mkNot (← plainly p), mkNot (← zetaReduce q'))
+        return ← withLocalDeclD `h said fun h' => do return saying (if yes then p else mkNot p) ((← byNumbers goal).replaceFVar h' h)
       unless ← isDefEq q' p do
         -- By now a structure may have come apart, and then the question is about its field.
         let (p', apart) ← s.apart p
@@ -2256,7 +2263,8 @@ where
     let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
     let goal := if yes then p else mkNot p
     let h := mkApp4 (mkConst ``Eq.mpr [0]) old now is h
-    withLocalDeclD `h old fun h' => do return (← byNumbers goal).replaceFVar h' h
+    -- A number that's too large for a register was worked out on the way, and `omega` has to see how.
+    withLocalDeclD `h (← zetaReduce old) fun h' => do return saying goal ((← byNumbers (← if yes then plainly p else return mkNot (← plainly p))).replaceFVar h' h)
   /-- `f args = g args`, from `f = g`. -/
   over (args : Array Expr) (h : Expr) : MetaM Expr := args.foldlM (fun h a => mkCongrFun h a) h
   fnArgs (f : Expr) (args : Array Expr) : MetaM (Array Matters) := do
@@ -2959,6 +2967,8 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
       let type ← inferType e
       let is := saying (eqOf (.sort .zero) p plain) (mkApp2 (mkConst ``rfl [1]) (.sort .zero) p)
       return { e, todo := .again (f.beta #[plain, inst']) (some (mkAppN (mkConst ``same_question [← getLevel type]) #[type, f, p, plain, is, inst, inst'])) }
+    -- For a number that has a name, like `UInt64.size`, that's the same one with the number in it.
+    let inst ← if p.getAppArgs[0]?.any (·.isConstOf ``Nat) then synthInstance (mkApp (mkConst ``Decidable) plain) else pure inst
     return { e, todo := .again (put plain inst) none }
   -- For two strings there's a loop that finds out, and what comes back is a `Bool`.
   let p' := p.replace fun x => if x.isAppOfArity ``Ne 3 && (x.getArg! 0).isConstOf ``String then some (mkNot (mkAppN (mkConst ``Eq [1]) x.getAppArgs)) else none
