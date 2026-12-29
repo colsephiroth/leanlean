@@ -2,7 +2,7 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**15 of 181 programs compile whole, and 135 of their 509 functions. 700 of 700 calls give the same answer as Lean's own code.**
+**15 of 181 programs compile whole, and 136 of their 509 functions. 706 of 706 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
@@ -10,21 +10,21 @@
 | --- | --- | --- | --- |
 | 44 | 23 | 61 | Compiling takes too long, or too much memory |
 | 43 | 27 | 53 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
-| 23 | 13 | 43 | Ranges like `1...=n`, and iterators like `xs.iter` |
-| 18 | 2 | 56 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 16 | 0 | 27 | The compiler's own proof doesn't check |
+| 22 | 13 | 42 | Ranges like `1...=n`, and iterators like `xs.iter` |
+| 18 | 3 | 58 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
 | 15 | 3 | 44 | A `match` where it can't rule out a case, or a condition that it can't prove |
+| 15 | 0 | 25 | The compiler's own proof doesn't check |
 | 14 | 3 | 20 | Types that it can't describe yet |
 | 12 | 5 | 14 | A number that may not fit in a register, from another function |
 | 10 | 6 | 15 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 9 | 3 | 11 | Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!` |
 | 8 | 5 | 15 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
-| 8 | 0 | 10 | Something else |
 | 6 | 3 | 13 | `USize` |
-| 6 | 3 | 19 | Making a `ByteArray` or a `FloatArray` |
+| 6 | 3 | 20 | Making a `ByteArray` or a `FloatArray` |
+| 6 | 0 | 7 | Something else |
 | 6 | 2 | 8 | Pieces of strings, and their bytes |
 | 5 | 4 | 6 | Fractions, `Rat` |
-| 5 | 3 | 8 | `TreeMap` and `TreeSet` |
+| 5 | 3 | 10 | `TreeMap` and `TreeSet` |
 | 3 | 0 | 8 | Functions that call each other |
 | 3 | 2 | 17 | Numbers with a decimal point, `Float` |
 | 2 | 0 | 4 | Too much to remember at once for the registers |
@@ -36,7 +36,7 @@
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
 | `HumanEval` | 10 of 93 | 48 of 185 |
-| `compile` | 5 of 75 | 57 of 220 |
+| `compile` | 5 of 75 | 58 of 220 |
 | `compile_bench` | 0 of 13 | 30 of 104 |
 
 ## What compiles whole
@@ -196,7 +196,6 @@
 - HumanEval/HumanEval31, `isPrime`: I can't turn this into x86-64 code yet: { internalState := { inner := { internalState := { inner := (2...n).iter.toIterM } } } } So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For
 - HumanEval/HumanEval38, `encodeArray`: [proof] I can't look into 'Std.Rxo.Iterator.instIteratorLoop._proof_4'.
 - HumanEval/HumanEval38, `encodeVector`: [proof] I can't look into 'Std.Rxo.Iterator.instIteratorLoop._proof_4'.
-- HumanEval/HumanEval39, `isPrime`: I can't turn this into x86-64 code yet: { internalState := { inner := { internalState := { inner := (2...n).iter.toIterM } } } } So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For
 - HumanEval/HumanEval46, `fib4`: I can't turn this into x86-64 code yet: *...n - 3 So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
 - HumanEval/HumanEval55, `fib`: I can't turn this into x86-64 code yet: Classical.choice ⋯ I can't look into this function.
 - HumanEval/HumanEval59, `largestPrimeFactor`: I can't turn this into x86-64 code yet: 2...=n So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
@@ -225,9 +224,11 @@
 
 ## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
 
-- HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [axiom] I can't look into 'Classical.choice'.
-- HumanEval/HumanEval123, `oddCollatz₂`: [axiom] I can't look into 'Classical.choice'.
-- HumanEval/HumanEval39, `primeFib.go`: I can't turn this into x86-64 code yet: Classical.choice ⋯ I can't look into this function.
+- HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
+- HumanEval/HumanEval123, `oddCollatz₂`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
+- HumanEval/HumanEval39, `isPrime`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
+- HumanEval/HumanEval39, `primeFib.go`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
+- HumanEval/HumanEval39, `primeFib`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
 - compile/arity_bug1, `Countdown.forM`: [partial] I can't look into 'Countdown.forM'.
 - compile/arity_bug1, `main`: [partial] I can't look into 'Countdown.forM'.
 - compile/extractClosedMutualBlock, `even`: [partial] I can't look into 'even'.
@@ -252,7 +253,6 @@
 - compile/reusebug, `Expr.addAux`: [partial] I can't look into 'Expr.addAux'.
 - compile/reusebug, `Expr.add`: [partial] I can't look into 'Expr.addAux'.
 - compile/reusebug, `main`: [partial] I can't look into 'Expr.addAux'.
-- compile/string_fromUTF8Lossy, `reference`: [partial] I can't look into '_private.Init.While.0.repeatM.impl'.
 - compile/t2, `Expr.mul`: [partial] I can't look into 'Expr.mul'.
 - compile/t2, `Expr.add`: [partial] I can't look into 'Expr.add'.
 - compile/t2, `Expr.d`: [partial] I can't look into 'Expr.add'.
@@ -275,42 +275,13 @@
 - compile/typeFormerPolymorphism, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'.
 - compile/uint_fold, `g`: [partial] I can't look into 'g'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back.
 - compile/uint_fold, `main`: [partial] I can't look into 'g'.
+- compile/vector_mark_linear, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/binarytrees.st, `sumT`: [partial] I can't look into 'sumT'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back.
 - compile_bench/binarytrees.st, `make'`: [partial] I can't look into 'make''.
 - compile_bench/binarytrees.st, `make`: [partial] I can't look into 'make''.
 - compile_bench/qsort, `checkSortedAux`: [partial] I can't look into 'checkSortedAux'.
 - compile_bench/qsort, `qsortAux`: [partial] I can't look into 'qsortAux'.
 - compile_bench/qsort, `qsort`: [partial] I can't look into 'qsortAux'.
-
-## The compiler's own proof doesn't check
-
-- HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
-- HumanEval/HumanEval155, `Tally.log`: (kernel) application type mismatch LeanLean.Fine.number_free (id (LeanLean.Fine.perm List.perm_middle (id h✝¹))) argument has type LeanLean.Fine LeanLean.leanCounts desk (P.bytes 64).out (LeanLean.Holder.value d_word (LeanLean.mad
-- HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
-- compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile/arity_bug1, `MyStateT.run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile/bytearray_order, `viaInstances`: I counted this another way before: LeanLean.Lib.room x✝ { get := if x_2 ≤ x_3 then x_3 else x_2 }.get (LeanLean.spend spare.out h✝²¹) and LeanLean.Lib.room x✝ x_3 (spare.out - 256)
-- compile/float, `tst5`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/large_closure_bug, `ExtractNonDet.pure'`: Application type mismatch: The argument ExtractNonDet (pure x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (pure x))
-- compile/large_closure_bug, `ExtractNonDet.liftM`: Application type mismatch: The argument ExtractNonDet (liftM x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (liftM x))
-- compile/large_closure_bug, `ExtractNonDet.bind`: Application type mismatch: The argument ExtractNonDet (x >>= f) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (x >>= f))
-- compile/large_closure_bug, `State.m_marked_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_marked_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (se
-- compile/large_closure_bug, `State.m_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (self_word
-- compile/large_closure_bug, `NonDetT.bind`: Application type mismatch: The argument NonDetT Id UInt64 has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (NonDetT Id UInt64)
-- compile/large_closure_bug, `State.Label.toDomain`: Application type mismatch: The argument List Type has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (List Type)
-- compile/overflow1, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow2, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/overflow3, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
-- compile/phashmap, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/slice_order, `viaPackage`: The proof for 'corpusAt.viaPackage.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaPackage.m
-- compile/slice_order, `viaInstances`: The proof for 'corpusAt.viaInstances.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaInstanc
-- compile/string_fromUTF8Lossy, `main`: I counted this another way before: _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (UInt8.ofNat (LeanLean.itemIn ⋯ x✝² x✝¹))) and _root_.said.making_mapOver.room x✝² (x✝¹ + 1) (x✝.push (LeanLean.lowOf (LeanLean.itemIn ⋯ x✝²
-- compile/vector_mark_linear, `fill`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
-- compile/vector_mark_linear, `main`: (kernel) application type mismatch @Eq.rec Nat x.2.2.1 (fun n is => (LeanLean.putAt toArray n x.2.2.1).size = x.1) (Eq.refl toArray.size ▸ (LeanLean.askFor_eq (x.2.2.1 < toArray.size) (x.2.2.1.decLt toArray.size) (fun h => toArray
-- compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
-- compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
-- compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
-- compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
 
 ## A `match` where it can't rule out a case, or a condition that it can't prove
 
@@ -359,6 +330,34 @@
 - compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
+## The compiler's own proof doesn't check
+
+- HumanEval/HumanEval110, `VectorPair.exchanges`: (kernel) application type mismatch ⟨val✝¹, ⋯⟩ argument has type ↑head.snd < x.2.1 but function has type val✝¹ < x.2.1 → Fin x.2.1
+- HumanEval/HumanEval155, `Tally.log`: (kernel) application type mismatch LeanLean.Fine.number_free (id (LeanLean.Fine.perm List.perm_middle (id h✝¹))) argument has type LeanLean.Fine LeanLean.leanCounts desk (P.bytes 64).out (LeanLean.Holder.value d_word (LeanLean.mad
+- HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
+- compile/arity_bug1, `MyStateT.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile/arity_bug1, `MyStateT.run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile/bytearray_order, `viaInstances`: I counted this another way before: LeanLean.Lib.room x✝ { get := if x_2 ≤ x_3 then x_3 else x_2 }.get (LeanLean.spend spare.out h✝²¹) and LeanLean.Lib.room x✝ x_3 (spare.out - 256)
+- compile/float, `tst5`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/large_closure_bug, `ExtractNonDet.pure'`: Application type mismatch: The argument ExtractNonDet (pure x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (pure x))
+- compile/large_closure_bug, `ExtractNonDet.liftM`: Application type mismatch: The argument ExtractNonDet (liftM x) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (liftM x))
+- compile/large_closure_bug, `ExtractNonDet.bind`: Application type mismatch: The argument ExtractNonDet (x >>= f) has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (ExtractNonDet (x >>= f))
+- compile/large_closure_bug, `State.m_marked_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_marked_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (se
+- compile/large_closure_bug, `State.m_client_request`: (kernel) declaration type mismatch, 'corpusAt.State.m_client_request.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (State fun a => UInt64)) (self_word
+- compile/large_closure_bug, `NonDetT.bind`: Application type mismatch: The argument NonDetT Id UInt64 has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (NonDetT Id UInt64)
+- compile/large_closure_bug, `State.Label.toDomain`: Application type mismatch: The argument List Type has type Type 1 of sort `Type 2` but is expected to have type Type of sort `Type 1` in the application @LeanLean.Passed (List Type)
+- compile/overflow1, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/overflow2, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/overflow3, `longArray`: I counted this another way before: longArray.making_longArray.room (BitVec.toNat n✝) (x✝.push 'a') and longArray.making_longArray.room (x✝¹ - 1) (x✝.push 'a')
+- compile/phashmap, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/slice_order, `viaPackage`: The proof for 'corpusAt.viaPackage.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaPackage.m
+- compile/slice_order, `viaInstances`: The proof for 'corpusAt.viaInstances.making_viaInstances' doesn't check, so there's no code for it. That's a mistake in the compiler. (kernel) application type mismatch LeanLean.leanCounts.cell.«0111111» desk ⟨(corpusAt.viaInstanc
+- compile/string_fromUTF8Lossy, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
+- compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
+- compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
+- compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
+
 ## Types that it can't describe yet
 
 - HumanEval/HumanEval17, `parseMusic`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachIn (fun x a => let r := a; match x with | (a_1, b) => have r := ⟨r.val.insert a_1 b, ⋯⟩; pure (ForInStep.yield r)) v✝⁹ v✝
@@ -376,7 +375,7 @@
 - compile/reduceArity_overapp, `curry`: So far I can't do this with a value of this type: List Type
 - compile/static_scalar_fields, `main`: So far I can't look into a value of type 'Lean.Name', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
 - compile/typeFormerPolymorphism, `foo`: no one type
-- compile/vector_mark_linear, `double`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.Compile.turns n (fun i a => (have ys := a; have ys := ys.set! i (2 * xs[i]!); pure (ForInStep.yield ys)).run) v✝¹ v✝
+- compile/vector_mark_linear, `double`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.Compile.turns n (fun i a => (have ys := a; have ys := ys.set! i (2 * (Vector.mk toArray size_toArray)[i]!); pure (ForInStep.yield ys))
 - compile/vector_mark_linear, `grow`: So far I can't look at something when the type of the rest depends on it: n
 - compile_bench/sigmaIterator, `Std.Iter.sigma`: no one type
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.Monadic.modifyStep`: no one type
@@ -425,7 +424,7 @@
 - compile/extract_uaf, `main`: This makes up an answer if there's nothing at that place: (fill 64 #[])[63]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
 - compile/string_push, `mkChars`: This makes up an answer if there's nothing at that place: samples[v✝ / 65536 % samples.size]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
 - compile/string_push, `main`: This makes up an answer if there's nothing at that place: samples[v✝ / 65536 % samples.size]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
-- compile/vector_mark_linear, `shareUnmarked`: This makes up an answer if there's nothing at that place: (Vector.mk v✝² ⋯)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
+- compile/vector_mark_linear, `shareUnmarked`: This makes up an answer if there's nothing at that place: (Vector.mk v✝³ ⋯)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
 - compile/vector_mark_linear_copy, `bad`: This makes up an answer if there's nothing at that place: (Vector.mk (LeanLean.askFor ⋯ (n < v✝².size) (n.decLt v✝².size) (fun h => v✝².set v✝¹ v✝ h) fun x => v✝²) h)[0]! Show Lean that there is something, and write xs[i]. Or say 
 - compile/vector_mark_linear_copy, `main`: This makes up an answer if there's nothing at that place: (Vector.mk (LeanLean.putAt v✝² n v✝) h)[0]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
 - compile_bench/qsort, `partition`: This makes up an answer if there's nothing at that place: as[n.toNat]! Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v.
@@ -448,19 +447,6 @@
 - compile/slice_order, `checkBoth`: So far I can only compare numbers, and this compares values: x_1 < x_2
 - compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
 - compile/slice_order, `check`: So far I can only compare numbers, and this compares values: x_1 < x_2
-
-## Something else
-
-- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: [function] I can't look into 'oddCollatz₀.collectOddCollatz'.
-- HumanEval/HumanEval123, `oddCollatz₀`: [function] I can't look into 'oddCollatz₀.collectOddCollatz'.
-- HumanEval/HumanEval39, `primeFib`: I can't turn this into x86-64 code yet: primeFib.go 0 1 (n - 1) So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ 
-- HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
-- compile/extractClosedMutualBlock, `main`: I can't turn this into x86-64 code yet: Foo.casesOn (odd ()) (fun a => (fun a => true) a) ((fun _ => false) ()) So far I can't choose between two ways to go on here.
-- compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
-- compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
-- compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
-- compile/thunk, `main`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v✝; List.foldl Nat.add 0 xs }
-- compile_bench/unionfind, `ExceptT'.lift`: I lost this value: x
 
 ## `USize`
 
@@ -495,10 +481,21 @@
 - compile/slice_order, `viaReference`: So far I can't make this in one go: { toByteArray := str.toByteArray.extract startInclusive.offset.byteIdx endExclusive.offset.byteIdx, isValidUTF8 := ⋯ }
 - compile/string_fromUTF8Lossy, `randomInputs`: So far I can't make this in one go: { data := #[] }
 - compile/string_fromUTF8Lossy, `words`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `findMismatch`: I can't see that this gets smaller: x_1.size - v✝ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat findMismatch.making_skipContinuationBytes.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → _root_.fi
-- compile/string_fromUTF8Lossy, `report`: I can't see that this gets smaller: x_1.size - v✝ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat report.making_skipContinuationBytes.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → _root_.report.m
+- compile/string_fromUTF8Lossy, `reference`: So far I can't make this in one go: { data := #[] }
+- compile/string_fromUTF8Lossy, `findMismatch`: I can't see that this gets smaller: x_1.size - v✝ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat findMismatch.run.making_skipContinuationBytes.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → _root
+- compile/string_fromUTF8Lossy, `report`: I can't see that this gets smaller: x_1.size - v✝ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat report.run.making_skipContinuationBytes.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → _root_.repo
 - compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 - compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
+
+## Something else
+
+- HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
+- compile/extractClosedMutualBlock, `main`: I can't turn this into x86-64 code yet: Foo.casesOn (odd ()) (fun a => (fun a => true) a) ((fun _ => false) ()) So far I can't choose between two ways to go on here.
+- compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
+- compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
+- compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
+- compile/thunk, `main`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v✝; List.foldl Nat.add 0 xs }
+- compile_bench/unionfind, `ExceptT'.lift`: I lost this value: x
 
 ## Pieces of strings, and their bytes
 
@@ -524,6 +521,8 @@
 
 - HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
 - HumanEval/HumanEval123, `oddCollatz₁`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : { n // Acc CollatzRel n } x_2 : Std.TreeSet Nat compare oddCollatz₁.making_collectOddCollatz.room : (x_1_1 : { n
+- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
+- HumanEval/HumanEval123, `oddCollatz₀`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval26, `counter`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval26, `removeDuplicates`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval40, `triplesSumToZero`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
