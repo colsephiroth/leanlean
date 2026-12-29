@@ -179,5 +179,6 @@ def main : IO Unit := do
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
   -- Lean's own names, levels and expressions for the functions that look into those, with Lean's own answers.
   for line in ← Exprs.lines do IO.println line
+  for line in ← Exprs.newLines do IO.println line
   -- If something goes wrong above, this is missing, and the script stops.
   IO.println "end"

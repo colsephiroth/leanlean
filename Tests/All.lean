@@ -39,6 +39,7 @@ import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.Algebra
 import Tests.X86.Exprs
+import Tests.X86.NewExprs
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.Whole
@@ -99,6 +100,7 @@ import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
+import Tests.Arm.NewExprs
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole

@@ -861,6 +861,21 @@ partial def goesRaw (e : Expr) (bits : Nat) : MetaM Bool := do
 /-- For each function: which of its arguments are only there for the types of others, like the width of a `BitVec`? -/
 initialize idleSeen : IO.Ref (Std.HashMap Name (Array Bool)) ← IO.mkRef {}
 
+/-- Does this function use its argument number `i` just once, and not in another function that it makes? -/
+def usesOnce (c : Name) (i : Nat) : CoreM Bool := do
+  let some (.defnInfo d) := (← getEnv).find? c | return false
+  let mut b := d.value
+  let mut n := 0
+  while b.isLambda do (b, n) := (b.bindingBody!, n + 1)
+  return i < n && times b (n - 1 - i) == 1
+where
+  /-- More than 1 counts as 2. -/
+  times (b : Expr) (x : Nat) : Nat := if !b.hasLooseBVar x then 0 else match b with
+    | .bvar _ => 1
+    | .app f a => min 2 (times f x + times a x)
+    | .mdata _ b | .proj _ _ b => times b x
+    | _ => 2
+
 /-- Does the code of this function get put in where it's used, instead of a call? -/
 def opensUp (c : Name) : CoreM Bool := return ((← getEnv).find? c matches some (.defnInfo _)) && !(← getsCalled c)
 
@@ -2244,8 +2259,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if m == .gone || idle[i]?.getD false then continue
     -- Whether a loop goes on is something to do, and not something to keep.
     if (← whnfR (← inferType args[i]!)).isAppOf ``ForInStep then if ← settled s args[i]! then continue
-    -- Neither is there anything to make for a structure with only one thing in it, or for one that somebody just took apart, when this function gets opened up anyway.
-    if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if s.known.any (·.now?.any (·.1 == args[i]!)) || (← onlyField? k.induct).isSome then if ← settled s args[i]! then continue
+    -- Neither is there anything to make for a structure with only one thing in it, or for one that somebody just took apart, when this function gets opened up anyway. If it uses a new value only once, that can wait too: then it's clear
+    -- in there which constructor it is.
+    if opens then if let some (.ctorInfo k) := args[i]!.getAppFn.constName?.bind env.find? then if s.known.any (·.now?.any (·.1 == args[i]!)) || (← onlyField? k.induct).isSome || (← usesOnce c i) then if ← settled s args[i]! then continue
     -- A number that's in a register can stay there, because the function doesn't get it: it gets opened up right here.
     if opens && native && m == .linked && isSmall args[i]! && !s.isValue args[i]! && (numeral? args[i]!).isNone then if (← whnfR (← inferType args[i]!)).isConstOf ``Nat then continue
     let spot ← find s args[i]! (m == .linked)

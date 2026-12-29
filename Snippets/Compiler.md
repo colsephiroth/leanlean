@@ -198,7 +198,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray` and [a type with a computed field](#lists-and-types-of-your-own), like Lean's own `Expr` and `Name`. Those it can only look at so far.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
@@ -539,9 +539,9 @@ theorem name_made (p : Name) (s : String) : made (Name.str p s) = .cell 1 [.insi
 - **Math:** for every name p and string s, the name p.s is a cell with constructor 1, the number hash(p.s) in eight boxes, a link to p and a link to s
 - **English:** `hash` is Lean's own function. It ends in C code that Lean can't look into, and that's fine here: the claim only says that this number is the one in the cell. It's one more thing to trust about Lean, and the README says so.
 
-Asking such a value for the field loads that number, however big the value is. A constructor without parts has no cell, so there the compiler works it out. That goes for `Name.anonymous.hash`, which is 1723. It doesn't go for the number that a `Level` keeps, because Lean doesn't say how it gets the one for `Level.zero`.
+Asking such a value for the field loads that number, however big the value is. A constructor without parts has no cell, so there the compiler works it out. That goes for `Name.anonymous.hash`, which is 1723. For the number that a `Level` keeps it takes C too, because Lean doesn't say how it gets the one for `Level.zero`.
 
-So far nobody here can make a new value of such a type, because the code would have to work the number out. If Lean runs anything else in the place of a constructor, with `implemented_by` or C code, `compile_def` doesn't look into such a value either, and it says why. A list of them is fine, and so is a structure with one in it.
+To make a new value of such a type, the code works the field out first and puts it in the new cell with the rest. For Lean's own types that takes [some of Lean's C](#leans-own-names-and-expressions). If Lean runs anything else in the place of a constructor, with `implemented_by` or C code, `compile_def` doesn't look into such a value or make one, and it says why. A list of them is fine, and so is a structure with one in it.
 
 The two together say what it means that a value is in memory:
 
@@ -1685,3 +1685,30 @@ theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real)
 - **English:** a byte leaves 56 bits of a register over. The rules for calls say that C may leave anything in those, on x86-64 and on Arm. But `Returns` is about the whole register, with zeros in front. So `c_code` lets the C compiler make one more function around yours, which gives back a `uint64_t`, and takes the bytes of that. Then C that's right can meet its condition. For `lowByte` that's one instruction, and often it's none. Alone, the bytes of `lowByte` could never meet it: `plain_bytes_leave_something` proves that for every real chip.
 
 This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+
+### Lean's own names and expressions
+
+Each new `Expr` gets a number that Lean works out for it: a hash, how many variables are open, how deep it is, and four answers, like whether there's a free variable in it. Lean does that in C, and `LeansC.lean` has that C. So a function that makes expressions compiles if you name what it needs:
+
+```lean
+compile_def Lean.mkApp trusting Lean.Expr.mkAppData
+
+theorem mkApp_compiled (real : RealChip)
+    (trust_mkAppData : ∀ f a, Returns (linuxOn real) Expr.mkAppData.code (f, a) (Expr.mkAppData f a))
+    (f a : Expr) (desk f_word a_word : Word) (others : List Holder) (P : Pool)
+    (fine : Fine leanCounts desk P.bytes.out (.value f_word (made f) :: .value a_word (made a) :: others)) :
+    Makes (linuxOn real) mkApp.code leanCounts desk (desk, f_word, a_word, P) (mkApp f a) others P (mkApp.room f a) 192
+```
+
+- **Math:** (∀f, a: mkAppData.code comes back from (f, a) with mkAppData(f, a)) ⇒ mkApp.code makes f a, or says that there's no room, on any real chip
+- **English:** Lean's own function `mkApp` puts two expressions together, and nothing about it was changed. `Lean.Expr.mkAppData` is the C that Lean itself calls there. If that C does what it should, then the machine code makes the same value as Lean, with the same number in it.
+
+If you leave one out, the error says which one it is. Without a name in the claim, no C gets called. This is all of it:
+
+| C | what it's for |
+|---|---|
+| `mixHash`, `mixHash32` | make one hash out of two |
+| `textHash`, `numberHash` | the hash of a string, and of a `Nat` in a literal |
+| `exprData`, `Lean.Expr.mkAppData`, `levelData` | put the hash and the rest into one number |
+
+Lean keeps the number of open variables in 20 bits, and the depth of a level in 24. If one of them gets too large, Lean's own C stops the whole program. The machine code here asks before it calls, and gives up, the same as when there's no room.

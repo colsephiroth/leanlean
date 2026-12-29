@@ -1605,7 +1605,7 @@
    "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
-   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register. And Lean's own expressions can't be made so far, only looked at.",
+   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
    "proof": [
     {
      "of": "LeanLean.Compile.is_bare",
@@ -1791,7 +1791,7 @@
    "id": "make-values",
    "name": "Make new values and clean up",
    "state": "built",
-   "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more.",
+   "does": "Functions that build new lists and trees, change them in place when nobody else has them, and memory that goes back by itself when nobody needs a value any more. Lean's own expressions, levels and names can be made too, with the hash that Lean keeps in each one. That hash comes from Lean's own C, and the claim says so.",
    "why": "It's the second and biggest of the five pieces. With it you can compile things like `xs.map (· / 2)`, or put a number in a tree.",
    "goal": "Nearly everything that Lean does ends in a new value: an expression, a proof, a list of errors. Its source never says when memory can go back, so the machine code has to find that out by itself.",
    "gap": "A normal Lean program can't call these functions yet, because their memory comes from a place of its own. And values that several threads share. The claim about when memory runs out doesn't count what came back, so for a program that runs for long it promises too little.",
@@ -4569,16 +4569,18 @@
    "name": "C that a function calls",
    "state": "trusted",
    "how": "Named in each claim",
-   "does": "A compiled function can call a small C function. What that C should do is then a condition in the claim: if these bytes square a number, the whole function is right. The proof starts from there.",
+   "does": "A compiled function can call a small C function. What that C should do is then a condition in the claim: if these bytes square a number, the whole function is right. The proof starts from there. Seven of those are Lean's own C for the hash and the other numbers in a new expression, level or name.",
    "why": "C comes without a proof, and it can write anywhere. If you describe the instructions that it uses and prove its bytes, the condition goes away.",
    "goal": "Only on the way there. Some of Lean's C will still be needed when the first parts of Lean already run as our code. Then this is the honest way to say so, and at the goal there's nothing left in it.",
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
    "tested": "Nobody checks the condition, or the number that says how much stack the C needs. If there's less than it needs, Linux stops the program: `c_code` has the C touch the stack on its way down, so it can't step over the end, and a check on a real x86-64 chip tries that. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
    "on": [
-    "LeanLean/C.lean | #trusts"
+    "LeanLean/C.lean | #trusts",
+    "LeanLean/LeansC.lean"
    ],
    "tried": [
     "Tests/X86/CallsC.lean",
+    "Tests/X86/NewExprs.lean",
     "Tests/X86/NativeStack.lean"
    ]
   }
