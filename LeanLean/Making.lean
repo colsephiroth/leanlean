@@ -2363,8 +2363,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
       let some e' ← unfoldDefinition? e | throwError "I can't look into this:{indentExpr e}"
       return ← ready (.again e' none)
+  -- A function that gets called takes its numbers the way it says below. If they came out of their boxes here, they'd go right back in.
   if native then if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
-    if let some spot ← boxedIn s e args then return spot
+    unless ← getsCalled c do if let some spot ← boxedIn s e args then return spot
   -- Another function.
   if let some thm ← faster? c then
     let same := mkConst thm us
