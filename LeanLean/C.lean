@@ -167,7 +167,7 @@ Assembly inside the C can still move the stack pointer by itself. If it says so,
 private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte)) :=
   IO.FS.withTempDir fun dir => do
     let o := dir / "code.o"
-    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
+    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fno-jump-tables", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
       if ((← IO.FS.readFile (dir / "code.su")).splitOn "\tdynamic").length ≠ 1 then
         return .error "Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack \
           without anybody noticing. Give the array a fixed size."

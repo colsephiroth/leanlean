@@ -1,3 +1,4 @@
+import LeanLean.LeansData
 import LeanLean.Code
 import LeanLean.C
 import LeanLean.Real
@@ -949,7 +950,7 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
   -- Lean has some that only have C, like `mixHash`.
-  if ((← read).backend.callee? env c).any (·.isC) then return ← set true
+  if ((← read).backend.callee? env c).any (·.isC) || c == ``Expr.mkData || c == ``Level.mkData then return ← set true
   if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false
   if let .str t "ctorIdx" := c then if ← isChoice t then return ← set false
   if ← isCalled c then return ← set true
@@ -1005,6 +1006,8 @@ def needed (e type : Expr) (last : Bool := false) : ReadM Bool := do
       unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
     return ← busy
   let .const c _ := simple.getAppFn | return false
+  -- A name for a type of numbers, like `Expr.Data`.
+  if simple.isConst && (← getEnv).find? c matches some (.defnInfo _) then if ← isNumberType (← whnf simple) then return ← busy
   if c == ``Ptr || c == ``Erased || (isClass (← getEnv) c && !last) || !(← isInductivePredicate? c) then return false
   busy
 where isInductivePredicate? (c : Name) : ReadM Bool := do return (← getEnv).find? c matches some (.inductInfo _)
@@ -2991,6 +2994,12 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       let _ := c
       return ← goThrough (← workedOut (put r.val)) last
     oops e "Lean works this out when it makes a value, and so far I can only load it from one that's there already."
+  -- The rest of what Lean keeps in its own values comes from its own C.
+  if f == ``Expr.mkData || f == ``Level.mkData then
+    let (val, same) ← fromC e
+    return ← next e { val, same? := some same } last
+  if f == ``byItself && args.size == 2 then return ← goThrough args[1]! last
+  if f == ``cannot then oops e "Lean itself stops the whole program when this number gets too large, so there's no answer then:"
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>
     let own ← permission own

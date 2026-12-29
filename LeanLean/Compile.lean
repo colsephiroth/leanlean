@@ -895,7 +895,9 @@ where
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
 def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   let info ← getConstInfo f
-  forallTelescope info.type fun xs _ => onlyOurs do
+  forallTelescope info.type fun xs answer => onlyOurs do
+    for x in xs do getReady (← inferType x)
+    getReady answer
     let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
     let came ← together parts.toList
     let y := mkAppN (mkConst f) xs
