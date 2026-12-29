@@ -114,4 +114,24 @@ theorem apart_le (a b : Nat) : apart a b ≤ a + b := by
   · exact one
   · exact other
 
+/-- **Math:** apart(a, a) ≤ a + a
+
+**English:** the same for a number and itself.
+
+**Extra:** its words go by two theorems, and the proof only uses one of them. They also go into the steps of that one, and leave some out.
+
+**Proof:** it's a case of something larger.
+- `apart_le`: two numbers are never further apart than both together.
+  Why: that's proved above.
+  Math: `apart a b ≤ a + b` is |a − b| ≤ a + b
+  - `one`, `other`, `added`: taking away gives less.
+    Why: that's how it goes with natural numbers.
+  - `a < b`: so it holds if `b` is larger.
+    Why: then it's the first one.
+- `twice_eq`: twice a number is the number and itself.
+  Why: that's how `twice` is defined.
+
+So the two numbers don't have to be different. -/
+theorem apart_self (a : Nat) : apart a a ≤ a + a := apart_le a a
+
 end Explorer.Tests.Wrong

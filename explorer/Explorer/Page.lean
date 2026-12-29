@@ -32,12 +32,12 @@ def keysOf (names : Array Name) : NameMap String := Id.run do
 /-- Leave out what there's nothing to say about. -/
 def obj (l : List (String × Json)) : Json := Json.mkObj (l.filter fun (_, j) => !(j matches .null | .str "" | .bool false) && !(match j with | .arr a => a.isEmpty | _ => false))
 
-partial def entryJson (e : Words.Entry) : Json := obj [("label", e.label), ("also", toJson e.also), ("says", e.says), ("why", e.why), ("inner", Json.arr (e.inner.map entryJson))]
+partial def entryJson (e : Words.Entry) : Json := obj [("label", e.label), ("also", toJson e.also), ("says", e.says), ("why", e.why), ("math", e.math), ("code", e.code), ("inner", Json.arr (e.inner.map entryJson))]
 
 def docJson (d : Words.Doc) (tried : Array Tried) : Json := obj [
   ("first", d.first),
-  ("parts", Json.arr (d.parts.map fun p => obj [("name", p.name), ("text", p.text), ("entries", Json.arr (p.entries.map entryJson))])),
-  ("blocks", Json.arr (d.blocks.mapIdx fun i b => obj [("code", b.code), ("refused", toJson b.refused), ("ok", (tried[i]?.map (·.ok)).getD false), ("said", (tried[i]?.map (·.said)).getD "")]))]
+  ("parts", Json.arr (d.parts.map fun p => obj [("name", p.name), ("text", p.text), ("last", p.last), ("entries", Json.arr (p.entries.map entryJson))])),
+  ("blocks", Json.arr (d.blocks.mapIdx fun i b => obj [("code", b.code), ("plain", b.plain), ("refused", toJson b.refused), ("ok", (tried[i]?.map (·.ok)).getD false), ("said", (tried[i]?.map (·.said)).getD "")]))]
 
 partial def stepJson (s : Step) : Json := obj [("kind", s.kind.word), ("label", s.label), ("says", s.says), ("brings", toJson (s.brings.map fun (a, b) => #[a, b])),
   ("uses", toJson (s.uses.map str)), ("found", toJson s.found), ("needs", s.needs), ("opens", s.opens), ("inner", Json.arr (s.inner.map stepJson))]
@@ -76,7 +76,7 @@ def itemJson (env : Environment) (g : Graph) (config : Config) (lines : Array St
   let trusted := (config.trusted.mapIdx fun k t => (k, t.always || t.defs.any read.contains)).filterMap fun (k, yes) => if yes then some k else none
   let shows (l : Array Name) := (l.map (madeFor env)).toList.eraseDups.toArray.filter (· != i.name)
   let outside := (i.says ++ i.uses).filter fun n => (g.says.find? n).isNone && (env.find? n matches some (.thmInfo _)) && !isLogic env n && (finder? n).isNone && !n.isInternalDetail
-  obj [("name", str i.name), ("kind", i.kind), ("private", i.isPrivate), ("module", i.module.toString), ("line", i.line), ("last", i.last), ("code", i.code), ("proof", i.proof), ("docs", i.docs), ("doc", docJson i.doc e.tried),
+  obj [("name", str i.name), ("kind", i.kind), ("private", i.isPrivate), ("module", i.module.toString), ("line", i.line), ("last", i.last), ("code", i.code), ("proof", i.proof), ("docs", i.docs), ("goes", Json.arr (i.goes.map fun g => obj [("label", g.label), ("name", str (madeFor env g.name)), ("says", g.says), ("used", g.used), ("steps", Json.arr (g.steps.map stepJson))])), ("doc", docJson i.doc e.tried),
     ("conds", Json.arr (i.conds.map condJson)), ("someCase", toJson i.someCase), ("axioms", toJson (i.axioms.map str)),
     ("steps", Json.arr (i.steps.map stepJson)), ("ways", Json.arr (i.ways.map fun w => obj [("label", w.label), ("asks", toJson w.asks), ("gives", w.gives), ("again", w.again)])),
     ("machine", Json.arr (i.machine.map (machineJson lines i))), ("problems", Json.arr (e.problems.map problemJson)),

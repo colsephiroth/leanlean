@@ -19,6 +19,7 @@ def help : String := "Make the proof explorer of a project that has been built.
   --only     only this function or claim, with what people wrote about it
   --check    say everything that has no words yet, and not only what's wrong
   --keep     bring explained.txt up to date
+  --words    a folder with new comments to try, a file for each name: Tests.gcd.txt
   --loud     say each name before reading it, to find what takes long"
 
 def asked : List String → Asked → Except String Asked
@@ -28,6 +29,7 @@ def asked : List String → Asked → Except String Asked
   | "--only" :: n :: l, a => asked l { a with only := a.only.push n.toName }
   | "--check" :: l, a => asked l { a with check := true }
   | "--keep" :: l, a => asked l { a with keep := true }
+  | "--words" :: d :: l, a => asked l { a with words := some d }
   | "--loud" :: l, a => asked l { a with loud := true }
   | s :: _, _ => .error s!"I don't know what \"{s}\" means here.\n\n{help}"
 

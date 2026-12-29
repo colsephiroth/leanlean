@@ -26,7 +26,31 @@ abbrev partAt (w : Word) (o : Nat) : Address bits := w.setWidth bits + BitVec.of
 private theorem eight_room {parts : List (Part Made)} {j : Nat} {p : Part Made} (hp : parts[j]? = some p) (eight : p.kind.size = 8) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits) : 8 ≤ 2 ^ bits := by
   have := L.part_inside (parts.map Part.kind) j p.kind (by rw [List.getElem?_map, hp]; rfl); omega
 
-/-- A link: the word that's there stands for what the cell links to. -/
+/-- **Math:** if the word w stands for a cell whose part j links to m, then the word at w + partAt(j) stands for m
+
+**English:** a cell links to its parts, like a list links to its rest. Load the word at the right place in the cell, and it stands for that part.
+
+**Goal:** Lean's data is cells that link to cells. Each time a function looks into a list, a tree or an expression, its proof takes this step.
+
+**If:**
+- `s`: the word `w` stands for a value with these parts.
+- `hp`: part number `j` is a link to `m`.
+- `ho`: `o` is the place of part `j` in the cell.
+
+**Proof:** a word that stands for a value with parts, in memory that's on loan. And the number `j` of the part.
+- `cell`: the value has parts, so there is a cell.
+  Why: a constructor without parts has no part number `j`.
+  - `at_`: part `j` is a word of its own, and there's one for each link.
+    Why: a cell that has parts has a word for each of them. That's what it means that `w` stands for it.
+  - `h`: the eight boxes at the place for part `j` have its word in them.
+    Why: that's what the layout says about cells, eight times: once for each box.
+  - `h (again)`: the code may look at those boxes, and it finds that word in them.
+    Why: they're part of what's on loan. The place that the code works out is the same as the layout's.
+  - `e`: so the load gives that word, and it stands for the part.
+    Why: eight bytes in a row are one word, the lowest byte first. And when a word stands for a value, each link in its cell stands for that part. It's in the definition.
+
+Now the code has a word that stands for a smaller value, and it can go on in the same way. That's how it gets through a list. Whether Lean's runtime really puts its values there is tested and not
+proved. -/
 theorem Stands.link {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {m : Made} {o : Nat} (hp : parts[j]? = some (.linked m))
     (ho : L.partAt (parts.map Part.kind) j = o) :
     ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨c.number (partAt w o)⟩).PartOf c ∧ Stands L c (c.number (partAt w o)) m := by
@@ -264,6 +288,33 @@ def Shaped (m : Made) (t : Nat) (empty : List Nat) : Prop := ∃ parts, m = .cel
 theorem Shaped.small {m : Made} {t : Nat} {empty : List Nat} (h : Shaped m t empty) (s : Stands L c w m) : t < 256 := by
   obtain ⟨parts, rfl, -⟩ := h; cases s <;> assumption
 
+/-- **Math:** if the word a stands for a value with the constructor t, then a = bare(i) ⇔ t = i
+
+**English:** the code compares the word of a value with a fixed number. The two are the same exactly if the value is constructor number `i`, one that has no parts, like the empty list.
+
+**Goal:** Lean's functions ask all the time if a list is empty or a tree has ended. The answer comes from a single compare instruction, and this says that it's the right answer.
+
+**If:**
+- `ha`: `w` is the word that the code compares.
+- `s`: that word stands for the value.
+- `h`: the value was made by constructor `t`.
+- `hi`: constructor `i` has no parts.
+- `small`: `i` is below 256.
+- `hb`: `b` is the fixed number that the code compares with.
+
+**Proof:** a word that stands for a value, and what kind of value it can be. A constructor without parts is only a number in the word. One with parts is the address of a cell.
+- `Stands`: there are two cases.
+  Why: either the word is a number for a constructor without parts, or it's an address. Those are the only two ways to stand for such a value.
+- `bare`: if it's a number, two constructors never have the same one.
+  Why: the layout has a proof of that. So the words are the same exactly if the constructors are.
+- `cell`: if it's an address, it's never the same as such a number.
+  Why: the layout keeps the two apart, and has a proof of that. In Lean's own layout, an address ends in a 0 and those numbers end in a 1.
+  - `mp`: so if they were the same, that would be a contradiction, and from that anything follows.
+    Why: the layout has the proof that an address never is one of those numbers.
+  - `mpr`: and then the value isn't constructor number `i` either.
+    Why: it's in a cell, so it has parts, and `i` has none.
+
+So one comparison is enough, and it never says yes for the wrong value. If no such number fits, there is a cell, and the box with the tag says which constructor it is. -/
 theorem is_bare {m : Made} {t i b : Nat} {empty : List Nat} (ha : a.eval xs gs = w) (s : Stands L c w m) (h : Shaped m t empty) (hi : empty.contains i = true) (small : i < 256)
     (hb : L.bare i = BitVec.ofNat 64 b) : (Cond.same a (.lit b)).holds xs gs ↔ t = i := by
   refine (same_word ha (lit_is b)).trans ?_
@@ -308,7 +359,26 @@ theorem Account.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : Li
 /-- A name that's known by its number has that number. -/
 theorem which_named {α : Type} [Choice α] {b : UInt8} {x : Erased α} (h : which x.out = b.toNat) (ha : a.eval xs gs = BitVec.ofNat 64 b.toNat) :
     a.eval xs gs = BitVec.ofNat 64 (which (Choice.named b x h)) := ha.trans (congrArg (BitVec.ofNat 64) (Choice.which_named h).symm)
-/-- To compare two names, compare their numbers. -/
+/-- **Math:** if a and b hold the numbers of x and y, then a = b ⇔ x = y
+
+**English:** to see if two names are the same, like two days of a week, the code only compares their numbers.
+
+**Goal:** Lean's source has many small types that are only a choice between names, like the kinds of a token. Asking if two are the same has to give the right answer without going through the names.
+
+**If:**
+- `ha`: the first register has the number of `x`.
+- `hb`: the second one has the number of `y`.
+
+**Proof:** a type that's a choice between names. Lean gives each name a number: the first one is 0, the next one is 1. And it comes with two proofs: the numbers are all below 256, and two names never
+have the same number.
+- `Compile.same_nat`: nothing got lost on the way in.
+  Why: a register has room for numbers up to 2⁶⁴ - 1, and these are below 256. So the registers are the same exactly if the numbers are.
+  Math: `which x < 256` is which(x) < 256
+- `end`: and the numbers are the same exactly if the names are.
+  Why: one way is clear: the same name has the same number. The other way is the proof that comes with the type.
+  Math: `which x = which y → x = y` is which(x) = which(y) ⇒ x = y
+
+So a question about names becomes a single compare instruction. For the days of a week, or any other type like that, Lean finds the two proofs by going through all the names. -/
 theorem same_choice {b : Num} {α : Type} [Choice α] {x y : α} (ha : a.eval xs gs = BitVec.ofNat 64 (which x)) (hb : b.eval xs gs = BitVec.ofNat 64 (which y)) :
     (Cond.same a b).holds xs gs ↔ x = y :=
   (same_nat ha hb (Nat.lt_trans (Choice.small x) (by decide)) (Nat.lt_trans (Choice.small y) (by decide))).trans ⟨Choice.same x y, congrArg which⟩

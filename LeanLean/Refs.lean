@@ -178,7 +178,41 @@ theorem store_only (h : Note.Once ((Holder.store S :: R).flatMap Holder.notes)) 
   rw [List.flatMap_cons, List.filterMap_append, List.length_append, show ((Holder.store S).notes.filterMap Note.store?).length = 1 from rfl] at this
   exact absurd (List.length_pos_iff.2 (List.ne_nil_of_mem (List.mem_filterMap (f := Note.store?).2 ⟨_, k, rfl⟩))) (by omega)
 
-/-- **`r.set`, all but the cleaning up.** Now `v` is in the reference, and you have what was in it before. -/
+/-- **`r.set`, all but the cleaning up.** Now `v` is in the reference, and you have what was in it before.
+
+**Math:** if w stands for reference i and v for m′ in a pool with the store S, then after writing v there it's a pool with the store S[i := m′], and you hold S[i]
+
+**English:** one instruction writes a new link into a reference. Afterwards the store says what's in there now, every count is still right, and whoever wrote it holds what was in there before.
+
+**Goal:** Lean keeps what changes in references: its caches, the messages so far, the names that it knows. Writing to one of them is this step.
+
+**If:**
+- `h`: the pool is in order. You hold the reference `w` and the value `v`, and the store is `S`.
+- `is`: until now, reference number `i` has `m` in it.
+
+**Proof:** a pool that's in order. Somebody holds a reference and a value, and the store says what's in each reference.
+- `ref (again)`: find the cell of the reference.
+  Why: the word for a reference leads to a cell that has its number. The store says what that number has in it, and the link in the cell stands for just that.
+  - `r (again)`, `p, M', e, q`, `r (again, 3)`, `g`, `is'`: put the cell first in the list of all cells.
+    Why: the order in that list means nothing, so all that was true about the pool is still true.
+  - `sh`, `cell`: the cell of the reference says what it should, and it's a whole cell.
+    Why: the pool is in order.
+  - `agree`, `u, n, x, y, z`, `one`: the link in it stands for what the store says about number `i`.
+    Why: the store is right about all references, so it's right about this one.
+  - `new`: the new store is right too.
+    Why: this number has the new thing now. No other cell has this number, and the other references are as they were.
+  - `g'`: only the eight boxes of the link change.
+    Why: no two cells share a box, and the head of this one lies in other boxes. So all other cells say what they said before, and this one still has its number and its count.
+  - `part 1`: every count is still right.
+    Why: before, the old value had a link here, and somebody held the new one. Now it's the other way round. For each cell, the links and the holders together are as many as before, so no count has to
+    change.
+  - `part 2`: and nothing came out of the part of the pool that nobody has used yet.
+    Why: the link isn't in that part.
+- `Agrees`: no other value has changed.
+  Why: a value may lead to this reference. But then it only says which reference it is, and never what's in there. So a list with this reference in it is still the same list.
+
+So writing takes one instruction, and then the old value gets cleaned up. All of this is about a pool, and a pool belongs to one thread. If another thread could write here too, nobody could say for
+sure what's in there. -/
 theorem Fine.ref_swap (h : Fine C desk c (.value w (.ref i) :: .value v m' :: .store S :: R)) (is : S[i]? = some m) :
     Fine C desk (c.putNum (BitVec.ofNat 64 (w.toNat + C.linkAt)) v) (.value (c.num (w.toNat + C.linkAt)) m :: .value w (.ref i) :: .store (S.set i m') :: R) ∧
       (c.putNum (BitVec.ofNat 64 (w.toNat + C.linkAt)) v).left desk = c.left desk := by

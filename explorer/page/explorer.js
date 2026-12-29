@@ -41,20 +41,30 @@ function row(lean, e, problems, pens, { state, with_ } = {}) {
   const wrong = problems.filter(p => p.wrong), missing = problems.filter(p => !p.wrong), s = state || (wrong.length ? 'wrong' : missing.length ? 'missing' : 'ok');
   return `<div class="row"><div>${lean}</div><div class="seam"><i class="${s == 'ok' ? '' : s}" title="${{ ok: 'Lean has this step, and it has words', missing: 'Words are missing', wrong: "The words don't fit", plain: 'Needs no words' }[s]}">${{ ok: '✓', wrong: '✕' }[s] || ''}</i></div><div>
 ${with_ ? `<p class="note" style="margin-top:4px">Goes with <span class="lab">${esc(with_)}</span>, above.</p>` : ''}${!with_ && e?.says ? `<p class="says hand">${firstBold(cap(e.says), pens)}</p>` : ''}${!with_ && e?.why ? `<p class="why hand">${e.says ? `<b>Why:</b> ${words(e.why, pens)}` : words(cap(e.why), pens)}</p>` : ''}
-${problems.map(p => `<p class="gap${p.wrong ? ' wrong' : ''}">${words(p.text)}</p>`).join('')}${s == 'plain' ? `<p class="note" style="margin-top:4px">${helper ? "It's in a helper, so it can do without words." : "It follows from what's there already, so it needs no words."}</p>` : ''}</div></div>`;
+${with_ ? '' : pair(e, pens)}${problems.map(p => `<p class="gap${p.wrong ? ' wrong' : ''}">${words(p.text)}</p>`).join('')}${s == 'plain' ? `<p class="note" style="margin-top:4px">${helper ? "It's in a helper, so it can do without words." : "It follows from what's there already, so it needs no words."}</p>` : ''}</div></div>`;
 }
 /** The words for this step, if there are some. One explanation can be about several, and then it stands next to the first. */
 const about_ = (l, label) => l.find(e => e.label == label || e.also?.includes(label)), goneOf = (l, there) => l.flatMap(e => [e.label, ...list_(e.also)].filter(x => !there.includes(x)).map(x => x == e.label ? e : { label: x }));
+/** What it says in math, next to the same in Lean. */
+const pair = (e, pens) => e?.math ? `<div class="pair">${e.code ? `<pre>${pens.lean(e.code)}</pre>` : ''}<p class="math">${pens.math(e.math)}</p></div>` : '';
+/** A step that's told by the theorem behind it. */
+const goesRow = (d, e, under, pens) => { const l = [e.label, ...list_(e.also)], g = l.map(x => list_(d.goes).find(y => y.label == x)).filter(Boolean);
+  return row(g.map(x => `<span class="lab">${link(x.name, esc(x.label))}</span><span>it goes by this</span>${x.says ? `<div class="lean">${pens.lean(x.says.length > 700 ? x.says.slice(0, 700) + ' …' : x.says)}</div>` : ''}`).join(''), e, l.flatMap(x => of(d, 'Proof', under ? `${under} / ${x}` : x)), pens)
+    + (list_(e.inner).length ? `<div class="rows sub">${stepRows(d, pens, list_(g[0]?.steps), e.inner, under ? `${under} / ${e.label}` : e.label, 1)}</div>` : ''); };
 const of = (d, name, label) => list_(d.problems).filter(p => p.part == name && (p.label || '') == label);
 function stepRows(d, pens, steps, written, under = '', deep = 0) {
   const kinds = { fact: 'a fact on the way', case: 'a case', part: 'a part of the claim', end: 'the end' };
-  const known = steps.map(s => {
+  // An explanation that goes by a theorem comes where it stands in the words: behind the step in front of it.
+  const goes = new Map(); let last = -1;
+  for (const e of written) { const k = steps.findIndex(s => s.label == e.label); if (k >= 0) last = k; else if (list_(d.goes).some(g => g.label == e.label)) goes.set(last, [...goes.get(last) || [], e]) }
+  const behind = k => (goes.get(k) || []).map(e => goesRow(d, e, under, pens)).join('');
+  const known = steps.map((s, k) => {
     const full = under ? `${under} / ${s.label}` : s.label, e = about_(written, s.label), p = of(d, 'Proof', full), own = e?.label == s.label;
     const inner = list_(s.inner).length ? (s.opens || own && list_(e.inner).length ? `<div class="rows sub">${stepRows(d, pens, s.inner, own ? list_(e.inner) : [], full, deep + 1)}</div>` : '') : '';
-    return row(`<span class="lab">${esc(s.label)}</span><span>${kinds[s.kind]}</span>${s.says ? `<div class="lean">${pens.lean(s.says)}</div>` : ''}${brings(s, pens)}${uses(s)}${inner ? '' : list_(s.inner).length ? `<div class="by">${plural(s.inner.length, 'smaller step')} inside</div>` : ''}`, e, p, pens, { state: !e && !p.length ? 'plain' : undefined, with_: e && !own ? e.label : '' }) + inner;
+    return row(`<span class="lab">${esc(s.label)}</span><span>${kinds[s.kind]}</span>${s.says ? `<div class="lean">${pens.lean(s.says)}</div>` : ''}${brings(s, pens)}${uses(s)}${inner ? '' : list_(s.inner).length ? `<div class="by">${plural(s.inner.length, 'smaller step')} inside</div>` : ''}`, e, p, pens, { state: !e && !p.length ? 'plain' : undefined, with_: e && !own ? e.label : '' }) + inner + behind(k);
   });
-  const gone = goneOf(written, steps.map(s => s.label)).map(e => row('<p class="gap wrong">The proof has no such step.</p>', e, of(d, 'Proof', under ? `${under} / ${e.label}` : e.label), pens));
-  return known.join('') + gone.join('');
+  const gone = goneOf(written, [...steps.map(s => s.label), ...list_(d.goes).map(g => g.label)]).map(e => row('<p class="gap wrong">The proof has no such step.</p>', e, of(d, 'Proof', under ? `${under} / ${e.label}` : e.label), pens));
+  return behind(-1) + known.join('') + gone.join('');
 }
 const withOf = (l, label) => { const e = about_(l, label); return e && e.label != label ? e.label : '' };
 const wayRows = (d, pens) => list_(d.ways).map(w => row(`<span class="lab">${pens.lean(w.label)}</span>${w.again ? '<span>calls itself</span>' : ''}<div class="lean"><span class="by">gives</span> ${pens.lean(w.gives)}</div>`, about_(entries(d, 'Ways'), w.label), of(d, 'Ways', w.label), pens, { with_: withOf(entries(d, 'Ways'), w.label) })).join('')
@@ -71,6 +81,7 @@ const english = (d, pens) => {
 };
 const axioms = l => !list_(l).length ? 'no axiom at all' : l.length == 3 && ['propext', 'Classical.choice', 'Quot.sound'].every(a => l.includes(a)) ? "Lean's own three axioms and no others" : l.map(a => `<code>${esc(a)}</code>`).join(', ');
 const canHold = x => list_(x.conds).length ? x.someCase ? `Lean checked that all of this can hold together, for example with <span class="lean">${esc(x.someCase)}</span>. So the claim isn't empty.` : 'Lean found no example by itself where all of this holds. That doesn\'t mean that there\'s none.' : '';
+const end = (d, pens) => { const l = part(d, 'Proof')?.last; return l ? `<div class="words hand" style="margin:18px 0 6px">${l.split('\n\n').map(x => `<p>${words(cap(x), pens)}</p>`).join('')}</div>` : '' };
 function claim(d, whole) {
   helper = !!d.private;
   const pens = pensOf(d), conds = condRows(d, pens), steps = list_(d.steps), one = steps.length == 1 && !entries(d, 'Proof').length, refuses = entries(d, 'Refuses');
@@ -78,10 +89,11 @@ function claim(d, whole) {
   return `${both(d.code, text(d, 'Math'), pens)}${english(d, pens)}
 ${conds ? `<div class="conds"><h4>It only counts if</h4><div class="rows" style="margin-top:0">${conds}</div><p class="note">${canHold(d)}</p></div>` : ''}
 <div class="conds"><h4>The proof</h4>${plan && !one ? `<div class="words hand" style="margin:0 0 16px"><p>${words(cap(plan), pens)}</p></div>` : ''}${one ? `<div class="rows" style="margin-top:0">${row(`<div class="lean" style="margin-top:0">${pens.lean(steps[0].says)}</div>${uses(steps[0])}`, plan ? { why: plan } : null, of(d, 'Proof', ''), pens)}</div>` : steps.length ? `<div class="rows" style="margin-top:0">${stepRows(d, pens, steps, entries(d, 'Proof'))}</div>` : ''}
+${end(d, pens)}
 <p class="note">Lean's checker has accepted this proof. It rests on ${axioms(d.axioms)}.</p></div>
 ${refuses.length ? `<div class="conds"><h4>Wrong code that this claim turns down</h4><div class="rows" style="margin-top:0">${refuses.map(e => row(`<span class="lab">${esc(e.label)}</span><div class="lean">Lean has a proof that this same claim is false for that code.</div>`, e, of(d, 'Refuses', e.label), pens, { reason: false })).join('')}</div></div>` : ''}${examples(d, pens)}`;
 }
-const examples = (d, pens) => { const l = list_(d.doc.blocks); return l.length ? `<div class="conds"><h4>Examples, tried just now</h4>${l.map(b => `<div class="block${b.refused ? ' refused' : ''}"><pre>${pens.lean(b.code)}</pre><p class="res${b.ok ? '' : ' bad'}">${b.ok ? b.refused ? `✓ Lean refuses this, as it should: ${esc(b.refused)}` : '✓ Lean says yes' : `✕ ${esc(b.said || (b.refused ? "Lean takes this, and it shouldn't" : ''))}`}</p></div>`).join('')}</div>` : '' };
+const examples = (d, pens) => { const all = list_(d.doc.blocks), l = all.filter(b => !b.plain), plain = all.filter(b => b.plain).map(b => `<div class="block"><pre>${pens.lean(b.code)}</pre></div>`).join(''); return (plain ? `<div class="conds"><h4>How it looks</h4>${plain}</div>` : '') + ( l.length ? `<div class="conds"><h4>Examples, tried just now</h4>${l.map(b => `<div class="block${b.refused ? ' refused' : ''}"><pre>${pens.lean(b.code)}</pre><p class="res${b.ok ? '' : ' bad'}">${b.ok ? b.refused ? `✓ Lean refuses this, as it should: ${esc(b.refused)}` : '✓ Lean says yes' : `✕ ${esc(b.said || (b.refused ? "Lean takes this, and it shouldn't" : ''))}`}</p></div>`).join('')}</div>` : '') };
 
 /* ---- machine code */
 const ARGS = { 'x86-64': ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9'], Arm: ['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7'] }, GIVES = { 'x86-64': 'rax', Arm: 'x0' };
@@ -136,7 +148,9 @@ const trust = d => { const l = list_(d.trusted).map(i => H.trusted[i]); return l
 /* ---- does it all fit? */
 function count(l) {
   const c = { ways: [0, 0], steps: [0, 0], conds: [0, 0], examples: [0, 0], refuses: [0, 0], wrong: 0, missing: 0 };
-  const go = (s, w, d, under) => { for (const x of s) { const e = about_(w, x.label), full = under ? `${under} / ${x.label}` : x.label; if (x.needs || e) { c.steps[1]++; if (e?.says && e.why && !of(d, 'Proof', full).length) c.steps[0]++ } if (x.opens) go(list_(x.inner), list_(e?.inner), d, full) } };
+  const go = (s, w, d, under) => { for (const x of s) { const e = about_(w, x.label), full = under ? `${under} / ${x.label}` : x.label; const bad = of(d, 'Proof', full).length; if (e || bad) { c.steps[1]++; if (!bad) c.steps[0]++ } if (x.opens && !under || e?.inner) go(list_(x.inner), e?.label == x.label ? list_(e.inner) : [], d, full) }
+    for (const e of w) if (list_(e.inner).length && !s.some(x => x.label == e.label)) go(list_(list_(d.goes).find(g => g.label == e.label)?.steps), e.inner, d, under ? `${under} / ${e.label}` : e.label);
+    for (const e of w) for (const l of [e.label, ...list_(e.also)]) if (!s.some(x => x.label == l)) { c.steps[1]++; if (!of(d, 'Proof', under ? `${under} / ${l}` : l).length) c.steps[0]++ } };
   for (const d of l) {
     c.wrong += list_(d.problems).filter(p => p.wrong).length; c.missing += list_(d.problems).filter(p => !p.wrong).length;
     for (const w of list_(d.ways)) { c.ways[1]++; if (!of(d, 'Ways', w.label).length) c.ways[0]++ }
@@ -172,6 +186,7 @@ ${d.doc.first ? `<p class="first hand">${words(d.doc.first.split('\n\n')[0], pen
 ${theorem ? `<h2>What it says, and why it's true</h2>${claim(d)}` : `<h2>What it is</h2>${both(d.code, text(d, 'Math'), pens)}${english(d, pens)}${examples(d, pens)}
 ${list_(d.ways).length ? `<h2>Step by step</h2><p class="lead">These are all the ways that the function can go. On the left is what Lean has. On the right is what somebody wrote about it.</p><div class="rows">${wayRows(d, pens)}</div>` : ''}
 ${about.length ? `<h2>What's proved about it</h2>${about.map(a => `<section class="claim"><h3>${link(a.name, esc(last(a.name)))}${chipOf(a)}</h3>${a.doc.first ? `<p class="hand">${words(a.doc.first.split('\n\n')[0])}</p>` : ''}${claim(a)}</section>`).join('')}` : d.kind == 'function' ? `<h2>What's proved about it</h2><p class="note">${list_(d.machine).length ? 'Only what the compiler proved about its code, below. Nobody has proved that the function itself is the right one.' : 'Nothing. Nobody has proved anything about this function.'}</p>` : ''}
+${!theorem && part(d, 'Proof') ? `<h2>Why its machine code is right</h2><div class="words hand" style="margin:0 0 16px"><p>${words(cap(text(d, 'Proof')), pens)}</p></div>${entries(d, 'Proof').length ? `<div class="rows" style="margin-top:0">${stepRows(d, pens, [], entries(d, 'Proof'))}</div>` : ''}${end(d, pens)}` : ''}
 ${list_(d.machine).length ? `<h2>The machine code</h2><div id="machine">${machine(d)}</div>` : ''}`}
 ${map(d)}${trust(d)}`;
   shown = d; lights(); wires();

@@ -375,6 +375,52 @@ theorem unless_zero {b z d c : Reg} {y : Word} (own : Own d) (u : Core × Mem 64
   refine ⟨((quiet_one (i := .cmp b z) trivial).calm u).append (calm_one (i := .movne d c) (by show u₁.1.flags.zero ≠ none; rw [fl]; nofun) (fun q h => same q (h.2.2 d c rfl)) own), ?_, same⟩
   exact (regs d).trans (by rw [ite_eq_left (rfl : d = d)])
 
+/-- **Math:** after divideAny(t, b) with x in rax and y in b, the answer is ⌊x / y⌋, or x mod y if that's what was asked for, with ⌊x / 0⌋ = 0 and x mod 0 = x
+
+**English:** dividing gives what Lean says, for every two numbers. The other registers that somebody still needs stay as they were.
+
+**Goal:** with it, the claim for a function that divides is good for all numbers. Otherwise each `/` in Lean's source would need a proof that it never gets a 0.
+
+**If:**
+- `own`: the spare register `t` is one that the code may change without asking.
+- `ta`, `td`, `ba`, `bd`: neither `t` nor `b` is one of the two registers that the divide instruction uses.
+- `bt`: `b` and `t` are two registers, not one.
+- `hx`: `x` is in `rax`.
+- `hy`: `y` is in `b`.
+
+**Proof:** `x` in one register and `y` in another one. And eight instructions, the same ones for every `x` and `y`: they never jump.
+- `c₁`, `k₁`, `t₁`: the spare register gets a 1, and `rdx` a 0.
+  Why: those are the first two instructions, and each one says what it writes.
+- `c₂, v₂, k₂`: then `y` goes there too, but only if it isn't 0.
+  Why: the code compares `y` with 0, and copies only if they aren't the same.
+- `not0`: so what we divide by is never 0.
+  Why: it's 1 if `y` is 0, and `y` otherwise.
+  Math: `if y = 0 then 1 else y` is d = 1 if y = 0, and d = y if not
+- `c₃, q₃, r₃, k₃`: so the chip can divide.
+  Why: the number isn't 0, so this instruction has a meaning. It leaves two numbers: how often `d` fits in `x`, and what's left over.
+- `k₄`, `z₄`: the spare register gets a 0, and nothing else changes.
+  Why: that's one instruction. The 0 is for comparing `y` with it once more.
+- `calm`: none of these instructions touches memory, and none of them stops the program.
+  Why: each one says so by itself. The one that divides could stop it, but only for a 0.
+- `false`: for what's left over, the right number ends up in `rax`.
+  Why: then `d` is `y`, and Lean says the same. Dividing by 1 gives `x`, with 0 left over. In Lean it's the other way around: 0 is the answer, and `x` is left over. So the right number is there, only
+  in the other register.
+  - `c₅, v₅, k₅`: the last instruction puts the right one in its place.
+    Why: the code compares `y` with 0 once more, and copies only if it isn't 0. After that, the answer is in the same register for both cases.
+    Math: `if div then x / y else x % y` is ⌊x / y⌋, or x mod y, with ⌊x / 0⌋ = 0 and x mod 0 = x
+  - `part 2`: that's what Lean says, zero included.
+    Why: dividing by 1 leaves 0 over, and the other register has `x`. In Lean `x % 0` is `x`.
+- `true`: for how often it fits, it ends up in `rdx`.
+  Why: it goes the same way, with the two registers swapped.
+  - `c₅, v₅, k₅`: the last instruction puts the right number in its place.
+    Why: again it copies only if `y` isn't 0.
+  - `part 2`: that's what Lean says, zero included.
+    Why: dividing by 1 gives `x`, and the other register has 0. In Lean `x / 0` is 0.
+
+No other register changes. Each instruction says which registers it writes to, and those are only the three from above.
+
+For every `x` and `y`, zero included, the code gives Lean's answer. An Arm chip gives 0 by itself when it divides by 0, so there it takes less. What the divide instruction does is our description of
+the chip, and we compare that with real ones. -/
 theorem any_right (div : Bool) {t b : Reg} {x y : Word} (own : Own t) (ta : t ≠ rax) (td : t ≠ rdx) (bt : b ≠ t) (ba : b ≠ rax) (bd : b ≠ rdx) (u : Core × Mem 64)
     (hx : u.1.r rax = x) (hy : u.1.r b = y) :
     asChip.Calm u (divideAny div t b) ∧ (asChip.run u (divideAny div t b)).1.r (if div then rdx else rax) = (if div then x / y else x % y) ∧

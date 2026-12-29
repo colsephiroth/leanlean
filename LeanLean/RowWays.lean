@@ -144,6 +144,24 @@ theorem forIn_way (f : α → β → Id (ForInStep β)) (xs : Array α) (a : β)
 theorem any_way (p : α → Bool) (xs : Array α) : Array.any xs p 0 xs.size = anyOver p xs 0 := by rw [anyOver_is]; simp
 theorem all_way (p : α → Bool) (xs : Array α) : Array.all xs p 0 xs.size = !anyOver (fun x => !p x) xs 0 := by
   rw [anyOver_is, List.drop_zero, Bool.eq_iff_iff]; simp
+/-- **Math:** map(f, xs) = the result of pushing f(x₁), …, f(xₙ), one after the other, into an empty array
+
+**English:** Lean's `map` and our loop always give the same.
+
+**Goal:** Lean's source uses `map` all over, and Lean's own way to do it can't be compiled here. This lets the compiler use a loop in its place, and nobody has to believe that it's the same.
+
+**Proof:** the two functions. Lean's own one is written in a way that the compiler can't read.
+- `mapOver_is`: say what our loop gives from any place on.
+  Why: say that it's at place `i`, and it has made the array `ys` so far. Then in the end it gives `ys`, followed by `f` of everything from place `i` on.
+  Math: `mapOver f xs i ys = ys ++ ((xs.toList.drop i).map f).toArray` is mapOver(f, xs, i, ys) = ys · f(xsᵢ) · f(xsᵢ₊₁) · …
+  - `i, ys, h`: before the end, one turn keeps it true.
+    Why: the turn pushes `f` of thing number `i`, and goes on at the next place. What's left is one thing shorter.
+  - `end`: behind the end, that's true.
+    Why: nothing is left, so it gives `ys`.
+- `end`: from the start on, that's `map`.
+  Why: at place 0 with an empty array, it gives `f` of everything. Lean's library says that `map` gives just that.
+
+When your function uses `map`, the compiler puts our loop in its place, and this theorem is why that's allowed. There's one like it for each of Lean's functions that go through an array. -/
 theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 0 #[] := by rw [mapOver_is]; apply Array.toList_inj.1; simp
 theorem filter_way (p : α → Bool) (xs : Array α) : Array.filter p xs 0 xs.size = goOver (fun ys x => if p x then ys.push x else ys) xs 0 #[] := by rw [← foldl_way]; rfl
 theorem filterMap_way (f : α → Option β) (xs : Array α) : Array.filterMap f xs 0 xs.size = goOver (fun ys x => match f x with | some y => ys.push y | none => ys) xs 0 #[] := by
@@ -215,6 +233,24 @@ def eachNumber (f : Nat → β → m (ForInStep β)) (stop i : Nat) (a : β) : m
   if i < stop then f i a >>= fun | .yield a => eachNumber f stop (i + 1) a | .done a => pure a else pure a
 termination_by stop - i
 
+/-- **Math:** for x in xs, starting with a = eachIn(f, xs, a), in every m
+
+**English:** a `for` over a list is the same as `eachIn`, our own function that calls itself. That's true in `IO`, where each turn can end with an error, and in everything else that a loop can run in.
+
+**Goal:** Lean's source is full of loops that also read files, print, or stop with an error. This turns each of them into a function that calls itself, and those we can compile.
+
+**Proof:** how Lean itself goes through a list with `for`. And what a turn gives: it says stop or go on. In `IO`, it can also fail, and then neither of the two happens.
+- `this`: show a bit more: it's the same from any place in the list on.
+  Why: Lean's own loop also keeps the whole list in mind, so that a turn may know that its thing is in there. So the proof talks about the rest of a list, and about the whole one next to it.
+  - `nil`: if nothing's left, both give what they have by now.
+    Why: there's no turn, so nothing can go wrong.
+  - `cons`: if something's left, both do the same turn first.
+    Why: it's the same function with the same thing. So whatever that turn does, it does it in both. If it fails, both end with that error.
+- `eachIn`: after the turn, both look at what it said. If it says stop, both stop, and if it says go on, both go on with the rest.
+  Why: both give what the turn gave. That's how a `return` in the middle of a loop works too. The rest is one thing shorter, and for that one we know it already.
+
+The proof never asks what a turn can do besides that. So it holds for `IO`, and for functions that take settings along or keep a state. For an array and for a range of numbers there's a loop like this
+one, and a proof that goes back to this one. The compiler then only has to know functions that call themselves. -/
 theorem each_way (f : α → β → m (ForInStep β)) (xs : List α) (a : β) : List.forIn' xs a (fun x _ a => f x a) = eachIn f xs a := by
   suffices ∀ (all ys : List α) (h : ∃ bs, bs ++ ys = all) (a : β), List.forIn'.loop all (fun x _ a => f x a) ys a h = eachIn f ys a from this ..
   intro all ys h a

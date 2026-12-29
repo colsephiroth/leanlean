@@ -44,8 +44,11 @@ def linesFor (e : Entry) : Array Line := Id.run do
   for c in i.conds do if let some w := (part "If").find? (·.about c.name) then out := out.push { at_ := s!"{n} / {c.name}", lean := Words.one c.says, words := mark w.says }
   for w in i.ways do if let some x := (part "Ways").find? (·.about w.label) then out := out.push { at_ := s!"{n} / {w.label}", lean := Words.one w.gives, words := mark (x.says ++ x.why) }
   out := out ++ stepLines n i.steps (part "Proof")
+  for g in i.goes do if let some e := (all (part "Proof")).find? (·.about g.label) then out := out ++ #[{ at_ := s!"{n} / {g.label}", lean := Words.one g.says, words := mark (e.says ++ e.why) }] ++ stepLines s!"{n} / {g.label}" g.steps (if e.label == g.label then e.inner else #[])
   for m in i.machine do out := out.push { at_ := str m.claim, lean := Words.one m.says, words := "-" }
   return out
+where
+  all (l : Array Words.Entry) : Array Words.Entry := l.flatMap fun e => #[e] ++ e.inner
 
 /-- What stays in memory about a thing after its page is written. A page can have thousands of lines of Lean on it. -/
 structure Read where

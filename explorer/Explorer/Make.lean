@@ -23,6 +23,8 @@ structure Asked where
   check   : Bool := false
   /-- Put what holds now in place of what was kept. -/
   keep    : Bool := false
+  /-- A folder with new words: `Tests.gcd.txt` has the comment for `Tests.gcd`, as it'd stand between `/--` and `-/`. To try them before they go into the code, because then everything that uses it has to build again. -/
+  words   : Option System.FilePath := none
   /-- Say each name before reading it, with the time in milliseconds, to find what takes long. -/
   loud    : Bool := false
   /-- The folder of the explorer itself. -/
@@ -94,7 +96,12 @@ unsafe def readAll (asked : Asked) (config : Config) : CommandElabM (Array Read 
   if let some folder := asked.out then writeFrame asked folder
   let one (n : Name) : CommandElabM Read := do
     say n.toString
-    let i ← liftTermElabM <| itemOf files asked.project ours programs n
+    let new? ← match asked.words with
+      | some folder =>
+        let file := folder / s!"{(unmangle n).toString (escape := false)}.txt"
+        if ← file.pathExists then some <$> IO.FS.readFile file else pure none
+      | none => pure none
+    let i ← liftTermElabM <| itemOf files asked.project ours programs n new?
     let lines ← linesOf files asked.project i.module
     let opened := (around lines i.line).splitOn "\n" |>.filter (·.startsWith "open ") |>.flatMap fun l => ((l.splitOn " ").drop 1).map String.toName
     let mut spaces : List Name := opened

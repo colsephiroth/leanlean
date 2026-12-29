@@ -80,7 +80,34 @@ def Op.easier (op : Op) (v : Nat) : Op × Nat :=
     | op => (op, v)
   else (op, v)
 
-/-- **Math:** easier(op, v) does with a what op does with a and v, for every v < 2⁶⁴ -/
+/-- **Math:** easier(op, v) does with a what op does with a and v, for every v < 2⁶⁴
+
+**English:** swap the instruction for the easier one, and the answer stays the same, whatever number you start from.
+
+**Extra:** it belongs to `Op.easier`. If there's no easier step, nobody has to show that it does the same.
+
+**If:**
+- `small`: `v` fits in 64 bits.
+
+**Proof:** a constant below 2⁶⁴, and any number `a` with 64 bits.
+- `v = 2 ^ v.log2`: if `v` is a power of two, there's something easier for three of the operations.
+  Why: then multiplying, dividing and what's left over are all about where the bits are.
+  - `lt`, `six`, `wide`: say how far to move the bits.
+    Why: `v` is 2 to the power of some `k`, and since `v` is below 2⁶⁴, `k` is below 64. A chip only looks at the lowest six bits of how far it should move, and `k` fits in those.
+    Math: `v = 2 ^ v.log2` is v = 2ᵏ, with k < 64
+  - `mul`: multiplying: move the bits up by `k`.
+    Why: that's `a` times 2ᵏ, and what goes over 64 bits falls off. The same happens when you multiply.
+    Math: `a <<< k = a * v` is a · 2ᵏ mod 2⁶⁴ = a · v mod 2⁶⁴
+  - `div`: dividing: move them down by `k`.
+    Why: what falls off at the end is what's left over, and dividing throws that away too.
+    Math: `a >>> k = a / v` is ⌊a / 2ᵏ⌋ = ⌊a / v⌋
+  - `mod`: what's left over: keep the lowest `k` bits.
+    Why: `v - 1` has a 1 in exactly those places, so “and” with it keeps those and nothing else.
+    Math: `a &&& (v - 1) = a % v` is the lowest k bits of a = a mod 2ᵏ
+- `¬v = 2 ^ v.log2`: if it isn't one, there's nothing to show.
+  Why: then the compiler leaves everything as it is. It does that for all other operations too.
+
+The easier instruction always gives the same number. Lean's library has the facts about moving bits, and `omega` does the small sums. The rest is written out. -/
 theorem Op.easier_right {op : Op} {v : Nat} (small : v < 2 ^ 64) (a : Word) : (op.easier v).1.eval a (BitVec.ofNat 64 (op.easier v).2) = op.eval a (BitVec.ofNat 64 v) := by
   unfold easier; split
   · rename_i h

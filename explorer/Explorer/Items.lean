@@ -47,6 +47,18 @@ structure Machine where
   /-- Arguments that all conditions hold for, if Lean could find some. -/
   someCase : Option String := none
 
+/-- A theorem or a definition that the words about a proof name. -/
+structure Goes where
+  label : String
+  name  : Name
+  /-- What it says. -/
+  says  : String
+  /-- Does the proof go by it, directly or through something else of ours? -/
+  used  : Bool
+  /-- The steps of its own proof, if the words go into them. -/
+  steps : Array Step := #[]
+  deriving Inhabited
+
 structure Item where
   name   : Name
   kind   : String
@@ -70,6 +82,7 @@ structure Item where
   uses   : Array Name := #[]
   machine : Array Machine := #[]
   isPrivate : Bool := false
+  goes   : Array Goes := #[]
 
 /-! ## The ways through a function -/
 
@@ -271,6 +284,56 @@ def mentions (env : Environment) (ours : Name → Bool) (n : Name) (whole : Bool
   let says := up direct
   return (says, (up uses).filter (!says.contains ·))
 
+/-- Everything that these go by, as far as it's ours. What only Lean's library uses inside of itself isn't in there. -/
+def allUsed (env : Environment) (ours : Name → Bool) (start : Array Name) : NameSet := Id.run do
+  let mut seen : NameSet := {}
+  let mut todo := start.toList
+  while true do
+    let c :: rest := todo | break
+    todo := rest
+    if seen.contains c then continue
+    seen := seen.insert c
+    if ours c then if let some i := env.find? c then
+      todo := i.type.getUsedConstants.toList ++ (((i.value? (allowOpaque := true)).map (·.getUsedConstants.toList)).getD []) ++ todo
+      if let .inductInfo v := i then todo := v.ctors ++ todo
+  return seen
+
+/-- The claims that a command proved about the machine code of this function, also if it's one of the pool's, which has a name like `leanCounts.letGo.compiled`. -/
+def codeClaims (env : Environment) (ours : Name → Bool) (f : Name) : Array Name :=
+  env.header.moduleData.flatMap fun d => d.constNames.filter fun c =>
+    (c matches .str _ "compiled" || c matches .str _ "cost_holds") && ours c && ((env.find? c).map (·.type.getUsedConstants.contains f)).getD false
+
+/-- What the entries under a proof name, apart from its steps. The entries inside of one that names a theorem are about the steps of that theorem. -/
+partial def goesOf (env : Environment) (ours : Name → Bool) (self : Name) (start : Array Name) (steps : Array Step) (entries : Array Words.Entry) : TermElabM (Array Goes) := do
+  let used := allUsed env ours start
+  go used steps entries #[]
+where
+  /-- A name as somebody would write it here. A `private` theorem of the same file counts too. -/
+  find (l : String) : TermElabM (Option Name) := do
+    if let some (n, _) := (← resolveGlobalName l.toName).find? (·.2.isEmpty) then return some n
+    let some k := env.getModuleIdxFor? self | return none
+    let mut p := (unmangle self).getPrefix
+    while true do
+      let n := mkPrivateNameCore env.header.moduleNames[k.toNat]! (p ++ l.toName)
+      if env.contains n then return some n
+      if p.isAnonymous then break
+      p := p.getPrefix
+    return none
+  go (used : NameSet) (steps : Array Step) (entries : Array Words.Entry) (out : Array Goes) : TermElabM (Array Goes) := do
+    let mut out := out
+    for e in entries do
+      for l in e.labels do unless steps.any (·.label == l) || out.any (·.label == l) do
+        let some n ← find l | continue
+        let theorem_ := (env.find? n) matches some (.thmInfo _)
+        out := out.push { label := l, name := n, used := used.contains n, says := ← signature n, steps := ← if theorem_ && !e.inner.isEmpty then stepsOf n else pure #[] }
+      unless e.inner.isEmpty do
+        let inner := match steps.find? (·.label == e.label), out.find? (·.label == e.label) with
+          | some s, _ => s.inner
+          | _, some g => g.steps
+          | _, _ => #[]
+        out ← go used inner e.inner out
+    return out
+
 def kindOf (env : Environment) (n : Name) : String :=
   match env.find? n with
   | some (.thmInfo _) => "theorem"
@@ -299,7 +362,7 @@ def inPlace {α : Type} (lines : Array String) (n : Name) (upTo : Nat) (k : Term
   let all := opened.flatMap fun o => (o :: (opened ++ spaces).map (· ++ o)).filter env.isNamespace
   withTheReader Core.Context (fun c => { c with currNamespace := inside, openDecls := (all.eraseDups.map (.simple · [])) }) k
 
-def itemOf (files : Files) (folder : System.FilePath) (ours : Name → Bool) (programs : Array LeanLean.Listing.Program) (n : Name) : TermElabM Item := do
+def itemOf (files : Files) (folder : System.FilePath) (ours : Name → Bool) (programs : Array LeanLean.Listing.Program) (n : Name) (words : Option String := none) : TermElabM Item := do
   let env ← getEnv
   let some i := env.find? n | throwError "nothing is called {n}"
   let module := ((env.getModuleIdxFor? n).map (env.header.moduleNames[·]!)).getD .anonymous
@@ -311,15 +374,19 @@ def itemOf (files : Files) (folder : System.FilePath) (ours : Name → Bool) (pr
   if kind == "definition" then
     if (Meta.instanceExtension.getState env).instanceNames.contains n then kind := "instance" else if ← isFunction n then kind := "function"
   let (code, proof) := if kind == "theorem" then cutProof text else (text, "")
-  let doc? ← findDocString? env n
+  let doc? ← match words with | some w => pure (some w) | none => findDocString? env n
   let (says, uses) := mentions env ours n true
   let theorem_ := kind == "theorem"
+  let doc := Words.read (doc?.getD "")
+  let steps ← if theorem_ then stepsOf n else pure #[]
+  let told := ((doc.part? "Proof").map (·.entries)).getD #[]
   return {
-    name := n, kind, module, line := r.selectionRange.pos.line, last := r.range.endPos.line, code, proof, doc := Words.read (doc?.getD ""), docs := doc?.isSome, isPrivate := isPrivateName n,
+    goes := ← if told.isEmpty then pure #[] else goesOf env ours n (if theorem_ then #[n] else #[n] ++ codeClaims env ours n) steps told
+    name := n, kind, module, line := r.selectionRange.pos.line, last := r.range.endPos.line, code, proof, doc, docs := doc?.isSome, isPrivate := isPrivateName n,
     conds := ← if theorem_ then conditionsOf i.type else pure #[]
     someCase := ← if theorem_ then someCase? i.type else pure none
     axioms := ← collectAxioms n
-    steps := ← if theorem_ then stepsOf n else pure #[]
+    steps
     ways := ← if kind == "function" then waysOf n else pure #[]
     says, uses
     machine := ← if kind == "function" then machineOf n programs else pure #[] }

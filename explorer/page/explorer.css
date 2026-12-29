@@ -54,6 +54,7 @@ h3{font:600 18px/1.35 var(--mono);overflow-wrap:anywhere}h3 a{color:inherit}
 h4{font:600 13px/1.4 var(--mono);color:var(--soft);margin-bottom:6px}
 
 code.s{white-space:nowrap}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:4px 20px;align-items:baseline;margin-top:10px;padding-left:12px;border-left:3px solid var(--line)}.pair .math{font-size:19px}
 /* does it all fit? */
 .fits{margin-top:26px;border:2.5px solid var(--ink);border-radius:12px;background:var(--paper);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 .fits>div{padding:18px 22px}.fits>div+div{border-left:1.5px solid var(--line)}

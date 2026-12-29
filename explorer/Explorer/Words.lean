@@ -17,13 +17,18 @@ This reads a doc comment by its parts. It's ordinary text that also reads well i
 **Proof:** how it goes, in a sentence or two.
 - `case1`: what's true after this step.
   Why: what makes it true.
+  Math: `a + b < c` is a + b < c
+- `Nat.add_comm`: what a theorem says that the proof goes by.
+  Why: what makes that true.
+
+Where all of this ends, if there's more to say.
 
 **Refuses:**
 - `forgets_the_zero`: what's wrong with the code that this theorem turns down.
 -/
 ```
 
-A function has **Ways:** in place of **Proof:**. They look the same. A block of Lean gets run.
+A function has **Ways:** in place of **Proof:**. They look the same. If a command proved something about its machine code, it can have both. A block that's marked `lean` gets run.
 
 What this file does is only cut the text into pieces. `Check.lean` says if they fit. -/
 
@@ -38,6 +43,9 @@ structure Entry where
   lean  : Option String := none
   says  : String := ""
   why   : String := ""
+  /-- What it says in math, and the same in Lean: a line "Math: `a <<< k = a * v` is a · 2ᵏ = a · v". -/
+  math  : String := ""
+  code  : String := ""
   inner : Array Entry := #[]
   deriving Repr, Inhabited, BEq
 
@@ -46,11 +54,15 @@ structure Block where
   code    : String
   /-- What Lean has to say when it refuses this. If there's something here, it has to be refused. -/
   refused : Option String := none
+  /-- It has no mark, so nobody runs it. It can leave things out. -/
+  plain   : Bool := false
   deriving Repr, Inhabited
 
 structure Part where
   name    : String
   text    : String := ""
+  /-- What comes after the entries: where it all ends. -/
+  last    : String := ""
   entries : Array Entry := #[]
   deriving Repr, Inhabited
 
@@ -99,6 +111,10 @@ def Entry.about (e : Entry) (label : String) : Bool := e.labels.contains label
 /-- Put more text behind an entry: behind its reason if it has one by now. -/
 def Entry.more (e : Entry) (s : String) : Entry :=
   if let some w := s.dropPrefix? "Why:" then { e with why := trim w.copy }
+  else if let some m := s.dropPrefix? "Math:" then
+    match (trim m.copy).splitOn "` is " with
+    | c :: r :: rs => if c.startsWith "`" then { e with code := (c.drop 1).copy, math := "` is ".intercalate (r :: rs) } else { e with math := trim m.copy }
+    | _ => { e with math := trim m.copy }
   else if e.why ≠ "" then { e with why := e.why ++ " " ++ s } else { e with says := trim (e.says ++ " " ++ s) }
 
 /-- `says` may have the reason on the same line, "says. Why: reason". -/
@@ -131,7 +147,7 @@ def read (doc : String) : Doc := Id.run do
       else if let some why := kind.dropPrefix? "lean refused:" then code := some ({ code := "", refused := some (trim why.copy) }, spaces line)
       else
         if kind.startsWith "lean" then d := { d with wrong := d.wrong.push s!"I can't read \"```{kind}\". It's \"```lean\", or \"```lean refused: \" and what Lean says to it" }
-        code := some ({ code := "" }, spaces line)
+        code := some ({ code := "", plain := true }, spaces line)
       continue
     if s == "" then gap := true; continue
     if let some (name, text) := part? s then if names.contains name then
@@ -159,9 +175,7 @@ def read (doc : String) : Doc := Id.run do
         d := { d with parts := d.parts.push p, first := if d.first == "" then s else d.first ++ "\n\n" ++ s }
         now := none
       else if p.entries.isEmpty then now := some { p with text := trim (p.text ++ (if s.startsWith "- " then "\n" else " ") ++ s) }
-      else
-        d := { d with parts := d.parts.push p, first := if d.first == "" then s else d.first ++ "\n\n" ++ s }
-        now := none
+      else now := some { p with last := trim (p.last ++ (if gap && p.last != "" then "\n\n" else " ") ++ s) }
     gap := false
   if let some p := now then d := { d with parts := d.parts.push p }
   if code.isSome then d := { d with wrong := d.wrong.push "a block of Lean doesn't end" }

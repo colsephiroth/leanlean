@@ -469,8 +469,35 @@ structure Shared (C : Counts L) (desk : Word) (P : Pool bits) (w : Word) (R : Li
   left : P'.bytes.out.left desk = P.bytes.out.left desk
   only : P'.bytes.out = P.bytes.out ∨ L.real w ∧ ∃ v, P'.bytes.out = P.bytes.out.putNum (BitVec.ofNat bits (w.toNat + C.headAt)) v
 
-/-- **Share a value** that you hold, or that you can look at: one holder more. A cell with too many holders to count stays for good. Whoever knows which cells do also has to know that
-there can't be that many. -/
+/-- **Math:** the pool after share(w) is the same with one holder more for w
+
+**English:** if a value is needed in two places, nobody makes a copy. Its cell says that one more holds it, and after that, both have it.
+
+**Goal:** in Lean, using a value twice costs nothing to write, and its source does that everywhere. This is what happens at each of those places, and it's the reason why a count of 1 can be trusted.
+
+**Ways:**
+- `w &&& BitVec.ofNat 64 C.mask = 0, n = 0`: the cell has no count, so there's nothing to do.
+  Why: it stays for good, and nobody has to know how many hold it.
+- `w &&& BitVec.ofNat 64 C.mask = 0, n = BitVec.ofNat 64 C.most`: the count is as high as it can get. Now the cell stays for good.
+  Why: one more doesn't fit in the count, and a 0 there says that nobody counts.
+- `w &&& BitVec.ofNat 64 C.mask = 0`: the count goes up by one.
+  Why: there's one more who holds the cell.
+- `else`: the word isn't an address, so there's nothing to do.
+  Why: the value is all in the word.
+
+**Proof:** a pool that's in order, and somebody in it who has the value. If somebody else knows which cells stay for good, then there also has to be so little memory that no cell can get more holders
+than a count can say.
+- `Seen.share_number`: if the word isn't an address, there's nothing to do.
+  Why: the value is all in the word, and a word can be copied.
+- `Seen.share_none`: if the cell has no count, there's nothing to do either.
+  Why: a cell with a 0 there is never given back. So it doesn't matter how many hold it.
+- `Seen.share_more`: otherwise the count goes up by one.
+  Why: it was right before. Now there's one more who holds the cell, so it's right again. Nothing else in memory changes, so everybody still has what they had.
+- `Good.not_full`, `Seen.share_most`: if the count is as high as it can get, the cell stops counting.
+  Why: one more would be a wrong number. So it gets a 0 there, and the cell stays forever. That loses a bit of memory, but no value is ever wrong. If somebody knows which cells stay for good, this
+  can't happen, because there isn't enough memory for that many holders.
+
+That's what makes changing in place possible. If a count says 1, nobody else can see the cell, so the code may use it again for the new value. -/
 def share (C : Counts L) (desk w : Word) (m : Erased Made) (R : Erased (List Holder)) (P : Pool bits) (h : Seen C desk P.bytes.out R.out [(w, m.out)] ∧ Space C R.out 0) :
     {P' : Pool bits // Shared C desk P w (.value w m.out :: R.out) P'} :=
   have ⟨h, few⟩ := h
@@ -1295,7 +1322,23 @@ A small block's place is its size. For a big one, it depends on which power of 2
 
 /-- **Math:** slotFrom(2ᵏ, s) = s + 8 · (k − 12) for 12 ≤ k < 64
 
-**English:** halve it until it's 4096, and count. -/
+**English:** halve it until it's 4096, and count.
+
+**Goal:** Lean's functions let go of large values too. This finds the place on the desk for them without a table, with a few instructions for each time that the size doubles.
+
+**Ways:**
+- `n < 8192`: it's the first place for large pieces.
+  Why: that one is for everything from 4096 up to there.
+- `else`: halve the size and go one place further on.
+  Why: each place is for sizes twice as large as the one before. `s` holds the place so far.
+
+**Proof:** the claim that the function has already. It says how much stack the code may use, and for functions that make values how much room.
+- `slotFrom.code`: count the bytes.
+  Why: the machine code is a list in Lean. A small function goes through it one by one and says if it's that long. Lean runs it.
+- `slotFrom.compiled`: take the other numbers from the claim.
+  Why: the claim already says that the code is right with so much stack. `f.cost` has the same number. So it's the same claim once more, with the number from `f.cost` in it.
+
+There's no estimate in it. If the code gets longer or needs more, `compile_def` makes other numbers, and the build compares those with the ones that we wrote down in `costs.txt`. -/
 def slotFrom (n s : UInt64) : UInt64 := if _ : n < 8192 then s else slotFrom (n >>> 1) (s.wrappingAdd 8)
 termination_by n.toNat
 decreasing_by
@@ -1316,7 +1359,42 @@ theorem slotFrom_is {k : Nat} : ∀ (j : Nat) (n s : UInt64), n.toNat = 2 ^ (12 
     have more : (s.wrappingAdd 8).toNat = s.toNat + 8 := by rw [UInt64.wrappingAdd_eq, UInt64.toNat_add]; show (s.toNat + 8) % 2 ^ 64 = _; omega
     rw [slotFrom, dite_eq_right big, slotFrom_is (k := k) j _ _ half (by omega) (by omega), more]; omega
 
-/-- **Math:** slotOf(n), for a word n -/
+/-- **Math:** slotOf(n), for a word n
+
+**English:** a value of `n` boxes has a place on the desk where free pieces of that size wait. This says which place. Small sizes have one each, and larger ones share.
+
+**Goal:** Lean makes and lets go of values all the time. To use a free piece again, its size has to turn into a place on the desk, each time and quickly.
+
+**Ways:**
+- `n < 3672`: a small size is its own place.
+  Why: below 3672 the desk has a place for each size.
+- `else`: for larger ones, count how often the size can be halved.
+  Why: a place further on is for twice the size.
+
+**Proof:** the machine code, and the list of small steps that the compiler made of the function. Nobody has to believe that the compiler got either of them right. If it didn't, one of the steps below
+doesn't work out, and then there's no code.
+- `Compile.Pieces.shape`, `Compile.sameShape_eq`: the machine code is what the small steps turn into.
+  Why: turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap,
+  and Lean compares where the gaps are too.
+- `Compile.Pieces.Linked`, `Compile.Pieces.shape_filled`: each call goes to the right function.
+  Why: every function that it needs is there once, further on in the same code. Lean works out where each of them begins, and checks that each gap has the call that goes there.
+- `Compile.Pieces.ok`: everything fits.
+  Why: there are enough registers, and each jump gets where it has to go. Those are questions with a yes or a no, and Lean works them out.
+- `Compile.Takes`: go through the ways that the function can take, one by one.
+  Why: at each question, the answer is yes or no. So the proof splits there and does both sides. In the end there's one part for each way through the function, and together they cover everything that
+  can come in.
+- `Compile.arg_is`, `Compile.word_is`: on each way, the steps work out what the Lean function says.
+  Why: Lean opens up the function and the steps, and sees that they say the same. For most of them, both sides are the same once they're worked out. Where there's more to it, like a sum of `Nat`s that
+  has to fit in a register, a small theorem closes the gap.
+- `Compile.Account`: on each way, there's an account of who may use which memory.
+  Why: each load, each store and each call is a line in it. There's a line only where the function has the right to do that.
+- `Compile.Pieces.Way.done`: so the code does the right thing on each way.
+  Why: one theorem says that for all functions at once. The second proof below goes through it. If the function calls itself at the end, there's another one, and that's the proof under Loops.
+- `Compile.Works.returns`: and that's the promise.
+  Why: what we have so far is about the path that the machine takes. A last theorem turns it into the promise that every claim makes: call the code, and it comes back with the answer, and the run is
+  safe.
+
+The claim holds for everything that can come in. A function that asks for memory or makes new values gets a claim with one more way to end, for when there's no room. -/
 @[noinline] def slotWord (n : UInt64) : UInt64 := if n < 3672 then n else slotFrom n 3672
 
 theorem slotWord_is {n : UInt64} (h : IsSize n.toNat) : (slotWord n).toNat = slotOf n.toNat := by
@@ -1447,7 +1525,34 @@ def letGoFrom (C : Counts L) (desk w s : Word) (k l : Erased Nat) (R : Erased (L
 termination_by k.out
 decreasing_by all_goals (rw [Erased.out_mk]; first | (have := t.1; omega) | (have := t.2.1; omega))
 
-/-- **Let go of a value.** If somebody else holds it too, that's one less in a count. Otherwise all of it that nobody else holds goes back to the pool. It takes no more memory than there is, however deep the value is. -/
+/-- **Math:** the pool after letGo(w) is what's left of it without the holder of w
+
+**English:** when you let go of a value, all of it that nobody else has goes back to the pool. Nobody else notices, however deep the value is, and it takes no extra memory.
+
+**Goal:** Lean frees memory exactly like that, by counting who holds each value. Compiled Lean can only run for hours if every cell comes back, and only once.
+
+**Proof:** a pool that's in order. That means that each cell says how many hold it and the number is right, and that each box of the pool belongs to exactly one thing: a cell, a free cell, or the part
+that was never used.
+- `Loose`: the code is a loop. Say what's true each time around.
+  Why: there's one word to let go of next, and a list of cells on their way out. All the counts are right, if you count the word and the links that are still to do. And everybody else still has what
+  they had.
+- `Fine.loose`: at the start, that's true.
+  Why: the word is the value that you let go of, and the list is empty.
+- `Letting.no_address`: if the word isn't an address, there's nothing to do for it.
+  Why: it's a small number or a name, and it's all in the word. So the list says what's next.
+- `Letting.less`: if others hold the cell too, its count goes down by one.
+  Why: the count was right with you in it. You're gone, so now it's right again. The others still have the cell, and nothing in it changed.
+- `Loose.last`: if you were the last one, nobody needs the cell.
+  Why: its count was 1, and counts are right. So there's no link to it and nobody has it. It comes off the books, and now its own links are what's left to let go of.
+- `ToDo`: the list of what's still to do is in those cells.
+  Why: nobody else has such a cell, so its first link can say which cell comes next, and its count can say how far along it is. That's why there's no extra memory.
+- `toLetGo`: it comes to an end.
+  Why: count the links in all cells, the links still to do and the cells on their way out. Each time around, that sum gets smaller.
+- `Letting.done`: at the end, the pool is in order again.
+  Why: nothing's in hand and the list is empty. So what's true each time around now says just that: all counts are right, no box is lost, and none was given back twice.
+
+All of that is about a Lean function. `compile_def` made its machine code and this claim about it. Each function that you compile calls that code by itself, at the place where it doesn't need a value
+any more. -/
 def letGo (C : Counts L) (desk w : Word) (m : Erased Made) (l : Erased Nat) (R : Erased (List Holder)) (P : Pool bits)
     (h : Fine C desk P.bytes.out (.value w m.out :: R.out) ∧ l.out ≤ P.bytes.out.left desk) : {P' : Pool bits // Went C desk l.out R.out P'} :=
   letGoFrom C desk w 0 (.mk (toLetGo C h.1.loose.choose w [])) l R P (by rw [Erased.out_mk]; exact ⟨⟨_, _, h.1.loose.choose_spec, Nat.le_refl _⟩, h.2⟩)

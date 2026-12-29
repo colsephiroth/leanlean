@@ -362,7 +362,29 @@ def sure : Asks bits β → Option (Except OutOfMemory β)
   | .make k => (k true).sure
   | .ask .. | .back .. => none
 
-/-- If there's enough memory, there's only one answer. -/
+/-- **Math:** if there's enough memory and r can come out of m, then r is the one answer that m gives when there's always room
+
+**English:** a function that uses `make` can end in more than one way, because memory can run out at any `make`. But if there was enough memory to begin with, only one answer can come out.
+
+**Goal:** Lean's own functions never say that memory can run out. With this, a function that makes values can be read and proved like Lean's own, and the machine code still says what happens when
+there's no room.
+
+**If:**
+- `c`: `r` can come out of the function, and an error only if there wasn't enough memory.
+- `e`: there was enough.
+
+**Proof:** a list of what can come out of a function. It says that each `make` gets its value, or the function goes on with the error. And it allows the error only if there wasn't enough memory.
+- `Asks.Comes`: go through the function from the start to the end.
+  Why: it does something, and at some point it's at a `make`, or it's done.
+- `done`, `fail`: if it's done, there's one answer.
+  Why: it's what the function says there, a value or an error of its own.
+- `yes`: at a `make`, the value is there.
+  Why: the other way is the error, and that one needs a proof that there wasn't enough memory. But there was. So the function goes on with the value, and that's a smaller piece of the same kind.
+
+So there's only one way through. At each `make` only one way was left. So the answer is the one that you get if there's always room.
+
+That's why you can read such a function as if memory never ran out, and still know what happens when it does. How much is enough stands in the claim for the machine code. That the code does ask only
+for what it counted is the work of `compile_def`. -/
 theorem Comes.sure {enough : Prop} {m : Asks bits β} {r : Except OutOfMemory β} (c : m.Comes enough r) (e : enough) : m.sure = some r := by
   induction c with
   | done | fail => rfl
@@ -448,7 +470,30 @@ theorem Heap.after_returns {T : Target bits} {code : List Byte} {stack : Nat} {h
 theorem Heap.after_keeps {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     Compile.Keeps bits (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 
-/-- So what you proved about the function is true of what the machine code gives back. -/
+/-- **Math:** if the code Runs for x with m, and p holds for each answer that m can give, then the code comes back with some y, and p(y) holds unless y is an error
+
+**English:** if you prove in Lean that a function always gives a good answer, then its machine code does too. The other thing that can come out is the error that there's no room.
+
+**Goal:** people prove things about Lean's functions in Lean. This carries what they proved over to the machine code, also for functions that ask for memory.
+
+**If:**
+- `inst`: the answer can say that there was no room.
+- `r`: the code does what the function `m` says, with the heap `h`.
+- `is`: you proved that every answer of the function is good.
+
+**Proof:** the claim `Runs` for the machine code, from `compile_def`. And your own proof about the function. In that one you may know nothing about the heap, only that a new block is full of zeros and
+has the size that you asked for.
+- `y, h', goes, returns`: the claim says how the run went, in Lean.
+  Why: it gives an answer and a heap, and says two things. The machine code comes back with exactly those. And the function can really end like that, if each time it asks, it gets what the heap has at
+  that moment.
+- `part 2`: at the end, there's your answer, and it's good.
+  Why: that's what your proof says at that place. If the function ends with the error, there's nothing to show.
+- `Asks.Goes.always`: follow that way from the start to the end.
+  Why: each time the function asks for memory, your proof covers whatever comes back. So it covers what the heap gave. Giving a block back doesn't change what the answer will be. Nor does a block that
+  the function simply forgot about.
+
+So you can prove things about the Lean function and never think about machine code or the heap. The error can't come without a reason either: the heap says no only if there's no room, and that's
+proved under The heap. -/
 theorem Runs.always {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat} (r : Runs T code x m h stack) {p : β → Prop} (is : m.Always p) :
     ∃ (y : Except OutOfMemory β) (h' : Heap bits), Returns T code (x, h) (WithHeap.mk y h') stack ∧ ∀ a, y = .ok a → p a :=
   let ⟨y, h', goes, returns, _⟩ := r.ends

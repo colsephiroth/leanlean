@@ -53,7 +53,7 @@ partial def Step.place (s : Step) : Place :=
 def tight (s : String) : String := String.ofList (s.toList.filter (!·.isWhitespace))
 
 /-- Go through the words and the places side by side. -/
-partial def lineUp (part what : String) (places : Array Place) (entries : Array Words.Entry) (strict : Bool) (under : String := "") : Array Problem := Id.run do
+partial def lineUp (part what : String) (places : Array Place) (entries : Array Words.Entry) (strict : Bool) (goes : Array Goes := #[]) (under : String := "") : Array Problem := Id.run do
   let mut out := #[]
   let full (l : String) := if under == "" then l else s!"{under} / {l}"
   let mut last := 0
@@ -62,6 +62,15 @@ partial def lineUp (part what : String) (places : Array Place) (entries : Array 
     let mut first := true
     for l in e.labels do
       let some k := places.findIdx? (·.label == l) |
+        -- It can also be a theorem that the proof goes by.
+        if let some g := goes.find? (·.label == l) then
+          if !g.used then out := out.push ⟨.wrong, part, full l, s!"The proof doesn't go by `{l}` any more."⟩
+          else if first then
+            if e.says == "" then out := out.push ⟨.missing, part, full l, s!"`{l}` has no explanation: what does it say here?"⟩
+            if e.why == "" then out := out.push ⟨.missing, part, full l, s!"`{l}` has no reason: a line with \"Why:\" says what makes it true."⟩
+          if first && !e.inner.isEmpty then out := out ++ lineUp part what (g.steps.map Step.place) e.inner false goes (full l)
+          first := false
+          continue
         let near := places.filter fun p => !entries.any (·.about p.label)
         out := out.push ⟨.wrong, part, full l, s!"There's no {what} `{l}` {if under == "" then "" else s!"in `{under}` "}any more.{if near.isEmpty then "" else s!" These have no words yet: {", ".intercalate (near.toList.map fun p => s!"`{p.label}`")}"}"⟩
         continue
@@ -75,8 +84,8 @@ partial def lineUp (part what : String) (places : Array Place) (entries : Array 
           out := out.push ⟨.wrong, part, full l, s!"The words are about `{l} : {t}`, and Lean has `{l} : {p.says}` now."⟩
         if e.says == "" then out := out.push ⟨.missing, part, full l, s!"`{l}` has no explanation: what's true there?"⟩
         if e.why == "" && !p.bare then out := out.push ⟨.missing, part, full l, s!"`{l}` has no reason: a line with \"Why:\" says what makes it true."⟩
-      -- Words inside of an entry are about the first of its steps.
-      out := out ++ lineUp part what p.inner (if first then e.inner else #[]) (strict && p.inner.any (·.needs)) (full l)
+      -- Words inside of an entry are about the first of its steps, and the others go the same way. What's further in than that shows on the page, and nobody has to explain it.
+      out := out ++ lineUp part what p.inner (if first then e.inner else #[]) (strict && first && under == "" && p.inner.any (·.needs)) goes (full l)
       first := false
   if strict || !entries.isEmpty then
     for p in places do
@@ -94,7 +103,7 @@ def isLongName (s : String) : Bool := s.length > 3 && (s.contains '.' || s.conta
 
 def allWords (d : Words.Doc) : String := Id.run do
   let entry (e : Words.Entry) := s!"{e.says} {e.why} {" ".intercalate (e.inner.toList.map fun i => s!"{i.says} {i.why}")}"
-  return d.first ++ " " ++ " ".intercalate (d.parts.toList.map fun p => s!"{p.text} {" ".intercalate (p.entries.toList.map entry)}")
+  return d.first ++ " " ++ " ".intercalate (d.parts.toList.map fun p => s!"{p.text} {" ".intercalate (p.entries.toList.map entry)} {p.last}")
 
 /-- The places where the names in a comment can come from: every namespace that the thing stands in, and those that its file opens. -/
 def resolves (opened : List Name) (self : Name) (s : String) : MetaM Bool := do
@@ -158,9 +167,15 @@ def problemsOf (opened : List Name) (i : Item) : MetaM (Array Problem) := do
     if let #[_] := i.steps then
       if entries.isEmpty then
         if (proof.map (·.text)).getD "" == "" then out := out.push (missing "Proof" "It doesn't say why it's true: a paragraph that begins with \"**Proof:**\".")
-      else out := out ++ lineUp "Proof" "step" (i.steps.map Step.place) entries true
-    else out := out ++ lineUp "Proof" "step" (i.steps.map Step.place) entries true
-  else if (i.doc.part? "Proof").isSome then out := out.push ⟨.wrong, "Proof", "", "It isn't a theorem, so it has no proof to tell."⟩
+      else
+        -- If the words go through the theorems that it goes by, then that's the step.
+        let by_ := entries.all fun e => e.labels.all fun l => i.goes.any (·.label == l)
+        out := out ++ lineUp "Proof" "step" (i.steps.map fun s => if by_ then { s.place with needs := false } else s.place) entries true i.goes
+    else out := out ++ lineUp "Proof" "step" (i.steps.map Step.place) entries true i.goes
+  else if let some p := i.doc.part? "Proof" then
+    -- A command made the proof about the code of a function. Its steps are the instructions, so the words go by the theorems behind it.
+    if i.goes.isEmpty && !p.entries.isEmpty || i.kind != "function" then out := out.push ⟨.wrong, "Proof", "", "Nothing is proved about its machine code, and it isn't a theorem. So there's no proof to tell."⟩
+    else out := out ++ lineUp "Proof" "step" #[] p.entries true i.goes
   if i.kind == "function" then
     out := out ++ lineUp "Ways" "way" (i.ways.map fun w => { label := w.label, says := w.gives }) (((i.doc.part? "Ways").map (·.entries)).getD #[]) true
   else if (i.doc.part? "Ways").isSome then out := out.push ⟨.wrong, "Ways", "", "It isn't a function, so there are no ways to tell."⟩

@@ -69,6 +69,7 @@ def tryAll (files : Files) (folder : System.FilePath) (i : Item) : CommandElabM 
   let mut out := #[]
   let mut bad := #[]
   for b in i.doc.blocks do
+    if b.plain then out := out.push { ok := true, said := "" }; continue
     let t ← tryBlock before b
     out := out.push t
     unless t.ok do

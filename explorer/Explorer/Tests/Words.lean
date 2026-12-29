@@ -64,4 +64,17 @@ missing: The step `added` has no words. Lean says: 0 ≤ a -/
 #guard_msgs in
 run_cmd look `apart_le
 
+/-- info: missing: The step `apart_le / ¬a < b` has no words. Lean says: (if a < b then b - a else a - b) ≤ a + b
+wrong: The proof doesn't go by `twice_eq` any more. -/
+#guard_msgs in
+run_cmd look `apart_self
+
+/-- info: `apart a b ≤ a + b` is |a − b| ≤ a + b
+So the two numbers don't have to be different. -/
+#guard_msgs in
+run_cmd do
+  let some doc ← findDocString? (← getEnv) ``Explorer.Tests.Wrong.apart_self | return
+  let some p := (Words.read doc).part? "Proof" | return
+  logInfo s!"`{p.entries[0]!.code}` is {p.entries[0]!.math}\n{p.last}"
+
 end Explorer.Tests
