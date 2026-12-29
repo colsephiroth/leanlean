@@ -83,6 +83,8 @@ structure Item where
   machine : Array Machine := #[]
   isPrivate : Bool := false
   goes   : Array Goes := #[]
+  /-- If its words say why its machine code is right: the claims about that code, and what they say. -/
+  claims : Array (Name × String) := #[]
 
 /-! ## The ways through a function -/
 
@@ -380,8 +382,10 @@ def itemOf (files : Files) (folder : System.FilePath) (ours : Name → Bool) (pr
   let doc := Words.read (doc?.getD "")
   let steps ← if theorem_ then stepsOf n else pure #[]
   let told := ((doc.part? "Proof").map (·.entries)).getD #[]
+  let claims := if theorem_ || told.isEmpty then #[] else codeClaims env ours n
   return {
-    goes := ← if told.isEmpty then pure #[] else goesOf env ours n (if theorem_ then #[n] else #[n] ++ codeClaims env ours n) steps told
+    goes := ← if told.isEmpty then pure #[] else goesOf env ours n (#[n] ++ claims) steps told
+    claims := ← claims.mapM fun c => return (c, ← signature c)
     name := n, kind, module, line := r.selectionRange.pos.line, last := r.range.endPos.line, code, proof, doc, docs := doc?.isSome, isPrivate := isPrivateName n,
     conds := ← if theorem_ then conditionsOf i.type else pure #[]
     someCase := ← if theorem_ then someCase? i.type else pure none

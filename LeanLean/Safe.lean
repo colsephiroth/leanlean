@@ -120,13 +120,13 @@ from two states that look the same to the program, it either stops in both, or i
 - `Hardware.LooksSame`: we show a bit more than we need.
   Why: we want to know that both runs do the same. But that alone says too little about a state to get us to the next one. So we show this: for each state of the first run, the second run gets to one
   that looks the same. That means the same registers, and the same bytes in every box that the program may look at.
-- `Hardware.Reaches.induct`: so every state of the first run has a partner in the second one.
-  Why: it's true at the start, and each step keeps it true. That's enough for every state.
 - `key`: at the start they're the same, and a step keeps them the same.
   Why: the two starts are the same in every box that was handed or lent, and `begins` says that the program owns nothing else yet. They look the same, so by `blind` either both stop or both go on with
   the same events. The first one does go on. So the second one does too, and in every box that the program could look at before, the two are still the same. By `honest`, what it owns now it owned
   before, or it was just given. But this program isn't given anything, says `allowed`. So nothing new is in sight, and the two states still look the same.
   Math: `own t a → own s a` is own(t) ⊆ own(s)
+- `Hardware.Reaches.induct`: so every state of the first run has a partner in the second one.
+  Why: it's true at the start, and each step keeps it true. That's enough for every state.
 - `part 3`: and from there, both do the same next.
   Why: use `blind` once more, on the state and its partner. Either both stop, or both show the same events.
 

@@ -38,7 +38,7 @@ each one runs just as if it were alone, whatever order they take turns in.
   different. It can't see those.
 - `here`: at the start, that's true.
   Why: nobody has taken a step yet, so both are the same state.
-- `next`: so it stays true for any number of steps, in any order.
+- `next`: after one more step, it's still true. So it is for any number of steps, in any order.
   Why: it's true at the start, and it doesn't matter who takes the next step.
   - `quiet`: now one of them takes a step. It changes only boxes that it was handed.
     Why: say that it's program `j`. It's safe, and to it this state looks like the one that it has alone. So it writes only to what it owns, and it owns only what it was handed.

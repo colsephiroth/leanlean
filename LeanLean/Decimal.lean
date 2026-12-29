@@ -82,12 +82,12 @@ private theorem put_from (b : Buf) (n i : Nat) (h : i < b.size) (long : i + 1 = 
 **Goal:** an error message in Lean says which line it's about. The machine code for that number has to write the very same text as Lean's `toString`.
 
 **Proof:** how Lean says what `toString` does with a number: it's a string with the digits as letters. And how it says what the bytes of a string are: one to four for each letter.
-- `each`: so go through the digits, one by one.
+- `each`: in a text that's only digits, there's one byte for each. So go through them, one by one.
   Why: the bytes of the text are the byte of the first digit, and then the bytes of the rest. So it's true for any number of digits.
   - `cons`: a digit takes one byte.
     Why: the digits have the numbers from 48 to 57, and every letter up to number 127 takes one byte.
     Math: `c.val.toNat ≤ 57 → c.utf8Size = 1` is number(c) ≤ 57 ⇒ c has one byte
-- `this`: each letter in there is a digit.
+- `this`: the text of a number is only digits.
   Why: Lean's library has a proof that nothing but digits comes out.
 - `part 1`: so those are the bytes of the text.
   Why: `toString` makes the text out of just these digits.

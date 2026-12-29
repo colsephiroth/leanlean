@@ -63,11 +63,11 @@ theorem equalTextFrom_is (s t : String) (h : s.toByteArray.size = t.toByteArray.
 **Proof:** two strings, `s` and `t`. In memory, a string is a row of bytes.
 - `this`: it's enough to look at the two rows of bytes.
   Why: a string is one, and our function reads it byte by byte.
-- `equalBytesFrom_iff`: if they are, compare them from some place on.
+- `equalBytesFrom_iff`: compare them from some place on, up to the end.
   Why: we show this for every place `i`: the answer is yes exactly if all the bytes from there to the end are the same.
-  - `case1`: if it is, the rest decides.
+  - `case1`: if the two bytes at `i` are the same, the rest decides.
     Why: all the bytes from here on are the same exactly if this one is and all the ones after it are.
-  - `case2`: if this byte isn't the same, the answer is no.
+  - `case2`: if they aren't, the answer is no.
     Why: and that's right, since one byte that isn't the same is enough.
   - `case3`: at the end, there's nothing left to compare.
     Why: so the answer is yes, and all of the bytes that are left are the same, because there aren't any.
