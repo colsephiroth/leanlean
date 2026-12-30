@@ -97,6 +97,7 @@ Whoever merges a pull request does both parts, on a computer of our own. No chec
 - **Always:** `lake build`. It goes over every proof.
 - **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](#run-and-compare-the-compiled-code) for x86-64 and Arm, and `python3 -I scripts/corpus.py check` for the ordinary programs.
 - **If this file, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
+- **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
 - **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
 
 **After:** GitHub makes the site again by itself, but it can't check a proof. So if any Lean has changed, the map stays on the older version, and a change to the page that came in the same merge waits with it. The steps and words in the wide notes always wait. This puts the new version online, from a clean copy of the newest `main`:
@@ -173,8 +174,6 @@ To read the claims and their proofs step by step, each next to its explanation a
 cd explorer
 lake exe explorer --project .. --out /tmp/explorer   # then open /tmp/explorer/index.html
 ```
-
-The same command says if the words next to a proof still fit it, so run it before a change to a proof goes in. It stops if they don't.
 
 ## The rules
 

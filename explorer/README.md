@@ -81,7 +81,7 @@ If a label has more in it, like `` `h : a < b` ``, then that has to be what Lean
 - What a command or `deriving` makes isn't in the list. The page of a function shows what `compile_def` made for it.
 - Nobody can check by machine if an explanation is true. So the pages set it in handwriting, and only what comes from Lean is in type.
 
-Each pull request to LeanLean goes through this. Something new without words shows on the pages and in the count, and stops nothing.
+Each change to LeanLean's proofs goes through this [before it's merged](../README.md#before-and-after-a-merge). Something new without words shows on the pages and in the count, and stops nothing.
 
 ## For your own project
 
