@@ -49,24 +49,28 @@ def small(items):
     return out
 
 FEW = 8        # So many claims about one thing get told in its note. The others get a link.
-def write(folder, commit, items, box, functions):
-    """`box` says which number on the map something has, if it has one, and `functions` which file in `code/`."""
+def write(folder, commit, items, box, functions, files_of):
+    """`box` says which number on the map something has, if it has one, and `functions` which file in `code/`. `files_of` has the parts of the map, each with the Lean files that show it."""
     modules = sorted({d["module"] for d in items.values()}); at = {m: i for i, m in enumerate(modules)}
     by = collections.defaultdict(list)
     for n, d in items.items():
         for m in dict.fromkeys(d.get("says", []) + d.get("uses", [])):
             if m in items and m != n: by[m].append(n)
+    down, up = lambda n: items[n].get("says", []) + items[n].get("uses", []), lambda n: by[n]
     def nearest(n):
-        """The box to show for something that has none: the first one that needs it, or else the first one that it needs."""
-        if functions.get(n): return functions[n]["ideas"][0]
-        for next_ in (lambda k: by[k], lambda k: items[k].get("says", []) + items[k].get("uses", [])):
+        """The box to show for something that has none. For a claim that's the first one that it goes back to, and for everything else the first one that needs it. A compiled function counts too, because it belongs to a part of the map."""
+        if n in functions: return functions[n]["ideas"][0]
+        for next_ in (down, up) if items[n]["kind"] == "theorem" else (up, down):
             seen, todo = {n}, collections.deque([n])
             while todo:
                 for m in next_(todo.popleft()):
                     if m in seen or m not in items: continue
+                    if m in functions: return functions[m]["ideas"][0]
                     if m in box: return box[m]
                     seen.add(m); todo.append(m)
-        return "leanlean"
+        # Nothing leads there, so the file says it: the part that this file belongs to, or else a box out of the same file.
+        file = items[n]["module"].replace(".", "/") + ".lean"
+        return next((i for i, l in files_of.items() if file in l), None) or next((box[m] for m in items if m in box and items[m]["module"] == items[n]["module"]), "leanlean")
     kinds = sorted({d["kind"] for d in items.values()})
     rows = []
     for n, d in items.items():

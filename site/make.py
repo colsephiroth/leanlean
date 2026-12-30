@@ -695,7 +695,8 @@ if checked: told_ = notes.load(wide) if os.path.exists(wide) else None
 else: told_ = dict(commit=proofs["commit"], items=notes.small(notes.read(os.environ["NOTES"]) if os.environ.get("NOTES") else notes.explore(clone)))
 if told_:
     boxes = {ours[k]["name"]: number[i] for i in order for k in same[i] if ours[k]["name"] in told_["items"]}
-    n_, size = notes.write(folder, told_["commit"], told_["items"], boxes, {f["full"]: f for f in reversed(functions)})
+    n_, size = notes.write(folder, told_["commit"], told_["items"], boxes, {f["full"]: f for f in reversed(functions)},
+                           {x["id"]: [f.partition(" | ")[0] for f in x.get("on", []) + x.get("tried", [])] for x in hand["ideas"]})
     notes.keep(os.path.join(folder, "notes.json.xz"), told_["commit"], told_["items"])
     print(f"Notes: {n_} things, {len(boxes)} of them with a box, {size // 1024} KB, from {told_['commit'][:7]}")
 else: print("No notes from the proof explorer yet, so a wide note only has the machine code. site/put.py makes them.")

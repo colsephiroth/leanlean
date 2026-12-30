@@ -850,13 +850,13 @@ const CHIP={x86:'x86-64',arm:'Arm'},SORT={theorem:'A claim, with a proof that Le
  part=(d,n)=>d?.doc?.parts?.find(p=>p.name==n)?.text||'',open2=t=>`<button type="button" class="open2" data-wide><b>Open it wide</b>${t}</button>`,
  more=r=>r?.wide?open2(r.code?'Each step with its explanation, what\'s proved about it, and its machine code':r.kind=='theorem'?'Its proof, step by step':'Its steps, and what\'s proved about it'):'',
  at2=(x,m)=>src({file:m.replaceAll('.','/')+'.lean',line:x.line},{repo:G.repo,checked:{commit:TH.commit}}),
- named=l=>(l||[]).map(n=>AT.get(n)).filter(Boolean);
+ up1=t=>t&&t[0].toUpperCase()+t.slice(1),named=l=>(l||[]).map(n=>AT.get(n)).filter(Boolean);
 /* a note without a box. The narrow one says what it is, and its data only loads when somebody opens it. */
 async function fill(k){const n=F.get(k),r=ROW.get(k),box=$('fn');let d,x;try{[x,d]=await Promise.all([r&&item(r.full),n.t=='fn'&&import('./explorer.js').then(m=>m.file(n.x.key))]);if(!d&&!x)throw k}catch(e){console.error(e);if(sel==k)box.innerHTML='<p>This note didn\'t load. Close it and open it again.</p>';return}if(sel!=k||!box.isConnected)return;
  const first=x?.doc?.first||'',en=part(x,'English')||first||d?.english||'',says={name:n.name,code:x?.code||d.code,math:part(x,'Math')||d?.math,english:en},c=colors(says.code,says.math),goal=part(x,'Goal'),m=d&&Object.values(d.chips).reduce((a,y)=>a|y.needs,0),
   uses=[...new Set(named([...x?.says||[],...x?.uses||[]]))].filter(z=>z!=k),by=named(x?.by);
  box.innerHTML=`<p class="st">${SORT[r?.kind]||SORT.function}${d?`, compiled with a proof: ${Object.entries(d.chips).map(([i,y])=>`${y.bytes.toLocaleString('en-US')} bytes on ${CHIP[i]}`).join(', ')}`:''}</p>${first&&first!=en?`<p>${txt(first,c,says)}</p>`:''}${more(r)||(d?open2('Its machine code, and which part of the function made which instructions'):'')}`
- +body(says,x?at2(x,r.file):src(d))+(goal||part(x,'Extra')?`<h4>${goal?'How <a href="#leanlean">our goal</a> needs it':'What it\'s there for'}</h4><p>${txt(goal||part(x,'Extra'),c,says)}</p>`:'')
+ +body(says,x?at2(x,r.file):src(d))+(goal||part(x,'Extra')?`<h4>${goal?'How <a href="#leanlean">our goal</a> needs it':'What it\'s there for'}</h4><p>${txt(up1(goal||part(x,'Extra')),c,says)}</p>`:'')
  +`<div class="deep"></div><h4>Where it belongs on the map</h4>${chips(n.x.ideas?.filter(i=>N.has(i))||[n.home])}${uses.length?`<h4>It uses</h4>${chips(uses)}`:''}${by.length?`<h4>Used by</h4>${chips(by,24)}${x.byAll>by.length?`<p class="src note">And ${x.byAll-by.length} more.</p>`:''}`:''}`
  +(d?`<div class="thin"><h4 class="ties">Depends on, without a proof</h4>${chips(needs(m))}</div>`:'');ink(box);if(full)deep()}
 /* the wide part, for a note with a box and for one without. site/wide.js writes it. */
