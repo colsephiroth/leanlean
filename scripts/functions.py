@@ -2290,6 +2290,9 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name == "Making.stepsFrom":
+                    # It gives up on a start that's too big for a word.
+                    xs[2] = random.choice([few(), random.getrandbits(62)])
                 if name in ("Making.firstTo", "Making.threes", "Making.smallDivisors", "Making.noDivisors"):
                     xs[0] = few()
                 if name in ("Making.fewOf", "Making.restOf"):
