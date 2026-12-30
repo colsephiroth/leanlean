@@ -212,7 +212,7 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
   have notSlip (a : Word) (h : (Passed.memory x).Has a) : ¬ row (c.r rsp - 8) 8 a := fun h' => (free a ((stackIs a).2 (by have := (slipIs a).1 h'; omega))).2 h
   have codeRow (a : Word) (h : row (codeAt + BitVec.ofNat 64 to) their.length a) : row codeAt whole.length a := there.row h
   have call : Call linux their (codeAt + BitVec.ofNat 64 to) (c.pc + 5) x (c.exec m (.call d)) n := by
-    refine ⟨fun i hi => ?_, ?_, ⟨fun i hi => ?_, fun a v hv => ?_, by rw [no]; nofun⟩, ⟨fun a h => l'.fresh a (codeRow a h), wordAt_putWord ..⟩, fun a h => ⟨?_, ?_, ?_⟩, ?_, fun a h => ⟨?_, ?_, ?_, ?_⟩⟩
+    refine ⟨fun i hi => ?_, ?_, ⟨fun i hi => ?_, fun a v hv => ?_, by rw [no]; nofun⟩, ⟨fun a h => l'.fresh a (codeRow a h), wordAt_putWord ..⟩, fun a h => ⟨?_, ?_, ?_⟩, ?_, fun a h => ⟨?_, ?_, ?_, ?_⟩, fun _ _ => trivial, trivial⟩
     · rw [← there.get i hi, ← l'.bytes _ (by have := there.long; omega), BitVec.add_assoc, ← BitVec.ofNat_add]; rfl
     · show c.pc + 5 + d.signExtend 64 = _
       rw [pc]; exact aim

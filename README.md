@@ -129,6 +129,13 @@ sudo apt install llvm python3       # and qemu-user for the emulator
 lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 ```
 
+And the same for WebAssembly, which has no chip of its own. This asks every engine that your computer has: Chrome's, also the one in Node, Firefox's, and Safari's, which Linux has as `jsc`:
+
+```sh
+sudo apt install llvm python3 nodejs libjavascriptcoregtk-bin
+lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py
+```
+
 To try ordinary Lean programs that other people wrote, and to compare their answers with the ones from Lean's own compiler. [Corpus](Corpus/README.md) says how that works, and [Count.md](Corpus/Count.md) how many of them compile today:
 
 ```sh
@@ -177,6 +184,11 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. That's about the type's own constructors. If Lean runs something else in the place of one, as it does for a type with a `@[computed_field]`, `compile_def` doesn't look into such a value, and `use_compiled` looks again, in case somebody changed that in between. What's left to trust there is that every other value comes from its type's constructors. C code or an `unsafeCast` could hand over something else, and nobody checks that. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. A claim that isn't about every value of a type, or that rests on a description somebody wrote by hand, doesn't get that far: `use_compiled` says no to it. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
 8. **What references do.** Lean says nothing about `IO.mkRef`, `get` and `set`, so [four rules](Snippets/Compiler.md#functions-that-work-with-references) of ours do: `Doing.on` in `Doing.lean`. This only matters for functions that work with references. The rules are only for references that no other thread can get to, and each claim has that as a condition: they have to be in memory that belongs to this function alone. They're a definition, so they can't make anything false provable. But if Lean's own references did something else, the claim would be about other ones than yours. Whoever wants to say what a new reference does also assumes that Lean never runs out of them (`EnoughRefs`).
 9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. That includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`). It also goes for what a claim leaves out. If a function gets something to do in `IO`, its claim says what it answers, and not [how often it did that thing](Snippets/Compiler.md#making-values-and-cleaning-up).
+10. **WebAssembly, for code that runs in a browser.** The compiler doesn't make any yet, so this is only about a few small modules in `Tests/Wasm.lean`. For code like that, all of this takes the place of the chip and of Linux:
+    - **Our description of it:** what each instruction does, which bytes it has, how a file is put together, and which files a browser takes. We compare it with real engines, and `scripts/compare_wasm.py` says which. So far 2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome 158, in Firefox 161, in Node 22 (V8 12.4) and in Safari's engine (JavaScriptCore from WebKitGTK 2.52.6). The last two also ran with each of their ways to run code by itself. Safari itself and phones haven't been tried. LLVM reads the same bytes the same way. We also put a mistake in our description on purpose, 56 times, and the comparison found each of them. That was once, by hand. GitHub doesn't do it again, as it does for the chips.
+    - **The engine:** it makes code for the real chip out of the file, and nobody has proved that it does that right.
+    - **Room for calls:** an engine keeps track of calls where no program can see it, and a claim says how much of that it needs. No engine promises how much it takes for one call. So we count more than we've seen in any of them. If there's less left than the claim says, the engine may stop the program.
+    - **The JavaScript around it:** it has to hand the engine the right bytes and the right memory, pass numbers as `BigInt`, hand over only blocks that are really in that memory, and leave the memory alone during a call.
 
 ### What a signal can change
 
@@ -226,7 +238,7 @@ A whole program from `compile_program` has no function for any signal. So a sign
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-The next kind of hardware to add is WebAssembly, and then RISC-V and graphics chips. Anything else is far in the future.
+The next kind of hardware to add is WebAssembly. It's [described](Snippets/Hardware.md#our-webassembly) and compared with real engines, and next the compiler has to make code for it. After that come RISC-V and graphics chips. Anything else is far in the future.
 
 Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. When that comes isn't settled. A Raspberry Pi needs whole programs on Arm first, and compiling Lean there needs a compiler that can do all of Lean. Today a whole program of ours relies on Linux for five things, and each of them needs something else in its place:
 
@@ -249,7 +261,7 @@ Then Linux comes off the list of what you have to trust. The firmware and our de
 7. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
 8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. But the claim only counts memory that nobody has ever used, not what came back. So once that's gone, it allows the error whenever a function needs a cell, even where the code would still find a free one. A function that says `New` can catch the error, with [`make`](Snippets/Compiler.md#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
 9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
-10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there. It also has its code outside of memory. [The promise](Snippets/Compiler.md#code-that-isnt-in-memory) works for that, and the compiler doesn't yet.
+10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly has addresses of 32 bits in numbers of 64, code outside of memory, and a pile in place of registers. [The promise](Snippets/Compiler.md#how-a-call-goes-from-javascript) works for all of that, and the compiler doesn't yet.
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
 12. **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
 13. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
@@ -377,6 +389,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 6 | `X86/MakeProgram.lean` | | the command `compile_program` |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
+WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean/Wasm.lean` says what its instructions do, how a file is put together and which files an engine takes, and `LeanLean/Wasm/Target.lean` how JavaScript calls a function in there.
+
 `Tests/` tries the definitions out:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
@@ -459,10 +473,12 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
+- `Wasm.lean`: four WebAssembly modules by hand with their claims, and what nobody can claim there.
 - `Tools.lean`: what the tests for each chip share.
 - `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
 - `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
 - `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
+- `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
 
 `Demo/` isn't part of the normal build:
 
