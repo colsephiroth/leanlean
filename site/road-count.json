@@ -1,0 +1,130 @@
+{
+ "count": {
+  "functions": 31190,
+  "compile": 3700,
+  "low": 3100,
+  "high": 4300,
+  "random": 400,
+  "random_ok": 61,
+  "programs": 179,
+  "commit": "8c6633b",
+  "date": "2026-12-30",
+  "lean": "4.37.0"
+ },
+ "words": {
+  "random": 400,
+  "cells": 66,
+  "tried": 309,
+  "slow": 46,
+  "proof": 31,
+  "trees": 25,
+  "programs": 181,
+  "programs_slow": 55,
+  "programs_only_slow": 40,
+  "programs_proof": 19,
+  "others": 179,
+  "at_most_print": 105,
+  "most_args": 21,
+  "files": 260,
+  "start": 1775,
+  "constants": 6747
+ },
+ "notes": {
+  "args": {
+   "functions": 14799,
+   "programs": 18
+  },
+  "bytes": {
+   "functions": 11299,
+   "programs": 18
+  },
+  "cells": {
+   "functions": 14211,
+   "programs": 9
+  },
+  "checker": {
+   "functions": 1575,
+   "programs": 0
+  },
+  "exprs": {
+   "functions": 8677,
+   "programs": 0
+  },
+  "files": {
+   "functions": 260,
+   "programs": 6
+  },
+  "float": {
+   "functions": 7271,
+   "programs": 7
+  },
+  "globals": {
+   "functions": 10083,
+   "programs": 1
+  },
+  "hash": {
+   "functions": 14800,
+   "programs": 4
+  },
+  "later": {
+   "functions": 11149,
+   "programs": 6
+  },
+  "llvm": {
+   "functions": 134,
+   "programs": 0
+  },
+  "mutual": {
+   "functions": 11498,
+   "programs": 8
+  },
+  "net": {
+   "functions": 188,
+   "programs": 0
+  },
+  "olean": {
+   "functions": 8998,
+   "programs": 0
+  },
+  "partial": {
+   "functions": 13831,
+   "programs": 22
+  },
+  "print": {
+   "functions": 6522,
+   "programs": 99
+  },
+  "run": {
+   "functions": 2245,
+   "programs": 0
+  },
+  "sat": {
+   "functions": 59,
+   "programs": 0
+  },
+  "statefns": {
+   "functions": 10402,
+   "programs": 30
+  },
+  "system": {
+   "functions": 8757,
+   "programs": 15
+  },
+  "tasks": {
+   "functions": 9656,
+   "programs": 8
+  },
+  "thunk": {
+   "functions": 6587,
+   "programs": 3
+  },
+  "unsafe": {
+   "functions": 9925,
+   "programs": 10
+  },
+  "usize": {
+   "functions": 12021,
+   "programs": 9
+  }
+ }
+}
