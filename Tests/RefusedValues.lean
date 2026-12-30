@@ -121,25 +121,14 @@ compile_def Vec.head
 Lean's compiler can put something else in the place of a constructor. Then the type doesn't say what's in memory, and code that goes by the type would read the wrong boxes. For a type with a computed field, `hiddenIn` says
 what else is in the cell, and `Values.lean` has some of those. Everything else is refused. -/
 
-/-- There's no cell for `Level.zero`, so its number isn't in memory. And Lean doesn't say how it makes that number. -/
+/-- There's no cell for `Level.zero`, so its number isn't in memory. Lean's own C works that one out. -/
 def levelData (l : @& Lean.Level) : UInt64 := l.data
 /--
-error: This isn't in memory, because a constructor without fields has no cell:
-  Lean.Level.zero.data
-Lean works it out with 'Lean.Level.mkData', and doesn't say what that does. So I can't tell which number it is.
+error: 'LeanLean.levelData' is C, and nobody has proved what it does.
+To use it anyway, say so: compile_def Tests.Values.levelData trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
 compile_def levelData
-
-/-- Here the number would have to be worked out too, because nobody made this value yet. -/
-def askNew (h : @& Hashed) : UInt64 := (Hashed.one true h).nodes
-/--
-error: I can't turn this into x86-64 code yet:
-  (Hashed.one true h).nodes
-Lean works this out when it makes a value, and so far I can only load it from one that's there already.
--/
-#guard_msgs in
-compile_def askNew
 
 /-- This has a number more in the cell, just like a computed field. But it isn't one, and nobody could say what it is. -/
 inductive Marked where

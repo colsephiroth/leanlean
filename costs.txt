@@ -8,22 +8,62 @@ Lean.Expr.getAppNumArgs | 4995 | 512 | Expr.getAppNumArgs.room e: a block for a 
 Lean.Expr.getAppNumArgs.arm | 6740 | 800 | Expr.getAppNumArgs.arm.room e: a block for a number, if it's too big for a word for each turn of `getAppNumArgsAux`
 Lean.Expr.getNumHeadForalls | 5126 | 32 * LeanLean.deep a + 480 | Expr.getNumHeadForalls.room a: a block for a number, if it's too big for a word for each turn of `getNumHeadForalls`
 Lean.Expr.getNumHeadForalls.arm | 6772 | 32 * LeanLean.deep a + 752 | Expr.getNumHeadForalls.arm.room a: a block for a number, if it's too big for a word for each turn of `getNumHeadForalls`
-Lean.Expr.hasMVar | 3124 | 192 | 0
-Lean.Expr.hasMVar.arm | 2972 | 208 | 0
+Lean.Expr.hasMVar | 1979 | 192 | 0
+Lean.Expr.hasMVar.arm | 1876 | 208 | 0
 Lean.Expr.isConstOf | 4712 | 336 | Expr.isConstOf.room a a_1: 0 for each turn of `beq`
 Lean.Expr.isConstOf.arm | 6308 | 400 | Expr.isConstOf.arm.room a a_1: 0 for each turn of `beq`
 Lean.Expr.isHaveEx | 2117 | 192 | 0
 Lean.Expr.isHaveEx.arm | 2236 | 208 | 0
-Lean.Expr.looseBVarRange | 2512 | 192 | Expr.looseBVarRange.room e: and it always fails if a number gets too big for a word
-Lean.Expr.looseBVarRange.arm | 2636 | 208 | Expr.looseBVarRange.arm.room e: and it always fails if a number gets too big for a word
+Lean.Expr.looseBVarRange | 1928 | 192 | Expr.looseBVarRange.room e: and it always fails if a number gets too big for a word
+Lean.Expr.looseBVarRange.arm | 1848 | 208 | Expr.looseBVarRange.arm.room e: and it always fails if a number gets too big for a word
 Lean.Grind.CommRing.Expr.toPoly | 71353 | max 672 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 56 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 2 blocks for numbers that are too big for a word for each turn of `powOver`, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
 Lean.Grind.CommRing.Expr.toPoly.arm | 127112 | max 1104 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.arm.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 32 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 2 blocks for numbers that are too big for a word for each turn of `powOver`, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Lean.Level.addOffset | 4942 | 512 | Level.addOffset.room u n: 24 and a block for a number, if it's too big for a word for each turn of `addOffsetAux`, and it always fails if a number gets too big for a word
+Lean.Level.addOffset.arm | 6476 | 816 | Level.addOffset.arm.room u n: 24 and a block for a number, if it's too big for a word for each turn of `addOffsetAux`, and it always fails if a number gets too big for a word
 Lean.Level.isNeverZero | 2325 | 48 * LeanLean.deep a + 272 | Level.isNeverZero.room a: 0 for each turn of `isNeverZero`
 Lean.Level.isNeverZero.arm | 2560 | 48 * LeanLean.deep a + 304 | Level.isNeverZero.arm.room a: 0 for each turn of `isNeverZero`
 Lean.Name.getPrefix | 2044 | 272 | 0
 Lean.Name.getPrefix.arm | 2204 | 304 | 0
 Lean.Name.isAnonymous | 1570 | 192 | 0
 Lean.Name.isAnonymous.arm | 1544 | 208 | 0
+Lean.Name.mkNum | 8166 | 496 | Name.mkNum.room p v: 32 and 2 blocks for numbers that are too big for a word
+Lean.Name.mkNum.arm | 11816 | 752 | Name.mkNum.arm.room p v: 32 and 2 blocks for numbers that are too big for a word
+Lean.Name.mkStr | 2544 | 192 | 32
+Lean.Name.mkStr.arm | 2844 | 208 | 32
+Lean.Name.replacePrefix | 12984 | 88 * LeanLean.deep a + 512 | Name.replacePrefix.room a a_1 a_2: 32 and 2 blocks for numbers that are too big for a word for each turn of `replacePrefix`, 0 for each turn of `beq`
+Lean.Name.replacePrefix.arm | 19268 | 96 * LeanLean.deep a + 784 | Name.replacePrefix.arm.room a a_1 a_2: 32 and 2 blocks for numbers that are too big for a word for each turn of `replacePrefix`, 0 for each turn of `beq`
+Lean.mkApp | 2351 | 192 | 32
+Lean.mkApp.arm | 2360 | 208 | 32
+Lean.mkBVar | 4741 | 480 | mkBVar.room idx: 24 and a block for a number, if it's too big for a word once, and it always fails if a number gets too big for a word
+Lean.mkBVar.arm | 6244 | 736 | mkBVar.arm.room idx: 24 and a block for a number, if it's too big for a word once, and it always fails if a number gets too big for a word
+Lean.mkConst | 6786 | 400 | mkConst.room declName us: 64 once, 0 for each turn of `foldl` and 16 at its end, 0 for each turn of `any`, 0 for each turn of `any_2`
+Lean.mkConst.arm | 9352 | 464 | mkConst.arm.room declName us: 64 once, 0 for each turn of `foldl` and 16 at its end, 0 for each turn of `any`, 0 for each turn of `any_2`
+Lean.mkFVar | 2581 | 192 | 24
+Lean.mkFVar.arm | 2868 | 208 | 24
+Lean.mkForall | 2892 | 208 | 48
+Lean.mkForall.arm | 3144 | 224 | 48
+Lean.mkLambda | 2892 | 208 | 48
+Lean.mkLambda.arm | 3144 | 224 | 48
+Lean.mkLevelIMax | 2492 | 192 | mkLevelIMax.room u v: 32 once, and it always fails if a number gets too big for a word
+Lean.mkLevelIMax.arm | 2776 | 208 | mkLevelIMax.arm.room u v: 32 once, and it always fails if a number gets too big for a word
+Lean.mkLevelMVar | 2423 | 192 | 24
+Lean.mkLevelMVar.arm | 2720 | 208 | 24
+Lean.mkLevelMax | 2492 | 192 | mkLevelMax.room u v: 32 once, and it always fails if a number gets too big for a word
+Lean.mkLevelMax.arm | 2776 | 208 | mkLevelMax.arm.room u v: 32 once, and it always fails if a number gets too big for a word
+Lean.mkLevelParam | 2318 | 192 | 24
+Lean.mkLevelParam.arm | 2516 | 208 | 24
+Lean.mkLevelSucc | 2237 | 192 | mkLevelSucc.room u: 24 once, and it always fails if a number gets too big for a word
+Lean.mkLevelSucc.arm | 2312 | 208 | mkLevelSucc.arm.room u: 24 once, and it always fails if a number gets too big for a word
+Lean.mkMVar | 2581 | 192 | 24
+Lean.mkMVar.arm | 2868 | 208 | 24
+Lean.mkProj | 3988 | 208 | mkProj.room structName idx struct: 40 once, and it always fails if a number gets too big for a word
+Lean.mkProj.arm | 4980 | 224 | mkProj.arm.room structName idx struct: 40 once, and it always fails if a number gets too big for a word
+Lean.mkRawNatLit | 2149 | 192 | 40
+Lean.mkRawNatLit.arm | 2292 | 208 | 40
+Lean.mkSort | 2227 | 192 | 24
+Lean.mkSort.arm | 2256 | 208 | 24
+Lean.mkStrLit | 2293 | 192 | 40
+Lean.mkStrLit.arm | 2388 | 208 | 40
 LeanLean.Buf.wipe | 53 | 0 | 0
 LeanLean.Buf.wipe.arm | 40 | 0 | 0
 LeanLean.Heap.Raw.close | 85 | 0 | ?
@@ -50,6 +90,8 @@ LeanLean.biggerOf | 17 | 0 | 0
 LeanLean.biggerOf.arm | 20 | 0 | 0
 LeanLean.biggerOf.other | 17 | 0 | 0
 LeanLean.biggerOf.otherArm | 20 | 0 | 0
+LeanLean.bitFor | 27 | 0 | 0
+LeanLean.bitFor.arm | 24 | 0 | 0
 LeanLean.equalBytes | 174 | 64 | 0
 LeanLean.equalBytes.arm | 184 | 64 | 0
 LeanLean.equalBytes.tiny | 174 | 64 | 0
@@ -90,6 +132,10 @@ LeanLean.intTimes | 5898 | 432 | LeanLean.intTimes.room i j: 3 blocks for number
 LeanLean.intTimes.arm | 7820 | 704 | LeanLean.intTimes.arm.room i j: 3 blocks for numbers that are too big for a word
 LeanLean.isLetterAt | 129 | 0 | 0
 LeanLean.isLetterAt.arm | 88 | 0 | 0
+LeanLean.larger | 17 | 0 | 0
+LeanLean.larger.arm | 20 | 0 | 0
+LeanLean.largest | 81 | 48 | 0
+LeanLean.largest.arm | 152 | 48 | 0
 LeanLean.leanCounts.restoreNote | 25 | 0 | ?
 LeanLean.leanCounts.restoreNote.arm | 16 | 0 | ?
 LeanLean.leanCounts.rowSlot | 306 | 64 | 0
@@ -111,6 +157,10 @@ LeanLean.mulWords | 343 | 48 | 0
 LeanLean.mulWords.arm | 348 | 48 | 0
 LeanLean.mulWords.other | 343 | 48 | 0
 LeanLean.mulWords.otherArm | 348 | 48 | 0
+LeanLean.oneLess | 39 | 0 | 0
+LeanLean.oneLess.arm | 32 | 0 | 0
+LeanLean.oneOf | 21 | 0 | 0
+LeanLean.oneOf.arm | 24 | 0 | 0
 LeanLean.powerFor | 79 | 0 | 0
 LeanLean.powerFor.arm | 40 | 0 | 0
 LeanLean.powerFor.other | 79 | 0 | 0
@@ -201,10 +251,24 @@ Tests.Exprs.hashes | 4955 | 208 | 80
 Tests.Exprs.hashes.arm | 6116 | 224 | 80
 Tests.Exprs.isHave | 273 | 0 | 0
 Tests.Exprs.isHave.arm | 192 | 0 | 0
+Tests.Exprs.levelNumber | 224 | 48 | 0
+Tests.Exprs.levelNumber.arm | 224 | 48 | 0
+Tests.Exprs.nodesOfNew | 2788 | 208 | 80
+Tests.Exprs.nodesOfNew.arm | 3152 | 224 | 80
+Tests.Exprs.onItself | 2432 | 192 | 32
+Tests.Exprs.onItself.arm | 2404 | 208 | 32
+Tests.Exprs.oneDeeper | 1854 | 192 | 32
+Tests.Exprs.oneDeeper.arm | 1812 | 208 | 32
+Tests.Exprs.plainLet | 3398 | 208 | 56
+Tests.Exprs.plainLet.arm | 4020 | 224 | 56
 Tests.Exprs.remember | 2586 | 288 | Tests.Exprs.remember.room n h: 0 for each turn of `remember` and 40 at its end
 Tests.Exprs.remember.arm | 2848 | 320 | Tests.Exprs.remember.arm.room n h: 0 for each turn of `remember` and 40 at its end
+Tests.Exprs.saysOpen | 2506 | 208 | 40
+Tests.Exprs.saysOpen.arm | 2556 | 224 | 40
 Tests.Exprs.ups | 121 | 0 | 0
 Tests.Exprs.ups.arm | 108 | 0 | 0
+Tests.Exprs.withMark | 7416 | 48 * LeanLean.deep e + 240 | Tests.Exprs.withMark.room e: 32 for each turn of `withMark` and 32 at its end
+Tests.Exprs.withMark.arm | 8496 | 48 * LeanLean.deep e + 256 | Tests.Exprs.withMark.arm.room e: 32 for each turn of `withMark` and 32 at its end
 Tests.Flag.isRaised | 9 | 0 | 0
 Tests.Flag.isRaised.arm | 12 | 0 | 0
 Tests.Flag.raise | 17 | 0 | 0

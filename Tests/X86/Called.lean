@@ -45,6 +45,7 @@ import Tests.X86.Ways
 import Tests.X86.Places
 import Tests.X86.Algebra
 import Tests.X86.Exprs
+import Tests.X86.NewExprs
 import Tests.X86.Bang
 import Tests.X86.CallsC
 import Tests.X86.MakingClaims
