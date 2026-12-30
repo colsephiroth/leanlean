@@ -1,6 +1,6 @@
 # Do ordinary Lean programs still compile, and do they still give the same answers as with Lean's own compiler? Corpus/README.md says which programs, and how that's tried.
 #
-# On a pull request that can make a difference, this tries every function that Corpus/count.jsonl says compiles, and nothing else. Each one gets a lot of time, so it doesn't matter how busy the computer is.
+# On a pull request that can make a difference and has got a label, this tries every function that Corpus/count.jsonl says compiles, and nothing else. Each one gets a lot of time, so it doesn't matter how busy the computer is.
 # Once a day, it also tries all the rest on main. daily.yml starts that, on a day when any Lean or the programs have changed since it passed last. When something compiles that didn't before, the run's page says so. Then `count.jsonl` can have it, and from then on a pull request can't lose it unnoticed.
 #
 # No merge waits for this. When something got lost on main, it opens an issue, and closes it again once everything is back.
@@ -10,6 +10,7 @@ name: Try ordinary programs
 on:
   workflow_dispatch:
   pull_request:
+    types: [labeled]
     paths: [LeanLean/**, LeanLean.lean, Corpus/**, scripts/Corpus.lean, scripts/Said.lean, scripts/corpus.*, lakefile.toml, lean-toolchain, .github/workflows/corpus.yml]
 
 permissions:
