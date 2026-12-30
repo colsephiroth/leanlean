@@ -853,14 +853,14 @@ def Leaf.agree (l : Leaf) (xs : Expr) : Expr × Expr × Expr := Id.run do
       as := mkApp3 (mkConst ``List.cons [0]) (mkConst ``Bool) (toExpr yes) as
   return (cs, as, proof)
 
-/-- What gets smaller each time, as a function of all the arguments. -/
-def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
-  if let some (measure, _) := forLoop? (← getEnv) f then return measure
+/-- What gets smaller each time, as a function of all the arguments. If that's several things, it's the first one that changes that gets smaller. -/
+def measuresOf (f : Name) (info : ConstantInfo) : MetaM (List Expr) := do
+  if let some (measure, _) := forLoop? (← getEnv) f then return [measure]
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
     return ← forallTelescope (← typeAt f) fun xs _ => onlyOurs do
       let x := (← withSize f xs)[s.recArgPos]!
       let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
-      mkLambdaFVars xs n
+      return [← mkLambdaFVars xs n]
   forallTelescope (← typeAt f) fun xs _ => onlyOurs do
     -- Lean keeps the measure in the function's definition.
     let mut e := (info.value?.getD (mkConst f)).beta (← withSize f xs)
@@ -868,14 +868,12 @@ def measureOf (f : Name) (info : ConstantInfo) : MetaM Expr := do
       if let (``WellFounded.Nat.fix, args) := e.getAppFnArgs then
         if h : 4 < args.size then
           let m ← withTransparency .default <| whnfCore (mkApp args[2]! args[4])
-          return ← mkLambdaFVars xs (← tidy m)
-      -- Several things, where the first one that changes gets smaller. If the others don't grow then, all of them together get smaller too.
+          return [← mkLambdaFVars xs (← tidy m)]
       if let (``WellFounded.fix, args) := e.getAppFnArgs then
         if h : 5 < args.size then
           if let (``WellFoundedRelation.rel, #[_, order]) := args[2].getAppFnArgs then if let (``invImage, #[_, _, g, _]) := order.getAppFnArgs then
             let ns ← (← pairs 20 (← withTransparency .default <| whnfCore (mkApp g args[5]))).mapM (sizeFor? ·)
-            if let some ns := ns.mapM id then if let some n := ns.getLast? then
-                return ← mkLambdaFVars xs (← tidy (← ns.dropLast.foldrM (fun a b => mkAppM ``HAdd.hAdd #[a, b]) n))
+            if let some ns := ns.mapM id then if !ns.isEmpty then return ← ns.mapM fun n => do mkLambdaFVars xs (← tidy n)
       let some e' ← delta? e | break
       e := e'.headBeta
     throwError "'{f}' calls itself. So far I need one number that gets smaller each time, like termination_by b.size - i."
@@ -900,6 +898,25 @@ where
       if let some v ← (do if e'.isApp && (← isProjectionFn (e'.getAppFn.constName?.getD .anonymous)) then unfoldDefinition? e' else pure none : MetaM (Option Expr)) then
         if let .proj _ i s := v then if let some v ← projectCore? (← whnfCore s) i then return .visit v
       return .done e')
+
+/-- One number for each of these functions that gets smaller each time that one of them calls another one. -/
+def measuresFor (group : Array Name) : MetaM (Array Expr) := do
+  let all ← group.mapM fun f => do measuresOf f (← getConstInfo f)
+  -- Functions that call each other often count which one it is, and only that gets smaller in one of the calls. That's a small number, so it fits in between.
+  let last := all.map fun ms => if ms.length > 1 then (ms.getLast?.map (·.getLambdaBody)).bind (·.nat?) else none
+  let which? := if group.size > 1 then last.mapM id else none
+  let most := (which?.getD #[]).foldl max 0 + 1
+  all.mapM fun ms => do
+    let some n := ms.getLast? | throwError "Nothing gets smaller."
+    lambdaTelescope n fun xs n => do
+      let before := ms.dropLast.map (·.beta xs)
+      -- If the others don't grow when one of them gets smaller, all of them together get smaller too.
+      let sum (ns : List Expr) : MetaM Expr := do ns.dropLast.foldrM (fun a b => mkAppM ``HAdd.hAdd #[a, b]) (ns.getLast?.getD n)
+      if which?.isNone || most == 1 then return ← mkLambdaFVars xs (← sum (if which?.isNone then before ++ [n] else before))
+      mkLambdaFVars xs (← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit most, ← sum before], n])
+
+/-- The same for one function by itself. -/
+def measureOf (f : Name) : MetaM Expr := return (← measuresFor #[f])[0]!
 
 /-- A name for the condition that a number is below 2⁶⁴. -/
 def nameFor (p : Expr) (i : Nat) : MetaM Name := do
@@ -993,7 +1010,7 @@ structure Member where
   deriving Inhabited
 
 /-- And once somebody has. -/
-structure Known extends Member where
+structure Taken extends Member where
   body     : Expr
   unfolds? : Option Expr
   ways     : Ways
@@ -1004,15 +1021,15 @@ structure Known extends Member where
 /-- The code where it stands, and where the function starts in it. -/
 def Member.whole (m : Member) : Expr := entryAt m.places.whole m.places.at_
 
-def Known.common (k : Known) (backend : Backend) : Common :=
+def Taken.common (k : Taken) (backend : Backend) : Common :=
   { backend, target := k.target, speaks := k.speaks, came := k.came, type := k.type, inst := k.inst, xs := k.xs, answer := k.answer, answerInst := k.answerInst, count := k.words.size, new? := k.new? }
 
 /-- The conditions that it really needs. -/
-def Known.keep {α : Type} [Inhabited α] (k : Known) (a : Array α) : Array α := (Array.range k.need.size).filterMap fun i => if k.need[i]! then some a[i]! else none
+def Taken.keep {α : Type} [Inhabited α] (k : Taken) (a : Array α) : Array α := (Array.range k.need.size).filterMap fun i => if k.need[i]! then some a[i]! else none
 
 /-- What the proof has to know about a function that this one calls, and that may be itself: the claim, for any arguments. -/
 structure Claiming where
-  known : Known
+  known : Taken
   stack : Stack
   /-- How big its arguments are. -/
   measureAt : Array Expr → Expr
@@ -1066,16 +1083,15 @@ where
     -- A function that the reader makes stands on its own, so it's compiled with nothing around it but what's trusted.
     let around := (← getLCtx, ← getLocalInstances)
     let group ← togetherWith name
+    let measures ← if ← callsItself name then (← measuresFor group).mapM fun m => pure (some m) else pure #[none]
     withPlacesFor group.size fun base places => do
-      let rec openAll : List (Name × Places) → Array Member → MetaM Unit
+      let rec openAll : List (Name × Option Expr × Places) → Array Member → MetaM Unit
         | [], ms => together_ around trust? made name base ms
-        | (n, p) :: rest, ms => openUp n trust? p fun m => openAll rest (ms.push m)
-      openAll (group.zip places).toList #[]
+        | (n, m, p) :: rest, ms => openUp n trust? m p fun m => openAll rest (ms.push m)
+      openAll (group.zip (measures.zip places)).toList #[]
 
   /-- What comes in and what goes out, and which numbers have to fit in registers. -/
-  openUp (name : Name) (trust? : Option Trust) (places : Places) (k : Member → MetaM Unit) : MetaM Unit := do
-  let info ← getConstInfo name
-  let measure? ← if ← callsItself name then some <$> measureOf name info else pure none
+  openUp (name : Name) (trust? : Option Trust) (measure? : Option Expr) (places : Places) (k : Member → MetaM Unit) : MetaM Unit := do
   let type ← typeAt name
   forallTelescope type fun params result => onlyOurs do
   -- A function that may ask for new memory gets a heap too, after its own arguments.
@@ -1163,7 +1179,7 @@ where
     k { name, params, ownOf, comeIn, own := own.size, y := m, new?, parts := parts, came, type := ← inferType came, inst, words, xs := wordsOf (← inferType came) inst came, answer := answerType, answerInst, fits := fits, fitsAre, always := always.size, allWhole, target, speaks, places, tidy, loop? }
 
   /-- Read what one of them does. -/
-  readIt (around : LocalContext × LocalInstances) (trust? : Option Trust) (ms : Array Member) (m : Member) : MetaM Known := do
+  readIt (around : LocalContext × LocalInstances) (trust? : Option Trust) (ms : Array Member) (m : Member) : MetaM Taken := do
     -- What's known about the arguments of the others has no place in a proof about this one.
     let others := ms.flatMap fun o => if o.name == m.name then #[] else o.fitsAre.reverse ++ o.params.reverse
     withLCtx (others.foldl (fun c x => c.erase x.fvarId!) (← getLCtx)) (← getLocalInstances) do
@@ -1426,14 +1442,14 @@ where
         answer as `{name}`, and it's Safe. Nobody has proved that condition."
 
   /-- The code, and the proof that it's right. -/
-  finish (trust? : Option Trust) (base : Array Expr) (ks : Array Known) : MetaM Unit := do
+  finish (trust? : Option Trust) (base : Array Expr) (ks : Array Taken) : MetaM Unit := do
     let nat := mkConst ``Nat
     let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
     let linkType ← mkArrow list (← mkArrow nat (mkSort 0))
     let one := ks.size == 1
     let group := if one then #[] else ks.map (·.name ++ backend.names)
     let together := group[0]?.getD .anonymous ++ `_together
-    let loopsOf (k : Known) : Array Loop := (k.loop?.toArray ++ ks.filterMap fun o => if o.name == k.name then none else o.loop?)
+    let loopsOf (k : Taken) : Array Loop := (k.loop?.toArray ++ ks.filterMap fun o => if o.name == k.name then none else o.loop?)
     -- One that calls the other is in the middle of that call, so all of them have to agree on how much each step down takes.
     let mut each_ := #[]
     for k in ks do
@@ -1447,7 +1463,7 @@ where
     let env ← getEnv
     let shared (f : Name) : Bool := group.contains f || (parts.getState env).contains f
     let define (n : Name) (type value : Expr) : MetaM Unit := deep <| addDecl <| .defnDecl { name := n, levelParams := [], type, value, hints := .abbrev, safety := .safe }
-    let ofLinks (k : Known) (whole at_ places : Expr) : MetaM Expr := linkedAs backend (k.name ++ backend.names)
+    let ofLinks (k : Taken) (whole at_ places : Expr) : MetaM Expr := linkedAs backend (k.name ++ backend.names)
       { length := 0, gaps := #[], others := k.fns.map (· ++ backend.names), group } whole at_ places shared
     if one then
       let k := ks[0]!
@@ -1513,7 +1529,7 @@ where
     return if i + 1 == n then h else mkApp3 (mkConst ``And.left) p.appFn!.appArg! p.appArg! h
 
   /-- The bytes of the function's own part, with gaps for its calls. It says how long that is, and where the gaps are. -/
-  bytesFor (k : Known) : MetaM (Nat × Array (Option Nat × Nat)) := do
+  bytesFor (k : Taken) : MetaM (Nat × Array (Option Nat × Nat)) := do
     let (name, count, t) := (k.name, k.words.size, k.ways.tree)
     let program := name ++ backend.names ++ `_program
     let nat := mkConst ``Nat
@@ -1548,7 +1564,7 @@ where
     return (length, gapsShape.gaps.toArray.map fun (f, a, _) => (f, a))
 
   /-- What the proof about a function takes for granted: its own part is there, and so is everything that it calls. -/
-  standsFor (k : Known) (near : Expr) (group : Array Name) (shared : Name → Bool) : MetaM (Expr × Expr) := do
+  standsFor (k : Taken) (near : Expr) (group : Array Name) (shared : Name → Bool) : MetaM (Expr × Expr) := do
     let p := k.places
     let shape := mkConst (k.name ++ backend.names ++ `_program ++ `shape)
     let others ← othersOf (k.fns.map (· ++ backend.names)) group p.places shared
@@ -1559,7 +1575,7 @@ where
     if c.stack.isFixed then k #[] (mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp (mkConst ``Nat.succ) (mkNatLit c.stack.base)) (mkRawNatLit (2 ^ 31)) rflTrue)
     else withLocalDeclD `room (← roomType (← c.stackAt args)) fun h => k #[h] h
 
-  claimingOf (k : Known) (stack : Stack) (clear kept : Bool) : MetaM Claiming := do
+  claimingOf (k : Taken) (stack : Stack) (clear kept : Bool) : MetaM Claiming := do
     let params := k.params
     let whole := k.whole
     let measureAt (args : Array Expr) := (k.loop?.map (·.measure.beta args)).getD (mkNatLit 0)

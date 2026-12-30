@@ -6508,7 +6508,7 @@ def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun 
   unless ← callsItself g do return none
   let _ : Size := ⟨64⟩
   let info ← getConstInfo g
-  let m := (← measureOf g info).instantiateLevelParams info.levelParams us
+  let m := (← measureOf g).instantiateLevelParams info.levelParams us
   -- A function in `IO` gets the world too, after everything that its own first line says.
   return some (← mkLambdaFVars xs (← stepsLeft (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas]))))
 where
@@ -7500,7 +7500,7 @@ def decidedOf (backend : Backend) (name : Name) : MetaM Name := do
       let get := mkApp (mkConst ``Decidable.decide) p
       return (← mkForallFVars xs (← mkEq (mkAppN (mkConst new) xs) (mkApp get now)), ← mkLambdaFVars xs (← mkCongrArg get same))
     addDecl <| .thmDecl { name := new ++ `turn, levelParams := [], type, value }
-    modifyEnv (forLoops.addEntry · (new, ← measureOf name info, new ++ `turn))
+    modifyEnv (forLoops.addEntry · (new, ← measureOf name, new ++ `turn))
   return new
 
 /-- **Which way?** Code that only uses registers is small and quick, so that comes first. If a number may not fit in one, there's the way through a pool, where it can be of any size. -/

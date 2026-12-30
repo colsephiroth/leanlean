@@ -773,7 +773,7 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
       let own := all.take part_.length
       unless all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
       let out (P : Pieces) (words : P.Instr → String) (goes : P.Instr → Nat → Option Int) : IO (Array Instruction) := do
-        let (l, _, _) := lines P (startOf fun f => starts[f]?.getD 0) count 0 0 [] tree 0
+        let (l, _, _) := lines P (startOf 0 fun f => starts[f]?.getD 0) count 0 0 [] tree 0
         unless l.toList.flatMap (fun x => P.bytes x.instr) == own do throw <| .userError s!"The steps of {program} don't come out as its bytes."
         return l.map fun x =>
           let bytes := P.bytes x.instr

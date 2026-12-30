@@ -134,7 +134,7 @@ def fillIn (c : Name) : MetaM Unit := do
         let some (_, _, rhs) := (← inferType same).eq? | throwError "I can't look into '{f}'."
         return (← mkForallFVars xs (← mkEq (mkAppN (mkConst name) xs) (short rhs)), ← mkLambdaFVars xs same)
       addDecl <| .thmDecl { name := does, levelParams := [], type, value }
-      let measure := (← measureOf f info).beta (if head.size == 3 then head[1:] else head)
+      let measure := (← measureOf f).beta (if head.size == 3 then head[1:] else head)
       modifyEnv (forLoops.addEntry · (name, measure, does))
 
 /-- What kinds of fields there are doesn't depend on what's in them. -/
