@@ -62,17 +62,6 @@
    "math": "six(a, b, c, d, e, f) = [a, b, c, d, e, f]"
   },
   {
-   "id": "mutual",
-   "name": "Functions that call each other",
-   "stop": "check",
-   "step": 3,
-   "size": "medium",
-   "what": "Two or more functions that go back and forth. So far a function can only call itself.",
-   "found": "194 functions in the middle of Lean's `Meta` all call each other, one way or another. That's the largest group.",
-   "code": "mutual\ndef even : Nat → Bool\n  | 0 => true\n  | n + 1 => odd n\ndef odd : Nat → Bool\n  | 0 => false\n  | n + 1 => even n\nend",
-   "math": "even(0) = true, even(n + 1) = odd(n)\nodd(0) = false, odd(n + 1) = even(n)"
-  },
-  {
    "id": "iosteps",
    "name": "IO steps inside MetaM",
    "full": "IO steps inside CoreM and MetaM",
@@ -232,13 +221,12 @@
    "stop": "any",
    "step": 7,
    "needs": [
-    "mutual",
     "iosteps",
     "statefns"
    ],
    "size": "medium",
    "what": "Some of Lean's most important functions are only declared in one file and written in another. The two find each other through a name in C, and Lean's logic doesn't know that they belong together.",
-   "found": "67 functions, and among them the ones that everything else uses: `inferType`, `whnf`, `isDefEq` and `simp`.",
+   "found": "67 functions, and among them the ones that everything else uses: `inferType`, `whnf`, `isDefEq` and `simp`. Through them, 194 functions in the middle of Lean's `Meta` all call each other, one way or another.",
    "code": "-- in Lean/Meta/Basic.lean\n@[extern \"lean_infer_type\"]\nopaque inferType : Expr → MetaM Expr\n\n-- in Lean/Meta/InferType.lean\n@[export lean_infer_type]\ndef inferTypeImp (e : Expr) :\n    MetaM Expr := …",
    "math": "inferType(e) = inferTypeImp(e)\n\nNothing in Lean says so. Somebody has to."
   },

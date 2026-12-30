@@ -586,10 +586,10 @@
    "id": "loops",
    "name": "Loops",
    "state": "built",
-   "does": "`for` loops, and functions that call themselves.",
+   "does": "`for` loops, and functions that call themselves or each other.",
    "why": "The promise says that code always comes back, so a loop has to end. Lean already asks for something that gets smaller each time, and we use the same reason.",
    "goal": "How long a file is, or how deep an expression goes, isn't known before Lean runs. So its source is full of functions that call themselves, and hundreds of its files have a `for` in them.",
-   "gap": "A `for` loop that asks for memory, a `for` over a list, and two functions that call each other.",
+   "gap": "A `for` loop that asks for memory. And if two functions call each other, each of those calls takes a piece of the stack, also where a jump would do.",
    "proof": [
     {
      "of": "LeanLean.Compile.Pieces.Way.again",
@@ -625,7 +625,10 @@
    ],
    "tried": [
     "Tests/Functions.lean | def gcd",
-    "Tests/X86/LoopCheats.lean"
+    "Tests/X86/LoopCheats.lean",
+    "Tests/X86/Mutual.lean",
+    "Tests/X86/MutualClaims.lean",
+    "Tests/Arm/Mutual.lean"
    ],
    "defs": [
     {
@@ -644,10 +647,10 @@
    "id": "ends",
    "name": "Functions that nobody proved to end",
    "state": "built",
-   "does": "`while`, `repeat`, `partial` functions, and ones with `partial_fixpoint`. The promise is about every call that ends, and says nothing about one that goes on forever. Lean itself doesn't know what a `partial` function does, so there the promise is about its text.",
+   "does": "`while`, `repeat`, `partial` functions, and ones with `partial_fixpoint`, also if several of them call each other. The promise is about every call that ends, and says nothing about one that goes on forever. Lean itself doesn't know what a `partial` function does, so there the promise is about its text.",
    "why": "Ordinary programs often have a loop that ends for a reason that nobody wrote down. They shouldn't need a proof before they can run.",
    "goal": "Lean's own source has many loops like that, for example where it goes on until nothing changes any more.",
-   "gap": "A function that calls itself from inside of a loop, and two that call each other.",
+   "gap": "It takes Lean minutes to check a group of 80 functions that all call each other, and longer for a larger one.",
    "proof": [
     {
      "of": "LeanLean.Ends.each",
@@ -682,7 +685,9 @@
     "Tests/X86/PartlyClaims.lean",
     "Tests/Arm/Partly.lean",
     "Tests/Arm/Ending.lean",
-    "Tests/Arm/EndingMore.lean"
+    "Tests/Arm/EndingMore.lean",
+    "Tests/X86/MutualMore.lean",
+    "Tests/Arm/MutualMore.lean"
    ],
    "defs": [
     {
@@ -743,8 +748,8 @@
      "name": "Linked",
      "purpose": "It says where everybody stands in code that functions share. The proof about a function holds in any code where this is so.",
      "goal": "Without shared code, each function brings along a copy of all that it calls, and that brings its own copies. For something as big as Lean, that would never fit.",
-     "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b > a with Linked(g, code, b), and f's calls go to b",
-     "english": "The function is there, and everything that it calls is there further on. Two functions that call the same one can both point to one copy of it."
+     "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b where g's bytes begin, and f's calls go to b. If g doesn't call f back, then b > a and Linked(g, code, b)",
+     "english": "The function is there, and everything that it calls is there too. Two functions that call the same one can both point to one copy of it. Functions that call each other can stand in front of each other or behind."
     }
    ]
   },
