@@ -1,8 +1,9 @@
 # Makes the site and puts the finished files on the branch `site`, which Cloudflare serves. site/README.md says more.
 #
-# After each merge into main, it doesn't wait for the proofs: check.yml goes over those by itself. What the site says about them comes from the newest version of main that has them all checked,
-# and site/checked.py finds that one. So a change to the page is there soon after its merge, and new proofs once they're checked: this runs again each time that main's check is done.
-# A pull request that changes the site only gets a try.
+# This never checks a proof. What the site says about them comes from the newest version of main that has them all checked, and site/checked.py finds that one. So a change to the page is there soon after its merge.
+# New proofs come after `site/put.py`: it checks main on a computer of our own, and puts the site online from there, with the list of what's checked. From then on this takes the list from the site.
+# When somebody has GitHub check main (check.yml), that counts too, and this runs again when it's done.
+# A pull request that changes the site only gets a try, when somebody gives it a label.
 name: Make the site
 
 on:
@@ -14,6 +15,7 @@ on:
     types: [completed]
     branches: [main]
   pull_request:
+    types: [labeled]
     paths: [site/**, scripts/Links.lean, .github/workflows/site.yml]
 
 permissions:
@@ -134,11 +136,13 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           commit=$(git rev-parse HEAD)
+          # If site/put.py has put a newer list there in the meantime, this may not write over it.
+          there=$(git rev-parse -q --verify refs/remotes/origin/site || true)
           cd "$RUNNER_TEMP/site"
           git init -q -b site
           git add -A
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "The site for $commit"
-          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" site
+          git push -q --force-with-lease="site:$there" "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" site
 
   # When the site can't be made, the last good one stays online, so nobody would see it there. An issue says so instead, and goes away by itself.
   tell:

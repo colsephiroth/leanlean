@@ -3,7 +3,7 @@
 LeanLean should be able to compile any pure Lean program. These are 181 programs that other people wrote, without thinking of LeanLean. They tell us two things:
 
 - **How far it is.** [Count.md](Count.md) says how many of them compile today, and what stops the others, with what stops the most programs first.
-- **That nothing breaks.** Every function in here that compiles has to compile tomorrow too, and has to give the same answer as with Lean's own compiler. GitHub tries that on every pull request that changes the compiler. Once a day it tries all the rest too.
+- **That nothing breaks.** Every function in here that compiles has to compile tomorrow too, and has to give the same answer as with Lean's own compiler. We try that before a change to the compiler goes in, and GitHub tries all of the programs once a day.
 
 Nobody has to trust anything in here. It makes no claim, and no proof rests on it. The claim about a function says what its code does, and Lean checks that proof whether the function is in here or not. Running the code next to Lean's is one more look at what the claims do rest on: our description of the chip, and of how Lean puts its values in memory.
 

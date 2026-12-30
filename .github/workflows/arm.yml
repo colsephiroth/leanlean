@@ -1,15 +1,18 @@
-# On each pull request, and on main after a merge: runs the compiled code on a real Arm chip, and compares our description with it.
+# When somebody starts it, as check.yml says: runs the compiled code on a real Arm chip, and compares our description with it.
 #
 # check.yml checks the proofs and does the same for x86-64. This is a file of its own because it takes longer, so on main the next check of the proofs doesn't have to wait for it. Everything else
-# goes like there: a pull request that can't make a difference skips it, only the newest merge waits for a run on main, and an issue says so when main doesn't pass.
+# goes like there: a pull request that can't make a difference skips it, and an issue says so when main doesn't pass.
 #
 # On main it also builds everything from nothing. Then the job `again` checks every proof on a new computer, before anything goes into the cache for Arm. Only later runs of this file start from that.
 name: Run the code on Arm
 
 on:
+  workflow_dispatch:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled]
+  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml, server.yml and fool.yml. To have it on every pull request too, take away the lines with `labeled`.
+  # push:
+  #   branches: [main]
 
 permissions:
   contents: read
@@ -66,12 +69,12 @@ jobs:
         run: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
       # The same as in check.yml.
       - name: Build the rest, for the last check
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           lake build LeanLean Tests scripts Costs
           tar c -I 'zstd -T0' -C .lake -f "$RUNNER_TEMP/built.tar.zst" .
       - name: Hand it over
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built
@@ -83,7 +86,7 @@ jobs:
   again:
     name: check every proof again on Arm
     needs: run
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
@@ -94,7 +97,7 @@ jobs:
     name: say if main doesn't pass on Arm
     needs: [run, again]
     # A run on main that never began, because a newer merge took its place, says nothing.
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
       actions: read

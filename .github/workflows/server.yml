@@ -5,8 +5,10 @@ name: See if our server is free
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled]
+  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml, arm.yml and fool.yml. To have it on every pull request too, take away the lines with `labeled`.
+  # push:
+  #   branches: [main]
 
 permissions: {}
 

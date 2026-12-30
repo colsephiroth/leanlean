@@ -2,7 +2,7 @@
 #
 # They used to have a time of their own. The first time, GitHub started the demo's almost eleven hours late, and it doesn't promise more: a run like that can come late, or not at all.
 # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
-# So this looks each time that main's check is done, which has always worked for site.yml. For the days without a merge, it also asks GitHub for four times a day, and one that comes is enough.
+# So this asks GitHub for four times a day, and one that comes is enough. It also looks each time that a check of main is done, when somebody starts one.
 #
 # GitHub stops the four times when nothing happens in the repository for 60 days, and sends a mail about that. The first merge after that starts the checks anyway.
 name: Start the daily checks
@@ -17,6 +17,7 @@ on:
   workflow_dispatch:
   # Only says what it would do.
   pull_request:
+    types: [labeled]
     paths: [.github/workflows/daily.yml, .github/due.py]
 
 permissions:

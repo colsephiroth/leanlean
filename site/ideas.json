@@ -267,7 +267,7 @@
   {
    "id": "checks",
    "name": "Checks",
-   "does": "They aren't a layer. They run at the end of every build, on every pull request, and on `main` after a merge. A merge doesn't wait for them. So what this map says about proofs comes from the newest version of `main` that passed, and an issue on GitHub says when `main` doesn't.",
+   "does": "They aren't a layer. They run at the end of every build, on a computer of our own before a change goes into `main`. GitHub runs them too, but only when somebody starts that. What this map says about proofs comes from the newest version of `main` that passed on one of the two.",
    "why": "They go over everything above, on every change.",
    "goal": "Nobody can go over all these proofs by eye, let alone the ones for all of Lean. What people can go by is that a computer did, and that the descriptions were compared with real chips.",
    "kids": [
@@ -4424,8 +4424,8 @@
    "name": "Every proof, checked again",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. For `main`, after a merge, this happens on a new computer, where none of our files has ever run. For a pull request it's part of the build, on our own server when it's free, and on GitHub when it isn't. A merge doesn't wait for it, and when merges come close together, the newest one gets checked, with all the others in it.",
-   "why": "A file could switch off Lean's first check. This catches that. And while Lean builds a file, that file can change anything on the computer, so for `main` the check runs on another one.",
+   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. We do that on a computer of our own before a change goes into `main`. When somebody starts it, GitHub does it again for `main` on a new computer, where none of our files has ever run. No merge does that by itself.",
+   "why": "A file could switch off Lean's first check. This catches that. And while Lean builds a file, that file can change anything on the computer, so on GitHub the check runs on another one.",
    "goal": "The point of a compiled Lean is that you don't have to take anybody's word for it. A file that got around Lean's check would look like all the others, so a second program goes over every proof.",
    "gap": "While it's built, a file could change what gets built from another one. Every proof would still have to hold, but maybe not of the claim that you read in that other file. Nothing checks that yet.",
    "on": [
@@ -4442,7 +4442,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. GitHub does all of it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. We run it on a computer of our own before a change to the compiler goes in, with an emulator in the place of the Arm chip. GitHub does all of it on real chips of both kinds, but only when somebody starts that.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -4473,7 +4473,7 @@
    "name": "Programs that other people wrote",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Takes 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. It tries which of their functions compile, runs those on a real x86-64 chip, and compares the answers with the ones from Lean's own compiler. What compiled before has to compile again. GitHub does it for every pull request that changes the compiler, and once a day on `main`. A merge doesn't wait for it.",
+   "does": "Takes 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. It tries which of their functions compile, runs those on a real x86-64 chip, and compares the answers with the ones from Lean's own compiler. What compiled before has to compile again. We do it before a change to the compiler goes in, and GitHub does it once a day on `main`.",
    "why": "Our own tests only have what we thought of. These programs were written without thinking of LeanLean.",
    "goal": "Lean itself is a large ordinary Lean program. The more of these small ones compile, the less of it is still out of reach, and nothing that worked once gets lost on the way.",
    "unproved": "No claim rests on it. It tries a few calls for each function, and the proof about a function covers all of them.",
@@ -4535,7 +4535,7 @@
    "why": "A checker can't vouch for itself. We use Lean's own and don't change it, so you don't have to trust anything that every other proof in Lean doesn't need too.",
    "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. The checker itself is C++ today. The goal needs one that's written in Lean, and even that one would be going over the proof about itself.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. For `main`, that happens on a computer where none of our files has ever run.",
+   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. When somebody starts it, GitHub does that on a computer where none of our files has ever run.",
    "by": [
     "build-checks"
    ]
@@ -4560,7 +4560,7 @@
    "why": "Intel and AMD publish no exact model of their chips, so there's nothing to prove it against.",
    "goal": "The goal is Lean on an ordinary PC, and there these chips give the bytes their meaning. “This code does what Lean's source says” can't even be written down without saying what each byte does.",
    "wrong": "The proofs would be about a chip that nobody has. On yours, the same code could do something else.",
-   "tested": "More than 130,000 single instructions did the same on an Intel Xeon, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "More than 130,000 single instructions did the same on an Intel Xeon, and LLVM reads the same bytes the same way. We compare them again before a change to them goes in.",
    "by": [
     "real-chips"
    ],
@@ -4602,7 +4602,7 @@
    "why": "A proof is about a description. No proof can show that the description matches the metal.",
    "extra": "The goal is Lean on an ordinary PC with an x86-64 chip. Arm is here because it shows early when a habit of that one chip slips into the parts for every chip. It's also what a Raspberry Pi has, if Lean should run without Linux one day.",
    "wrong": "The proofs would be about a chip that nobody has. On a real one, the same code could do something else.",
-   "tested": "11,200 single instructions did the same on a Neoverse N2 and on a Neoverse V3, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "11,200 single instructions did the same on a Neoverse N2 and on a Neoverse V3, and LLVM reads the same bytes the same way. Before a change to them goes in, we compare them again with an emulator, and GitHub does with a real chip when somebody starts it.",
    "by": [
     "real-chips"
    ],
@@ -4637,7 +4637,7 @@
    "why": "WebAssembly has an exact specification, but what runs is a browser's engine. That's a large program in C++ or Rust, and nobody has a proof of it.",
    "extra": "The goal is Lean on an ordinary PC, and that needs no browser. WebAssembly is here so that something from LeanLean can run right on a web page. It also shows early when a habit of the two chips slips into the parts for every kind of computer.",
    "wrong": "The proofs would be about a machine that no browser has inside. In a real one, the same file could do something else, or not start at all.",
-   "tested": "2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome, in Firefox and in Safari's engine, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome, in Firefox and in Safari's engine, and LLVM reads the same bytes the same way. We compare them again before a change to them goes in.",
    "gap": "The compiler doesn't make WebAssembly yet. Nobody promises how much room an engine needs for a call, so we count more than we've seen in any of them. The JavaScript that calls the function has to hand over the right memory, and nothing checks that.",
    "by": [
     "real-chips"
@@ -4748,7 +4748,7 @@
    "why": "They're large programs that nobody has proved. Lean itself takes it on faith: whatever is marked `@[extern]` gets believed without a proof.",
    "goal": "Only on the way there. As long as our functions work inside a normal Lean program, these three put them there. They'd have had no part in a Lean that's a whole program of ours.",
    "wrong": "The program could run other bytes than the proved ones, hand them the wrong arguments, or run out of stack, because nobody checks how much is left.",
-   "tested": "Before any of them gets the bytes, Lean's proof checker compares those with the ones in the proof. And for every pull request, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
+   "tested": "Before any of them gets the bytes, Lean's proof checker compares those with the ones in the proof. And in one of our checks, a normal Lean program calls the compiled functions on a real chip, and their answers are compared with Lean's.",
    "by": [
     "real-chips"
    ],

@@ -1,8 +1,10 @@
-# When a pull request changes how GitHub checks things: are the rules for what runs, demo.py and due.py, still right? try.py plays through what can happen, also a demo that fails.
+# When a pull request changes how GitHub checks things, and somebody gives it a label: are the rules for what runs, demo.py and due.py, still right? try.py plays through what can happen, also a demo that fails.
 name: Try the rules for what runs
 
 on:
+  workflow_dispatch:
   pull_request:
+    types: [labeled]
     paths: [.github/**]
 
 permissions:

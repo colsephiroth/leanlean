@@ -13,6 +13,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
+- **`put.py`:** checks main on your own computer, and puts the site online from there. That's how new proofs get on the map.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
 
@@ -20,18 +21,26 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 
 After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare serves what's there, as it is, and only at leanlean.fillinger.xyz: `make.py` writes the settings for that, `wrangler.json`, next to the page. That branch gets written over each time, so never change anything on it.
 
-The job doesn't wait for the proofs. Another one checks those, and that takes much longer. So the site has two parts, and each may come from another version of main:
+That job never checks a proof. So the site has two parts, and each may come from another version of main:
 
 - **The page** is the newest one, a few minutes after its merge.
-- **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
+- **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because nothing checks them before a merge. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
+For new proofs on the map, somebody has to check them. After a merge that changes Lean, do this on a clean copy of main:
+
+```sh
+python3 -I site/put.py
+```
+
+It runs `lake build`, and that has to pass. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. If you've built the same Lean there before, the build takes a moment and the rest about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as the main README says. The job runs again when that's done, and then the map has the new proofs too.
+
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because no check of the proofs looks at them. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 
 The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
-A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. A merge doesn't wait for that, so look at it first.
+The label `check on GitHub` has a pull request that changes the site tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. No merge waits for that, so put the label on before you merge something that changes the site, and look at what it says.
 
 If it changes nothing but the site, no Lean gets built for it, and the answer is there after a few minutes. Main can have newer Lean that isn't checked yet. Then `fits.py` says which parts of the change have to wait for that, and only what's wrong in any case fails.
 
