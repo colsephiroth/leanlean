@@ -25,7 +25,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#fbfcfc,#22292b);--paper:light-dark(#ffffff,#2c3538);--ink:light-dark(#1d1f27,#f1f3ec);--soft:light-dark(#565b66,#b4bdb9);--line:light-dark(#8d94a0,#7d8885);--pale:light-dark(#eef1f3,#1a2022);
 --blue:light-dark(#1b51d6,#8db8ff);--green:light-dark(#15803d,#83dd96);--red:light-dark(#d3202f,#ff8f8a);--orange:light-dark(#cf5a00,#ffb163);--solid:light-dark(#1b51d6,#2f5fd0);
---sand:light-dark(#fdeedd,#382d22);--sticky:light-dark(#ffe86b,#f3d95a);--n-ready:light-dark(#d3e2ff,#b9cffa);--n-waits:light-dark(#e6e9ec,#b7bfc0);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
+--sand:light-dark(#fdeedd,#382d22);--sticky:light-dark(#ffe86b,#f3d95a);--n-plan:light-dark(#cdeed4,#a9dbb4);--n-found:light-dark(#ffd2b5,#f3b98f);--n-ready:light-dark(#d3e2ff,#b9cffa);--n-waits:light-dark(#e6e9ec,#b7bfc0);--note:#22242b;--hi:light-dark(#fff07a,#6b6320);--lift:light-dark(#2a344026,#0007);
 --type:light-dark(#095e6a,#6fd3dc);--v1:light-dark(#9c4000,#ffb163);--v2:light-dark(#9c1079,#ff9ce0);--v3:light-dark(#6029cc,#c5adff);--v4:light-dark(#5c5400,#e3d75a);--v5:light-dark(#ad1a33,#ff9a9a);--v6:light-dark(#3d5080,#b3c3ea);
 --sans:"Shantell Sans","Comic Sans MS","Comic Neue",system-ui,sans-serif;--pen:"Caveat Brush","Shantell Sans","Comic Sans MS",cursive;--mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;--math:"STIX Two Text","Cambria Math","STIX Two Math",Georgia,serif;
 --wob:255px 18px 225px 15px/15px 225px 18px 255px}
@@ -82,7 +82,7 @@ pre{font:14px/1.6 var(--mono);overflow-x:auto;tab-size:2}
 .top>a:hover{color:var(--blue)}
 .top .skx{display:none}.top [aria-current] .skx{display:block}
 body>section{display:none}
-.v-home>#home,.v-map>#map,.v-life>#gol,.v-log>#log{display:block}
+.v-home>#home,.v-map>#map,.v-life>#gol,.v-log>#log,.v-since>#since{display:block}
 
 /* the first board */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:clamp(30px,5vw,80px);align-items:center}
@@ -190,6 +190,32 @@ body>section{display:none}
 .told{position:fixed;z-index:20;inset:auto 8px 8px;max-height:62dvh;overflow:auto;background:var(--paper);border:2.5px solid var(--ink);border-radius:12px;padding:14px 16px 18px;grid-template-columns:minmax(0,1fr);box-shadow:0 -8px 30px #0005}.told>.skx{display:none}.told .to2{grid-template-columns:minmax(0,1fr)}.notes button{scroll-margin-top:60px}.told .shut{display:block;position:sticky;top:0;float:right;margin:-6px -6px 0 8px;min-width:46px;min-height:46px;background:var(--paper);border:0;font-size:27px;line-height:1}}
 @media(max-width:520px){.told .two{grid-template-columns:minmax(0,1fr)}.wall{padding-left:36px}.short li{padding:9px 11px;font-size:15.5px}.short .to{padding:0 6px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.notes button:hover{transform:none}}
+
+/* since the first day: since.js fills the page */
+#since .aim{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-bottom:24px}#since h1{font-size:clamp(42px,5.4vw,70px)}#since .in{max-width:1340px}#since .band{padding-top:clamp(10px,1.4vw,20px)}
+.back3,.onward{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+#since .bars{display:grid;gap:14px}#since .bars p{font-size:16px;line-height:1.35}#since .bars b{font:400 34px/1 var(--pen);color:var(--green);margin-right:.1em}#since .bars svg{display:block;width:100%;height:22px;margin-top:5px;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.story{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:0 32px;align-items:start}
+#since .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 10px 44px}#since .ctl button{min-height:48px;min-width:104px;padding:0 20px;font-weight:700;background:none;border:2.5px solid var(--ink);border-radius:var(--wob)}#since .ctl button:hover{background:var(--hi)}#since .when{font:400 27px/1 var(--pen)}
+#since .at3{display:block;width:calc(100% - 44px);margin:0 0 8px 44px;height:34px;accent-color:var(--green)}
+.roll2{overflow-x:auto;overflow-y:hidden;padding-bottom:10px}.roll2>div{min-width:calc(44px + var(--days)*138px)}
+#since .curve{position:relative;height:250px}#since .curve svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#since .curve text{fill:var(--soft);font:500 13px var(--sans)}#since .curve .v,#since .curve .k{font:400 21px var(--pen)}#since .curve .v{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:5px}#since .curve .k{fill:var(--green)}
+#since .days{display:grid;grid-template-columns:repeat(var(--days),minmax(0,1fr));margin-left:44px;border-top:3px solid var(--ink)}
+.date3{padding:8px 6px 10px;border-left:2px dashed color-mix(in srgb,var(--line) 45%,transparent)}.date3:first-child{border-left:0}.date3 h3{font:400 25px/1.1 var(--pen);margin:0 0 8px 2px}.date3 ul{list-style:none;display:grid;gap:9px}
+.date3 .bit3{width:100%;min-height:46px;padding:6px 8px 8px;text-align:left;font:600 13.5px/1.2 var(--sans);color:var(--note);display:block;overflow-wrap:break-word;transition:opacity .25s,transform .25s}.date3 .bit3 small{display:block;font:500 12.5px/1.2 var(--sans);margin-top:2px;color:#4a3a30}
+.date3 li:nth-child(3n+1) .bit3{transform:rotate(-.8deg)}.date3 li:nth-child(4n+2) .bit3{transform:rotate(.7deg)}.date3 li .bit3:hover{transform:rotate(0) scale(1.03)}.date3 .bit3[aria-pressed=true]{outline:3.5px solid var(--ink);outline-offset:-1px;border-radius:4px}
+.date3 li:nth-child(n) .bit3.later{opacity:0;transform:scale(1.35) rotate(4deg);visibility:hidden}
+#since .legend{margin:14px 0 0}.rest h2{font-size:30px}.rest>p{font-size:15.5px;line-height:1.4;color:var(--soft);margin:4px 0 12px}.rest h3{font-size:15px;margin:12px 0 5px}
+.rest ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px}.rest li{font:600 13px/1.2 var(--sans);color:var(--note);padding:5px 8px 6px;border-radius:2px 2px 9px 2px;background:var(--n-waits)}.rest .doing,.rest .held{background:var(--sticky)}.rest .ready{background:var(--n-ready)}
+.picked{margin-top:22px;border:2.5px solid var(--ink);border-radius:var(--wob);padding:16px 24px 18px;background:var(--paper);max-width:900px}.picked h2{font-size:32px}.picked .st{color:var(--soft);font-size:15.5px}.picked p+p{margin-top:8px}.picked .shut{display:none}
+#since table{border-collapse:collapse;font-size:15px;margin:12px 0}#since td,#since th{text-align:right;padding:5px 0 5px 18px;border-bottom:1.5px solid color-mix(in srgb,var(--line) 40%,transparent)}#since td:first-child,#since th:first-child{text-align:left;padding-left:0}#since .wide{overflow-x:auto}
+@media(max-width:1080px){.story{grid-template-columns:minmax(0,1fr)}.rest{margin-top:30px}}
+@media(max-width:820px){#since .aim{grid-template-columns:minmax(0,1fr)}#since .curve{height:200px}.roll2>div{min-width:0}.roll2{overflow:visible;padding:0}
+#since .days{grid-template-columns:minmax(0,1fr);margin:18px 0 0}.date3{border-left:0;padding:10px 0 12px;border-bottom:2px dashed color-mix(in srgb,var(--line) 45%,transparent)}.date3 ul{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.date3:not(.come){display:none}
+.hand{position:sticky;top:0;z-index:8;background:var(--bg);padding:8px 0 2px}#since .ctl{margin:0}
+.picked{position:fixed;z-index:20;inset:auto 8px 8px;margin:0;border-radius:12px;padding:14px 16px 16px;max-height:55dvh;overflow:auto;box-shadow:0 -8px 30px #0005}.picked .shut{display:block;float:right;min-width:46px;min-height:46px;margin:-8px -8px 0 8px;background:none;border:0;font-size:27px;line-height:1}}
+@media(prefers-reduced-motion:reduce){.date3 .bit3{transition:none}}
 
 /* map: the board fills the window, and everything else lies on top of it */
 .v-map{overflow:hidden}
@@ -548,6 +574,16 @@ footer{margin-top:20px}
 </div></div>
 </section>
 
+<section id="since" aria-labelledby="sh"><div class="band"><div class="in">
+<a class="back3" href="#road">Back to the board</a>
+<div class="aim"><div><h1 id="sh">Since the first day</h1><p class="lead">Getting the notes…</p></div><div class="bars"></div></div>
+<div class="story"><div><div class="hand"><div class="ctl"><button type="button" class="play3">Play</button><output class="when"></output></div><input type="range" class="at3" min="0" value="0" aria-label="Go to a moment since the first day"></div>
+<div class="roll2"><div><div class="curve"></div><div class="days"></div></div></div>
+<p class="legend key3"></p><div class="picked" role="region" aria-label="The piece you picked" hidden></div>
+<details class="how"><summary>How we counted, and what's a guess</summary><div class="told3"></div></details></div>
+<aside class="rest"></aside></div>
+</div></div></section>
+
 <section id="gol" aria-labelledby="gh">
 <div class="band game"><div class="in">
 <h1 id="gh">Game of Life</h1>
@@ -626,7 +662,7 @@ const f1=n=>Math.round(n*10)/10,
  loop=(w,h,R)=>{const n=15,p=[];for(let i=0;i<=n+1;i++){const a=-2.3+i/n*6.6,g=1+i/n*.07+(R()-.5)*.035;p.push([w/2+Math.cos(a)*(w/2+7)*g,h/2+Math.sin(a)*(h/2-1)*g])}return`M${f1(p[0][0])} ${f1(p[0][1])}`+p.slice(1,-1).map((q,i)=>`Q${f1(q[0])} ${f1(q[1])} ${f1((q[0]+p[i+2][0])/2)} ${f1((q[1]+p[i+2][1])/2)}`).join('')};
 /* what each kind of thing looks like: the color of its line, how it's filled, and its width */
 const PEN={built:['green',{shade:9}],progress:['blue',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],tool:['green',{}],trust:['orange',{wide:3,dash:'12 7'}],trustlean:['orange',{wide:2,dash:'12 7'}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],
- 'n-doing':['',{fill:'sticky',note:1}],'n-held':['',{fill:'sticky',note:1}],'n-ready':['',{fill:'n-ready',note:1}],'n-waits':['',{fill:'n-waits',note:1}],
+ 'n-plan':['',{fill:'n-plan',note:1}],'n-found':['',{fill:'n-found',note:1}],'n-doing':['',{fill:'sticky',note:1}],'n-held':['',{fill:'sticky',note:1}],'n-ready':['',{fill:'n-ready',note:1}],'n-waits':['',{fill:'n-waits',note:1}],
  btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
 const look=n=>n.t=='idea'?n.trusted?'trust':!n.x.state?'group':n.x.how?'tool':'built':n.trusted?'trustlean':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.x[3]=='theorem'?'libthm':'lib';
 function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2.3,edge=o.loop?loop:o.pill?pill:square,p=(d,s)=>`<path d="${d}" style="${s}"/>`,small=h<24;let s='';
@@ -1103,7 +1139,7 @@ const note0=k=>R0.pieces.find(p=>p.id==k),back=k=>(note0(k)?.needs||[]).flatMap(
 /* everything it needs, or everything that waits for it, near and far */
 const chain=(k,f)=>{const s=new Set,l=[k];while(l.length)for(const n of f(l.pop()))if(!s.has(n)){s.add(n);l.push(n)}return s};
 function wall(){const c=R0.count,first=R0.pieces.filter(p=>p.state=='ready').sort((a,b)=>a.step-b.step)[0];
- $('far').innerHTML=`<p><b>${num(c.compile)}</b> of Lean's ${num(c.functions)} functions compile today, give or take a few hundred.</p><svg viewBox="0 0 330 26" preserveAspectRatio="none" aria-hidden="true"><path d="${shade(330,24,rng('far'),9,c.compile/c.functions)}" style="stroke:var(--green);stroke-width:5;opacity:.75;stroke-linecap:round"/><path d="${square(330,24,rng('box'))}" style="fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round"/></svg>`;
+ $('far').innerHTML=`<p><b>${num(c.compile)}</b> of Lean's ${num(c.functions)} functions compile today, give or take a few hundred.</p><svg viewBox="0 0 330 26" preserveAspectRatio="none" aria-hidden="true"><path d="${shade(330,24,rng('far'),9,c.compile/c.functions)}" style="stroke:var(--green);stroke-width:5;opacity:.75;stroke-linecap:round"/><path d="${square(330,24,rng('box'))}" style="fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round"/></svg><a class="onward" href="#since">How we got here, day by day</a>`;
  $('wall').innerHTML=`<svg class="way" aria-hidden="true"></svg><div class="stop today"><header><h3>What works today</h3><p>Game of Life, for example: 20 kB, and every picture is proved right.</p></header><a class="screen" href="#life" data-sk="btn" aria-label="Game of Life, compiled with LeanLean. Open its page"><canvas id="film" width="640" height="440"></canvas></a><span class="reel"><button type="button" id="play">Play</button><span id="at"></span></span><ul class="has">${R0.today.map(([k,n])=>`<li>${k?`<a href="#${k}">${tick}${esc(n)}</a>`:`<span>${tick}${esc(n)}</span>`}</li>`).join('')}</ul></div>`
   +R0.stops.map(s=>`<div class="stop" data-stop="${s.id}"><header><h3>${esc(s.name)}</h3><p>${txt(s.says)}</p></header><ul class="notes">${R0.pieces.filter(p=>p.stop==s.id).map(p=>`<li><button type="button" id="n-${p.id}" data-note="${p.id}" data-sk="n-${p.state}" aria-pressed="false"><span>${esc(p.name)}</span>${p.state=='doing'?'<small>now</small>':p.state=='held'?'<small>on hold</small>':''}</button></li>`).join('')}</ul></div>`).join('')+`<svg class="ties" aria-hidden="true"></svg><span class="next2" data-by="${first.id}">next</span>`;
  const n=s=>R0.pieces.filter(p=>s.includes(p.state)).length;
@@ -1133,15 +1169,17 @@ function pin(k,o={}){held0=k;const p=note0(k),up=k?chain(k,back):new Set,down=k?
  delete box.dataset.at;redraw.unobserve(box);redraw.observe(box);box.scrollTop=0;if(!o.first&&!o.see&&innerWidth>940)requestAnimationFrame(()=>{const top=Math.min(...[...$('wall').querySelectorAll('.up,.down,[aria-pressed=true]')].map(b=>b.getBoundingClientRect().top)),d=Math.min(box.getBoundingClientRect().bottom+14-innerHeight,top-22);if(d>0)scrollBy({top:d,behavior:calm?'auto':'smooth'})});if(!o.see&&innerWidth<=940){const y=$('n-'+k).getBoundingClientRect().bottom-(innerHeight-box.offsetHeight-26);if(y>0)scrollBy({top:y,behavior:calm?'auto':'smooth'})}if(o.see)$('n-'+k).scrollIntoView({block:innerWidth>940?'center':'start',behavior:calm?'auto':'smooth'})}
 $('road').addEventListener('click',e=>{if(e.target.closest('.shut')){const k=held0;pin('');$('n-'+k).focus();return}const b=e.target.closest('[data-note]');if(b)pin(b.dataset.note==held0&&b.closest('.notes')?'':b.dataset.note,{see:!b.closest('.notes')})});
 document.addEventListener('keydown',e=>{if(tab=='home'&&e.key=='Escape'&&held0&&innerWidth<=940)pin('')});
+/* the page since the first day */
+let S0=0;async function sinceOpen(){if(S0)return;S0=1;try{const[m,d]=await Promise.all([import('./since.js'),fetch('since.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw r.status;return r.json()})]);m.open($('since'),d,{esc,txt,ink,rng,stroke,square,shade,calm})}catch(e){S0=0;console.error(e);$('since').querySelector('.lead').textContent='The notes didn\'t load. Try it again in a moment.'}}
 async function roadOpen(){try{const r=await fetch('road.json',{cache:'no-cache'});if(!r.ok)throw r.status;R0=await r.json();wall()}catch(e){console.error(e);$('wall').innerHTML='<p class="note">The notes didn\'t load. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the plan too.</p>'}}
 
 const TOOLS={$,esc,txt,ink,low,G:()=>G,colors:(a,b,c)=>colors(a,b,c)};
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
 const SECTIONS=['home','road','close','trust','try'],WAS={game:'life',why:'close',stands:'road',order:'road'},hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
 let tab='home';
-function page(){if(WAS[hashed()])history.replaceState(null,'','#'+WAS[hashed()]);const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':k=='life'||/^life-/.test(k)?'life':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
- document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
- if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);if(t=='life')lifeOpen(k);return t!=was}
+function page(){if(WAS[hashed()])history.replaceState(null,'','#'+WAS[hashed()]);const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':k=='life'||/^life-/.test(k)?'life':k=='since'?'since':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
+ document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==(t=='since'?'home':t)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);if(t=='life')lifeOpen(k);if(t=='since')sinceOpen();return t!=was}
 function route(){page();const k=hashed();if(tab=='map'&&node(k)){if(k!=sel||!sheet.classList.contains('open'))go(k,{hash:node(k).k!=k});return true}if(tab=='home'&&k&&k!='home')$(k).scrollIntoView();return false}
 /* after going back from a large sheet, the address already is the one of the note that was open last */
 addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});

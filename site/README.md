@@ -13,6 +13,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
 - **`road.json`:** the board on the first page, written by hand: what has to be built before Lean itself compiles, and what each of those needs first.
 - **`road-count.json`:** the numbers on that board. They come from a count, and nobody writes them by hand.
+- **`since.json`:** the page since the first day: each piece that got built, and how much of Lean compiled at a few moments. **`since.js`** draws it.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
@@ -56,7 +57,7 @@ It shows the way from today to Lean itself, with a note for each thing that has 
 **When a note is started or built, change it in the same pull request:**
 
 - **Started:** give it `"state": "doing"`, or `"held"` if nobody is working on it right now.
-- **Built:** take the note out, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about.
+- **Built:** take the note out, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
 - **Which notes can start:** nobody writes that down. A note without anything in `needs` can, and `make.py` works it out.
 
 `make.py` stops if a note needs something that isn't there, or that only comes after a later flag, or if two notes wait for each other.
@@ -68,6 +69,19 @@ It shows the way from today to Lean itself, with a note for each thing that has 
 - **Ordinary programs:** the same for programs from Lean's own tests and from HumanEval, and the list in `Corpus/`.
 
 The scripts for it aren't in the repository yet. Words in `road.json` ask for a number by its name, like `{random}`, so nothing there has to be changed after a new count.
+
+## The page since the first day
+
+[leanlean.fillinger.xyz/#since](https://leanlean.fillinger.xyz/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The board on the first page has the link. What's still to build comes from the board, so nobody writes it down twice.
+
+**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that the goal doesn't need. Each one has:
+
+- **`name` and `what`:** a few words, and a sentence or two.
+- **`at`:** when it was merged, in UTC. The newest one comes last.
+- **`prs`:** the pull requests, each with a simple name.
+- **`plan`:** the step in the README's order of work, if it stood there by the end of December 26, 2026. No new piece gets one: that was the plan at the start, and the page shows how much turned up after it.
+
+**A count** has the version, how many of the random and the easier functions compiled, and what that makes for all of Lean, with the range. The same functions get tried each time, so the numbers can be compared. After a new count, `road-count.json` and the last line here change together, and `make.py` stops if they don't agree.
 
 ## The map
 

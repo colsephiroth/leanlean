@@ -7,7 +7,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
     lake build DemoChecks && python3 -I site/make.py --demo
 
-What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, since.js and since.json for the page since the first day, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
@@ -727,8 +727,28 @@ def road():
         return any(before(n, (*seen, i)) for n in notes_[i].get("needs", []) if n in notes_)
     if any(map(before, notes_)): wrong("some notes wait for each other in a circle")
     return dict(r, count=c["count"])
-with open(os.path.join(folder, "road.json"), "w", encoding="utf-8") as f: json.dump(road(), f, ensure_ascii=False, separators=(",", ":"))
-for f in ("index.html", "map.js", "explorer.js", "wide.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
+# ---- the page since the first day: since.json has the pieces that got built, and how much of Lean compiled at a few moments. What's left comes from the board, so the two always fit together.
+def since(board):
+    d = json.load(open(os.path.join(here, "since.json"), encoding="utf-8"))
+    wrong = lambda what: bad.append("On the page since the first day (site/since.json), " + what)
+    for k, what in ("pieces", "a piece"), ("counts", "a count"):
+        when = [x["at"] for x in d[k]]
+        if not all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", t) for t in when): wrong(f"{what} has a time that doesn't look like 2026-12-25T09:05:04Z")
+        if when != sorted(when): wrong(f"{what} stands before an older one")
+    names = [p["name"] for p in d["pieces"]]
+    for n in names:
+        if names.count(n) > 1: wrong(f"'{n}' is there twice")
+    for p in board["pieces"]:
+        if p["name"] in names: wrong(f"'{p['name']}' is built, and it's still on the board")
+    for p in d["pieces"]:
+        if not p.get("prs") and not p.get("commits"): wrong(f"'{p['name']}' doesn't say which pull request it was")
+    c, new = board["count"], d["counts"][-1]
+    if c["commit"] != new["commit"] or round(new["n"], -2) != c["compile"]: wrong(f"the newest count is from {new['commit']}, with {new['n']}. The board has one from {c['commit']}, with {c['compile']}")
+    return dict(d, functions=c["functions"], stops=[{k: s[k] for k in ("id", "name")} for s in board["stops"]], left=[{k: p[k] for k in ("name", "stop", "state")} for p in board["pieces"]])
+board = road()
+for f, what in ("road.json", board), ("since.json", since(board)):
+    with open(os.path.join(folder, f), "w", encoding="utf-8") as out: json.dump(what, out, ensure_ascii=False, separators=(",", ":"))
+for f in ("index.html", "since.js", "map.js", "explorer.js", "wide.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
     json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
@@ -762,5 +782,5 @@ if kept: shutil.copy(kept, folder)
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)
 if outdated: print("The README or a chapter in Snippets shows other Lean than the code for these, so their math and English from there are left out:", ", ".join(sorted(outdated)))
-print("Everything fits." if not bad else "Look at these, and change site/ideas.json or site/road.json.")
+print("Everything fits." if not bad else "Look at these, and change site/ideas.json, site/road.json or site/since.json.")
 sys.exit(1 if bad else 0)
