@@ -234,8 +234,8 @@ theorem Prints.all {file : List Byte} {text : String} (p : Prints file text) {i 
 /-- What a file wants in memory can be there: the parts don't get in each other's way. So there is a way to start it, and the promise isn't empty.
 
 **Math:** if loads(f) = i, then for all registers, flags and replies there's a state s with Starts(i, s) -/
-theorem can_start {f : List Byte} {i : Image} (is : loads f = some i) (r : Reg → Word) (flags : Flags) (replies : Nat → Reply) :
-    ∃ m, Starts i (⟨⟨r, i.entry, flags, fun _ => false⟩, replies, false⟩, m) := by
+theorem can_start {f : List Byte} {i : Image} (is : loads f = some i) (r x : Reg → Word) (flags : Flags) (replies : Nat → Reply) :
+    ∃ m, Starts i (⟨⟨r, i.entry, flags, fun _ => false, x⟩, replies, false⟩, m) := by
   have clear : Clear (2 ^ 16) i.parts := by
     unfold loads at is
     dsimp only at is

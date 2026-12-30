@@ -9,6 +9,7 @@ namespace LeanLean.X86.Spelled
 set_option linter.panic false
 
 def name (q : Reg) : String := #["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"][q.toNat]!
+def nameX (q : Reg) : String := s!"xmm{q.toNat}"
 def name32 (q : Reg) : String := #["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"][q.toNat]!
 def name8 (q : Reg) : String := #["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil", "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"][q.toNat]!
 def place (b : Reg) (i : BitVec 32) (much := "byte") : String :=
@@ -50,5 +51,13 @@ def spelled : Instr → String
   | .shrNum d n => s!"shr {name d}, {n.toNat}"
   | .low32 d s => s!"mov {name32 d}, {name32 s}"
   | .jmpReg s => s!"jmp {name s}"
+  | .movp d s => s!"cmovp {name d}, {name s}"
+  | .toPoint x s => s!"movq {nameX x}, {name s}"
+  | .ofPoint d x => s!"movq {name d}, {nameX x}"
+  | .reckon op x y => s!"{match op with | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .sqrt => "sqrt"}sd {nameX x}, {nameX y}"
+  | .ask what x y => s!"cmp{match what with | .same => "eq" | .below => "lt" | .atMost => "le"}sd {nameX x}, {nameX y}"
+  | .order x y => s!"ucomisd {nameX x}, {nameX y}"
+  | .ofWhole x s => s!"cvtsi2sd {nameX x}, {name s}"
+  | .toWhole d x => s!"cvttsd2si {name d}, {nameX x}"
 
 end LeanLean.X86.Spelled

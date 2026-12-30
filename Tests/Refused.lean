@@ -268,20 +268,9 @@ compile_def ackermann
 
 /-- Nobody has proved that this ends, and nobody ever will. -/
 partial def forever (x : UInt64) : UInt64 := forever (x.wrappingAdd 1)
-/-- error: I can't look into 'Tests.forever'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back. -/
+/-- error: I can't look into 'Tests.forever'. It's marked partial, so Lean knows nothing about it. -/
 #guard_msgs in
 compile_def forever
-
-def whileLoop (x : UInt64) : UInt64 := Id.run do
-  let mut y := x
-  while y > 10 do y := y - 10
-  return y
-/--
-error: Nobody has proved that this `while` or `repeat` ends, and the claim says that the code always comes back.
-Use a `for` loop, or a function that calls itself. There, `termination_by` says what gets smaller.
--/
-#guard_msgs in
-compile_def whileLoop
 
 /-- It has to be compiled before somebody can call it. -/
 def usesTotal (b : @& Buf) : UInt64 := (total b).wrappingAdd 1

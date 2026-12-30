@@ -181,6 +181,7 @@
     "numbers",
     "choices",
     "loops",
+    "ends",
     "calls",
     "lending",
     "constants"
@@ -411,8 +412,8 @@
      "name": "Target",
      "purpose": "Keeps what differs between computers in one place, so the promise is the same for all of them.",
      "goal": "Any function of Lean's may end up calling any other. That only works if they all agree on where an argument goes and which registers have to stay as they are.",
-     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, and what a call may use and has to keep",
-     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was."
+     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, what a call may use and has to keep, and what the computer may refuse",
+     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was. Some computers also refuse code, or have less memory than there are addresses. A chip never does that."
     }
    ]
   },
@@ -461,8 +462,11 @@
    "on": [
     "LeanLean/Compile.lean | compile_def",
     "LeanLean/Read.lean",
+    "LeanLean/Defaults.lean",
     "LeanLean/Middle.lean",
     "LeanLean/Account.lean",
+    "LeanLean/Ledger.lean",
+    "LeanLean/Quick.lean",
     "LeanLean/Run.lean",
     "LeanLean/Glue.lean",
     "LeanLean/Show.lean"
@@ -707,6 +711,66 @@
    ]
   },
   {
+   "id": "ends",
+   "name": "Functions that nobody proved to end",
+   "state": "built",
+   "does": "`while`, `repeat`, and functions with `partial_fixpoint`. The promise is about every call that ends, and says nothing about one that goes on forever.",
+   "why": "Ordinary programs often have a loop that ends for a reason that nobody wrote down. They shouldn't need a proof before they can run.",
+   "goal": "Lean's own source has many loops like that, for example where it goes on until nothing changes any more.",
+   "gap": "`partial` functions, a function that calls itself from inside of a loop, and two that call each other.",
+   "proof": [
+    {
+     "of": "LeanLean.Ends.each",
+     "name": "An answer is the right one",
+     "names": {
+      "k": "How many calls there may be inside of each other.",
+      "once": "What the function does in one call.",
+      "w": "What the inner calls give.",
+      "P": "That something gives nothing, or the right answer."
+     }
+    },
+    {
+     "of": "LeanLean.Ends.one_call",
+     "name": "The number of calls gets smaller",
+     "names": {
+      "k": "How many calls are left.",
+      "once": "What the function does in one call.",
+      "g": "Whatever looks at the answer."
+     }
+    }
+   ],
+   "on": [
+    "LeanLean/Ends.lean",
+    "LeanLean/Within.lean"
+   ],
+   "tried": [
+    "Tests/Ending.lean",
+    "Tests/X86/Ending.lean",
+    "Tests/X86/EndingMore.lean",
+    "Tests/X86/EndingClaims.lean",
+    "Tests/Arm/Ending.lean",
+    "Tests/Arm/EndingMore.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Ends.Gives",
+     "name": "Gives",
+     "purpose": "What it means that something gives nothing, or the right answer.",
+     "goal": "A loop in Lean's source may go on forever for all we know. This is what's left to say about it then.",
+     "math": "o = some r ⇒ y = r",
+     "english": "if `o` is an answer at all, it's `y`."
+    },
+    {
+     "lean": "LeanLean.Limit",
+     "name": "Limit",
+     "purpose": "How many calls inside of each other something may take. The code gets it like any other argument, and nothing is left of it when the program runs.",
+     "goal": "With it, a loop that nobody proved to end goes through the same compiler as every other one.",
+     "math": "k ∈ {0, 1, 2, …}",
+     "english": "`calls` is the largest number of calls that there may be inside of each other."
+    }
+   ]
+  },
+  {
    "id": "calls",
    "name": "Functions that call functions",
    "state": "built",
@@ -941,10 +1005,10 @@
    "id": "look-values",
    "name": "Look at lists and your own types",
    "state": "built",
-   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied.",
+   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
-   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
+   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register. And Lean's own expressions can't be made so far, only looked at.",
    "proof": [
     {
      "of": "LeanLean.Compile.is_bare",
@@ -1098,7 +1162,10 @@
     "Tests/Arm/Decided.lean",
     "Tests/Places.lean",
     "Tests/X86/Places.lean",
-    "Tests/Arm/Places.lean"
+    "Tests/Arm/Places.lean",
+    "Tests/Matches.lean",
+    "Tests/X86/Matches.lean",
+    "Tests/Arm/Matches.lean"
    ],
    "defs": [
     {
@@ -1355,13 +1422,76 @@
    ]
   },
   {
+   "id": "iterators",
+   "name": "Lean's own loops",
+   "state": "built",
+   "does": "Lean goes through ranges, lists, arrays and strings with iterators, which say each time what's next. A function can use those: `for i in 1...=n`, `xs.iter.zip ys.iter`, `s.split ' '`, and `map`, `filter`, `take`, `drop`, `takeWhile`, `dropWhile`, `fold` and `toList` on them.",
+   "why": "Lean writes the loop for all iterators at once, and asks an axiom whether it ends. No machine can do that. So the compiler has a plain loop for iterators that can say how many steps are left, with a proof that it does the same.",
+   "goal": "Lean's own functions on strings are all written like that, and so is every `for` over a range in newer code.",
+   "gap": "Looking for a longer text in a string, iterators with no end, `flatMap`, and taking every second or third thing.",
+   "proof": [
+    {
+     "of": "LeanLean.iter_way",
+     "name": "Lean's loop is a plain one",
+     "names": {
+      "IO": "Lean's type for something that a program does, which can also end with an error."
+     },
+     "see": [
+      "loops",
+      "with-io"
+     ]
+    }
+   ],
+   "on": [
+    "LeanLean/IterWays.lean",
+    "LeanLean/MoreIters.lean",
+    "LeanLean/TextWays.lean",
+    "LeanLean/PieceWays.lean"
+   ],
+   "tried": [
+    "Tests/Iters.lean",
+    "Tests/X86/Iters.lean",
+    "Tests/Arm/Iters.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.OneByOne",
+     "name": "OneByOne",
+     "purpose": "What an iterator is when the program runs: where it is, what it does next, and a number that gets smaller with each step.",
+     "goal": "Lean's own step comes with a proof about the iterator in its type. The compiler needs one that's only about what's there when the program runs.",
+     "math": "a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′",
+     "english": "From where it is now, it gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends."
+    },
+    {
+     "lean": "LeanLean.overWalk",
+     "name": "overWalk",
+     "purpose": "`for x in it do …`, written as a function that calls itself.",
+     "goal": "The compiler knows how to turn a function that calls itself into a loop. This is the one for all of Lean's iterators.",
+     "math": "over(f, s, a) = a if s is done; over(f, s′, a) if s skips to s′; and if s gives x and goes on with s′, then f(x, a) >>= (yield(b) ↦ over(f, s′, b), done(b) ↦ pure(b))",
+     "english": "Take a step. If there's something, do a turn of the loop with it, and go on if the turn says so."
+    },
+    {
+     "lean": "LeanLean.nextFit",
+     "name": "nextFit",
+     "purpose": "Where the next letter begins that fits.",
+     "goal": "`s.contains`, `s.all` and `s.split` all look for the next letter of some kind. Here that's one small loop over a number.",
+     "math": "next(p, t, e, i) = i if i ≥ e or p(t[i]), and otherwise next(p, t, e, after(i))",
+     "english": "Look at the letter at byte `i`. If it fits or there's none left, that's it, and otherwise look at the one after it."
+    }
+   ],
+   "kids": [
+    "loops",
+    "arrays"
+   ]
+  },
+  {
    "id": "strings",
    "name": "Make and change strings",
    "state": "built",
-   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. If nobody else has the string and there's room, more goes in right where it is.",
+   "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. And Lean's own functions work: `for c in s`, `s.toList`, `s.split`, `s.contains`, `s.all` and `s.toNat?`. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "goal": "Nearly every name in Lean is made of strings, and every error message ends up as one. The C code that Lean writes today is text too.",
-   "gap": "Lean's own functions that go through a whole string, like `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
+   "gap": "Looking for a longer text in a string, `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
    "proof": [
     {
      "of": "LeanLean.bytes_number",
@@ -1428,7 +1558,8 @@
     }
    ],
    "kids": [
-    "arrays"
+    "arrays",
+    "iterators"
    ]
   },
   {
@@ -1892,7 +2023,7 @@
    "name": "Call it from normal Lean",
    "state": "built",
    "how": "A command, not a proof",
-   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes.",
+   "does": "After `use_compiled f`, every compiled Lean program that says `f` runs the proved bytes. If somebody builds that program for anything but x86-64 Linux, the C compiler stops and says why.",
    "why": "You can use it today, one function at a time, on x86-64 Linux.",
    "goal": "Only for the way there. A single compiled function can go to work inside the Lean that everybody has, and get compared with Lean's own version. A finished compiled Lean wouldn't need it.",
    "gap": "Arm, and functions on blocks: those need a bit of C in between.",
@@ -1903,7 +2034,8 @@
     "LeanLean/X86/Native.lean | use_compiled"
    ],
    "tried": [
-    "Tests/X86/Native.lean"
+    "Tests/X86/Native.lean",
+    "Tests/X86/RefusedNative.lean"
    ],
    "defs": [
     {
@@ -2119,11 +2251,11 @@
    "name": "A warning for quiet defaults",
    "state": "built",
    "how": "A tool, not a proof",
-   "does": "Your editor marks a function that can quietly fall back to a default value, also when that happens deep inside something it calls. It says where, and what to use instead.",
+   "does": "Your editor marks a function that can quietly fall back to a default value, also when that happens deep inside something it calls. It says where, and what to use instead. The compiler takes such a function like any other one and gives Lean's own default. So each project decides in its settings if this is a warning or an error.",
    "why": "`xs[i]!` gives a default when `i` is too big. The code is still proved right, but it may not be what you meant.",
    "goal": "Only because of our own definitions. They build with this warning as an error, so no claim about Lean's code can rest on a default that nobody noticed. For everybody else's code, it's there to make things hard to use wrongly.",
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
-   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`.",
+   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`. And when something is missing, a program from Lean's own compiler prints a message. Ours prints none, and no claim speaks of it.",
    "on": [
     "LeanLean/Panic.lean | registerStatefulLinter"
    ],
@@ -2524,13 +2656,14 @@
    "state": "built",
    "does": "The promise also works for a machine where a program can't get at its own code. Then the code takes up no memory, and its place has nothing to do with an address.",
    "why": "WebAssembly works like that. On Intel, AMD and Arm chips, the code is in the same memory as everything else.",
-   "extra": "It's for the browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
-   "gap": "The compiler only makes code for memory so far. The one machine with its code elsewhere is a tiny made-up one.",
+   "extra": "It's for WebAssembly, so for code in a browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
+   "gap": "The compiler only makes code for memory so far. For WebAssembly, there are only a few small modules by hand.",
    "on": [
     "LeanLean/Call.lean | def Target.Takes"
    ],
    "tried": [
-    "Tests/Elsewhere.lean | mark_returns"
+    "Tests/Elsewhere.lean | mark_returns",
+    "Tests/Wasm.lean | rounds_returns"
    ],
    "defs": [
     {
@@ -2544,7 +2677,16 @@
      "name": "Takes",
      "purpose": "Nobody may hand over memory that the code is in. If the code is elsewhere, all of memory is free.",
      "goal": "A compiled Lean has all its code in memory, next to its lists and strings. This keeps the code out of what a function may change."
+    },
+    {
+     "lean": "LeanLean.Wasm.can_be_called",
+     "name": "can_be_called",
+     "purpose": "A claim that nobody can use would be worth nothing. This rules that out for WebAssembly: for every claim there's somebody who can call the code.",
+     "extra": "Lean on an ordinary PC never needs it. It's here because an engine refuses some files, and a chip never refuses anything."
     }
+   ],
+   "more": [
+    "LeanLean.Wasm.Module.bytes_once"
    ]
   },
   {
@@ -2661,7 +2803,7 @@
    "name": "Compared with real chips and Linux",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions that are wrong on purpose, and stops if one of them passes. GitHub does it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
+   "does": "Runs single instructions, whole functions and whole programs on real x86-64 and Arm chips and on a real Linux, and compares them with our descriptions. Every test function that has machine code runs, on each kind of chip that it has code for, or a list says why not. It also gets more than a thousand descriptions of those that are wrong on purpose, and stops if one of them passes. WebAssembly gets compared too, in the engines of Chrome, Firefox and Safari. GitHub does all of it for every pull request, and for `main` after a merge. A merge doesn't wait for it.",
    "why": "No proof can show that our description matches the real thing. So we try it.",
    "goal": "The proofs are about our description of a chip, and people want Lean to be right on the computer that they have. Nothing else here ties the two together.",
    "unproved": "It tries many cases, and that's no proof for the rest.",
@@ -2674,7 +2816,11 @@
     ".github/workflows/arm.yml | run on",
     "scripts/compare_linux.py",
     "scripts/CasesLinux.lean",
+    "scripts/compare_wasm.py",
+    "scripts/engine_wasm.js",
+    "scripts/CasesWasm.lean",
     "scripts/WrongX86.lean | def special",
+    "scripts/Points.lean",
     "scripts/WrongArm.lean | def special",
     "scripts/WrongLinux.lean | def asks"
    ],
@@ -2771,16 +2917,17 @@
    "name": "Intel and AMD chips, as we describe them",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "What each of thirty-five instructions does and which bytes it has, written by hand after Intel's manual. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
+   "does": "What each of forty-nine instructions does and which bytes it has, written by hand after Intel's manual. For numbers with a decimal point, it says that the chip does what Lean says, as long as its setting for them is the usual one. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
    "why": "Intel and AMD publish no exact model of their chips, so there's nothing to prove it against.",
    "goal": "The goal is Lean on an ordinary PC, and there these chips give the bytes their meaning. “This code does what Lean's source says” can't even be written down without saying what each byte does.",
    "wrong": "The proofs would be about a chip that nobody has. On yours, the same code could do something else.",
-   "tested": "More than 95,000 single instructions did the same on an Intel Xeon and on an AMD EPYC, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "More than 130,000 single instructions did the same on an Intel Xeon, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
    "by": [
     "real-chips"
    ],
    "on": [
     "LeanLean/X86.lean | def chip",
+    "LeanLean/Point.lean",
     "LeanLean/X86/Target.lean | linux"
    ],
    "tried": [
@@ -2839,6 +2986,54 @@
      "name": "bare",
      "purpose": "Says how functions call each other on Arm. It needs no operating system.",
      "extra": "Without it there'd be no claim about any function on Arm, and Lean on an ordinary PC never needs one."
+    }
+   ]
+  },
+  {
+   "id": "wasm",
+   "name": "WebAssembly, as we describe it",
+   "state": "trusted",
+   "how": "Tested, not proved",
+   "does": "What each of twenty-eight instructions does, which bytes it has, how a file is put together, and which files a browser takes. It also says how JavaScript calls a function in there. It's written by hand after the WebAssembly specification.",
+   "why": "WebAssembly has an exact specification, but what runs is a browser's engine. That's a large program in C++ or Rust, and nobody has a proof of it.",
+   "extra": "The goal is Lean on an ordinary PC, and that needs no browser. WebAssembly is here so that something from LeanLean can run right on a web page. It also shows early when a habit of the two chips slips into the parts for every kind of computer.",
+   "wrong": "The proofs would be about a machine that no browser has inside. In a real one, the same file could do something else, or not start at all.",
+   "tested": "2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome, in Firefox and in Safari's engine, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "gap": "The compiler doesn't make WebAssembly yet. Nobody promises how much room an engine needs for a call, so we count more than we've seen in any of them. The JavaScript that calls the function has to hand over the right memory, and nothing checks that.",
+   "by": [
+    "real-chips"
+   ],
+   "on": [
+    "LeanLean/Wasm.lean | def machine",
+    "LeanLean/Wasm/Target.lean | fromJS"
+   ],
+   "tried": [
+    "Tests/Wasm.lean | rounds_returns"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Wasm.machine",
+     "name": "machine",
+     "purpose": "All of WebAssembly in one definition, as far as we use it. Every claim about code for a browser is about this one.",
+     "extra": "It's a third machine, and for Lean on an ordinary PC the first one is enough."
+    },
+    {
+     "lean": "LeanLean.Wasm.Module.Fine",
+     "name": "Module.Fine",
+     "purpose": "An engine looks at the whole file before it runs any of it. This says when it takes one.",
+     "extra": "A chip runs any bytes, so nothing like it is needed on an ordinary PC."
+    },
+    {
+     "lean": "LeanLean.Wasm.Function.cost",
+     "name": "Function.cost",
+     "purpose": "Says how much room for one call we count. If a claim counted too little, a function could stop halfway in a real browser.",
+     "extra": "On Linux, a claim counts the boxes of stack that a function really uses, so nobody has to guess there."
+    },
+    {
+     "lean": "LeanLean.Wasm.fromJS",
+     "name": "fromJS",
+     "purpose": "Says how JavaScript calls a function: where its numbers go in, and where the answers come out.",
+     "extra": "Without it there'd be no claim about code in a browser. Lean on an ordinary PC never needs one."
     }
    ]
   },
@@ -2933,11 +3128,11 @@
    "name": "Where Lean puts its values",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
+   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, what else Lean keeps in there, like the hash in an expression, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "goal": "Only on the way there. While our functions and Lean's hand each other values, both have to mean the same by every byte. When all of the code is ours, nobody has to trust that any more.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. It doesn't look into a type if Lean runs something else in the place of its constructors, as it does for one with a `@[computed_field]`, like Lean's own `Expr`. Nobody checks that every other value comes from its type's constructors. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean puts that field in the cell too, and `compile_def` reads which one it is. The claims say that the field in memory is what its function in Lean gives. It doesn't look into a type if Lean runs anything else in the place of its constructors. Nobody checks that every value comes from those constructors. `lake exe native` goes over many thousands of values that Lean's runtime made, and over expressions from Lean's C++ code. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips",
     "ordinary-programs"

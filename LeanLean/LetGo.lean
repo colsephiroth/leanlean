@@ -1373,9 +1373,9 @@ theorem slotFrom_is {k : Nat} : ∀ (j : Nat) (n s : UInt64), n.toNat = 2 ^ (12 
 
 **Proof:** the machine code, and the list of small steps that the compiler made of the function. Nobody has to believe that the compiler got either of them right. If it didn't, one of the steps below
 doesn't work out, and then there's no code.
-- `Compile.Pieces.shape`, `Compile.sameShape_eq`: the machine code is what the small steps turn into.
-  Why: turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap,
-  and Lean compares where the gaps are too.
+- `Compile.Pieces.shape`, `Compile.Pieces.is_shape`: the machine code is what the small steps turn into.
+  Why: turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. It takes a shorter way to the same bytes, and there's a
+  proof that they're the same. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.
 - `Compile.Pieces.Linked`, `Compile.Pieces.shape_filled`: each call goes to the right function.
   Why: every function that it needs is there once, further on in the same code. Lean works out where each of them begins, and checks that each gap has the call that goes there.
 - `Compile.Pieces.ok`: everything fits.

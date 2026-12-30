@@ -1,6 +1,6 @@
 import LeanLean
 
-/-! Structures with a proof in them about one of their own fields: a piece of a text, and a stretch of a list. The proof isn't there when the program runs. But when that field gets another name on the way, the proof has to be about the new one.
+/-! Structures with a proof in them about one of their own fields: a piece of a text, a stretch of a list, and a letter that's a digit. The proof isn't there when the program runs. But when that field gets another name on the way, the proof has to be about the new one.
 `Tests/X86/Places.lean` and `Tests/Arm/Places.lean` compile them. -/
 
 namespace Tests.Making
@@ -46,5 +46,19 @@ structure Other (xs : List Nat) (b : Within xs) where
 
 def stretch? (xs : List Nat) (a b : Within xs) : Option (Stretch xs) := if h : a ≤ b then some ⟨a, b, h⟩ else none
 def other? (xs : List Nat) (a b : Within xs) : Option (Other xs b) := if h : a ≠ b then some ⟨a, h⟩ else none
+
+/-! ## One thing with a proof about it
+
+When the program runs, only the letter is there. -/
+
+/-- How many even digits there were, and how many odd ones. -/
+structure EvenOdd where
+  even : Nat
+  odd : Nat
+
+/-- Count one more digit. **Math:** (e + 1, o) if d is even, and (e, o + 1) if not -/
+def EvenOdd.count (n : EvenOdd) (d : {c : Char // c.isDigit = true}) : EvenOdd := match d.1 with
+  | '0' | '2' | '4' | '6' | '8' => { n with even := n.even + 1 }
+  | _ => { n with odd := n.odd + 1 }
 
 end Tests.Making

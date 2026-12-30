@@ -62,7 +62,7 @@ use_compiled double
 
 The chapter about [layer 5](Snippets/Compiler.md) calls such a theorem `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
 
-`use_compiled` only works if the proof is there, and Lean's proof checker has to agree that it's about the very bytes that will run. The proof can also be one of your own. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](Snippets/Compiler.md#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
+`use_compiled` only works if the proof is there, and Lean's proof checker has to agree that it's about the very bytes that will run. The proof can also be one of your own. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](Snippets/Compiler.md#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. The program has to be for x86-64 Linux. If somebody builds it for Windows, a Mac or an Arm chip, the C compiler stops and says why. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
 ## Build it
 
@@ -129,6 +129,13 @@ sudo apt install llvm python3       # and qemu-user for the emulator
 lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
 ```
 
+And the same for WebAssembly, which has no chip of its own. This asks every engine that your computer has: Chrome's, also the one in Node, Firefox's, and Safari's, which Linux has as `jsc`:
+
+```sh
+sudo apt install llvm python3 nodejs libjavascriptcoregtk-bin
+lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py
+```
+
 To try ordinary Lean programs that other people wrote, and to compare their answers with the ones from Lean's own compiler. [Corpus](Corpus/README.md) says how that works, and [Count.md](Corpus/Count.md) how many of them compile today:
 
 ```sh
@@ -154,7 +161,7 @@ lake exe explorer --project .. --out /tmp/explorer   # then open /tmp/explorer/i
 7. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
 8. **Add things when a real program needs them.** We don't collect properties.
 9. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
-10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits.
+10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits. The lint watches over this, and each project decides if it warns or stops the build. The compiler does [what Lean does](Snippets/Compiler.md#when-something-is-missing).
 
 ## The layers
 
@@ -175,15 +182,21 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
-   - We compare it with real chips. So far 95,760 single instructions matched two Intel Xeons, and nearly the same ones an AMD EPYC, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description has to say so too, and no chip can tell. On Arm, 11,200 single instructions matched a Neoverse N2, and nearly the same ones a Neoverse V3, and LLVM agrees there too. Both also refused every load and store with a stack pointer that wasn't a multiple of 16, and a division that has no answer gets refused on x86-64. GitHub decides which chip a run gets, and the run names it.
-   - The comparison gets tested too, with descriptions that are wrong on purpose: 841 for x86-64, 460 for Arm and 52 for Linux. Each one has a mistake that somebody could make, and the real thing has to disagree with it. That still says nothing about a mistake that only shows for a few numbers that nobody tried. And on x86-64, an address from 2⁴⁷ on is one that the description takes and the chip refuses, also for a jump or a `ret`.
+   - We compare it with real chips. So far 131,088 single instructions matched an Intel Xeon, with every choice of registers, and LLVM reads the same bytes the same way. Where the manual says that a flag could be anything, the description has to say so too, and no chip can tell. On Arm, 11,200 single instructions matched a Neoverse N2, and nearly the same ones a Neoverse V3, and LLVM agrees there too. Both also refused every load and store with a stack pointer that wasn't a multiple of 16, and a division that has no answer gets refused on x86-64. GitHub decides which chip a run gets, and the run names it.
+   - What comes out of a calculation with a decimal point is what Lean's own `Float.Model` says, and the comparison is with that. It depends on a setting of the chip, so those instructions have a meaning only with the usual one. We try five other settings too, and with each of them the chip does something else. The chip also writes down in the same register what happened in a calculation, and our description leaves that out, because none of our instructions looks at it.
+   - The comparison gets tested too, with descriptions that are wrong on purpose: 1,111 for x86-64, 460 for Arm and 53 for Linux. Each one has a mistake that somebody could make, and the real thing has to disagree with it. That still says nothing about a mistake that only shows for a few numbers that nobody tried. And on x86-64, an address from 2⁴⁷ on is one that the description takes and the chip refuses, also for a jump or a `ret`.
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment, with [one exception](#what-a-signal-can-change). For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 2,068 single questions, 60 program files and 55,853 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
-5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. Nothing checks how much stack is left when normal Lean calls in. If there's too little, Linux stops the program. It does that when somebody touches the page below the stack, and a page is at least 4,096 boxes. So a function mustn't step over it. Our own code goes down in steps that are much smaller, and the C from `c_code` touches the stack every 2,048 boxes on its way down. We've read the one in the compiler and tried the other, and nobody has proved either. Every thread gets such a page, unless somebody switches it off, and then nothing stops the program. `use_compiled` refuses bytes that aren't the ones in the proof, a proof that isn't finished, and one with a condition that could leave out calls. What it can't see is somebody who changes Lean itself on the way: with code of their own that runs while Lean builds, or with `debug.skipKernelTC`, which lets a proof through that nobody checked. `lake build` finds the second one here, but not in a project of your own. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
+5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. The rules are the ones of Linux on x86-64, and the C compiler stops if it builds for anything else. Nothing checks how much stack is left when normal Lean calls in. If there's too little, Linux stops the program. It does that when somebody touches the page below the stack, and a page is at least 4,096 boxes. So a function mustn't step over it. Our own code goes down in steps that are much smaller, and the C from `c_code` touches the stack every 2,048 boxes on its way down. We've read the one in the compiler and tried the other, and nobody has proved either. Every thread gets such a page, unless somebody switches it off, and then nothing stops the program. `use_compiled` refuses bytes that aren't the ones in the proof, a proof that isn't finished, and one with a condition that could leave out calls. What it can't see is somebody who changes Lean itself on the way: with code of their own that runs while Lean builds, or with `debug.skipKernelTC`, which lets a proof through that nobody checked. `lake build` finds the second one here, but not in a project of your own. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. The condition is about whole registers, and the rules for C aren't, so `c_code` has the C compiler clear what a small answer leaves over. How much stack the C needs is somebody's word too: nobody checks that number, and all of the C's own data counts, also what it never uses. Assembly inside the C can move the stack pointer without anybody noticing. Each piece of C that gets replaced or proved comes off this list.
-7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. That's about the type's own constructors. If Lean runs something else in the place of one, as it does for a type with a `@[computed_field]`, `compile_def` doesn't look into such a value, and `use_compiled` looks again, in case somebody changed that in between. What's left to trust there is that every other value comes from its type's constructors. C code or an `unsafeCast` could hand over something else, and nobody checks that. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads. A claim that isn't about every value of a type, or that rests on a description somebody wrote by hand, doesn't get that far: `use_compiled` says no to it. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
+7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. That's about the constructors that really run. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean runs others that keep the field in the cell too, and `compile_def` finds out which by reading what they say. If Lean runs anything else in the place of a constructor, `compile_def` doesn't look into such a value, and `use_compiled` looks again, in case somebody changed that in between. What's left to trust there is that every value comes from the constructors that Lean runs for its type, and that a computed field in a cell is what its function in Lean gives. Lean's own `Expr` keeps a hash that way, from a function in C that Lean can't look into, and the claims say nothing about how it's worked out. C code or an `unsafeCast` could hand over something else, and nobody checks that. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads, and on expressions that come from Lean's C++ code. A claim that isn't about every value of a type, or that rests on a description somebody wrote by hand, doesn't get that far: `use_compiled` says no to it. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
 8. **What references do.** Lean says nothing about `IO.mkRef`, `get` and `set`, so [four rules](Snippets/Compiler.md#functions-that-work-with-references) of ours do: `Doing.on` in `Doing.lean`. This only matters for functions that work with references. The rules are only for references that no other thread can get to, and each claim has that as a condition: they have to be in memory that belongs to this function alone. They're a definition, so they can't make anything false provable. But if Lean's own references did something else, the claim would be about other ones than yours. Whoever wants to say what a new reference does also assumes that Lean never runs out of them (`EnoughRefs`).
-9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says in words what the claim about `f` takes for granted, like that a number fits in a register. A condition that can never hold makes a claim worth nothing, and no program can always find that out. So if `#trusts` can't tell, it shows you the condition. What to read includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`). It also goes for what a claim leaves out. If a function gets something to do in `IO`, its claim says what it answers, and not [how often it did that thing](Snippets/Compiler.md#making-values-and-cleaning-up).
+9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says in words what the claim about `f` takes for granted, like that a number fits in a register. A condition that can never hold makes a claim worth nothing, and no program can always find that out. So if `#trusts` can't tell, it shows you the condition. What to read includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`). It also goes for what a claim leaves out. If nobody proved that a function ends, like one with a `while`, the claim says [what comes of the calls that do](Snippets/Compiler.md#functions-that-nobody-proved-to-end), and nothing about a call that goes on forever. If a function gets something to do in `IO`, its claim says what it answers, and not [how often it did that thing](Snippets/Compiler.md#making-values-and-cleaning-up).
+10. **WebAssembly, for code that runs in a browser.** The compiler doesn't make any yet, so this is only about a few small modules in `Tests/Wasm.lean`. For code like that, all of this takes the place of the chip and of Linux:
+    - **Our description of it:** what each instruction does, which bytes it has, how a file is put together, and which files a browser takes. We compare it with real engines, and `scripts/compare_wasm.py` says which. So far 2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome 158, in Firefox 161, in Node 22 (V8 12.4) and in Safari's engine (JavaScriptCore from WebKitGTK 2.52.6). The last two also ran with each of their ways to run code by itself. Safari itself and phones haven't been tried. LLVM reads the same bytes the same way. We also put a mistake in our description on purpose, 56 times, and the comparison found each of them. That was once, by hand. GitHub doesn't do it again, as it does for the chips.
+    - **The engine:** it makes code for the real chip out of the file, and nobody has proved that it does that right.
+    - **Room for calls:** an engine keeps track of calls where no program can see it, and a claim says how much of that it needs. No engine promises how much it takes for one call. So we count more than we've seen in any of them. If there's less left than the claim says, the engine may stop the program.
+    - **The JavaScript around it:** it has to hand the engine the right bytes and the right memory, pass numbers as `BigInt`, hand over only blocks that are really in that memory, and leave the memory alone during a call.
 
 ### What a signal can change
 
@@ -233,7 +246,7 @@ A whole program from `compile_program` has no function for any signal. So a sign
 
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
-The next kind of hardware to add is WebAssembly, and then RISC-V and graphics chips. Anything else is far in the future.
+The next kind of hardware to add is WebAssembly. It's [described](Snippets/Hardware.md#our-webassembly) and compared with real engines, and next the compiler has to make code for it. After that come RISC-V and graphics chips. Anything else is far in the future.
 
 Running with no operating system is in scope too, on a Raspberry Pi 4 for example. The goal is a small operating system that's made for one thing: compiling Lean. When that comes isn't settled. A Raspberry Pi needs whole programs on Arm first, and compiling Lean there needs a compiler that can do all of Lean. Today a whole program of ours relies on Linux for five things, and each of them needs something else in its place:
 
@@ -256,7 +269,7 @@ Then Linux comes off the list of what you have to trust. The firmware and our de
 7. **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own. Lean programs marked `unsafe` or `partial` have to run too, and we still have to say what we can promise about them.
 8. **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. But the claim only counts memory that nobody has ever used, not what came back. So once that's gone, it allows the error whenever a function needs a cell, even where the code would still find a free one. A function that says `New` can catch the error, with [`make`](Snippets/Compiler.md#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
 9. **What the heap can't do yet.** It can't ask Linux for more while the program runs. When it's full, that's the error, even if Linux still has memory.
-10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly needs a few more rules there. It also has its code outside of memory. [The promise](Snippets/Compiler.md#code-that-isnt-in-memory) works for that, and the compiler doesn't yet.
+10. **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly has addresses of 32 bits in numbers of 64, code outside of memory, and a pile in place of registers. [The promise](Snippets/Compiler.md#how-a-call-goes-from-javascript) works for all of that, and the compiler doesn't yet.
 11. **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
 12. **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
 13. **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
@@ -289,6 +302,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 2 | `LeanLean/Permission.lean` | pointers, and the right to use what they point at |
 | | `LeanLean/Show.lean` | how Lean prints a few of these things |
 | 3 | `LeanLean/Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
+| 3 | `LeanLean/Point.lean` | numbers with a decimal point as 64 bits, and what Lean says about calculating with them |
 | 4 | `LeanLean/Safe.lean` | what Safe means, and three proofs of what it's worth |
 | 4 | `LeanLean/Together.lean` | many programs at once: one writer or any number of readers |
 | 4 | `LeanLean/Buf.lean` | a block of memory that you own |
@@ -302,18 +316,21 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | | `LeanLean/PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
+| 5 | `LeanLean/Ledger.lean` | the same account with only what's still there, so that checking it takes much less time |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
 | 5 | `LeanLean/Middle.lean` | the small language between Lean and machine code, and what it means |
 | 5 | `LeanLean/Loop.lean` | what a `for` loop is, as a function that calls itself |
 | 5 | `LeanLean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
 | 5 | `LeanLean/Chip.lean` | part of the compiler's proof: what it has to know about a chip with registers |
 | 5 | `LeanLean/Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
+| 5 | `LeanLean/Quick.lean` | working out the same bytes in fewer steps, for Lean's proof checker |
 | 5 | `LeanLean/Real.lean` | what's proved for our description of a chip holds on every real one |
 | 5 | `LeanLean/C.lean` | getting the bytes of a C function |
 | 5 | `LeanLean/Speaks.lean` | giving a long part of a proof a name, with only what it really needs |
 | 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
 | 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
 | 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
+| 5 | `LeanLean/Defaults.lean` | what `xs[i]!`, `panic!` and the like come to when something is missing |
 | 5 | `LeanLean/ReadNew.lean` | going through such a function |
 | 5 | `LeanLean/Layout.lean` | what it means that a list or a type of your own is in memory, for any layout |
 | 5 | `LeanLean/LeanLayout.lean` | Lean's own layout |
@@ -333,6 +350,10 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
 | 5 | `LeanLean/RowMade.lean` | the same steps, said about a Lean array |
 | 5 | `LeanLean/RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
+| 5 | `LeanLean/IterWays.lean` | iterators that say how many steps are left, and that a plain loop over one of those does the same as Lean's |
+| 5 | `LeanLean/MoreIters.lean` | the first few, the rest, two side by side, a string from the back, and the pieces between two letters |
+| 5 | `LeanLean/TextWays.lean` | loops over the letters of a string and over ranges, as loops over a number |
+| 5 | `LeanLean/PieceWays.lean` | looking for a letter, cutting a string in pieces, and one loop in place of two for `map` and `filter` |
 | 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
 | 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
 | 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
@@ -360,13 +381,15 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Listing.lean` | the code of a compiled function as a list, with the step that each instruction was made for |
 | 5 | `LeanLean/Does.lean` | writing down that list for a function, with the proof that it's the same function |
 | 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
+| 5 | `LeanLean/Ends.lean` | what a function comes to if its calls end, and what follows from that |
+| 5 | `LeanLean/Within.lean` | writing that down for a function that nobody proved to end, with `while` for example, and the claim about it |
 | 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
 
 Those work for any chip. Then there's a set of files for each kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip, with thirty-five and twenty-eight instructions |
+| 3 | `X86.lean` | `Arm.lean` | the chip, with forty-nine and twenty-eight instructions |
 | 3 | `X86/Spelled.lean` | `Arm/Spelled.lean` | how an instruction is written, for people who read the code |
 | 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
 | 3 | `X86/Linux.lean` | | a program with only Linux under it: writing, waiting and quitting |
@@ -387,6 +410,8 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 6 | `X86/MakeProgram.lean` | | the command `compile_program` |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
+WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean/Wasm.lean` says what its instructions do, how a file is put together and which files an engine takes, and `LeanLean/Wasm/Target.lean` how JavaScript calls a function in there.
+
 `Tests/` tries the definitions out:
 
 - `Functions.lean`: the functions that get compiled, as normal Lean functions with normal proofs.
@@ -405,13 +430,14 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `New.lean`, `X86/New.lean` and `Arm/New.lean`: functions that ask for memory, proofs about them, and their machine code.
 - `X86/NewCheats.lean`: giving a block back twice, using it afterwards, losing it, handing it out twice, and saying that memory ran out when it didn't.
 - `Values.lean`, `X86/Values.lean` and `Arm/Values.lean`: functions that look at lists, `Option` and types of their own, and their machine code.
+- `Exprs.lean`, `X86/Exprs.lean` and `Arm/Exprs.lean`: functions that look at Lean's own names, levels and expressions, and their machine code. Most of them are from Lean itself.
 - `X86/ValueCheats.lean`: a value that's really there, box by box, and code that cheats when it looks at one, like using the link without asking if there is one.
 - `X86/NativeValues.lean`: a normal Lean program that hands its own lists, trees and structures to the bytes.
 - `Rows.lean`, `X86/Rows.lean` and `Arm/Rows.lean`: functions that look at arrays, bytes and strings, and their machine code.
 - `X86/RowCheats.lean`: an array and a string that are really there, box by box, and what those boxes can't stand for.
 - `X86/NativeRows.lean`: a normal Lean program that hands its own arrays and strings to the bytes.
 - `X86/NativeStack.lean`: C that wants more stack than there is, and gets stopped.
-- `X86/RefusedNative.lean`: what `use_compiled` says no to: claims that aren't about every value that normal Lean could hand over, and tricks that pass off the wrong bytes. And proofs written by hand that are fine.
+- `X86/RefusedNative.lean`: what `use_compiled` says no to: claims that aren't about every value that normal Lean could hand over, and tricks that pass off the wrong bytes. And proofs written by hand that are fine. It also gives its own C to the C compiler as if it were for other computers, and each time that has to stop with the right sentence.
 - `Arrays.lean`, `X86/Arrays.lean`, `X86/ArrayLoops.lean`, `Arm/Arrays.lean` and `Arm/ArrayLoops.lean`: functions that make and change arrays, and their machine code.
 - `X86/MakingCalls.lean` and `Arm/MakingCalls.lean`: functions that call other ones on the way, as machine code.
 - `X86/ArrayClaims.lean`: what those claims look like, how much memory a push can take, that the sort doesn't lose anything, and what's refused.
@@ -435,17 +461,22 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Unknown.lean`, `X86/Unknown.lean` and `Arm/Unknown.lean`: functions that hand on values that nobody here can describe, and their machine code.
 - `X86/UnknownClaims.lean`: what such a claim looks like.
 - `FreshIO.lean`, `X86/FreshIO.lean` and `Arm/FreshIO.lean`: functions in `IO` as values, and their machine code.
+- `Ending.lean`, `X86/Ending.lean`, `X86/EndingMore.lean`, `Arm/Ending.lean` and `Arm/EndingMore.lean`: functions that nobody proved to end, and their machine code.
+- `X86/EndingClaims.lean`: what the claims about those look like, what comes of one, and what the compiler says no to.
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
 - `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
+- `Iters.lean`, `X86/Iters.lean` and `Arm/Iters.lean`: Lean's own loops over ranges, lists and the letters of a string, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
+- `Bang.lean`, `X86/Bang.lean` and `Arm/Bang.lean`: functions where Lean carries on with a default when something is missing, what its own code answers there, and their machine code.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.
 - `Decided.lean`, `X86/Decided.lean` and `Arm/Decided.lean`: functions that answer `Decidable p`, and ones that ask those, and their machine code.
 - `LettersLook.lean`, `X86/LettersLook.lean` and `Arm/LettersLook.lean`: functions that answer with a letter or a number of two or four bytes, and ones that look at the letters of a string.
+- `Matches.lean`, `X86/Matches.lean` and `Arm/Matches.lean`: functions with a `match` on something written out, like a letter or a number below 0, on a number inside of something else, or with a proof in it, and their machine code.
 - `Fresh.lean`, `X86/Fresh.lean`, `X86/FreshMore.lean`, `Arm/Fresh.lean` and `Arm/FreshMore.lean`: functions that make new ones, and their machine code.
 - `X86/FreshClaims.lean`: what those claims look like, one with nothing left open, and what's refused.
 - `RefusedValues.lean`: functions on values that the compiler says no to, and what it says.
@@ -470,10 +501,12 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 - `Toy.lean` and `Safety.lean`: a tiny made-up machine, a few programs that are safe, and eleven that aren't.
 - `Gaps.lean`: harmful programs that the first sketch of Safe let through, and what today's version still lets through.
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
+- `Wasm.lean`: four WebAssembly modules by hand with their claims, and what nobody can claim there.
 - `Tools.lean`: what the tests for each chip share.
 - `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
 - `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
 - `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
+- `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
 
 `Demo/` isn't part of the normal build:
 

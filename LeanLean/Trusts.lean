@@ -226,6 +226,19 @@ def references : Reader := fun c p => do
   unless t == t' && S == s && S' == s' && y.isFVar && S.isFVar && S'.isFVar do return none
   return some m!"with {← quoted S} in the references, it answers {← quoted y} and leaves {← quoted S'} there, by the rules in `{.ofConstName ``Doing.on}`"
 
+/-- Nobody proved that every call ends. So the claim is about the calls that do. -/
+def ends : Reader := fun c p => do
+  let some f := c.f? | return none
+  -- For another computer, its name comes in between.
+  unless saysItEnds f p do return none
+  let (``Eq, #[_, o, _]) := p.getAppFnArgs | return none
+  let within := o.appArg!
+  -- It has to be about the very call that the claim is about, on the same computer.
+  unless within.isAppOf (f ++ c.computer.names ++ `within) do return none
+  let some k := within.getAppArgs[0]? | return none
+  unless k.isFVar && within.getAppArgs.extract 1 within.getAppNumArgs == (← c.its) && !(← c.its).contains k do return none
+  return some m!"this call of '{f}' ends. Nobody proved that every call does, and the claim says nothing about one that goes on forever"
+
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
   let some (a, b) := less? p | return none
@@ -239,6 +252,7 @@ def readers : List Reader := [
   apart, keepable,
   pool, codeOfNew,
   references,
+  ends,
   enoughForPictures]
 
 /-! ## What's in front of a claim, and isn't a condition -/

@@ -349,11 +349,11 @@ theorem Stands.now {α : Type} [MadeOf α] {v v' : α} (s : Stands L c w (made v
 
 /-! ## Looking at what's on loan, for the account -/
 
-theorem Account.seeWord {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Option (Erased (Piece bits)))} (h : Account start lent ws held) (i : Nat)
-    {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt64 bits) (x : UInt64) (part : (p.holds x).PartOf l) : Account start lent (ws ++ [.gotWord p.addr x.toBitVec]) held := by
+theorem Ledger.seeWord {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Erased (Piece bits))} (h : Ledger start lent ws held) (i : Nat)
+    {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt64 bits) (x : UInt64) (part : (p.holds x).PartOf l) : Ledger start lent (.gotWord p.addr x.toBitVec :: ws) held := by
   simpa using h.lookLentWord (c := .mk l) (on_loan i is) p (.mk x) (by simpa using part)
-theorem Account.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Option (Erased (Piece bits)))} (h : Account start lent ws held) (i : Nat)
-    {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt8 bits) (x : UInt8) (part : (p.holds x).PartOf l) : Account start lent (ws ++ [.got p.addr x.toBitVec]) held := by
+theorem Ledger.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Erased (Piece bits))} (h : Ledger start lent ws held) (i : Nat)
+    {l : Piece bits} (is : lent[i]? = some l) (p : Ptr UInt8 bits) (x : UInt8) (part : (p.holds x).PartOf l) : Ledger start lent (.got p.addr x.toBitVec :: ws) held := by
   simpa using h.lookLent (c := .mk l) (on_loan i is) p (.mk x) (by simpa using part)
 
 /-- A name that's known by its number has that number. -/

@@ -17,6 +17,7 @@ import atexit
 import collections
 import ctypes
 import functools
+import json
 import os
 import platform
 import random
@@ -29,10 +30,10 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
-cases, planted, words, ended, found, formulas = [], [], [], False, {k: {} for k in KINDS}, []
+cases, planted, words, ended, found, formulas, lean, tries = [], [], [], False, {k: {} for k in KINDS}, [], [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -45,6 +46,10 @@ for line in sys.stdin:
         words.append((int(parts[0]), parts[1]))
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "try":
+        tries.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
+    elif kind == "lean":
+        lean.append(parts)
     else:
         read_function(kind, parts, found)
 if not (cases and planted and words and found["code"] and found["heap"] and ended):
@@ -370,6 +375,7 @@ def same_memory(name):
 check(found["code"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
 check_heap(found["heap"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 check_values(found["value"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
+check_defaults(lean)
 check_rows(found["row"], ONLY_X86, call, memory[BLOCKS], same_memory, machine.on)
 check_making(found["make"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 check_refs(found["refs"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
@@ -378,4 +384,5 @@ check_handed(found["hand"], ONLY_X86, call, lambda name, code, others: (code, {n
 check_fresh(found["new"], found["hand"], ONLY_X86, call, lambda pieces: {n: (code, PLACE[n] + len(code) + len(block)) for n, code, block in pieces}, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)
+check_kept(found["kept"], tries, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)
 check_tall(found["code"], functools.partial(call, at_=TOWER, size=TOWER_SIZE), same_memory, machine.on)

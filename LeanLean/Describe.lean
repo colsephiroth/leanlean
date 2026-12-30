@@ -2,6 +2,7 @@ import LeanLean.Layout
 import LeanLean.LeanLayout
 import LeanLean.Functions
 import Lean.Compiler.LCNF.ToImpureType
+import Lean.Elab.ComputedFields
 
 /-! # Layer 5: what the values of a type are made of
 
@@ -10,8 +11,8 @@ import Lean.Compiler.LCNF.ToImpureType
 Which cells there are has to be the same as in Lean's own programs, because that's where the values come from. So once it's done, it asks Lean's compiler where it puts each part, and there's
 an error if that's not what `leanLayout` says. A mistake in here can't make a wrong claim: every claim says which `MadeOf` it's about.
 
-The constructors in the type aren't always the ones that run. A type with a `@[computed_field]` has others, and Lean's own `Expr`, `Level` and `Name` are like that. `swapped?` finds those types, and so far nobody
-here looks into their values or makes any. -/
+The constructors in the type aren't always the ones that run. A type with a `@[computed_field]` has others, and Lean's own `Expr`, `Level` and `Name` are like that. Those keep something more in the cell, and
+`hiddenIn` says what. If Lean runs anything else in the place of a constructor, nobody here looks into such a value or makes one. -/
 
 namespace LeanLean.Compile.Command
 open Lean Meta
@@ -34,27 +35,83 @@ def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int, ``ST.Ref]
 
-/-- Does Lean's compiler run something else in place of one of this type's constructors? Then what's in memory isn't what the type tells us, and this says why nobody can look into such a value. Asking Lean where
-the parts are is no help, because `leansPlaces` gets the answer for the constructor that never runs.
+/-- What's known about the constructors that really run, for the types that somebody asked about: what was in the place of each one then, and the computed fields in each cell, or why nobody can look into such a value. -/
+initialize runs : EnvExtension (NameMap (List (Option Name × Bool) × Except MessageData (NameMap (Array Name)))) ← registerEnvExtension (pure {})
 
-With `@[computed_field] hash : Tm → UInt64`, the cell for `Tm.one deep sub` has the hash in it too, in front of `deep`. -/
-def swapped? (c : Name) : MetaM (Option MessageData) := do
-  if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return none
-  let .inductInfo info ← getConstInfo c | return none
+/-- With `@[computed_field] hash : Tm → UInt64`, Lean makes `Tm.one deep sub` with another constructor. That one is `Tm.one._impl`, and it has the hash in front of `deep`. It gets the hash from `Tm.one._override`,
+which runs in the place of `Tm.one`.
+
+This goes through what `Tm.one._override` says, and makes sure that it's nothing but that: first `hash (Tm.one deep sub)`, then `deep` and `sub`. What comes back is the names of the computed fields, or nothing if it's
+something else. -/
+def computedIn? (info : InductiveVal) (ctor other : Name) : MetaM (Option (Array Name)) := do
   let env ← getEnv
+  unless other == ctor ++ `_override do return none
+  let some (.ctorInfo c) := env.find? ctor | return none
+  let some (.ctorInfo impl) := env.find? (ctor ++ `_impl) | return none
+  let some (.defnInfo run) := env.find? other | return none
+  unless impl.induct == info.name ++ `_impl && impl.cidx == c.cidx && impl.numParams == c.numParams && c.numFields ≤ impl.numFields do return none
+  let us := c.levelParams.map Level.param
+  forallTelescope c.type fun xs _ => do
+    let value := mkAppN (mkConst ctor us) xs
+    let e := ((run.value.instantiateLevelParams run.levelParams us).beta xs).consumeMData
+    unless e.isAppOfArity ``unsafeCast 3 do return none
+    let e := e.appArg!
+    unless e.isAppOfArity (ctor ++ `_impl) (impl.numParams + impl.numFields) do return none
+    let (params, fields) := (xs[:c.numParams].toArray, xs[c.numParams:].toArray)
+    let more := impl.numFields - c.numFields
+    unless e.getAppArgs[:c.numParams].toArray == params && e.getAppArgs[c.numParams + more:].toArray == fields do return none
+    let names ← forallTelescope impl.type fun ys _ => ys[c.numParams:c.numParams + more].toArray.mapM fun y => return info.name ++ (← y.fvarId!.getUserName)
+    for (f, x) in names.zip e.getAppArgs[c.numParams:].toArray do
+      unless Elab.ComputedFields.computedFieldAttr.hasTag env f do return none
+      let asked ← mkAppOptM f ((Array.replicate (info.numParams + info.numIndices) none).push (some value))
+      unless ← isDefEq x asked do return none
+    return some names
+
+/-- What does Lean's compiler run in place of this type's constructors? What's in memory comes from that, and not from the type. What comes back is the computed fields that each of them keeps in the cell. If it's anything else,
+then this says why nobody can look into such a value. Asking Lean where the parts are is no help there, because `leansPlaces` gets the answer for a constructor that never runs. -/
+def whatRuns (c : Name) : MetaM (Except MessageData (NameMap (Array Name))) := do
+  if ownWay.contains c || sizeOfNumber.any (·.1 == c) then return .ok {}
+  let .inductInfo info ← getConstInfo c | return .ok {}
+  let env ← getEnv
+  let place := info.ctors.map fun ctor => (Compiler.getImplementedBy? env ctor, isExtern env ctor)
+  let known? := (runs.getState env).find? c
+  if let some (before, known) := known? then if before == place then return known
   let because (why : MessageData) : MessageData := .tagged `swapped m!"So far I can't look into a value of type '{c}', or make one. {why}, so the type doesn't say what's in memory."
-  for ctor in info.ctors do
-    if let some other := Compiler.getImplementedBy? env ctor then
-      return because <| if other == ctor ++ `_override && env.contains (c ++ `_impl) then "It has a computed field, and Lean makes it with constructors that keep that field too"
-        else m!"When a program runs, '{other}' takes the place of '{ctor}'"
-    if isExtern env ctor then return because m!"When a program runs, code that isn't Lean takes the place of '{ctor}'"
-  return none
+  let look : MetaM (Except MessageData (NameMap (Array Name))) := do
+    let mut all := {}
+    for ctor in info.ctors do
+      if let some other := Compiler.getImplementedBy? env ctor then
+        let some names ← computedIn? info ctor other | return .error (because m!"When a program runs, '{other}' takes the place of '{ctor}'")
+        all := all.insert ctor names
+      if isExtern env ctor then return .error (because m!"When a program runs, code that isn't Lean takes the place of '{ctor}'")
+    return .ok all
+  let found ← withoutModifyingState look
+  -- Somebody can put something in the place of a constructor later on. Then what's written down about the type isn't true any more, even if this is a computed field.
+  if let (some (_, .ok _), .ok _) := (known?, found) then return .error (because "Something else takes the place of its constructors than before")
+  modifyEnv (runs.modifyState · (·.insert c (place, found)))
+  return found
+
+/-- Why nobody can look into a value of this type, if Lean runs something in place of its constructors that we don't know. -/
+def swapped? (c : Name) : MetaM (Option MessageData) := return match ← whatRuns c with | .error why => some why | .ok _ => none
 
 def notSwapped (c : Name) : MetaM Unit := do if let some why ← swapped? c then throwError why
 
-/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too. -/
+/-- The computed fields that are in the cell of this constructor, in front of its own fields. A constructor without fields has no cell, so there are none. -/
+def hiddenIn (ctor : Name) : MetaM (Array Name) := do
+  let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  match ← whatRuns info.induct with
+  | .error why => throwError why
+  | .ok all => return (all.find? ctor).getD #[]
+
+/-- What's in those, for the value `e` that this constructor makes: `hash (Tm.one deep sub)`. -/
+def hiddenOf (e : Expr) : MetaM (Array Expr) := do
+  let .const ctor _ := e.getAppFn | throwError "not a constructor"
+  let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  (← hiddenIn ctor).mapM fun f => mkAppOptM f ((Array.replicate info.numParams none).push (some e))
+
+/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too, and so is how many calls something may take. -/
 def isWorld (type : Expr) : MetaM Bool := do
-  if type.isConstOf `LeanLean.Store then return true
+  if type.isConstOf `LeanLean.Store || type.isConstOf `LeanLean.Limit then return true
   if type.isAppOf ``ST.Internal.Void then return true
   let e ← match ← whnf type with
     | .proj ``Subtype 0 e => pure e
@@ -64,6 +121,9 @@ def isWorld (type : Expr) : MetaM Bool := do
 /-- Is there nothing of this left when the program runs? -/
 def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
 
+/-- What `rolesIn` has found out. That's asked for the same few types all the time, thousands of times for a long function. -/
+initialize rolesKnown : EnvExtension (NameMap (Array Nat)) ← registerEnvExtension (pure {}) (asyncMode := .local)
+
 mutual
 
 /-- What the fields of a constructor are. That comes from how the type was written down, so what a type like `List` holds is always a link. -/
@@ -71,6 +131,15 @@ partial def rolesOf (ctor : Name) : MetaM (Array Role) := do
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
   notSwapped info.induct
   forallTelescopeReducing info.type fun xs _ => (xs[info.numParams:].toArray).mapM fun x => do roleOf (← inferType x)
+
+/-- What's in the cell of a constructor, in the order that `leanLayout` wants: the computed fields first, and then the fields. -/
+partial def rolesInCell (ctor : Name) : MetaM (Array Role) := do
+  let hidden ← hiddenIn ctor
+  if hidden.isEmpty then return ← rolesOf ctor
+  let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
+  let first ← forallTelescopeReducing info.type fun xs _ => do
+    (← hiddenOf (mkAppN (mkConst ctor (info.levelParams.map .param)) xs)).mapM fun x => do roleOf (← inferType x)
+  return first ++ (← rolesOf ctor)
 
 partial def roleOf (type : Expr) : MetaM Role := do
   if ← isGoneType type then return .gone
@@ -94,14 +163,19 @@ partial def isChoice (c : Name) : MetaM Bool := do
   let empty ← info.ctors.allM fun ctor => return (← rolesIn ctor).isEmpty
   unless empty do return false
   notSwapped c
+  -- With a proof in it, it isn't only a name, and then it can have a computed field.
+  if ← info.ctors.anyM fun ctor => return !(← hiddenIn ctor).isEmpty then return false
   if info.ctors.length ≥ 256 then throwError "So far I can only describe a type with fewer than 256 names, and '{c}' has {info.ctors.length}."
   return true
 
 /-- The fields that are there when the program runs, each with its place. This doesn't look at what they are. -/
 partial def rolesIn (ctor : Name) : MetaM (Array Nat) := do
+  if let some there := (rolesKnown.getState (← getEnv)).find? ctor then return there
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
-  forallTelescopeReducing info.type fun xs _ => do
-    return (← (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!)))
+  let there ← forallTelescopeReducing info.type fun xs _ => do
+    (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!))
+  modifyEnv (rolesKnown.modifyState · (·.insert ctor there))
+  return there
 
 /-- A structure with only one thing in it, apart from proofs, is that thing. Lean's compiler does it this way, and it's the number of the field. -/
 partial def onlyField? (c : Name) : MetaM (Option Nat) := do
@@ -187,8 +261,9 @@ def makesException? (inst : Expr) : MetaM (Option Name) := do
         let none_ := mkApp (mkConst ``List.nil [0]) (mkApp (mkConst ``Piece) bits)
         return !((← isDefEq (mkApp4 (mkConst ``Passed.lent) α bits own x) none_) && (← isDefEq (mkApp5 (mkConst ``Passed.known) α bits own x y) (mkConst ``True)))
 
-/-- What Lean's own compiler says: where each field is, counted from the start of the cell. That's for the constructor itself, so it's only right if that one runs: see `swapped?`. -/
+/-- What Lean's own compiler says: where each part is, counted from the start of the cell. That's for the constructor that really runs: see `hiddenIn`. -/
 def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
+  let ctor := if (← hiddenIn ctor).isEmpty then ctor else ctor ++ `_impl
   let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
   let links := layout.ctorInfo.size + layout.ctorInfo.usize
   layout.fieldInfo.filterMapM fun
@@ -289,6 +364,17 @@ def anyLib {α : Type} (k : MetaM α) : MetaM α := do
 /-- What such a value is made of. -/
 def otherOf (lib x : Expr) : MetaM Expr := return mkAppN (mkConst ``Lib.other) ((← inferType lib).getAppArgs ++ #[lib, ← inferType x, x])
 
+/-- Another name for a number, like `def Data := UInt64`, goes in a register the same way. This writes that down, and says if it's one. -/
+def numberReady (name type : Expr) : MetaM Bool := do
+  let (.const d _, some c) := (name, type.getAppFn.constName?) | return false
+  unless d != c && (sizeOfNumber.any (·.1 == c) || c == ``Nat) do return false
+  withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
+    let goal := mkApp2 (mkConst ``Passed) name bits
+    if (← synthInstance? goal).isSome then return
+    let some i ← synthInstance? (mkApp2 (mkConst ``Passed) type bits) | return
+    addInstance (← define (d ++ `_passed) (← mkForallFVars #[bits] goal) (← mkLambdaFVars #[bits] i)) .global (eval_prio default)
+  return true
+
 mutual
 
 /-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe, except where something is known about the rest of the program: then that says what the value is made of. -/
@@ -388,14 +474,15 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
     | none => return some (linkedPart (← leftOut x))
 
 /-- What a value is made of, if this constructor made it from these fields. -/
-partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (same : Expr → Option Expr) : MetaM Expr := do
+partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (type : Expr) (same : Expr → Option Expr) : MetaM Expr := do
   let .ctorInfo ctor ← getConstInfo c | throwError "no constructor"
   if let some i ← onlyField? ctor.induct then
     if let some m := same fields[i]! then return m
     let α ← inferType fields[i]!
     let some i' ← madeOf? α working | return ← leftOut fields[i]!
     return mkApp3 (mkConst ``MadeOf.made) α i' fields[i]!
-  let roles ← rolesOf c
+  let roles ← rolesInCell c
+  let fields := (← hiddenOf (mkAppN (mkConst c type.getAppFn.constLevels!) (type.getAppArgs[:ctor.numParams].toArray ++ fields))) ++ fields
   -- Does Lean see it the same way?
   let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
   let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
@@ -459,6 +546,10 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
         let get ← mkLambdaFVars #[x] field
         let through := mkAppN (mkConst ``passedThrough) #[bits, α, type, inner, get, ← onceBy type get]
         discard <| instanceFor `_passed (← Core.betaReduce ((← unfoldDefinition? through).getD through)) (params.push bits) (insts ++ passed)
+  -- A computed field can have a type with a name of its own, like the `Expr.Data` that an `Expr` has.
+  for c in info.ctors do for f in ← hiddenIn c do
+    let type := (← getConstInfo f).type.getForallBody
+    unless type.hasLooseBVars do discard <| numberReady type (← whnf type)
   if info.ctors.length > 243 then throwError "'{name}' has too many constructors for me."
   forType info us fun params insts _ => do
     -- A tree can have an array of trees in it. Then what's made of the list inside that array isn't a chain of cells, but the row of things. The list could also be there by itself, so this is about both.
@@ -470,7 +561,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       if c == ``Array.mk then if let some m := same' fields[0]! then return mkApp (mkConst ``Made.array) (rowIn m)
       let known ← fields.mapM fun x => return (x, ← answer types (← inferType x))
       let same (x : Expr) := (same' x).map fun m => asMade (((known.find? (·.1 == x)).map (·.2)).getD madeType) m
-      let made ← madeWith working c fields same
+      let made ← madeWith working c fields type same
       unless (← answer types type).isAppOf ``Prod do return made
       let row ← if c == ``List.nil then pure (mkApp (mkConst ``List.nil [0]) madeType) else do
         let some more := same' fields[1]! | throwError "no list"
@@ -508,19 +599,31 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
 
 end
 
+/-- Is this `x.hash`, for a computed field? Then this is `x`. In a type that's only a choice between names there's no cell to keep it in, so there it's a function like any other. -/
+def asksHidden? (e : Expr) : MetaM (Option Expr) := do
+  let .const f _ := e.getAppFn | return none
+  unless Elab.ComputedFields.computedFieldAttr.hasTag (← getEnv) f && e.isApp do return none
+  let x := e.appArg!
+  let some c := (← whnf (← inferType x)).getAppFn.constName? | return none
+  let .inductInfo info ← getConstInfo c | return none
+  unless e.getAppNumArgs == info.numParams + info.numIndices + 1 do return none
+  let all ← info.ctors.anyM fun ctor => return (← hiddenIn ctor).contains f
+  return if all then some x else none
+
+/-- `x.hash` for a constructor without fields, like `Tm.leaf.hash`. That one isn't in memory, so it gets worked out. -/
+def workedOut (e : Expr) : MetaM Expr := do
+  let some e' ← unfoldDefinition? e | throwError "I can't look into this function:{indentExpr e}"
+  let e' ← whnfCore e'
+  if let some c := e'.getAppFn.constName? then if (← getEnv).find? c matches some (.opaqueInfo _) then
+    throwError "This isn't in memory, because a constructor without fields has no cell:{indentExpr e}\nLean works it out with '{.ofConstName c}', and doesn't say what that does. So I can't tell which number it is."
+  return e'
+
 /-- Get ready for all the types in here that are only a choice between names, or only one thing: those can go in a register. -/
 partial def getReady (type : Expr) : MetaM Unit := do
   let name := type
   let type ← whnf name
   let some c := type.getAppFn.constName? | return
-  -- Another name for a number, like `def Data := UInt64`, goes in a register the same way.
-  if let .const d _ := name then
-    if d != c && (sizeOfNumber.any (·.1 == c) || c == ``Nat) then
-      return ← withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
-        let goal := mkApp2 (mkConst ``Passed) name bits
-        if (← synthInstance? goal).isSome then return
-        let some i ← synthInstance? (mkApp2 (mkConst ``Passed) type bits) | return
-        addInstance (← define (d ++ `_passed) (← mkForallFVars #[bits] goal) (← mkLambdaFVars #[bits] i)) .global (eval_prio default)
+  if ← numberReady name type then return
   for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
   unless (← isChoice c) || (← onlyField? c).isSome do return
   if (← synthInstance? (← mkAppM ``MadeOf #[type])).isNone then discard <| madeOf? type

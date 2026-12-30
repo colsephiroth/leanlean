@@ -2,6 +2,9 @@ import LeanLean.Doings
 import LeanLean.Read
 import LeanLean.RowMade
 import LeanLean.RowWays
+import LeanLean.TextWays
+import LeanLean.MoreIters
+import LeanLean.PieceWays
 import LeanLean.BigText
 import LeanLean.Compile
 
@@ -90,7 +93,19 @@ def Doer.is (d : Doer) (t e : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) d.type (
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
   (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
-  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way)]
+  (``ForIn'.forIn', ``closed_dots), (``ForIn'.forIn', ``over_dots), (``ForIn'.forIn', ``over_closed_dots), (``ForIn'.forIn', ``up_dots), (``ForIn'.forIn', ``up_closed_dots),
+  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way),
+  (``Std.IteratorLoop.forIn, ``letters_way), (``Std.IteratorLoop.forIn, ``closed_way), (``Std.IteratorLoop.forIn, ``open_way), (``Std.IteratorLoop.forIn, ``pieces_way), (``Std.IteratorLoop.forIn, ``cut_way), (``Std.IteratorLoop.forIn, ``part_way),
+  (``Std.IteratorLoop.forIn, ``mapped_way), (``Std.IteratorLoop.forIn, ``filtered_way), (``Std.IteratorLoop.forIn, ``takeWhile_way), (``Std.IteratorLoop.forIn, ``iter_way), (``Std.IterM.toList, ``collect_way),
+  (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters),
+  (``String.Slice.copy, ``copy_way), (``String.Slice.contains, ``contains_way), (``String.Slice.contains, ``contains_letter_way), (``String.Slice.contains, ``contains_ask_way), (``String.Slice.all, ``all_fit_way), (``String.Slice.all, ``all_letter_way), (``String.Slice.all, ``all_ask_way)]
+
+-- What `overWalk` and the others do in one turn, and what gets smaller.
+run_cmd Lean.Elab.Command.liftTermElabM do
+  for (f, turn, steps, state) in [(``overWalk, ``overWalk_turn, 3, 7)] do
+    let measure ← forallTelescope (← getConstInfo f).type fun xs _ => do
+      mkLambdaFVars xs (mkApp4 (mkConst ``OneByOne.left) xs[0]! xs[1]! xs[steps]! xs[state]!)
+    modifyEnv (forLoops.addEntry · (f, measure, turn))
 
 /-- The other way to do `e`, and the proof that it's the same. -/
 def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -104,11 +119,12 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let args := e.getAppArgs
     let many := a.getAppNumArgs
     if args.size < many then continue
-    if ← isDefEq a (mkAppN e.getAppFn args[:many]) then
+    -- One argument after the other. If Lean gets to compare the two as a whole and one of them is off, it opens up the loop and runs it, and that can be very long.
+    if ← isDefEq a.getAppFn e.getAppFn <&&> (a.getAppArgs.zip args).allM fun (a, b) => isDefEq a b then
       let known ← xs.allM fun x => do if ← x.mvarId!.isAssigned then return true else lawful x
       unless known do continue
       let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
-      return some ((← instantiateMVars b).headBeta.beta args[many:], same)
+      return some ((← Core.betaReduce (← plainly (← instantiateMVars b))).beta args[many:], same)
   if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
   return none
 where
@@ -121,6 +137,22 @@ where
       let (ys, _, t) ← forallMetaTelescope (← inferType h)
       if ← withTransparency .default <| isDefEq t goal then return ← isDefEq x (mkAppN h ys)
     return false
+  /-- What an iterator is, and what it does, is written down with its kind. -/
+  plainly (e : Expr) : MetaM Expr := do
+    if (e.find? fun x => [``Walks.State, ``Walks.steps, ``Walks.enter, ``outcome].any x.isConstOf).isNone then return e
+    Meta.transform (← instantiateMVars e) (pre := fun x => do
+      if let (``outcome, #[_, y]) := x.getAppFnArgs then
+        let (``Subtype.mk, #[_, _, v, _]) := (← whnf (← mkAppM ``Std.Iterators.PostconditionT.operation #[y])).getAppFnArgs | return .continue
+        return .visit v.headBeta
+      let some i := [``Walks.State, ``Walks.steps, ``Walks.enter].findIdx? x.isAppOf | return .continue
+      let args := x.getAppArgs
+      unless args.size > 3 do return .continue
+      let there ← whnf args[3]!
+      unless there.isAppOf ``Walks.mk do return .continue
+      return .visit ((there.getArg! (3 + i)).beta args[4:]))
+      (post := fun x => return match x with
+        | .app (.app (.const ``ULift.down _) _) (.app (.app (.const ``ULift.up _) _) v) => .done v
+        | _ => .done x)
 
 /-- What's written already: the function, and the name of `does` for it. -/
 initialize doesFor : SimplePersistentEnvExtension (Expr × Name) (Array (Expr × Name)) ←
@@ -345,6 +377,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     if e' != e && !(← isMatcherAux e') then return ← same e'
     return ← matching e d app
   if let some (e', h) ← otherWay? e then return ← same e' (some h)
+  if let some e' ← default? e then return ← same e'
   -- A function: this one, one that has been written before, or a new one.
   let env ← getEnv
   let .defnInfo info ← getConstInfo c | throwError "There's no rule for what '{c}' does:{indentExpr e}"

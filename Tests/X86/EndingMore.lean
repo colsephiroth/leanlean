@@ -1,0 +1,18 @@
+import Tests.Ending
+import LeanLean.Making
+import LeanLean.Pool.Code
+
+/-! More functions from `Tests/Ending.lean` as x86-64 machine code. -/
+
+namespace Tests.Ending
+
+compile_def nextPrime
+compile_def merge
+compile_def turned
+compile_def path
+compile_def countDown
+compile_def halve
+compile_def countIO
+compile_def both
+
+end Tests.Ending

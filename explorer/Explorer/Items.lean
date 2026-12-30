@@ -134,10 +134,14 @@ where
 
 /-- The ways through a function, going by Lean's own equation for it. Without a choice, there's nothing to tell apart, and then there are none. -/
 def waysOf (f : Name) : MetaM (Array Way) := do
-  let some eq ← (try getUnfoldEqnFor? f (nonRec := true) catch _ => return none) | return #[]
-  let ways ← forallTelescope (← getConstInfo eq).type fun _ e => do
-    let some (_, _, rhs) := e.eq? | return #[]
-    waysIn f rhs #[] #[] #[]
+  -- What's too deep for Lean, like a list of a thousand things, has no equation. Then what's written there does.
+  let written : MetaM (Array Way) := do lambdaTelescope (← getConstInfoDefn f).value fun _ e => waysIn f e #[] #[] #[]
+  let ways ← tryCatchRuntimeEx (do
+      let some eq ← getUnfoldEqnFor? f (nonRec := true) | return #[]
+      forallTelescope (← getConstInfo eq).type fun _ e => do
+        let some (_, _, rhs) := e.eq? | return #[]
+        waysIn f rhs #[] #[] #[])
+    fun _ => written
   if ways.size < 2 then return #[]
   let mut out := #[]
   let mut seen : Std.HashMap String Nat := {}

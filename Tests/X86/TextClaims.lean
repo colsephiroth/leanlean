@@ -25,7 +25,7 @@ theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64
 def upper (s : String) : String := s.toUpper
 /--
 error: So far I can't look at the bytes of a string one by one, only at its letters:
-  str.1
+  x_1.1
 -/
 #guard_msgs in
 compile_def upper

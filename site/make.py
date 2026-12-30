@@ -342,7 +342,7 @@ def rests_on(i):
     """The trusted ideas that a definition or a theorem rests on, one bit each."""
     return finish(claims(i) | (BIT["checker"] if any(theorem(k) or ours[k]["axioms"] for k in same[i]) else 0))
 def finish(m):
-    if m & (BIT["x86"] | BIT["arm"] | BIT["linux"]): m |= BIT["works"]
+    if m & (BIT["x86"] | BIT["arm"] | BIT["linux"] | BIT.get("wasm", 0)): m |= BIT["works"]
     return m
 def tried(x):
     """What the claims in the tests of a part rest on. The tests aren't on the map, but they have the code that this part makes, and what that rests on."""

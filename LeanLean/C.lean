@@ -16,7 +16,7 @@ theorem f.compiled (real : RealChip) (trust_square : ∀ x, Returns (linuxOn rea
 **English:** if the C does what `square` says, then the whole program does what `f` says. The condition is about the very bytes that run, so it's either
 true or false, and nobody can swap them later. If it's false, the claim says nothing at all. That's why it has to be somewhere where everyone sees it.
 
-Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to thirty-five instructions, and C uses many more. For `linux`, the condition
+Why `linuxOn real` and not `linux`? Our description of the chip gives a meaning to forty-nine instructions, and C uses many more. For `linux`, the condition
 would be false for nearly all C, and then the claim would be empty. `linuxOn real` is a chip that does all that ours does, and more. On Arm it's the same, with `bareOn real` and `bare`.
 
 This file is about getting the bytes, and about seeing what a claim trusts. It isn't trusted itself: the claims say which bytes they mean.
@@ -368,6 +368,15 @@ partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.ge
   Meta.forallTelescopeReducing info.type fun _ type => do
     let type ← Meta.whnf type
     return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
+
+/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
+def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
+  | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
+  | _ => false
+where about (e : Expr) : Bool := match e.getAppFn.constName? with
+  -- For another computer, its name comes in between.
+  | some (.str g "within") => g == f || g.getPrefix == f
+  | _ => false
 
 /-! `#trusts` is in `Trusts.lean`. It has to know every kind of claim, and most of them come later than this file. -/
 

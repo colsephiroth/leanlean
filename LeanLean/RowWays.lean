@@ -301,6 +301,30 @@ theorem between_way [LawfulMonad m] (f : Nat → β → m (ForInStep β)) (start
   exact List.forIn'_congr this rfl (fun _ _ _ => rfl)
 end
 
+/-! ## Every other range of numbers
+
+`a...=b`, `*...n` and their relatives go through the same numbers as one `a'...b'`, so that's what they turn into first. The body can use that `i` is in the range. -/
+
+section
+open Std
+variable {m : Type → Type} [Monad m] [LawfulMonad m] (start stop : Nat) (a : β)
+theorem closed_dots (f : (i : Nat) → i ∈ (start...=stop) → β → m (ForInStep β)) :
+    forIn' (m := m) (start...=stop) a f = forIn' (m := m) (start...(stop + 1)) a fun i (h : i ∈ (start...(stop + 1))) => f i ⟨h.1, Nat.le_of_lt_succ h.2⟩ := by
+  rw [Rcc.forIn'_eq_forIn'_toList, Rco.forIn'_eq_forIn'_toList]; exact List.forIn'_congr Nat.toList_rcc_eq_toList_rco rfl fun _ _ _ => rfl
+theorem over_dots (f : (i : Nat) → i ∈ (start<...stop) → β → m (ForInStep β)) :
+    forIn' (m := m) (start<...stop) a f = forIn' (m := m) ((start + 1)...stop) a fun i (h : i ∈ ((start + 1)...stop)) => f i ⟨Nat.lt_of_succ_le h.1, h.2⟩ := by
+  rw [Roo.forIn'_eq_forIn'_toList, Rco.forIn'_eq_forIn'_toList]; exact List.forIn'_congr Nat.toList_roo_eq_toList_rco rfl fun _ _ _ => rfl
+theorem over_closed_dots (f : (i : Nat) → i ∈ (start<...=stop) → β → m (ForInStep β)) :
+    forIn' (m := m) (start<...=stop) a f = forIn' (m := m) ((start + 1)...(stop + 1)) a fun i (h : i ∈ ((start + 1)...(stop + 1))) => f i ⟨Nat.lt_of_succ_le h.1, Nat.le_of_lt_succ h.2⟩ := by
+  rw [Roc.forIn'_eq_forIn'_toList, Rco.forIn'_eq_forIn'_toList]; exact List.forIn'_congr Nat.toList_roc_eq_toList_rco rfl fun _ _ _ => rfl
+theorem up_dots (f : (i : Nat) → i ∈ (*...stop) → β → m (ForInStep β)) :
+    forIn' (m := m) (*...stop) a f = forIn' (m := m) (0...stop) a fun i (h : i ∈ (0...stop)) => f i h.2 := by
+  rw [Rio.forIn'_eq_forIn'_toList, Rco.forIn'_eq_forIn'_toList]; exact List.forIn'_congr Nat.toList_rio_eq_toList_rco rfl fun _ _ _ => rfl
+theorem up_closed_dots (f : (i : Nat) → i ∈ (*...=stop) → β → m (ForInStep β)) :
+    forIn' (m := m) (*...=stop) a f = forIn' (m := m) (0...(stop + 1)) a fun i (h : i ∈ (0...(stop + 1))) => f i (Nat.le_of_lt_succ h.2) := by
+  rw [Ric.forIn'_eq_forIn'_toList, Rco.forIn'_eq_forIn'_toList]; exact List.forIn'_congr Nat.toList_ric_eq_toList_rco rfl fun _ _ _ => rfl
+end
+
 /-! In `IO`, doing nothing first or last changes nothing, and it doesn't matter how a row of steps is put together. Lean's library doesn't say so yet. -/
 
 theorem lawful_est {ε σ : Type} : LawfulMonad (EST ε σ) := LawfulMonad.mk' _

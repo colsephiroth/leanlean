@@ -175,12 +175,12 @@ theorem checksum_can_be_proved : ∃ code, ∀ (b : Buf) (small : b.size < 2 ^ 6
 A claim about a call is worth something only if there is such a call. Here's one with two numbers, and one that needs stack. -/
 
 theorem larger_can_be_called (x y : UInt64) : Call linux larger.code 0 100 (x, y) (callWith larger.code x.toBitVec y.toBitVec) := by
-  refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim⟩
+  refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   intro i hi
   match i, hi with | 0, _ | 1, _ => rfl
 
 theorem sumTo_can_be_called : Call linux sumTo.code 0 100 (3 : Nat) (callWith sumTo.code 3 0) 96 := by
-  refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_⟩
+  refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_, fun _ _ => trivial, trivial⟩
   · intro i hi
     match i, hi with | 0, _ => rfl
   · have h : (a - (300 - BitVec.ofNat 64 96)).toNat < 96 := h

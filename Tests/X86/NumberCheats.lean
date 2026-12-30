@@ -64,7 +64,7 @@ theorem forgets_the_front : ¬ Does (fun x _ => x / 10) forgetsTheFront := by
   -- The same call, but with a 1 in `rdx`.
   let s : chip.S := ((tryTwo forgetsTheFront 17 5).1.set rdx 1, (tryTwo forgetsTheFront 17 5).2)
   have call : Call linux forgetsTheFront 0 100 ((17 : UInt64), (5 : UInt64)) s := by
-    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) 17 5, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim⟩
+    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) 17 5, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ | 1, _ => rfl
   exact caught_on (v := 1) (keeps 17 5) 9 call rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
 
@@ -103,7 +103,7 @@ example : Answers (1 >>> (64 : UInt64) : UInt64).toBitVec (runs 9 (tryTwo movesA
 theorem moves_around_in_circles : ¬ ∀ (a n : Nat), a < 2 ^ 64 → n < 2 ^ 64 → Returns linux movesAroundInCircles (a, n) (a >>> n) := by
   intro keeps
   have call : Call linux movesAroundInCircles 0 100 ((1 : Nat), (64 : Nat)) (tryTwo movesAroundInCircles 1 64) := by
-    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim⟩
+    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ | 1, _ => rfl
   exact caught_on (v := 0) (keeps 1 64 (by decide) (by decide)) 9 call rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
 
@@ -112,7 +112,7 @@ def forgetsToWrap : List Byte := assemble [.mov rax rdi, .mul rax rsi, .ret]
 theorem forgets_to_wrap : ¬ ∀ a b : UInt8, Returns linux forgetsToWrap (a, b) (a * b) := by
   intro keeps
   have call : Call linux forgetsToWrap 0 100 ((16 : UInt8), (16 : UInt8)) (tryTwo forgetsToWrap 16 16) := by
-    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim⟩
+    refine ⟨testMem_loaded (by decide), rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ | 1, _ => rfl
   exact caught_on (v := 0) (keeps 16 16) 9 call rfl rfl Nat.one_pos rfl (by decide +kernel) (by decide +kernel)
 
