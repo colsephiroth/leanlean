@@ -151,7 +151,7 @@ unsafe def run (asked : Asked) (config : Config) : CommandElabM UInt32 := do
   let kept ← if asked.only.isEmpty then keepUp asked.project entries asked.keep else pure #[]
   for l in wrong ++ kept do IO.println l
   if asked.check then for l in missing do IO.println l
-  let whole := (entries.filter fun e => !e.isPrivate && e.wrong.isEmpty && e.missing.isEmpty).size
+  let whole := (entries.filter (·.isWhole)).size
   IO.println s!"{entries.size} things that somebody wrote, {whole} of them with all their words. {wrong.size + kept.size} don't fit, and {missing.size} words are missing."
   return if wrong.isEmpty && kept.isEmpty then 0 else 1
 
