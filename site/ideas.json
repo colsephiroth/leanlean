@@ -725,7 +725,6 @@
      "names": {
       "k": "How many calls there may be inside of each other.",
       "once": "What the function does in one call.",
-      "w": "What the inner calls give.",
       "P": "That something gives nothing, or the right answer."
      }
     },

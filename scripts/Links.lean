@@ -40,9 +40,6 @@ partial def owner (env : Environment) (ours : Name → Bool) (n : Name) : Name :
     p := p.getPrefix
   return n
 
-/-- Lean's own three axioms. The end of the build has checked already that there are no others, so a walk can stop when it has all of them. -/
-def three : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
-
 /-! # What the compiler made
 
 The site's explorer shows the machine code of each compiled function next to the function itself, and which part made which instructions. All of it is read out of the compiled library:
@@ -792,30 +789,39 @@ unsafe def main (mods : List String) : IO Unit := do
     let isOurs := names.foldl (init := ({} : NameSet)) (·.insert ·)
     let modOf (n : Name) : Option Name := (env.getModuleIdxFor? n).map (env.header.moduleNames[·]!)
     let ours (n : Name) : Bool := (modOf n).any isOurs.contains
-    -- the axioms that something rests on, remembered for each constant
+    -- The axioms that something rests on. Each constant gets looked at once, after all that it uses. A type and its constructors name each other, so the type takes over what theirs use.
     let memo ← IO.mkRef ({} : Std.HashMap Name (Array Name))
     let axiomsOf (n : Name) : IO (Array Name) := do
-      if let some k := (← memo.get)[n]? then return k
-      let mut todo := #[n]
+      let needs (c : Name) : Array Name := match env.find? c with
+        | none => #[]
+        | some (.inductInfo v) => (v.all.foldl (fun l t => match env.find? t with
+            | some (.inductInfo t) => l ++ t.type.getUsedConstants ++ t.ctors.toArray.flatMap fun k => ((env.find? k).map (·.type.getUsedConstants)).getD #[]
+            | _ => l) #[]).filter (!v.all.contains ·)
+        | some (.ctorInfo v) => #[v.induct]
+        | some i => i.type.getUsedConstants ++ ((i.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      let mut todo : Array (Name × Option (Array Name)) := #[(n, none)]
+      -- Unsafe code can call itself in a circle. Then the second visit adds nothing.
       let mut seen : Std.HashSet Name := {}
-      let mut out : Array Name := #[]
-      while !todo.isEmpty && !three.all out.contains do
-        let c := todo.back!
+      while !todo.isEmpty do
+        let (c, uses?) := todo.back!
         todo := todo.pop
-        if seen.contains c then continue
-        seen := seen.insert c
-        if let some k := (← memo.get)[c]? then
-          for a in k do unless out.contains a do out := out.push a
-          continue
-        let some i := env.find? c | continue
-        if i matches .axiomInfo _ then out := out.push c
-        todo := todo ++ i.type.getUsedConstants
-        if let some v := i.value? (allowOpaque := true) then todo := todo ++ v.getUsedConstants
-        if let .inductInfo v := i then todo := todo ++ v.ctors.toArray
-      -- if nothing here rests on an axiom, that holds for all that was seen
-      if out.isEmpty then memo.modify fun m => seen.fold (fun m c => m.insert c #[]) m
-      memo.modify (·.insert n out)
-      return out
+        let known ← memo.get
+        if known.contains c then continue
+        if let some uses := uses? then
+          let start := if (env.find? c) matches some (.axiomInfo _) then #[c] else #[]
+          memo.modify (·.insert c (uses.foldl (fun out u => ((known[u]?).getD #[]).foldl (fun out a => if out.contains a then out else out.push a) out) start))
+        else unless seen.contains c do
+          seen := seen.insert c
+          let uses := needs c
+          todo := todo.push (c, some uses) ++ (uses.filter (!known.contains ·)).map (·, none)
+      return ((← memo.get)[n]?).getD #[]
+    -- Who wrote the thing that something belongs to. The same few come up again and again.
+    let owners ← IO.mkRef ({} : Std.HashMap Name Name)
+    let ownerOf (n : Name) : IO Name := do
+      if let some o := (← owners.get)[n]? then return o
+      let o := owner env ours n
+      owners.modify (·.insert n o)
+      return o
     let mut says : NameMap NameSet := {}
     let mut proof : NameMap NameSet := {}
     let mut kinds : NameMap String := {}
@@ -825,15 +831,11 @@ unsafe def main (mods : List String) : IO Unit := do
       for c in env.header.moduleData[idx]!.constNames do
         let some i := env.find? c | continue
         count := count + 1
-        let o := owner env ours c
-        let put (m : NameMap NameSet) (e : Expr) : NameMap NameSet := Id.run do
-          let mut s := (m.find? o).getD {}
-          for u in e.getUsedConstants do
-            let u := if ours u then owner env ours u else u
-            if u != o then s := s.insert u
-          return m.insert o s
-        if c == o || !(i matches .thmInfo _ | .defnInfo _ | .opaqueInfo _) then says := put says i.type else proof := put proof i.type
-        if let some v := i.value? (allowOpaque := true) then proof := put proof v
+        let o ← ownerOf c
+        let of (e : Expr) : IO (Array Name) := do return (← e.getUsedConstants.mapM fun u => if ours u then ownerOf u else pure u).filter (· != o)
+        let put (m : NameMap NameSet) (l : Array Name) : NameMap NameSet := m.insert o (l.foldl (·.insert ·) ((m.find? o).getD {}))
+        if c == o || !(i matches .thmInfo _ | .defnInfo _ | .opaqueInfo _) then says := put says (← of i.type) else proof := put proof (← of i.type)
+        if let some v := i.value? (allowOpaque := true) then proof := put proof (← of v)
         if c == o then
           kinds := kinds.insert o <| match i with
             | .thmInfo _ => "theorem" | .axiomInfo _ => "axiom" | .inductInfo _ => if isClass env c then "class" else if isStructure env c then "structure" else "inductive"
@@ -842,19 +844,23 @@ unsafe def main (mods : List String) : IO Unit := do
     let pretty : Options := (({} : Options).set `pp.fullNames false).set `pp.maxSteps 4000
     let mut lib : NameSet := {}
     let mut rows : Array Json := #[]
+    -- What a claim says takes the longest to write down, and each one is about itself only. So a few of them go at the same time.
+    let claims := (kinds.toList.toArray.filter fun (o, kind) => isMade o && !written env o && kind == "theorem").map (·.1)
+    let tasks ← (Array.range (claims.size / 200 + 1)).mapM fun k => IO.asTask do
+      (claims.extract (200 * k) (200 * k + 200)).mapM fun o => do
+        let (f, _) ← (Meta.MetaM.run' (do return (← PrettyPrinter.ppSignature o).fmt)).toIO { fileName := "", fileMap := default, options := pretty } { env }
+        return (o, f.pretty 100)
+    let mut shown : NameMap String := {}
+    for t in tasks do for (o, text) in ← IO.ofExcept t.get do shown := shown.insert o text
     for (o, kind) in kinds do
       let a := (says.find? o).getD {}
       let b := (proof.find? o).getD {}
       for u in a.toArray ++ b.toArray do unless ours u do lib := lib.insert u
       let r := declRangeExt.find? (level := .server) env o
       let doc ← findDocString? env o
-      let shown ← if isMade o && !written env o && kind == "theorem" then
-          let (f, _) ← (Meta.MetaM.run' (do return (← PrettyPrinter.ppSignature o).fmt)).toIO { fileName := "", fileMap := default, options := pretty } { env }
-          pure (some (f.pretty 100))
-        else pure none
       rows := rows.push <| Json.mkObj [("name", toString (unmangle o)), ("id", toString o), ("kind", kind), ("module", toString ((modOf o).getD .anonymous)), ("line", toJson (r.map (·.selectionRange.pos.line))), ("start", toJson (r.map (·.range.pos.line))), ("end", toJson (r.map (·.range.endPos.line))),
         ("made", toJson (isMade o && !written env o)),
-        ("doc", toJson doc), ("shown", toJson shown), ("says", toJson (a.toArray.map toString)), ("uses", toJson ((b.toArray.filter (!a.contains ·)).map toString)),
+        ("doc", toJson doc), ("shown", toJson (shown.find? o)), ("says", toJson (a.toArray.map toString)), ("uses", toJson ((b.toArray.filter (!a.contains ·)).map toString)),
         ("axioms", toJson ((← axiomsOf o).map toString))]
     let mut libRows : Array Json := #[]
     for u in lib do
