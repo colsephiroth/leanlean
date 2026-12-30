@@ -181,6 +181,7 @@
     "numbers",
     "choices",
     "loops",
+    "ends",
     "calls",
     "lending",
     "constants"
@@ -1159,6 +1160,100 @@
      "goal": "Lean may go through a loop once or a million times, depending on your file. One proof has to be good for all of that.",
      "math": "if one way through the function ends with starting over with x′, and Works(bytes, x′, y, n′) with n′ ≤ n, then Works(bytes, x, y, n)",
      "english": "One turn of a loop hands over to the next one. Lean already knows that something gets smaller each time, so that gets to an end."
+    }
+   ]
+  },
+  {
+   "id": "ends",
+   "name": "Functions that nobody proved to end",
+   "state": "built",
+   "does": "`while`, `repeat`, and functions with `partial_fixpoint`. The promise is about every call that ends, and says nothing about one that goes on forever.",
+   "why": "Ordinary programs often have a loop that ends for a reason that nobody wrote down. They shouldn't need a proof before they can run.",
+   "goal": "Lean's own source has many loops like that, for example where it goes on until nothing changes any more.",
+   "gap": "`partial` functions, a function that calls itself from inside of a loop, and two that call each other.",
+   "proof": [
+    {
+     "of": "LeanLean.Ends.each",
+     "name": "An answer is the right one",
+     "show": "Lean writes a second function, `within k`. That's what the first one comes to if there are at most `k` calls inside of each other, and otherwise nothing. This is why an answer from it is always the one that the first function gives.",
+     "start": "What the function does in one call, `once`, where the inner calls may give nothing. If they give nothing, or the right answers, then so does `once`.",
+     "steps": [
+      {
+       "say": "With no calls at all, there's no answer.",
+       "why": "So there's nothing that could be wrong."
+      },
+      {
+       "say": "One more call around it changes nothing about that.",
+       "why": "Say the inner calls give `w`. If that's nothing or the right answers, so if `P` is true for it, then `P` is also true for the call around them."
+      },
+      {
+       "say": "So it's true for every number of calls.",
+       "why": "It's true for none, and if it's true for `k`, it's true for one more.",
+       "code": "P nothing → (∀ w, P w → P (once w)) → ∀ k, P (Nat.repeat once k nothing)",
+       "math": "P(nothing), and P(w) ⇒ P(once(w)) for every w, so P(onceᵏ(nothing)) for every k"
+      }
+     ],
+     "end": "The promise about the machine code asks for an answer from `within`. With this, that's the answer that the function itself gives.",
+     "names": {
+      "k": "How many calls there may be inside of each other.",
+      "once": "What the function does in one call.",
+      "w": "What the inner calls give.",
+      "P": "That something gives nothing, or the right answer."
+     }
+    },
+    {
+     "of": "LeanLean.Ends.one_call",
+     "name": "The number of calls gets smaller",
+     "show": "The compiler needs something that gets smaller with each call. Here that's the number of calls that are left.",
+     "start": "A call with `k` more calls allowed, and `k` isn't 0.",
+     "steps": [
+      {
+       "say": "However `g` looks at the answer, what it sees is one call of `once`, around the same with `k − 1`.",
+       "why": "That's how it's put together: `once`, `k` times inside of itself.",
+       "code": "0 < k → g (Nat.repeat once k nothing) = g (once (Nat.repeat once (k - 1) nothing))",
+       "math": "k > 0 ⇒ g(onceᵏ(nothing)) = g(once(onceᵏ⁻¹(nothing)))"
+      },
+      {
+       "say": "So each inner call has one less.",
+       "why": "It's the same as for a function that Lean knows to end, and the rest of the compiler doesn't see a difference."
+      }
+     ],
+     "end": "The number is only there for the proof. When the program runs, nobody counts.",
+     "names": {
+      "k": "How many calls are left.",
+      "once": "What the function does in one call.",
+      "g": "Whatever looks at the answer."
+     }
+    }
+   ],
+   "on": [
+    "LeanLean/Ends.lean",
+    "LeanLean/Within.lean"
+   ],
+   "tried": [
+    "Tests/Ending.lean",
+    "Tests/X86/Ending.lean",
+    "Tests/X86/EndingMore.lean",
+    "Tests/X86/EndingClaims.lean",
+    "Tests/Arm/Ending.lean",
+    "Tests/Arm/EndingMore.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Ends.Gives",
+     "name": "Gives",
+     "purpose": "What it means that something gives nothing, or the right answer.",
+     "goal": "A loop in Lean's source may go on forever for all we know. This is what's left to say about it then.",
+     "math": "o = some r ⇒ y = r",
+     "english": "if `o` is an answer at all, it's `y`."
+    },
+    {
+     "lean": "LeanLean.Limit",
+     "name": "Limit",
+     "purpose": "How many calls inside of each other something may take. The code gets it like any other argument, and nothing is left of it when the program runs.",
+     "goal": "With it, a loop that nobody proved to end goes through the same compiler as every other one.",
+     "math": "k ∈ {0, 1, 2, …}",
+     "english": "`calls` is the largest number of calls that there may be inside of each other."
     }
    ]
   },

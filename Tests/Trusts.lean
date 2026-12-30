@@ -303,6 +303,15 @@ The proof is about calls where this holds:
 #guard_msgs in
 #trusts Tests.Refs.push
 
+/-! One that nobody proved to end. For Arm, `within` has the name of the chip in it. -/
+/--
+info: 'Tests.Ending.gcd' trusts no other code.
+The proof is about calls where this holds:
+- this call of 'Tests.Ending.gcd' ends. Nobody proved that every call does, and the claim says nothing about one that goes on forever
+-/
+#guard_msgs in
+#trusts Tests.Ending.gcd for arm
+
 /-! Whole programs. -/
 /--
 info: 'Tests.X86.Program.main' trusts no other code.

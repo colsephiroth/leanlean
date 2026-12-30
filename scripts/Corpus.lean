@@ -1,5 +1,6 @@
 import Lean
 import LeanLean.Making
+import LeanLean.Within
 import LeanLean.X86.MakeProgram
 import Said
 open Lean Meta Elab LeanLean.Compile.Command LeanLean.Compile
@@ -156,6 +157,9 @@ partial def auto (name : Name) (depth : Nat := 0) : TermElabM Name := do
     let before ← saveState
     try
       let _ : Size := ⟨64⟩
+      -- The claim about one that nobody proved to end is about the calls that do.
+      if (← getEnv).contains (name ++ `code) then return name
+      if ← Within.compileMaybe x86 (mkIdent (`_root_ ++ name)) name then return name
       let (f, name) ← decided x86 (mkIdent (`_root_ ++ name)) name
       unless (← getEnv).contains (name ++ `code) do compileEither x86 f name
       return name
@@ -170,7 +174,9 @@ partial def auto (name : Name) (depth : Nat := 0) : TermElabM Name := do
       | none =>
         -- Without an `@&`, the other way is through a pool, and what stops that is what counts.
         if msg.contains "can only borrow those" then
-          try let (f, _) ← decided x86 (mkIdent (`_root_ ++ name)) name; compileMaking x86 f
+          try
+            unless ← Within.compileMaybe x86 (mkIdent (`_root_ ++ name)) name (values := true) do
+              let (f, _) ← decided x86 (mkIdent (`_root_ ++ name)) name; compileMaking x86 f
           catch e' => before.restore; throw e'
         throw e
   return name
@@ -394,7 +400,8 @@ unsafe def tryCall (e : Expr) (next : IO Unit) : MetaM (String × String) := do
     args := args.push (← valueOf a)
   if (kinds.filter fun k => k != "d" && k != "h").size != args.size then throwError "{kinds} doesn't fit {args.size} arguments"
   let bytes (n : Name) : MetaM ByteArray := do return ((← bytesOf n).map fun b => UInt8.ofNat b.toNat).toByteArray
-  let block := compiled ++ `making ++ `block
+  let makes := if (← getEnv).contains (compiled ++ `run ++ `making) then compiled ++ `run else compiled
+  let block := makes ++ `making ++ `block
   let others ← if (← getEnv).contains block then bytes block else pure .empty
   let lean := say (← valueOf e) answer
   if lean.isEmpty then throwError "Lean gives no answer"

@@ -16,11 +16,19 @@ open Lean (Name Expr)
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
 
+/-- For a function that nobody proved to end, the code is made for `f.run`, and the claim is about `f`. A loop in it has a `run` of its own. -/
+def endingOf? (env : Lean.Environment) (f : Name) : Option Name :=
+  let (front, rest) := f.components.span (· != `run)
+  -- For Arm, both can have the name of the chip in them.
+  if rest.isEmpty || !env.contains (front.foldl (· ++ ·) .anonymous ++ `within) then none else some ((front.filter (· != `arm) ++ rest.tail).foldl (· ++ ·) .anonymous)
+
 open Lean Meta in
 /-- Every function that has code, for somebody outside. For a function that makes values, the compiler writes a second one with the pool in its hands, `f.making`, and the code is for that one. -/
 def forOthers : MetaM (List (Name × Compiled)) := do
   (callees.getState (← getEnv)).toList.filterMapM fun (f, c) => do
     if f.components.any fun part => "making_".isPrefixOf part.toString then return none
+    if let some outer := endingOf? (← getEnv) ((f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous) then
+      return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
     if f.components.contains `making then
       let outer := (f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous
       return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
@@ -95,8 +103,14 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
   let env ← getEnv
   let all := (callees.getState env).toList.filter fun (f, _) => f.components.any (· ∈ [`arm, `tinyArm, `otherArm]) == arm
   -- The claim about `f.making` is the one about `f`.
-  let whole (f : Name) := if f.components.contains `making then mainOf f else f
-  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (whole f) c)
+  let whole (f : Name) :=
+    let f := if f.components.contains `making then mainOf f else f
+    (endingOf? env f).getD f
+  let fateOf (f : Name) (c : Compiled) : MetaM Fate := do
+    -- A loop of its own, in one that nobody proved to end.
+    if (endingOf? env f).isSome && !env.contains (whole f ++ `compiled) then return .inside
+    fateOf (whole f) c
+  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (if f.components.contains `making then mainOf f else f) c)
   -- From the ones that run to everything that they have inside.
   let news := all.map (·.1) |>.filter fun f => f.components.any fun part => "making_new".isPrefixOf part.toString
   let mut seen : NameSet := {}
@@ -144,7 +158,9 @@ elab "called_on " chip:ident : term => do
 /-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep` and `upTo` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def Called.stacks (c : Called) : String :=
   let small : List (List Nat) :=
-    if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo] then (List.range 100).map fun n => [n]
+    -- For one that nobody proved to end, the second number says how many calls there may be inside of each other.
+    if (`Tests.Ending).isPrefixOf c.function then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, m + n + 2]
+    else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo] then (List.range 100).map fun n => [n]
     else if c.function = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if c.function ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if c.kind = "value" then (List.range 40).map fun n => [n]

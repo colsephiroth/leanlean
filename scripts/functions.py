@@ -106,6 +106,32 @@ ON_NUMBERS |= {
     "bytes": ([BYTE] * 2, on_bytes), "hexDigit": ([BYTE], lambda x: ord(f"{x % 16:x}")), "shiftRight": ([A, FAR], lambda a, n: a >> min(n, 64)),
     "shiftBoth": ([A, FAR], lambda a, n: ((a << min(n, 64)) % 2**64, a >> min(n, 64))), "natBits": ([A] * 2, lambda a, b: div(a, b)[0] & b),
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
+
+
+def steps(n):
+    """How many steps it takes to 1: half of it, or three times it and one more."""
+    count = 0
+    while n > 1:
+        n, count = n // 2 if n % 2 == 0 else 3 * n + 1, count + 1
+    return count
+
+
+def ways_out(n, m):
+    i = n
+    while i > 1:
+        if m and i % m == 5:
+            return i * 1000 % 2**64
+        i //= 2
+        if i == 7:
+            break
+        i -= i % 2
+    return i
+
+
+# Functions that nobody proved to end. Each of these calls does.
+ON_NUMBERS |= {
+    "Ending.steps": ([lambda: random.randrange(10**6)], steps), "Ending.gcd": ([A] * 2, math.gcd), "Ending.triangle": ([lambda: random.randrange(40)], lambda n: n * (n + 1) * (n + 2) // 6),
+    "Ending.waysOut": ([A, lambda: random.randrange(20)], ways_out), "Ending.stepsFrom": ([lambda: random.randrange(10**6), A], lambda n, count: count + steps(n))}
 # C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
 SIGNED = lambda x: (x % 256 ^ 128) - 128
 ON_NUMBERS |= {
@@ -1325,6 +1351,8 @@ class Pool:
             if self.word(w + 4, 4) != 16 + (253 << 24):
                 sys.exit("A reference isn't one any more.")
             return "ref", self.read(kind[1], link(0))
+        if kind[0] == "or text":
+            return self.read(kind[1], link(0)) if self.word(w + 7, 1) == 1 else ("error", self.read("text", link(0)))
         if kind[0] == "or error":
             # What comes of an `IO`. The errors here are all a `userError`, and that has number 18.
             if self.word(w + 7, 1) == 0:
@@ -2005,6 +2033,75 @@ def both(xs, ys, b):
 
 
 # The ones that may catch an error: what they get, what the answer is, everything that can come out, and how much memory they may ask for. If there's enough, the first one comes out. `None` is the error.
+
+
+def next_prime(n):
+    p = n + 1
+    while any(p % d == 0 for d in range(2, math.isqrt(p) + 1)):
+        p += 1
+    return p
+
+
+def shrink(n, xs):
+    while n > 10:
+        for x in xs:
+            n //= x + 1
+        n = max(n - 1, 0)
+    return n
+
+
+def all_below(limit, xs):
+    out = []
+    for x in xs:
+        while x > limit:
+            x //= 2
+        out.append(x)
+    return out
+
+
+def path(n, seen):
+    while n > 1:
+        n, seen = n // 2 if n % 2 == 0 else 3 * n + 1, [n] + seen
+    return seen
+
+
+def count_down(n):
+    count = 0
+    while n > 10:
+        if n == 13:
+            return "error", f"thirteen after {count}"
+        n, count = n - 3, count + 1
+    return count
+
+
+def halve(n, a):
+    while a > n:
+        a //= 2
+    return 0, a
+
+
+def halvings(n):
+    """How much room it takes at most to halve this again and again."""
+    return n.bit_length() * (number_room(n, words_of(n)) + 16)
+
+
+# Functions that nobody proved to end. Each of these calls does.
+MAKES |= {
+    "Ending.stepsBig": (["nat"], "nat", steps, lambda n: 200 * steps(n), None),
+    "Ending.digits": (["nat"], ARRAY, lambda n: [int(d) for d in str(n)[::-1]] if n else [], lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n), None),
+    "Ending.nextPrime": (["nat"], "nat", next_prime, lambda n: CONS + 16, None),
+    "Ending.allBelow": (["nat", ARRAY], ARRAY, all_below, lambda k, xs: room_for(0) + pushes(len(xs)) + sum(map(halvings, xs)), None),
+    "Ending.turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
+    "Ending.shrink": (["nat", ARRAY], "nat", shrink, lambda n, xs: 16 + 2 * adds(xs, 1), None),
+    "Ending.merge": ([NATS] * 2, NATS, None, lambda xs, ys: 2 * CONS * (len(xs) + len(ys)), None),
+    "Ending.firstSpace": ([("array", "letter")], ("option", "nat"), lambda xs: (xs.index(32),) if 32 in xs else None, lambda xs: 16, None),
+    "Ending.path": (["nat", NATS], NATS, path, lambda n, seen: CONS * steps(n), None),
+    "Ending.halfOfEven": (["nat"], ("option", "nat"), lambda n: (n // 2,), lambda n: 16 * (n + 1), None),
+    "Ending.countDown": (["nat"], ("or text", "nat"), count_down, lambda n: 400, None),
+    "Ending.halve": (["nat"] * 2, ("pair", "byte", "nat"), halve, lambda n, a: CONS + halvings(a), None),
+    "Ending.countIO": (["nat"], ("or error", "nat"), lambda n: ("error", "13") if n > 10 and n % 3 == 1 else n if n <= 10 else 9 + n % 3 - 3 * (n % 3 > 1), lambda n: 16 + 200, None),
+    "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Ending.")}
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
@@ -2133,6 +2230,15 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] = [x or 1 for x in xs[0]]
                     if xs[0] and random.random() < 0.5:
                         xs[0][random.randrange(len(xs[0]))] = 0
+                if name.startswith("Ending."):
+                    # These loops go on until something is small, and that shouldn't take thousands of turns.
+                    few_turns = {"stepsBig": 10**6, "nextPrime": 3000, "shrink": 300, "path": 20, "countDown": 60, "countIO": 60, "both": 10**6}
+                    if name_[7:] in few_turns:
+                        xs[0] = random.randrange(few_turns[name_[7:]])
+                    if name_ == "Ending.halfOfEven":
+                        xs[0] = 2 * few() % 24
+                    if name_ == "Ending.firstSpace" and random.random() < 0.7:
+                        xs[0] = [random.choice([x, 32]) for x in xs[0]]
                 if name == "Making.kindOf" and random.random() < 0.7:
                     xs[0] = [random.choice([0, -1, 5, -7]) for _ in range(random.randrange(3))]
                 if name == "Making.takenApart" and random.random() < 0.7:

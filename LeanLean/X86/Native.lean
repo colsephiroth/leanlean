@@ -174,6 +174,33 @@ def onlyWhenDeep (f : Name) (stack : Expr) : MetaM Bool := do
   let below := mkApp2 (mkConst ``Nat.blt) stack (mkRawNatLit (2 ^ 31))
   return Kernel.isDefEqGuarded (← getEnv) (← getLCtx) below (mkConst ``true)
 
+/-- The claim about a function that nobody proved to end is only about the calls that do, and Lean may make any call. With `f.ends`, the proof that all of them do, there's a claim about every call: `f.compiled_always`. -/
+def forEveryCall (name compiled : Name) : MetaM Name := do
+  let claim := (← getConstInfo compiled).type
+  let always := name ++ `compiled_always
+  if (← getEnv).contains always then return always
+  let some (type, proof) ← Meta.forallTelescope claim fun xs said => do
+      let some ends ← xs.findM? fun x => return saysItEnds name (← Meta.inferType x) | return none
+      let call := (← Meta.inferType ends).appFn!.appArg!.appArg!
+      let k := call.getAppArgs[0]!
+      let all := mkAppN (mkConst name) (call.getAppArgs[1:].toArray)
+      unless (← getEnv).contains given do
+        throwError "Nobody proved that every call of '{name}' ends, so the claim about its code is only about the calls that do. Lean could make one that doesn't.\n\
+          If every call ends, prove that and call it '{given}', and I'll take it from there. For{indentExpr all}\nit says{indentExpr (← Meta.mkAppM ``Exists #[← Meta.mkLambdaFVars #[k] (← Meta.inferType ends)])}"
+      let rest := xs.filter fun x => x != k && x != ends
+      let used (e : Expr) : Bool := (e.find? fun x => x == k || x == ends).isSome
+      if used said || (← rest.anyM fun x => return used (← Meta.inferType x)) then
+        throwError "How much of the stack '{name}' needs depends on how many calls there are inside of each other, and a normal Lean program doesn't check that. So far I can only use it there if it's a loop:{indentExpr said}"
+      let h := mkAppN (mkConst given) (call.getAppArgs[1:].toArray)
+      let proof ← Meta.mkAppM ``Exists.elim #[h, ← Meta.mkLambdaFVars #[k, ends] (mkAppN (mkConst compiled) xs)]
+      unless ← Meta.isDefEq (← Meta.inferType proof) said do throwError "'{given}' doesn't say that every call of '{name}' ends."
+      return some (← Meta.mkForallFVars rest said, ← Meta.mkLambdaFVars rest proof)
+    | return compiled
+  withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := always, levelParams := [], type := ← instantiateMVars type, value := ← instantiateMVars proof }
+  addDocStringCore always s!"The machine code of `{name}` comes back with the same answer, for every call, because `{given}` proves that each one ends."
+  return always
+where given := name ++ `ends
+
 /-- What `use_compiled` does. -/
 def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
@@ -196,7 +223,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       return (args, answer)
     unless (← getEnv).contains code do throwError "Compile it first, with compile_def."
     -- Then the claim: it has to be about this function and this code, for every argument.
-    let compiled := name ++ `compiled
+    let compiled ← forEveryCall name (name ++ `compiled)
     let says ← getConstInfo compiled
     let claim := says.type
     let trusts := (trusted claim).toArray.map (·.getPrefix)

@@ -39,6 +39,8 @@ import Tests.Arm.Refs
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ending
+import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Algebra

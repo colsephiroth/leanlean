@@ -369,6 +369,15 @@ partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.ge
     let type ← Meta.whnf type
     return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
 
+/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
+def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
+  | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
+  | _ => false
+where about (e : Expr) : Bool := match e.getAppFn.constName? with
+  -- For another computer, its name comes in between.
+  | some (.str g "within") => g == f || g.getPrefix == f
+  | _ => false
+
 /-! `#trusts` is in `Trusts.lean`. It has to know every kind of claim, and most of them come later than this file. -/
 
 end LeanLean.Compile.Command
