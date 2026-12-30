@@ -1,5 +1,6 @@
 import LeanLean.Cost
 import LeanLean.ReadNew
+import LeanLean.Quick
 import LeanLean.X86.Code
 import LeanLean.X86.Real
 import LeanLean.X86.Functions
@@ -50,28 +51,6 @@ def unpack : (count n : Nat) → List Byte
 
 `compile_def` works out the bytes of a function's own part once, with gaps for the calls, and proves that it does the right thing wherever it stands, if the functions that it calls stand further on. The code
 of a function has its own part and then the part of every function that it needs, each of them once, whoever calls it. For that, only the gaps have to be filled in. -/
-
-/-- The same bytes and the same gaps? -/
-def sameShape (s t : Shape) : Bool := sameBytes s.first t.first && gaps s.gaps t.gaps
-where
-  gaps : List (Option Nat × Nat × List Byte) → List (Option Nat × Nat × List Byte) → Bool
-    | [], [] => true
-    | (f, a, bs) :: s, (f', a', bs') :: t => (match f, f' with | none, none => true | some f, some f' => Nat.beq f f' | _, _ => false) && (Nat.beq a a' && (sameBytes bs bs' && gaps s t))
-    | _, _ => false
-
-theorem sameGaps_eq : ∀ {s t : List (Option Nat × Nat × List Byte)}, sameShape.gaps s t = true → s = t
-  | [], [], _ => rfl
-  | (f, a, bs) :: s, (f', a', bs') :: t, h => by
-    simp only [sameShape.gaps, Bool.and_eq_true] at h
-    have first : f = f' := by
-      match f, f', h.1 with
-      | none, none, _ => rfl
-      | some f, some f', h => exact congrArg some (Nat.eq_of_beq_eq_true h)
-    rw [first, Nat.eq_of_beq_eq_true h.2.1, sameBytes_eq h.2.2.1, sameGaps_eq h.2.2.2]
-theorem sameShape_eq {s t : Shape} (h : sameShape s t = true) : s = t := by
-  cases s; cases t
-  simp only [sameShape, Bool.and_eq_true] at h
-  rw [sameBytes_eq h.1, sameGaps_eq h.2]
 
 theorem size_append {a b : List Byte} {n k : Nat} (h : a.length = n) (more : b.length = k) : (a ++ b).length = n + k := by rw [List.length_append, h, more]
 
@@ -209,7 +188,11 @@ structure Leaf where
   rooms   : Array (Expr × Expr × Nat)
   gs      : Expr
   acts    : Expr
+  /-- The same, the newest first. -/
+  done    : Expr
   held    : Expr
+  /-- Where in `held` the memory of the answer is, or of the next argument. -/
+  spot    : Nat
   account : Expr
   /-- What the function comes to on this way, and why. -/
   value   : Expr
@@ -225,7 +208,7 @@ inductive Ways where
   | one (l : Leaf)
   | two (q : Question) (yes : Expr × Ways) (no : Expr × Ways)
 
-instance : Inhabited Leaf := ⟨⟨#[], #[], #[], default, default, default, default, default, none, .done #[] #[] 0 default default none, none, none⟩⟩
+instance : Inhabited Leaf := ⟨⟨#[], #[], #[], default, default, default, default, 0, default, default, none, .done #[] #[] 0 default default none, none, none⟩⟩
 
 /-- The argument, taken apart as far as there are permissions in it. -/
 partial def openUp (x : Expr) (put : (hole piece : Expr) → ReadM Unit) : ReadM Expr := do
@@ -256,10 +239,10 @@ def lastLine (s : Reading) (value : Expr) (finish : Finish) : ReadM Expr := do
   let memory := match finish with | .done _ _ _ _ memory _ => memory | .again _ _ _ _ _ memory .. => memory
   let piece := s.tokens[line]!.piece
   let last ← memoryPiece <| match finish with | .done .. => value | .again _ _ came .. => came
-  let (_, back) := (s.acts.zip s.backs).foldr (init := (([] : List Expr), sized ``gives_nil)) fun (a, h) (as, hs) =>
-    (a :: as, mkAppN (sized ``gives_more) #[a, listOf (sized ``Act) as, h.get!, hs])
-  return mkAppN (sized ``Account.all_kept) #[r.start, r.lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, back, mkNatLit line, piece, isThere piece,
-    rflTrue, last, memory]
+  -- The newest one comes first, as in `done`.
+  let (_, back) := (s.acts.zip s.backs).foldl (init := (listOf (sized ``Act) [], sized ``gives_nil)) fun (as, hs) (a, h) =>
+    (mkApp3 (mkConst ``List.cons [0]) (sized ``Act) a as, mkAppN (sized ``gives_more) #[a, as, h.get!, hs])
+  return mkAppN (sized ``Ledger.all_kept) #[r.start, r.lent, s.done, piece, s.account, back, last, memory]
 
 /-- The arguments of the next round, the way they come in. -/
 def nextParts (args : Array Expr) : ReadM (Array Expr) := do
@@ -277,7 +260,7 @@ def begin_ (parts : Array Expr) (owned : Array (Expr × Nat)) : ReadM Unit := do
   if parts.size > 1 && owned.size ≤ 1 && r.new?.isNone then
     let (m, h) ← memoryOf parts.toList own?
     let piece := erased r.start
-    account ``Account.as #[mkNatLit 0, piece, isThere piece, erased m, mkApp3 (sized ``same_piece) r.start m h]
+    account ``Ledger.as #[mkNatLit 0, piece, isThere piece, erased m, mkApp3 (sized ``same_piece) r.start m h]
     crossOff 0
     modify fun s => { s with tokens := s.tokens.push { hole := mkConst ``Unit, term := mkConst ``Unit, piece := erased m } }
   let only := (← get).tokens.size - 1
@@ -339,7 +322,7 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
         let some (i, _) ← gather? came | throwError "There's no heap here."
         let s ← get
         let m' ← memoryPiece came
-        let mine := mkAppN (sized ``Account.mine) #[r.start, r.lent, listOf (sized ``Act) s.acts.toList, heldList s.tokens, s.account, mkNatLit i, s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
+        let mine := mkAppN (sized ``Ledger.mine) #[r.start, r.lent, s.done, heldList s.tokens, s.account, mkNatLit (s.spot i), s.tokens[i]!.piece, isThere s.tokens[i]!.piece,
           m', ← isOut m']
         let all' := .lam `a addressType (mkApp2 (sized ``Piece.Has) m' (.bvar 0)) .default
         let goes := mkAppN (sized ``Asks.Goes.mono) #[β, all, all', w.now, w.heap, h', a, me.goes, mine]
@@ -417,7 +400,9 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
     rooms := ← s.rooms.mapM fun (mark, n, i) => return (mark, ← all n, i)
     gs := ← all r.gs
     acts := ← all (listOf (sized ``Act) s.acts.toList)
+    done := ← all s.done
     held := ← all (heldList s.tokens)
+    spot := s.spot (match finish with | .done _ _ line .. => line | .again _ _ _ line .. => line)
     account := ← all s.account
     value := ← all found.val
     same? := ← found.same?.mapM all
@@ -1025,7 +1010,7 @@ where
     let xs := wordsOf (← inferType came) (← instOf came) came
     let compile (f : Name) : MetaM Unit := withLCtx outside instances do compileWith f (← getConstInfo f) trust? (made := true)
     stands.set {}
-    let reader : Reader := { backend, places, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none, steps := ← IO.mkRef 0, spoken := ← IO.mkRef {} }
+    let reader : Reader := { backend, places, self := name, loop?, target, trust?, params, own := own.size, came, words, xs, start, whole := allWhole fitsAre[:always.size], lent, gs := default, fits, trail := #[], compile, new? := new?.map fun _ => m, mark := ← IO.mkRef none, steps := ← IO.mkRef 0, spoken := ← IO.mkRef { root? := name ++ backend.names } }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let (body, unfolds?) ← if loop?.isSome then do
         let eq? ← match forLoop? (← getEnv) name with
@@ -1038,7 +1023,7 @@ where
       else do
         let args ← withSize name own
         pure (((info.value?.map (·.beta args)).getD y), none)
-    let first : Reading := { account := mkApp2 (sized ``Account.begin) start lent }
+    let first : Reading := { account := mkApp2 (sized ``Ledger.begin) start lent, done := listOf (sized ``Act) [] }
     let shared ← IO.mkRef first
     let reader := { reader with unfolds? }
     -- A function that has a pool calls others all the time, so there it always pays to forget what's not needed any more. For any other function that's only for when it doesn't fit.
@@ -1256,7 +1241,7 @@ where
     Lean.Compiler.CSimp.add (program ++ `shape ++ `eq_packed) .global
     -- The only place where the checker works out the bytes.
     let shapeOf := backend.of ``Pieces.shape #[mkNatLit p.count, tree]
-    check name (program ++ `shape_is) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shapeOf shape) (mkApp3 (mkConst ``sameShape_eq) shapeOf shape rflTrue)
+    check name (program ++ `shape_is) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shapeOf shape) (backend.of ``Pieces.is_shape #[mkNatLit p.count, tree, shape, rflTrue, rflTrue])
     let length := (backend.filled (fun _ => 0) gapsShape).length
     check name (program ++ `size) (← withLocalDeclD `at_ nat fun a => withLocalDeclD `begins (mkApp (mkConst ``List [0]) nat) fun b => do
         mkForallFVars #[a, b] (mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) (backend.of ``Pieces.put #[a, b, shape])) (mkNatLit length)))
@@ -1370,13 +1355,13 @@ where
         let args := does.getAppArgs
         return mkApp4 (mkConst ``Exists.intro [1]) c.answer (mkAppN (sized ``Asks.Ends) ends) y (mkAppN (sized ``Asks.Ends.mk) (ends.push y ++ args[args.size - 3:].toArray ++ #[goes, head]))
       let proof ← match l.finish with
-        | .done answer words line piece memory whole? => do
+        | .done answer words _ piece memory whole? => do
           let nil := mkApp2 (sized ``none_are) c.xs l.gs
           let (_, _, gives) := (answer.zip words).foldr (init := (([] : List Num), ([] : List Expr), nil)) fun ((n, h), w) (ns, ws, rest) =>
             (n :: ns, w :: ws, mkAppN (sized ``more_are) #[c.xs, l.gs, toExpr n, toExpr ns, w, listOf (mkConst ``Word) ws, h, rest])
           let over := rflOf (mkApp (mkConst ``List [0]) (sized ``Piece)) (pieces [])
           let w := mkAppN (mkConst ``Pieces.Way.done) #[c.target, mkConst backend.pieces, c.type, c.inst, c.speaks, P, c.answer, c.answerInst, c.came, l.value, l.gs, S, l.acts, g,
-            toExpr (answer.map (·.1)).toList, way, gives, l.held, l.account, mkNatLit line, piece, isThere piece, memory, over]
+            toExpr (answer.map (·.1)).toList, way, gives, l.done, l.held, l.account, rflOf (mkApp (mkConst ``List [0]) (sized ``Act)) l.acts, mkNatLit l.spot, piece, isThere piece, memory, over]
           let w := match same? with
             | none => w
             | some h => mkAppN (sized ``Works.answers) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, l.value, S, mkConst ``False, h, w]
@@ -1387,7 +1372,7 @@ where
             | none => l.keeps?.get!
             | some h => mkAppN (sized ``Keeps.answers) #[c.type, c.answer, c.inst, c.answerInst, c.came, y, l.value, h, l.keeps?.get!]
           more y <| mkAppN (sized ``Does.mk) (does c.came y S ++ #[w, h, k])
-        | .again args gives came line piece memory loans k => do
+        | .again args gives came _ piece memory loans k => do
           let me := calls[k]!
           let some it := it | throwError "no loop"
           let (S', y') := (← stackAt me.args, ← answerAt me.args)
@@ -1396,7 +1381,7 @@ where
           let (first, second) := (of 0, of 1)
           let less ← stack.noDeeper loop? params me.args S me.less
           let w := mkAppN (mkConst ``Pieces.Way.again) #[c.target, mkConst backend.pieces, c.type, c.inst, c.speaks, P, c.answer, (cameAt me.args).1, c.answerInst, (cameAt me.args).2, c.came, came, y', l.gs, S, S', l.acts, g,
-            toExpr args, way, gives, l.held, l.account, mkNatLit line, piece, isThere piece, memory, loans, less, first]
+            toExpr args, way, gives, l.done, l.held, l.account, rflOf (mkApp (mkConst ``List [0]) (sized ``Act)) l.acts, mkNatLit l.spot, piece, isThere piece, memory, loans, less, first]
           let w ← if new?.isSome then pure w else do
             let some h := same? | throwError "no equation"
             pure <| mkAppN (sized ``Works.answers) #[c.target, c.type, c.answer, c.inst, c.answerInst, whole, c.came, y, y', S, mkConst ``False, h, w]

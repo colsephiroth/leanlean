@@ -2,14 +2,14 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**15 of 181 programs compile whole, and 136 of their 509 functions. 703 of 703 calls give the same answer as Lean's own code.**
+**17 of 181 programs compile whole, and 139 of their 509 functions. 710 of 710 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 44 | 24 | 61 | Compiling takes too long, or too much memory |
 | 43 | 27 | 53 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
+| 39 | 18 | 52 | Compiling takes too long, or too much memory |
 | 23 | 13 | 43 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 18 | 2 | 56 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
 | 15 | 3 | 44 | A `match` where it can't rule out a case, or a condition that it can't prove |
@@ -20,14 +20,14 @@
 | 9 | 3 | 11 | Answers that Lean makes up when there's none: `xs[i]!`, `toNat!`, `head!` |
 | 8 | 5 | 15 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
 | 8 | 0 | 10 | Something else |
+| 8 | 4 | 11 | Pieces of strings, and their bytes |
 | 6 | 3 | 13 | `USize` |
 | 6 | 3 | 19 | Making a `ByteArray` or a `FloatArray` |
-| 6 | 2 | 8 | Pieces of strings, and their bytes |
 | 5 | 4 | 6 | Fractions, `Rat` |
 | 5 | 3 | 8 | `TreeMap` and `TreeSet` |
+| 4 | 1 | 6 | Too much to remember at once for the registers |
 | 3 | 0 | 8 | Functions that call each other |
 | 3 | 2 | 17 | Numbers with a decimal point, `Float` |
-| 2 | 0 | 4 | Too much to remember at once for the registers |
 | 1 | 0 | 2 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 1 | 1 | 3 | Hash maps and hash sets, which need `USize` and a hash |
 
@@ -35,14 +35,15 @@
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 10 of 93 | 49 of 185 |
-| `compile` | 5 of 75 | 57 of 220 |
+| `HumanEval` | 11 of 93 | 51 of 185 |
+| `compile` | 6 of 75 | 58 of 220 |
 | `compile_bench` | 0 of 13 | 30 of 104 |
 
 ## What compiles whole
 
 - HumanEval/HumanEval102
 - HumanEval/HumanEval114
+- HumanEval/HumanEval12
 - HumanEval/HumanEval139
 - HumanEval/HumanEval28
 - HumanEval/HumanEval3
@@ -54,72 +55,9 @@
 - compile/534
 - compile/escape
 - compile/link_lake
+- compile/module
 - compile/t1
 - compile/unreachable
-
-## Compiling takes too long, or too much memory
-
-- HumanEval/HumanEval109, `countBreakPoints`: too slow
-- HumanEval/HumanEval109, `move_one_ball`: too slow
-- HumanEval/HumanEval110, `VectorPair.exchange`: too slow
-- HumanEval/HumanEval12, `List.argmax`: too slow
-- HumanEval/HumanEval12, `List.argmax?`: too slow
-- HumanEval/HumanEval121, `solution`: too much memory
-- HumanEval/HumanEval122, `intToString`: too slow
-- HumanEval/HumanEval128, `prodSigns`: too slow
-- HumanEval/HumanEval133, `sumSquares`: too slow
-- HumanEval/HumanEval155, `Nat.digits`: too slow
-- HumanEval/HumanEval155, `Tally.count`: too slow
-- HumanEval/HumanEval155, `Tally.evenOddCount`: too slow
-- HumanEval/HumanEval156, `intToMiniRoman2`: too slow
-- HumanEval/HumanEval35, `maxElement`: too slow
-- HumanEval/HumanEval44, `changeBase`: too slow
-- HumanEval/HumanEval49, `modp`: too slow
-- HumanEval/HumanEval50, `encodeShift`: too slow
-- HumanEval/HumanEval50, `decodeShift`: too slow
-- HumanEval/HumanEval77, `isCubeOfRange`: too slow
-- HumanEval/HumanEval77, `isCube`: too slow
-- HumanEval/HumanEval89, `encrypt`: too slow
-- compile/array_mark_linear, `main`: too slow
-- compile/array_mark_linear_copy, `main`: too slow
-- compile/array_test, `main`: too slow
-- compile/bigctor, `mkFoo`: too slow
-- compile/bigctor, `Foo.yy10`: too slow
-- compile/bitvec_zero_counts, `main`: too slow
-- compile/bytearray_order, `instBEqResults.beq`: too slow
-- compile/bytearray_order, `viaArray`: too slow
-- compile/bytearray_order, `report`: too slow
-- compile/bytearray_order, `boundaries`: too much memory
-- compile/closure_bug1, `f`: too slow
-- compile/closure_bug2, `f`: too slow
-- compile/closure_bug3, `f`: too slow
-- compile/closure_bug4, `f`: too slow
-- compile/closure_bug5, `f`: too slow
-- compile/closure_bug6, `f`: too slow
-- compile/closure_bug7, `f`: too slow
-- compile/closure_bug8, `f`: too slow
-- compile/float_cases_bug, `main`: too slow
-- compile/lazylist, `main`: too slow
-- compile/map_big, `main`: too much memory
-- compile/module, `main`: too slow
-- compile/nat_shiftl, `main`: too much memory
-- compile/nat_shiftr, `main`: too much memory
-- compile/partial, `main`: too slow
-- compile/qsortBadLt, `main`: too much memory
-- compile/slice_order, `instBEqResults.beq`: too slow
-- compile/slice_order, `report`: too slow
-- compile/slice_order, `boundaries`: too much memory
-- compile/str, `showChars`: too slow
-- compile/str, `main`: too slow
-- compile/strictAndOr, `main`: too slow
-- compile/thunk, `test`: too slow
-- compile/trigraphs, `main`: too slow
-- compile_bench/iterators, `longChainOfCombinators`: too slow
-- compile_bench/iterators, `isolatedSteppedRange`: too much memory
-- compile_bench/unionfind, `mk`: too slow
-- compile_bench/unionfind, `mkNodes`: too slow
-- compile_bench/unionfind, `test`: too slow
-- compile_bench/unionfind, `main`: too slow
 
 ## Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!`
 
@@ -176,6 +114,61 @@
 - compile_bench/nat_repr, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - compile_bench/rbmap_checkpoint, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
 - compile_bench/rbmap_checkpoint2, `main`: [proof] I can't look into 'Std.IteratorLoop.defaultImplementation._proof_1'.
+
+## Compiling takes too long, or too much memory
+
+- HumanEval/HumanEval109, `countBreakPoints`: too slow
+- HumanEval/HumanEval109, `move_one_ball`: too slow
+- HumanEval/HumanEval110, `VectorPair.exchange`: too slow
+- HumanEval/HumanEval121, `solution`: too much memory
+- HumanEval/HumanEval122, `intToString`: too slow
+- HumanEval/HumanEval128, `prodSigns`: too slow
+- HumanEval/HumanEval133, `sumSquares`: too slow
+- HumanEval/HumanEval155, `Nat.digits`: too slow
+- HumanEval/HumanEval155, `Tally.count`: too slow
+- HumanEval/HumanEval155, `Tally.evenOddCount`: too slow
+- HumanEval/HumanEval156, `intToMiniRoman2`: too slow
+- HumanEval/HumanEval35, `maxElement`: too slow
+- HumanEval/HumanEval44, `changeBase`: too slow
+- HumanEval/HumanEval49, `modp`: too slow
+- HumanEval/HumanEval77, `isCubeOfRange`: too slow
+- HumanEval/HumanEval77, `isCube`: too slow
+- compile/array_mark_linear, `main`: too slow
+- compile/array_mark_linear_copy, `main`: too slow
+- compile/array_test, `main`: too slow
+- compile/bigctor, `Foo.yy10`: too slow
+- compile/bytearray_order, `instBEqResults.beq`: too slow
+- compile/bytearray_order, `viaArray`: too slow
+- compile/bytearray_order, `report`: too slow
+- compile/bytearray_order, `boundaries`: too much memory
+- compile/closure_bug1, `f`: too slow
+- compile/closure_bug2, `f`: too slow
+- compile/closure_bug3, `f`: too slow
+- compile/closure_bug4, `f`: too slow
+- compile/closure_bug5, `f`: too slow
+- compile/closure_bug6, `f`: too slow
+- compile/closure_bug7, `f`: too slow
+- compile/closure_bug8, `f`: too slow
+- compile/float_cases_bug, `main`: too slow
+- compile/lazylist, `main`: too slow
+- compile/map_big, `main`: too much memory
+- compile/nat_shiftl, `main`: too much memory
+- compile/nat_shiftr, `main`: too slow
+- compile/partial, `main`: too slow
+- compile/qsortBadLt, `main`: too much memory
+- compile/slice_order, `instBEqResults.beq`: too slow
+- compile/slice_order, `report`: too slow
+- compile/slice_order, `boundaries`: too much memory
+- compile/str, `main`: too slow
+- compile/strictAndOr, `main`: too slow
+- compile/thunk, `test`: too slow
+- compile/trigraphs, `main`: too slow
+- compile_bench/iterators, `longChainOfCombinators`: too slow
+- compile_bench/iterators, `isolatedSteppedRange`: too much memory
+- compile_bench/unionfind, `mk`: too slow
+- compile_bench/unionfind, `mkNodes`: too slow
+- compile_bench/unionfind, `test`: too slow
+- compile_bench/unionfind, `main`: too slow
 
 ## Ranges like `1...=n`, and iterators like `xs.iter`
 
@@ -461,6 +454,20 @@
 - compile/thunk, `main`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v✝; List.foldl Nat.add 0 xs }
 - compile_bench/unionfind, `ExceptT'.lift`: I lost this value: x
 
+## Pieces of strings, and their bytes
+
+- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
+- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
+- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
+- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+
 ## `USize`
 
 - compile/phashmap, `delLess`: So far I can't make this in one go: { toBitVec := BitVec.ofNat System.Platform.numBits v✝ }
@@ -499,17 +506,6 @@
 - compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 - compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 
-## Pieces of strings, and their bytes
-
-- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: str.1
-- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
-- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
-- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
-
 ## Fractions, `Rat`
 
 - HumanEval/HumanEval0, `hasCloseElements`: I can't see that this gets smaller: v✝.size lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : Std.Slice (Std.Slice.Internal.SubarrayData Rat) hasCloseElements.making_mergeSort.room : (x_1_1 : Std.Slice (Std.Slice.Int
@@ -529,6 +525,15 @@
 - HumanEval/HumanEval58, `common`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `search`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
+
+## Too much to remember at once for the registers
+
+- compile/bitvec_zero_counts, `main`: 'said.making_eachNumber_3' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
 
 ## Functions that call each other
 
@@ -560,13 +565,6 @@
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: So far I can't do this with a value of this type: optParam Float 0.2
 - compile_bench/workspaceSymbolsNewRanges, `bench`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
 - compile_bench/workspaceSymbolsNewRanges, `main`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
-
-## Too much to remember at once for the registers
-
-- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
-- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
 
 ## Calling a function that works for any type and calls itself, like `List.replicate`
 

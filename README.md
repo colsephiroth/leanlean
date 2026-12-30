@@ -309,12 +309,14 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | | `LeanLean/PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
 | 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
 | 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
+| 5 | `LeanLean/Ledger.lean` | the same account with only what's still there, so that checking it takes much less time |
 | 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
 | 5 | `LeanLean/Middle.lean` | the small language between Lean and machine code, and what it means |
 | 5 | `LeanLean/Loop.lean` | what a `for` loop is, as a function that calls itself |
 | 5 | `LeanLean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
 | 5 | `LeanLean/Chip.lean` | part of the compiler's proof: what it has to know about a chip with registers |
 | 5 | `LeanLean/Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
+| 5 | `LeanLean/Quick.lean` | working out the same bytes in fewer steps, for Lean's proof checker |
 | 5 | `LeanLean/Real.lean` | what's proved for our description of a chip holds on every real one |
 | 5 | `LeanLean/C.lean` | getting the bytes of a C function |
 | 5 | `LeanLean/Speaks.lean` | giving a long part of a proof a name, with only what it really needs |

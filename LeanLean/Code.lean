@@ -1,4 +1,5 @@
 import LeanLean.Chip
+import LeanLean.Ledger
 import LeanLean.Middle
 
 /-! # Layer 5: from the middle to machine code, with the proof
@@ -1536,9 +1537,10 @@ theorem Way.arrive (K : Speaks P.toChip P.calls T) {p : Whole} {x : α} {gs : Li
 memory on that way, and a line in it for the memory of `y`. If the numbers at the end are those of `y`, then the code gives back `y`, and it's Safe. -/
 theorem Way.done (K : Speaks P.toChip P.calls T) {p : Whole} {β : Type} [Passed β] {x : α} {y : β} {gs : List (Got 64)} {n : Nat} {ws : List (Act 64)} {g : Nat} {answer : List Num}
     (w : Way P T p x gs n ws g (.done answer)) (gives : answer.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 y)
-    {held : List (Option (Erased (Piece 64)))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
-    (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out)
+    {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)
+    (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some last) (memory : Passed.memory y = last.out)
     (over : (Passed.lent y : List (Piece 64)) = []) : Works T p.bytes x y n False := by
+  obtain ⟨_, i, account, hi⟩ := ledger.account is i hi
   refine works_if x y n False account i hi memory over fun place back s call _ true_ within => ?_
   have room := w.rooms K call
   have few := w.few
@@ -1592,9 +1594,10 @@ theorem Way.done (K : Speaks P.toChip P.calls T) {p : Whole} {β : Type} [Passed
 way, so it doesn't matter how often that happens. -/
 theorem Way.again (K : Speaks P.toChip P.calls T) {p : Whole} {β γ : Type} [Passed β] [Passed γ] {x : α} {x' : γ} {y : β} {gs : List (Got 64)} {n n' : Nat} {ws : List (Act 64)} {g : Nat}
     {args : List Num} (w : Way P T p x gs n ws g (.again args)) (gives : args.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 x')
-    {held : List (Option (Erased (Piece 64)))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
-    (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some (some last)) (memory : Passed.memory x' = last.out)
+    {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)
+    (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some last) (memory : Passed.memory x' = last.out)
     (loans : ∀ l ∈ (Passed.lent x' : List (Piece 64)), l ∈ (Passed.lent x : List (Piece 64))) (less : n' ≤ n) (next : Works T p.bytes x' y n' False) : Works T p.bytes x y n False := by
+  obtain ⟨_, i, account, hi⟩ := ledger.account is i hi
   have r := account.right
   have mine (a : Word) (h : (Passed.memory x').Has a) : (Passed.memory x).Has a := r.part i last hi a (memory ▸ h)
   have lends (a : Word) : Passed.Lends x' a → Passed.Lends x a := fun ⟨l, hl, ha⟩ => ⟨l, loans l hl, ha⟩
