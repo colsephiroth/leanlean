@@ -11,6 +11,7 @@ import LeanLean.Describe
 import LeanLean.Rules
 import LeanLean.Functions
 import LeanLean.Speaks
+import LeanLean.Defaults
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -755,8 +756,10 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
 def literal? (n : Expr) : MetaM (Option Nat) := do
   if n.hasFVar || n.hasMVar then return none
   -- Lean can lose its way in `'A'.val - 'a'.val`, and then it's worked out step by step.
-  let .lit (.natVal n) ← tryCatchRuntimeEx (whnf n) (fun ex => if ex.isInterrupt then throw ex else return n) | return none
-  return some n
+  match ← tryCatchRuntimeEx (whnf n) (fun ex => if ex.isInterrupt then throw ex else return n) with
+  | .lit (.natVal n) => return some n
+  | .const ``Nat.zero _ => return some 0
+  | _ => return none
 
 /-- `a < n`, for a number `n`, where it's clear from what `a` is, or where somebody has said that about the same `a`, or more. Those questions come up at every step, and `omega` would look at everything that's known,
 which can be about a whole pool. -/
@@ -3001,6 +3004,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if isRest f then if let some e' ← unfoldDefinition? e then
     modify ({ · with long := true })
     return ← goThrough e' last
+  if let some e' ← default? e then return ← goThrough e' last
   -- `p + c`, for a place in a string and a letter: that's no number yet, but it says what it means.
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   match f, args with
@@ -3064,9 +3068,9 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   | ``Array.getInternal, #[_, _, _, _] | ``ByteArray.get, #[_, _, _] =>
     let r ← argsFirst e
     return { r with val := ← itemOfRow r.val }
-  | ``GetElem?.getElem!, _ | ``Array.get!Internal, _ | ``ByteArray.get!, _ | ``Array.back!, _ =>
-    throwError "This makes up an answer if there's nothing at that place:{indentExpr e}\n\
-      Show Lean that there is something, and write xs[i]. Or say what should happen when there isn't, with xs[i]? or xs.getD i v."
+  | ``ByteArray.get!, #[b, i] =>
+    let same := mkApp2 (mkConst ``byte_or_default) b i
+    return ← next e { val := (← instantiateMVars (← inferType same)).appArg!, same? := some same } last
   | ``Array.foldl, #[_, _, f, _, xs, start, stop] => if (← literal? start) == some 0 && stop.isAppOf ``Array.size && stop.appArg! == xs then
     return ← overRow e xs fun e xs => mkAppM ``foldl_is_for #[f, e.getArg! 3, xs]
   | ``Array.any, #[_, xs, p, start, stop] => if (← literal? start) == some 0 && stop.isAppOf ``Array.size && stop.appArg! == xs then

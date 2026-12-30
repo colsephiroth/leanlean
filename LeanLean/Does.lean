@@ -345,6 +345,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     if e' != e && !(← isMatcherAux e') then return ← same e'
     return ← matching e d app
   if let some (e', h) ← otherWay? e then return ← same e' (some h)
+  if let some e' ← default? e then return ← same e'
   -- A function: this one, one that has been written before, or a new one.
   let env ← getEnv
   let .defnInfo info ← getConstInfo c | throwError "There's no rule for what '{c}' does:{indentExpr e}"

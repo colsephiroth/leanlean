@@ -154,7 +154,7 @@ python3 -I scripts/corpus.py check
 7. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
 8. **Add things when a real program needs them.** We don't collect properties.
 9. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
-10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits.
+10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits. The lint watches over this, and each project decides if it warns or stops the build. The compiler does [what Lean does](Snippets/Compiler.md#when-something-is-missing).
 
 ## The layers
 
@@ -323,6 +323,7 @@ The files follow the layers. Every definition has its meaning in math and in pla
 | 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
 | 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
 | 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
+| 5 | `LeanLean/Defaults.lean` | what `xs[i]!`, `panic!` and the like come to when something is missing |
 | 5 | `LeanLean/ReadNew.lean` | going through such a function |
 | 5 | `LeanLean/Layout.lean` | what it means that a list or a type of your own is in memory, for any layout |
 | 5 | `LeanLean/LeanLayout.lean` | Lean's own layout |
@@ -449,6 +450,7 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
+- `Bang.lean`, `X86/Bang.lean` and `Arm/Bang.lean`: functions where Lean carries on with a default when something is missing, what its own code answers there, and their machine code.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.

@@ -209,6 +209,8 @@ It's an ordinary Lean lint, so nothing stops building because of it, unless you 
 | A change to a list that does nothing | `[1, 2].set 9 0` is `[1, 2]`, and `[].tail` is `[]` | if Lean can't show that the place is there |
 | A list that ends too early | `[1, 2].zip [3]` is `[(1, 3)]`, and `[1, 2].take 9` is `[1, 2]` | if Lean can't show that there's enough |
 
+The compiler doesn't go by any of this. It takes [every one of these](Compiler.md#when-something-is-missing) and gives the same answer as Lean. So the lint is the only place that decides what a project allows. If a function comes from a file without this lint, or from another package, there's one more warning at its `compile_def`, because nobody got one before.
+
 To rule something out, Lean goes by what's known at that spot: what the function asks for, an `if` or a `match` around it, an early `return` or `throw`, where a loop starts and ends, a `have` above it, and the rules that values have in their types. It gets a little time for that. So a warning doesn't mean that something is wrong, only that nobody has shown that it's right.
 
 After a search, people often look at the answer first and check it then, like in `if i < xs.length`. So that counts too, as long as it really tells apart if something was found.

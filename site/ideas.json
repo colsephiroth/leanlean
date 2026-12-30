@@ -681,6 +681,7 @@
    "on": [
     "LeanLean/Compile.lean | compile_def",
     "LeanLean/Read.lean",
+    "LeanLean/Defaults.lean",
     "LeanLean/Middle.lean",
     "LeanLean/Account.lean",
     "LeanLean/Ledger.lean",
@@ -3629,11 +3630,11 @@
    "name": "A warning for quiet defaults",
    "state": "built",
    "how": "A tool, not a proof",
-   "does": "Your editor marks a function that can quietly fall back to a default value, also when that happens deep inside something it calls. It says where, and what to use instead.",
+   "does": "Your editor marks a function that can quietly fall back to a default value, also when that happens deep inside something it calls. It says where, and what to use instead. The compiler takes such a function like any other one and gives Lean's own default. So each project decides in its settings if this is a warning or an error.",
    "why": "`xs[i]!` gives a default when `i` is too big. The code is still proved right, but it may not be what you meant.",
    "goal": "Only because of our own definitions. They build with this warning as an error, so no claim about Lean's code can rest on a default that nobody noticed. For everybody else's code, it's there to make things hard to use wrongly.",
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
-   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`.",
+   "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`. And when something is missing, a program from Lean's own compiler prints a message. Ours prints none, and no claim speaks of it.",
    "on": [
     "LeanLean/Panic.lean | registerStatefulLinter"
    ],

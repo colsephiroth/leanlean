@@ -24,6 +24,7 @@ What it goes by:
 - Nearly every such function in Lean ends up in `panicCore`, or in a piece of C that does the same, like `xs[i]!` on an array. `isEnd` has the others.
 - Only what runs counts. A `!` in a proof or in a type doesn't.
 - A default that somebody picked is fine, as in `xs.getD i 0`.
+- `compile_def f` counts too, if nobody has looked at `f` yet: it can be from a file that doesn't import this one, or from another package. The compiler itself never says no because of a default.
 
 It isn't proved, and nothing depends on it. Only files that import it get the warnings. In our own code they're errors. The files that
 only write proofs switch them off: there, a wrong default can only end in an error, because Lean checks every proof that comes out. `Tests/PanicClaims.lean` checks that no claim is built from anything in
@@ -323,6 +324,32 @@ def newFunctions : CommandElabM (Array Name) := do
       if !names.contains f && !isPiece f && (env.find? f).any (fun | .defnInfo _ | .opaqueInfo _ => true | _ => false) then names := names.push f
   return names
 
+/-- What to say about a function that somebody uses, with the default somewhere inside of it. -/
+def inThere (what : Name) (found : Found) : MessageData :=
+  let there := if found.inside == what then m!"It uses {written found.what}." else m!"That happens in `{.ofConstName found.inside}`, which uses {written found.what}."
+  m!"`{.ofConstName what}` can quietly carry on with a default value. {there}"
+
+/-- The `f` in `compile_def f`, also with something like `for arm` behind it. The compiler does what Lean does, so it takes a function with a default in it like any other one. -/
+def compiled? (stx : Syntax) : Option Syntax :=
+  (stx.find? fun s => (s[0].isToken "compile_def" || s[0].isToken "compile_program") && s[1].isIdent).map (·[1])
+
+/-- Does a function that gets compiled carry on with a default? One of ours got its warning where it's written, if that file imports this one. So this is about all the others, like one from Lean's own
+library: this looks into it, even though it's trusted where somebody only calls it. -/
+partial def lookAtCompiled (off : NameSet) (stx : Syntax) : CommandElabM Unit := do
+  if let `(command| $a:command in $b:command) := stx then if a.raw.isOfKind ``Parser.Command.open then
+    return ← withScope id do elabCommand a; lookAtCompiled off b
+  let some place := compiled? stx | return
+  unless getLinterValue linter.panic (← getLinterOptions) do return
+  let some f ← (try some <$> liftCoreM (realizeGlobalConstNoOverload place) catch _ => pure none) | return
+  let env ← getEnv
+  if (env.getModuleIdxFor? f).isNone || (isOurs env f && getEnvLinterSnapshotEntry? env f linter.panic.name == some true) then return
+  if let some (_, when_, value) := madeUp.find? (·.1 == f) then
+    tell place m!"If {when_}, `{.ofConstName f}` quietly gives {value}.\n{← liftTermElabM (instead f)}"
+    return
+  let all := linter.panic.everything.get (← getOptions)
+  let find : M (Option Found) := do if ← isOff f then return none else search { name := f }
+  if let some found ← liftTermElabM <| find.run' { known := (← cache.get) all, off, all } then tell place (inThere f found)
+
 /-- Look at the functions in one command. This gives back the private ones that it's switched off for. -/
 def look (off : NameSet) : CommandElabM NameSet := do
   let env ← getEnv
@@ -379,16 +406,14 @@ def look (off : NameSet) : CommandElabM NameSet := do
             else if what == ``GetElem?.getElem! then m!"If there's nothing there, {shown} quietly carries on with a default value."
             else m!"If there's no answer, {shown} quietly carries on with a default value."
           pure m!"{first}\n{← liftTermElabM (instead what)}"
-        | some { inside, what := last } =>
-          let there := if inside == what then m!"It uses {written last}." else m!"That happens in `{.ofConstName inside}`, which uses {written last}."
-          pure m!"`{.ofConstName what}` can quietly carry on with a default value. {there}"
+        | some found => pure (inThere what found)
       tell (.ofRange place) say
   return off
 
 /-- Lean calls this after every command, one after the other, with what it gave back the last time. -/
 initialize panicLinter : StatefulLinter NameSet Unit ← registerStatefulLinter (init := {}) (post := fun stx off _ _ _ => do
   if (← read).suppressElabErrors then return off
-  try withSetOptionIn (fun _ => withScope (fun s => { s with opts := maxHeartbeats.set s.opts 0 }) (look off)) stx
+  try withSetOptionIn (fun stx => withScope (fun s => { s with opts := maxHeartbeats.set s.opts 0 }) do lookAtCompiled off stx; look off) stx
   catch e =>
     -- This may never be the reason that something doesn't build.
     logLint linter.panic stx m!"I couldn't find out if this can quietly carry on with a default value.\n{e.toMessageData}"

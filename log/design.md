@@ -58,7 +58,6 @@ If Lean already has a way to do something, LeanLean uses it.
 Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. The compiler takes it too, and [the lint](#a-lint-for-quiet-defaults) warns about it.
 
 - **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](https://leanlean.fillinger.xyz/#log-HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](https://leanlean.fillinger.xyz/#log-1vfi1d73RaonfiY7sJVoD5)) and stayed as it was. Then, until December 28, `compile_def` said no to `xs[i]!` on an array, because it makes up an answer without saying so.
-- **State:** in main, the compiler still says no. The change is built, has passed its checks and waits for Cole’s yes.
 - **README:** rule 1
 - **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](https://leanlean.fillinger.xyz/#log-22kG3KGV1rqjqLAEABkWiX) · “Merge both” [Dec 26, 7:29 PM](https://leanlean.fillinger.xyz/#log-M23qtCXmP8kHZiVowCtKQz) · “i thought we just made it a lint” [Dec 28, 2:47 PM](https://leanlean.fillinger.xyz/#log-2Mu6kjSsyYgUuyB35BVv88)
 

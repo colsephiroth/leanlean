@@ -177,5 +177,9 @@ def main : IO Unit := do
   IO.println s!"new;Fresh.call;0;{numbers (Arm.handed.map (·.toNat))};"
   -- For the whole part of Lean itself, formulas to try it on. The answers come from the same function when Lean compiles it.
   for e in ← Algebra.formulas do IO.println s!"formula;{Algebra.sayFormula e};{Algebra.sayPoly e.toPoly}"
+  -- What Lean's own code answers where something may be missing.
+  let (answers, messages) ← Bang.quietly
+  if messages < 30 then throw (.userError "Lean's own code should have a message each time that something is missing.")
+  answers.forM fun line => IO.println line
   -- If something goes wrong above, this is missing, and the script stops.
   IO.println "end"

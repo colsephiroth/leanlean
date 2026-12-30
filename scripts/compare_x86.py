@@ -23,7 +23,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 # The same places as in CasesX86.lean.
@@ -82,7 +82,7 @@ def rest(pid):
     return out.raw
 
 
-cases, planted, ended, found, formulas = [], [], False, {k: {} for k in KINDS}, []
+cases, planted, ended, found, formulas, lean = [], [], False, {k: {} for k in KINDS}, [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -93,6 +93,8 @@ for line in sys.stdin:
         ended = True
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "lean":
+        lean.append(parts)
     else:
         read_function(kind, parts, found)
 if not (cases and planted and found["code"] and ended):
@@ -360,6 +362,7 @@ def same_memory(name):
 check(found["code"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
 check_heap(found["heap"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_values(found["value"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
+check_defaults(lean)
 check_rows(found["row"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
 check_making(found["make"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_refs(found["refs"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
