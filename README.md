@@ -88,6 +88,25 @@ GitHub can check all of it again, but since December 30, 2026 only when somebody
 
 So for most versions of `main`, it's our word that `lake build` passed. The [site](https://leanlean.fillinger.xyz) shows only proofs from a version of `main` that passed, on GitHub or on a computer of our own, and says which version that is. On your own computer, `lake build` tells you for the version you have.
 
+### Before and after a merge
+
+Whoever merges a pull request does both parts, on a computer of our own. No check on GitHub looks at it.
+
+**Before:** put the newest `main` into the pull request. Then these have to pass:
+
+- **Always:** `lake build`. It goes over every proof.
+- **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](#run-and-compare-the-compiled-code) for x86-64 and Arm, and `python3 -I scripts/corpus.py check` for the ordinary programs.
+- **If this file, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
+- **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
+
+**After:** GitHub makes the site again by itself, but it can't check a proof. So if any Lean has changed, the map stays on the older version, and a change to the page that came in the same merge waits with it. The steps and words in the wide notes always wait. This puts the new version online, from a clean copy of the newest `main`:
+
+```sh
+python3 -I site/put.py
+```
+
+It runs `lake build` first, and nothing goes online if that doesn't pass. When several merges come close together, once after the last one is enough.
+
 ### Play the demo
 
 To make [a program that's all ours](Snippets/Programs.md#a-whole-program), and run it, on Linux with an Intel or AMD chip. This doesn't need `lake build` first:
