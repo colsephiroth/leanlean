@@ -269,6 +269,28 @@ private theorem size64_is {x : UInt64} (h : Sign64 x i) : (size64 x).toNat = i.n
   have := minus64_is x
   unfold size64; split <;> rename_i t <;> rw [top] at t <;> unfold Sign64 at h <;> omega
 
+/-- **Math:** intAdd(i, j) = i + j for all i and j
+
+**English:** whatever two numbers you add, the machine code gives what Lean gives.
+
+**Goal:** the compiler puts our function in place of Lean's `+` for `Int`. This is why it may.
+
+**Proof:** the numbers `i` and `j`. Our function has two ways to add them: a quick one for small numbers, and one that only needs natural numbers.
+- `(-2147483648 ≤ i ∧ i < 2147483648) ∧ -2147483648 ≤ j ∧ j < 2147483648`: if both fit in 32 bits, they go in registers.
+  Why: a register has no sign. A number below 0 goes in as that number plus 2⁶⁴, and the upper half of all numbers in a register stands for those below 0.
+  - `a`, `b`: each of the registers stands for its number.
+    Why: that's what the sign rule says for every number between -2³¹ and 2³¹.
+  - `end`: adding the registers gives the right one.
+    Why: if it goes over 2⁶⁴, that much falls off, and that's just what makes the signs come out right. With 32 bits each, the sum can't get too big for 64 bits with a sign.
+- `¬((-2147483648 ≤ i ∧ i < 2147483648) ∧ -2147483648 ≤ j ∧ j < 2147483648)`: otherwise it goes by which side of 0 each one is on. On the same side, add how far they are from 0.
+  Why: that's four cases, and each one only needs natural numbers. On the same side, the sum is on that side too.
+  Math: `i.natAbs + j.natAbs` is |i| + |j|
+- `intGap_is`: on two sides, take one from the other.
+  Why: the number that's further from 0 says on which side the sum is.
+  Math: `(i.natAbs : Int) - j.natAbs` is |i| − |j|
+
+So it's right for all numbers, however large. After splitting it into these cases, `omega` does each of them by itself. The other operations go the same way, and dividing has a bit more in it, because
+Lean's `%` is never below 0. Numbers that don't fit in a register go to the code for big numbers. -/
 theorem int_add : Int.add = intAdd := by
   funext i j; show i + j = _
   unfold intAdd; simp only [intSmall_iff, intNeg_iff]

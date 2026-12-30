@@ -205,31 +205,64 @@ def here_or_bad(i, d):
 called = {}
 for i in says: called.setdefault(ours[i]["name"], i)      # by the name that people write, because a private theorem has a longer one inside of Lean
 last_names = {x["name"].rsplit(".", 1)[-1] for x in ours.values()}
+def parts(doc):
+    """The parts of a comment, as the explorer in `explorer/` reads them: "**Goal:** text", and under some of them entries like "- `label`: says" with a line "Why:". The explorer checks if they fit. This only shows them."""
+    out, part, entry, gap = {}, None, None, False
+    for line in doc.split("\n"):
+        t, deep = line.strip(), len(line) - len(line.lstrip())
+        if not t: gap = True; continue
+        if m := re.fullmatch(r"\*\*(Math|English|Goal|Extra|If|Proof|Ways|Refuses|Trusted):\*\* ?(.*)", t):
+            part = out[m[1]] = dict(text=m[2], entries=[], end=""); entry = None
+        elif not part: pass
+        elif m := re.fullmatch(r"- `(.+?)`: (.*)", t):
+            entry = dict(labels=m[1].split("`, `"), say=m[2], last="say")
+            (part["entries"][-1].setdefault("inner", []) if deep >= 2 and part["entries"] else part["entries"]).append(entry)
+        elif entry and (not gap or deep >= 2):
+            if m := re.fullmatch(r"(Why|Math): (.*)", t): entry["last"] = m[1].lower(); t = m[2]; entry[entry["last"]] = t
+            else: entry[entry["last"]] += " " + t
+        elif part["entries"]: entry = None; part["end"] = (part["end"] + " " + t).strip()
+        elif gap: part = None      # more words about the whole thing
+        else: part["text"] += " " + t
+        gap = False
+    def clean(e):
+        code = re.fullmatch(r"`(.+?)` is (.*)", e.get("math", ""))
+        return dict(labels=e["labels"], say=e["say"], why=e.get("why", ""), **dict(code=code[1], math=code[2]) if code else {}, **{"inner": list(map(clean, e["inner"]))} if "inner" in e else {})
+    return {k: dict(x, entries=list(map(clean, x["entries"]))) for k, x in out.items()}
+def every(steps): return [s for t in steps for s in [t] + every(t.get("inner", []))]
+upper = lambda t: t[:1].upper() + t[1:]
+
 def walked(i, p):
-    """A proof, told step by step. Lean can't read the words, but it knows what the proof really uses. So a step can't lean on a theorem that's gone, or that this proof doesn't need any more."""
-    about = f"{i}: the steps for the proof of {p.get('of')}"
-    for k in ("of", "show", "start", "steps", "end"):
-        if not p.get(k): bad.append(f"{about} have no '{k}'"); return
-    if p["of"] not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    """A proof, told step by step. The words are in the comment above it, and `ideas.json` only says which proof it is. This puts them next to each other."""
+    about = f"{i}: the proof of {p.get('of')}"
+    if "steps" in p:      # a checked version from before December 30 has the words in `ideas.json`
+        for s in p["steps"]: s.setdefault("by", [])
+        return
+    if p.get("of") not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    # A command makes the claim about the code of a function. Then the words are at the function.
+    at_ = p.get("words", p["of"])
+    if at_ not in called: bad.append(f"{about}: there's no {at_} any more"); return
     here_or_bad(i, called[p["of"]])
-    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} need a 'name', because {i} has more than one proof")
-    needed, todo = set(), [called[p["of"]]]
+    said = parts(ours[called[at_]]["doc"] or "")
+    if "Proof" not in said or "English" not in said: bad.append(f"{about}: the comment above {at_} has no **Proof:** or no **English:**"); return
+    p.update(show=upper(said["English"]["text"]), start=upper(said["Proof"]["text"]), steps=said["Proof"]["entries"], end=upper(said["Proof"]["end"]))
+    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} needs a 'name', because {i} has more than one proof")
+    needed, todo = set(), [called[p["of"]], called[at_]]
     while todo:
         j = todo.pop()
         if j not in needed: needed.add(j); todo += [k for k in says[j] + uses[j] if k in says]
-    for n, s in enumerate(p["steps"], 1):
-        if not s.get("say") or not s.get("why"): bad.append(f"{about}: step {n} needs 'say' and 'why'")
-        if bool(s.get("code")) != bool(s.get("math")): bad.append(f"{about}: step {n} needs its math next to its Lean")
-        for d in s.get("by", []):
-            if called.get(d) not in needed: bad.append(f"{about}: step {n} goes by {d}, and the proof doesn't use that any more. Read the proof again")
-    text = " ".join([p["show"], p["start"], p["end"]] + [s.get("say", "") + " " + s.get("why", "") for s in p["steps"]])
-    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") for s in p["steps"]])
+    spaces = [".".join(at_.split(".")[:n]) + "." for n in range(at_.count(".") + 1, 0, -1)] + [""]
+    for s in every(p["steps"]):
+        s.update(say=upper(s["say"]), why=upper(s["why"]))
+        # Some of the steps are theorems that the proof goes by, and others only have a name in there.
+        s["by"] = [d for l in s["labels"] for d in [next((z + l for z in spaces if called.get(z + l) in needed), None)] if d and inside(called[d])]
+    text = " ".join([p["show"], p["start"], p["end"]] + [s["say"] + " " + s["why"] for s in every(p["steps"])])
+    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]], called[at_]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") + " " + " ".join(s["labels"]) for s in every(p["steps"])])
     said_ = set(re.findall(r"`([^`]+)`", text))
     for n in said_:
-        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand.get("names", {}) and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} say `{n}`, and nothing says what that is. Say it under 'names'")
+        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand.get("names", {}) and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} says `{n}`, and nothing says what that is. Say it under 'names'")
     for n in p.get("names", {}):
         if n not in said_: bad.append(f"{about}: nothing in there says `{n}`, but it's under 'names'")
-    for k in p.get("see", []) + [k for s in p["steps"] for k in s.get("see", [])]:
+    for k in p.get("see", []):
         if k not in ideas: bad.append(f"{about}: no idea {k}")
 theorem = lambda i: ours[i]["kind"] == "theorem"
 for x in ideas.values():
@@ -261,7 +294,9 @@ for x in ideas.values():
 # How our goal needs each thing, or what it's there for if compiling Lean doesn't need it. A checked version from before December 28 doesn't have these yet.
 if hand.get("goal"):
     for i, x in [(i, x) for i, x in ideas.items() if i != "leanlean"] + [(f"{i}, {d['lean']}", d) for i, x in ideas.items() for d in x.get("defs", [])]:
-        if bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
+        above = {"Goal", "Extra"} & set(parts(ours[x["lean"]]["doc"] or "")) if x.get("lean") in ours else ()
+        if above and (x.get("goal") or x.get("extra")): bad.append(f"{i} says what it's for in the comment above it already. Take 'goal' and 'extra' out of here")
+        elif not above and bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
 for l in hand["lanes"]:
     for i in l["parts"]:
         if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
@@ -333,7 +368,7 @@ for x in ideas.values():
     for d in x.get("more", []):
         if d in says: add(d)
     for p in x.get("proof", []):
-        for d in [p["of"]] + [d for s in p["steps"] for d in s.get("by", [])]:
+        for d in [p["of"]] + [d for s in every(p.get("steps", [])) for d in s["by"]]:
             if d in called: add(called[d])
 bit = {"propext": 1, "Classical.choice": 2, "Quot.sound": 4}
 def mask(a):
@@ -354,7 +389,7 @@ def about(i, d):
     if d:
         if d.get("code"): n["code"] = d["code"]
         n["purpose"] = d["purpose"]
-        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)})
+        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)} or {k.lower(): upper(p["text"]) for k, p in parts(x["doc"] or "").items() if k in ("Goal", "Extra")})
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
         if (not n["math"] or not n["english"]) and not outdated & {ours[k]["name"] for k in ring}: bad.append(f"{d['name']} has no math or no English in the code, the README or Snippets any more")
     n["axioms"] = mask(x["axioms"])
@@ -566,7 +601,8 @@ def rests(i):
 def seen(x):
     y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests", "proof")}
     place_of = lambda l: [number[same[called[d]][0]] for d in l if d in called]
-    if x.get("proof"): y["proof"] = [dict(p, of=place_of([p["of"]]), steps=[dict(s, by=place_of(s["by"])) if "by" in s else s for s in p["steps"]]) for p in x["proof"]]
+    def step(s): return {k: v for k, v in dict(s, by=place_of(s["by"]), inner=list(map(step, s.get("inner", [])))).items() if v and k != "labels"}
+    if x.get("proof"): y["proof"] = [dict({k: v for k, v in p.items() if k != "words"}, of=place_of([p["of"]]), steps=list(map(step, p["steps"]))) for p in x["proof"] if "steps" in p]
     # The theorem that a walkthrough is about belongs to the idea, also if it isn't among its definitions.
     more = [number[same[d][0]] for d in x.get("more", []) if d in says] + [n for p in y.get("proof", []) for n in p["of"]]
     if more: y["more"] = list(dict.fromkeys(more))

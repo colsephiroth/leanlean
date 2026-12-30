@@ -148,6 +148,29 @@ theorem toNat_wrappingNeg (x : $T) : (x.wrappingNeg.toNat : Int) = (-x.toNat : I
   have := x.toNat_lt_size
   rw [wrappingNeg_eq, toNat_neg, Int.natCast_emod, show ((size - x.toNat : Nat) : Int) = (-x.toNat : Int) + size by omega, Int.add_emod_right]
 
+/-- **Math:** saturatingAdd(x, y) = min(x + y, size - 1)
+
+**English:** the sum if it fits, and otherwise the biggest number.
+
+**Extra:** nothing in the library uses it. It's for people who write `saturatingAdd` in code of their own and want to prove something about it.
+
+**Proof:** two numbers `x` and `y` that fit in a register.
+- `this`: it asks the same question: is there enough space?
+  Why: it's the same step as for the one that checks.
+- `x ≤ ~~~y`: if there is, it gives the sum.
+  Why: nothing falls off. And the sum is no more than the biggest number, so it's the smaller one of the two.
+  - `this`: the sum fits.
+    Why: that's what the question asks.
+  - `end`: so it's the smaller one of the two.
+    Why: a number that fits is no more than the biggest one.
+- `¬x ≤ ~~~y`: if there isn't, it gives the biggest number.
+  Why: all bits are 1 there. And the real sum is more than that, so the biggest number is the smaller one of the two.
+  - `this`: the sum doesn't fit.
+    Why: that's what the question asks, and the answer was no.
+  - `end`: so the biggest number is the smaller one of the two.
+    Why: the sum is more than that.
+
+Both cases together say that it's always the smaller one: the sum, or the biggest number. -/
 theorem toNat_saturatingAdd (x y : $T) : (x.saturatingAdd y).toNat = min (x.toNat + y.toNat) (size - 1) := by
   have := x.le_not_iff y
   unfold saturatingAdd; split
@@ -166,6 +189,26 @@ theorem toNat_saturatingMul (x y : $T) : (x.saturatingMul y).toNat = min (x.toNa
     · next h => rw [show (x * y).toNat = _ from x.toNat_mul y, Nat.mod_eq_of_lt (this.mp h)]; have := this.mp h; omega
     · next h => rw [toNat_not_zero]; have := mt this.mpr h; omega
 
+/-- **Math:** checkedAdd(x, y) = some z ⇔ x + y = z
+
+**English:** if it gives an answer, that's the right one. If there is a right one, it gives it.
+
+**Extra:** it's for proofs about code of your own. Nothing in the library uses it.
+
+**Proof:** two numbers `x` and `y` that fit in a register, and a `z` that might be the sum.
+- `this`, `this (again)`: the code asks if there's enough space above `y`.
+  Why: turn all the bits of `y` around, and you get how far it is from the biggest number. If `x` is no more than that, the sum fits.
+  Math: `x ≤ ~~~y ↔ x.toNat + y.toNat < size` is x ≤ size - 1 - y ⇔ x + y < size
+- `x ≤ ~~~y`: if it fits, it gives the sum, and that's right.
+  Why: adding in a register only goes wrong if something falls off at the top. Here, nothing does. So it gives `z` exactly if `z` is the sum.
+- `¬x ≤ ~~~y`: if it doesn't fit, it gives `none`, and that's right too.
+  Why: then the real sum is too big for a register. But `z` is in a register, so it can't be the sum.
+  - `this`: the sum is too big.
+    Why: the question that the code asks is just that, and the answer was no.
+  - `end`: so it can't be `z`.
+    Why: `z` is below the size of a register.
+
+So you never have to wonder what the answer means. The same proof is there for each size of number. A small program writes them all, and Lean checks each one. `omega` does the sums. -/
 theorem checkedAdd_iff (x y z : $T) : x.checkedAdd y = some z ↔ x.toNat + y.toNat = z.toNat := by
   have := z.toNat_lt_size; have := x.le_not_iff y
   unfold checkedAdd; split

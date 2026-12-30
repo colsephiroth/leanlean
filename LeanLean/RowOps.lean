@@ -175,7 +175,37 @@ theorem OpenArray.push_word {x s : Word} (h : OpenArray C desk c a n ws ms (.val
     rw [word_next (n := ws.length + 1) (by omega) (by omega), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), e]
   rw [e, e']; exact h.push (by rw [h.len]; exact room)
 
-/-- **`xs.push x`**, for a pool. -/
+/-- **`xs.push x`**, for a pool.
+
+**Math:** pushArray([x₁, …, xₙ], x) = [x₁, …, xₙ, x]
+
+**English:** the machine code for `xs.push x` gives an array with `x` behind everything in `xs`. If nobody else has the array and there's space in its block, that happens in place. Whoever else has it
+never notices.
+
+**Goal:** most arrays in Lean's source grow with `push`, one thing at a time. If each of those made a copy, compiling a large file would take forever.
+
+**Ways:**
+- `own.val.fst = 0`: if there's no room for a new block, clean up and say so.
+  Why: the code lets go of the array and of the new thing, and answers 0. So nothing is lost.
+- `else`: write the new thing behind the others, and say that the array is one longer.
+  Why: now there's an array that's only ours, with space for it.
+
+**Proof:** a pool that's in order, in which you hold the array and the new thing. An array is a block that says how many things are in it, and has a word for each.
+- `ownArray`, `Owned`: first, get an array that's only yours.
+  Why: if the count in its block says 1, nobody else has it. If the block has space for one more too, you keep it. If not, the words get copied to a new block, and each thing in the array is now held
+  by one more, or it moves over.
+- `OpenArray`: take the array apart.
+  Why: now you hold the empty block and each thing in it by itself. So the proof can talk about single words, and it knows that nobody else looks at this block.
+- `OpenArray.push`: write the new word behind the last one, and then the new size.
+  Why: there's space, so this is inside the block. The place is right behind the words that are there, so none of them gets lost. And you held `x`, so now the block holds it. The size is one more than
+  before. Its eight boxes are apart from the words, so the words stay as they are.
+- `OpenArray.close`: put it together again.
+  Why: a block with these words in it, and a right size and count, stands for an array with those things in it. That's what this theorem says.
+- `letGo`: let go of the old array, if there was one.
+  Why: letting go of a value has a proof of its own.
+
+All of that is about a Lean function, and `compile_def` proved that its machine code does the same. `set`, `pop` and `swap` go the same way: get the array to yourself, take it apart, change a word or
+two, and put it together. -/
 def pushArray (C : Counts L) (desk : Word) (ms : Erased (List Made)) (w : Word) (m : Erased Made) (x : Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool)
     (h : Fine C desk P.bytes.out (.value w (.array ms.out) :: .value x m.out :: R.out) ∧ y.out = .array (ms.out ++ [m.out]) ∧ b.out + rowRoom (L.rows.linksAt + 8 * (ms.out.length + 1)) ≤ P.bytes.out.left desk + n.out ∧ Few C R.out 2) :
     {r : Word × Pool // Gives C desk y.out R.out b.out n.out r} :=

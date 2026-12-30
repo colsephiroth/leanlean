@@ -305,7 +305,7 @@ theorem Lib.reply (enough : Enough spare) (h : Fine C desk P.bytes.out (.value w
   obtain ⟨r, comes, gives, keeps⟩ := has.keeps desk x v spare others P enough fine
   exact ⟨r, ⟨i, a, ps, code, has.small, has.there, fine, comes⟩, gives, keeps⟩
 
-/-- **Call a function that somebody handed over.** The code for it is `Lib.jump`. -/
+/-- **Call a function that somebody handed over.** For x86-64 the code is `X86.handed`, and for Arm it's `Arm.handed`. -/
 noncomputable def Lib.call (lib : Lib T C) (desk w v spare : Word) (f : Erased (α → β)) (x : Erased α) (others : Erased (List Holder)) (P : Pool 64) (enough : Enough spare)
     (h : Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare :: others.out)) :
     {r : Word × Pool 64 // Gives C desk (made (f.out x.out)) (.note spare :: still C others.out spare.toNat) (P.bytes.out.left desk) (lib.room f.out x.out spare) r} :=
@@ -450,7 +450,28 @@ structure Lib.Kept {T : Target 64} {C : Counts L} (lib : Lib T C) {E α β : Typ
     ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f (a.toNat, e) ⟨x⟩)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room (closure f (a.toNat, e)) x spare) r ∧
       ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
-/-- The cell for it is the new function. -/
+/-- **Math:** if the code at a gives f(e, x) for every e and x, then a cell with a and e stands for the function that takes x to f(e, x)
+
+**English:** to make a new function like `fun x => x + k` while the program runs, the code makes an ordinary cell: the address of some code, and what the function remembers. That cell stands for the
+new function.
+
+**Goal:** Lean's source makes functions while it runs, nearly everywhere: each `fun x => …` that uses something from outside is one. This says that a small cell is all it takes.
+
+**If:**
+- `k`: the code at the address `a` is right, whatever the cell remembers.
+- `h`: the pool is in order, and `w` is a cell with that address and with `e`.
+
+**Proof:** a pool that's in order, with that cell in it. And a proof about the code at that address: called with any cell like this one and any `x`, it gives the right answer. `compile_def` makes that
+proof for each new function in your code.
+- `Lib.Stands`: say what it takes to stand for a function.
+  Why: the word has to lead to a cell that starts with an address, there has to be code at that address, and that code has to give `f x` for every `x` when it gets the cell too.
+- `Lib.Kept`: the address is there, the code is too, and it gives the right answer for this cell.
+  Why: the first part of the cell is the address. That the code really is there is a condition in the claim, and whoever puts the program together shows it. The proof about the code is for all cells
+  of this kind, whatever they remember. This cell remembers some `k`, so with that one, the code gives what the new function gives.
+- `end`, `Fine.closed`: so the word stands for the new function.
+  Why: not one byte changed. We only know more about this cell now, and everybody else still has what they had.
+
+From here on it's a value like any other. You can put it in a list, share it, let go of it, and call it like any function that somebody hands you. -/
 theorem Fine.closing {E : Type} [MadeOf E] {code : List Byte} {f : Nat × E → Held α → β} {a : Word} (k : lib.Kept code f a) {c : Piece 64} {e : E} (h : Fine C desk c (.value w (made (a.toNat, e)) :: R)) :
     Fine C desk c (.value w (made (closure f (a.toNat, e))) :: R) :=
   h.closed (f := closure f (a.toNat, e)) (i := 0) (a := a) (ps := [.linked (made e)]) (code := code) ⟨k.small, k.there, fun desk x v spare others P enough h => k.keeps e desk x w v spare others P enough h⟩

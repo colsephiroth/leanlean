@@ -122,7 +122,29 @@ theorem output_append (es es' : List Event) : output (es ++ es') = output es ++ 
 
 /-- **Math:** if start →* u shows es, then output(es) is the beginning of the text.
 
-**English:** look at any moment, and what came out so far is right. So if somebody stops the program in the middle, there's something missing at the end, and nothing else is wrong. -/
+**English:** look at any moment, and what came out so far is right. So if somebody stops the program in the middle, there's something missing at the end, and nothing else is wrong.
+
+**Extra:** it's about `Prints`, so it goes with that one. `Plays` has one of its own.
+
+**If:**
+- `p`: the file has the promise that it prints this text.
+- `is`: this is what Linux makes of the file.
+- `start`: that's how the program starts.
+- `run`: some time later, somebody looks. `es` is what happened up to then.
+
+**Proof:** the promise for the whole program: when it runs to the end, the right text came out, or the beginning of it if Linux said no. And the moment when somebody stops it.
+- `all, code, t, shows_, over, how`: think of the run that nobody stops.
+  Why: the promise says that it ends, and what came out then.
+- `more, e`: the moment is somewhere on that run.
+  Why: from each state there's only one next step. So the run that got stopped is the first part of the whole one.
+- `this`: so what came out by then is the beginning of what comes out in the end.
+  Why: the rest of the run only adds something behind it.
+- `code = 0 ∧ output all = asBytes text ∧ ¬Event.refused ∈ all`: if the program got through, that's the beginning of the right text.
+  Why: then all of the text comes out in the end.
+- `code = 1 ∧ output all <+: asBytes text ∧ Event.refused ∈ all`: and if Linux refused something, it is too.
+  Why: then a beginning of the text comes out in the end. The beginning of a beginning is a beginning too.
+
+So if somebody stops the program, something may be missing at the end, and nothing else is wrong. -/
 theorem Prints.so_far {file : List Byte} {text : String} (p : Prints file text) {i : Image} {s u : process.S} (is : loads file = some i) (start : Starts i s) {es : List Event}
     (run : process.Shows s es u) : output es <+: asBytes text := by
   obtain ⟨all, code, t, shows_, over, how⟩ := p.ends i s is start

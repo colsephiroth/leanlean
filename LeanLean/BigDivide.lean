@@ -471,7 +471,43 @@ theorem Fine.zero_iff {x : Word} {k : Nat} {R : List Holder} (h : Fine C desk c 
 
 -- What it warns about is only there for the proofs. The machine never divides by 0.
 set_option linter.panic false in
-/-- **`n / m`**, for a pool. Dividing by 0 gives 0, as in Lean. -/
+/-- **`n / m`**, for a pool. Dividing by 0 gives 0, as in Lean.
+
+**Math:** divNat(n, m) = ⌊n / m⌋, with ⌊n / 0⌋ = 0
+
+**English:** dividing a big number goes bit by bit, in a single block. When all bits are done, the lower half of the block has the answer, and the upper half has what's left over.
+
+**Goal:** Lean's numbers have no largest one, and its source divides them for example to print them. For those that don't fit in a register, this is the code that does it.
+
+**Ways:**
+- `v = natOf L 0`: if `m` is 0, the answer is 0.
+  Why: that's what Lean says about dividing by 0.
+- `w &&& BitVec.ofNat 64 C.mask = 0`: if `n` is a big number, divide it bit by bit in a block.
+  Why: it doesn't fit in a register.
+- `v &&& BitVec.ofNat 64 C.mask = 0`: if only `m` is big, the answer is 0.
+  Why: `n` is small, so it's less than `m`.
+- `else`: two small numbers take a single instruction.
+  Why: both fit in a register, and so does the answer.
+
+**Proof:** the numbers `n` and `m`, and a block that says `n` at the start, with room for twice as many words. For each bit, the code doubles what's in the block. If the upper half is now `m` or more,
+it takes `m` away there, and puts a 1 at the very bottom.
+- `Halfway`: find something that's true after each bit.
+  Why: say that `t` bits are done, that the block says `V`, and that `q` is the answer so far. Then this sum is right, and `V` is always below `D`, which is `m` moved to the upper half.
+  Math: `V + q * D = P * n + q` is V + q · D = 2ᵗ · n + q, with q < 2ᵗ and V < D
+- `Halfway.start`: at the start it's true.
+  Why: no bits are done, the answer so far is 0, and the block says `n`.
+- `Halfway.no`: a bit that takes nothing away keeps it true.
+  Why: the block, the answer so far and the power of two all double. So both sides of the sum double.
+- `Halfway.yes`: a bit that takes `D` away keeps it true too.
+  Why: the block has `D` less now, and the answer so far has one more, so `q · D` has `D` more. And there's a 1 at the bottom, on both sides.
+- `Halfway.done`: at the end, the lower half is the answer, and the upper half is what's left over.
+  Why: now as many bits are done as the lower half has. Say that `A` is the first number that's too big for the lower half. In the sum, everything but `q` is some number of times `A`, and `q` is below
+  it. The rest of the sum says that `n` is `q` times `m`, plus the upper half. And the upper half is below `m`. There's only one way to write `n` as some number times `m` with less than `m` left over.
+  That's what dividing is.
+  Math: `V / A + q * m = n` is ⌊V / A⌋ + q · m = n
+
+That's why it's right. That the block has these numbers in it word by word, at each moment, is the longer part of the proof, and `compile_def` proved that the machine code does the same. Adding,
+subtracting and multiplying go the way you learn it at school, only with 64 bits for each digit. -/
 def divNat (C : Counts L) (desk : Word) (n : Erased Nat) (w : Word) (m : Erased Nat) (v : Word) (R : Erased (List Holder)) (b N : Erased Nat) (P : Pool)
     (h : Fine C desk P.bytes.out (.value w (.nat n.out) :: .value v (.nat m.out) :: R.out) ∧
       b.out + numberNeed L.nat.limit C.bigAt C.bigMost n.out (wordsFor n.out + wordsFor m.out + 1) ≤ P.bytes.out.left desk + N.out) :

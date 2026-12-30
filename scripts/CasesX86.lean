@@ -1,3 +1,4 @@
+import LeanLean.X86.Spelled
 import Tests.X86.Called
 import WrongX86
 
@@ -6,6 +7,7 @@ instruction is there with every choice of registers. `WrongX86.lean` has descrip
 it needs, and of the C that some of them trust. One case per line. -/
 
 open LeanLean X86 Tests Tests.X86
+open LeanLean.X86.Spelled (spelled)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
@@ -22,58 +24,6 @@ def room (pages : List Nat) (n : Nat) : IO Word := do
 /-- A 2 stands for a flag that nobody knows anything about. -/
 def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map fun f => f.elim 2 Bool.toNat
 def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ ((List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat) ++ (List.range 16).map fun q => (c.x (BitVec.ofNat 4 q)).toNat)
-
-def name (q : Reg) : String := #["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"][q.toNat]!
-def nameX (q : Reg) : String := s!"xmm{q.toNat}"
-def name32 (q : Reg) : String := #["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"][q.toNat]!
-def name8 (q : Reg) : String := #["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil", "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"][q.toNat]!
-def place (b : Reg) (i : BitVec 32) (much := "byte") : String :=
-  s!"{much} ptr [{name b}{if i = 0 then "" else if i.toInt < 0 then s!" - {-i.toInt}" else s!" + {i.toInt}"}]"
-/-- The way that everybody else writes it. -/
-def spelled : Instr → String
-  | .mov d s => s!"mov {name d}, {name s}"
-  | .num d v => s!"mov {name32 d}, {v.toNat}"
-  | .add d s => s!"add {name d}, {name s}"
-  | .load d b i => s!"movzx {name32 d}, {place b i}"
-  | .store b i s => s!"mov {place b i}, {name8 s}"
-  | .ret => "ret"
-  | .push s => s!"push {name s}"
-  | .pop d => s!"pop {name d}"
-  | .call i => s!"call {i.toInt}"
-  | .sub d s => s!"sub {name d}, {name s}"
-  | .low d s => s!"movzx {name32 d}, {name8 s}"
-  | .cmp a b => s!"cmp {name a}, {name b}"
-  | .jmp i => s!"jmp {i.toInt}"
-  | .jne i => s!"jne {i.toInt}"
-  | .jae i => s!"jae {i.toInt}"
-  | .loadWord d b i => s!"mov {name d}, {place b i "qword"}"
-  | .storeWord b i s => s!"mov {place b i "qword"}, {name s}"
-  | .mul d s => s!"imul {name d}, {name s}"
-  | .div s => s!"div {name s}"
-  | .and d s => s!"and {name d}, {name s}"
-  | .or d s => s!"or {name d}, {name s}"
-  | .xor d s => s!"xor {name d}, {name s}"
-  | .not d => s!"not {name d}"
-  | .shl d => s!"shl {name d}, cl"
-  | .shr d => s!"shr {name d}, cl"
-  | .movne d s => s!"cmovne {name d}, {name s}"
-  | .addNum d v => s!"add {name d}, {v.toInt}"
-  | .subNum d v => s!"sub {name d}, {v.toInt}"
-  | .andNum d v => s!"and {name d}, {v.toInt}"
-  | .orNum d v => s!"or {name d}, {v.toInt}"
-  | .cmpNum a v => s!"cmp {name a}, {v.toInt}"
-  | .shlNum d n => s!"shl {name d}, {n.toNat}"
-  | .shrNum d n => s!"shr {name d}, {n.toNat}"
-  | .low32 d s => s!"mov {name32 d}, {name32 s}"
-  | .jmpReg s => s!"jmp {name s}"
-  | .movp d s => s!"cmovp {name d}, {name s}"
-  | .toPoint x s => s!"movq {nameX x}, {name s}"
-  | .ofPoint d x => s!"movq {name d}, {nameX x}"
-  | .reckon op x y => s!"{match op with | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .sqrt => "sqrt"}sd {nameX x}, {nameX y}"
-  | .ask what x y => s!"cmp{match what with | .same => "eq" | .below => "lt" | .atMost => "le"}sd {nameX x}, {nameX y}"
-  | .order x y => s!"ucomisd {nameX x}, {nameX y}"
-  | .ofWhole x s => s!"cvtsi2sd {nameX x}, {name s}"
-  | .toWhole d x => s!"cvttsd2si {name d}, {nameX x}"
 
 /-- What's in memory where nobody put anything else. It looks different everywhere, and the script has the same. -/
 def filled (a : Nat) : Nat := (a * a / 7 + 3 * a) % 251
