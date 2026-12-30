@@ -2,40 +2,40 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**28 of 181 programs compile whole, and 181 of their 527 functions. 1041 of 1041 calls give the same answer as Lean's own code.**
+**30 of 181 programs compile whole, and 188 of their 527 functions. 1071 of 1071 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 56 | 39 | 111 | Compiling takes too long, or too much memory |
+| 52 | 36 | 106 | Compiling takes too long, or too much memory |
 | 34 | 12 | 95 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 22 | 9 | 28 | Something else |
+| 25 | 10 | 34 | Something else |
 | 20 | 6 | 31 | The compiler's own proof doesn't check |
 | 13 | 3 | 19 | Types that it can't describe yet |
 | 12 | 7 | 15 | Pieces of strings, and their bytes |
+| 10 | 4 | 17 | Too much to remember at once for the registers |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
-| 9 | 3 | 16 | Too much to remember at once for the registers |
+| 7 | 4 | 12 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 7 | 3 | 11 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 6 | 3 | 14 | Making a `ByteArray` or a `FloatArray` |
-| 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 5 | 1 | 12 | A `match` where it can't rule out a case, or a condition that it can't prove |
-| 4 | 3 | 6 | Hash maps and hash sets, which need `USize` and a hash |
+| 4 | 2 | 6 | A number that may not fit in a register, from another function |
 | 4 | 3 | 5 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
 | 4 | 2 | 8 | `TreeMap` and `TreeSet` |
-| 3 | 2 | 5 | A number that may not fit in a register, from another function |
 | 3 | 2 | 4 | Fractions, `Rat` |
-| 2 | 1 | 5 | `USize` |
+| 3 | 2 | 5 | Hash maps and hash sets, which need `USize` and a hash |
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 2 | 0 | 2 | Functions that call each other |
-| 2 | 1 | 12 | Numbers with a decimal point, `Float` |
+| 1 | 0 | 1 | `USize` |
+| 1 | 0 | 5 | Numbers with a decimal point, `Float` |
 
 ## Where they're from
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 20 of 93 | 70 of 186 |
-| `compile` | 8 of 75 | 65 of 222 |
+| `HumanEval` | 22 of 93 | 73 of 186 |
+| `compile` | 8 of 75 | 69 of 222 |
 | `compile_bench` | 0 of 13 | 46 of 119 |
 
 ## What compiles whole
@@ -46,6 +46,7 @@
 - HumanEval/HumanEval12
 - HumanEval/HumanEval139
 - HumanEval/HumanEval150
+- HumanEval/HumanEval22
 - HumanEval/HumanEval23
 - HumanEval/HumanEval28
 - HumanEval/HumanEval3
@@ -55,6 +56,7 @@
 - HumanEval/HumanEval41
 - HumanEval/HumanEval42
 - HumanEval/HumanEval46
+- HumanEval/HumanEval49
 - HumanEval/HumanEval52
 - HumanEval/HumanEval60
 - HumanEval/HumanEval63
@@ -71,11 +73,14 @@
 
 ## What compiles, and no answer got compared
 
-10 functions, `main` counted too. The claims say what they do. But nobody has seen them run.
+13 functions, `main` counted too. The claims say what they do. But nobody has seen them run.
 
 - HumanEval/HumanEval12, `argmax`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 - HumanEval/HumanEval12, `List.argmax`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 - HumanEval/HumanEval12, `List.argmax?`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile/float, `fMap`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile/float, `Foo.z`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile/float, `Foo.y`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 - compile_bench/iterators, `run'`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 - compile_bench/rbmap, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 - compile_bench/rbmap_checkpoint, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
@@ -106,17 +111,13 @@
 - HumanEval/HumanEval155, `Tally.evenOddCount`: too slow
 - HumanEval/HumanEval156, `intToMiniRoman2`: too slow
 - HumanEval/HumanEval161, `reverseString`: too slow
-- HumanEval/HumanEval35, `maxElement`: too slow
 - HumanEval/HumanEval44, `changeBase`: too slow
 - HumanEval/HumanEval48, `isPalindrome`: too slow
-- HumanEval/HumanEval49, `modp`: too slow
 - HumanEval/HumanEval6, `computeMaxDepth`: too slow
 - HumanEval/HumanEval6, `parseNestedParens`: too slow
 - HumanEval/HumanEval65, `shiftString`: too slow
 - HumanEval/HumanEval65, `reverse`: too slow
 - HumanEval/HumanEval65, `circularShift`: too slow
-- HumanEval/HumanEval77, `isCubeOfRange`: too slow
-- HumanEval/HumanEval77, `isCube`: too slow
 - HumanEval/HumanEval84, `solve`: too slow
 - compile/array, `main`: too slow
 - compile/array_mark_linear, `main`: too slow
@@ -160,7 +161,6 @@
 - compile/slice_order, `report`: too slow
 - compile/slice_order, `boundaries`: too much memory
 - compile/strictAndOr, `main`: too slow
-- compile/thunk, `test`: too slow
 - compile/trigraphs, `main`: too slow
 - compile/vector_mark_linear, `shareUnmarked`: too much memory
 - compile_bench/iterators, `longChainOfCombinators`: too slow
@@ -306,8 +306,11 @@
 - HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
 - HumanEval/HumanEval80, `isHappy`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
 - compile/bytearray_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
+- compile/expr, `main`: 'LeanLean.levelData' is C, and nobody has proved what it does. To use it anyway, say so: compile_def said trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
 - compile/extract_uaf, `trim`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/extract_uaf, `main`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
+- compile/float, `tst4`: I can't turn this into x86-64 code yet: (LeanLean.Along.named { toBitVec := ((({ toBitVec := ({ addr := ({ addr := BitVec.setWidth 64 x_1_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_1_word + 
+- compile/float, `tst3`: I can't turn this into x86-64 code yet: LeanLean.Along.named { toBitVec := ((({ toBitVec := ({ addr := ({ addr := BitVec.setWidth 64 x_2_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_2_word + 8
 - compile/qsortBadLt, `main`: I didn't expect this question: x✝¹ < 2 ^ 63 The rest needs LeanLean.rowNeed 24 toArray✝.size + 24
 - compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
 - compile/slice_order, `describe`: So far I can't take this apart, only go through it by number: x✝²
@@ -319,6 +322,9 @@
 - compile/string_mark_linear, `setAscii`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/string_mark_linear, `main`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
+- compile/thunk, `test`: So far I can't take this apart, only go through it by number: x✝²
+- compile/uset, `Point.y`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
+- compile/uset, `Point.right`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
 - compile_bench/iterators, `primes`: [function] I can't look into 'PSigma.mk'.
 - compile_bench/iterators, `main`: [function] I can't look into 'PSigma.mk'.
 - compile_bench/nat_repr, `main`: [function] I can't look into 'List.rec'.
@@ -354,7 +360,7 @@
 - compile/string_push, `mkChars`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/string_push, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/thunk, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
-- compile/vector_mark_linear_copy, `bad`: I counted this another way before: 24 and then if h : 0 < x✝ then LeanLean.numberNeed 9223372036854775808 24 536870912 (LeanLean.itemIn ⋯ (LeanLean.pushTimes 0 x✝ #[]) 0) 1 + (LeanLean.numberNeed 9223372036854775808 24 536870912 (
+- compile/vector_mark_linear_copy, `bad`: I counted this another way before: 24 and then if h : 0 < x✝ then if h : 0 < x✝ then 24 + 24 else 24 + 24 else if h : 0 < x✝ then 24 + 24 else 24 + 24
 - compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
 - compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
 - compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
@@ -401,6 +407,26 @@
 - compile/trie, `Array.matchPrefix`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.loopOver (fun x a => (if (x == LeanLean.eachLetter (fun c t => pure (ForInStep.yield (t.push c))) x_1 (v✝⁷ + (x_1.toSlice.startPos.nex
 - compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
 
+## Too much to remember at once for the registers
+
+- HumanEval/HumanEval106, `f''`: 'f''.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- HumanEval/HumanEval130, `tri'`: 'tri'.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and
+- HumanEval/HumanEval35, `maxElement`: 'maxElement.making_loop' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own
+- compile/bitvec_zero_counts, `check`: 'check.making_eachNumber' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/bitvec_zero_counts, `main`: 'said.making_eachNumber_3' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow1, `OverflowIte`: 'corpusAt.OverflowIte.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow1, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow2, `OverflowFold`: 'corpusAt.OverflowFold.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow2, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile_bench/workspaceSymbolsNewRanges, `iterateLookaround`: 'corpusAt.iterateLookaround.making_turns' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a fu
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.matchResult`: 'fuzzyMatchCore.matchResult.making' gets 8 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.set`: 'fuzzyMatchCore.set.making' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+
 ## Comparing two values with `=` or `==` on the way, or asking `x ∈ xs`
 
 - HumanEval/HumanEval21, `rescaleToUnit`: So far I can only compare numbers, and this compares values: x_6 ≤ x_1[x_5]
@@ -416,24 +442,20 @@
 - compile/bytearray_order, `viaRuntime`: So far I can only compare numbers, and this compares values: a = b
 - compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
 
-## Too much to remember at once for the registers
+## Seeing that a function ends, when it isn't one plain number that gets smaller
 
-- HumanEval/HumanEval106, `f''`: 'f''.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
-- HumanEval/HumanEval130, `tri'`: 'tri'.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and
-- compile/bitvec_zero_counts, `check`: 'check.making_eachNumber' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/bitvec_zero_counts, `main`: 'said.making_eachNumber_3' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow1, `OverflowIte`: 'corpusAt.OverflowIte.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow1, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow2, `OverflowFold`: 'corpusAt.OverflowFold.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow2, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
-- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
-- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
-- compile_bench/workspaceSymbolsNewRanges, `iterateLookaround`: 'corpusAt.iterateLookaround.making_turns' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a fu
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.matchResult`: 'fuzzyMatchCore.matchResult.making' gets 8 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.set`: 'fuzzyMatchCore.set.making' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.maki
+- HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
+- HumanEval/HumanEval38, `encodeVector`: I can't see that this gets smaller: x_2 - v✝¹ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Nat x_4 : Vector UInt64 x_1 corpusAt.encodeVector.making_countOver_2.room : (x_1_1 x_2_1 x_3_1 : Nat) → (x_4_1 :
+- HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
+- HumanEval/HumanEval76, `isSimplePowerHelper`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
+- HumanEval/HumanEval76, `isSimplePower`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
+- HumanEval/HumanEval77, `isCubeOfRange`: I can't see that this gets smaller: (v✝ - lower).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x lower upper : Int isCubeOfRange.room : (x_1 lower_1 upper_1 : Int) → _root_.isCubeOfRange.room.size x_1 lower_1 upp
+- HumanEval/HumanEval77, `isCube`: I can't see that this gets smaller: (v✝ - x_2).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Int isCube.making_isCubeOfRange.room : (x_1_1 x_2_1 x_3_1 : Int) → _root_.isCube.making_isCubeOfRange.roo
+- compile_bench/iterators, `isolatedZip`: I can't see that this gets smaller: match v✝ with | (s, fst, t) => (match s with | (xs, i) => xs.size - i) + match t with | (xs, i) => xs.size - i lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : (Array Nat × Nat) ×
+- compile_bench/rbmap_library, `mkMapAux`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
+- compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
+- compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 
 ## Ranges like `1...=n`, and iterators like `xs.iter`
 
@@ -466,19 +488,6 @@
 - compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 - compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
 
-## Seeing that a function ends, when it isn't one plain number that gets smaller
-
-- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.maki
-- HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
-- HumanEval/HumanEval38, `encodeVector`: I can't see that this gets smaller: x_2 - v✝¹ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Nat x_4 : Vector UInt64 x_1 corpusAt.encodeVector.making_countOver_2.room : (x_1_1 x_2_1 x_3_1 : Nat) → (x_4_1 :
-- HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
-- HumanEval/HumanEval76, `isSimplePowerHelper`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
-- HumanEval/HumanEval76, `isSimplePower`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
-- compile_bench/iterators, `isolatedZip`: I can't see that this gets smaller: match v✝ with | (s, fst, t) => (match s with | (xs, i) => xs.size - i) + match t with | (xs, i) => xs.size - i lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : (Array Nat × Nat) ×
-- compile_bench/rbmap_library, `mkMapAux`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-- compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-- compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-
 ## A `match` where it can't rule out a case, or a condition that it can't prove
 
 - HumanEval/HumanEval29, `filterByPrefix`: I can't see that this holds: n✝ - 0 ≤ n✝¹ - 0
@@ -494,14 +503,14 @@
 - compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
-## Hash maps and hash sets, which need `USize` and a hash
+## A number that may not fit in a register, from another function
 
-- HumanEval/HumanEval16, `countDistinctCharacters`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/expr, `main`: So far I can't make a value with 'Lean.Name.str'. Lean keeps 'Lean.Name.hash' in there too, and I'd have to work that out first.
-- compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/static_scalar_fields, `main`: This asks a new value for something that Lean works out when it makes one. So far I can't do that: ((Lean.Name.anonymous.str v✝¹).str v✝).hash
+- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+- compile/trailingZeros, `check`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
+- compile/trailingZeros, `main`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
+- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
 
 ## Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!`
 
@@ -522,14 +531,6 @@
 - HumanEval/HumanEval58, `common`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 
-## A number that may not fit in a register, from another function
-
-- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-- compile/trailingZeros, `check`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
-- compile/trailingZeros, `main`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
-
 ## Fractions, `Rat`
 
 - HumanEval/HumanEval2, `truncateNumber`: [function] I can't look into 'Rat.sub'.
@@ -537,13 +538,13 @@
 - HumanEval/HumanEval4, `meanAbsoluteDeviation`: [function] I can't look into 'Rat.add'.
 - HumanEval/HumanEval45, `triangleArea`: [function] I can't look into 'Rat.mul'.
 
-## `USize`
+## Hash maps and hash sets, which need `USize` and a hash
 
-- compile/static_scalar_fields, `instBEqWithUSize.beq`: So far I can't describe a cell with something of this type in it: USize
-- compile/uset, `Point.y`: So far I can't describe a cell with something of this type in it: USize
-- compile/uset, `Point.right`: So far I can't describe a cell with something of this type in it: USize
-- compile/uset, `Point.x`: So far I can't do this with a value of this type: USize
-- compile/uset, `main`: So far I can't describe a cell with something of this type in it: USize
+- HumanEval/HumanEval16, `countDistinctCharacters`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/static_scalar_fields, `main`: This asks a new value for something that Lean works out when it makes one. So far I can't do that: ((Lean.Name.anonymous.str v✝¹).str v✝).hash
 
 ## Calling a function that works for any type and calls itself, like `List.replicate`
 
@@ -556,17 +557,14 @@
 - compile/bytearray_order, `allUpTo`: These functions call each other, and so far I can only do that for one that calls itself: 'allUpTo' and '@List.mapTR.loop'
 - compile/slice_order, `allUpTo`: These functions call each other, and so far I can only do that for one that calls itself: 'allUpTo' and '@List.mapTR.loop'
 
+## `USize`
+
+- compile/static_scalar_fields, `instBEqWithUSize.beq`: So far I can't describe a cell with something of this type in it: USize
+
 ## Numbers with a decimal point, `Float`
 
-- HumanEval/HumanEval22, `Any.int?`: So far I can't describe a cell with something of this type in it: Float
-- HumanEval/HumanEval22, `filterIntegers`: So far I can't describe a cell with something of this type in it: Float
-- compile/float, `checkModel`: So far I can't do this with a value of this type: Float
-- compile/float, `tst4`: So far I can't make this in one go: { toModel := head.toModel.abs }
-- compile/float, `fMap`: So far I can't do this with a value of this type: LeanLean.Held Float
-- compile/float, `tst3`: So far I can't do this with a value of this type: Float
-- compile/float, `Foo.z`: So far I can't do this with a value of this type: Float
-- compile/float, `Foo.y`: So far I can't do this with a value of this type: Float
-- compile/float, `mkFoo`: So far I can't describe a cell with something of this type in it: Float
-- compile/float, `tst2`: So far I can't describe a cell with something of this type in it: Float
-- compile/float, `tst1`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
-- compile/float, `main`: So far I can't make this in one go: { toModel := Float.Model.ofBits 4607182418800017408 }
+- compile/float, `checkModel`: I can't turn this into x86-64 code yet: f.toModel.toBits So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and
+- compile/float, `mkFoo`: I can't turn this into x86-64 code yet: { toList := [Float.ofBits 4607182418800017408, Float.ofBits 4621819117588971520, Float.ofBits 4636737291354636288, Float.ofBits 4652007308841189376, Float.ofBits 4666723172467343360, Float.o
+- compile/float, `tst2`: I can't turn this into x86-64 code yet: { toList := [Float.ofBits 4607182418800017408, Float.ofBits 4621819117588971520, Float.ofBits 4636737291354636288, Float.ofBits 4652007308841189376, Float.ofBits 4666723172467343360, Float.o
+- compile/float, `tst1`: [C with no meaning] I can't look into 'Float.toString'.
+- compile/float, `main`: [C with no meaning] I can't look into 'Float.toString'.
