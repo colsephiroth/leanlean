@@ -63,4 +63,14 @@ partial def sumBelow (xs : List Nat) (sum : Nat) : Except String Nat := match xs
   | [] => .ok sum
   | x :: xs => if x == 13 then .error s!"thirteen after {sum}" else sumBelow xs (sum + x)
 
+set_option linter.panic false in
+/-- What an array holds decides if it goes on, and nobody has to prove that it's there. -/
+partial def firstAbove (most : Nat) (xs : Array Nat) (i : Nat) : Option Nat :=
+  if i < xs.size then if most < xs[i]! then some i else firstAbove most xs (i + 1) else none
+
+set_option linter.panic false in
+/-- Two at once. -/
+partial def isUp (xs : Array Nat) (i : Nat) : Bool :=
+  if i + 1 < xs.size then if xs[i]! ≤ xs[i + 1]! then isUp xs (i + 1) else false else true
+
 end Tests.Partly

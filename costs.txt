@@ -214,6 +214,8 @@ Tests.Ending.digits | 7873 | 672 | Tests.Ending.digits.room n k ends: 32 once, a
 Tests.Ending.digits.arm | 10872 | 1088 | Tests.Ending.digits.arm.room n k ends: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `loop`
 Tests.Ending.firstSpace | 2185 | 240 | Tests.Ending.firstSpace.room text k ends: 0 for each turn of `loop` and 16 at its end
 Tests.Ending.firstSpace.arm | 2424 | 272 | Tests.Ending.firstSpace.arm.room text k ends: 0 for each turn of `loop` and 16 at its end
+Tests.Ending.firstUpTo | 3687 | 272 | Tests.Ending.firstUpTo.room most xs k ends: 0 for each turn of `loop` and 16 at its end
+Tests.Ending.firstUpTo.arm | 4752 | 320 | Tests.Ending.firstUpTo.arm.room most xs k ends: 0 for each turn of `loop` and 16 at its end
 Tests.Ending.gcd | 105 | 32 | 0
 Tests.Ending.gcd.arm | 96 | 32 | 0
 Tests.Ending.halfOfEven | 6028 | 32 * k + 496 | Tests.Ending.halfOfEven.room n k ends: 16 and 2 blocks for numbers that are too big for a word for each turn of `halfOfEven` and 16 at its end
@@ -1067,6 +1069,8 @@ Tests.Partly.ackermann | 118 | 32 * k | 0
 Tests.Partly.ackermann.arm | 116 | 32 * k | 0
 Tests.Partly.digits | 7022 | 640 | Tests.Partly.digits.room n out k ⋯: 24 and 2 blocks for numbers that are too big for a word for each turn of `digits` and 24 at its end
 Tests.Partly.digits.arm | 9652 | 1024 | Tests.Partly.digits.arm.room n out k ⋯: 24 and 2 blocks for numbers that are too big for a word for each turn of `digits` and 24 at its end
+Tests.Partly.firstAbove | 2870 | 224 | Tests.Partly.firstAbove.room most xs i k ⋯: 0 for each turn of `firstAbove` and 16 at its end
+Tests.Partly.firstAbove.arm | 3348 | 240 | Tests.Partly.firstAbove.arm.room most xs i k ⋯: 0 for each turn of `firstAbove` and 16 at its end
 Tests.Partly.gcd | 81 | 0 | 0
 Tests.Partly.gcd.arm | 40 | 0 | 0
 Tests.Partly.gcds | 144 | 32 | 0
@@ -1077,6 +1081,8 @@ Tests.Partly.halves | 4509 | 48 + (64 * k + 480) | Tests.Partly.halves.room n x 
 Tests.Partly.halves.arm | 5940 | 64 + (80 * k + 752) | Tests.Partly.halves.arm.room n x k ⋯: 40 and a block for a number, if it's too big for a word for each turn of `again`
 Tests.Partly.inOrder | 2373 | 80 * k + 288 | Tests.Partly.inOrder.room t rest k ⋯: 24 for each turn of `inOrder`
 Tests.Partly.inOrder.arm | 2664 | 80 * k + 320 | Tests.Partly.inOrder.arm.room t rest k ⋯: 24 for each turn of `inOrder`
+Tests.Partly.isUp | 5398 | 480 | Tests.Partly.isUp.room xs i k ⋯: a block for a number, if it's too big for a word for each turn of `isUp` and a block for a number, if it's too big for a word at its end
+Tests.Partly.isUp.arm | 7596 | 752 | Tests.Partly.isUp.arm.room xs i k ⋯: a block for a number, if it's too big for a word for each turn of `isUp` and a block for a number, if it's too big for a word at its end
 Tests.Partly.nextWithout | 169 | 64 | 0
 Tests.Partly.nextWithout.arm | 184 | 64 | 0
 Tests.Partly.sort | 6248 | 48 * k + 336 | Tests.Partly.sort.room xs k ⋯: 24 for each turn of `sort`, 24 for each turn of `loop`, 24 for each turn of `reverseAux`, 24 for each turn of `loop_2`

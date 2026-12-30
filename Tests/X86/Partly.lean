@@ -19,5 +19,7 @@ compile_def sort
 compile_def toRight
 compile_def halves
 compile_def sumBelow
+compile_def firstAbove
+compile_def isUp
 
 end Tests.Partly

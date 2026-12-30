@@ -2259,7 +2259,8 @@ MAKES |= {
     "Ending.countDown": (["nat"], ("or text", "nat"), count_down, lambda n: 400, None),
     "Ending.halve": (["nat"] * 2, ("pair", "byte", "nat"), halve, lambda n, a: CONS + halvings(a), None),
     "Ending.countIO": (["nat"], ("or error", "nat"), lambda n: ("error", "13") if n > 10 and n % 3 == 1 else n if n <= 10 else 9 + n % 3 - 3 * (n % 3 > 1), lambda n: 16 + 200, None),
-    "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None)}
+    "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None),
+    "Ending.firstUpTo": (["nat", ARRAY], ("option", "nat"), lambda most, xs: next(((x,) for x in xs if x <= most), None), lambda most, xs: 16, None)}
 NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Ending.")}
 
 
@@ -2292,11 +2293,13 @@ MAKES |= {
     "Partly.sort": ([NATS], NATS, sorted, lambda xs: 4 * CONS * (len(xs) + 1) ** 2, None),
     "Partly.toRight": (["tree"], "tree", to_right, lambda t: 64 * (2 * len(in_order(t)) + 1), None),
     "Partly.halves": (["nat", "bare word"], WORDS, lambda n, x: [x >> i for i in range(n)], lambda n, x: (CONS + BOX) * n, None),
-    "Partly.sumBelow": ([NATS, "nat"], ("or text", "nat"), sum_below, lambda xs, total: 400 + 2 * CONS * len(str(total + sum(xs))) + 2 * halvings(total + sum(xs)) + len(xs) * (number_room(total + sum(xs), words_of(total + sum(xs)) + 1) + 16), None)}
+    "Partly.sumBelow": ([NATS, "nat"], ("or text", "nat"), sum_below, lambda xs, total: 400 + 2 * CONS * len(str(total + sum(xs))) + 2 * halvings(total + sum(xs)) + len(xs) * (number_room(total + sum(xs), words_of(total + sum(xs)) + 1) + 16), None),
+    "Partly.firstAbove": (["nat", ARRAY, "nat"], ("option", "nat"), lambda most, xs, i: next(((j,) for j in range(i, len(xs)) if most < xs[j]), None), lambda most, xs, i: 16, None),
+    "Partly.isUp": ([ARRAY, "nat"], "answer", lambda xs, i: int(all(xs[j] <= xs[j + 1] for j in range(i, len(xs) - 1))), lambda xs, i: 0, None)}
 NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Partly.")}
 # How many calls there can be inside of each other in one of those.
 INSIDE = {"steps": lambda n: steps(n) + 1, "digits": lambda n, out: len(str(n)), "grow": lambda deep, n: deep + 1, "inOrder": lambda t, rest: deep(t) + 1, "treeOf": lambda d: d + 1, "sort": lambda xs: 2 * len(xs) + 2, "toRight": lambda t: 2 * len(in_order(t)) + 1, "halves": lambda n, x: n + 1,
-          "sumBelow": lambda xs, total: len(xs) + 1}
+          "sumBelow": lambda xs, total: len(xs) + 1, "firstAbove": lambda most, xs, i: len(xs) + 1, "isUp": lambda xs, i: len(xs) + 1}
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
@@ -2446,6 +2449,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     few_turns = {"stepsBig": 10**6, "nextPrime": 3000, "shrink": 300, "path": 20, "countDown": 60, "countIO": 60, "both": 10**6}
                     if name_[7:] in few_turns:
                         xs[0] = random.randrange(few_turns[name_[7:]])
+                    if name_ == "Ending.firstUpTo":
+                        xs[0] = random.choice([xs[0]] + xs[1])
                     if name_ == "Ending.halfOfEven":
                         xs[0] = 2 * few() % 24
                     if name_ == "Ending.firstSpace" and random.random() < 0.7:
@@ -2475,6 +2480,10 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                         xs[0] = random.randrange(24)
                     if name_ == "Partly.digits":
                         xs[0] %= 10**180
+                    if name_ == "Partly.firstAbove":
+                        xs[0], xs[2] = random.choice([xs[0]] + xs[1]), random.randrange(4)
+                    if name_ == "Partly.isUp":
+                        xs = [sorted(xs[0]) if random.random() < 0.7 else xs[0], random.randrange(4)]
                     if name_ == "Partly.sumBelow":
                         xs[0] = [13 if random.random() < 0.1 else x for x in xs[0]]
                 if name == "Making.pair":

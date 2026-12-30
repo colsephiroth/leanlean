@@ -175,4 +175,11 @@ def countIO (n : Nat) : IO Nat := do
 /-- One such function that calls another one. -/
 def both (n : Nat) : Nat := stepsBig n + (digits n).size
 
+set_option linter.panic false in
+/-- The first number that isn't too big. A `while` that asks what an array holds. -/
+def firstUpTo (most : Nat) (xs : Array Nat) : Option Nat := Id.run do
+  let mut i := 0
+  while i < xs.size && most < xs[i]! do i := i + 1
+  return xs[i]?
+
 end Tests.Ending

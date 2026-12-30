@@ -19,5 +19,7 @@ compile_def sort for arm
 compile_def toRight for arm
 compile_def halves for arm
 compile_def sumBelow for arm
+compile_def firstAbove for arm
+compile_def isUp for arm
 
 end Tests.Partly
