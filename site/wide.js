@@ -1,6 +1,6 @@
 /* What a note shows once it's opened wide: each way through the function or each step of the proof next to its explanation, and the machine code.
  *
- * The proof explorer in `explorer/` makes the data, one file for each thing in `pages/`, out of the finished build. What Lean has stands on the left, and what somebody wrote about it on the right.
+ * The proof explorer in `explorer/` makes the data out of the finished build, and notes.py puts it into `pages/`, one file for each Lean file. What Lean has stands on the left, and what somebody wrote about it on the right.
  * If there are no words for a step, this says so.
  * Nothing is told twice: where a proof goes the same ways as its function, a step has both, and a claim about the code stands with the code. */
 let esc, txt, colors, low, has;
@@ -23,14 +23,12 @@ function row(lean, e, problems, c, inner = '', again = '', more = '') {
   return `<li><div class="step"><div class="has">${lean}</div><div>${words}${more}${gaps}${words || gaps || bare ? '' : '<p class="note">It follows from what\'s there already, so it needs no words.</p>'}</div></div>${inner}</li>`;
 }
 const again = (e, label) => e && e.label != label ? e.label : '';
-/** Does this proof go exactly the ways that the function goes, in the same order? Then each of its cases is about what the function gives there. */
 const flat = t => (t || '').replace(/\s+/g, ' ');
-const follows = (d, c) => new RegExp(`fun_(induction|cases) (\\S+\\.)?${last(d.name)}\\b`).test(c.proof || '') && some(c.steps).length == some(d.ways).length && c.steps.every((s, i) => s.kind == 'case' && flat(s.says).includes(flat(d.ways[i].gives)));
 const goes = (s, c) => some(s.uses).length ? `<p class="with">It goes by ${s.uses.map(n => `<code>${name(n)}</code>`).join(' ')}</p>` : '';
 /** The ways through the function. With `claim`, each one also has the step of its proof, which begins with what the function gives there. Of that one's words only the reason shows, because what comes out is there already. */
 function ways(d, claim) {
   const c = pens(d), l = entries(d, 'Ways');
-  return `<ol class="told2">${d.ways.map((w, i) => {
+  return `<ol class="told2">${some(d.ways).map((w, i) => {
     const e = about(l, w.label), s = claim?.steps[i], p = s && about(entries(claim, 'Proof'), s.label), gaps = s && claim.docs ? of(claim, 'Proof', s.label) : [], ih = some(s?.brings).filter(([n]) => /^ih/.test(n));
     const why = p?.why && !(e?.why || '').startsWith(p.why.replace(/\.$/, '')) ? `<p class="so"><b>In the proof:</b> ${txt(p.why, c)}</p>` : '';
     return row(`<p class="lab">${w.label == 'else' ? 'in every other case' : `if ${c.lean(w.label)}`}${s ? '<span class="kind">, this is to show</span>' : ''}</p><pre>${c.lean(s ? s.says : w.gives)}</pre>${s ? `${ih.length ? `<p class="with">We may count on ${ih.map(([n, t]) => `<code><b>${esc(n)}</b> : ${c.lean(t)}</code>`).join(' ')}</p>` : ''}${goes(s, c)}` : ''}`,
@@ -38,12 +36,21 @@ function ways(d, claim) {
   }).join('')}</ol>`;
 }
 const KINDS = { fact: 'a fact on the way', case: 'a case', part: 'a part of the claim', end: 'the end' };
+/** A proof can go by another claim, and tell that one's steps too. Then these come where the words have them: behind the step in front of them. */
+function byClaim(d, c, e, under) {
+  const l = [e.label, ...some(e.also)], g = l.map(x => some(d.goes).find(y => y.label == x)).filter(Boolean), full = under ? `${under} / ${e.label}` : e.label;
+  return row(g.map(x => `<p class="lab">${name(x.name)}<span class="kind">, a claim that it goes by</span></p>${x.says ? `<pre>${c.lean(x.says.length > 700 ? x.says.slice(0, 700) + ' …' : x.says)}</pre>` : ''}`).join(''),
+    e, l.flatMap(x => of(d, 'Proof', under ? `${under} / ${x}` : x)), c, some(e.inner).length ? steps(d, c, some(g[0]?.steps), e.inner, full) : '');
+}
 function steps(d, c, l, words, under = '') {
-  return `<ol class="told2">${l.map(s => {
+  const behind = new Map(); let k = -1;
+  for (const e of words) { const i = l.findIndex(s => s.label == e.label); if (i >= 0) k = i; else if (some(d.goes).some(g => g.label == e.label)) behind.set(k, [...behind.get(k) || [], e]) }
+  const after = i => some(behind.get(i)).map(e => byClaim(d, c, e, under)).join('');
+  return `<ol class="told2">${after(-1)}${l.map((s, i) => {
     const full = under ? `${under} / ${s.label}` : s.label, e = about(words, s.label), own = e?.label == s.label;
     const brings = some(s.brings).filter(([, t]) => !/^(Nat|Int|Bool|\w*Word|UInt\d+)$/.test(t)), uses = some(s.uses);
     return row(`<p class="lab">${esc(s.label)}<span class="kind">, ${KINDS[s.kind] || 'a step'}</span></p>${s.says ? `<pre>${c.lean(s.says)}</pre>` : ''}${brings.length ? `<p class="with">It may use ${brings.map(([n, t]) => `<code>${n ? `<b>${esc(n)}</b> : ` : ''}${c.lean(t)}</code>`).join(' ')}</p>` : ''}${uses.length ? `<p class="with">It goes by ${uses.map(n => `<code>${name(n)}</code>`).join(' ')}</p>` : ''}`,
-      e, of(d, 'Proof', full), c, some(s.inner).length && (s.opens || own && e.inner?.length) ? steps(d, c, s.inner, own ? some(e.inner) : [], full) : '', again(e, s.label));
+      e, of(d, 'Proof', full), c, some(s.inner).length && (s.opens || own && e.inner?.length) ? steps(d, c, s.inner, own ? some(e.inner) : [], full) : '', again(e, s.label)) + after(i);
   }).join('')}</ol>`;
 }
 const chipOf = d => /\.X86\./.test(d.name) ? ' on x86-64' : /\.Arm\./.test(d.name) ? ' on Arm' : '';
@@ -59,9 +66,13 @@ const conds = (d, c) => some(d.conds).length ? `<h4>It only counts if</h4><ol cl
 const refuses = (d, c) => entries(d, 'Refuses').length ? `<h4>Wrong code that this claim turns down</h4><ul class="bad">${entries(d, 'Refuses').map(e => `<li>${txt(cap(e.says), c)}${e.why ? ' ' + txt(cap(e.why), c) : ''}</li>`).join('')}</ul>` : '';
 /** One claim with a proof that goes its own way. The steps open under it. */
 function claim(d, link) {
-  bare = !d.docs; const c = pens(d), all = some(d.steps), one = all.length == 1 && !entries(d, 'Proof').length, plan = text(d, 'Proof');
-  return `<section class="claim2">${says(d, c, link)}${conds(d, c)}
-${all.length ? `<details><summary>Its proof, step by step</summary>${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`<pre>${c.lean(all[0].says)}</pre>`, plan ? { why: plan } : null, of(d, 'Proof', ''), c)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}</details>` : ''}${refuses(d, c)}</section>`;
+  bare = !d.docs; const c = pens(d);
+  return `<section class="claim2">${says(d, c, link)}${some(d.steps).length || some(d.conds).length ? `<details><summary>${some(d.conds).length ? 'When it counts, and its proof, step by step' : 'Its proof, step by step'}</summary>${conds(d, c)}${some(d.steps).length ? `<h4>The proof</h4>${proof(d, c)}` : ''}</details>` : ''}${refuses(d, c)}</section>`;
+}
+/** How the proof goes. */
+function proof(d, c) {
+  const all = some(d.steps), one = all.length == 1 && !entries(d, 'Proof').length, plan = text(d, 'Proof');
+  return `${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`<pre>${c.lean(all[0].says)}</pre>${goes(all[0], c)}`, plan ? { why: plan } : null, of(d, 'Proof', ''), c)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}`;
 }
 /** A claim about the machine code. The one for the other chip says the same about other bytes, so it only gets a link. */
 function coded(l, link, made) {
@@ -78,14 +89,15 @@ function compiled(code) {
 const state = l => l.some(d => some(d.problems).length) ? '<p class="state">Some explanations are still missing here. Each place says so.</p>' : '<p class="state full2">Every step here has its explanation, and the build checks that each one is about the right step.</p>';
 const examples = (d, c) => { const l = some(d.doc?.blocks).filter(b => !b.plain); return l.length ? `<h4>Examples that the build tries</h4>${l.map(b => `<pre tabindex="0">${c.lean(b.code)}</pre>`).join('')}` : '' };
 
-/** The wide part of a function's note. `near` has the claims about it that a person wrote. */
+/** The wide part of a note. `near` has the claims about it that a person wrote. */
 export function wide(d, near, code, tools) {
   ({ esc, txt, colors, low, has } = tools); first = d; bare = !d.docs;
-  const c = pens(d), lead = near.find(x => follows(d, x)), onCode = near.filter(x => chipOf(x)), rest = near.filter(x => x != lead && !chipOf(x)), same = Map.groupBy(onCode, x => last(x.name));
+  const c = pens(d), lead = near.find(x => x.name == d.lead), onCode = code ? near.filter(x => x != lead && chipOf(x)) : [], rest = near.filter(x => x != lead && !onCode.includes(x)), same = Map.groupBy(onCode, x => last(x.name));
   const groups = [...same.values()], bytes = () => `<h5>What's proved about these bytes</h5><p>Calling the code always comes back with what the function answers${/: Returns /.test(flat(Object.values(code.chips)[0].claim)) ? '. It changes no memory but what came with the argument and its own part of the stack.' : ', or it says that there wasn\'t enough memory.'} <a href="#returns">What every claim promises</a> has a note of its own.</p>${groups.length ? groups.map((l, i) => coded(l, tools.source, i ? '' : `<details><summary>The part that the compiler proved by itself</summary>${compiled(code)}</details>`)).join('') : compiled(code)}`;
   const plan = lead && text(lead, 'Proof'), told = some(d.ways).length;
-  const parts = [['w-steps', 'Step by step', told || lead ? `${lead ? `<p>First what the function has to do, and then each way that it can go, with the reason why it's right.</p><section class="claim2">${says(lead, pens(lead), tools.source)}${conds(lead, pens(lead))}</section>${plan ? `<p><b>How the proof goes.</b> ${txt(cap(plan), c)}</p>` : ''}` : `<p>These are all the ways that the function can go.${near.length ? '' : ' Nobody has proved that they\'re the right ones, only that the machine code does the same.'}</p>`}${ways(d, lead)}${lead ? ends(lead, c) : ''}${examples(d, c)}` : ''],
-    ['w-claims', 'What else is proved about it', rest.map(x => claim(x, tools.source)).join('')],
+  if (d.kind == 'theorem') return `${state([d])}${conds(d, c)}${some(d.steps).length ? `<section id="w-steps"><h4 class="told">Its proof, step by step</h4>${proof(d, c)}</section>` : ''}${refuses(d, c)}${examples(d, c)}`;
+  const parts = [['w-steps', 'Step by step', told || lead ? `${lead ? `<p>First what the function has to do, and then each way that it can go, with the reason why it's right.</p><section class="claim2">${says(lead, pens(lead), tools.source)}${conds(lead, pens(lead))}</section>${plan ? `<p><b>How the proof goes.</b> ${txt(cap(plan), c)}</p>` : ''}` : `<p>These are all the ways that the function can go.${near.length || !code ? '' : ' Nobody has proved that they\'re the right ones, only that the machine code does the same.'}</p>`}${ways(d, lead)}${lead ? ends(lead, c) : ''}${examples(d, c)}` : ''],
+    ['w-claims', lead || onCode.length ? 'What else is proved about it' : 'What\'s proved about it', rest.map(x => claim(x, tools.source)).join('') + (tools.rest ? `<h4>${rest.length ? 'More claims about it' : 'Claims about it'}</h4>${tools.rest}` : '')],
     ['w-code', 'Its machine code', code ? `<div class="codein"></div>${bytes()}` : ''],
     ['w-trust', 'What you still have to trust', tools.trusts]].filter(p => p[2]);
   return `${state([d, ...near])}<nav class="chips jump" aria-label="On this note">${parts.map(([id, t]) => `<button type="button" data-jump="${id}">${t}</button>`).join('')}</nav>

@@ -7,7 +7,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
     lake build DemoChecks && python3 -I site/make.py --demo
 
-What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, for the explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
@@ -17,6 +17,8 @@ If something in ideas.json doesn't fit the code any more, this says what, and en
 On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the Lean files come from there, from a version that has all its proofs checked, and only the page is the newest one.
 """
 import collections, hashlib, json, lzma, os, re, shutil, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import notes
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
 demo, checked = sys.argv[1] == "--demo", os.environ.get("CHECKED")
@@ -686,11 +688,22 @@ with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.d
 os.makedirs(os.path.join(folder, "code"), exist_ok=True)
 for k, p in pages.items():
     with open(os.path.join(folder, "code", k + ".json"), "w", encoding="utf-8") as f: json.dump(p, f, ensure_ascii=False, separators=(",", ":"))
-for f in ("index.html", "map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
+# What the notes show when they're wide. Without CHECKED, the proof explorer reads it out of the build. With it, this takes what's there from the last time, because then nothing is built. NOTES is a folder from an earlier run of the
+# explorer, to save time while trying things.
+wide = checked and os.path.join(checked, "notes.json.xz")
+if checked: told_ = notes.load(wide) if os.path.exists(wide) else None
+else: told_ = dict(commit=proofs["commit"], items=notes.small(notes.read(os.environ["NOTES"]) if os.environ.get("NOTES") else notes.explore(clone)))
+if told_:
+    boxes = {ours[k]["name"]: number[i] for i in order for k in same[i] if ours[k]["name"] in told_["items"]}
+    n_, size = notes.write(folder, told_["commit"], told_["items"], boxes, {f["full"]: f for f in reversed(functions)})
+    notes.keep(os.path.join(folder, "notes.json.xz"), told_["commit"], told_["items"])
+    print(f"Notes: {n_} things, {len(boxes)} of them with a box, {size // 1024} KB, from {told_['commit'][:7]}")
+else: print("No notes from the proof explorer yet, so a wide note only has the machine code. site/put.py makes them.")
+for f in ("index.html", "map.js", "explorer.js", "wide.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
     json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
-with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("wrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
+with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("notes.json.xz\nproofs.json.xz\nwrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.

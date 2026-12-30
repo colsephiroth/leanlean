@@ -359,7 +359,7 @@ body>section{display:none}
 }
 
 /* the wide part of a note: what Lean has on the left, and what somebody wrote about it on the right */
-.deep{display:none}.full .deep{display:block}#fn .both pre,.claim2 pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.deep,.only2{display:none}.full .deep,.full .only2{display:block}.full .d .both pre,#fn .both pre,.claim2 pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .d .open2{display:block;width:100%;margin:16px 0 4px;padding:11px 16px;text-align:start;background:none;border:2.5px solid var(--blue);border-radius:var(--wob);font-size:16px;line-height:1.35}.d .open2 b{display:block;font:400 25px/1.1 var(--pen);color:var(--blue);margin-bottom:3px}.d .open2:hover{background:var(--hi)}.full .d .open2,.full .thin{display:none}
 .deep .jump{margin:16px 0 0}.deep section[id]{scroll-margin-top:64px;margin-top:38px;border-top:2.5px solid var(--ink)}.deep h4.told{font-size:34px;margin:14px 0 8px}.deep h4.told:focus{outline:0}.deep section>p,.claim2>p{max-width:80ch;margin:6px 0 10px}
 .state{border:2.5px dashed var(--orange);background:var(--sand);border-radius:4px;padding:9px 15px;margin-top:18px;width:fit-content;max-width:100%}.full2{border:2.5px solid var(--green);background:none}
@@ -791,8 +791,19 @@ function build(d){G=d;N=new Map();
  for(const x of d.lean){(x.says||[]).forEach(i=>link(x.key,L(i),'lean'));(x.uses||[]).forEach(i=>link(x.key,L(i),'lean'));(x.lib||[]).forEach(i=>link(x.key,B(i),'lean'))}
  d.library.forEach((a,i)=>{if(a[3]!='axiom')AX.forEach(z=>a[2]&z[0]&&link('library-'+i,'axiom-'+z[0],'lean'))});KEYS=[...N.keys()];
  F=new Map(d.functions.map(x=>['code-'+x.key,{k:'code-'+x.key,t:'fn',x,name:x.name,home:x.ideas.find(i=>N.has(i))||'leanlean'}]))}
-/* a compiled function has no box, because there are hundreds of them. It has a note, and the map goes to the part that it belongs to. */
-let F=new Map();const node=k=>N.get(k)||F.get(k)
+/* Most of what's in the Lean files has no box, because there are thousands of them. Each one has a note, and the map goes to the nearest box. `F` has these: the compiled functions, and with things.json all the rest.
+   `AT` says which note a name from Lean has, and `ROW` what things.json knows about that. site/notes.py makes that file, out of the proof explorer. */
+let F=new Map(),AT=new Map(),TH=null;const ALIAS=new Map(),ROW=new Map(),ENTRY=new Map(),node=k=>N.get(k)||N.get(ALIAS.get(k))||F.get(k),
+ ownName=n=>n.replace(/^[^:]*:(?=.)/,'').replace(/^(LeanLean|Tests)\./,''),slug=n=>'thing-'+n.replace(/[^A-Za-z0-9]/g,c=>c=='.'?'-':c=='_'?'--':`-u${c.codePointAt(0).toString(16)}-`);
+async function things(){const r=await fetch('things.json',{cache:'no-cache'});if(!r.ok)throw r.status;TH=await r.json();const code=new Map(G.functions.map(f=>[f.full,'code-'+f.key]).reverse()),plain=[...F.values()];
+ for(const [full,m,kind,box,home,is] of TH.rows){let k;const row={full,file:TH.modules[m],kind:TH.kinds[kind],docs:is&1,wide:is&2,code:code.get(full)?.slice(5)};
+  if(box>=0){k=G.lean[box].key;AT.set(full,k);ENTRY.set(full,row);if(ROW.has(k)&&ownName(full)!=N.get(k).name)continue;if(row.code)ALIAS.set('code-'+row.code,k)}
+  else if(row.code)k='code-'+row.code;
+  else F.set(k=slug(full),{k,t:'thing',x:row,name:ownName(full),home:typeof home=='number'?G.lean[home].key:N.has(home)?home:'leanlean'});
+  AT.set(full,k);ENTRY.set(full,row);ROW.set(k,row)}
+ for(const f of plain){if(ALIAS.has(f.k))F.delete(f.k);else if(!ROW.has(f.k)&&AT.has(f.x.full))ROW.set(f.k,{...ROW.get(AT.get(f.x.full)),code:f.x.key})}}
+const files=new Map(),lines=m=>{if(!files.has(m))files.set(m,fetch(`pages/${m}.json`,{cache:'no-cache'}).then(r=>{if(!r.ok)throw r.status;return r.json()}).catch(e=>{files.delete(m);throw e}));return files.get(m)},
+ item=async full=>{const r=ENTRY.get(full);if(!r)return null;const x=(await lines(r.file))[full];return x&&{...x,name:full,module:r.file}};
 const small=n=>n.t=='idea'&&n.x.how||'';
 /* the trusted ideas that something rests on, and the parts that rest on a trusted idea */
 const needs=m=>G.trusted.filter((x,i)=>m>>i&1).map(x=>x.id),parts=()=>G.ideas.filter(x=>x.state),resting=x=>parts().filter(y=>y.needs&x.needs);
@@ -800,7 +811,7 @@ const needs=m=>G.trusted.filter((x,i)=>m>>i&1).map(x=>x.id),parts=()=>G.ideas.fi
 const chip=(k,how)=>{const n=node(k);return`<button type="button" class="${n.t=='idea'?'':'lean'} ${how||''} ${n.trusted?'trust':''}" data-go="${k}">${esc(n.name)}</button>`},
  chips=(l,max=24)=>`<div class="chips">${l.slice(0,max).map(z=>Array.isArray(z)?chip(z[0],z[1]=='hand'?'hand':''):chip(z)).join('')}${l.length>max?`<span class="note">and ${l.length-max} more in the graph</span>`:''}</div>`,
  link=(x,g=G||LF)=>`${g.repo}/blob/${g.checked.commit}/${x.file}${x.line?'#L'+x.line:''}`,
- src=x=>`<p class="src"><a href="${esc(link(x))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
+ src=(x,g)=>`<p class="src"><a href="${esc(link(x,g))}">${esc(x.file)}${x.line?', line '+x.line:''}</a></p>`,
  made=x=>{const f=esc(x.name.replace(/(\.arm)?\.[^.]+$/,'')),arm=/\.arm\./.test(x.name)?' for Arm':'';return{compiled:`The claim that the machine code of <code>${f}</code>${arm} does what the function says, with its proof. The command <code>compile_def</code> made it.`,code:`The machine code of <code>${f}</code>${arm}, byte by byte. The command <code>compile_def</code> made it.`,_program:`<code>${f}</code> in the small language between Lean and machine code${arm}. The command <code>compile_def</code> made it.`,native:`The version of <code>${f}</code> that a normal Lean program runs: the proved bytes. The command <code>use_compiled</code> made it.`,keeps:`<code>${f}</code> gives back all the memory that it gets. The command <code>compile_def</code> proved it.`,cost:`What the machine code of <code>${f}</code>${arm} costs: its bytes, the stack and the new memory that it needs. The command <code>compile_def</code> made it.`,cost_holds:`The proof that <code>${f}</code>${arm} costs no more than that. The command <code>compile_def</code> made it.`}[x.made]};
 /* a sentence with names from Lean in it. `c` has the colors of the code next to it, `x` is the definition that it's about, and `own` says what the names mean that only this text uses.
    What a name means comes from the first one that knows it: the text itself, the code next to it, a note on the map, or the list of common names. */
@@ -814,7 +825,7 @@ const txt=(s,c,x,own)=>esc(s).replace(/`([^`]+)`/g,(_,h)=>{const s=h.replace(/&#
  return`<code class="${s.length<16?'s':''}${one?' '+one[1]:''}"${m?` data-w="${MEANS.push({...m,name:s,c})-1}" role="button" tabindex="0" aria-expanded="false"`:''}>${one?one[2]:l}</code>`});
 /* the Lean, the math and the English of one definition. A name in both the Lean and the math has the same color in both. */
 let brings=()=>null,bare={lean:esc},colors=(code,math,like)=>({lean:esc,math:txt,names:[]});
-const body=x=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>Definition</h4>${x.code?`<pre tabindex="0">${c.lean(x.code)}</pre>`:'<p>A command made it, so it doesn\'t stand in a file.</p>'}${src(x)}</div>
+const body=(x,from)=>{const c=colors(x.code,x.math);return`<div class="both"><div><h4>Definition</h4>${x.code?`<pre tabindex="0">${c.lean(x.code)}</pre>`:'<p>A command made it, so it doesn\'t stand in a file.</p>'}${from||src(x)}</div>
  <div><h4>In math</h4>${x.math?`<p class="m">${c.math(x.math)}</p>`:'<p class="note">Nobody has written the math for this one. The definition says it exactly.</p>'}
  <h4>In plain English</h4>${x.english?`<p class="en">${txt(x.english[0].toUpperCase()+x.english.slice(1),c,x)}</p>`:x.made?`<p>${made(x)}</p>`:'<p class="note">Nobody has written this one down in words yet.</p>'}</div></div>`};
 /* a proof, told step by step. What it goes by has its own note, and what isn't proved has the orange border. */
@@ -835,17 +846,28 @@ const ours=()=>{for(const b of document.querySelectorAll('#home .two')){const p=
 /* how our goal needs this one, or what it's there for if compiling Lean doesn't need it. The goal itself stands on the first note. */
 const forGoal=(x,c,of)=>x.goal||x.extra?`<h4>${x.goal?'How <a href="#leanlean">our goal</a> needs it':'<a href="#leanlean">Compiling Lean</a> doesn\'t need it'}</h4><p>${txt(x.goal||x.extra,c,of)}</p>`:'';
 /* a function's note. The narrow one says what it is. Opened wide, it goes on with each step, the proof and the machine code. site/wide.js makes that part, and its data only loads when somebody opens the note. */
-const CHIP={x86:'x86-64',arm:'Arm'},got=new Map(),pageOf=k=>{if(!got.has(k))got.set(k,Promise.all([import('./explorer.js').then(m=>m.file(k)),fetch(`pages/${k}.json`).then(r=>r.ok?r.json():null).catch(()=>null)]).catch(e=>{got.delete(k);throw e}));return got.get(k)};
-async function fill(k){const key=k.slice(5),box=$('fn');let d,p;try{[d,p]=await pageOf(key)}catch(e){console.error(e);if(sel==k)box.innerHTML='<p>This note didn\'t load. Close it and open it again.</p>';return}if(sel!=k||!box.isConnected)return;
- const c=Object.entries(d.chips),m=c.reduce((a,[,x])=>a|x.needs,0),n=F.get(k);
- box.innerHTML=`<p class="st">Compiled, with a proof: ${c.map(([i,x])=>`${x.bytes.toLocaleString('en-US')} bytes on ${CHIP[i]}`).join(', ')}</p>${p?.item.doc.first&&p.item.doc.first.slice(1)!=(d.english||'').slice(1)?`<p>${txt(p.item.doc.first,colors(d.code,d.math),d)}</p>`:''}`+`<button type="button" class="open2" data-wide><b>Open it wide</b>${p?'Each step with its explanation, what\'s proved about it, and its machine code':'Its machine code, and which part of the function made which instructions'}</button>`+body(d)
- +`<div class="deep"></div><h4>Where it belongs on the map</h4>${chips(n.x.ideas.filter(i=>N.has(i)))}<div class="thin"><h4 class="ties">Depends on, without a proof</h4>${chips(needs(m))}</div>`;ink(box);if(full)deep()}
-async function deep(){const box=$('d').querySelector('.deep');if(!box||box.dataset.on||!F.has(sel))return;box.dataset.on=1;const k=sel,key=k.slice(5),[d,p]=await pageOf(key),w=await import('./wide.js'),X=await import('./explorer.js'),m=Object.values(d.chips).reduce((a,x)=>a|x.needs,0);if(sel!=k)return;
- const tools={...TOOLS,has:n=>{const s=n.replace(/^(LeanLean|Tests)\./,'');return N.get(G.lean.find(x=>x.name==s)?.key)?.k||[...F.values()].find(f=>f.x.full==n)?.k},source:x=>src({file:x.module.replaceAll('.','/')+'.lean',line:x.line}).replace(/<\/?p[^>]*>/g,''),
-  trusts:`<ul class="trusts">${needs(m).map(k=>N.get(k).x).map(x=>`<li><a href="#${x.id}">${esc(x.name)}</a>${txt(x.does)}</li>`).join('')}</ul>`};
- box.innerHTML=w.wide(p?.item||{name:d.name,code:d.code},p?.near||[],d,tools);ink(box);await X.into(box.querySelector('.codein'),key,TOOLS)}
+const CHIP={x86:'x86-64',arm:'Arm'},SORT={theorem:'A claim, with a proof that Lean has checked',function:'A function',structure:'Several things that belong together',type:'A type: all the ways that something can be made',class:'Something that a type can have',instance:'How one type does it',opaque:'A function that Lean keeps closed, so no claim can be about what it does',definition:'A definition'},
+ part=(d,n)=>d?.doc?.parts?.find(p=>p.name==n)?.text||'',open2=t=>`<button type="button" class="open2" data-wide><b>Open it wide</b>${t}</button>`,
+ more=r=>r?.wide?open2(r.code?'Each step with its explanation, what\'s proved about it, and its machine code':r.kind=='theorem'?'Its proof, step by step':'Its steps, and what\'s proved about it'):'',
+ at2=(x,m)=>src({file:m.replaceAll('.','/')+'.lean',line:x.line},{repo:G.repo,checked:{commit:TH.commit}}),
+ named=l=>(l||[]).map(n=>AT.get(n)).filter(Boolean);
+/* a note without a box. The narrow one says what it is, and its data only loads when somebody opens it. */
+async function fill(k){const n=F.get(k),r=ROW.get(k),box=$('fn');let d,x;try{[x,d]=await Promise.all([r&&item(r.full),n.t=='fn'&&import('./explorer.js').then(m=>m.file(n.x.key))]);if(!d&&!x)throw k}catch(e){console.error(e);if(sel==k)box.innerHTML='<p>This note didn\'t load. Close it and open it again.</p>';return}if(sel!=k||!box.isConnected)return;
+ const first=x?.doc?.first||'',en=part(x,'English')||first||d?.english||'',says={name:n.name,code:x?.code||d.code,math:part(x,'Math')||d?.math,english:en},c=colors(says.code,says.math),goal=part(x,'Goal'),m=d&&Object.values(d.chips).reduce((a,y)=>a|y.needs,0),
+  uses=[...new Set(named([...x?.says||[],...x?.uses||[]]))].filter(z=>z!=k),by=named(x?.by);
+ box.innerHTML=`<p class="st">${SORT[r?.kind]||SORT.function}${d?`, compiled with a proof: ${Object.entries(d.chips).map(([i,y])=>`${y.bytes.toLocaleString('en-US')} bytes on ${CHIP[i]}`).join(', ')}`:''}</p>${first&&first!=en?`<p>${txt(first,c,says)}</p>`:''}${more(r)||(d?open2('Its machine code, and which part of the function made which instructions'):'')}`
+ +body(says,x?at2(x,r.file):src(d))+(goal||part(x,'Extra')?`<h4>${goal?'How <a href="#leanlean">our goal</a> needs it':'What it\'s there for'}</h4><p>${txt(goal||part(x,'Extra'),c,says)}</p>`:'')
+ +`<div class="deep"></div><h4>Where it belongs on the map</h4>${chips(n.x.ideas?.filter(i=>N.has(i))||[n.home])}${uses.length?`<h4>It uses</h4>${chips(uses)}`:''}${by.length?`<h4>Used by</h4>${chips(by,24)}${x.byAll>by.length?`<p class="src note">And ${x.byAll-by.length} more.</p>`:''}`:''}`
+ +(d?`<div class="thin"><h4 class="ties">Depends on, without a proof</h4>${chips(needs(m))}</div>`:'');ink(box);if(full)deep()}
+/* the wide part, for a note with a box and for one without. site/wide.js writes it. */
+async function deep(){const box=$('d').querySelector('.deep'),k=node(sel)?.k,r=ROW.get(k);if(!box||box.dataset.on||!r?.wide&&!F.get(k)?.x.key)return;box.dataset.on=1;box.innerHTML='<p class="note">Getting the steps…</p>';
+ try{const key=r?r.code:F.get(k).x.key,[w,X,x]=await Promise.all([import('./wide.js'),import('./explorer.js'),r&&item(r.full)]),d=key?await X.file(key):null,all=x?.near||[],near=(await Promise.all(all.slice(0,TH?.few).map(item))).filter(Boolean);if(node(sel)?.k!=k||!box.isConnected)return;
+  const m=d?Object.values(d.chips).reduce((a,y)=>a|y.needs,0):0,rest=named(all.slice(TH?.few)),tools={...TOOLS,has:n=>AT.get(n),source:y=>at2(y,y.module).replace(/<\/?p[^>]*>/g,''),rest:rest.length?chips(rest,40):'',
+   trusts:m?`<ul class="trusts">${needs(m).map(k=>N.get(k).x).map(y=>`<li><a href="#${y.id}">${esc(y.name)}</a>${txt(y.does)}</li>`).join('')}</ul>`:''};
+  box.innerHTML=w.wide(x||{name:d.name,code:d.code,docs:1},near,d,tools);ink(box);if(d)await X.into(box.querySelector('.codein'),key,TOOLS)}
+ catch(e){console.error(e);delete box.dataset.on;box.innerHTML='<p>The steps didn\'t load. Close the note and open it again.</p>'}}
 /* what's on a note */
-function details(k){const n=node(k),x=n.x;let h='';if(n.t=='fn')return`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><div id="fn"><p class="note">Getting it…</p></div>`;
+function details(k){const n=node(k),x=n.x;let h='';if(F.has(n.k))return`<h3 class="c" tabindex="-1">${esc(n.name)}</h3><div id="fn"><p class="note">Getting it…</p></div>`;
  const depends=m=>{const l=needs(m);return l.length?`<h4 class="ties">Depends on, without a proof</h4>${chips(l)}`:''};
  if(n.t=='idea'){const s=x.state,ld=(x.defs||[]).map(i=>G.lean[i]),users=n.pars.filter(z=>N.get(z[0]).x.state),by=G.ideas.filter(y=>(y.rests||[]).includes(k)).map(y=>y.id),
    part=(h4,t)=>t?`<h4>${h4}</h4><p>${txt(t)}</p>`:'',
@@ -857,13 +879,12 @@ function details(k){const n=node(k),x=n.x;let h='';if(n.t=='fn')return`<h3 class
    +`<h4>What rests on it</h4><p>${r.length} of the ${all} parts that we've built, and ${x.count?`${x.count.toLocaleString('en-US')} theorems, says Lean.`:'no theorem: Lean can\'t see this one.'}</p><button type="button" class="just" data-only="${x.needs}">${only==x.needs?'Show all again':'Show only these'}</button>`+'<div style="height:12px"></div>'+chips(r.map(y=>y.id),60)
    +defs+(x.more?'<h4>Also part of it</h4>'+chips(x.more.map(i=>G.lean[i].key)):'')+(k=='checker'?'<h4>The three axioms</h4>'+chips(AX.map(a=>'axiom-'+a[0])):'')+files}
   else h+=(s?`<p class="st"><i class="sw" data-sk="${look(n)}"></i>${x.how?esc(x.how):'Built, and checked by Lean'}</p>`:'<p class="st">An idea, with others inside it</p>')
-  +`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+(k=='leanlean'&&G.goal?`<h4>Our goal</h4><p>${txt(G.goal.says)}</p><h4>In Cole's words</h4><ul class="said">${G.goal.quotes.map(q=>`<li>“${esc(q.says)}” <a style="white-space:nowrap" href="#log-${q.log}">${esc(q.at)}</a>${q.note?`<br><span class="note">${esc(q.note)}</span>`:''}</li>`).join('')}</ul>`:'')+forGoal(x)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k)+steps(x)
+  +(x.proof?open2('How it\'s proved, step by step'):'')+`<p>${txt(x.does)}</p>`+part('What it\'s for',x.why)+(k=='leanlean'&&G.goal?`<h4>Our goal</h4><p>${txt(G.goal.says)}</p><h4>In Cole's words</h4><ul class="said">${G.goal.quotes.map(q=>`<li>“${esc(q.says)}” <a style="white-space:nowrap" href="#log-${q.log}">${esc(q.at)}</a>${q.note?`<br><span class="note">${esc(q.note)}</span>`:''}</li>`).join('')}</ul>`:'')+forGoal(x)+part('Its limits',x.gap)+part('What isn\'t proved here',x.unproved)+depends(x.needs)+made4(k)+(x.proof?`<div class="only2">${steps(x)}</div>`:'')
   +(defs||(s?'<h4>Definition</h4><p>This one is a check that runs, not a definition. Its files are below.</p>':''))
   +(x.rests?.length?'<h4>Uses, says Lean</h4>'+chips(x.rests):'')+(x.kids?.length?`<h4>${s?'Needs, written by hand':'Inside it'}</h4>`+chips(x.kids.map(z=>[z,'hand'])):'')
   +(by.length?'<h4>Other ideas use it, says Lean</h4>'+chips(by):'')+(users.length?'<h4>Needed for, written by hand</h4>'+chips(users.map(z=>[z[0],'hand'])):'')+files}
  else if(n.t=='lean'){const ax=AX.filter(a=>(x.axioms||0)&a[0]),says=(x.says||[]).map(i=>G.lean[i].key),uses=(x.uses||[]).map(i=>G.lean[i].key),lb=(x.lib||[]).length+(x.plain||0);
-  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+body(x)+(z=>z?`<h4>Its steps, its proof and its machine code</h4>${chips(['code-'+z.key])}`:'')(G.functions.find(f=>f.full.replace('LeanLean.','')==x.name))
-  +(l=>l.length?`<h4>Told step by step, on this note</h4>${chips(l.map(y=>y.id))}`:'')(G.ideas.filter(y=>y.proof?.some(p=>G.lean[p.of[0]]==x)))
+  h=`<h3 class="c" tabindex="-1">${esc(x.name)}</h3><p class="st">${KIND[x.kind]||'A definition'}</p>${x.trusted?`<p>It describes something that's outside of Lean, so it isn't proved, and we depend on it. It belongs to ${x.trusted.map(t=>`“${esc(N.get(t).name)}”`).join(' and ')}.</p>`:''}`+more(ROW.get(k))+body(x)+'<div class="deep"></div>'
   +`<h4>Purpose</h4>`+(x.purpose?`<p>${txt(x.purpose,colors(x.code,x.math),x)}</p>`:`<p class="note">It's a step on the way. ${n.pars.length?`It's there for ${n.pars.length==1?'the one thing':'the '+n.pars.length+' things'} below that use${n.pars.length==1?'s':''} it.`:''}</p>`)+forGoal(x,colors(x.code,x.math),x)
   +(x.with?`<h4>Defined together with</h4><p><code>${x.with.map(esc).join('</code>, <code>')}</code></p>`:'')
   +(says.length?`<h4>What it says mentions</h4>`+chips(says):'')+(uses.length?`<h4>${x.kind=='theorem'?'The proof':'The rest of it'} uses</h4>`+chips(uses):'')
@@ -889,7 +910,7 @@ function details(k){const n=node(k),x=n.x;let h='';if(n.t=='fn')return`<h3 class
 const wide=()=>innerWidth>1000,sheet=$('sheet');
 const ARROWS=['<path d="M9 2H14V7M14 2L9 7M7 14H2V9M2 14L7 9"/>','<path d="M14 7H9V2M9 7L14 2M2 9H7V14M7 9L2 14"/>'],size=()=>`<svg viewBox="0 0 16 16" aria-hidden="true">${ARROWS[+full]}</svg>${wide()?full?'Narrow':'Wide':full?'Smaller':'Full screen'}`;
 function paper(html,focus){$('d').innerHTML=`<div class="x">${sel?`<button type="button" data-size>${size()}</button>`:''}<button type="button" data-close>Close</button></div>`+html;ink($('d'));$('d').scrollTop=0;const was=sheet.classList.contains('open');sheet.classList.add('open');if(!was)map?.resize();if(focus)$('d').querySelector('h3').focus({preventScroll:true})}
-function select(k,o={}){sel=k;paper(details(k),o.focus);if(F.has(k))fill(k);if(o.hash!==false)history.replaceState(history.state?.full?history.state:null,'','#'+k)}
+function select(k,o={}){sel=k;paper(details(k),o.focus);if(F.has(k))fill(k);else if(full)deep();if(o.hash!==false)history.replaceState(history.state?.full?history.state:null,'','#'+k)}
 /* the sheet over the whole window, and back. The map under it stays where it is. It's a step in the browser's history, so going back makes the sheet small again. */
 let full=false,read=0;
 function spread(on){if(on==full)return;full=on;$('map').classList.toggle('full',on);
@@ -902,12 +923,12 @@ addEventListener('popstate',e=>{if(e.state?.full){route();if(sheet.classList.con
  else{spread(false);if(e.state?.under&&sel&&tab=='map')history.replaceState(null,'','#'+sel)}});
 function shut(back){if(!sheet.classList.contains('open'))return;if(full)smaller();sheet.classList.remove('open');map?.resize();if(back)(plain?$('list').querySelector(`[data-open="${sel}"]`)||$('l0'):$('board')).focus({preventScroll:true})}
 /* go to a node: on the board and on the paper */
-function go(k,o={}){if(F.has(k)){const h=F.get(k).home;map?.go(N.get(h).i);marks();if(plain&&!o.still)reach(h);select(k,o);map?.show(N.get(h).i);return}
+function go(k,o={}){k=node(k).k;if(F.has(k)){const h=F.get(k).home;map?.go(N.get(h).i);marks();if(plain&&!o.still)reach(h);select(k,o);map?.show(N.get(h).i);return}
  map?.go(N.get(k).i);const m=only,n=N.get(k);if(plain&&only&&n.t=='idea'&&!n.trusted&&!shows(k)){only=0;map?.filter(0)}marks();if(plain){if(m!=only)asList(true);if(!o.still)reach(k)}select(k,o);map?.show(N.get(k).i)}
 
 /* the board as the map sees it */
 const HAND=()=>innerWidth<700?['Above the orange line is what we\'ve built. Below it is what that depends on, and nobody has proved it.','Tap a box to read it.']:['Left of the orange line is what we\'ve built. Right of it is what that depends on, and nobody has proved it.',(matchMedia('(pointer:coarse)').matches?'Tap':'Click')+' a box to read it. The number on its right unfolds what it\'s made of, the one on its left what leads to it.'];
-const what=n=>n.t=='fn'?'A compiled function, no box on the map':n.t=='idea'?n.trusted?'Not proved, we depend on it':n.x.state?n.x.how||'Built':'Idea with others inside':(n.trusted?'Not proved, we depend on it: ':'')+(n.t=='lean'?n.x.kind+' in '+n.x.file:n.t=='lib'?'From Lean\'s library':'Axiom');
+const what=n=>n.t=='fn'?'A compiled function, no box on the map':n.t=='thing'?`${n.x.kind=='theorem'?'claim':n.x.kind} in ${n.x.file.replaceAll('.','/')}.lean, no box on the map`:n.t=='idea'?n.trusted?'Not proved, we depend on it':n.x.state?n.x.how||'Built':'Idea with others inside':(n.trusted?'Not proved, we depend on it: ':'')+(n.t=='lean'?n.x.kind+' in '+n.x.file:n.t=='lib'?'From Lean\'s library':'Axiom');
 const hides=(k,dir)=>{const h=map.about(dir,N.get(k).i);return h==-2?'':h==-1?dir?'':'unfolded':!h?'':h+(dir?' hidden above':' hidden under it')};
 const tell=k=>{$('say').textContent=[N.get(k).name,what(N.get(k)),hides(k,0),hides(k,1)].filter(Boolean).join(', ')};
 const PART=[['',''],['Fold away what it\'s made of','Show what it\'s made of'],['Fold away what leads to it','Show what leads to it']];
@@ -989,7 +1010,7 @@ $('tools').onclick=e=>{const d=e.target.closest('button')?.dataset.do;if(!d)retu
  if(d!='in'&&d!='out')menu(false)};
 const help=()=>{sel=null;paper($('how').innerHTML+facts(),1)};
 $('q').oninput=e=>{const q=e.target.value.trim().toLowerCase(),u=$('hits');if(q.length<2){u.hidden=true;return}
- const hits=[...N.values(),...F.values()].filter(n=>n.name.toLowerCase().includes(q)||n.t=='idea'&&n.x.does.toLowerCase().includes(q)).map(n=>[(n.t=='idea'?0:n.t=='lean'||n.t=='fn'?2:4)+(n.name.toLowerCase().startsWith(q)?0:n.name.toLowerCase().includes(q)?1:3)+(n.x.purpose?-1:0),n]).sort((a,b)=>a[0]-b[0]||a[1].name.length-b[1].name.length).slice(0,14);
+ const hits=[...N.values(),...F.values()].filter(n=>n.name.toLowerCase().includes(q)||n.t=='idea'&&n.x.does.toLowerCase().includes(q)).map(n=>[(n.t=='idea'?0:n.t=='lean'||n.t=='fn'?2:n.t=='thing'?n.x.docs?3:4:5)+(n.name.toLowerCase().startsWith(q)?0:n.name.toLowerCase().includes(q)?1:3)+(n.x.purpose?-1:0),n]).sort((a,b)=>a[0]-b[0]||a[1].name.length-b[1].name.length).slice(0,14);
  u.innerHTML=hits.map(([,n])=>`<li><button type="button" data-go="${n.k}">${esc(n.name)}<small>${esc(what(n))}</small></button></li>`).join('')||'<li style="padding:12px">Nothing has that in its name.</li>';u.hidden=false};
 $('q').onfocus=()=>menu(false);
 const found=k=>{$('hits').hidden=true;$('q').value='';go(k,{focus:!wide()});if(wide()&&!plain)$('board').focus({preventScroll:true})};
@@ -1001,6 +1022,8 @@ document.querySelector('.find').addEventListener('keydown',e=>{const l=[...$('hi
 /* every link to the repository opens in a new tab, also the ones that get made later */
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="https://github.com/colsephiroth/leanlean"]');if(a){a.target='_blank';a.rel='noopener'}},true);
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('hits').hidden=true;const b=e.target.closest('[data-go]');if(!b)return;if(b.closest('.find'))found(b.dataset.go);else if(b.closest('#lanes,#gol'))location.hash=b.dataset.go;else if(b.closest('#d'))go(b.dataset.go,{focus:1})});
+/* a link to another note, from a note: it stays as large as it is, like with the buttons */
+$('d').addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]'),k=a&&a.getAttribute('href').slice(1);if(a&&node(k)&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(k,{focus:1})}});
 $('d').addEventListener('click',e=>{if(e.target.closest('[data-close]'))shut(true);else if(e.target.closest('[data-size]'))full?smaller():larger();else if(e.target.closest('[data-wide]'))larger();
  else{const j=e.target.closest('[data-jump]');if(j){const t=$(j.dataset.jump);t.scrollIntoView({behavior:calm?'auto':'smooth'});t.querySelector('h4').focus({preventScroll:true})}}});
 $('map').addEventListener('click',e=>{if(full&&e.target==$('map'))smaller()});
@@ -1129,13 +1152,13 @@ let tab='home';
 function page(){const k=hashed(),t=k=='log'||/^log-/.test(k)?'log':k=='life'||/^life-/.test(k)?'life':!k||SECTIONS.includes(k)?'home':'map',was=tab;tab=t;document.body.className='v-'+t;
  document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab==t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  if(t!=was){scrollTo(0,0);if(t=='map')map?.resize()}if(t=='log')logOpen(k);if(t=='life')lifeOpen(k);return t!=was}
-function route(){page();const k=hashed();if(tab=='map'&&node(k)){if(k!=sel||!sheet.classList.contains('open'))go(k,{hash:false});return true}if(tab=='home'&&k&&k!='home')$(k).scrollIntoView();return false}
+function route(){page();const k=hashed();if(tab=='map'&&node(k)){if(k!=sel||!sheet.classList.contains('open'))go(k,{hash:node(k).k!=k});return true}if(tab=='home'&&k&&k!='home')$(k).scrollIntoView();return false}
 /* after going back from a large sheet, the address already is the one of the note that was open last */
 addEventListener('hashchange',e=>{if(e.newURL==location.href)route()});
 
 ink(document);
 async function openMap(){try{map=await start();if(only)map.filter(only)}catch(e){console.error(e);draws=false;asList(true,'This browser can\'t draw the map, so here\'s all of it as a list.')}}
-async function load(){page();const pens=import('./colors.js').then(m=>{({colors,brings}=m);bare=colors('','');ours();if(F.has(sel))select(sel,{hash:false});if(L4){showPiece(held);$('rule').dataset.n='';life.to(life.k)}}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());bar();words();if(L4)showPiece(held);}
+async function load(){page();const pens=import('./colors.js').then(m=>{({colors,brings}=m);bare=colors('','');ours();if(sel)select(sel,{hash:false});if(L4){showPiece(held);$('rule').dataset.n='';life.to(life.k)}}).catch(console.error);try{const r=await fetch('graph.json',{cache:'no-cache'});if(!r.ok)throw r.status;build(await r.json());await things().catch(e=>{console.error(e);TH=null});bar();words();if(L4)showPiece(held);}
  catch(e){console.error(e);$('wait').innerHTML='The data for the map didn\'t load. <button type="button" id="again">Try again</button>';$('again').onclick=()=>{$('wait').textContent='Loading the newest data…';load()};return}
  PHONE.matches?asList(true):await openMap();
  await pens;$('wait').textContent='';route();if(history.state?.full&&sel&&tab=='map')spread(true)}
