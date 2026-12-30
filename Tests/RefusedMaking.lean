@@ -67,22 +67,17 @@ def token (c : Char) (n : Nat) : Token := ⟨c, n⟩
 #guard_msgs in
 compile_def token
 
-/-- Lean would put the number of nodes in the same cell, and so far nobody here works that out. -/
-def oneDeeper (h : Hashed) : Hashed := .one true h
-/--
-error: So far I can't make a value with 'Hashed.one'. Lean keeps 'Hashed.nodes' in there too, and I'd have to work that out first.
--/
-#guard_msgs in
-compile_def oneDeeper
+/-! A new expression has a hash in it, and that comes from Lean's own C. Nobody proved what that does, so the claim has to name it. -/
 
-/-- Nobody made this value yet, so its number isn't in memory. -/
-def nodesOfNew (h : Hashed) : List UInt64 := [(Hashed.one true h).nodes]
 /--
-error: This asks a new value for something that Lean works out when it makes one. So far I can't do that:
-  (Hashed.one true h).nodes
+error: 'Lean.Expr.mkAppData' is C, and nobody has proved what it does.
+To use it anyway, say so: compile_def Lean.mkApp trusting Lean.Expr.mkAppData. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
-compile_def nodesOfNew
+compile_def Lean.mkApp
+/-- error: 'Lean.mkApp' doesn't call 'mixHash', so there's nothing to trust. -/
+#guard_msgs in
+compile_def Lean.mkApp trusting mixHash Lean.Expr.mkAppData
 
 /-! ## What it does -/
 

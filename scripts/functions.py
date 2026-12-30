@@ -2441,14 +2441,14 @@ def check_algebra(codes, cases, call, blocks_memory, now, same_memory, on):
 def check_kept(codes, cases, call, blocks_memory, now, same_memory, on):
     """Functions that look into Lean's own names, levels and expressions, most of them from Lean itself. The values come from Lean, each with the number that Lean worked out for it, and so do the right
     answers, which are those of the same functions when Lean compiles them. Many of the values have parts in common, and somebody else may have some of them too."""
-    done, ran_out, most = collections.Counter(), 0, 800
+    done, ran_out, limits, most = collections.Counter(), 0, 0, 800
     for value, answers in cases:
         high = answers.pop("high", ["", 0])[1]
         for name, (kind, right, *more) in answers.items():
             stacks, code = codes[name]
             known = {"often": random.choice([0, 0.5, 1])}
             args = [x if isinstance(x, int) else build("kept", x, known) for x in (value, *more)]
-            theirs = [build("kept", x, known) for x in random.sample([value, *value["links"]], random.randrange(2)) if known["often"]]
+            theirs = [build("kept", x, known) for x in random.sample([value, *value.get("links", ())], random.randrange(2)) if known["often"]]
             pool = Pool(blocks_memory, [w for w, x in zip(args, (value, *more)) if not isinstance(x, int)] + theirs, unused := random.choice([0, 8, 64, most]), WHOLE)
             words = [pool.where(w) for w in args]
             stack = stacks[min(high, len(stacks) - 1)]
@@ -2464,7 +2464,12 @@ def check_kept(codes, cases, call, blocks_memory, now, same_memory, on):
                 same_memory(name)
                 theirs = [pool.where(t) for t in theirs]
                 pool.right(name, theirs + [w] * (w != 0))
-                if w == 0:
+                if kind == "limit":
+                    # Lean's own code would stop the whole program here.
+                    if w != 0:
+                        sys.exit(f"{name} gave an answer, and Lean's own code has none.")
+                    limits += 1
+                elif w == 0:
                     ran_out += 1
                     if unused == most:
                         sys.exit(f"{name} said that memory ran out, and there was enough.")
@@ -2480,8 +2485,10 @@ def check_kept(codes, cases, call, blocks_memory, now, same_memory, on):
         sys.exit("Not every function that looks into Lean's own values was tried.")
     if not 100 < ran_out < done.total() // 4:
         sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
-    print(f"{len(codes)} functions that look into Lean's own names, levels and expressions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): the same answers as Lean's own code, "
-          f"{done.total()} times {on}. Memory ran out in {ran_out} of them, never when there was enough. Every count was right afterwards.")
+    if not limits:
+        sys.exit("That wasn't a good test: nothing was too large.")
+    print(f"{len(codes)} functions that look into Lean's own names, levels and expressions, or make new ones ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): the same answers as Lean's own code, "
+          f"{done.total()} times {on}. Memory ran out in {ran_out} of them, never when there was enough. In {limits} more, there was a number that's too large for Lean's own code, and they gave up. Every count was right afterwards.")
 
 
 def push(r, x):

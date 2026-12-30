@@ -46,6 +46,7 @@ import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
+import Tests.Arm.NewExprs
 import Tests.Arm.Bang
 import Tests.Sizes
 

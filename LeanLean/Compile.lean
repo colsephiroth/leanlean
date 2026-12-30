@@ -880,7 +880,9 @@ where
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
 def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   let info ← getConstInfo f
-  forallTelescope info.type fun xs _ => onlyOurs do
+  forallTelescope info.type fun xs answer => onlyOurs do
+    for (x, _) in ← realArgs xs do getReady (← inferType x)
+    getReady answer
     let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
     let came ← together parts.toList
     let y := mkAppN (mkConst f) xs
@@ -1042,8 +1044,12 @@ where
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
+      let calls (c : Name) : Bool := fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c)
+      if (← asked.get).isSome && !t.that.all (calls ·.1) then
+        nowTrusts.set ((t.that.map (·.1)).filter calls)
+        throw (.internal needsTrust)
       for (c, _) in t.that do
-        unless fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c) do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
+        unless calls c do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
     let common : Common := {
       backend, target, speaks, came, type := ← inferType came, inst := ← instOf came, xs, answer := answerType, answerInst, count := words.size, new? }
     -- Which conditions does it need? One that it only needs to keep that same condition going isn't needed.
@@ -1537,12 +1543,12 @@ that `f` calls have to be compiled for Arm too. -/
 elab (name := compileDef) "compile_def " f:ident : command => liftTermElabM <| compile x86 f
 
 @[inherit_doc compileDef]
-elab "compile_def " f:ident &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile x86 f (cs.map fun c => ⟨c.raw⟩)
+elab (name := compileTrusting) "compile_def " f:ident &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile x86 f (cs.map fun c => ⟨c.raw⟩)
 
 @[inherit_doc compileDef]
 elab "compile_def " f:ident " for " &"arm" : command => liftTermElabM <| compile arm f
 
 @[inherit_doc compileDef]
-elab "compile_def " f:ident " for " &"arm" &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile arm f (cs.map fun c => ⟨c.raw⟩)
+elab (name := compileTrustingArm) "compile_def " f:ident " for " &"arm" &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile arm f (cs.map fun c => ⟨c.raw⟩)
 
 end LeanLean.Compile.Command

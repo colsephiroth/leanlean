@@ -8,8 +8,8 @@ import Lean
   (`debug.skipKernelTC`). The checker takes what the build wrote down and doesn't care about any option.
 
 This file imports nothing from the project. But while Lean builds a file, that file can write anywhere on the computer, also into the list of files that the checker has accepted before. So what `lake build` says
-at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. For `main` it isn't enough: there,
-`.github/again` runs this file once more, on a computer where nothing of ours has ever run, and without that list.
+at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. But a build could fool it. So when somebody has GitHub
+check `main`, `.github/again` runs this file once more, on a computer where nothing of ours has ever run, and without that list.
 
 The demo in the folder `Demo` isn't part of the normal build, and nothing in the build may use it. That's checked here too. `lake build DemoChecks` does all of this for the demo. -/
 
