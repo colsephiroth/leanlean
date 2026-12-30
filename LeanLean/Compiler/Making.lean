@@ -7522,7 +7522,7 @@ where
   about everything that comes in, and not only about the arguments of the function that it's for. -/
   addLows (fs : Array Written) (made : Bool := true) (always : Bool := false) (direct : Bool := !made) : TermElabM Unit := do
     let lib := if always || fs.any (fun f => usesLib f.body || usesLib f.type) then #[libVar] else #[]
-    if fs.any fun f => f.size?.any usesLib || f.measure?.any usesLib then throwError "So far a function that calls itself can't go by how big another function is."
+    if fs.any fun f => f.size?.any usesLib then throwError "So far a function that calls itself can't go by how big another function is."
     -- The proof that comes last doesn't count for how big the arguments are.
     let counts (l : Array Expr) : Array Expr := if made then l.pop else l
     let define (name : Name) (type value : Expr) : MetaM Unit := do
