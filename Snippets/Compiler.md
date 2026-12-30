@@ -391,7 +391,7 @@ theorem gcd_loop : gcd.loop.once = fun again a b => if (b != 0) = true then agai
 
 theorem gcd_loop_within (k : Nat) : gcd.loop.within k = Nat.repeat gcd.loop.once k fun _ _ => none
 
-#eval (gcd.within 3 48 18, gcd.within 4 48 18) -- (none, some 6)
+#eval (Ending.gcd.within 3 48 18, Ending.gcd.within 4 48 18) -- (none, some 6)
 ```
 
 - **Math:** within(k) = once(once(… once(nothing) …)), k times
