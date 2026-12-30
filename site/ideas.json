@@ -518,10 +518,10 @@
      "steps": [
       {
        "say": "The machine code is what the small steps turn into.",
-       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.",
+       "why": "Turning the steps into bytes is a function in Lean. So Lean runs it, and compares what comes out with the machine code, byte by byte. It takes a shorter way to the same bytes, and there's a proof that they're the same. Where the function calls another one, there's still a gap, and Lean compares where the gaps are too.",
        "by": [
         "LeanLean.Compile.Pieces.shape",
-        "LeanLean.Compile.sameShape_eq"
+        "LeanLean.Compile.Pieces.is_shape"
        ]
       },
       {
@@ -685,6 +685,8 @@
     "LeanLean/Defaults.lean",
     "LeanLean/Middle.lean",
     "LeanLean/Account.lean",
+    "LeanLean/Ledger.lean",
+    "LeanLean/Quick.lean",
     "LeanLean/Run.lean",
     "LeanLean/Glue.lean",
     "LeanLean/Show.lean"

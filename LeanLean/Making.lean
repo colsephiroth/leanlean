@@ -2895,7 +2895,9 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
   let e' ← withConfig (fun c => { c with zetaDelta := false, proj := .yes }) (whnfCore e)
   if e' != e then return { todo := .again e' none, e }
   -- Lean would also run what `b` calls. For an instance that's what it takes, but anything else is work for the program, like a loop, and `find` knows that better as it stands.
-  if (← mattersFor (← inferType b)) == .gone then
+  -- An iterator, a piece of a string and a place in one only say where something is. Nobody has to make them just to ask for a part.
+  let says := (← whnfR (← inferType b)).getAppFn.constName?.any fun c => [`Std, `String].contains c.getRoot
+  if says || (← mattersFor (← inferType b)) == .gone then
     let e' ← headFirst e
     if e' != e then return { todo := .again e' none, e }
   if (← whnfR (← inferType b)).isConstOf ``String then throwError "So far I can't look at the bytes of a string one by one, only at its letters:{indentExpr e}"
