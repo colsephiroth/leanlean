@@ -55,11 +55,12 @@ If Lean already has a way to do something, LeanLean uses it.
 
 #### Every Lean program is a LeanLean program
 
-Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. Only `compile_def` says no to `xs[i]!` on an array, because it makes up an answer without saying so, and names what to use instead.
+Nothing that works in Lean stops working. That’s why `xs[i]!` stays allowed in Lean code, and why normal values keep Lean’s automatic memory. The compiler takes it too, and [the lint](#a-lint-for-quiet-defaults) warns about it.
 
-- **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](https://leanlean.fillinger.xyz/#log-HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](https://leanlean.fillinger.xyz/#log-1vfi1d73RaonfiY7sJVoD5)) and stayed as it was.
+- **Before:** My plan from a few minutes before to leave out `xs[i]!` ([Dec 25, 2:49 AM](https://leanlean.fillinger.xyz/#log-HH389G89Bm4eDqxpyteoXP)). It came up again a day later ([Dec 26, 1:47 AM](https://leanlean.fillinger.xyz/#log-1vfi1d73RaonfiY7sJVoD5)) and stayed as it was. Then, until December 28, `compile_def` said no to `xs[i]!` on an array, because it makes up an answer without saying so.
+- **State:** in main, the compiler still says no. The change is built, has passed its checks and waits for Cole’s yes.
 - **README:** rule 1
-- **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](https://leanlean.fillinger.xyz/#log-22kG3KGV1rqjqLAEABkWiX) · “Merge both” [Dec 26, 7:29 PM](https://leanlean.fillinger.xyz/#log-M23qtCXmP8kHZiVowCtKQz)
+- **From:** “kinda like how all c programs are valid c++ programs” [Dec 25, 2:57 AM](https://leanlean.fillinger.xyz/#log-22kG3KGV1rqjqLAEABkWiX) · “Merge both” [Dec 26, 7:29 PM](https://leanlean.fillinger.xyz/#log-M23qtCXmP8kHZiVowCtKQz) · “i thought we just made it a lint” [Dec 28, 2:47 PM](https://leanlean.fillinger.xyz/#log-2Mu6kjSsyYgUuyB35BVv88)
 
 #### LeanLean never changes how Lean itself works
 
@@ -77,6 +78,16 @@ Lean is mostly written in Lean, so LeanLean should one day compile the Lean that
 - **Why:** The rest is over 230,000 lines and would add little trust.
 - **README:** the top of the README and layer 6
 - **From:** “goal is to essentially lean-ception it where we rewrite the lean compiler in lean+” [Dec 23, 11:45 PM](https://leanlean.fillinger.xyz/#log-8XXBqxGP2tTssww6kkVZUi) · “Only what's underneath” [Dec 24, 12:02 AM](https://leanlean.fillinger.xyz/#log-7C74anU3QjDoDFCLd7JXX3) · “for now yeah” [Dec 24, 12:12 AM](https://leanlean.fillinger.xyz/#log-B3FqjkGgtwnAK114BtdqBP) · “we're essentially bootstrapping a lean+ compiler in lean” [Dec 25, 2:56 AM](https://leanlean.fillinger.xyz/#log-DFivSkxTyUjBED1Uxh29bN)
+
+#### Any pure Lean program comes first
+
+Before we replace what’s written in C under Lean, LeanLean should compile any pure Lean program. A pure one only works something out. A collection of programs that other people wrote shows how far that is, and that nothing breaks that works in Lean today.
+
+- **Why:** People already trust Lean’s proof checker well enough, so ordinary programs are worth more now.
+- **Before:** I had suggested to go on with the C++ in Lean that compares and searches expressions ([Dec 28, 1:47 PM](https://leanlean.fillinger.xyz/#log-YEXNqvvjT4PHp7cYQD5vfF)).
+- **State:** the collection is in main, with 181 programs from Lean’s own tests and from a set of small tasks. 15 of them compile whole, and all 703 answers that we compared are the same as Lean’s. A pull request that breaks one of the 15 gets a failed check. What stops the most programs gets built next: loops, slow compiling, and a `match` that the compiler can’t follow.
+- **README:** the top of the README, and `Corpus/README.md`
+- **From:** “any pure lean program to compile, that’s a much more important first step” [Dec 28, 1:55 PM](https://leanlean.fillinger.xyz/#log-1sXgwJumFNF1iMXUhs3b25) · “we can create a test corpus to make sure we don’t break anything horribly” [Dec 28, 1:55 PM](https://leanlean.fillinger.xyz/#log-1sXgwJumFNF1iMXUhs3b25) · “Merge both” [Dec 28, 4:33 PM](https://leanlean.fillinger.xyz/#log-2rxr9K3NpjWoskD6yWDgTF)
 
 #### The first whole part of Lean is the algebra behind `grind`
 
@@ -164,12 +175,13 @@ When a piece is done and only waits for its checks or its merge, I start the nex
 - **README:** not there. It’s about how we work.
 - **From:** “if anything is at the point where it’s actually done but just waiting on the final merge/checks just go ahead and start the next task” [Dec 27, 2:03 AM](https://leanlean.fillinger.xyz/#log-LrgFsXdsHgrJELo6vB64ez) · “that should probably be a rule too maybe?” [Dec 27, 2:04 AM](https://leanlean.fillinger.xyz/#log-KAHpQ7qpbCT9tmfomD9TMS)
 
-#### A task’s name shows its pull requests
+#### A pull request is written with its number and its name
 
-The names of the tasks in our chat end with the numbers of their pull requests, the finished ones too.
+In the chat, a pull request looks like “#66 (numbers of any size)”. The names of the tasks end with the numbers of their pull requests, the finished ones too.
 
+- **Before:** Only the number, like “66”.
 - **README:** not there. It’s about how we work.
-- **From:** “can you show the associated pr in the task names?” [Dec 27, 6:23 AM](https://leanlean.fillinger.xyz/#log-VgevXDsnJd5i93gVKCTpoG) · “backfill all the previous tasks” [Dec 27, 6:24 AM](https://leanlean.fillinger.xyz/#log-KZuXVAEZcLLb95bjyN4KM9) · “Yes, rename them” [Dec 27, 6:27 AM](https://leanlean.fillinger.xyz/#log-HB4wgCqoWPbbi5cynK3y8D)
+- **From:** “can you show the associated pr in the task names?” [Dec 27, 6:23 AM](https://leanlean.fillinger.xyz/#log-VgevXDsnJd5i93gVKCTpoG) · “backfill all the previous tasks” [Dec 27, 6:24 AM](https://leanlean.fillinger.xyz/#log-KZuXVAEZcLLb95bjyN4KM9) · “Yes, rename them” [Dec 27, 6:27 AM](https://leanlean.fillinger.xyz/#log-HB4wgCqoWPbbi5cynK3y8D) · “annotate all pull request numbers in messages with the #N pattern” [Dec 28, 9:33 AM](https://leanlean.fillinger.xyz/#log-Wo6P5eZSraL3SEFDFJfk9t) · “show the simple name of the pr too” [Dec 28, 9:33 AM](https://leanlean.fillinger.xyz/#log-2zAEr1Pd7N3nWWZCT7ibDB)
 
 #### Every compiled function says what it costs
 
@@ -283,15 +295,25 @@ A core, a GPU and an AI chip each describe themselves in their own way. What the
 - **README:** layer 3 and the order of work
 - **From:** “this is a much better target direction than trying to create a kernel or emulator” [Dec 25, 5:57 AM](https://leanlean.fillinger.xyz/#log-2PDEfwU8Pxxy2g9nPPk2CB) · “Yes, go with that” [Dec 25, 5:59 AM](https://leanlean.fillinger.xyz/#log-GF5AbPtoQBVVGnMRzQ3ZHr)
 
-#### After x86-64: Arm, RISC-V, WebAssembly and graphics chips, and the Mac
+#### After x86-64: Arm, WebAssembly, RISC-V and graphics chips, and the Mac
 
 In that order. The Mac is a new system on a chip that we already have, so it goes by its own order: whole programs on Arm Linux first, then the Mac, so that Game of Life runs there. Anything else is far in the future.
 
 - **Why:** I ordered the chips by how good the official description of each one is. The Mac waits for Arm Linux because its code is Arm code too. What’s different is macOS: it only starts a signed file, and it refuses one that doesn’t start through Apple’s loader. Apple’s loader and its library join the list of what we trust.
-- **Before:** The same order without the Mac.
+- **Before:** The same order without the Mac, and with RISC-V in front of WebAssembly until December 28.
 - **State:** the Mac isn’t built yet, and neither are whole programs on Arm Linux. Only programs for x86-64 Linux are whole today. Functions as values, numbers of any size and `Int` were meant to come first, and they’re built.
-- **README:** the order of work, number 10
+- **README:** the order of work, number 10 and the end
 - **From:** “Yes, put it on the map” [Dec 27, 4:50 AM](https://leanlean.fillinger.xyz/#log-GQWJMqjYXBBjDwMfnmEsCe) · “Merge 98” [Dec 27, 12:14 PM](https://leanlean.fillinger.xyz/#log-JdFtoo9RgVfd6GsCNWrnFr) · “Yes, add it” [Dec 25, 7:26 PM](https://leanlean.fillinger.xyz/#log-9jhibdLPTzVLxU5pTjh2Hj) · “yeah adding anything besides those will be far future work” [Dec 25, 7:26 PM](https://leanlean.fillinger.xyz/#log-55fYB7TB5w3itxbAzeJeoJ) · “it's got an nvidia gpu too for when we get there” [Dec 26, 9:42 PM](https://leanlean.fillinger.xyz/#log-8vpWJxwBR8u8D3EGbb7Kcg)
+
+#### WebAssembly is a target now
+
+LeanLean will compile to WebAssembly too, the code that runs in a browser. Then the Game of Life on the site is the compiled program itself. It’s planned as five pull requests, and x86-64 and Arm keep the code that they have.
+
+- **Why:** It would be cool to have a real compiled program on the site. WebAssembly also keeps its code apart from its data and has smaller addresses, so it shows where our shared layers took something for granted.
+- **Before:** WebAssembly came after RISC-V, and the site plays a recording.
+- **State:** the first part is in main: a claim no longer assumes that code lies in the same memory as the data. The second one, a description of WebAssembly that’s compared with real browsers, is built and waits for Cole’s yes. For code in a browser you’d trust four more things: that description, the browser’s engine, the JavaScript around it, and that there’s enough room for calls ([Dec 28, 6:29 PM](https://leanlean.fillinger.xyz/#log-7BnLEseb893vx2pdczNJpH)).
+- **README:** the end of the order of work, and [Code that isn’t in memory](../Snippets/Compiler.md#code-that-isnt-in-memory)
+- **From:** “let’s add the wasm target too, would be cool to have the game of life thing on the site be an actual compiled artifact” [Dec 28, 10:22 AM](https://leanlean.fillinger.xyz/#log-Ni6LDmJ7KVyJHdnzzNkEWA) · “yes” [Dec 28, 1:30 PM](https://leanlean.fillinger.xyz/#log-9vpzYB5QV4QbNJQKcAScjY)
 
 #### One chip at a time, with Arm a step behind
 
@@ -322,11 +344,11 @@ The goal is to compile Lean inside a small operating system that’s built for t
 
 #### Compiled code runs on real chips in every pull request
 
-GitHub runs it on x86-64 and on Arm.
+GitHub runs it on x86-64 and on Arm. The build stops if a compiled test function never runs on a chip, unless a line says why.
 
-- **Before:** Arm had only run in an emulator.
+- **Before:** Arm had only run in an emulator. Until December 28, 59 functions for x86-64 and 25 for Arm had never run, and nothing said so. All of them turned out right.
 - **README:** Build it
-- **From:** “once arm is actually runnable we should put that in ci as well” [Dec 25, 11:17 PM](https://leanlean.fillinger.xyz/#log-JGfpp3HcgE2g1zkMtLAMRt) · “Yes, merge both” [Dec 25, 11:46 PM](https://leanlean.fillinger.xyz/#log-Pu6yEDnUAGWRd9o3h7TQxL)
+- **From:** “once arm is actually runnable we should put that in ci as well” [Dec 25, 11:17 PM](https://leanlean.fillinger.xyz/#log-JGfpp3HcgE2g1zkMtLAMRt) · “Yes, merge both” [Dec 25, 11:46 PM](https://leanlean.fillinger.xyz/#log-Pu6yEDnUAGWRd9o3h7TQxL) · “Yes, after the merges” [Dec 28, 8:36 AM](https://leanlean.fillinger.xyz/#log-L3LbYmxiMUrY4x9NigLUbJ) · “Merge all six” [Dec 28, 3:00 PM](https://leanlean.fillinger.xyz/#log-9qhBs8ktsNp5h1kMwGttTv)
 
 ### Safe
 
@@ -366,12 +388,41 @@ Compiled functions can call each other and C. C is refused unless you name it, a
 - **README:** layer 5, Calling C
 - **From:** “Calling C” [Dec 25, 5:54 AM](https://leanlean.fillinger.xyz/#log-CFX3HWdsTb2HXa6kaA4M34) · “Yes, go with that” [Dec 25, 5:59 AM](https://leanlean.fillinger.xyz/#log-GF5AbPtoQBVVGnMRzQ3ZHr) · “Yes, do all three” [Dec 25, 12:16 PM](https://leanlean.fillinger.xyz/#log-MxL1R3QtX7HysFtSyxu4xo)
 
+#### C stays a bridge, and only as much as the goal needs
+
+Our compiler makes no C. A compiled function can call C as long as we haven’t replaced it, and at the goal there’s none left. Nothing more gets built around C until compiling Lean needs it. The hashes in Lean’s expressions and names, and the hash of a string, come from Lean’s own C for now.
+
+- **Why:** Lean’s library calls about 900 functions in C, and they can’t all go at once. Cole doesn’t want to rewrite any of that yet.
+- **Before:** I suggested our own formula for the hashes, written in Lean, so that no program needs that C ([Dec 28, 5:45 PM](https://leanlean.fillinger.xyz/#log-1F8dsVcnMkdxzdSijReQNT)).
+- **State:** calling C is built. C that needs more stack than there is gets stopped now, where it could change other memory before. The hashes aren’t in main yet, and each claim will name the C function that it trusts.
+- **README:** What you have to trust, number 6, and [Calling C](../Snippets/Compiler.md#calling-c)
+- **From:** “why are we concerned with C?” [Dec 28, 1:32 PM](https://leanlean.fillinger.xyz/#log-Da6U35pbQfY8TkdddkQHb3) · “Yes” [Dec 28, 1:33 PM](https://leanlean.fillinger.xyz/#log-1UokkMdjstpd1tuPtLYcDK) · “leans c for now, i don’t want to rewrite any of that yet” [Dec 28, 6:09 PM](https://leanlean.fillinger.xyz/#log-BWggfVT2Bo4oK6neDQRVuy)
+
 #### Choices, loops and several arguments
 
-Loops have to end, as Lean already asks. `while` and `partial` are refused. The claim says how much stack a function needs, also when that grows with the input.
+The claim says how much stack a function needs, also when that grows with the input.
 
 - **README:** layer 5
 - **From:** “Yes, do all three” [Dec 25, 12:16 PM](https://leanlean.fillinger.xyz/#log-MxL1R3QtX7HysFtSyxu4xo) · “Yes, do all three” [Dec 25, 6:37 PM](https://leanlean.fillinger.xyz/#log-JDtmkb8x24azgbmZ8fTp5s)
+
+#### `while` and `partial` work, and the claim covers every call that ends
+
+A function that nobody proved to end can be compiled too. Its claim is about every call that ends, and says nothing about a call that runs forever.
+
+- **Why:** Lean allows such functions, and 18 of the ordinary programs use one. There’s nothing new to trust.
+- **Before:** Loops had to end, and `while` and `partial` were refused. What we could promise about `partial` was open ([Dec 27, 4:00 PM](https://leanlean.fillinger.xyz/#log-FVMwPZzbQaBqKgpqX8zgqR)).
+- **State:** being built, `while` loops first
+- **README:** it still says that both are refused
+- **From:** “Yes, both” [Dec 28, 2:48 PM](https://leanlean.fillinger.xyz/#log-KciEnXELqJt5EMJCegx5xq)
+
+#### Decimal numbers use the chip’s own arithmetic
+
+A `Float` in compiled code gives the same answer as in Lean, down to the last bit. `sin` and printing one stay calls to C that the claim names.
+
+- **Why:** That’s what Lean does itself. You’d newly trust our description of about ten more instructions for each chip.
+- **State:** not built yet
+- **README:** not there yet
+- **From:** “Yes, both” [Dec 28, 2:48 PM](https://leanlean.fillinger.xyz/#log-KciEnXELqJt5EMJCegx5xq)
 
 #### Asking for memory shows in the type
 
@@ -427,18 +478,18 @@ When functions call each other, each of them is in the code only one time, whoev
 
 It reads the small functions of Lean’s library, like `compare` and `2 ^ n`, and compiles what’s in them. What gets built next goes by which of Lean’s own functions are refused, and why.
 
-- **State:** built for a first part. Functions that ask for a proof compile too: the proof takes no room in the machine code, and it saves the checks that it makes needless. Of 544 Lean functions that we try, 217 compile now, and 180 did just before that. Answers that are a decided yes or no come next.
+- **State:** built for a large part. Of 544 Lean functions that we try, 328 compile on main. Functions that decide a yes or no work, and ones that answer with a way to do something, like how to compare. So do numbers whose width is an argument, and structures that hold a piece of a string. Next come Lean’s own expressions and names, which most of Lean is built on, and a faster compiler, because many functions take too long.
 - **README:** layer 5, What it can compile, and Functions that ask for a proof
-- **From:** “Merge 74” [Dec 27, 12:49 PM](https://leanlean.fillinger.xyz/#log-5r5BPsAbqnfu6Q4ETMxrYX) · “Merge 105” [Dec 27, 2:33 PM](https://leanlean.fillinger.xyz/#log-398USZ5CAAHL77437ySTpp)
+- **From:** “Merge 74” [Dec 27, 12:49 PM](https://leanlean.fillinger.xyz/#log-5r5BPsAbqnfu6Q4ETMxrYX) · “Merge 105” [Dec 27, 2:33 PM](https://leanlean.fillinger.xyz/#log-398USZ5CAAHL77437ySTpp) · “Merge all seventeen” [Dec 28, 8:34 AM](https://leanlean.fillinger.xyz/#log-GFMmU6Y46SUXgfyRM3Z2g7) · “yes” [Dec 28, 1:30 PM](https://leanlean.fillinger.xyz/#log-9vpzYB5QV4QbNJQKcAScjY) · “Merge both” [Dec 28, 4:33 PM](https://leanlean.fillinger.xyz/#log-2rxr9K3NpjWoskD6yWDgTF)
 
 #### A claim about `IO` says what the code reads and writes
 
 If you put 5 in a reference and read it back, it’s proved that you get 5. That takes four rules of ours for done, read, write and new, and everybody has to trust them. They only cover a reference that no other thread can reach, and each claim has that as a condition.
 
 - **Why:** Lean says nothing about what a reference does. The point is to prove that the answers are right, and not only that nothing breaks. Without the condition, the rules would be false as soon as there are threads. They’re a definition and not an axiom, so they can’t make anything false provable. The risk is that Lean’s real references do something else ([Dec 27, 5:52 PM](https://leanlean.fillinger.xyz/#log-43L9zzweDRHEft59LkS9Zb)).
-- **State:** functions in `IO` that work something out, stop with an error, catch one or loop are built, and those need no rules. References are built too, and Cole said yes to them and the four rules with a 👍 in the evening of December 27. A claim doesn’t say yet how much memory such a function needs.
+- **State:** functions in `IO` that work something out, stop with an error, catch one or loop are built, and those need no rules. References are built too, and Cole said yes to them and the four rules with a 👍 ([Dec 27, 7:11 PM](https://leanlean.fillinger.xyz/#log-LSjcu7517b5gG8xGvaFsEe)). A claim also says how much memory is enough. If a function gets something to do from outside, its claim says what it answers, and not how often or in which order it did that thing.
 - **README:** layer 5, Functions that work with references, and What you have to trust, number 8
-- **From:** “Start IO” [Dec 27, 12:18 PM](https://leanlean.fillinger.xyz/#log-9RDJx5YWHWbzwaq6J6nm9B) · “Reads and writes” [Dec 27, 2:43 PM](https://leanlean.fillinger.xyz/#log-HW1sx2TNXgfBrYwJNcGbMi) · “won't that have have complications once we get to multicore” [Dec 27, 2:44 PM](https://leanlean.fillinger.xyz/#log-TcNtCjej1QGow7iFKcTU8R) · “Merge 104” [Dec 27, 3:24 PM](https://leanlean.fillinger.xyz/#log-QEUEHutjaYa4rfXMznNufg)
+- **From:** “Start IO” [Dec 27, 12:18 PM](https://leanlean.fillinger.xyz/#log-9RDJx5YWHWbzwaq6J6nm9B) · “Reads and writes” [Dec 27, 2:43 PM](https://leanlean.fillinger.xyz/#log-HW1sx2TNXgfBrYwJNcGbMi) · “won't that have have complications once we get to multicore” [Dec 27, 2:44 PM](https://leanlean.fillinger.xyz/#log-TcNtCjej1QGow7iFKcTU8R) · “Merge 104” [Dec 27, 3:24 PM](https://leanlean.fillinger.xyz/#log-QEUEHutjaYa4rfXMznNufg) · “Start all five” [Dec 27, 8:37 PM](https://leanlean.fillinger.xyz/#log-SPqQ6k4nZodmK6QGCofQQ9)
 
 #### A word `make` for values that may not fit in memory
 
@@ -470,6 +521,7 @@ A 759-byte Linux file that prints a number, proved from its first instruction to
 A whole program that draws the game as it moves, with a proof that every picture follows the rules. It took the place of the one that prints a number, which is still there as a test.
 
 - **Why:** Cole wants something cooler. I suggested a Sudoku solver, because its proof would say more.
+- **State:** built. On the site it’s a recording until LeanLean can compile it [to WebAssembly](#webassembly-is-a-target-now).
 - **README:** the top of the README, and layer 6
 - **From:** “we at a good point to update our example program to something a little cooler” [Dec 26, 9:54 PM](https://leanlean.fillinger.xyz/#log-FBXCnowawkz5QRiCoyBGfm) · “Game of Life” [Dec 26, 9:55 PM](https://leanlean.fillinger.xyz/#log-BEHk1Mgfa8Jn87mHZVxbUP) · “Merge 52” [Dec 27, 12:19 AM](https://leanlean.fillinger.xyz/#log-M2ygoHHS5ZFnEFhqbSWY1R)
 
@@ -494,30 +546,31 @@ Running out of memory, a disk that can’t read and a device that’s gone all g
 
 #### A lint for quiet defaults
 
-It warns when a function can quietly fall back to a default, for example through `xs[i]!`. Normally it covers only your own code, and a switch makes it cover everything you call.
+It warns when a function can quietly fall back to a default, for example through `xs[i]!`. Normally it covers only your own code, and a switch makes it cover everything you call. Another switch, for a whole project, makes its warnings errors. The compiler itself doesn’t refuse such a function: it compiles what Lean does, and leaves the rest to the project.
 
 - **Why:** It’s small, changes no compiler and breaks nobody’s code.
-- **Before:** Four other ideas from the same hour: a strict setting, a stricter language on top of Lean, a strict `compile_def`, and changing Lean’s own compiler.
+- **Before:** Four other ideas from the same hour: a strict setting, a stricter language on top of Lean, a strict `compile_def`, and changing Lean’s own compiler. After that the compiler refused answers like `xs[i]!` on an array, whatever the project said, until December 28.
+- **State:** the lint and both switches are in main. The change to the compiler is built, has passed its checks and waits for Cole’s yes.
 - **README:** layer 4, When something goes wrong
-- **From:** “couldn't we just add a lint or something?” [Dec 26, 1:54 AM](https://leanlean.fillinger.xyz/#log-5p9LspggABhkmoNDh8bj95) · “Yes, add the lint” [Dec 26, 1:55 AM](https://leanlean.fillinger.xyz/#log-73LWp3BpcTUwuLVM8JkMVz) · “the option of having it only apply to our code or apply to everything” [Dec 26, 2:13 AM](https://leanlean.fillinger.xyz/#log-VvgH4eMxU33uxX4YcXRHTL) · “merge for now” [Dec 26, 2:37 AM](https://leanlean.fillinger.xyz/#log-JG31GEZa7GAAv68CThHnJu)
+- **From:** “couldn't we just add a lint or something?” [Dec 26, 1:54 AM](https://leanlean.fillinger.xyz/#log-5p9LspggABhkmoNDh8bj95) · “Yes, add the lint” [Dec 26, 1:55 AM](https://leanlean.fillinger.xyz/#log-73LWp3BpcTUwuLVM8JkMVz) · “the option of having it only apply to our code or apply to everything” [Dec 26, 2:13 AM](https://leanlean.fillinger.xyz/#log-VvgH4eMxU33uxX4YcXRHTL) · “merge for now” [Dec 26, 2:37 AM](https://leanlean.fillinger.xyz/#log-JG31GEZa7GAAv68CThHnJu) · “2 should be a project config kinda thing? i thought we just made it a lint” [Dec 28, 2:47 PM](https://leanlean.fillinger.xyz/#log-2Mu6kjSsyYgUuyB35BVv88)
 
 #### Warn about answers that are made up without a `!`
 
-The lint also warns about four kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, a division by 0, and “not found” as a number, like `[10, 20].idxOf 99`, which is 2. The first kind always gets a warning. The others get one only where Lean can’t show that the odd case is impossible, and a search gets none if somebody checks its answer.
+The lint also warns about five kinds of functions that make up an answer: a letter that nobody picked, like `"".front`, which is `'A'`, a subtraction that stops at 0, a division by 0, “not found” as a number, like `[10, 20].idxOf 99`, which is 2, and since December 28 a shift that’s too far, like `x >>> 70` on a `UInt64`, which quietly becomes `x >>> 6`. The first kind always gets a warning. The others get one only where Lean can’t show that the odd case is impossible, and a search gets none if somebody checks its answer.
 
 - **Why:** A proof about such a function never mentions the made-up answer.
 - **Before:** A warning about every `-`, which would be too noisy ([Dec 26, 2:34 AM](https://leanlean.fillinger.xyz/#log-W4KTPUG3zcyCx1v14zwdUm)).
 - **README:** layer 4, When something goes wrong
-- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](https://leanlean.fillinger.xyz/#log-X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](https://leanlean.fillinger.xyz/#log-81WYvaQJi9SojSsdE4QCnc) · “Merge 19, then add it” [Dec 26, 3:40 AM](https://leanlean.fillinger.xyz/#log-6jCncJsMiiKHtBDRnR9rLp) · “Yes, all of it” [Dec 26, 4:05 PM](https://leanlean.fillinger.xyz/#log-DNeAkA5XHt7pQt3TNNSuba)
+- **From:** “this category feels footguny from a correctness standpoint” [Dec 26, 2:38 AM](https://leanlean.fillinger.xyz/#log-X7vwLNc46itPtVVsbssc9J) · “yes” [Dec 26, 3:03 AM](https://leanlean.fillinger.xyz/#log-81WYvaQJi9SojSsdE4QCnc) · “Merge 19, then add it” [Dec 26, 3:40 AM](https://leanlean.fillinger.xyz/#log-6jCncJsMiiKHtBDRnR9rLp) · “Yes, all of it” [Dec 26, 4:05 PM](https://leanlean.fillinger.xyz/#log-DNeAkA5XHt7pQt3TNNSuba) · “Start both” [Dec 27, 8:42 PM](https://leanlean.fillinger.xyz/#log-6XJK4zpne78DQAs2G577wu)
 
 #### The build catches faked proofs
 
-It checks every file, runs Lean’s separate checker over every proof, and allows only Lean’s three axioms. A pull request starts from what `main` has built, so it checks only what changed. One that changes only text or the site skips the proofs. `main` itself checks every proof from nothing after a merge.
+It checks every file, runs Lean’s separate checker over every proof, and allows only Lean’s three axioms. A pull request starts from what `main` has built, so it checks only what changed. One that changes only text or the site skips the proofs. `main` itself checks every proof from nothing after a merge, and then another computer, where none of our files has ever run, checks them once more.
 
-- **Why:** None of our proofs cheated, but the build had three gaps.
+- **Why:** None of our proofs cheated, but the build had three gaps. A fourth one turned up on December 28: a file could fool the check while it was being built, and a planted 2 + 2 = 5 got through ([Dec 28, 1:48 PM](https://leanlean.fillinger.xyz/#log-U7LTRWHWaPVH9m6KwbowAH)).
 - **Result:** On December 27, a full build went from 38 minutes to 18 on the same computer, and every proof is still checked twice ([Dec 27, 9:48 AM](https://leanlean.fillinger.xyz/#log-FdqRWEH61XfakdBNF3Fa4j)).
 - **README:** Build it
-- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](https://leanlean.fillinger.xyz/#log-5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](https://leanlean.fillinger.xyz/#log-4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](https://leanlean.fillinger.xyz/#log-8XAFFp1GeSxuRPZFe2nG7n) · “yes” [Dec 26, 10:25 PM](https://leanlean.fillinger.xyz/#log-MQGf4VtN8A3LVvjWZjftMp) · “Merge 44 and 45” [Dec 26, 10:26 PM](https://leanlean.fillinger.xyz/#log-3TyA1wNUtANLdn2WxkZiYi) · “Merge 49” [Dec 26, 11:59 PM](https://leanlean.fillinger.xyz/#log-8Tq4PiMkCPThsp3Ttqndzr) · “can’t we create a rule to skip ci if there weren’t any relevant changes” [Dec 27, 7:18 AM](https://leanlean.fillinger.xyz/#log-RaxuujAQtN3vmfCXGFcNu1) · “Merge 79” [Dec 27, 8:07 AM](https://leanlean.fillinger.xyz/#log-5DSSNRFC22L1UHqQtYvUCG) · “Merge 87, close 83” [Dec 27, 9:51 AM](https://leanlean.fillinger.xyz/#log-WkoNjKYrkq9NnhgMbPkguw). Cole’s yes to starting on the cache was in another chat.
+- **From:** “any of our foundational proofs using that to cheat?” [Dec 25, 8:55 PM](https://leanlean.fillinger.xyz/#log-5yZGZF5o3vEr8FCDsxcdvw) · “Yes, close them” [Dec 25, 9:07 PM](https://leanlean.fillinger.xyz/#log-4WsKWFnDR2ieWvK864Nnwx) · “Yes, merge it” [Dec 25, 9:50 PM](https://leanlean.fillinger.xyz/#log-8XAFFp1GeSxuRPZFe2nG7n) · “yes” [Dec 26, 10:25 PM](https://leanlean.fillinger.xyz/#log-MQGf4VtN8A3LVvjWZjftMp) · “Merge 44 and 45” [Dec 26, 10:26 PM](https://leanlean.fillinger.xyz/#log-3TyA1wNUtANLdn2WxkZiYi) · “Merge 49” [Dec 26, 11:59 PM](https://leanlean.fillinger.xyz/#log-8Tq4PiMkCPThsp3Ttqndzr) · “can’t we create a rule to skip ci if there weren’t any relevant changes” [Dec 27, 7:18 AM](https://leanlean.fillinger.xyz/#log-RaxuujAQtN3vmfCXGFcNu1) · “Merge 79” [Dec 27, 8:07 AM](https://leanlean.fillinger.xyz/#log-5DSSNRFC22L1UHqQtYvUCG) · “Merge 87, close 83” [Dec 27, 9:51 AM](https://leanlean.fillinger.xyz/#log-WkoNjKYrkq9NnhgMbPkguw) · “Merge #150” [Dec 28, 1:51 PM](https://leanlean.fillinger.xyz/#log-PXhsNiW7Xnpgc16g4TKFnp). Cole’s yes to starting on the cache was in another chat.
 
 #### No made-up answers unless the name says so
 
@@ -546,6 +599,25 @@ A search through every definition under our main claims, for places where a numb
 - **README:** layer 5
 - **From:** “we should check that none of our proofs are cheating somehow by doing something like this” [Dec 26, 2:40 AM](https://leanlean.fillinger.xyz/#log-PJkACsb6LuLDkuxAEQzhpq) · “Merge 20” [Dec 26, 3:32 AM](https://leanlean.fillinger.xyz/#log-YHTGhCQdUr5k346GUc9ZQB)
 
+#### Three reviews, every day
+
+A fresh reviewer each looks at three questions. Does every claim and definition say what it’s there for? Is anything less proved or tested than it looks? What do we count on without saying so, also from one layer to the next? They read what was merged since the last time and one older part of `main`. The plain English next to the proofs is a guide for them. I check what they find, and only new problems come to Cole.
+
+- **Why:** Lean checks that a proof proves its claim, and nobody but a reader can see if the claim says enough. The first three reviews, on the evening of December 27, found claims that promised too little and ways to get a wrong answer without a warning, and no faked proof.
+- **Before:** Cheating rounds before December 25, then one check for made-up answers. Whether the rounds come back was open.
+- **State:** set up. The first daily one ran on December 28.
+- **README:** not there. It’s about how we work.
+- **From:** “feels about time to start a new task to review everything for cheating” [Dec 27, 8:14 PM](https://leanlean.fillinger.xyz/#log-Ac3KAyZUsajGNtV8zaXefm) · “also do a review that our claims and definitions are aligned what their purpose is/should be” [Dec 27, 8:16 PM](https://leanlean.fillinger.xyz/#log-Cb2oKVE4EwmeZwuNjVgAD5) · “might be able to lean on the work we've been doing with the plain english step by step proofs” [Dec 27, 8:17 PM](https://leanlean.fillinger.xyz/#log-2byb58PTWo3oEHj8oJt9sb) · “start another reviewer looking for hidden assumptions” [Dec 27, 8:51 PM](https://leanlean.fillinger.xyz/#log-YKEt3AfBuHmhj67yzQziQY) · “i mean also at the abstraction levels” [Dec 27, 8:52 PM](https://leanlean.fillinger.xyz/#log-7knttvZcHCW2bpgMdcSzAF) · “setup a daily review for all the types of review we did which led to these fixes” [Dec 28, 9:39 AM](https://leanlean.fillinger.xyz/#log-PMHANBSoReGgX47rxev9C6)
+
+#### The claims rule out more bad code
+
+Code that loses memory can’t meet a claim any more, and neither can code with references that says “out of memory” for no reason. Normal Lean programs get only the bytes that were proved, and code that could hide a big number or read the wrong place is refused.
+
+- **Why:** The reviews found bad code that met our claims, and a few ways to get a wrong answer without a warning when normal Lean calls our code. The claim is what people go by, so it has to rule such code out.
+- **State:** in main. A few things are still open and written down, like a reference that leads to itself, and what a claim says about how often something was done.
+- **README:** What you have to trust, numbers 5 to 9, and [Making values and cleaning up](../Snippets/Compiler.md#making-values-and-cleaning-up)
+- **From:** “Start all five” [Dec 27, 8:37 PM](https://leanlean.fillinger.xyz/#log-SPqQ6k4nZodmK6QGCofQQ9) · “Start both” [Dec 27, 8:42 PM](https://leanlean.fillinger.xyz/#log-6XJK4zpne78DQAs2G577wu) · “Merge all seventeen” [Dec 28, 8:34 AM](https://leanlean.fillinger.xyz/#log-GFMmU6Y46SUXgfyRM3Z2g7) · “Yes, after the merges” [Dec 28, 8:36 AM](https://leanlean.fillinger.xyz/#log-L3LbYmxiMUrY4x9NigLUbJ) · “Merge all six” [Dec 28, 3:00 PM](https://leanlean.fillinger.xyz/#log-9qhBs8ktsNp5h1kMwGttTv)
+
 #### A merge doesn’t wait for the checks
 
 We test a pull request before it goes in, and Cole says yes. GitHub’s checks still run, but nothing waits for them. What counts is the check of `main` right after the merge. If that one fails, an issue opens on GitHub by itself, and it closes once `main` passes again. The site shows only proofs that `main`’s check has passed.
@@ -554,6 +626,16 @@ We test a pull request before it goes in, and Cole says yes. GitHub’s checks s
 - **Before:** “A failed build blocks the merge”: nothing got into `main` until GitHub’s build had passed (“yes to the block too” [Dec 25, 11:18 PM](https://leanlean.fillinger.xyz/#log-V6DHRGw34jcohGWwwj5RTp)). Earlier on December 27, the run on a real Arm chip was going to stop blocking, but the rest wasn’t (“can we have the arm checks be non-blocking for the merge, at least for now” [Dec 27, 8:02 AM](https://leanlean.fillinger.xyz/#log-F5vkgUC5feLbbQ65CHBhQJ)).
 - **README:** Build it
 - **From:** “let's just remove the merge into main ci build gate entirely, we are already testing and we can always add it back later” [Dec 27, 12:36 PM](https://leanlean.fillinger.xyz/#log-Qrbe6BLXF22ZiUAzKZrf4x) · “They're off” [Dec 27, 12:37 PM](https://leanlean.fillinger.xyz/#log-Syu9KrVFvpbSgXhtRMGLsA) · “Yes, both” [Dec 27, 12:54 PM](https://leanlean.fillinger.xyz/#log-7HYtp3QkAM5raZC8WnNQ2C) · “Merge 102” [Dec 27, 12:56 PM](https://leanlean.fillinger.xyz/#log-4znpW4ux4e3oZrXsqN7oPT)
+
+#### `main` gets built on Cole’s own server
+
+The big check of `main` runs on a server of Cole’s when it’s free, and otherwise on GitHub’s computers. Only our own branches ever run there, never a pull request from a stranger.
+
+- **Why:** It takes 16 to 17 minutes there with every proof checked, and about 50 on GitHub ([Dec 28, 10:38 AM](https://leanlean.fillinger.xyz/#log-XWPdKZF1BhbGZXaRCbNDCi)). The repo is public, so a stranger’s code must not get there.
+- **Before:** Everything ran on GitHub’s computers. On December 26 I’d have left the server out for now.
+- **State:** in use since December 27, and with more memory and CPUs since December 28
+- **README:** Build it
+- **From:** “we'd make it use our runner only for our pr's and main” [Dec 26, 9:41 PM](https://leanlean.fillinger.xyz/#log-VprCccuU4i4GgdLxTDxii5) · “make the build server in the cluster top priority along with the dev loop investigation” [Dec 27, 7:59 AM](https://leanlean.fillinger.xyz/#log-EubCKZ2MY9e3MJfBAd57XA) · “Merge 103” [Dec 27, 1:33 PM](https://leanlean.fillinger.xyz/#log-EJmbsQ8NW3hpA33tk6gmpr) · “yes to both” [Dec 27, 5:50 PM](https://leanlean.fillinger.xyz/#log-Rqv9269uFBUyqaJHKoyVXm) · “Merge 126” [Dec 27, 7:40 PM](https://leanlean.fillinger.xyz/#log-Ge14SbNatVUhgDuKtByHUv) · “yeah bump up the memory on our runner however much we can tbh” [Dec 27, 8:36 PM](https://leanlean.fillinger.xyz/#log-CwqMYvt3U7ejGRkdspa6kJ) · “vcpu too” [Dec 27, 8:36 PM](https://leanlean.fillinger.xyz/#log-Hw3hmrqsQspz1UqMcZR4p9) · “using private compute resources is a normal thing” [Dec 28, 10:41 AM](https://leanlean.fillinger.xyz/#log-ACE7vsXZoqgtNPt28YSCFE)
 
 #### Writing a program to the disk is something to trust
 
@@ -603,14 +685,14 @@ The README has what LeanLean is, the first example, how to build it, the rules a
 
 #### A map of what’s built and what you have to trust
 
-It shows what’s there, as one graph that folds, in two halves with a wide orange border between them. On one side is what’s built, and on the other what it depends on without a proof. Only the library’s own code is on it: no plans, no tests, no examples and no Game of Life. Each node opens to its definition, math, plain English and purpose, and a button makes the note wide. Each proof has a walkthrough in plain English, step by step, and names from Lean sit in boxes that say what they mean.
+It shows what’s there, as one graph that folds, in two halves with a wide orange border between them. On one side is what’s built, and on the other what it depends on without a proof. Only the library’s own code is on it: no plans, no tests, no examples and no Game of Life. Each node opens to its definition, math, plain English and purpose, and says how our goal needs it. A button makes the note wide. Each proof has a walkthrough in plain English, step by step, and names from Lean sit in boxes that say what they mean.
 
 It fills the whole window, like a board that you drag and zoom, and opens with everything in view. On a phone it opens as a list. It runs as WebAssembly on a canvas, and the graphics chip keeps what’s drawn already. The links between built parts come from Lean, and the page loads the newest graph when you open it.
 
 - **Why:** It should be obvious what’s built and what isn’t proved. A link from Lean can’t claim a connection that the code doesn’t have.
 - **Before:** Until December 27 it also showed what was in progress, in scope and out of scope. At first it was a part of the page with its own scroll bars, made of HTML.
 - **README:** not there. `site/README.md` has it.
-- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](https://leanlean.fillinger.xyz/#log-RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](https://leanlean.fillinger.xyz/#log-83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](https://leanlean.fillinger.xyz/#log-8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](https://leanlean.fillinger.xyz/#log-EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](https://leanlean.fillinger.xyz/#log-XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](https://leanlean.fillinger.xyz/#log-6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](https://leanlean.fillinger.xyz/#log-3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](https://leanlean.fillinger.xyz/#log-EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](https://leanlean.fillinger.xyz/#log-A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](https://leanlean.fillinger.xyz/#log-PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](https://leanlean.fillinger.xyz/#log-VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](https://leanlean.fillinger.xyz/#log-XdTpGGYPcwA27AjQhKvQJ1) · “feels like your rendering all nodes including the hidden ones even in a non-visible way” [Dec 27, 12:48 AM](https://leanlean.fillinger.xyz/#log-2v488WpxdAxziD95hMCARE) · “Merge 58” [Dec 27, 12:58 AM](https://leanlean.fillinger.xyz/#log-MPUd35QhJtKxWrSfQ29nFh) · “a button to toggle between "wide" and not wide” [Dec 27, 5:43 AM](https://leanlean.fillinger.xyz/#log-W1c4motxwS5bxynscxfgVf) · “the map shouldn’t show our non-library code” [Dec 27, 6:19 AM](https://leanlean.fillinger.xyz/#log-8XHwT8SUgeUioyfCDDwFWe) · “make sure the examples and shit aren’t in the map either” [Dec 27, 6:20 AM](https://leanlean.fillinger.xyz/#log-EWd4QKXUYQcWh3vU6RnxF9) · “just what’s there and show the trust boundaries too, should be obvious what those are” [Dec 27, 6:50 AM](https://leanlean.fillinger.xyz/#log-Njrk3aTergkSSUkBCUMhbR) · “that way we can explore what we’ve built and what we’re depending on that isn’t proved” [Dec 27, 6:50 AM](https://leanlean.fillinger.xyz/#log-WZYFt84ZgrhfbHLEkKojkD) · “show the list view by default on mobile” [Dec 27, 7:40 AM](https://leanlean.fillinger.xyz/#log-58eekzTKsrkdZzb3Kdkfbp) · “Merge it” [Dec 27, 7:47 AM](https://leanlean.fillinger.xyz/#log-M8Gxp7KJtj1NB8K3atxTdi) · “the map on the site should start at the see all zoom” [Dec 27, 10:52 AM](https://leanlean.fillinger.xyz/#log-YawduH5jgKqZebbyX5wirL) · “a english logic walkthrough of the proof step by step” [Dec 27, 2:41 PM](https://leanlean.fillinger.xyz/#log-Wdt8j1zV5Tepz7bQn1a7zG) · “it's very subtle when it's a thing rather than just a normal english word” [Dec 27, 2:54 PM](https://leanlean.fillinger.xyz/#log-K6A5fL457Gh8u55bnFz98L) · “beautiful, yes” [Dec 27, 3:05 PM](https://leanlean.fillinger.xyz/#log-LGSkdxkneuxwUPWxdKLjQN) · “test functions like that shouldn't be on the map tbh” [Dec 27, 5:05 PM](https://leanlean.fillinger.xyz/#log-JD64hZNSx2ipTqGwyEHhkp) · “Yes” [Dec 27, 5:14 PM](https://leanlean.fillinger.xyz/#log-VtYbEdE7MvtsNFAzsxk3ct)
+- **From:** “showing what we've built, what's in-progress, what is currently in-scope, and what is out of scope” [Dec 26, 1:58 AM](https://leanlean.fillinger.xyz/#log-RbNE3AQ91vXDMWES1BErNt) · “it's important that this artifact is kept up to date” [Dec 26, 1:59 AM](https://leanlean.fillinger.xyz/#log-83aUHkyjjSyKQDFqXnUCW2) · “foldable grouping from abstraction -> impl/sub-abstraction as a graph” [Dec 26, 2:02 AM](https://leanlean.fillinger.xyz/#log-8xZF6GhUoT4jjW5TasQS2G) · “click on the node to see it's definition+math-notation+plain-english+purpose” [Dec 26, 2:03 AM](https://leanlean.fillinger.xyz/#log-EyaYqb7QMZzGDrCkU7i1My) · “Yes, links from Lean” [Dec 26, 2:06 AM](https://leanlean.fillinger.xyz/#log-XtX7cLVzdEfQKyLjpLfwv4) · “this is basically just a dag” [Dec 26, 2:07 AM](https://leanlean.fillinger.xyz/#log-6WcCrnvfoV7ieeFjk7TgKm) · “it should track wherever main is at when the page is loaded” [Dec 26, 2:10 AM](https://leanlean.fillinger.xyz/#log-3ubsnqN4ZUYXPheMHCQ6sU) · “the map thing on the site should be more of a wasm canvas app that takes the full screen” [Dec 26, 9:21 PM](https://leanlean.fillinger.xyz/#log-EP3X92qEByMFpUrYaozTh9) · “Merge it” [Dec 26, 9:50 PM](https://leanlean.fillinger.xyz/#log-A17c5GwHJvy1GxXu8eVK9U) · “Start larger” [Dec 26, 10:23 PM](https://leanlean.fillinger.xyz/#log-PYrxyoV7FKetjY5UKNwoZ6) · “performance of the map is kinda awful, is webgl or whatever the games do be a better option?” [Dec 26, 11:10 PM](https://leanlean.fillinger.xyz/#log-VT2bKAreCaTs6nya8gouHa) · “Merge 51” [Dec 26, 11:43 PM](https://leanlean.fillinger.xyz/#log-XdTpGGYPcwA27AjQhKvQJ1) · “feels like your rendering all nodes including the hidden ones even in a non-visible way” [Dec 27, 12:48 AM](https://leanlean.fillinger.xyz/#log-2v488WpxdAxziD95hMCARE) · “Merge 58” [Dec 27, 12:58 AM](https://leanlean.fillinger.xyz/#log-MPUd35QhJtKxWrSfQ29nFh) · “a button to toggle between "wide" and not wide” [Dec 27, 5:43 AM](https://leanlean.fillinger.xyz/#log-W1c4motxwS5bxynscxfgVf) · “the map shouldn’t show our non-library code” [Dec 27, 6:19 AM](https://leanlean.fillinger.xyz/#log-8XHwT8SUgeUioyfCDDwFWe) · “make sure the examples and shit aren’t in the map either” [Dec 27, 6:20 AM](https://leanlean.fillinger.xyz/#log-EWd4QKXUYQcWh3vU6RnxF9) · “just what’s there and show the trust boundaries too, should be obvious what those are” [Dec 27, 6:50 AM](https://leanlean.fillinger.xyz/#log-Njrk3aTergkSSUkBCUMhbR) · “that way we can explore what we’ve built and what we’re depending on that isn’t proved” [Dec 27, 6:50 AM](https://leanlean.fillinger.xyz/#log-WZYFt84ZgrhfbHLEkKojkD) · “show the list view by default on mobile” [Dec 27, 7:40 AM](https://leanlean.fillinger.xyz/#log-58eekzTKsrkdZzb3Kdkfbp) · “Merge it” [Dec 27, 7:47 AM](https://leanlean.fillinger.xyz/#log-M8Gxp7KJtj1NB8K3atxTdi) · “the map on the site should start at the see all zoom” [Dec 27, 10:52 AM](https://leanlean.fillinger.xyz/#log-YawduH5jgKqZebbyX5wirL) · “a english logic walkthrough of the proof step by step” [Dec 27, 2:41 PM](https://leanlean.fillinger.xyz/#log-Wdt8j1zV5Tepz7bQn1a7zG) · “it's very subtle when it's a thing rather than just a normal english word” [Dec 27, 2:54 PM](https://leanlean.fillinger.xyz/#log-K6A5fL457Gh8u55bnFz98L) · “beautiful, yes” [Dec 27, 3:05 PM](https://leanlean.fillinger.xyz/#log-LGSkdxkneuxwUPWxdKLjQN) · “test functions like that shouldn't be on the map tbh” [Dec 27, 5:05 PM](https://leanlean.fillinger.xyz/#log-JD64hZNSx2ipTqGwyEHhkp) · “Yes” [Dec 27, 5:14 PM](https://leanlean.fillinger.xyz/#log-VtYbEdE7MvtsNFAzsxk3ct) · “in addition to purpose we should add how that purpose is needed for our goal” [Dec 27, 8:47 PM](https://leanlean.fillinger.xyz/#log-3uC8P4gn32JX7Jq5qMFKAo)
 
 #### An explorer for the compiled code
 
@@ -620,6 +702,18 @@ Every function that we’ve compiled has a page with its Lean, its x86-64 and Ar
 - **State:** built. Typing in your own code has to wait until LeanLean can compile Lean, and for WebAssembly.
 - **README:** not there. `site/README.md` has it.
 - **From:** “something that would be fun to add would be a godbolt like explorer” [Dec 27, 12:50 PM](https://leanlean.fillinger.xyz/#log-N7qycKy9Ba7DdeqcvDRxEK) · “Merge 100 and 106” [Dec 27, 1:45 PM](https://leanlean.fillinger.xyz/#log-JuvmCFRtRoAQEKJhU68hra) · “scroll currently gets captured by the code boxes” [Dec 27, 2:26 PM](https://leanlean.fillinger.xyz/#log-LtzHNeroiea5mU484qta6w) · “everything that is on the note on the map should also be on the explorer for that thing” [Dec 27, 2:39 PM](https://leanlean.fillinger.xyz/#log-7n8YYdNaJ9WkWpT5whScnP) · “Merge 111” [Dec 27, 2:45 PM](https://leanlean.fillinger.xyz/#log-Tcm8hDfoBjjsBwAoqhk6bk)
+
+#### A proof explorer that’s made from the code
+
+A tool in the repo, a bit like Rust’s rustdoc, makes pages from the code and its doc comments. A page has the claim, its numbers, the proof step by step in plain English, how it helps our goal, the machine code for the chip that you pick, and a map of the proofs around it.
+
+The doc comments have a fixed form that lines up with the steps of the proof, and with the ways through a function. So the tool sees when a step has no explanation or no reason, and when words belong to a step that’s gone. It’s a package of its own that uses LeanLean as a library, the first one that does.
+
+- **Why:** What matters most is that a claim says what it should, and that somebody can see it. The tool can’t tell if words are wrong, so that part stays with the reader.
+- **Before:** The map and the code explorer on the site have most of it already, but about 45 walkthroughs and all the reasons stand in one file that was written by hand.
+- **State:** a draft makes a page for each of the 7,156 definitions, functions and claims. So far only `gcd` and its claims have all their words. The walkthroughs from the site move into doc comments next, if Cole likes the form.
+- **README:** not there yet
+- **From:** “the most important part is the verification that our claims are what they should be and that the proof actually proves those claims” [Dec 28, 6:14 PM](https://leanlean.fillinger.xyz/#log-JJpe7gFNEEGXw94u1w4UUw) · “it should be a generated artifact from a tool that we can version with the repo itself” [Dec 28, 6:14 PM](https://leanlean.fillinger.xyz/#log-Ezas53TmHEnZ9653B56opp) · “the format of the doc comments should be schema’d so it lines up with the proof steps themselves” [Dec 28, 6:16 PM](https://leanlean.fillinger.xyz/#log-T1EQNZp9rETgBQTA2EkkNo) · “same for whole functions as well” [Dec 28, 6:16 PM](https://leanlean.fillinger.xyz/#log-HUmtGuifif9kYC7VfR74ti) · “it can be the first tool that uses leanlean as a library!” [Dec 28, 6:18 PM](https://leanlean.fillinger.xyz/#log-A4ste4S2xWgHJEUkXUjyLg)
 
 #### A public site that follows `main`
 
@@ -672,6 +766,8 @@ Agreed as ideas or open points. Nothing here has started.
   “another idea for the far future is testing universal binaries where we always utilize the most optimal function version path X correct architecture path, that way one binary could work optimally on any computer which we have a target for” [Dec 27, 5:07 AM](https://leanlean.fillinger.xyz/#log-WkX1JMnKvu3x37KKwcEv7i) · “Merge 97” [Dec 27, 12:13 PM](https://leanlean.fillinger.xyz/#log-4Jaug9v6eawoyBaF74QkdC)
 - **A program that compiles itself:** A program file with its own source and the compiler, compiled on the computer where it runs. This is for the far future too. The compiler in there has to be machine code already, and the program can check the compiler’s proof before it runs anything. It’s on the README’s list of ideas.
   “once everything to compile lean is in lean we could actually just create self compiling source executables by including the compiler with the source application” [Dec 27, 8:34 AM](https://leanlean.fillinger.xyz/#log-JuPEvB6fP7M5WY3fikT92w) · “Merge 97” [Dec 27, 12:13 PM](https://leanlean.fillinger.xyz/#log-4Jaug9v6eawoyBaF74QkdC)
+- **Different kinds of threads, with one scheduler:** Threads with a stack of their own, threads without one, and green threads. One scheduler runs all of them and sees each one as a workload that’s done in an async `IO` way. The rest is mine. Every claim says already how much stack a function needs at most, so a thread could get a stack of the right size, proved to be enough. A thread without a stack means cutting a function at each wait, which is new for the compiler. A calculation that never waits holds up its core, unless the compiler puts in pauses. I’d start with one core. It isn’t on the README’s list.
+  “it'd be kinda cool to support different kinds of threads, stackful, stackless, green” [Dec 27, 8:04 PM](https://leanlean.fillinger.xyz/#log-U3SyArxtbj6GSd5qwPQxbV) · “they should all be scheduled by the same thing which just views them all as workloads done in an async io way” [Dec 27, 8:06 PM](https://leanlean.fillinger.xyz/#log-MKL1WLo2M6hDCvM3d4rWe9)
 - **A processor with a proved design:** Run our programs on a chip whose own design is proved. People at Google work on such a proof for a small processor, in Rocq and not in Lean. It’s on the README’s list of ideas.
   “could only get more verified by running on hardware fully verified by lean like that google thing but like hell im getting my hands on anything like that” [Dec 27, 5:33 AM](https://leanlean.fillinger.xyz/#log-2xE1anjUemQPCTt8Q1VVrX) · “Merge 99” [Dec 27, 12:14 PM](https://leanlean.fillinger.xyz/#log-NjeRADfzHp8UK7Nv9WCpUY)
 
@@ -722,7 +818,7 @@ Decided for the project’s earlier forms. The last column says what became of e
 | CHERIoT as the third target, with pointers as their own type | [Dec 24, 1:25 AM](https://leanlean.fillinger.xyz/#log-VignAZwXq6jACRUWys2KTq) | Set aside. The split into address and permission does the pointers’ job. |
 | Isolation leaves timing out, CHERIoT comes before Arm page tables, and what bounded memory and erasure mean | [Dec 24, 2:06 AM](https://leanlean.fillinger.xyz/#log-WZs9JJ2pjMGD3cDydHhpkq) | Set aside with the old repo. |
 | Constant time means what cryptographers mean by it | [Dec 24, 2:39 AM](https://leanlean.fillinger.xyz/#log-LBSeP73aqMZU4nmnCR3Nq3) | Set aside with the old repo. |
-| Never stop looking for cheats | [Dec 24, 1:37 AM](https://leanlean.fillinger.xyz/#log-XDGVGakfkAK8G5Haks2zw2) | Not settled for LeanLean, see below. |
+| Never stop looking for cheats | [Dec 24, 1:37 AM](https://leanlean.fillinger.xyz/#log-XDGVGakfkAK8G5Haks2zw2) | Back since December 28, as [three reviews every day](#three-reviews-every-day). |
 | Hardware facts at four levels: verified, attested, measured, assumed | [Dec 24, 2:56 AM](https://leanlean.fillinger.xyz/#log-81gGwPG1anXpU6zvXf8CiW) | Set aside. `#trusts` lists what a claim takes on trust. |
 | Profiles of exact chip models | [Dec 24, 2:55 AM](https://leanlean.fillinger.xyz/#log-CZ6KnJLZ1JTYhYnWZ7VJyR) | Paused on December 25, then set aside. |
 | Our own emulator, not tuned for speed | [Dec 24, 3:30 AM](https://leanlean.fillinger.xyz/#log-G2sHPw96KQwTjG88zmf4bX) | Set aside. Code runs on real chips now. |
@@ -755,18 +851,23 @@ Decided for the project’s earlier forms. The last column says what became of e
 - **Two ways to be safe:** Simple rules that Lean checks by itself, and your own proof when those say no. I proposed it ([Dec 25, 2:36 AM](https://leanlean.fillinger.xyz/#log-2nvwJiJtxBUw2gU58MAsok)) and it went onto the design page that Cole asked for ([Dec 25, 3:17 AM](https://leanlean.fillinger.xyz/#log-CLEXUs6oECTBZL3hTLEkZt)). It’s in the README, but Cole never said yes to this part by itself.
 - **Permissions inside, capabilities at the border:** Proved code uses permissions, and unproved code gets a ticket that a kernel checks on every use. Cole asked how the two fit together ([Dec 25, 3:05 AM](https://leanlean.fillinger.xyz/#log-3xFvwcYnJwBecwNKbwA3K9), [Dec 25, 3:09 AM](https://leanlean.fillinger.xyz/#log-Hck3YyxnCTsTys7Rogr3qu)) and the answer is mine ([Dec 25, 3:09 AM](https://leanlean.fillinger.xyz/#log-LYfBrAK9FdZfs8V88c7Vhh)). It’s in the README the same way.
 - **What happens to the work on secrets:** In the first hour, constant time was “an important property that i want to be provable” ([Dec 23, 11:49 PM](https://leanlean.fillinger.xyz/#log-A1aixjTZbZ2DasFJHh69EZ)). LeanLean promises nothing about time or secrets, and the README lists those proofs as waiting for a place. Nobody has said if they come back.
-- **Whether the cheating rounds come back:** Cole said “we should probably basically never stop trying to find ways to cheat the primitives” ([Dec 24, 1:37 AM](https://leanlean.fillinger.xyz/#log-XDGVGakfkAK8G5Haks2zw2)). They stopped with all other work on December 25 ([Dec 25, 2:22 AM](https://leanlean.fillinger.xyz/#log-3FDmnh5d15ziETMidwNfE5), [Dec 25, 2:23 AM](https://leanlean.fillinger.xyz/#log-5Pnpo1xKfEHjDPfcgKTa4D)) and haven’t started again. The new build catches faked proofs, but it doesn’t look for claims that say too little. The check for made-up answers did that once ([Dec 26, 3:29 AM](https://leanlean.fillinger.xyz/#log-XBpLtwiLdDZEmpggKkNUb3)).
 - **Definitions apart from proofs:** In the compiler’s files, I’d put definitions apart from proofs, give each slow proof a file of its own and group the quick ones by topic ([Dec 27, 4:41 AM](https://leanlean.fillinger.xyz/#log-DdFXVQTAfT5pcGdh8Uc3q6)). Cole said “i like that idea” ([Dec 27, 4:42 AM](https://leanlean.fillinger.xyz/#log-Wf4cUcEJJGNiurxzX9QSBi)). A split turned out to save hardly any time, so nothing has been moved.
-- **What we can promise about `partial` code:** Lean’s own syntax reader is marked `partial`, and then Lean gives us nothing to prove its answers against. Compiling all of Lean needs a plan for that ([Dec 27, 4:00 PM](https://leanlean.fillinger.xyz/#log-FVMwPZzbQaBqKgpqX8zgqR)). There’s none yet.
+- **New claims without their words:** When a new claim has no explanation, I’d have the build stop, and only list the older ones ([Dec 28, 6:43 PM](https://leanlean.fillinger.xyz/#log-CzcAvfyWvTYppAhFv4EYfv)). No answer yet.
+- **Functions that need more values than there are registers:** The compiler refuses them. The rest could wait on the stack, and I’d add a task for that ([Dec 28, 3:16 PM](https://leanlean.fillinger.xyz/#log-NHC9z1Uwfeir8KBHrAb6pV), [Dec 28, 6:05 PM](https://leanlean.fillinger.xyz/#log-CuCqEcuKxvwd17LmiTMTqF)). No answer yet.
+- **Addresses in WebAssembly:** Our values would keep 8 bytes for an address, though 4 would do there. That saves doing proofs again and takes more memory ([Dec 28, 10:29 AM](https://leanlean.fillinger.xyz/#log-EDvvgdM1LkFGuKsg3M2coC)). Cole hasn’t said anything against it.
+- **Where a proof checker in Lean comes from:** Lean’s own is in C++, and our plan doesn’t say what takes its place ([Dec 27, 9:33 PM](https://leanlean.fillinger.xyz/#log-DYFSBgRD7QVtNm5NLdXC89)). It matters more for trust than for getting Lean compiled.
+- **One list of steps for everything:** Memory, references and whole programs each have their own list of what a program does, and compiling Lean needs all of them in one. I’d settle that before each one grows ([Dec 27, 9:13 PM](https://leanlean.fillinger.xyz/#log-HGDgQbdaaVUzY5Q2wJi1Pu)). Nothing is decided.
+- **The site’s check builds Lean a second time:** It could use what the main build made, and save about a quarter of GitHub’s computer time ([Dec 28, 6:09 PM](https://leanlean.fillinger.xyz/#log-ELmhNJcaQMG88tas7a5uZX)). No answer yet.
 - **When threads and several cores come:** I’d do them after lists, strings and big numbers, and before any kernel ([Dec 26, 12:35 AM](https://leanlean.fillinger.xyz/#log-RCFeD1MZft1GMohCYu3hfg)). No answer yet.
 - **Which box for unproved code comes first:** I’d start with the WebAssembly one ([Dec 25, 10:34 PM](https://leanlean.fillinger.xyz/#log-TjDgMwJ5Vzi2BWzyE217sw)). No answer yet.
 - **Borrowing from Mathlib:** I suggested taking single facts when they’re needed and not adding all of it ([Dec 25, 2:06 AM](https://leanlean.fillinger.xyz/#log-BndZpjAVzPtJFicVxNPniT)). Cole asked the question and didn’t answer the suggestion.
 - **A first board without an operating system:** Raspberry Pi 4 or ROCKPro64 ([Dec 25, 3:37 AM](https://leanlean.fillinger.xyz/#log-9M9HFjemgrJXkydfEfcMaV)). It was left open on purpose, and it still is.
-- **Builds on Cole’s own cluster:** “we'd make it use our runner only for our pr's and main” ([Dec 26, 9:41 PM](https://leanlean.fillinger.xyz/#log-VprCccuU4i4GgdLxTDxii5)). A full build there takes 5 to 7 minutes, and GitHub needs 16 ([Dec 26, 10:06 PM](https://leanlean.fillinger.xyz/#log-R9nBUFQb4EM7DKZeCbCFKn)). The build cache and the split of the last check are in now. A change to the compiler’s core still takes about 20 minutes, and a runner could save about 10 of them. I’d leave it for now ([Dec 26, 11:59 PM](https://leanlean.fillinger.xyz/#log-Bbd5PwicwrnhVPdvmziJrz)). No answer to that yet. Strangers’ pull requests must never run on it ([Dec 26, 9:42 PM](https://leanlean.fillinger.xyz/#log-3RocQ1UWqP8TMSyd1eMNZq)).
 
 ## Where the README says something different
 
-Compared with the README and its chapters on `main` at `d854d5e`, December 27. I changed neither.
+Compared with the README and its chapters on `main` at `f648307`, December 28. I changed neither.
 
+- **`while`, `partial` and `xs[i]!`:** The chapter about the compiler says that they’re refused. That’s how `main` is today, and it’s decided that all three will work.
+- **What comes first in layer 6:** The table of layers says “Lean’s runtime first, then Lean itself, then anything”. Ordinary programs come first now, and Lean’s runtime waits.
 - **Whole programs on Arm Linux:** The order of work has them start “once larger `Int`s are in”. They’ve been in since that afternoon.
 - **The old compiler proof:** On December 25 I guessed that it would carry over ([Dec 25, 2:53 AM](https://leanlean.fillinger.xyz/#log-94fgRFYn7Y48BUdEzoHsvj)). The README says that it wasn’t needed.
