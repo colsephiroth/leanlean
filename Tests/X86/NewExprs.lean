@@ -35,6 +35,7 @@ compile_def Lean.mkConst trusting mixHash exprData levelData
 compile_def Lean.mkApp trusting Lean.Expr.mkAppData
 compile_def Lean.mkLambda trusting mixHash32 exprData
 compile_def Lean.mkForall trusting mixHash32 exprData
+compile_def Lean.mkLet trusting mixHash32 exprData
 compile_def Lean.mkRawNatLit trusting mixHash numberHash exprData
 compile_def Lean.mkStrLit trusting mixHash textHash exprData
 compile_def Lean.mkProj trusting mixHash mixHash32 exprData

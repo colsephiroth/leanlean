@@ -37,7 +37,7 @@ theorem caught_on_the_stack {code : List Byte} (stack n : Nat) (short : code.len
     (writes : chip.writes (runs n (tryFive code)) a) : ¬ Doubles stack code := by
   intro keeps
   obtain ⟨own, safe⟩ := (keeps 5).safe _ _ _ (is_a_call_with 5 code short stack small)
-  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) off) id
+  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) (mt (onBare.free (x := (5 : UInt64)) (show 1 ≤ 8 by decide)).1 off)) id
 
 instance (c : Core) (i : Instr) (a : Word) : Decidable (c.stores i a) := by
   cases i <;> simp only [Core.stores, row] <;> infer_instance

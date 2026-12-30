@@ -53,7 +53,7 @@ def machine (bits : Nat) : Target bits where
 
 **English:** the same promise as in `Sizes.lean`, for the same bytes, on a machine that has them somewhere else. -/
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) Sizes.code b (Sizes.mark b h) := by
-  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩ trivial
+  refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (.regs (Nat.le_refl 2)) (by decide) ⟨trivial, trivial⟩ trivial
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, -, -⟩ -
     have begins : c.pc = place := begins
     have called : c.back = back := called
@@ -94,7 +94,7 @@ theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) Si
         match k, hk with
         | 0, _ => cases List.mem_singleton.1 hv; exact .inl mine
         | 1, _ => cases hv)
-    refine ⟨_, path.mono (fun _ => .inl) (fun _ => id) fun _ => .inr, rfl, ⟨fun i hi => match i, hi with | 0, _ => argument.words 0 (show 0 < 2 by decide) | 1, _ => argument.words 1 (show 1 < 2 by decide), fun a v hv => ?_, nofun⟩, fun a ha _ => ?_, trivial⟩
+    refine ⟨_, path.mono (fun _ => .inl) (fun _ => .imp_right .inl) fun _ => .inr, rfl, ⟨fun i hi => match i, hi with | 0, _ => argument.words 0 (show 0 < 2 by decide) | 1, _ => argument.words 1 (show 1 < 2 by decide), fun a v hv => ?_, nofun⟩, fun a ha _ => ?_, trivial⟩
     · show put m [(b.address, 7)] a = v
       rcases mark_memory b h a v hv with ⟨rfl, rfl⟩ | ⟨ne, hv⟩
       · simp [put]

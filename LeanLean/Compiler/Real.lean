@@ -76,15 +76,14 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
     (answer : ∀ (c : T.chip.Core) (c' : T'.chip.Core), K.get c = K'.get c' → ∀ i : Nat, (T.answer[i]?.map (· c) : Option Word) = T'.answer[i]?.map (· c')) (even : ∀ w, K'.even w → K.even w)
     (keeps : ∀ q ∈ K'.keeps, q ∈ K.keeps) {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T code x y n) :
     Returns T' code x y n := by
-  have fits : (Passed.words 64 x).length ≤ R.args := E.args ▸ r.fits
   have go {place back : Word} {s : T'.chip.S} (call : Call T' code place back x s n) :
-      ∃ t, Path T' (row place code.length) (fun a => (Passed.memory x).Has a ∨ T'.stack s.1 n a)
+      ∃ t, Path T' (row place code.length) (fun a => (Passed.memory x).Has a ∨ T'.Free x s.1 n a)
           (fun a => T'.Takes place code.length a ∨ Passed.Lends x a ∨ T'.slip s.1 a) s t ∧ T'.BackAt back t ∧ Holds T'.answer y t ∧
-        (∀ a, ¬ (Passed.memory x).Has a → ¬ T'.stack s.1 n a → t.2 a = s.2 a) ∧ T'.kept s.1 t.1 := by
+        (∀ a, ¬ (Passed.memory x).Has a → ¬ T'.Free x s.1 n a → t.2 a = s.2 a) ∧ T'.kept s.1 t.1 := by
     let c := E.make (K'.get s.1)
     have get : K.get c = K'.get s.1 := E.get_make _
     have back_ : K'.set s.1 (K.get c) = s.1 := by rw [get, K'.set_get]
-    have stack (a : Word) : T.stack c n a ↔ T'.stack s.1 n a := by rw [K.stack, K'.stack, get]
+    have stack (a : Word) : T.Free x c n a ↔ T'.Free x s.1 n a := by unfold Target.Free; rw [K.stack, K'.stack, K.over, K'.over, get]
     have slip (a : Word) : T.slip c a ↔ T'.slip s.1 a := by rw [K.slip, K'.slip, get, Target.Runs, Target.Runs, none_.1, none', or_iff_left none_runs, or_iff_left none_runs]
     have takes : T.Takes = T'.Takes := K.takes.trans K'.takes.symm
     have called := (K'.called.1 call.called).1
@@ -92,8 +91,11 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
       refine ⟨fun k hk => (K.code ..).trans ((K'.code ..).symm.trans (call.loaded k hk)), by rw [K.pc, get, ← K'.pc]; exact call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩,
         K.called.2 ⟨by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩, by rw [none_.1, none_.2]; exact .none⟩, fun a h => ?_, call.outside, fun a h => ?_, fun _ _ => K.there .., K.enough ..⟩
       · have h := call.argument.words i hi
-        rw [K'.argument i (by omega)] at h
-        rw [K.argument i (by omega), get]; exact h
+        by_cases few : i < R.args
+        · rw [K'.number_reg few] at h
+          rw [K.number_reg few, get]; exact h
+        · rw [K'.number_mem (by omega)] at h
+          rw [K.number_mem (by omega), get]; exact h
       · rw [slip, takes]; exact call.apart a h
       · rw [slip, takes]; exact call.room a ((stack a).1 h)
     obtain ⟨t, path, home, holds, rest, kept⟩ := path_of_returns r call'
@@ -107,7 +109,8 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
     · exact (answer _ _ get'.symm i).symm.trans (holds.words i hi)
     · rw [get', sp, get]
     · rw [get', same q (keeps q hq), get]
-  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, by omega, fun place back s call => ?_, r.small, r.whole, K'.accepts ..⟩ <;>
+  have fits : T'.Fits (Passed.words 64 x).length := r.fits.imp (fun h => by rw [E.args] at h; omega) fun h => ⟨by rw [K'.more]; rfl, h.2⟩
+  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, fits, fun place back s call => ?_, r.small, r.whole, K'.accepts ..⟩ <;>
     obtain ⟨t, path, home, holds, rest, kept⟩ := go call
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
   · exact (path.whole home call.outside).2.1

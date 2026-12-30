@@ -126,6 +126,8 @@ def onLinux : Speaks asChip calls linux where
   keeps_theirs _ h := h
   pc _ := rfl
   argument | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ => rfl
+  count := rfl
+  more := rfl
   answer | 0, _, _ | 1, _, _ => rfl
   slip _ _ := (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
@@ -170,6 +172,8 @@ def onReal (real : RealChip) : Speaks asChip calls (linuxOn real) where
   keeps_theirs _ h := h
   pc _ := rfl
   argument | 0, _, _ | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _ => rfl
+  count := rfl
+  more := rfl
   answer | 0, _, _ | 1, _, _ => rfl
   slip _ _ := (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl

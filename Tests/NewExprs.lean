@@ -9,7 +9,7 @@ each bit of that C that they trust. `X86/NewExprs.lean` and `Arm/NewExprs.lean` 
 namespace Tests.Exprs
 open Lean
 
-/-- Lean's own `mkLet` can also say that it's a `have`. That's one thing more than there are registers for. -/
+/-- Lean's own `mkLet` can also say that it's a `have`. This one never does. -/
 def plainLet (x : Name) (t v b : Expr) : Expr := .letE x t v b false
 /-- The new one has the same expression in it twice, and Lean keeps only one of it in memory. -/
 def onItself (e : Expr) : Expr := .app e e
@@ -47,12 +47,14 @@ def newNameLines (big : Bool) (n : Name) : IO (List String) := do
   let l ← (List.range (← IO.rand 0 3)).mapM fun _ => someLevel 2
   let (t, v, b) := (← someExpr big 2, ← someExpr big 1, ← someExpr big 3)
   let info ← someInfo
+  let isHave ← pick true [false]
   let i' ← IO.rand 0 5
   return [s!"try;{sayName n};;\{{right [("Lean.Name.mkStr", "same", s!"{sayName (.str n s)},{sayText s}"), ("Lean.Name.mkNum", "same", s!"{sayName (.num n i)},{sayNat i}"),
     ("Lean.Name.replacePrefix", "same", s!"{sayName (n.replacePrefix p q)},{sayName p},{sayName q}"), ("Lean.mkLevelParam", "same", sayLevel (mkLevelParam n)), ("Lean.mkLevelMVar", "same", sayLevel (mkLevelMVar ⟨n⟩)),
     ("Lean.mkFVar", "same", sayExpr (mkFVar ⟨n⟩)), ("Lean.mkMVar", "same", sayExpr (mkMVar ⟨n⟩)), ("Lean.mkConst", "same", s!"{sayExpr (mkConst n l)},{sayList sayLevel l}"),
     ("Lean.mkLambda", "same", s!"{sayExpr (mkLambda n info t b)},{sayInfo info},{sayExpr t},{sayExpr b}"), ("Lean.mkForall", "same", s!"{sayExpr (mkForall n info t b)},{sayInfo info},{sayExpr t},{sayExpr b}"),
-    ("Lean.mkProj", "same", s!"{sayExpr (mkProj n i' b)},{sayNat i'},{sayExpr b}"), ("Exprs.plainLet", "same", s!"{sayExpr (plainLet n t v b)},{sayExpr t},{sayExpr v},{sayExpr b}"), ("high", "", toString (partsOf n))]}}"]
+    ("Lean.mkProj", "same", s!"{sayExpr (mkProj n i' b)},{sayNat i'},{sayExpr b}"), ("Exprs.plainLet", "same", s!"{sayExpr (plainLet n t v b)},{sayExpr t},{sayExpr v},{sayExpr b}"),
+    ("Lean.mkLet", "same", s!"{sayExpr (mkLet n t v b isHave)},{sayExpr t},{sayExpr v},{sayExpr b},{isHave.toNat}"), ("high", "", toString (partsOf n))]}}"]
 def newLevelLine (l m : Level) (k : Nat) : String :=
   s!"try;{sayLevel l};;\{{right [("Lean.mkLevelSucc", "same", sayLevel (mkLevelSucc l)), ("Lean.mkLevelMax", "same", s!"{sayLevel (mkLevelMax l m)},{sayLevel m}"), ("Lean.mkLevelIMax", "same", s!"{sayLevel (mkLevelIMax l m)},{sayLevel m}"),
     ("Lean.Level.addOffset", "same", s!"{sayLevel (l.addOffset k)},{sayNat k}"), ("Lean.mkSort", "same", sayExpr (mkSort l)), ("Exprs.levelNumber", "register", toString (levelNumber l))]}}"

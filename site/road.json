@@ -51,17 +51,6 @@
    "found": "Being right comes before being fast, so these go first."
   },
   {
-   "id": "args",
-   "name": "More than five arguments",
-   "stop": "check",
-   "step": 2,
-   "size": "medium",
-   "what": "A function gets its arguments in registers, and there are six of those. One that makes values needs a register for its memory, so it's left with five. The rest have to go on the stack.",
-   "found": "A function in Lean's `MetaM` gets four arguments before you write any of your own, and a tactic gets eight. The most that any function gets is {most_args}.",
-   "code": "def six (a b c d e f : Nat) :\n    List Nat :=\n  [a, b, c, d, e, f]\n\ncompile_def six\n-- 'six.making' gets 7 numbers, and\n-- so far I can only hand over 6",
-   "math": "six(a, b, c, d, e, f) = [a, b, c, d, e, f]"
-  },
-  {
    "id": "partial",
    "name": "Functions marked partial",
    "state": "held",
@@ -374,7 +363,6 @@
    "stop": "lean",
    "step": 8,
    "needs": [
-    "args",
     "unsafe",
     "hash"
    ],

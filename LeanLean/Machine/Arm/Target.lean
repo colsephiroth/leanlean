@@ -7,14 +7,16 @@ namespace LeanLean.Arm
 
 /-- A 64-bit Arm core, with Arm's own rules for calls (AAPCS64). Nothing in here needs an operating system, and Linux on Arm follows the same rules.
 
-**English:** the argument is in `x0`, `x1` and so on, and so is the answer. For arguments of one or two numbers each,
-that's what Arm's rules say, as long as all of them fit in the first eight registers. `x30` says where to go back to, so there's no slip in memory. The stack grows down, so the
+**English:** the argument is in `x0`, `x1` and so on, and so is the answer. If it has more than eight numbers, the others are on the stack, eight boxes for each: the ninth one is where `sp` points. The function may use
+those boxes for itself, and C compilers do that too. That's what Arm's rules say for arguments of one number each. Arguments of two numbers come the same way, but one of those never gets split: if only one register is left for it, all of it goes on the stack.
+We don't do that, so for C it has to be written as two numbers. `x30` says where to go back to, so there's no slip in memory. The stack grows down, so the
 next `n` boxes of it are the ones right below `sp`, and `sp` is a multiple of 16 at every call. A function
 leaves `x18` to `x30` alone, and `sp` too. The code is at a multiple of 4, and the core didn't write it itself just before. -/
 abbrev bare : Target 64 where
   chip := chip
   pc c := c.pc
   argument := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
+  more := some fun c => c.sp
   answer := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ place.toNat % 4 = 0 ∧ s.1.x 30 = back ∧ s.1.sp.toNat % 16 = 0
   slip _ _ := False
@@ -67,6 +69,7 @@ abbrev bareOn (real : RealChip) : Target 64 where
   chip := real.chip
   pc c := c.1.pc
   argument := (List.range 8).map fun i c => c.1.x (BitVec.ofNat 5 i)
+  more := some fun c => c.1.sp
   answer := (List.range 8).map fun i c => c.1.x (BitVec.ofNat 5 i)
   called code place back s := ((∀ a, row place code.length a → s.1.1.wrote a = false) ∧ place.toNat % 4 = 0 ∧ s.1.1.x 30 = back ∧ s.1.1.sp.toNat % 16 = 0) ∧ real.ready s.1.2
   slip _ _ := False

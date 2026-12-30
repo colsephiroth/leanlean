@@ -10,6 +10,7 @@ import Tests.Arm.Making
 import Tests.Arm.Named
 import Tests.Arm.FromLean
 import Tests.Arm.MakingMore
+import Tests.Arm.MakingMany
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.AnySize
@@ -28,6 +29,7 @@ import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Along
+import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers

@@ -36,7 +36,7 @@ theorem nineTimes_in_plain_words (x : UInt64) (place back : Word) (s : chip.S) (
     ∃ t, (bare.until back).Reaches s t ∧ t.1.pc = back ∧ t.1.x 0 = 9 * x.toBitVec ∧ t.1.sp = s.1.sp ∧
       ∀ a, ¬ (a - (s.1.sp - 32)).toNat < 32 → t.2 a = s.2 a := by
   obtain ⟨t, run, back, has, rest, kept⟩ := (nineTimes_compiled x).answers place back s call
-  refine ⟨t, run, back, ?_, kept.1, fun a h => rest a (fun h => h rfl) h⟩
+  refine ⟨t, run, back, ?_, kept.1, fun a h => rest a (fun h => h rfl) (mt (onBare.free (x := x) (show 1 ≤ 8 by decide)).1 h)⟩
   have := Option.some.inj (has.words 0 (by decide : 0 < 1))
   exact this.trans (congrArg UInt64.toBitVec (nineTimes_eq x))
 
@@ -49,7 +49,8 @@ theorem is_a_call_with (x : UInt64) (code : List Byte) (short : code.length ≤ 
   refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨fun _ _ => rfl, rfl, rfl, (by decide : (2048 : Word).toNat % 16 = 0)⟩, fun _ h => absurd rfl h, outside_code short,
     fun a h => ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), id, fun h => h rfl⟩, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
-  · have h : (a - (2048 - BitVec.ofNat 64 n)).toNat < n := h
+  · have h := (onBare.free (x := x) (show 1 ≤ 8 by decide)).1 h
+    have h : (a - (2048 - BitVec.ofNat 64 n)).toNat < n := h
     have h' : (a - 0).toNat < code.length := h'
     rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
 

@@ -9,7 +9,8 @@ The compiler doesn't make WebAssembly yet. So here are some small modules that s
 rounds, and a byte in memory. `scripts/compare_wasm.py` runs these very files in real engines. Then come claims that nobody can prove. -/
 
 namespace Tests.Wasm
-open LeanLean LeanLean.Wasm Compile
+open LeanLean LeanLean.Wasm
+open Compile hiding Frame
 
 /-- An instruction that leaves memory alone. -/
 def Calm : Instr → Prop
@@ -135,6 +136,7 @@ theorem called_is {m : Module} (fine : m.Fine) {f : Function} (first : m.head? =
   have same : locals = Passed.words 64 x := by
     refine List.ext_getElem (count.trans words.symm) fun i hi hi' => ?_
     have := args i hi'
+    unfold Target.number at this
     rw [show fromJS.argument[i]? = _ from argument_at (by omega)] at this
     have : locals[i]?.getD 0 = _ := Option.some.inj this
     rwa [List.getElem?_eq_getElem hi] at this
@@ -153,7 +155,7 @@ theorem claim {m : Module} (fine : m.Fine) {f : Function} (first : m.head? = som
           (⟨m, { caller with pile := (Passed.words 64 y).reverse ++ caller.pile }, rest, Passed.words 64 y, left, size⟩, mem') ∧
         (Passed.memory y).In mem' ∧ ∀ a, ¬ (Passed.memory x).Has a → mem' a = mem a) : Returns fromJS m.bytes x y n := by
   have in_f := fine.2.2.2 f (List.mem_of_mem_head? first)
-  refine Works.returns (far := False) ⟨?_, yours, over⟩ rfl (by rw [many_arguments, ← gets]; exact in_f.1) small whole ⟨m, rfl, fine, f, first, gets, gives⟩
+  refine Works.returns (far := False) ⟨?_, yours, over⟩ rfl (.regs (by rw [many_arguments, ← gets]; exact in_f.1)) small whole ⟨m, rfl, fine, f, first, gets, gives⟩
   rintro place back ⟨c, mem⟩ e -
   obtain ⟨caller, rest, gave, left, size, rfl, rfl, enough, small, is⟩ := called_is fine first e gets.symm in_f.1
   cases is

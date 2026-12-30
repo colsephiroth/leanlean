@@ -116,6 +116,9 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
   keeps_theirs : ∀ q ∈ keeps, q ∈ C.theirs
   pc : ∀ c, T.pc c = C.pc (get c)
   argument : ∀ i < R.args, ∀ c : T.chip.Core, T.argument[i]?.map (· c) = some (C.r (get c) (R.argument i))
+  /-- The numbers that the registers have no room for are on the stack, right behind the address to go back to. -/
+  count : T.argument.length = R.args
+  more : T.more = some fun c => C.sp (get c) + BitVec.ofNat 64 R.slip
   answer : ∀ i < 2, ∀ c : T.chip.Core, T.answer[i]?.map (· c) = some (C.r (get c) (R.result i))
   slip : ∀ c a, T.slip c a ↔ row (C.sp (get c)) R.slip a ∨ T.Runs a
   stack : ∀ c n a, T.stack c n a ↔ row (C.sp (get c) - BitVec.ofNat 64 n) n a
@@ -127,6 +130,32 @@ structure Speaks (C : Chip) (R : Calls C) (T : Target 64) where
 theorem Speaks.code {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) (s : T.chip.S) (a : Word) : T.code s a = s.2 a := code_in K.inMemory s a
 theorem Speaks.takes {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) : T.Takes = row := takes_in K.inMemory
 theorem Speaks.row {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {p a : Word} {n : Nat} : T.Takes p n a ↔ LeanLean.row p n a := by rw [K.takes]
+
+/-! Where the numbers of an argument are. -/
+theorem Speaks.number_reg {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {i : Nat} (h : i < R.args) (s : T.chip.S) : T.number s i = some (C.r (K.get s.1) (R.argument i)) := by
+  have := K.argument i h s.1
+  unfold Target.number
+  cases e : T.argument[i]? with
+  | none => rw [e] at this; cases this
+  | some r => rw [e] at this; exact this
+theorem Speaks.number_mem {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {i : Nat} (h : R.args ≤ i) (s : T.chip.S) :
+    T.number s i = some (wordAt s.2 (C.sp (K.get s.1) + BitVec.ofNat 64 R.slip + BitVec.ofNat 64 (8 * (i - R.args)))) := by
+  unfold Target.number
+  rw [List.getElem?_eq_none (by rw [K.count]; exact h), K.more, K.count]; rfl
+theorem Speaks.over {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {c : T.chip.Core} {n : Nat} {a : Word} :
+    T.Over c n a ↔ LeanLean.row (C.sp (K.get c) + BitVec.ofNat 64 R.slip) (8 * (n - R.args)) a := by
+  unfold Target.Over
+  rw [K.more, K.count]
+/-- If they all fit in the registers, there's nothing but the stack. -/
+theorem Speaks.free {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {α : Type} [Passed α] {x : α} (few : (Passed.words 64 x).length ≤ R.args) {c : T.chip.Core} {n : Nat} {a : Word} :
+    T.Free x c n a ↔ T.stack c n a := by
+  unfold Target.Free
+  rw [K.over, Nat.sub_eq_zero_of_le few]; exact or_iff_left (Nat.not_lt_zero _)
+/-- What a function has for itself depends only on the stack pointer. -/
+theorem Speaks.free_same {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {α : Type} [Passed α] {x : α} {c c' : T.chip.Core} {n : Nat} (sp : C.sp (K.get c') = C.sp (K.get c)) {a : Word} :
+    T.Free x c' n a ↔ T.Free x c n a := by
+  unfold Target.Free
+  rw [K.over, K.over, K.stack, K.stack, sp]
 
 /-! ## Which boxes are where on the stack -/
 
@@ -304,6 +333,19 @@ theorem Calm.append {s : C.Core × Mem 64} {is js : List C.Instr} (h : C.Calm s 
   ⟨h.toPasses.append h'.toPasses, fun a l => ((looks_append ..).1 l).elim (h.looks a) (h'.looks a), fun a l => ((stores_append ..).1 l).elim (h.stores a) (h'.stores a)⟩
 theorem Calm.mem {s : C.Core × Mem 64} {is : List C.Instr} (h : C.Calm s is) : (C.run s is).2 = s.2 := funext fun a => run_other (h.stores a)
 
+/-- **Math:** Passes(s, is), Looks(s, is) ⊆ at and Stores(s, is) = ∅
+
+**English:** from this state, some instructions work something out, and the only boxes that they look at are these. -/
+structure Peeks (C : Chip) (at_ : Word → Prop) (s : C.Core × Mem 64) (is : List C.Instr) : Prop extends C.Passes s is where
+  looks  : ∀ a, C.Looks s is a → at_ a
+  stores : ∀ a, ¬ C.Stores s is a
+
+theorem Calm.peeks {at_ : Word → Prop} {s : C.Core × Mem 64} {is : List C.Instr} (h : C.Calm s is) : C.Peeks at_ s is := ⟨h.toPasses, fun a l => (h.looks a l).elim, h.stores⟩
+theorem Peeks.append {at_ : Word → Prop} {s : C.Core × Mem 64} {is js : List C.Instr} (h : C.Peeks at_ s is) (h' : C.Peeks at_ (C.run s is) js) : C.Peeks at_ s (is ++ js) :=
+  ⟨h.toPasses.append h'.toPasses, fun a l => ((looks_append ..).1 l).elim (h.looks a) (h'.looks a), fun a l => ((stores_append ..).1 l).elim (h.stores a) (h'.stores a)⟩
+theorem Peeks.mem {at_ : Word → Prop} {s : C.Core × Mem 64} {is : List C.Instr} (h : C.Peeks at_ s is) : (C.run s is).2 = s.2 := funext fun a => run_other (h.stores a)
+theorem Peeks.calm {at_ : Word → Prop} {s : C.Core × Mem 64} {is : List C.Instr} (h : C.Peeks at_ s is) (none_ : ∀ a, ¬ at_ a) : C.Calm s is := ⟨h.toPasses, fun a l => none_ a (h.looks a l), h.stores⟩
+
 /-- Some instructions that put `v` in register `d`, and do nothing else. -/
 structure Makes (C : Chip) (is : List C.Instr) (s : C.Core × Mem 64) (d : C.Reg) (v : Word) : Prop where
   calm : C.Calm s is
@@ -417,6 +459,16 @@ theorem Stacked.append {m : Mem 64} {sp : Word} {ws vs : List Word} :
     have e : sp + 8 + BitVec.ofNat 64 (8 * ws.length) = sp + BitVec.ofNat 64 (8 * (w :: ws).length) := by
       rw [List.length_cons, Nat.mul_add, Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]; rfl
     simp only [List.cons_append, Stacked, ih, and_assoc, e]
+
+theorem Stacked.get {m : Mem 64} {sp : Word} {ws : List Word} (h : Stacked m sp ws) (i : Nat) (hi : i < ws.length) : wordAt m (sp + BitVec.ofNat 64 (8 * i)) = ws[i] := by
+  induction ws generalizing sp i with
+  | nil => cases hi
+  | cons w ws ih =>
+    cases i with
+    | zero => rw [show sp + BitVec.ofNat 64 (8 * 0) = sp from BitVec.add_zero _]; exact h.1
+    | succ i =>
+      rw [show sp + BitVec.ofNat 64 (8 * (i + 1)) = sp + 8 + BitVec.ofNat 64 (8 * i) by rw [Nat.mul_add, Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]; rfl]
+      exact ih h.2 i (by simpa using hi)
 
 theorem Stacked.same {m m' : Mem 64} {sp : Word} {ws : List Word} (h : Stacked m sp ws)
     (same : ∀ a, row sp (8 * ws.length) a → m' a = m a) (small : 8 * ws.length < 2 ^ 64) : Stacked m' sp ws := by

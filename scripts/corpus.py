@@ -29,7 +29,7 @@ GAPS = [
     ("bytes", "Making a `ByteArray` or a `FloatArray`", r"\{ data := |ByteArray|utf8Encode"),
     ("thunks", "Making a `Thunk`", r"\{ fn := "),
     ("each other", "Functions that call each other", r"These functions call each other"),
-    ("registers", "Too much to remember at once for the registers", r"too much to remember|registers for that|so far I can only hand over 6"),
+    ("registers", "Too much to remember at once for the registers", r"too much to remember|registers for that|so far I can only hand over \d"),
     ("ends", "Seeing that a function ends, when it isn't one plain number that gets smaller", r"gets smaller|calls itself with a smaller|one number that gets smaller|a number that gets smaller|WellFounded"),
     ("any type", "Calling a function that works for any type and calls itself, like `List.replicate`", r"works for any type|for one fixed type|for certain types"),
     ("matches", "A `match` where it can't rule out a case, or a condition that it can't prove", r"I don't know how to work this out|I can't see that this holds|still holds"),
@@ -178,6 +178,9 @@ def build():
     """leanc is the C compiler that comes with Lean."""
     os.makedirs(HERE + "/.lake/build", exist_ok=True)
     subprocess.run(["leanc", "-c", "-O2", "scripts/corpus.c", "-o", ".lake/build/corpus.o"], cwd=HERE, check=True)
+    # Lake doesn't see a change in corpus.o, so without this it would keep a tool with the old one in it.
+    if os.path.exists(TOOL):
+        os.remove(TOOL)
     subprocess.run(["lake", "build", "LeanLean", "Said", "corpus"], cwd=HERE, check=True)
 
 

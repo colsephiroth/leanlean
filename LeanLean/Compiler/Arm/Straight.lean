@@ -167,6 +167,8 @@ def onBare : Speaks asChip calls bare where
   argument i h c := by
     have h : i < 8 := h
     simp only [List.getElem?_map, List.getElem?_range h, Option.map_some]; exact congrArg some (get_param h).symm
+  count := rfl
+  more := congrArg some (funext fun _ => (BitVec.add_zero _).symm)
   answer | 0, _, _ | 1, _, _ => rfl
   slip _ _ := none_there.trans (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
@@ -211,6 +213,8 @@ def onReal (real : RealChip) : Speaks asChip calls (bareOn real) where
   argument i h c := by
     have h : i < 8 := h
     simp only [List.getElem?_map, List.getElem?_range h, Option.map_some]; exact congrArg some (get_param h).symm
+  count := rfl
+  more := congrArg some (funext fun _ => (BitVec.add_zero _).symm)
   answer | 0, _, _ | 1, _, _ => rfl
   slip _ _ := none_there.trans (or_iff_left none_runs).symm
   stack _ _ _ := Iff.rfl
