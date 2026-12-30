@@ -3,7 +3,7 @@
 LeanLean should be able to compile any pure Lean program. These are 181 programs that other people wrote, without thinking of LeanLean. They tell us two things:
 
 - **How far it is.** [Count.md](Count.md) says how many of them compile today, and what stops the others, with what stops the most programs first.
-- **That nothing breaks.** Every function in here that compiles has to compile tomorrow too, and has to give the same answer as with Lean's own compiler. We try that before a change to the compiler goes in, and GitHub tries all of the programs once a day.
+- **That nothing breaks.** Every function in here that compiles has to compile tomorrow too, and every call that got compared has to give the same answer as with Lean's own compiler. We try that before a change to the compiler goes in, and GitHub tries all of the programs once a day.
 
 Nobody has to trust anything in here. It makes no claim, and no proof rests on it. The claim about a function says what its code does, and Lean checks that proof whether the function is in here or not. Running the code next to Lean's is one more look at what the claims do rest on: our description of the chip, and of how Lean puts its values in memory.
 
@@ -23,9 +23,9 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 `scripts/corpus.py` goes through the programs, and `scripts/Corpus.lean` tries one of them:
 
 1. **It reads the program**, one command after the other, like Lean does.
-2. **It finds its functions**: all that `main` uses, or all that the program's own examples call. Only functions that the program wrote itself count. When one of them calls something in Lean's library that has no code yet, that gets compiled first.
+2. **It finds its functions**: all that `main` uses, or all that the program's own examples call. Only functions that the program wrote itself count, also the `private` ones. When one of them calls something in Lean's library that has no code yet, that gets compiled first.
 3. **It gives each one to `compile_def`**, for x86-64 Linux, and each one gets 30 seconds. A function that works for any type is tried at one: `UInt64` for a type, and `Id` for a monad.
-4. **It runs what comes out**, on this computer's own chip. Lean's own compiler works out the same call. Here that's its code from the step before C, which Lean itself runs. Both get the same values in memory, and every part of the two answers has to be the same. The calls are the ones in the program's own examples, and up to eight more for each function, with small values that fit its types. If the claim about a function asks for something first, like that a number fits in 64 bits, only calls where that's so count.
+4. **It runs what comes out**, on this computer's own chip. Lean's own compiler works out the same call. Here that's its code from the step before C, which Lean itself runs. Both get the same values in memory, and every part of the two answers has to be the same. The calls are the ones in the program's own examples, and up to eight more for each function, with small values that fit its types. If the claim about a function asks for something first, like that a number fits in 64 bits, only calls where that's so count. For a few functions there's no call that this can try, and Count.md names them.
 
 **`main` prints, and that isn't pure.** So `IO` gets another meaning: `Said` in `scripts/Said.lean`, where a program only collects its text. `main` is then a normal function whose answer is all of the text, and it's compiled and compared like the others. Lean itself says where this doesn't work. If a program reads a file or asks for the time, its types don't fit any more, and it's left out. To see that this changes nothing else, `corpus.py said` compares the text with what Lean's tests expect.
 

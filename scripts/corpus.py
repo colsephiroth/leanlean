@@ -241,6 +241,22 @@ def first_line(all_):
     return f"{len(whole)} of {len(ps)} programs compile whole, and {sum(ok(f['r']) for f in named)} of their {len(named)} functions. {sum(c['same'] for c in calls)} of {len(calls)} calls give the same answer as Lean's own code."
 
 
+def short(text):
+    """In one line, and with the names that the program uses. Lean puts something in front of a `private` one."""
+    return " ".join(text.replace("_private.0.", "").split())[:230]
+
+
+def never_compared(ps):
+    """The functions that compile, and none of whose calls got compared, each with the reason."""
+    out = []
+    for p in ps:
+        for n, f in p["functions"].items():
+            mine = [c for c in p["calls"] if c["call"] == ("said" if n == "main" else n)]
+            if ok(f["r"]) and not any("same" in c for c in mine):
+                out.append((p["program"], n, short(mine[0]["no answer"]) if mine else "The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types."))
+    return out
+
+
 def page(path):
     all_ = lines(path)
     ps = [p for p in all_ if "functions" in p]
@@ -267,8 +283,11 @@ def page(path):
     out += ["", "## Where they're from", "", "| Folder | Programs that compile whole | Functions that compile |", "| --- | --- | --- |"]
     out += [f"| `{k}` | {a} of {b} | {c} of {d} |" for k, (a, b, c, d) in sorted(where.items())]
     out += ["", "## What compiles whole", ""] + ["- " + p["program"] for p in ps if all(ok(f["r"]) for f in p["functions"].values())]
+    never = never_compared(ps)
+    if never:
+        out += ["", "## What compiles, and no answer got compared", "", f"{len(never)} functions, `main` counted too. The claims say what they do. But nobody has seen them run.", ""] + [f"- {p}, `{n}`: {why}" for p, n, why in never]
     for k in order:
-        out += ["", f"## {NAMES[k]}", ""] + [f"- {p}, `{n}`: {' '.join(f['r'].split())[:230]}" for p, n, f in by[k]]
+        out += ["", f"## {NAMES[k]}", ""] + [f"- {p}, `{n}`: {short(f['r'])}" for p, n, f in by[k]]
     with open(os.path.join(os.path.dirname(os.path.abspath(path)), "Count.md"), "w") as f:
         f.write("\n".join(out) + "\n")
 

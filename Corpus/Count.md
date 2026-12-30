@@ -2,23 +2,23 @@
 
 `python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**28 of 181 programs compile whole, and 175 of their 509 functions. 1010 of 1010 calls give the same answer as Lean's own code.**
+**28 of 181 programs compile whole, and 181 of their 527 functions. 1041 of 1041 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 55 | 40 | 110 | Compiling takes too long, or too much memory |
-| 34 | 14 | 92 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 21 | 9 | 27 | Something else |
-| 19 | 6 | 30 | The compiler's own proof doesn't check |
+| 56 | 39 | 111 | Compiling takes too long, or too much memory |
+| 34 | 12 | 95 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
+| 22 | 9 | 28 | Something else |
+| 20 | 6 | 31 | The compiler's own proof doesn't check |
 | 13 | 3 | 19 | Types that it can't describe yet |
 | 12 | 7 | 15 | Pieces of strings, and their bytes |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
+| 9 | 3 | 16 | Too much to remember at once for the registers |
 | 7 | 3 | 11 | Ranges like `1...=n`, and iterators like `xs.iter` |
-| 7 | 2 | 11 | Too much to remember at once for the registers |
 | 6 | 3 | 14 | Making a `ByteArray` or a `FloatArray` |
-| 6 | 3 | 9 | Seeing that a function ends, when it isn't one plain number that gets smaller |
+| 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 5 | 1 | 12 | A `match` where it can't rule out a case, or a condition that it can't prove |
 | 4 | 3 | 6 | Hash maps and hash sets, which need `USize` and a hash |
 | 4 | 3 | 5 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
@@ -34,9 +34,9 @@
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 20 of 93 | 70 of 185 |
-| `compile` | 8 of 75 | 65 of 220 |
-| `compile_bench` | 0 of 13 | 40 of 104 |
+| `HumanEval` | 20 of 93 | 70 of 186 |
+| `compile` | 8 of 75 | 65 of 222 |
+| `compile_bench` | 0 of 13 | 46 of 119 |
 
 ## What compiles whole
 
@@ -68,6 +68,21 @@
 - compile/t1
 - compile/tuple
 - compile/unreachable
+
+## What compiles, and no answer got compared
+
+10 functions, `main` counted too. The claims say what they do. But nobody has seen them run.
+
+- HumanEval/HumanEval12, `argmax`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- HumanEval/HumanEval12, `List.argmax`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- HumanEval/HumanEval12, `List.argmax?`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/iterators, `run'`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/rbmap, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/rbmap_checkpoint, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/rbmap_checkpoint2, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/rbmap_fbip, `fold`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/unionfind, `StateT'.updt`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
+- compile_bench/unionfind, `updt`: The program's own tests don't call it with anything that's written out, and nobody knows how to make up a value of its types.
 
 ## Compiling takes too long, or too much memory
 
@@ -109,7 +124,6 @@
 - compile/array_test, `main`: too slow
 - compile/array_test2, `main`: too slow
 - compile/bigctor, `Foo.yy10`: too slow
-- compile/bitvec_zero_counts, `main`: too slow
 - compile/bytearray_order, `instBEqResults.beq`: too slow
 - compile/bytearray_order, `viaArray`: too slow
 - compile/bytearray_order, `report`: too slow
@@ -132,6 +146,7 @@
 - compile/closure_bug8, `main`: too slow
 - compile/float_cases_bug, `main`: too slow
 - compile/lazylist, `main`: too slow
+- compile/nat_extended_gcd, `values`: too slow
 - compile/nat_shiftl, `main`: too much memory
 - compile/nat_shiftr, `main`: too slow
 - compile/partial, `main`: too slow
@@ -181,6 +196,7 @@
 - compile_bench/unionfind, `mkNodes`: too slow
 - compile_bench/unionfind, `test`: too slow
 - compile_bench/unionfind, `main`: too slow
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore`: too slow
 
 ## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
 
@@ -265,17 +281,20 @@
 - compile_bench/binarytrees.st, `make`: [partial] I can't look into 'make''. It's marked partial, so Lean knows nothing about it.
 - compile_bench/binarytrees.st, `main`: [partial] I can't look into 'make''. It's marked partial, so Lean knows nothing about it.
 - compile_bench/qsort, `checkSortedAux`: [partial] I can't look into 'checkSortedAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `partition`: [partial] I can't look into '_private.0.partitionAux'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/qsort, `partitionAux`: [partial] I can't look into 'partitionAux'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/qsort, `partition`: [partial] I can't look into 'partitionAux'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/qsort, `qsortAux`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/qsort, `qsort`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/qsort, `main`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/sigmaIterator, `g`: [partial] I can't look into 'f'. It's marked partial, so Lean knows nothing about it.
 - compile_bench/sigmaIterator, `main`: [partial] I can't look into 'f'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScore?`: [partial] I can't look into '_private.0.containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: [partial] I can't look into '_private.0.containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: [partial] I can't look into '_private.0.containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `bench`: [partial] I can't look into '_private.0.containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `main`: [partial] I can't look into '_private.0.containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower.go`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScore?`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `bench`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `main`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
 
 ## Something else
 
@@ -306,6 +325,7 @@
 - compile_bench/rbmap_checkpoint, `main`: [function] I can't look into 'List.rec'.
 - compile_bench/rbmap_checkpoint2, `main`: [function] I can't look into 'List.rec'.
 - compile_bench/unionfind, `ExceptT'.lift`: I don't know yet how a function gets or gives back something of type Id UInt64
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.allowMatch`: I don't know yet how a function gets or gives back something of type Id Bool
 
 ## The compiler's own proof doesn't check
 
@@ -339,6 +359,7 @@
 - compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
 - compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
 - compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
+- compile_bench/workspaceSymbolsNewRanges, `stringInfo`: I counted this another way before: stringInfo.making_turns.room x✝¹⁰ x✝⁹ (x✝⁸ + 1) (x✝⁷.push CharRole.head) and LeanLean.numberNeed 9223372036854775808 24 536870912 (x✝⁸ + 1) (max (LeanLean.wordsFor x✝⁸) (LeanLean.wordsFor 1) + 1)
 
 ## Types that it can't describe yet
 
@@ -395,6 +416,25 @@
 - compile/bytearray_order, `viaRuntime`: So far I can only compare numbers, and this compares values: a = b
 - compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
 
+## Too much to remember at once for the registers
+
+- HumanEval/HumanEval106, `f''`: 'f''.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- HumanEval/HumanEval130, `tri'`: 'tri'.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and
+- compile/bitvec_zero_counts, `check`: 'check.making_eachNumber' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/bitvec_zero_counts, `main`: 'said.making_eachNumber_3' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow1, `OverflowIte`: 'corpusAt.OverflowIte.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow1, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow2, `OverflowFold`: 'corpusAt.OverflowFold.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/overflow2, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
+- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
+- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
+- compile_bench/workspaceSymbolsNewRanges, `iterateLookaround`: 'corpusAt.iterateLookaround.making_turns' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a fu
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.matchResult`: 'fuzzyMatchCore.matchResult.making' gets 8 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.set`: 'fuzzyMatchCore.set.making' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
+
 ## Ranges like `1...=n`, and iterators like `xs.iter`
 
 - HumanEval/HumanEval0, `hasCloseElements`: (kernel) application type mismatch hasCloseElements._proof_3 xs i ⟨h.left, h.right⟩.right argument has type i < (0...sorted.size - 1).upper but function has type i ∈ *...(xs.mergeSort fun x1 x2 => decide (x1 ≤ x2)).size - 1 → ∀ (_
@@ -408,20 +448,6 @@
 - compile_bench/iterators, `printEveryNth`: (kernel) application type mismatch LeanLean.Fine.bare_free h✝ (id (congrArg (fun x => (LeanLean.made x).bare) (id (Eq.refl { internalState := { next := Classical.choose h✝¹ } })))) argument has type (LeanLean.made { internalState 
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.inner`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.inner.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators.Typ
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.parameter`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.parameter.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators
-
-## Too much to remember at once for the registers
-
-- HumanEval/HumanEval106, `f''`: 'f''.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
-- HumanEval/HumanEval130, `tri'`: 'tri'.making_turns' has too much to remember on the way: there are only 5 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and
-- compile/overflow1, `OverflowIte`: 'corpusAt.OverflowIte.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow1, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow2, `OverflowFold`: 'corpusAt.OverflowFold.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/overflow2, `main`: 'said.making_loop' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is.
-- compile/str, `showChars`: 'showChars.making' has too much to remember on the way: there are only 4 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, and 
-- compile/t2, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t2, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
-- compile/t4, `Expr.nestAux`: 'Expr.nestAux.making' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own, a
-- compile/t4, `Expr.nest`: 'Expr.nest.making_nestAux' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its o
 
 ## Making a `ByteArray` or a `FloatArray`
 
@@ -446,6 +472,7 @@
 - HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
 - HumanEval/HumanEval38, `encodeVector`: I can't see that this gets smaller: x_2 - v✝¹ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Nat x_4 : Vector UInt64 x_1 corpusAt.encodeVector.making_countOver_2.room : (x_1_1 x_2_1 x_3_1 : Nat) → (x_4_1 :
 - HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
+- HumanEval/HumanEval76, `isSimplePowerHelper`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
 - HumanEval/HumanEval76, `isSimplePower`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
 - compile_bench/iterators, `isolatedZip`: I can't see that this gets smaller: match v✝ with | (s, fst, t) => (match s with | (xs, i) => xs.size - i) + match t with | (xs, i) => xs.size - i lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : (Array Nat × Nat) ×
 - compile_bench/rbmap_library, `mkMapAux`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
