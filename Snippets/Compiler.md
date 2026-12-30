@@ -850,7 +850,7 @@ def still (C : Counts L) (R : List Holder) (stack : Nat) : List Holder := R.filt
 ```
 
 - **Math:** the code always comes back from x with some (w, P′). If w ≠ 0, then w stands for v in P′, everything there is right, and at most *room* boxes that nobody had used are used now. If w = 0, everything in P′ is right for the others alone, and there were fewer than *room* boxes that nobody had ever used to begin with. P′ has all the boxes of P. The others are the same as before, but without every forGood(K, n) for which n + 8 · (h + stack + 1024) > 8 · most. Here h is how many values they have, and for Lean's own counts, most is 2³¹ − 1.
-- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards. `still` says who's still there: everybody who has a value, and whoever knows which cells stay for good. So the function can't get rid of a cell by saying that it stays for good, and nothing gets lost. There's one exception. If a cell gets more holders than a count can say, then it has to stay, in Lean's own runtime too. Each holder takes eight boxes somewhere. So in a pool with less than 16 GB, minus a bit for the stack and the values outside, that can't happen. In a larger one, everything else in the claim still holds, but it doesn't say any more which cells stay for good. `Gives` only counts the part of the pool that nobody has ever used, and not the cells that came back. The code looks for one of those first, but the claim doesn't promise that it helps. So in a program that has used up its new memory, the claim allows 0 for every function that needs any, also if everything is free again.
+- **English:** `Returns` is the same promise as for every other function, so the code is safe and touches nothing outside of the pool. `Gives` says who has what afterwards. `still` says who's still there: everybody who has a value, and whoever knows which cells stay for good. So the function can't get rid of a cell by saying that it stays for good, and nothing gets lost. There's one exception. If a cell gets more holders than a count can say, then it has to stay, in Lean's own runtime too. Each holder takes eight boxes somewhere. So in a pool with less than 16 GB, that can't happen. The claim is more careful than it would have to be, and takes 8 boxes off those 16 GB for each box of stack that the call may use. With 1 MB of stack that's 8 MB, and with 1 GB it's half of the 16 GB. In a larger one, everything else in the claim still holds, but it doesn't say any more which cells stay for good. `Gives` only counts the part of the pool that nobody has ever used, and not the cells that came back. The code looks for one of those first, but the claim doesn't promise that it helps. So in a program that has used up its new memory, the claim allows 0 for every function that needs any, also if everything is free again.
 
 **How it works.** For each function, `compile_def` first writes a second one in Lean, `half.making`, which has the pool in its hands and takes one step after the other: look at a cell, take it apart, fill a new one, let go of something. Each step is a small function with a proof about counts, and the type of `half.making` already says what the claim says. Then that function goes through the same compiler as every other. So nothing new has to be trusted for it, and the shared code that makes and cleans up is compiled and proved once, in `Pool/Code.lean`.
 
@@ -1399,9 +1399,11 @@ def wordsNat : List Word → Nat
 - **Math:** nat(w₀, w₁, …) = w₀ + 2⁶⁴ · w₁ + 2¹²⁸ · w₂ + …
 - **English:** the block has the number's digits, where each digit is a whole word and the lowest one comes first. In front of them it says how many there are, how many there's room for, and where they start. The last one is never 0, and a number that would fit in a link is never in a block. So each number looks one way only.
 
-That's how Lean's own runtime keeps them, box by box: it uses the library GMP, and `leanCounts` says the same. We could have picked something simpler for a pool of our own. But compiled code and Lean are supposed to hand each other values later, and then nothing has to be copied. It costs 8 boxes for each number, for the address of the digits. In Lean's own blocks that address can also lead somewhere else, and here it always leads right behind itself.
+That's how Lean's own runtime keeps them: it uses the library GMP, and `leanCounts` says the same about the kind of block, the room, the size, the sign, and where to find the digits. We could have picked something simpler for a pool of our own. But compiled code and Lean are supposed to hand each other values later, and this way each can read the other's numbers without a copy. It costs 8 boxes for each number, for the address of the digits.
 
-**How it works out something.** `+`, `-`, `*`, `/` and `%` are each a function that belongs to the pool, like the ones for arrays, compiled and proved once in `Pool/Code.lean`. It first looks at the two words. If both numbers are small and so is the answer, that's a few instructions and no memory. Otherwise it makes a new block, goes through the words, gives back the rest, and lets go of the numbers that it got. Multiplying goes through all pairs of words, the way everybody learns it in school. Dividing goes bit by bit, in one block that has both answers in it at the end, and a power is one multiplication after the other. There are quicker ways for both, and their proofs are longer. `&&&`, `|||` and `^^^` go word by word.
+Two things are still different, so neither may give back a number of the other one yet. In Lean's own blocks the address leads to a second block, and here it always leads right behind itself. And in front, Lean writes that the block has 24 boxes, where ours has a 0.
+
+**How it works out something.** `+`, `-`, `*`, `/` and `%` are each a function that belongs to the pool, like the ones for arrays, compiled and proved once in `Pool/Code.lean`. It first looks at the two words. If both numbers are small and so is the answer, that's a few instructions and no memory. Otherwise it makes a new block, goes through the words, gives back the rest, and lets go of the numbers that it got. Multiplying goes through all pairs of words, the way everybody learns it in school. Dividing goes bit by bit, in one block that has both answers in it at the end. There are quicker ways for both, and their proofs are longer. A power multiplies `n` by itself, then that by itself, and so on, so `n ^ k` takes about as many multiplications as `k` has bits, or twice that. `n >>> k` first compares `n` with 2⁶², 2¹²⁴, 2²⁴⁸, and so on, and stops when `n` is smaller. Then nothing is left of it. So it only makes 2ᵏ if that isn't much longer than `n`, and `1 >>> 1000000` is quick and takes no memory. `n.testBit k` does the same. `toString n` divides once for every 18 digits, so it's slow for a very large number: twice as many digits take about eight times as long. `&&&`, `|||` and `^^^` go word by word.
 
 A `Nat` that's small for sure stays in a register, and nothing is called for it. `compile_def` finds that out by itself, from the questions that the function asks and from the length of arrays. In `if h : i < xs.size then … xs[i] … i + 1`, everything about `i` is a single instruction, because no array has 2⁶³ places. And a comparison with a number that's small for sure only looks at the other one's word.
 
@@ -1445,7 +1447,7 @@ compile_def wideSum
 
 theorem wideSum_compiled (w : Nat) (x y : BitVec w) (desk a b c : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value a (made w) :: .value b (made x) :: .value c (made y) :: others)) :
-    Makes linux wideSum.code leanCounts desk (desk, a, b, c, P) (x + y) others P (wideSum.room w x y) 656
+    Makes linux wideSum.code leanCounts desk (desk, a, b, c, P) (x + y) others P (wideSum.room w x y) 688
 ```
 
 - **Math:** wideSum(w, x, y) = (x + y) mod 2ʷ, for every w and all x, y < 2ʷ. ones(x) is how many bits of x are 1, and clockTimes(n, a, b) = (a · b) mod n, for a, b < n.
@@ -1529,7 +1531,7 @@ def sized (C : Counts L) (k : Nat) (below : Bool) : Nat := if below then (2 ^ C.
 - **Math:** let |i| have k digits, and let bigSize be 31 bits wide, as in Lean. For i > 0 they say k, and the bit above them is 0. For i < 0 they say 2³¹ − k, and the bit above them is 1. As one number of 32 bits that's k or 2³² − k.
 - **English:** so the digits of −2⁷⁰ and 2⁷⁰ are the same, and what tells them apart is the word in front of them. A number that would fit in a word is never in a block, so each `Int` looks one way only.
 
-That's how Lean's own runtime does it on a computer with 64 bits, box by box: GMP keeps the sign in the size, and `leanCounts` says the same. From 2⁶³ on, `n : Nat` and `(n : Int)` are even the same block. Between 2³¹ and 2⁶³ they aren't: there a `Nat` still fits in a word, and an `Int` doesn't.
+That's how Lean's own runtime does it on a computer with 64 bits: GMP keeps the sign in the size, and `leanCounts` says the same. From 2⁶³ on, `n : Nat` and `(n : Int)` are even the same block. Between 2³¹ and 2⁶³ they aren't: there a `Nat` still fits in a word, and an `Int` doesn't.
 
 **How it works out something.** `intAdd` in `Whole.lean` is ordinary Lean, and `int_add` proves that it's Lean's own `+` for every pair of numbers:
 
@@ -1804,13 +1806,13 @@ compile_def Lean.Grind.CommRing.Expr.toPoly
 
 theorem toPoly_means (e : Expr) (desk w spare : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made e) :: .note spare :: others)) (small : spare.toNat < 2 ^ 31) :
-    ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 672 spare.toNat) ∧
+    ∃ r : Word × Pool, Returns linux Expr.toPoly.code (desk, w, P) r (max 736 spare.toNat) ∧
       (r.1 = 0 → P.bytes.out.left desk < Expr.toPoly.room e spare) ∧
-      (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: still leanCounts (.note spare :: others) (max 672 spare.toNat)) ∧
+      (r.1 ≠ 0 → ∃ p : Poly, Fine leanCounts desk r.2.bytes.out (.value r.1 (made p) :: still leanCounts (.note spare :: others) (max 736 spare.toNat)) ∧
         ∀ {α : Type} [CommRing α] (x : Context α), p.denote x = e.denote x)
 ```
 
-- **Math:** let s = max(672, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.
+- **Math:** let s = max(736, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.
 - **English:** Lean proved long ago that multiplying out doesn't change what a formula means. Together with the claim from `compile_def`, that now holds for the machine code. How deep the calls go depends on the formula, so the code looks how much of the stack is left before it goes deeper. `spare` is how much it may use.
 
 The scripts that compare the code with a real chip give it (x + y + z)⁸ and 401 other formulas, and the answers have to be the same as from the code that Lean's own compiler makes.

@@ -22,6 +22,10 @@ def digitsOf (n : Nat) (ds : List Nat) : List Nat := if n < 10 then n :: ds else
 def power (n k : Nat) : List Nat := [n ^ k]
 /-- **Math:** n · 2ᵏ and ⌊n / 2ᵏ⌋ -/
 def shifted (n k : Nat) : List Nat := [n <<< k, n >>> k]
+/-- **Math:** ⌊n / 2ᵏ⌋, if it's odd
+
+**English:** `k` can be far larger than `n` has bits. Then nothing's left of `n`, and that doesn't take any more memory than before. -/
+def farDown (n k : Nat) : List Nat := if n.testBit k then [n >>> k] else []
 /-- Powers that are written in the program. -/
 def nearPowers (n : Nat) : List Nat := [2 ^ 64 + n, n % 2 ^ 32, n >>> 70]
 

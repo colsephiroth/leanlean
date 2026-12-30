@@ -258,6 +258,19 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
 
+/-- Behind the end there's no letter, and there Lean says 'A'. -/
+theorem letterAt_far {s : String} {i : Nat} (h : ¬ i < s.utf8ByteSize) : letterAt s i = 'A' := by
+  refine Char.ext (code_of_none ?_)
+  cases e : s.toByteArray.utf8DecodeChar? i with
+  | none => rfl
+  | some c => exact absurd (ByteArray.lt_size_of_isSome_utf8DecodeChar? (e ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)) h
+
+/-- A place can be too far away for a register. This asks first if it's behind the end. -/
+theorem letterAt_near (s : String) (i : Nat) : letterAt s i = if i < s.utf8ByteSize then letterAt s i else 'A' := by
+  split
+  · rfl
+  · rename_i h; exact letterAt_far h
+
 /-! With `some` around both sides, a question is about what's in there. -/
 
 theorem some_same {α : Type} {x y : α} (h : x = y) : some x = some y := congrArg some h
