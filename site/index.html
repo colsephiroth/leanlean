@@ -368,7 +368,7 @@ body>section{display:none}
 .step{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 36px;align-items:start}.d .step pre{margin:5px 0;padding:9px 13px;white-space:pre-wrap;overflow-wrap:anywhere}.d .step .lab{font:600 15px/1.6 var(--mono);overflow-wrap:anywhere}.lab .kind{font:400 15px var(--sans);color:var(--soft)}
 .d .step .with{font-size:15px;color:var(--soft);line-height:1.7}.with code{background:var(--pale);border-radius:4px;padding:2px 6px;color:var(--ink)}
 .d .gap{border-left:4px dashed var(--orange);background:var(--sand);padding:5px 13px;margin:5px 0;width:fit-content}
-.claim2+.claim2{margin-top:42px;border-top:1.5px dashed var(--line);padding-top:22px}.d .claim2 h5{font-size:26px}
+.d .step .so{margin-top:6px}.d .bad{max-width:80ch;margin-top:4px}.d .codein+h5{margin-top:30px;font-size:28px}.claim2+.claim2{margin-top:42px;border-top:1.5px dashed var(--line);padding-top:22px}.d .claim2 h5{font-size:26px}
 .trusts{list-style:none;display:grid;gap:10px;max-width:92ch}.d .trusts{padding:0}.trusts li{border:2.5px dashed var(--orange);border-radius:4px;background:var(--sand);padding:9px 15px 11px}.trusts a{display:block;font-weight:700;color:var(--ink)}
 .codein .exsay{background:var(--paper)}.d .codein pre{padding:0;background:none}.d .codein .exsrc{padding:14px 20px 16px}
 @media(max-width:700px){.step{grid-template-columns:minmax(0,1fr)}.told2>li{padding-left:28px}.told2 .told2{margin-left:4px}}
@@ -1122,7 +1122,7 @@ $('tasksb').onclick=()=>sheetTasks(!$('tasks').classList.contains('open'));$('tx
 $('lq').oninput=()=>C&&sift();$('lc').onchange=()=>C&&sift();
 document.querySelector('.top [data-tab=log]').addEventListener('click',()=>{if(tab=='log'&&C){plainAgain();mark='';toEnd()}});
 document.addEventListener('keydown',e=>{if(tab=='log'&&e.key=='Escape'&&$('tasks').classList.contains('open')&&narrow()){sheetTasks(false);$('tasksb').focus()}});
-const TOOLS={$,esc,txt,ink,low,G:()=>G,colors:(a,b)=>colors(a,b)};
+const TOOLS={$,esc,txt,ink,low,G:()=>G,colors:(a,b,c)=>colors(a,b,c)};
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */
 const SECTIONS=['home','game','close','why','stands','order','trust','try'],hashed=()=>{try{return decodeURIComponent(location.hash.slice(1))}catch{return''}};
 let tab='home';

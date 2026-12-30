@@ -255,7 +255,7 @@ termination_by a + b
 
 **Proof:** go through the four ways that the function can go. Where it calls itself, the numbers are smaller, so we may count on the answer being right for those already.
 - `case1`: if `a` is 0, both sides are `b`.
-  Why: the function says so, and `Nat.gcd` does too, because every number divides 0.
+  Why: Lean's library knows that `Nat.gcd` gives `b` here too.
 - `case2`: if `b` is 0, both sides are `a`.
   Why: the same the other way around.
 - `case3`: if `a` is smaller, both sides are the answer for `a` and `b - a`.
