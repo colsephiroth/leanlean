@@ -257,12 +257,6 @@ structure Loop where
   fits    : Array Expr := #[]
   deriving Inhabited
 
-/-- Several functions that call each other were made from one, or from others that do. Lean doesn't know that they belong together, so here it's written down, for each of them. -/
-initialize families : SimplePersistentEnvExtension (Name × Array Name) (NameMap (Array Name)) ←
-  registerSimplePersistentEnvExtension {
-    addEntryFn := fun m (n, c) => m.insert n c
-    addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
-
 structure Reading where
   tokens  : Array Token := #[]
   /-- The permissions that are only lent to the function: what the reader writes for each, and its piece. They aren't lines in the account. -/
@@ -3669,17 +3663,23 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
     let target := claim.getArg! 1
     let all := common.set! 0 target ++ #[theirs, came, e, stack, h]
     let keeps? ← keepsOf? f h
+    -- For a function that needs a text, one that doesn't can still be proved without it.
+    let without (thm : Name) :=
+      let part (c : Name) := mkAppN (mkConst c) (r.target.getAppArgs)
+      (thm, #[target, part ``Lib.base, part ``Lib.text, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])])
+    let more := r.target.isAppOf ``Lib.on && !target.isAppOf ``Lib.on
+    if claim.isAppOf ``Comes then
+      let whole := .proj ``And 1 (mkAppN (sized ``Comes.whole) all)
+      let yours := mkAppN (sized ``Works.yours) (common ++ #[mkApp2 (mkConst ``Entry.mk) theirs (mkNatLit 0), came, e, stack, mkConst ``False, mkAppN (sized ``Comes.works) all])
+      return ← makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := some (``Answers.of_comes, #[target]) }
     if claim.isAppOf ``ComesFrom then
       let whole := .proj ``And 1 (mkAppN (sized ``ComesFrom.whole) all)
       let yours := mkAppN (sized ``Works.yours) (common.set! 0 target ++ #[theirs, came, e, stack, mkConst ``False, mkAppN (sized ``ComesFrom.works) all])
-      let here := if r.target.isAppOf ``Lib.on && !target.isAppOf ``Lib.on then
-          let part (c : Name) := mkAppN (mkConst c) (r.target.getAppArgs)
-          (``Answers.of_plain, #[target, part ``Lib.base, part ``Lib.text, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])])
-        else (``Answers.of_from, #[target])
+      let here := if more then without ``Answers.of_plain else (``Answers.of_from, #[target])
       return ← makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := some here }
     let whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) all)
     let yours := mkAppN (sized ``Returns.yours) all
-    makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps? }
+    makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := if more then some (without ``Answers.of_alone) else none }
 where
   /-- The proof that `f` gives back everything, for the same arguments and the same conditions as its promise. -/
   keepsOf? (f : Name) (promise : Expr) : ReadM (Option Expr) := do
@@ -3772,7 +3772,8 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
     | none => mkConst ``False
   let head := match c.itself, c.here? with
     | true, _ => #[r.target, c.theirs, far]
-    | _, some (_, first) => first ++ #[c.theirs, far]
+    -- One that somebody proved by itself is always far.
+    | _, some (thm, first) => if thm == ``Answers.of_alone || thm == ``Answers.of_comes then first.push c.theirs else first ++ #[c.theirs, far]
     | _, none => #[r.target, c.theirs]
   let backIs ← if line?.isSome then pure (rflPiece back) else do pure (← memoryOf (← partsOf y) none).2
   let answered := mkAppN (sized (if c.itself then ``Answers.of_self else (c.here?.map (·.1)).getD ``Answers.of_returns)) (head ++ #[argsWords, gotAt k, gotAt (k + 1), info, toExpr kept,

@@ -208,6 +208,20 @@ theorem Answers.of_plain {T : Target bits} {base : Address bits} {text : List By
     (back : Passed.memory y = info.back) : Answers (T.with base text) code far args got second info kept :=
   .of_works x y (far := far) ⟨fun place back s e _ => (r.works.with none_).runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
 
+/-- The same for one that somebody proved by itself. All of it comes after the caller. -/
+theorem Answers.of_alone {T : Target bits} {base : Address bits} {text : List Byte} (none_ : T.text = []) {code : List Byte} {args : List Word} {got second info : Got bits} {kept : Nat}
+    {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers (T.with base text) code (true = true) args got second info kept :=
+  .of_works x y (far := true = true) ⟨fun place back s e out => ((Works.of_returns r).with none_).runs place back s e fun _ => out rfl, r.yours, r.over⟩ words answer more gave lent back
+
+/-- For code with a claim that says that others may call it from anywhere. -/
+theorem Answers.of_comes {T : Target bits} {code : List Byte} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+    (x : α) (y : β) (r : Comes T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code (true = true) args got second info kept :=
+  .of_works x y (far := true = true) ⟨fun place back s e _ => r.works.runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
+
 /-! ## From one function to another
 
 A function that calls another one through its address doesn't go there with a call. It puts everything where it has to be and jumps, and the other function goes back to the first one's caller. -/

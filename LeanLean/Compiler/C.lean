@@ -75,6 +75,12 @@ initialize callees : SimplePersistentEnvExtension (Name × Compiled) (NameMap Co
     addEntryFn := fun m (n, c) => m.insert n c
     addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
 
+/-- Several functions that call each other were made from one, or from others that do. Lean doesn't know that they belong together, so here it's written down, for each of them. -/
+initialize families : SimplePersistentEnvExtension (Name × Array Name) (NameMap (Array Name)) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m (n, c) => m.insert n c
+    addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
+
 /-- What's known about the machine code of `f` for this kind of computer. It's written down under the name that comes before `code`. -/
 def Computer.callee? (c : Computer) (env : Environment) (f : Name) : Option Compiled := (callees.getState env).find? (f ++ c.names)
 
