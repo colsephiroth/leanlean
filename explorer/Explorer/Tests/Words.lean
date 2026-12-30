@@ -77,4 +77,29 @@ run_cmd do
   let some p := (Words.read doc).part? "Proof" | return
   logInfo s!"`{p.entries[0]!.code}` is {p.entries[0]!.math}\n{p.last}"
 
+/-! And does it notice when something in `explained.txt` changes? -/
+
+/-- What's kept about one item, and what the explorer says if it was kept that way and `change` happened since. -/
+def keep (n : Name) (change : String → String) (now : Read → Read := id) : CommandElabM Unit := do
+  let files ← IO.mkRef {}
+  let env ← getEnv
+  let ours (c : Name) : Bool := (env.getModuleIdxFor? c).any fun i => env.header.moduleNames[i]? == some `Explorer.Tests.Wrong
+  let i ← liftTermElabM <| itemOf files "." ours #[] (`Explorer.Tests.Wrong ++ n)
+  let e := Read.of { item := i, problems := ← liftTermElabM <| problemsOf [] i, tried := #[] }
+  let lines := compare (change (textOf #[e])) #[now e]
+  logInfo (if lines.isEmpty then "Nothing changed." else "\n".intercalate lines.toList)
+
+/-- info: Nothing changed. -/
+#guard_msgs in
+run_cmd keep `twice id
+
+/-- info: explained.txt: Explorer.Tests.Wrong.twice says something else now, and its words are the same as before. It said: def twice (n : Nat) : Nat := n * 2 -- Now it says: def twice (n : Nat) : Nat := n + n -- Read the words again. If they still fit, `--keep` it. -/
+#guard_msgs in
+run_cmd keep `twice (·.replace "n + n" "n * 2")
+
+/-- info: explained.txt: Explorer.Tests.Wrong.twice had all its words, and now some are missing.
+A step has no words. -/
+#guard_msgs in
+run_cmd keep `twice id fun e => { e with missing := #["A step has no words."] }
+
 end Explorer.Tests

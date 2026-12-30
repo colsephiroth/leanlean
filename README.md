@@ -155,6 +155,8 @@ cd explorer
 lake exe explorer --project .. --out /tmp/explorer   # then open /tmp/explorer/index.html
 ```
 
+The same command says if the words next to a proof still fit it, so run it before a change to a proof goes in. It stops if they don't.
+
 ## The rules
 
 1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
