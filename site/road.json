@@ -51,19 +51,6 @@
    "found": "Being right comes before being fast, so these go first."
   },
   {
-   "id": "cells",
-   "name": "USize and Float inside values",
-   "full": "USize and Float inside of values",
-   "state": "doing",
-   "stop": "check",
-   "step": 1,
-   "size": "small",
-   "what": "A list or a structure with a `USize` or a `Float` in it gets an error, even when nobody looks at that part.",
-   "found": "Nearly all of Lean's own code hands a state along. One `USize` sits in that state, in `PersistentArray`, and a `Float` sits in every error, as the time when something started. Of {random} functions picked at random, {cells} stop at exactly this.",
-   "code": "structure State where\n  shift : USize\n  n : Nat\n\ndef bump (s : State) : State :=\n  { s with n := s.n + 1 }",
-   "math": "bump(shift, n) = (shift, n + 1)\n\nNobody works with shift. It only comes along."
-  },
-  {
    "id": "args",
    "name": "More than five arguments",
    "stop": "check",
@@ -123,9 +110,6 @@
    "full": "Working with USize, and hash maps",
    "stop": "check",
    "step": 5,
-   "needs": [
-    "cells"
-   ],
    "size": "medium",
    "what": "A hash map finds the right place with a `USize`, a number as wide as the computer's addresses. Lean doesn't say if that's 32 or 64 bits.",
    "found": "Lean finds nearly everything about a program in hash maps, and con-leche does too.",
@@ -326,9 +310,6 @@
    "state": "held",
    "stop": "any",
    "step": 7,
-   "needs": [
-    "cells"
-   ],
    "size": "small",
    "what": "We've described what the chip does with a `Float`, and compared that with real chips. Now the compiler has to use it. That's mostly written.",
    "found": "In Lean itself, `Float` is there to measure time and to show numbers. No proof depends on it.",

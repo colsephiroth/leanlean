@@ -32,7 +32,7 @@ theorem same_boxes {a : Word} {n : Nat} {c : Piece 64} (inside : ∀ x, c.Has x 
 
 **English:** the definition isn't empty. Here is a value that's really there. -/
 theorem some_is_there : Stands leanLayout given 200 (made (some (77 : UInt64))) := by
-  refine .cell (by nofun) (by decide) (show 200 % 2 = 0 by decide) (by decide) (fun _ => 240) (fun j m h => ?_) (same_boxes (n := 16) (Layout.bytes_inside _ _ _) (by decide +kernel))
+  refine .cell (by nofun) (by decide) (show 200 % 2 = 0 by decide) (by decide) (fun _ => 240) (fun j m h => ?_) (fun j _ _ h => by match j, h with | 0, h => cases h) (same_boxes (n := 16) (Layout.bytes_inside _ _ _) (by decide +kernel))
   match j, h with
   | 0, h =>
     cases h

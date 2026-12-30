@@ -67,12 +67,12 @@ opaque boxesFromLinux (n : UInt64) : BaseIO UInt64
 
 /-- How C sees an argument, or an answer. For a normal Lean program that's all decided by the type.
 
-- `UInt64` is a `uint64_t`. A `UInt8`, a `Bool` and a name out of a few are a `uint8_t`, and they go in as a `uint64_t`, because the claims want zeros in front of them.
+- `UInt64` is a `uint64_t`, and so is a `USize`, because this is only for a computer with 64 bits. A `UInt8`, a `Bool` and a name out of a few are a `uint8_t`, and they go in as a `uint64_t`, because the claims want zeros in front of them.
 - A list or a value of your own type is a `lean_object*`: that's the word that stands for it in `leanLayout`. It has to be marked `@&`, because the code doesn't clean up. -/
 partial def seenByC (type : Expr) (borrowed : Bool) : MetaM (Option String) := do
   let type ← Meta.whnf type
   let some c := type.getAppFn.constName? | return none
-  if c == ``UInt64 then return some "uint64_t"
+  if c == ``UInt64 || c == ``USize then return some "uint64_t"
   if c == ``UInt8 || c == ``Bool || (← isChoice c) then return some "uint8_t"
   if ← isValueType type then return if borrowed then some "lean_object*" else none
   if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do seenByC (← Meta.inferType (.proj c i x)) borrowed
@@ -92,13 +92,13 @@ anything that could be there. So there's nothing to check. -/
 def alwaysTrue : List Name := [
   ``instMadeOfUInt8, ``instMadeOfUInt16, ``instMadeOfUInt32, ``instMadeOfChar, ``instMadeOfUInt64, ``instMadeOfBool, ``instMadeOfOfChoice,
   ``instMadeOfList, ``instMadeOfOption, ``instMadeOfProd, ``instMadeOfArray, ``instMadeOfByteArray, ``instMadeOfString,
-  ``instMadeOfUSize, ``instMadeOfFloat, ``instMadeOfFloat32, ``instMadeOfFloatArray, ``instMadeOfThunk, ``instMadeOfTask, ``instMadeOfForall,
-  ``instPassedUInt64, ``instPassedUInt8, ``instPassedBool, ``instPassedOfChoice, ``instPassedProd, ``instPassedAt, ``passedWithProof]
+  ``instMadeOfOfAlong, ``instAlongUSize, ``instAlongFloat, ``instMadeOfFloat32, ``instMadeOfFloatArray, ``instMadeOfThunk, ``instMadeOfTask, ``instMadeOfForall,
+  ``instPassedUInt64, ``instPassedUInt8, ``instPassedBool, ``instPassedOfChoice, ``instPassedOfAlong, ``instPassedProd, ``instPassedAt, ``passedWithProof]
 
 /-- Does `e` say something about how values look? -/
 def saysHow (e : Expr) : MetaM Bool := do
   let c := (← Meta.whnf (← Meta.inferType e)).getAppFn
-  return [``MadeOf, ``Choice, ``Passed].any c.isConstOf
+  return [``MadeOf, ``Choice, ``Along, ``Passed].any c.isConstOf
 
 /-- Do the constructors of this type still run themselves? -/
 def notSwappedSince (type : Expr) : MetaM Unit := do if let some c := (← Meta.whnf type).getAppFn.constName? then notSwapped c
@@ -280,7 +280,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
     let some theirs ← Compiler.LCNF.getImpureSignature? name | throwError "Lean's own compiler has no code for '{name}', so I can't tell how it hands over the arguments."
     let same (what : MessageData) (c : String) (t? : Option Expr) : MetaM Unit := do
       let is := match t? with
-        | some (.const ``UInt64 _) => "uint64_t"
+        | some (.const ``UInt64 _) | some (.const ``USize _) => "uint64_t"
         | some (.const ``UInt8 _) => "uint8_t"
         | some t => if [Compiler.LCNF.ImpureType.object, Compiler.LCNF.ImpureType.tobject, Compiler.LCNF.ImpureType.tagged].contains t then "lean_object*" else toString t
         | none => "nothing"

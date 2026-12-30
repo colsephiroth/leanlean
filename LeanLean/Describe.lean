@@ -20,17 +20,37 @@ open Lean Meta
 -- No claim is built from anything in here, and `Tests/PanicClaims.lean` checks that. So a default that nobody asked for can only end in an error, because Lean checks every proof that comes out.
 set_option linter.panic false
 
+deriving instance ToExpr for Special
+deriving instance ToExpr for LeanLean.Kind
+
 /-- What a field of a constructor is. -/
 inductive Role where
   /-- A proof or a type. That's gone when the program runs. -/
   | gone
   /-- A number that sits in the cell. -/
   | inside (size : Nat)
+  /-- A `USize` or a `Float`. Those sit in the cell too. -/
+  | special (kind : Special)
   | linked
   deriving Inhabited, BEq, Repr
 
+/-- What the layout wants to know about it, if there's anything left of it when the program runs. -/
+def Role.kind? : Role → Option LeanLean.Kind
+  | .gone => none
+  | .inside size => some (.inside size)
+  | .special kind => some (.special kind)
+  | .linked => some .linked
+
+/-- Is it a number in the cell? -/
+def Role.isInside : Role → Bool
+  | .inside _ | .special _ => true
+  | .gone | .linked => false
+
 /-- Numbers that come with Lean, and how many boxes they take. -/
 def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``Char, 4), (``UInt64, 8)]
+
+/-- Numbers that nobody here can work with yet, but that can come along: `Along.lean` says how. They're 64 bits in a register too. -/
+def alongTypes : List (Name × Special) := [(``USize, .usize), (``Float, .float)]
 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
 def ownWay : List Name := [``String, ``USize, ``Float, ``Float32, ``Thunk, ``Task, ``Array, ``ByteArray, ``FloatArray, ``Int, ``ST.Ref]
@@ -146,7 +166,8 @@ partial def roleOf (type : Expr) : MetaM Role := do
   let type ← whnf type
   let some c := type.getAppFn.constName? | return .linked
   if let some (_, size) := sizeOfNumber.find? (·.1 == c) then return .inside size
-  if [``USize, ``Float, ``Float32].contains c then throwError "So far I can't describe a cell with something of this type in it:{indentExpr type}"
+  if let some (_, kind) := alongTypes.find? (·.1 == c) then return .special kind
+  if c == ``Float32 then throwError "So far I can't describe a cell with something of this type in it:{indentExpr type}"
   if ownWay.contains c || c == ``Nat then return .linked
   if ← isChoice c then return .inside 1
   if let some i ← onlyField? c then
@@ -224,6 +245,10 @@ def madeType : Expr := mkConst ``Made
 def partOf (α : Expr) (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (partType α) p r) (mkApp (mkConst ``List.nil [0]) (partType α))
 def cellOf (tag : Nat) (parts : List Expr) : Expr := mkApp2 (mkConst ``Made.cell) (mkNatLit tag) (partOf madeType parts)
 def insidePart (size : Nat) (n : Expr) : Expr := mkApp3 (mkConst ``Part.inside) madeType (mkNatLit size) n
+def specialPart (kind : Special) (n : Expr) : Expr := mkApp3 (mkConst ``Part.special) madeType (toExpr kind) n
+def isAlongType (type : Expr) : Bool := alongTypes.any (type.isConstOf ·.1)
+/-- The bits that Lean says for this `USize` or `Float`. -/
+def plainOf (x : Expr) : MetaM Expr := mkAppM ``Along.plain #[x]
 def linkedPart (m : Expr) : Expr := mkApp2 (mkConst ``Part.linked) madeType m
 
 /-- What this file wrote down about types, in this file and in all that it imports. Somebody can write a `MadeOf` by hand too, and then nobody knows if it's true of Lean's own values. -/
@@ -243,7 +268,7 @@ def byHand? (inst : Expr) : MetaM (Option Name) := do
   let env ← getEnv
   inst.getUsedConstants.findM? fun c => do
     let ends := (← getConstInfo c).type.getForallBody.getAppFn
-    return (ends.isConstOf ``MadeOf || ends.isConstOf ``Choice) && !(described.getState env).contains c && env.getModuleIdxFor? c != env.getModuleIdxFor? ``MadeOf
+    return [``MadeOf, ``Choice, ``Along].any ends.isConstOf && !(described.getState env).contains c && ![``MadeOf, ``Along].any (env.getModuleIdxFor? c == env.getModuleIdxFor? ·)
 
 /-- `Passed.one` is what makes sure that all of a value counts, and `lent` and `known` make exceptions to it. For an answer, only the heap needs one, and a pool, where the claim about a function that makes values says the same thing in words. So this looks for a `Passed` that
 somebody wrote by hand and that makes one too. -/
@@ -267,7 +292,7 @@ def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
   let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
   let links := layout.ctorInfo.size + layout.ctorInfo.usize
   layout.fieldInfo.filterMapM fun
-    | .object i _ => return some (8 + 8 * i)
+    | .object i _ | .usize i => return some (8 + 8 * i)
     | .scalar _ offset _ => return some (8 + 8 * links + offset)
     | .erased | .void => return none
     | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
@@ -349,7 +374,7 @@ partial def leavesOut (inst : Expr) : MetaM Bool := inst.getUsedConstants.anyM f
 partial def bareNumber? (type : Expr) : MetaM Bool := do
   let type ← whnf type
   let some c := type.getAppFn.constName? | return false
-  if [``USize, ``Float, ``Float32].contains c then return true
+  if c == ``Float32 then return true
   let some i ← onlyField? c | return false
   let .inductInfo info ← getConstInfo c | return false
   let ctor := mkAppN (mkConst info.ctors.head! type.getAppFn.constLevels!) type.getAppArgs[:info.numParams]
@@ -452,11 +477,12 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
 partial def leftOut (x : Expr) : MetaM Expr := do
   if let some lib ← lib? then otherOf lib x else return mkConst ``Made.other
 
-/-- The number that a value is, for a type that `roleOf` calls `inside`. -/
+/-- The number that a value is, for a type that `roleOf` calls `inside` or `special`. -/
 partial def numberIn (type x : Expr) : MetaM Expr := do
   let type ← whnf type
   let some c := type.getAppFn.constName? | throwError "not a number"
   if (sizeOfNumber.find? (·.1 == c)).isSome then return mkApp (mkConst (c ++ `toNat)) x
+  if (alongTypes.find? (·.1 == c)).isSome then return mkApp (mkConst ``UInt64.toNat) (← plainOf x)
   if let some i ← onlyField? c then return ← numberIn (← inferType (.proj c i x)) (.proj c i x)
   discard <| madeOf? type
   mkAppM ``Choice.which #[x]
@@ -467,6 +493,7 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
   match role with
   | .gone => return none
   | .inside size => return some (insidePart size (← numberIn type x))
+  | .special kind => return some (specialPart kind (← numberIn type x))
   | .linked =>
     if let some m := same x then return some (linkedPart m)
     match ← madeOf? type working with
@@ -484,7 +511,7 @@ partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (typ
   let roles ← rolesInCell c
   let fields := (← hiddenOf (mkAppN (mkConst c type.getAppFn.constLevels!) (type.getAppArgs[:ctor.numParams].toArray ++ fields))) ++ fields
   -- Does Lean see it the same way?
-  let kinds := roles.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
+  let kinds := roles.filterMap Role.kind?
   let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
   unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{ctor.induct}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
   let parts ← (roles.zip fields).filterMapM fun (role, x) => partFor role x working same

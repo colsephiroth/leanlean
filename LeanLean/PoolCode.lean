@@ -137,8 +137,6 @@ def fillIn (c : Name) : MetaM Unit := do
       let measure := (← measureOf f info).beta (if head.size == 3 then head[1:] else head)
       modifyEnv (forLoops.addEntry · (name, measure, does))
 
-deriving instance ToExpr for LeanLean.Kind
-
 /-- What kinds of fields there are doesn't depend on what's in them. -/
 def kindsOnly (e : Expr) : MetaM Expr := Meta.transform e (pre := fun e => do
   if e.isAppOfArity ``List.map 4 && (e.getArg! 2).isConstOf ``Field.kind then
@@ -224,7 +222,7 @@ def Way.room (w : Way) (kinds : List LeanLean.Kind) : MetaM Nat := do
 
 /-- Make the function that fills a cell of this shape. `none` as a constructor is for a number with a cell of its own. -/
 def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM Name := do
-  let name := way.counts ++ `cell ++ .mkSimple ((tag?.map toString).getD "box" ++ String.join (kinds.map fun | .linked => "l" | .inside n => toString n))
+  let name := way.counts ++ `cell ++ .mkSimple ((tag?.map toString).getD "box" ++ String.join (kinds.map fun | .linked => "l" | .inside n => toString n | .special .usize => "u" | .special .float => "f"))
   -- Two files can both need the same kind of cell. Each one gets a function of its own, so that a third file can import both.
   let name := name ++ (← getEnv).mainModule
   if (← getEnv).contains name then return name
@@ -235,7 +233,7 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
   let args : List (Name × Expr) := kinds.zipIdx.flatMap fun (k, i) => match k with
     | .linked => [((`w).appendIndexAfter (i + 1), wordType), ((`m).appendIndexAfter (i + 1), made)]
     | .inside 1 => [((`x).appendIndexAfter (i + 1), mkConst ``UInt8)]
-    | .inside _ => [((`x).appendIndexAfter (i + 1), mkConst ``UInt64)]
+    | .inside _ | .special _ => [((`x).appendIndexAfter (i + 1), mkConst ``UInt64)]
   withLocalDeclsDND (#[(`desk, wordType), (`a, wordType)] ++ args.toArray ++ #[(`l, ghostType (mkConst ``Nat)), (`R, ghostType holdersType), (`P, poolType)]) fun xs => do
     let (desk, a, l, R, P) := (xs[0]!, xs[1]!, xs[xs.size - 3]!, xs[xs.size - 2]!, xs[xs.size - 1]!)
     let mut fields := #[]
@@ -250,6 +248,9 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
         held := held.push (valueHolder x (ghostOut madeType xs[i - 1]!))
         parts := parts.push (linkedPart (ghostOut madeType xs[i - 1]!))
       | .inside 1 => fields := fields.push (mkApp (mkConst ``Field.one) x); parts := parts.push (insidePart 1 (mkApp (mkConst ``UInt8.toNat) x)); i := i + 1
+      | .special kind =>
+        fields := fields.push (mkApp2 (mkConst ``Field.special) (toExpr kind) x)
+        parts := parts.push (specialPart kind (mkApp (mkConst ``UInt64.toNat) (mkApp2 (mkConst ``Special.reads) (toExpr kind) x))); i := i + 1
       | .inside n =>
         unless n == 8 do throwError "So far I can't make a cell with a number of {n} boxes in it."
         fields := fields.push (mkApp (mkConst ``Field.eight) x); parts := parts.push (insidePart 8 (mkApp (mkConst ``UInt64.toNat) x)); i := i + 1

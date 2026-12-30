@@ -154,26 +154,40 @@ theorem Fine.can_slot {c : Piece} (h : Fine C desk c R) (mem : .value w m ∈ R)
   obtain ⟨o, hm, rfl⟩ := is.there (List.ne_nil_of_mem hs)
   exact g.can_cell hm ((g.slots r hm is (Made.not_row (List.ne_nil_of_mem hs))).2.2.2.2 s hs).1
 
-/-- A number that's in the cell. -/
-theorem Fine.inside {c : Piece} {i j s n : Nat} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside s n)) :
-    w.toNat + L.partAt (ps.map Part.kind) j + s ≤ 2 ^ 64 ∧ ∀ k, k < s → c (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (BitVec.ofNat 8 (n / 2 ^ (8 * k))) := by
+/-- A part of a cell, and the bytes of it. -/
+theorem Fine.part {c : Piece} {i j : Nat} {p : Part Made} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some p) :
+    ∃ words, Reads words ps ∧ ∀ q, (linkedTo words ps)[j]? = some q →
+      w.toNat + L.partAt (ps.map Part.kind) j + q.kind.size ≤ 2 ^ 64 ∧ ∀ k, k < q.kind.size → c (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (BitVec.ofNat 8 (q.number / 2 ^ (8 * k))) := by
   obtain ⟨M, free, lo, hi, g, r, is⟩ := h.is
   cases is with
   | bare => cases at_
-  | cell o mem some_ at_' tag form words parts links =>
+  | cell o mem some_ at_' tag form words parts links reads =>
     subst at_'
+    refine ⟨words, reads, fun q hq => ?_⟩
     have sh := (g.shown o mem).cell form
     rw [← Obj.room_cell form] at sh
     have kinds : o.kinds = ps.map Part.kind := by rw [Obj.kinds, parts, linkedTo_kinds]
     have fit := (g.cell_in mem).2.2.2; have le := L.size_le_room o.kinds; rw [Obj.room_cell form] at fit
     rw [kinds] at fit le
-    have ins := L.part_inside (ps.map Part.kind) j (.inside s) (by rw [List.getElem?_map, at_]; rfl)
-    simp only [Kind.size] at ins
+    have ins := L.part_inside (ps.map Part.kind) j q.kind (by rw [← linkedTo_kinds words, List.getElem?_map, hq]; rfl)
     refine ⟨by omega, fun k hk => ?_⟩
-    have p : o.parts[j]? = some (.inside s n) := by rw [parts, linkedTo_at, at_]; rfl
+    have p : o.parts[j]? = some q := by rw [parts]; exact hq
     have t := L.part_there (o.at_.setWidth 64) ⟨o.tag, o.parts⟩ (by show L.size o.kinds ≤ _; rw [kinds]; omega) p (k := k) hk
     rw [show o.parts.map Part.kind = o.kinds from rfl, kinds, box_at (Nat.le_refl _) (by omega)] at t
     exact sh.1 _ _ t
+
+/-- A number that's in the cell. -/
+theorem Fine.inside {c : Piece} {i j s n : Nat} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside s n)) :
+    w.toNat + L.partAt (ps.map Part.kind) j + s ≤ 2 ^ 64 ∧ ∀ k, k < s → c (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (BitVec.ofNat 8 (n / 2 ^ (8 * k))) :=
+  let ⟨_, _, k⟩ := h.part at_
+  k (.inside s n) (by rw [linkedTo_at, at_]; rfl)
+
+/-- A `USize` or a `Float` that's in the cell: there are eight boxes with bits that stand for it. -/
+theorem Fine.special {c : Piece} {i j n : Nat} {s : Special} {ps : List (Part Made)} (h : Fine C desk c (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.special s n)) :
+    ∃ v : UInt64, (s.reads v).toNat = n ∧ w.toNat + L.partAt (ps.map Part.kind) j + 8 ≤ 2 ^ 64 ∧
+      ∀ k, k < 8 → c (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (BitVec.ofNat 8 (v.toNat / 2 ^ (8 * k))) :=
+  let ⟨words, reads, k⟩ := h.part at_
+  ⟨⟨words j⟩, reads j s n at_, k (.special s (words j).toNat) (by rw [linkedTo_at, at_]; rfl)⟩
 
 /-- A number that has a cell of its own. -/
 theorem Fine.box {c : Piece} {s n : Nat} (h : Fine C desk c (.value w (.number s n) :: R)) (is : L.alone s = none) :
@@ -349,6 +363,10 @@ theorem Fine.word_can {i j : Nat} {ps : List (Part Made)} {x : UInt64} (h : Fine
     Can P.bytes.out w (L.partAt (ps.map Part.kind) j) := let ⟨a, _⟩ := word_there (h.inside at_); a
 theorem Fine.word_is {i j : Nat} {ps : List (Part Made)} {x : UInt64} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 8 x.toNat)) (can) :
     x = UInt64.ofBitVec (P.get w (L.partAt (ps.map Part.kind) j) can) := let ⟨_, b⟩ := word_there (h.inside at_); by rw [b]
+theorem Fine.along_can {α : Type} [Along α] {i j : Nat} {ps : List (Part Made)} {x : α} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.special (Along.special α) (plain x).toNat)) :
+    Can P.bytes.out w (L.partAt (ps.map Part.kind) j) := let ⟨_, _, h⟩ := h.special at_; let ⟨a, _⟩ := word_there h; a
+theorem Fine.along_is {α : Type} [Along α] {i j : Nat} {ps : List (Part Made)} {x : α} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.special (Along.special α) (plain x).toNat)) (can) :
+    plain x = (Along.special α).reads (UInt64.ofBitVec (P.get w (L.partAt (ps.map Part.kind) j) can)) := let ⟨_, e, h⟩ := h.special at_; let ⟨_, b⟩ := word_there h; by rw [b]; exact (UInt64.toNat_inj.1 e).symm
 theorem Fine.byte_can {i j : Nat} {ps : List (Part Made)} {x : UInt8} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 x.toNat)) :
     w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk x).out.toBitVec := byte_there (h.inside at_)
 theorem Fine.bool_can {i j : Nat} {ps : List (Part Made)} {x : Bool} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 x.toNat)) :

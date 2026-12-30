@@ -94,12 +94,12 @@ I can't tell which function this is.
 compile_def apply
 
 structure Weighted where
-  weight : Float
+  weight : Float32
   x : UInt64
 def Weighted.get (w : @& Weighted) : UInt64 := w.x
 /--
 error: So far I can't describe a cell with something of this type in it:
-  Float
+  Float32
 -/
 #guard_msgs in
 compile_def Weighted.get

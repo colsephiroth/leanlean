@@ -56,7 +56,7 @@ theorem Stands.link {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cel
     ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨c.number (partAt w o)⟩).PartOf c ∧ Stands L c (c.number (partAt w o)) m := by
   cases s with
   | bare => cases hp
-  | cell _ _ _ room words links there =>
+  | cell _ _ _ room words links _ there =>
     have at_ : (linkedTo words parts)[j]? = some (.linked (words j)) := by rw [linkedTo_at, hp]; rfl
     have h := L.word_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ rfl
     simp only [linkedTo_kinds, ho, Part.number, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
@@ -69,11 +69,50 @@ theorem Stands.inside_word {i : Nat} {parts : List (Part Made)} (s : Stands L c 
     (ho : L.partAt (parts.map Part.kind) j = o) : ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 n⟩).PartOf c := by
   cases s with
   | bare => cases hp
-  | cell _ _ _ room words links there =>
+  | cell _ _ _ room words links _ there =>
     have at_ : (linkedTo words parts)[j]? = some (.inside 8 n) := by rw [linkedTo_at, hp]; rfl
     have h := L.word_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ rfl
     simp only [linkedTo_kinds, ho, Part.number] at h
     exact fun x v e => there x v (h x v e)
+
+/-- Load a `USize` or a `Float` from a cell, and the bits stand for the right number.
+
+**Math:** let w stand for the cell(i, p₁ … pₖ) in the piece c, and pⱼ = special(q, n). Then the eight boxes at the place for part j are in c, and reads(q, the word in them) = n
+
+**English:** the code gets a word that says where a value is, and loads eight boxes at the place for part `j`. It may look at those, and what it gets are bits that stand for the number that Lean says is there.
+
+**Goal:** one part like that is enough to stop a function from looking at a value. With this step, it can load such a part like any other number.
+
+**If:**
+- `s`: the word `w` stands for a value with these parts.
+- `hp`: part number `j` is a `USize` or a `Float`, and `n` is the number that Lean says for it.
+- `ho`: `o` is the place of part `j` in the cell.
+
+**Proof:** a word that stands for a value with parts, in memory that's on loan. And the number `j` of the part.
+- `cell`: the value has parts, so there is a cell.
+  Why: a constructor without parts has no part number `j`.
+  - `at_`: part `j` is a word of its own in there.
+    Why: a cell has a word for each `USize` and each `Float` in it. That's what it means that `w` stands for it.
+  - `h`: the eight boxes at the place for part `j` have that word in them.
+    Why: that's what the layout says about cells, eight times: once for each box.
+  - `h (again)`: the code may look at those boxes, and it finds that word in them.
+    Why: they're part of what's on loan. The place that the code works out is the same as the layout's.
+  - `e`: so the load gives that word, and it stands for the number.
+    Why: eight bytes in a row are one word, the lowest byte first. And the bits in a cell stand for the number that Lean says. It's in the definition.
+
+For a `Float` that isn't a number, there are many words that the load can give. The next step of the code turns each of them into the one that Lean knows. -/
+theorem Stands.special_word {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {k : Special} {n o : Nat} (hp : parts[j]? = some (.special k n))
+    (ho : L.partAt (parts.map Part.kind) j = o) :
+    ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨c.number (partAt w o)⟩).PartOf c ∧ (k.reads ⟨c.number (partAt w o)⟩).toNat = n := by
+  cases s with
+  | bare => cases hp
+  | cell _ _ _ room words _ reads there =>
+    have at_ : (linkedTo words parts)[j]? = some (.special k (words j).toNat) := by rw [linkedTo_at, hp]; rfl
+    have h := L.word_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ rfl
+    simp only [linkedTo_kinds, ho, Part.number, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
+    have h : ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨words j⟩).PartOf c := fun x v e => there x v (h x v e)
+    have e := number_is (eight_room hp rfl room) h
+    rw [e]; exact ⟨h, reads j k n hp⟩
 
 private theorem one_box {a : Address bits} {b : Byte} (h : c a = some b) : ((⟨a⟩ : Ptr UInt8 bits).holds ⟨b⟩).PartOf c := by
   intro x v hv; rw [Account.holds_byte] at hv
@@ -86,7 +125,7 @@ theorem Stands.inside_byte {i : Nat} {parts : List (Part Made)} (s : Stands L c 
     (ho : L.partAt (parts.map Part.kind) j = o) : ((⟨partAt w o⟩ : Ptr UInt8 bits).holds (.ofNat n)).PartOf c := by
   cases s with
   | bare => cases hp
-  | cell _ _ _ room words links there =>
+  | cell _ _ _ room words links _ there =>
     have at_ : (linkedTo words parts)[j]? = some (.inside 1 n) := by rw [linkedTo_at, hp]; rfl
     have h := L.byte_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ rfl
     simp only [linkedTo_kinds, ho, Part.number] at h
@@ -333,9 +372,26 @@ theorem tag_there {m : Made} {t : Nat} {empty : List Nat} (s : Stands L c w m) (
   rw [no] at e
   cases s with
   | bare => cases e
-  | cell _ _ _ room words _ there =>
+  | cell _ _ _ room words _ _ there =>
     have h := L.tag_there (w.setWidth bits) ⟨t, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room)
     exact one_box (there _ _ h)
+
+/-- **Math:** a = b implies a = plain(x), if plain(x) = b -/
+theorem along_is {α : Type} [Along α] {x : α} {n : UInt64} (is : plain x = n) (ha : a.eval xs gs = n.toBitVec) : a.eval xs gs = (plain x).toBitVec := by rw [is]; exact ha
+theorem along_lit {α : Type} [Along α] {x : α} {n : Nat} (is : plain x = UInt64.ofNat n) (ha : a.eval xs gs = BitVec.ofNat 64 n) : a.eval xs gs = (plain x).toBitVec := by rw [is]; exact ha
+
+/-- What the function loaded are the bits of this `USize`. -/
+theorem usize_there {x : USize} {v : Word} (h : (Special.usize.reads ⟨v⟩).toNat = (plain x).toNat) (ha : a.eval xs gs = v) : a.eval xs gs = (plain x).toBitVec := by
+  rw [← UInt64.toNat_inj.1 h]; exact ha
+
+/-- The usual bits for a `Float`, as something that a machine can work out. -/
+def usualNum (a : Num) : Num :=
+  .two .xor (.two .mul (.two .shr (.two .add (.two .and a (.two .shr (.not (.lit 0)) (.lit 1))) (.two .shr (.not (.lit 0)) (.lit 12))) (.lit 63)) (.two .xor a (.two .shl (.lit 0x7ff80000) (.lit 32)))) a
+theorem usual_num {v : Word} (ha : a.eval xs gs = v) : (usualNum a).eval xs gs = (Point.fast ⟨v⟩).toBitVec := by
+  simp only [usualNum, Num.eval, ha]; rfl
+/-- What the function loaded are bits for this `Float`. Lean's own ones come out of them. -/
+theorem float_there {x : Float} {v : Word} (h : (Special.float.reads ⟨v⟩).toNat = (plain x).toNat) (ha : a.eval xs gs = v) : (usualNum a).eval xs gs = (plain x).toBitVec := by
+  rw [← UInt64.toNat_inj.1 h, usual_num ha, ← Point.usual_fast]; rfl
 
 theorem is_tag {t i : Nat} (ht : t < 256) (hi : i < 256) (ha : a.eval xs gs = BitVec.ofNat 64 t) : (Cond.same a (.lit i)).holds xs gs ↔ t = i :=
   same_nat ha (lit_is i) (by omega) (by omega)

@@ -95,7 +95,7 @@ def Layout.room (L : Layout) (ks : List Kind) : Nat := max 16 (8 * ((L.size ks +
 /-- The word, if this part is a link. -/
 def Part.link? : Part Word → Option Word
   | .linked w => some w
-  | .inside .. => none
+  | .inside .. | .special .. => none
 
 namespace Obj
 def kinds (o : Obj) : List Kind := o.parts.map Part.kind
@@ -140,7 +140,7 @@ inductive Is (L : Layout) (M : List Obj) : Word → Made → Prop where
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Is L M w (.cell i [])
   | boxed {w : Word} {s n : Nat} (o : Obj) (mem : o ∈ M) (is : L.alone s = none) (at_ : o.at_ = w) (tag : o.tag = 0) (form : o.form = .cell) (parts : o.parts = [.inside s n]) : Is L M w (.number s n)
   | cell {w : Word} {i : Nat} {ps : List (Part Made)} (o : Obj) (mem : o ∈ M) (some_ : ps ≠ []) (at_ : o.at_ = w) (tag : o.tag = i) (form : o.form = .cell) (words : Nat → Word) (parts : o.parts = linkedTo words ps)
-      (links : ∀ (j : Nat) (m : Made), ps[j]? = some (.linked m) → Is L M (words j) m) : Is L M w (.cell i ps)
+      (links : ∀ (j : Nat) (m : Made), ps[j]? = some (.linked m) → Is L M (words j) m) (reads : Reads words ps) : Is L M w (.cell i ps)
   | array {w : Word} {ms : List Made} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .array r) (words : Nat → Word) (parts : o.parts = linkedTo words (ms.map .linked))
       (links : ∀ (j : Nat) (m : Made), (ms.map Part.linked)[j]? = some (.linked m) → Is L M (words j) m) : Is L M w (.array ms)
   | bytes {w : Word} {bs : List UInt8} (o : Obj) (r : Nat) (mem : o ∈ M) (at_ : o.at_ = w) (form : o.form = .bytes r bs) : Is L M w (.bytes bs)
@@ -162,7 +162,7 @@ theorem links_linkedTo (words : Nat → Word) (ps : List (Part Made)) (o : Obj) 
     | some q =>
       rw [h] at hj
       cases q with
-      | inside => cases hj; cases l
+      | inside | special => cases hj; cases l
       | linked m => cases hj; cases l; exact ⟨j, m, h, rfl⟩
   · rintro ⟨j, m, h, rfl⟩
     exact ⟨.linked (words j), List.mem_iff_getElem?.2 ⟨j, by rw [linkedTo_at, h]; rfl⟩, rfl⟩
@@ -212,7 +212,7 @@ theorem Is.grow (h : Within M M') {w : Word} {m : Made} (i : Is L M w m) : Is L 
   | bigInt o r ws mem at_ form is none_ top => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bigInt p r ws k (a.trans at_) (d.trans form) is none_ top
   | bare i small word => exact .bare i small word
   | boxed o mem is at_ tag form parts => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .boxed p k is (a.trans at_) (b.trans tag) (d.trans form) ((c (by rw [form]; rfl)).trans parts)
-  | cell o mem some_ at_ tag form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .cell p k some_ (a.trans at_) (b.trans tag) (d.trans form) words ((c (by rw [form]; rfl)).trans parts) ih
+  | cell o mem some_ at_ tag form words parts _ reads ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .cell p k some_ (a.trans at_) (b.trans tag) (d.trans form) words ((c (by rw [form]; rfl)).trans parts) ih reads
   | array o r mem at_ form words parts _ ih => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .array p r k (a.trans at_) (d.trans form) words ((c (by rw [form]; rfl)).trans parts) ih
   | bytes o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .bytes p r k (a.trans at_) (d.trans form)
   | text o r mem at_ form => let ⟨p, k, a, b, c, d⟩ := h o mem; exact .text p r k (a.trans at_) (d.trans form)
@@ -254,11 +254,11 @@ theorem Is.keep (once : (M.map Obj.at_).Nodup) (h : Within M' M) (c : Closed L M
     obtain ⟨p, k, a, b, d, e⟩ := find mem at_ l
     have d := d (by rw [form]; rfl)
     exact .array p r k a (e.trans form) words (d.trans parts) fun j m hj => ih j m hj fun r => c p k _ ((links_linkedTo words _ p (d.trans parts)).2 ⟨j, m, hj, rfl⟩) r
-  | cell o mem some_ at_ tag form words parts _ ih =>
+  | cell o mem some_ at_ tag form words parts _ reads ih =>
     intro l
     obtain ⟨p, k, a, b, d, e⟩ := find mem at_ l
     have d := d (by rw [form]; rfl)
-    exact .cell p k some_ a (b.trans tag) (e.trans form) words (d.trans parts) fun j m hj => ih j m hj fun r => c p k _ ((links_linkedTo words _ p (d.trans parts)).2 ⟨j, m, hj, rfl⟩) r
+    exact .cell p k some_ a (b.trans tag) (e.trans form) words (d.trans parts) (fun j m hj => ih j m hj fun r => c p k _ ((links_linkedTo words _ p (d.trans parts)).2 ⟨j, m, hj, rfl⟩) r) reads
 
 /-! ### The steps -/
 
