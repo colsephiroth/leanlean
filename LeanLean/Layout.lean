@@ -442,7 +442,34 @@ private theorem find_one {α β : Type} (l : List α) (f : α × Nat → Option 
       subst this; exact e.symm.trans is
     · rw [only j z m ne] at e; cases e
 
-/-- What's in the boxes of part `i`. -/
+/-- **Math:** the boxes from partAt(i) on have the bytes of part i, the lowest one first
+
+**English:** a cell with several parts goes into a row of boxes. Look in the boxes for part `i`, and you find just the bytes of part `i`.
+
+**Goal:** Lean puts a value with several parts in one cell. A proof about code that reads or changes one of them needs to know that it's there, and that the others aren't in the way.
+
+**If:**
+- `room`: the whole cell fits in memory.
+- `hp`: `p` is part number `i`.
+- `hk`: `k` is a byte of that part, and not one behind it.
+
+**Proof:** a layout. It says where the tag goes and where each part goes. And it comes with proofs that each part is inside the cell, that no two parts share a box, and that no part is on top of the
+tag.
+- `Layout.bytes`: say what the cell has in each box.
+  Why: take a box. If it's the one for the tag, the tag is in it. If not, go through the parts, and the first one that has this box says which byte is in it.
+- `kind`, `ins`: the layout only needs to know what kind of part each one is.
+  Why: the list of the kinds is as long as the list of the parts, and in the same order.
+- `tag`: part `i` isn't on top of the tag.
+  Why: the layout has a proof of that. So the box is one that a part has to answer for.
+- `is`: part `i` does have this box.
+  Why: it's one of the boxes from the start of the part to its end.
+- `only`: no other part has it.
+  Why: take another part `j`. The layout has a proof that the two share no box. So the search can't stop too early, at a part that isn't the right one.
+- `Layout.parts_apart`: so it's the byte that part `i` says.
+  Why: the first part that answers is part `i`, because it's the only one.
+
+Nothing in here says how Lean lays out its values. It holds for any layout that comes with those proofs. Lean's own way is one of them, and that it's the way Lean's runtime does it is tested and not
+proved. The small sums with places are done by `omega`. -/
 theorem part_there (L : Layout) (a : Address bits) (c : Cell) (room : L.size (c.parts.map Part.kind) ≤ 2 ^ bits) {i : Nat} {p : Part Word} (hp : c.parts[i]? = some p) {k : Nat}
     (hk : k < p.kind.size) : L.bytes a c (a + BitVec.ofNat bits (L.partAt (c.parts.map Part.kind) i + k)) = some (BitVec.ofNat 8 (p.number / 2 ^ (8 * k))) := by
   have kind (j : Nat) (q : Part Word) (h : c.parts[j]? = some q) : (c.parts.map Part.kind)[j]? = some q.kind := by rw [List.getElem?_map, h]; rfl

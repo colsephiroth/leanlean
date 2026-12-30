@@ -260,7 +260,29 @@ theorem Right.others {start : Piece bits} {lent : List (Piece bits)} {ws : List 
   · exact fun h' => h' h
   · exact absurd h ha
 
-/-- What's on loan isn't ours to change, so it's still as it was. -/
+/-- **Math:** if the account is right and no box of the function's own is on loan, then every loan l is in memory after the run just as before
+
+**English:** memory that a function was only lent is the same when it comes back.
+
+**Goal:** Lean marks what a function may only look at with `@&`, and its source is full of that. Whoever hands something over that way goes on using it, so it has to be the same afterwards.
+
+**If:**
+- `r`: the account of what the function did is right.
+- `loan`: nothing that's lent is also the function's own.
+- `hl`: the loans are in memory when the function starts.
+- `after`: memory `m'` is what's there after all that it did.
+- `a`: this is one of the loans.
+
+**Proof:** the account of all that the function did. What was lent isn't a line in there, so there's no permission for it. And whoever calls makes sure of one thing: nothing that's lent is also the
+function's own.
+- `Compile.Act.Within`: everything that the function changed was its own.
+  Why: that's part of what the account says when it's right: each store, and each box that went to another function, was in memory that the function got to keep.
+- `Compile.after_rest`: so any box that isn't its own stays as it was.
+  Why: go through what it did, one thing after the other. Looking changes nothing. Storing changes only its own boxes. And another function changes only what it was given.
+- `end`: a box that was lent isn't its own, so it's one of those.
+  Why: that's what the caller made sure of.
+
+So after the call, every box on loan has the byte that it had before. The compiler's proof goes by this wherever a function hands on what it was lent, and the promise says it to the caller. -/
 theorem Right.lent_still {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)} {held : List (Option (Erased (Piece bits)))} (r : Right start lent ws held)
     (loan : ∀ a, start.Has a → ¬ Among lent a) {m m' : Mem bits} (hl : ∀ l ∈ lent, l.In m) (after : After m ws m') : ∀ l ∈ lent, l.In m' := fun l hl' a v hv =>
   (after_rest (r.within loan) after a fun h => loan a h ⟨l, hl', by rw [Piece.Has, hv]; nofun⟩).trans (hl l hl' a v hv)
@@ -327,7 +349,86 @@ theorem at_byte {p : Ptr UInt8 bits} {x : UInt8} {c : Piece bits} (part : (p.hol
 end Account
 
 open Account in
-/-- **The account is right.** Whatever a function does with its permissions, this holds at every point. -/
+/-- **The account is right.** Whatever a function does with its permissions, this holds at every point.
+
+**Math:** if ws, held is an account that begins with start and lent, then it's right
+
+**English:** the compiler keeps an account of permissions while it goes through a function. Each line says who may use which boxes, and what's in them. This is why the account is never wrong about the
+real memory.
+
+**Goal:** each function in Lean's source that changes memory gets such an account from the compiler. Because it's never wrong, nobody has to look for a function that writes where it shouldn't.
+
+**If:**
+- `h`: somebody kept this account by the rules, from the start on.
+
+**Proof:** the account starts with one line, for the memory that came with the argument. After that, only a few things can happen: cut a permission in two, join two, see one as something else, load,
+store, or call another function. Each of them has a rule for which line gets crossed off and which one is new.
+- `Compile.Account.Right`: write down what “right” means.
+  Why: no line is about a box that wasn't there at the start. No two lines share a box. What a line says is what's in memory. And everything that the function did, it did in its own boxes, or it only
+  looked at what was lent.
+- `begin`: at the start, the account is right.
+  Why: there's only one line, for all the memory that came in, and nothing has happened yet.
+  - `part`: every box in the first line was there at the start.
+    Why: it's the line for just those boxes.
+  - `true_`: and it says what's in memory.
+    Why: nothing has happened yet.
+- `cut`: cutting a permission in two keeps it right.
+  Why: no byte changes. The old line gets crossed off, and the new ones share its boxes among them. So nobody gets a box that they didn't have, and no box is in two lines.
+  - `keep`: the other lines are as they were.
+    Why: only one gets crossed off, and the new ones come at the end.
+  - `new`: each new line has only boxes of the old one.
+    Why: one is a piece of it, and the other one is what's left.
+  - `newApart`: the two new ones share no box.
+    Why: what's left is everything but the first piece.
+  - `newTrue`: and both say what's in memory.
+    Why: the old line did, and they say the same about each box.
+- `join`: joining two keeps it right.
+  Why: it's the same the other way around. The new line has the boxes of the two old ones, and no byte changes.
+  - `keep`: the other lines are as they were.
+    Why: two get crossed off, and the new one comes at the end.
+  - `was`: every box in the new line was there at the start.
+    Why: it was in one of the two old ones.
+  - `others`: no other line has one of those boxes.
+    Why: no other line shared a box with the two old ones.
+  - `new`: the new line has only boxes of the two old ones.
+    Why: that's what joining means.
+  - `newTrue`: and it says what's in memory.
+    Why: each of the two did.
+- `as`: seeing a permission as something else keeps it right.
+  Why: the new line has the same boxes and says the same about them.
+  - `keep`: the other lines are as they were.
+    Why: one gets crossed off, and the new one comes at the end.
+  - `newTrue`: the new line says what's in memory.
+    Why: it says the same as the old one.
+- `write`, `writeWord`: storing keeps it right.
+  Why: the line for those boxes gets crossed off, and a new one says what's there now. Only those boxes change. All the other lines are about other boxes, so they still say the truth.
+  - `has`: the new line is about just the boxes that the code wrote to.
+    Why: it's the same place as before, with another number.
+  - `now`: and it says what's there now.
+    Why: that's what storing does.
+- `look`, `lookLent`, `lookWord`, `lookLentWord`: looking keeps it right.
+  Why: no byte changes and no line gets crossed off. What the function gets is what the line says, and that's what's in memory.
+  - `there`: the byte in memory is the one that the line says.
+    Why: the account was right until now.
+  - `end`: so everything is as it was.
+    Why: looking changes nothing.
+- `call`: calling a function that only looks keeps it right.
+  Why: it owns nothing that came from here, so no byte of ours changes.
+  - `within`: it only looks at what the caller may look at.
+    Why: each thing that it's lent is a line in the account or was on loan already.
+  - `is`: and what it looks at is there.
+    Why: the account says so, and what's on loan never changes.
+- `give`: calling one that changes something keeps it right too.
+  Why: the line for what it got is crossed off, and a new one says what came back. All the other lines are about other boxes.
+  - `other`: what it's lent isn't in the line that it got.
+    Why: it's in another line, or it was on loan already.
+  - `within`: it only gets what the caller has.
+    Why: each line is about boxes that were there at the start.
+  - `is`: and what it gets is what the lines say.
+    Why: the account was right until now.
+
+Whatever a function does with its permissions, the account knows what's in memory, and nobody uses a box that isn't theirs. That's why a permission has nothing in it when the program runs. The account
+was only needed for the proof. -/
 theorem Account.right {start : Piece bits} {lent : List (Piece bits)} {ws : List (Act bits)}
     {held : List (Option (Erased (Piece bits)))} (h : Account start lent ws held) :
     Right start lent ws held := by

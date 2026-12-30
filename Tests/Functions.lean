@@ -220,9 +220,49 @@ def chooseThenWrite (b : Buf) (x : UInt64) (h : 1 < b.size) : Buf :=
 
 /-! ## Functions that call themselves -/
 
-/-- The greatest number that divides both, the way Euclid did it. It calls itself in two places, and each time that's the last thing it does. -/
+/-- The greatest number that divides both, the way Euclid did it. It calls itself in two places, and each time that's the last thing it does.
+
+**Math:** gcd(0, b) = b, gcd(a, 0) = a, gcd(a, b) = gcd(a, b − a) if 0 < a < b, and gcd(a − b, b) if 0 < b ≤ a
+
+**English:** take the smaller number away from the larger one, again and again, until one of them is 0. The other one is the answer.
+
+**Goal:** Lean's source is full of functions that call themselves, and we need every kind of them to compile. This is the smallest one that calls itself in two places.
+
+**Ways:**
+- `a = 0`: the answer is `b`.
+  Why: every number divides 0. So what divides both is what divides `b`, and the greatest of that is `b`.
+- `b = 0`: the answer is `a`.
+  Why: the same the other way around.
+- `a < b`: it goes on with `a` and `b - a`.
+  Why: a number that divides `a` and `b` also divides `b - a`, and the other way around. So the answer stays the same, and `a + b` gets smaller.
+- `else`: it goes on with `a - b` and `b`.
+  Why: the same with the two swapped. Here `b` is at most `a`, so `a - b` doesn't stop at 0 too early.
+
+```lean
+example : gcd 12 18 = 6 := by decide +kernel
+example : gcd 0 5 = 5 := by decide +kernel
+```
+-/
 def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
 termination_by a + b
+/-- Our `gcd` is the one that everybody means.
+
+**Math:** gcd(a, b) = Nat.gcd(a, b) for all a and b
+
+**English:** our function gives the same as `Nat.gcd`, for any two numbers. That one comes with Lean, and people have proved there that it's the greatest number that divides both.
+
+**Goal:** a claim about machine code only says that the code does what our function says. This one says that our function is right. Without it, a mistake in the function would become a proved mistake in the code.
+
+**Proof:** go through the four ways that the function can go. Where it calls itself, the numbers are smaller, so we may count on the answer being right for those already.
+- `case1`: if `a` is 0, both sides are `b`.
+  Why: the function says so, and `Nat.gcd` does too, because every number divides 0.
+- `case2`: if `b` is 0, both sides are `a`.
+  Why: the same the other way around.
+- `case3`: if `a` is smaller, both sides are the answer for `a` and `b - a`.
+  Why: `ih` says that ours is right for these two. And Lean's library knows that taking `a` away from `b` doesn't change the greatest number that divides both.
+- `case4`: if `b` is at most `a`, both sides are the answer for `a - b` and `b`.
+  Why: the same with the two swapped.
+-/
 theorem gcd_eq (a b : Nat) : gcd a b = Nat.gcd a b := by
   fun_induction gcd a b with
   | case1 => simp

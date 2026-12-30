@@ -56,7 +56,31 @@ theorem equalTextFrom_is (s t : String) (h : s.toByteArray.size = t.toByteArray.
 
 /-- **Math:** equalText(s, t) = true ⟺ s = t
 
-**English:** going through the bytes gives the right answer. -/
+**English:** going through the bytes gives the right answer.
+
+**Goal:** Lean compares text to know if two names are the same. If two different ones ever came out equal, it could take one theorem for another.
+
+**Proof:** two strings, `s` and `t`. In memory, a string is a row of bytes.
+- `this`: it's enough to look at the two rows of bytes.
+  Why: a string is one, and our function reads it byte by byte.
+- `equalBytesFrom_iff`: compare them from some place on, up to the end.
+  Why: we show this for every place `i`: the answer is yes exactly if all the bytes from there to the end are the same.
+  - `case1`: if the two bytes at `i` are the same, the rest decides.
+    Why: all the bytes from here on are the same exactly if this one is and all the ones after it are.
+  - `case2`: if they aren't, the answer is no.
+    Why: and that's right, since one byte that isn't the same is enough.
+  - `case3`: at the end, there's nothing left to compare.
+    Why: so the answer is yes, and all of the bytes that are left are the same, because there aren't any.
+- `equalBytes_iff`: from the start on, that's all the bytes.
+  Why: so the answer is yes exactly if the two rows of bytes are the same.
+  - `mp`: if they're the same, the answer is yes.
+    Why: then they have the same size and the same bytes.
+  - `mpr`: if the answer is yes, they're the same.
+    Why: two strings that are the same have the same size. So here the sizes are the same, and all of the bytes are.
+- `end`: and then the strings are the same.
+  Why: Lean's library has a proof that two strings with the same bytes are the same string.
+
+So `s == t` in your function can become this loop. For the machine code of the loop there's a proof from `compile_def`, like for any other function. -/
 theorem equalText_iff (s t : String) : (s = t) = (equalText s t = true) := by
   have : equalText s t = equalBytes s.toByteArray t.toByteArray := by
     rw [equalText, equalBytes]

@@ -145,7 +145,28 @@ theorem default_way [LawfulMonad n] [p : Walks α] (f : β → γ → n (ForInSt
     have same : p.steps.step (p.enter it) = .done := same
     rw [same]
 
-/-- `for x in it do …`, whichever loop the iterator brings along. -/
+/-- `for x in it do …`, whichever loop the iterator brings along.
+
+**Math:** for x in it, starting with a = overWalk(f, it, a), for every iterator that can say how many steps are left
+
+**English:** `for x in it do …` gives the same as `overWalk`, our own function that calls itself, for every iterator that can say how many steps are left.
+
+**Goal:** Lean's source goes through lists, strings and maps with iterators. This turns such a loop into a function that calls itself, and those we can compile.
+
+**If:**
+- `inst`: the iterator ends, `n` is a kind of program where steps go together the usual way, and the iterator brings along Lean's
+  own loop or one that does the same.
+
+**Proof:** Lean's loop, which says what one turn does if there's a proof that it ends. And for this kind of iterator, a plain way to say where it is and what it does next, with a number that gets
+smaller.
+- `default_step`: the iterator ends, so Lean's loop is what one turn of it does.
+  Why: the number of steps that are left gets smaller each time. That's the proof that Lean's loop asks for.
+- `Walks`: both do the same step.
+  Why: that's shown once for each kind of iterator: where Lean's one goes, the plain one goes too, and they give the same thing.
+- `end`, `default_way`: from there on, both do the same again.
+  Why: there are fewer steps left, and for that many we know it already.
+
+So nothing changes for whoever wrote the function. The claim is about their loop, and it holds for `IO` and everything else that a loop can run in. -/
 theorem iter_way [LawfulMonad n] [p : Walks α] [i : IteratorLoop α Id n] [LawfulIteratorLoop α Id n] (f : β → γ → n (ForInStep γ)) (it : IterM (α := α) Id β) (a : γ) :
     i.forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) it a (fun b _ c => do return ⟨← f b c, trivial⟩) = @overWalk _ _ _ p.steps n _ f (p.enter it) a := by
   haveI : Internal.LawfulMonadLiftBindFunction (m := Id) (n := n) (fun _ _ g x => g x.run) := ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩

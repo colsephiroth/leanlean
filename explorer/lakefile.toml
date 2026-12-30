@@ -1,0 +1,19 @@
+name = "explorer"
+version = "0.1.0"
+defaultTargets = ["explorer"]
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "leanlean"
+path = ".."
+
+[[lean_lib]]
+name = "Explorer"
+globs = ["Explorer.+"]
+
+[[lean_exe]]
+name = "explorer"
+root = "Main"
+supportInterpreter = true
