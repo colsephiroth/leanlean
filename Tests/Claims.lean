@@ -16,6 +16,19 @@ open Lean (Name Expr)
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
 
+/-- Is this a function, maybe with the name of a chip or of a layout behind it? -/
+def isFunctionAt (env : Lean.Environment) (n : Name) : Bool :=
+  env.contains n || env.contains (n ++ `code) || env.contains n.getPrefix && n.components.getLast?.any (· ∈ [`arm, `tiny, `tinyArm, `other, `otherArm])
+
+/-- The function in front of a part of a name that the compiler added, like the `f` in `f.making_loop`. A person can pick such a name too, like `makingTea`, `other` or `shop.other.price`, and then nobody added
+anything: there's no function in front of it, or somebody wrote down the whole name. Lean itself puts something in front of the name of a `private` function, and that's no function either. -/
+def addedTo? (env : Lean.Environment) (f : Name) (added : Name → Bool) : Option Name := Id.run do
+  let mut front := Name.anonymous
+  for part in f.components do
+    if added part && isFunctionAt env front && (Lean.declRangeExt.find? (level := .server) env (front ++ part)).isNone then return front
+    front := front ++ part
+  return none
+
 /-- For a function that nobody proved to end, the code is made for `f.run`, and the claim is about `f`. A loop in it has a `run` of its own. -/
 def endingOf? (env : Lean.Environment) (f : Name) : Option Name :=
   let (front, rest) := f.components.span (· != `run)
@@ -26,11 +39,11 @@ open Lean Meta in
 /-- Every function that has code, for somebody outside. For a function that makes values, the compiler writes a second one with the pool in its hands, `f.making`, and the code is for that one. -/
 def forOthers : MetaM (List (Name × Compiled)) := do
   (callees.getState (← getEnv)).toList.filterMapM fun (f, c) => do
-    if f.components.any fun part => "making_".isPrefixOf part.toString then return none
-    if let some outer := endingOf? (← getEnv) ((f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous) then
+    if (addedTo? (← getEnv) f fun part => "making_".isPrefixOf part.toString).isSome then return none
+    let making? := addedTo? (← getEnv) f (· == `making)
+    if let some outer := endingOf? (← getEnv) (making?.getD f) then
       return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
-    if f.components.contains `making then
-      let outer := (f.components.takeWhile (· != `making)).foldl (· ++ ·) .anonymous
+    if let some outer := making? then
       return if (← getEnv).contains (outer ++ `compiled) then some (outer, c) else none
     if let some claim := (← getEnv).find? (f ++ `compiled) then
       if ← forallTelescope claim.type fun xs _ => xs.anyM fun x => return (← inferType x).isAppOf ``Erased then return none
@@ -72,18 +85,21 @@ inductive Fate where
 
 /-- Which function this code was made for. For one that makes values, the compiler writes a second one with the pool in its hands, `f.making`. A loop in it is `f._for_1` or `f.making_loop`, and `f.making_new_1` is a function that it
 makes while it runs. -/
-def mainOf (f : Name) : Name :=
-  (f.components.takeWhile fun part => !("making".isPrefixOf part.toString || "_".isPrefixOf part.toString)).foldl (· ++ ·) .anonymous
+def mainOf (env : Lean.Environment) (f : Name) : Name :=
+  (addedTo? env f fun part => "making".isPrefixOf part.toString || "_".isPrefixOf part.toString).getD f
+
+/-- The function, if this is what `compile_def f` made of it with the pool in its hands, or a part of that. -/
+def makingOf? (env : Lean.Environment) (f : Name) : Option Name := addedTo? env f (· == `making)
 
 open Lean Meta in
 /-- Which of the three it is. The kind comes from what the claim is about. -/
 def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   let env ← getEnv
-  if let some (_, why) := notCalledAt.find? (f.components.contains ·.1) then return .out why
+  if let some (_, why) := notCalledAt.find? fun (layout, _) => (addedTo? env f (· == layout)).isSome then return .out why
   if let some (_, why) := notCalled.find? (·.1.isPrefixOf f) then return .out why
-  if !c.isC && !env.contains (mainOf f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
+  if !c.isC && !env.contains (mainOf env f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
   -- A loop, or a new function that somebody makes.
-  if mainOf f != f then return .inside
+  if mainOf env f != f then return .inside
   let of (names : List Name) := names.any (·.isPrefixOf f)
   -- Lean's own C for the numbers in its values. Every new one that a test makes has such a number in it.
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
@@ -106,15 +122,15 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
   let all := (callees.getState env).toList.filter fun (f, _) => f.components.any (· ∈ [`arm, `tinyArm, `otherArm]) == arm
   -- The claim about `f.making` is the one about `f`.
   let whole (f : Name) :=
-    let f := if f.components.contains `making then mainOf f else f
+    let f := if (makingOf? env f).isSome then mainOf env f else f
     (endingOf? env f).getD f
   let fateOf (f : Name) (c : Compiled) : MetaM Fate := do
     -- A loop of its own, in one that nobody proved to end.
     if (endingOf? env f).isSome && !env.contains (whole f ++ `compiled) then return .inside
     fateOf (whole f) c
-  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (if f.components.contains `making then mainOf f else f) c)
+  let fates ← all.mapM fun (f, c) => return (f, c, ← fateOf (if (makingOf? env f).isSome then mainOf env f else f) c)
   -- From the ones that run to everything that they have inside.
-  let news := all.map (·.1) |>.filter fun f => f.components.any fun part => "making_new".isPrefixOf part.toString
+  let news := (all.map (·.1) |>.filter fun f => f.components.any fun part => "making_new".isPrefixOf part.toString).map fun f => (mainOf env f, f)
   let mut seen : NameSet := {}
   let mut todo := fates.filterMap fun (f, _, fate) => match fate with
     | .called .. => some f
@@ -124,7 +140,9 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
     let more := todo.filter (!seen.contains ·)
     seen := more.foldl .insert seen
     -- The new functions that it makes are in its `block`.
-    todo := more.flatMap fun f => (((parts.getState env).find? f).map (·.others.toList)).getD [] ++ news.filter fun new => env.contains (mainOf f ++ `making ++ `block) && mainOf new == mainOf f
+    todo := more.flatMap fun f =>
+      let main := mainOf env f
+      (((parts.getState env).find? f).map (·.others.toList)).getD [] ++ if env.contains (main ++ `making ++ `block) then news.filterMap fun (of, new) => if of == main then some new else none else []
   let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f then some f else none
   unless alone.isEmpty do
     throwError "These have code for {if arm then "Arm" else "x86-64"}, and it never runs. No test calls them, and they aren't inside of a function that gets called: {alone}. Test them, or say in `Tests/Claims.lean` why not."
@@ -136,6 +154,7 @@ elab "called_on " chip:ident : term => do
   let arm := chip.getId == `arm
   let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
   let mut rows := #[]
+  let mut shorts : Lean.NameMap Name := {}
   for (f, c, fate) in ← fates arm do
     let .called kind claim? := fate | continue
     let stack ← match claim? with
@@ -150,8 +169,12 @@ elab "called_on " chip:ident : term => do
             stack := stack.replace fun e => if size e then some n else none
             at_ := at_ + 1
         mkLambdaFVars #[l] stack
-    let plain := f.components.filter (· != `arm)
+    -- A `private` function goes by the name that somebody wrote.
+    let plain := (Lean.privateToUserName f).components.filter (· != `arm)
     let short := plain.filter (! · ∈ [`Tests, `LeanLean, `X86, `Arm, `Heap])
+    let shortName := short.foldl (· ++ ·) Name.anonymous
+    if let some g := shorts.find? shortName then throwError "'{f}' and '{g}' both have the name '{shortName}' for the scripts, so only one of them would run. Give one of them another name."
+    shorts := shorts.insert shortName f
     let block := f ++ `making ++ `block
     let block ← if (← getEnv).contains block then pure (.const block []) else mkListLit (mkConst ``Byte) []
     rows := rows.push (← mkAppM ``Called.mk #[toExpr kind, toExpr (".".intercalate (short.map toString)), toExpr (plain.foldl (· ++ ·) .anonymous), mkConst (f ++ `code), block, stack])
