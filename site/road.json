@@ -32,7 +32,7 @@
   "USize and Float inside of values",
   "More than five arguments",
   "Functions marked partial, and functions that call each other",
-  "Functions as values in code with a state",
+  "IO steps inside CoreM and MetaM, and functions as values in code with a state",
   "Hash maps, bytes, trees, and the small faults",
   "Any main, files, and memory that grows",
   "What only Lean itself needs",
@@ -92,6 +92,18 @@
    "found": "194 functions in the middle of Lean's `Meta` all call each other, one way or another. That's the largest group.",
    "code": "mutual\ndef even : Nat → Bool\n  | 0 => true\n  | n + 1 => odd n\ndef odd : Nat → Bool\n  | 0 => false\n  | n + 1 => even n\nend",
    "math": "even(0) = true, even(n + 1) = odd(n)\nodd(0) = false, odd(n + 1) = even(n)"
+  },
+  {
+   "id": "iosteps",
+   "name": "IO steps inside MetaM",
+   "full": "IO steps inside CoreM and MetaM",
+   "stop": "any",
+   "step": 4,
+   "size": "small",
+   "what": "An error in `CoreM` isn't the same kind of thing as an error in `IO`. So whenever an `IO` step runs inside of `CoreM`, Lean turns one kind into the other, and the compiler doesn't know how to follow that yet. `MetaM` is built on `CoreM`, so it's the same there.",
+   "found": "It's not only about files and printing. `MetaM` keeps its state in a reference, and Lean takes this way each time it reads or changes it.",
+   "code": "def ask (r : IO.Ref Nat) :\n    IO Nat := r.get\n\ndef askInside (r : IO.Ref Nat) :\n    CoreM Nat := r.get\n-- 'ask' compiles, and\n-- 'askInside' doesn't yet",
+   "math": "ask(r) = what r holds now\naskInside(r) = ask(r)"
   },
   {
    "id": "statefns",
@@ -242,6 +254,7 @@
    "step": 7,
    "needs": [
     "mutual",
+    "iosteps",
     "statefns"
    ],
    "size": "medium",
