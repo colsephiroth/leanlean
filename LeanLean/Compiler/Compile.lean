@@ -854,7 +854,7 @@ def Leaf.agree (l : Leaf) (xs : Expr) : Expr × Expr × Expr := Id.run do
   return (cs, as, proof)
 
 /-- What gets smaller each time, as a function of all the arguments. If that's several things, it's the first one that changes that gets smaller. -/
-def measuresOf (f : Name) (info : ConstantInfo) : MetaM (List Expr) := do
+def measuresOf (f : Name) (info : ConstantInfo) (nested : Bool := false) : MetaM (List Expr) := do
   if let some (measure, _) := forLoop? (← getEnv) f then return [measure]
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
     return ← forallTelescope (← typeAt f) fun xs _ => onlyOurs do
@@ -882,6 +882,7 @@ where
   sizeFor? (x : Expr) : MetaM (Option Expr) := do
     let type ← whnf (← inferType x)
     if type.isConstOf ``Nat then return some x
+    if nested then if let some d ← synthInstance? (← mkAppM ``Deep #[type]) then return some (mkApp3 (mkConst ``Deep.deep) type d x)
     if type.isAppOfArity ``List 1 then return some (← mkAppM ``List.length #[x])
     return (← deepOf? type).map fun d => mkApp3 (mkConst ``Deep.deep) type d x
   /-- What's in `(a, b, c)`. -/
@@ -901,7 +902,15 @@ where
 
 /-- One number for each of these functions that gets smaller each time that one of them calls another one. -/
 def measuresFor (group : Array Name) : MetaM (Array Expr) := do
-  let all ← group.mapM fun f => do measuresOf f (← getConstInfo f)
+  -- One goes through a tree and the other one through a list of trees. Then it counts how deep the list is, and not how long.
+  let nested ← if group.size > 1 then group.anyM fun f => do
+      let some s := Structural.eqnInfoExt.find? (← getEnv) f | return false
+      forallTelescope (← typeAt f) fun xs _ => onlyOurs do
+        let some x := (← withSize f xs)[s.recArgPos]? | return false
+        let type ← whnf (← inferType x)
+        return !type.isConstOf ``Nat && !type.isAppOfArity ``List 1 && (← deepOf? type).isSome
+    else pure false
+  let all ← group.mapM fun f => do measuresOf f (← getConstInfo f) nested
   -- Functions that call each other often count which one it is, and only that gets smaller in one of the calls. That's a small number, so it fits in between.
   let last := all.map fun ms => if ms.length > 1 then (ms.getLast?.map (·.getLambdaBody)).bind (·.nat?) else none
   let which? := if group.size > 1 then last.mapM id else none

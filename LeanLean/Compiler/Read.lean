@@ -2381,9 +2381,11 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
     if c == ``List then
       let length := mkApp (mkConst ``List.length us) params[0]!
       fact length (if h : 1 < holes.size then mkNatAdd (mkApp length holes[1]) (mkNatLit 1) else mkNatLit 0)
+      -- For a list of trees, in functions that go through both, it's how deep it is that counts.
+      if !(← read).mates.isEmpty then if let some d ← synthInstance? (← mkAppM ``Deep #[type]) then
+        fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepNow d holes)
     else if let some d ← deepOf? type then
-      let parts ← (← fieldsLikeIt ctors[i]!).mapM fun j => mkAppM ``Deep.deep #[holes[j]!]
-      fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepWith parts)
+      fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepNow d holes)
   modify fun r => { r with seen := r.seen.map fun s' => if s'.val == v then { s' with now? := some (now, same) } else s' }
   return (now, same)
 where

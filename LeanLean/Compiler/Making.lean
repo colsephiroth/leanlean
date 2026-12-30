@@ -3835,9 +3835,7 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
     let some d ← deepOf? type | k
     let deep (e : Expr) := mkApp3 (mkConst ``Deep.deep) type d e
     let fields := now.getAppArgs[c.numParams:].toArray
-    let like ← fieldsLikeIt c.name
-    let inside ← like.filterM fun i => do isDefEq (← inferType fields[i]!) type
-    let r ← deepWith (inside.map fun i => deep fields[i]!)
+    let r ← deepNow d fields
     let (p, h) ← along (fun x => return deep x) r
     noting p h fun _ => k
 where

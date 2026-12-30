@@ -690,4 +690,16 @@ def deepOf? (type : Expr) : MetaM (Option Expr) := do
       addInstance (← define (c ++ if j == 0 then `_deep else .mkSimple s!"_deep_{j}") (← inferType value) value) .global (eval_prio default)
   synthInstance? goal
 
+/-- How deep a value is that one constructor makes, from how deep these fields of it are. `d` is the `Deep` of its type. Types can have each other in them, like a tree with a list of trees in it, and then the parts of the other
+types count too. -/
+def deepNow (d : Expr) (fields : Array Expr) : MetaM Expr := do
+  let some (.str c _) := d.getAppFn.constName? | throwError "I don't know how deep this is:{indentExpr d}"
+  let parts ← fields.filterMapM fun x => do
+    let type ← inferType x
+    unless ← isDefEq (← inferType type) (.sort 1) do return none
+    let some i ← synthInstance? (← mkAppM ``Deep #[type]) | return none
+    let some (.str c' _) := i.getAppFn.constName? | return none
+    return if c == c' then some (mkApp3 (mkConst ``Deep.deep) type i x) else none
+  deepWith parts
+
 end LeanLean.Compile.Command
