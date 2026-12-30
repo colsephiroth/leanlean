@@ -1708,14 +1708,6 @@ theorem polynomial_compiled (real : RealChip)
 
 `linuxOn real` is a chip that does what our description says, and also has the instructions that we haven't described. C uses many of those. Everything proved for `linux` holds there too, with no condition: that's `on_real`. On Arm it's `bareOn real` and `bare`, and `c_code square for arm` makes the bytes.
 
-```lean
-#trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
-#trusts nineTimes    -- 'nineTimes' trusts no other code. It's proved all the way down.
-```
-
-- **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
-- **English:** it reads the theorem itself, so it shows every condition. It can't tell you if a condition is true. If one is false, the claim says nothing, and Lean can't notice.
-
 C can use its own small types, like `uint8_t` and `_Bool`:
 
 ```lean
@@ -1730,3 +1722,32 @@ theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real)
 - **English:** a byte leaves 56 bits of a register over. The rules for calls say that C may leave anything in those, on x86-64 and on Arm. But `Returns` is about the whole register, with zeros in front. So `c_code` lets the C compiler make one more function around yours, which gives back a `uint64_t`, and takes the bytes of that. Then C that's right can meet its condition. For `lowByte` that's one instruction, and often it's none. Alone, the bytes of `lowByte` could never meet it: `plain_bytes_leave_something` proves that for every real chip.
 
 This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+
+## What a claim leaves to you
+
+A claim is only as good as what's in front of it. `#trusts` reads it and says that in words:
+
+```lean
+#trusts double       -- 'double' trusts no other code. It's proved all the way down.
+#trusts polynomial   -- 'polynomial' trusts this code to do what it should, without a proof: square
+#trusts gcd          -- 'gcd' trusts no other code. The proof is about calls where this holds: - `a < 2 ^ 64`: `a` fits in a register - `b < 2 ^ 64`: `b` fits in a register
+```
+
+- **Math:** trusts(f) = the conditions H₁, …, Hₖ in H₁ ∧ … ∧ Hₖ ⇒ Returns(f). For a function that's proved all the way down, k = 0.
+- **English:** `double` leaves nothing open. For `polynomial`, somebody has to make sure that the C squares a number. For `gcd`, whoever calls it has to have numbers that fit in a register.
+
+It knows every kind of claim in this chapter, for x86-64 and for Arm, and the ones for whole programs.
+
+**A condition that never holds.** If it can never hold, the claim is still true, and it's worth nothing. Lean can't object, because anything follows from something false:
+
+```lean
+def next (x : UInt64) : UInt64 := x.wrappingAdd 1
+def next.code : List Byte := []
+theorem next.compiled (h : (1 : Nat) < 0) (x : UInt64) : Returns linux next.code x (next x) := absurd h (by decide)
+#trusts Trusts.next   -- The claim about 'Trusts.next' is worth nothing, because this can never hold: - `1 < 0`
+```
+
+- **Math:** 1 < 0 ⇒ Returns(next), and that's true for any bytes at all, also for none
+- **English:** these are no bytes at all, and still there's a "proof" that they add 1. `#trusts` tries to prove that the conditions can't all hold, and gives a warning if it finds a proof. No program can always find out. So if there's a condition that it doesn't know, it shows that condition and says that it can't tell.
+
+The claims that `compile_def` writes only have conditions that `#trusts` knows, and a test goes over all of ours. But a claim can also be your own. So `#trusts` looks at more than the conditions: if the proof is finished, if it rests on an axiom of somebody's own, and if the claim is about this function, all of its arguments and one of our computers. It works for a theorem too, like `#trusts my_theorem`. The claim itself still counts, and not what `#trusts` says about it: nobody has proved that its words are right.

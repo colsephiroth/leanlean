@@ -274,7 +274,8 @@
     "real-chips",
     "ordinary-programs",
     "readme-check",
-    "made-up-check"
+    "made-up-check",
+    "whats-left"
    ]
   },
   {
@@ -3320,11 +3321,10 @@
     }
    ],
    "more": [
-    "LeanLean.Compile.Command.showTrusts",
     "LeanLean.Compile.Command.cCode"
    ],
    "on": [
-    "LeanLean/C.lean | #trusts",
+    "LeanLean/C.lean | c_code",
     "LeanLean/Real.lean",
     "LeanLean/X86/Real.lean",
     "LeanLean/Arm/Real.lean"
@@ -3743,6 +3743,28 @@
    ],
    "kids": [
     "smart-lint"
+   ]
+  },
+  {
+   "id": "whats-left",
+   "name": "What does a claim leave to you?",
+   "state": "built",
+   "how": "A check, not a proof",
+   "does": "`#trusts f` reads the claim about `f` and says in words what it leaves to somebody else: C that has to be right, a number that has to fit in a register, a list that has to be in memory. It says that something is proved all the way down only if nothing is left. A condition that it doesn't know gets shown as it is.",
+   "why": "If a condition can never hold, the claim is true and says nothing. Lean accepts it, because anything follows from something false. So somebody has to look at the conditions, and this puts them where everybody sees them.",
+   "goal": "Compiling Lean takes a claim for each of many thousands of functions, and nobody reads them all. This says for each one what's still open, in a line or two.",
+   "unproved": "No program can always find out if a condition ever holds. `#trusts` tries to prove that it never does. If that doesn't work, it says so and shows the condition, and then it's for you to look at. Nobody has proved that its words say the same as the Lean.",
+   "on": [
+    "LeanLean/Trusts.lean"
+   ],
+   "tried": [
+    "Tests/Trusts.lean | #trusts"
+   ],
+   "kids": [
+    "returns"
+   ],
+   "more": [
+    "LeanLean.Compile.Trusts.readClaim"
    ]
   },
   {
@@ -4299,9 +4321,10 @@
    "why": "No proof can compare a sentence with what somebody had in mind. But they're short and written in Lean, so a person can read them.",
    "goal": "Nobody is going to read the machine code of all of Lean. People will read a few short definitions, and take them to mean “it does what Lean's source says”. If they don't, we'd have reached something else.",
    "wrong": "The proof would still hold, only of something else. If `Returns` forgot to say that the code comes back, it would be true of code that hangs. Where we know that a claim leaves something out, the note on that part of the map says it, like how often something in `IO` gets done.",
-   "tested": "Every definition that a claim uses was read once for spots where Lean makes up an answer. And the tests have harmful programs that an earlier version of `Safe` let through.",
+   "tested": "Every definition that a claim uses was read once for spots where Lean makes up an answer. And the tests have harmful programs that an earlier version of `Safe` let through. What a claim takes for granted is in front of it, and `#trusts f` says that in words.",
    "by": [
     "made-up-check",
+    "whats-left",
     "readme-check"
    ],
    "marks": [
@@ -4639,7 +4662,7 @@
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
    "tested": "Nobody checks the condition, or the number that says how much stack the C needs. If there's less than it needs, Linux stops the program: `c_code` has the C touch the stack on its way down, so it can't step over the end, and a check on a real x86-64 chip tries that. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition.",
    "on": [
-    "LeanLean/C.lean | #trusts"
+    "LeanLean/C.lean | c_code"
    ],
    "tried": [
     "Tests/X86/CallsC.lean",

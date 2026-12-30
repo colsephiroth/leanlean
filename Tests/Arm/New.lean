@@ -40,7 +40,11 @@ theorem copy_code_right (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : ∃ (y 
 example (real : RealChip) (b : Buf) (h : Heap) (small : b.size < 2 ^ 64) : Runs (bareOn real) copy.arm.code (Lent.mk b) (copy b) h 128 :=
   Arm.runs_on_real real (copy.arm.compiled b h small)
 
-/-- info: 'Tests.twoCopies' trusts no other code. It's proved all the way down. -/
+/--
+info: 'Tests.twoCopies' trusts no other code.
+The proof is about calls where this holds:
+- `b.size < 2 ^ 64`: `b.size` fits in a register
+-/
 #guard_msgs in
 #trusts twoCopies for arm
 
