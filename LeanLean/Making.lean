@@ -2114,7 +2114,12 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   match e.getAppFnArgs with
   -- In a plain `Id.run do`, a step is only what it gives.
   | (``Pure.pure, #[m, _, _, x]) => if (← whnfR m).isAppOf ``Id then return ← ready (.again x none)
-  | (``Bind.bind, #[m, _, α, _, x, .lam n _ b _]) => if (← whnfR m).isAppOf ``Id then return ← ready (.again (.letE n α x b false) none)
+  | (``Bind.bind, #[m, _, α, _, x, .lam n _ b _]) => if (← whnfR m).isAppOf ``Id then
+      -- With a state, each step gives a pair, and a `match` right after it takes that apart. Nobody has to make it.
+      let taken := b.getAppFn.isConst && !(← isNative α) && b.getAppArgs.any (· == .bvar 0) && (b.getAppArgs.filter (·.hasLooseBVar 0)).size == 1
+      let there ← if (x.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then settled s x else pure false
+      if (taken && (← isMatcherApp b)) || there then return ← ready (.again (b.instantiate1 x) none)
+      return ← ready (.again (.letE n α x b false) none)
   | (``Id.run, #[_, x]) => return ← ready (.again x none)
   | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
   | (``Bool.toNat, #[.const ``Bool.false _]) => return ← ready (.again (mkNatLit 0) none)
