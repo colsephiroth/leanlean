@@ -73,16 +73,15 @@ If a label has more in it, like `` `h : a < b` ``, then that has to be what Lean
 
 - A step, a way, a condition or a whole function without an explanation, or without a reason, is **missing** words.
 - Words for a step that isn't there, a name in backticks that nothing has, an example that doesn't hold, and wrong code that the claim doesn't turn down are **wrong**. Then the command ends with an error.
-- `explained.txt` keeps every claim that has words, as Lean writes it. If a claim or a step changes and its words don't, the tool stops until somebody has read them again. A pull request shows the change as one line.
+- `explained.txt` keeps every function and claim that has all its words, as Lean writes it. If one of them says something else and its words don't, or if it gets a step without words, the tool stops. `--keep` puts the new lines in once
+  somebody has read the words again, and a pull request shows the change as one line. What doesn't have all its words isn't in there, so nothing stops for it.
 - `--words FOLDER` takes the comment for `Tests.gcd` from `Tests.gcd.txt` in there. A comment in the code changes the file, and then everything that uses it has to build again.
 - A `private` theorem or function is a helper that only its own file can use. It has a page, and it can do without words. If it has some, they have to fit.
 - A comment that has at most Math and English is from before there was an explorer. What's off in one of those counts as missing words, until somebody goes over it.
 - What a command or `deriving` makes isn't in the list. The page of a function shows what `compile_def` made for it.
 - Nobody can check by machine if an explanation is true. So the pages set it in handwriting, and only what comes from Lean is in type.
 
-What has no words yet is in the list at the end of `explained.txt`. Nothing new may get in there.
-
-That file only counts once `--keep` has made it, and LeanLean doesn't have one yet. So for now, a new claim without words shows on the pages and stops nothing.
+Each change to LeanLean's proofs goes through this [before it's merged](../README.md#before-and-after-a-merge). Something new without words shows on the pages and in the count, and stops nothing.
 
 ## For your own project
 

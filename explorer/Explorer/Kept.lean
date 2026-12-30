@@ -2,12 +2,14 @@ import Explorer.Page
 
 /-! # What was true the last time
 
-`explained.txt` stands next to the project's lakefile and has every claim in it that has words, as Lean writes it, with its conditions and the steps of its proof. It's made by this tool and goes into the repository. It does two things:
+`explained.txt` stands next to the project's lakefile and has every function and claim in it that has all its words, as Lean writes it, with its conditions and the steps of its proof. It's made by this tool and goes into the repository. It does
+three things:
 
-- **A pull request shows what changed.** If a claim says something else now, or has one more condition, that's a line in the changes, and nobody has to find it in a proof.
+- **A pull request shows what changed.** If one of these says something else now, or has one more condition, that's a line in the changes, and nobody has to find it in a proof.
 - **Words get read again.** If a claim or a step changed and its words didn't, the tool stops and says so. If the words still fit, `--keep` puts the new lines in place.
+- **What's explained stays explained.** If something in there gets a new step without words, the tool stops too.
 
-It also says how many things still have no words. That number can only go down: something new needs its words from the start. -/
+Things without all their words aren't in there. So a pull request that has nothing to do with these changes nothing in this file. -/
 
 namespace Explorer
 open Lean
@@ -76,37 +78,41 @@ def Read.of (e : Entry) : Read :=
   { name := i.name, module := i.module, line := i.line, kind := i.kind, docs := i.docs, isPrivate := i.isPrivate, steps := if i.kind == "function" then i.ways.size else i.steps.size,
     chips := i.machine.map (·.chip), wrong := lines .wrong, missing := lines .missing, kept := linesFor e }
 
-def noWords (entries : Array Read) : Array String := (entries.filter (!·.missing.isEmpty)).map fun e => str e.name
+/-- Does it have all its words, and do they fit? A helper that only its own file can use doesn't need any, so it isn't counted. -/
+def Read.isWhole (e : Read) : Bool := !e.isPrivate && e.docs && e.wrong.isEmpty && e.missing.isEmpty
 
-def head : String := "The claims that have words, as Lean has them, with their conditions and the steps of their proofs. The explorer writes this file, and `lake exe explorer --keep` brings it up to date.
-In the middle is a short number for the words, so a change to them shows. At the end are the things that still need words. Nothing new may go in there."
+def head : String := "The functions and claims that have all their words, as Lean has them, with their conditions and the steps of their proofs. The explorer writes this file, and `lake exe explorer --keep` brings it up to date.
+In the middle is a short number for the words, so a change to them shows."
 
 def textOf (entries : Array Read) : String :=
-  let lines := (entries.flatMap (·.kept)).map (·.text) |>.qsort (· < ·)
-  let left := (noWords entries).qsort (· < ·)
-  s!"{head}\n\n{"\n".intercalate lines.toList}\n\nStill without all their words: {left.size}\n{"\n".intercalate left.toList}\n"
+  let lines := ((entries.filter (·.isWhole)).flatMap (·.kept)).map (·.text) |>.qsort (· < ·)
+  s!"{head}\n\n{"\n".intercalate lines.toList}\n"
 
 /-- Compare with what was kept, and give back what doesn't fit. Without such a file there's nothing to compare. -/
-def keepUp (project : System.FilePath) (entries : Array Read) (keep : Bool) : IO (Array String) := do
-  let path := project / "explained.txt"
+def compare (old : String) (entries : Array Read) : Array String := Id.run do
   let now := textOf entries
-  if keep then
-    IO.FS.writeFile path now
-    return #[]
-  unless ← path.pathExists do return #[]
-  let old ← IO.FS.readFile path
   if old == now then return #[]
-  let (a, b) := match old.splitOn "\n\nStill without all their words: " with | [a, b] => (a, b) | _ => (old, "")
-  let was : Std.HashMap String Line := (a.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ l | none => m) {}
-  let left : Std.HashSet String := (b.splitOn "\n").foldl (·.insert ·) {}
+  -- Lean can give several conditions the same name, like `inst`. So there can be more than one line for a place.
+  let was : Std.HashMap String (Array Line) := (old.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ ((m.getD l.at_ #[]).push l) | none => m) {}
   let mut out := #[]
-  for l in entries.flatMap (·.kept) do
-    if let some o := was[l.at_]? then
-      if o.lean != l.lean && o.words == l.words && l.words != "-" then
-        out := out.push s!"explained.txt: {l.at_} says something else now, and its words are the same as before. It said: {o.lean} -- Now it says: {l.lean} -- Read the words again. If they still fit, `--keep` it."
-  for n in noWords entries do
-    unless left.contains n do out := out.push s!"explained.txt: {n} is new, or lost some of its words. New things need all of theirs."
+  for e in entries do
+    if was.contains (str e.name) && !e.isWhole && e.wrong.isEmpty then
+      out := out.push s!"explained.txt: {str e.name} had all its words, and now some are missing."
+      out := out ++ e.missing
+    for l in e.kept do
+      let before := was.getD l.at_ #[]
+      if let some o := before.find? (·.words == l.words) then
+        if !before.any (·.lean == l.lean) && l.words != "-" then
+          out := out.push s!"explained.txt: {l.at_} says something else now, and its words are the same as before. It said: {o.lean} -- Now it says: {l.lean} -- Read the words again. If they still fit, `--keep` it."
   if out.isEmpty then out := #["explained.txt isn't up to date. `--keep` brings it there, and then the pull request shows what changed."]
   return out
+
+def keepUp (project : System.FilePath) (entries : Array Read) (keep : Bool) : IO (Array String) := do
+  let path := project / "explained.txt"
+  if keep then
+    IO.FS.writeFile path (textOf entries)
+    return #[]
+  unless ← path.pathExists do return #[]
+  return compare (← IO.FS.readFile path) entries
 
 end Explorer
