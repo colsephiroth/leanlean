@@ -71,6 +71,7 @@ import Tests.X86.Places
 import Tests.X86.Iters
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
+import Tests.X86.Along
 import Tests.X86.Widths
 import Tests.X86.WidthsClaims
 import Tests.X86.Dividing
@@ -123,6 +124,7 @@ import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
+import Tests.Arm.Along
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers

@@ -113,7 +113,7 @@ theorem no_link_to_itself {M : List Obj} {o : Obj} (once : (M.map Obj.at_).Nodup
     rintro rfl
     obtain rfl := same_obj once hp ho at_
     simp [Obj.links, parts, Part.link?] at self
-  | cell p hp _ at_ _ _ words parts _ ih | array p _ hp at_ _ words parts _ ih =>
+  | cell p hp _ at_ _ _ words parts _ _ ih | array p _ hp at_ _ words parts _ ih =>
     rintro rfl
     obtain rfl := same_obj once hp ho at_
     obtain ⟨j, m, hj, e⟩ := (links_linkedTo words _ p parts).1 self
@@ -283,10 +283,11 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
   have rooms : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays]).flatMap Holder.rooms = [] := by rcases h with rfl | rfl <;> rfl
   have notes : (List.replicate n (Holder.value 8192 (made [(7 : UInt8)])) ++ [noneStays]).flatMap Holder.notes = [.forGood (fun _ => False) 4120] := by rcases h with rfl | rfl <;> rfl
   have is : Is leanLayout [theCell n] 8192 (made [(7 : UInt8)]) :=
-    .cell (theCell n) (.head _) (by nofun) rfl rfl rfl (fun j => if j = 0 then 15 else 1) rfl fun j m hj => by
+    .cell (theCell n) (.head _) (by nofun) rfl rfl rfl (fun j => if j = 0 then 15 else 1) rfl (fun j m hj => by
       match j, hj with
       | 0, hj => cases hj; exact .number { shift := 1, plus := 1 } rfl (by decide) rfl
       | 1, hj => cases hj; exact .bare 0 (by decide) rfl
+    ) fun j _ _ hj => by match j, hj with | 0, hj => cases hj | 1, hj => cases hj
   have head : (poolsPiece (BitVec.ofNat 8 n)).num 8192 = leanCounts.head 1 2 24 n := (poolsPiece_num _ 8192 (by decide)).trans (by rcases h with rfl | rfl <;> decide +kernel)
   have parts : (leanLayout.bytes (bits := 64) 8192 ⟨1, [.linked 15, .linked 1]⟩).PartOf (poolsPiece (BitVec.ofNat 8 n)) := by
     intro a v hv

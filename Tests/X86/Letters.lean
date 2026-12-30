@@ -15,6 +15,8 @@ compile_def digitsIn
 compile_def quoted
 compile_def firsts
 compile_def letterThere
+compile_def letterOrA
+compile_def placeAfter
 compile_def otherIds
 compile_def oneUp
 compile_def smallOnes

@@ -37,6 +37,7 @@
   "BitVec": "Lean's type for a fixed number of bits.",
   "Fin": "Lean's type for the whole numbers below a limit.",
   "Float": "Lean's type for numbers with a decimal point.",
+  "USize": "Lean's type for a number that's as wide as an address. Here that's 64 bits.",
   "Bool": "Lean's type for yes or no.",
   "Option": "Lean's type for a value that may be missing.",
   "ByteArray": "Lean's type for bytes in a row.",
@@ -936,7 +937,7 @@
    "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
-   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
+   "gap": "Signed numbers, a `Float32`, numbers of two or four bytes, and a `Nat` that's too big for a register.",
    "proof": [
     {
      "of": "LeanLean.Compile.is_bare",
@@ -1165,6 +1166,53 @@
     }
    ],
    "kids": [
+    "make-values"
+   ]
+  },
+  {
+   "id": "along-values",
+   "name": "A USize or a Float in a value",
+   "state": "built",
+   "does": "A value can have a `USize` or a `Float` in it. A function can load such a number, hand it on, put it in a new value, or use one that's written in the program. Lean puts every `USize` in front of all other numbers, and the code looks there.",
+   "why": "If the code looked in the wrong place, it would get a wrong number, and nothing would warn about it.",
+   "goal": "Many of the values that Lean's own compiler takes from function to function have a number like that in them somewhere. If one part can't be described, no function can look at any other part either.",
+   "gap": "No function can calculate with a `Float` yet. A `Float32` can only be handed on.",
+   "proof": [
+    {
+     "of": "LeanLean.Point.usual_fast",
+     "name": "All the ways to write \"not a number\" become the one that Lean knows",
+     "names": {
+      "n": "The 64 bits that are in the cell."
+     }
+    },
+    {
+     "of": "LeanLean.Compile.Stands.special_word",
+     "name": "What the code loads stands for the right number",
+     "see": [
+      "layout"
+     ]
+    }
+   ],
+   "on": [
+    "LeanLean/Along.lean",
+    "LeanLean/Layout.lean | def Reads"
+   ],
+   "tried": [
+    "Tests/Along.lean",
+    "Tests/X86/Along.lean",
+    "Tests/Arm/Along.lean",
+    "Tests/X86/NativeValues.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Special.reads",
+     "name": "reads",
+     "purpose": "Says which number the 64 bits in a cell stand for.",
+     "goal": "A chip can make many different bits for a `Float` that isn't a number, and Lean says that they're all the same. This is where both views meet."
+    }
+   ],
+   "kids": [
+    "look-values",
     "make-values"
    ]
   },
@@ -1736,7 +1784,7 @@
    "id": "unknown-values",
    "name": "Hand on what nobody can describe",
    "state": "built",
-   "does": "A function can keep a value, hand it on or let go of it, even if nobody here can say what it looks like in memory: a number with a decimal point in a list, a `Thunk` or a `Task`. It can also be a part of a bigger value.",
+   "does": "A function can keep a value, hand it on or let go of it, even if nobody here can say what it looks like in memory: a `Float32` in a list, a `Thunk` or a `Task`. It can also be a part of a bigger value.",
    "why": "The settings that Lean's own compiler takes along have such parts. With this, a function in `CoreM` can compile.",
    "goal": "What Lean's compiler takes along from function to function has a few such parts in it, like a `Task`. If those stopped us, nearly none of its functions would compile, though hardly any of them looks at one.",
    "gap": "The function can't look inside. What such a value is made of stays open in the claim, and whoever has one says what it is.",
@@ -3068,11 +3116,11 @@
    "name": "Where Lean puts its values",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, what else Lean keeps in there, like the hash in an expression, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
+   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, what else Lean keeps in there, like the hash in an expression, which bits a `Float` can have, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "goal": "Only on the way there. While our functions and Lean's hand each other values, both have to mean the same by every byte. When all of the code is ours, nobody has to trust that any more.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean puts that field in the cell too, and `compile_def` reads which one it is. The claims say that the field in memory is what its function in Lean gives. It doesn't look into a type if Lean runs anything else in the place of its constructors. Nobody checks that every value comes from those constructors. `lake exe native` goes over many thousands of values that Lean's runtime made, and over expressions from Lean's C++ code. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean puts that field in the cell too, and `compile_def` reads which one it is. The claims say that the field in memory is what its function in Lean gives. It doesn't look into a type if Lean runs anything else in the place of its constructors. Nobody checks that every value comes from those constructors. `lake exe native` goes over many thousands of values that Lean's runtime made, some with a `Float` in them that isn't a number, and over expressions from Lean's C++ code. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips",
     "ordinary-programs"

@@ -39,7 +39,8 @@
   {"name": "Look into Lean's expressions", "what": "`Lean.Expr` keeps a hash in the same cell, and the type doesn't say so.", "at": "2026-12-30T02:00:54Z", "prs": [{"n": 160, "name": "look into Lean's expressions"}]},
   {"name": "While loops", "what": "Nobody proved that they end. So the claim is about every call that does.", "at": "2026-12-30T02:06:05Z", "prs": [{"n": 168, "name": "while loops"}]},
   {"name": "Loops over strings and ranges", "what": "Lean writes all of them with one loop, and that one asks an axiom if it ends.", "at": "2026-12-30T03:42:58Z", "prs": [{"n": 172, "name": "loops over strings and ranges"}]},
-  {"name": "Make Lean's expressions", "what": "The hash in them is Lean's own C for now, and each claim names it.", "at": "2026-12-30T07:12:17Z", "prs": [{"n": 175, "name": "make Lean's expressions"}]}
+  {"name": "Make Lean's expressions", "what": "The hash in them is Lean's own C for now, and each claim names it.", "at": "2026-12-30T07:12:17Z", "prs": [{"n": 175, "name": "make Lean's expressions"}]},
+  {"name": "USize and Float in values", "what": "A function can look at a value with such a number in it, and make one. Before, one like that anywhere in a value stopped the compiler.", "at": "2026-12-30T12:03:00Z", "prs": [{"n": 186, "name": "values with a USize or a Float"}]}
  ],
  "counts": [
   {"commit": "0417300", "at": "2026-12-26T04:22:15Z", "n": 120, "low": 3, "high": 237, "random": [2, 400], "easier": [2, 178]},

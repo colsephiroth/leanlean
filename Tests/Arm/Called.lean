@@ -27,6 +27,7 @@ import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
+import Tests.Arm.Along
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers

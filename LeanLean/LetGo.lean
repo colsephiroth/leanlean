@@ -20,10 +20,9 @@ private theorem link_index (ps : List (Part Word)) : ∀ i (h : i < (ps.filterMa
   | cons p ps ih =>
     intro i h
     cases p with
-    | inside s n =>
-      have e : (Part.inside s n :: ps).filterMap Part.link? = ps.filterMap Part.link? := rfl
-      obtain ⟨k, a, b⟩ := ih i (by rwa [e] at h)
-      exact ⟨k + 1, by simpa only [e, List.getElem?_cons_succ] using a, by simpa [linksBefore, Part.kind] using b⟩
+    | inside s n | special s n =>
+      obtain ⟨k, a, b⟩ := ih i h
+      exact ⟨k + 1, by rw [List.getElem?_cons_succ]; exact a, by simpa [linksBefore, Part.kind] using b⟩
     | linked w =>
       cases i with
       | zero => exact ⟨0, by simp [Part.link?], by simp [linksBefore]⟩
@@ -237,7 +236,7 @@ def Seen (C : Counts L) (desk : Word) (c : Piece bits) (R : List Holder) (S : Li
 /-- Where part `j` of a cell is, and what it leads to, if it's a link. -/
 def slot? (L : Layout) (ks : List Kind) : Part Made × Nat → Option (Nat × Made)
   | (.linked m, j) => some (L.partAt ks j, m)
-  | (.inside .., _) => none
+  | (.inside .., _) | (.special .., _) => none
 
 /-- Where a cell has its links, and what each one leads to. -/
 def Made.slots (L : Layout) : Made → List (Nat × Made)
@@ -284,7 +283,7 @@ theorem recount {R' : List Holder} {k : Option Nat} (h : SeenAt C desk c R S (o 
 end SeenAt
 
 theorem linkedTo_cons (words : Nat → Word) (p : Part Made) (ps : List (Part Made)) :
-    linkedTo words (p :: ps) = (match p with | .inside s n => .inside s n | .linked _ => .linked (words 0)) :: linkedTo (fun j => words (j + 1)) ps := by
+    linkedTo words (p :: ps) = (match p with | .inside s n => .inside s n | .special k _ => .special k (words 0).toNat | .linked _ => .linked (words 0)) :: linkedTo (fun j => words (j + 1)) ps := by
   unfold linkedTo; rw [List.mapIdx_cons]
   refine congr (congrArg _ (by cases p <;> rfl)) (congrArg (List.mapIdx · ps) ?_)
   funext j p; cases p <;> rfl
@@ -299,14 +298,14 @@ private theorem slot_words (L : Layout) (ks : List Kind) (f : Nat → Word) (ps 
     have rest := ih (fun j => words (j + 1)) (n + 1) fun j m e => by have := h (j + 1) m (by simpa using e); rwa [show n + (j + 1) = n + 1 + j by omega] at this
     rw [linkedTo_cons, List.zipIdx_cons, List.filterMap_cons, List.filterMap_cons]
     cases p with
-    | inside s k => exact rest
+    | inside | special => exact rest
     | linked m => simp only [Part.link?, slot?, List.map_cons, rest]; rw [show f (L.partAt ks n) = words 0 from h 0 m rfl]
 
 theorem mem_slots {i : Nat} {ps : List (Part Made)} {s : Nat × Made} (h : s ∈ (Made.cell i ps).slots L) : ∃ j : Nat, ps[j]? = some (.linked s.2) ∧ s.1 = L.partAt (ps.map Part.kind) j := by
   obtain ⟨⟨p, j⟩, a, b⟩ := List.mem_filterMap.1 h
   have a := List.mem_zipIdx_iff_getElem?.1 a
   cases p with
-  | inside => cases b
+  | inside | special => cases b
   | linked m => cases b; exact ⟨j, a, rfl⟩
 
 private theorem slot_order (C : Counts L) (ks : List Kind) (small : ∀ s, Kind.inside s ∈ ks → s ≤ 8) (ps : List (Part Made)) : ∀ n, ks.drop n = ps.map Part.kind → ∀ i (h : i < ((ps.zipIdx n).filterMap (slot? L ks)).length),
@@ -320,7 +319,7 @@ private theorem slot_order (C : Counts L) (ks : List Kind) (small : ∀ s, Kind.
     have more : linksBefore ks (n + 1) = linksBefore ks n + if p.kind = .linked then 1 else 0 := by
       rw [linksBefore, linksBefore, List.take_add_one, at_, List.count_append]; simp [List.count_cons]
     cases p with
-    | inside s k =>
+    | inside | special =>
       have := ih (n + 1) rest i h
       rw [more] at this; exact this
     | linked m =>

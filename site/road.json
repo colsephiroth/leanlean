@@ -32,7 +32,7 @@
   "USize and Float inside of values",
   "More than five arguments",
   "Functions marked partial, and functions that call each other",
-  "Functions as values in code with a state",
+  "IO steps inside CoreM and MetaM, and functions as values in code with a state",
   "Hash maps, bytes, trees, and the small faults",
   "Any main, files, and memory that grows",
   "What only Lean itself needs",
@@ -49,19 +49,6 @@
    "size": "medium",
    "what": "Every day, a review goes through LeanLean and looks for mistakes and gaps in what's there already.",
    "found": "Being right comes before being fast, so these go first."
-  },
-  {
-   "id": "cells",
-   "name": "USize and Float inside values",
-   "full": "USize and Float inside of values",
-   "state": "doing",
-   "stop": "check",
-   "step": 1,
-   "size": "small",
-   "what": "A list or a structure with a `USize` or a `Float` in it gets an error, even when nobody looks at that part.",
-   "found": "Nearly all of Lean's own code hands a state along. One `USize` sits in that state, in `PersistentArray`, and a `Float` sits in every error, as the time when something started. Of {random} functions picked at random, {cells} stop at exactly this.",
-   "code": "structure State where\n  shift : USize\n  n : Nat\n\ndef bump (s : State) : State :=\n  { s with n := s.n + 1 }",
-   "math": "bump(shift, n) = (shift, n + 1)\n\nNobody works with shift. It only comes along."
   },
   {
    "id": "args",
@@ -107,6 +94,18 @@
    "math": "even(0) = true, even(n + 1) = odd(n)\nodd(0) = false, odd(n + 1) = even(n)"
   },
   {
+   "id": "iosteps",
+   "name": "IO steps inside MetaM",
+   "full": "IO steps inside CoreM and MetaM",
+   "stop": "any",
+   "step": 4,
+   "size": "small",
+   "what": "An error in `CoreM` isn't the same kind of thing as an error in `IO`. So whenever an `IO` step runs inside of `CoreM`, Lean turns one kind into the other, and the compiler doesn't know how to follow that yet. `MetaM` is built on `CoreM`, so it's the same there.",
+   "found": "It's not only about files and printing. `MetaM` keeps its state in a reference, and Lean takes this way each time it reads or changes it.",
+   "code": "def ask (r : IO.Ref Nat) :\n    CoreM Nat := r.get\n\ncompile_def ask\n-- with IO in the place of CoreM,\n-- this compiles today",
+   "math": "ask(r) = what r holds now"
+  },
+  {
    "id": "statefns",
    "name": "Handing over code that has a state",
    "stop": "check",
@@ -123,9 +122,6 @@
    "full": "Working with USize, and hash maps",
    "stop": "check",
    "step": 5,
-   "needs": [
-    "cells"
-   ],
    "size": "medium",
    "what": "A hash map finds the right place with a `USize`, a number as wide as the computer's addresses. Lean doesn't say if that's 32 or 64 bits.",
    "found": "Lean finds nearly everything about a program in hash maps, and con-leche does too.",
@@ -258,6 +254,7 @@
    "step": 7,
    "needs": [
     "mutual",
+    "iosteps",
     "statefns"
    ],
    "size": "medium",
@@ -326,9 +323,6 @@
    "state": "held",
    "stop": "any",
    "step": 7,
-   "needs": [
-    "cells"
-   ],
    "size": "small",
    "what": "We've described what the chip does with a `Float`, and compared that with real chips. Now the compiler has to use it. That's mostly written.",
    "found": "In Lean itself, `Float` is there to measure time and to show numbers. No proof depends on it.",

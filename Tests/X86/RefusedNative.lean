@@ -164,15 +164,25 @@ use_compiled counted
 
 /-! ## Handed over in another way
 
-Lean's compiler hands over a float in a register for floats, and the claim is about a word that says where something is. -/
+Lean's compiler hands over a `Float` in a register for those, and the code looks for its 64 bits in a normal one. -/
 
-def afterFloat (_x : @& Float) (y : UInt64) : UInt64 := y
+def afterFloat (_x : Float) (y : UInt64) : UInt64 := y
 compile_def afterFloat
 /--
-error: Lean's compiler hands over argument 1 of 'Tests.RefusedNative.afterFloat' as 'Float', and the code is for 'lean_object*'.
+error: So far I can't hand over something of this type:
+  Float
 -/
 #guard_msgs in
 use_compiled afterFloat
+
+def halfOf (_x : UInt64) : Float := 0.5
+compile_def halfOf
+/--
+error: So far I can't take an answer of this type:
+  Float
+-/
+#guard_msgs in
+use_compiled halfOf
 
 /-! ## The wrong bytes
 

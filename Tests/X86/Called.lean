@@ -26,6 +26,7 @@ import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
+import Tests.X86.Along
 import Tests.X86.Widths
 import Tests.X86.Dividing
 import Tests.X86.Answers

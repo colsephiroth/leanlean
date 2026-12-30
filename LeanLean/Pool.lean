@@ -151,7 +151,8 @@ def held (R : List Holder) : Nat := (R.flatMap Holder.words).length
 /-- **Math:** R without every forGood(K, n) for which n + 8 · (held(R) + stack + 1024) > 8 · most
 
 **English:** who still knows which cells stay for good, after a call that needs `stack` boxes of the stack. Everybody does, unless one cell could get more holders than a count can say. A link takes 8 boxes, so the pool has
-places for `n / 8` of them. The values in `R` are others, and a function can have some on the stack, and up to 1024 in registers. -/
+places for `n / 8` of them. The values in `R` are others, and a function can have some on the stack, and up to 1024 in registers. A value on the stack takes 8 boxes, and this counts one for each box. So a call that may use
+1 GB of the stack takes 8 GB off the size of the pool, and not 1. -/
 def still (C : Counts L) (R : List Holder) (stack : Nat) : List Holder := R.filter fun
   | .forGood _ n => decide (n + 8 * (held R + stack + 1024) ≤ 8 * C.most)
   | _ => true
@@ -249,6 +250,36 @@ theorem Fine.start {n : Nat} (narrow : bits ≤ 64) (d8 : desk.toNat % 8 = 0) (d
       · exact ⟨d1, d8, this, by simp only; omega⟩
       · exact ⟨by simp only; omega, by simp only; omega, by simp only; omega, by simp only; omega⟩
   exact ⟨⟨[], [], _, _, g, ⟨.nil, nofun, nofun, by simp [uses, Holder.words], nofun⟩, by simp⟩, by rw [g.left]; omega⟩
+
+/-! A function that gets functions asks for somebody who knows how much of the stack is left, with `.note s` in `R`, and one that works with references for somebody who knows what's in those, with `.store S`. This is
+where the first one comes from. -/
+
+/-- **Math:** if the pool is fine, and nobody in R says what the note says, then it's fine with a `.note s` more, where s is the number that's there
+
+**English:** whoever has the pool can look at the note. -/
+theorem Fine.first_note (h : Fine C desk c R) (none_ : (R.flatMap Holder.notes).filterMap Note.word? = []) : Fine C desk c (.note (c.num (desk.toNat + noteAt)) :: R) := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  refine ⟨M, free, lo, hi, { g with noted := fun s i => ?_, one := ?_, known := fun o m k => let ⟨t, i, j⟩ := g.known o m k; ⟨t, .tail _ i, j⟩ }, r, fun w m i => v w m ((List.mem_cons.1 i).resolve_left nofun)⟩
+  · rcases List.mem_cons.1 i with rfl | i
+    · rfl
+    · exact g.noted s i
+  · refine ⟨?_, g.one.2⟩
+    show (_ :: (R.flatMap Holder.notes).filterMap Note.word?).length ≤ 1
+    rw [none_]; exact Nat.le_refl _
+/-- **Math:** if the pool is fine, and nobody in R knows of any references, then it's fine with a `.store []` more
+
+**English:** if nobody knows of a reference, there is none. -/
+theorem Fine.first_store (h : Fine C desk c R) (none_ : ¬ Note.Refs (R.flatMap Holder.notes)) : Fine C desk c (.store [] :: R) := by
+  obtain ⟨M, free, lo, hi, g, r, v⟩ := h
+  have no (o : Obj) (m : o ∈ M) (i : Nat) (e : o.form = .ref i) : False := none_ (g.known o m (by rw [e]; rfl))
+  refine ⟨M, free, lo, hi, { g with noted := fun s i => ?_, one := ?_, known := fun o m k => (none_ (g.known o m k)).elim }, r, fun w m i => v w m ((List.mem_cons.1 i).resolve_left nofun)⟩
+  · rcases List.mem_cons.1 i with rfl | i
+    · exact ⟨fun o m i e => (no o m i e).elim, fun o m _ _ i e _ => (no o m i e).elim⟩
+    · exact g.noted s i
+  · have : (R.flatMap Holder.notes).filterMap Note.store? = [] := List.filterMap_eq_nil_iff.2 fun n i => by cases n <;> first | rfl | exact (none_ ⟨_, i, rfl⟩).elim
+    refine ⟨g.one.1, ?_⟩
+    show (_ :: (R.flatMap Holder.notes).filterMap Note.store?).length ≤ 1
+    rw [this]; exact Nat.le_refl _
 
 /-- **Somebody may know less.** -/
 theorem Fine.less {R' : List Holder} (words : R'.flatMap Holder.words = R.flatMap Holder.words) (rooms : R'.flatMap Holder.rooms = R.flatMap Holder.rooms) (few : Note.Fewer (R'.flatMap Holder.notes) (R.flatMap Holder.notes))
