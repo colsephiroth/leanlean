@@ -182,12 +182,13 @@ def zigzag(x, n):
 
 
 @functools.lru_cache(None)
-def hofstadter(n):
-    """What the two of them answer for `n`, and for each how many calls there are inside of each other at most."""
+def hofstadter(female, n):
+    """What one of the two answers for `n`, and how many calls there are inside of each other at most."""
     if n == 0:
-        return 1, 0, 1, 1
-    f, m, deep_f, deep_m = hofstadter(n - 1)
-    return n - hofstadter(f)[1], n - hofstadter(m)[0], 1 + max(deep_f, hofstadter(f)[3]), 1 + max(deep_m, hofstadter(m)[2])
+        return int(female), 1
+    x, first = hofstadter(female, n - 1)
+    y, then = hofstadter(not female, x)
+    return n - y, 1 + max(first, then)
 
 
 def nested(n, m):
@@ -205,8 +206,8 @@ SMALL = lambda: random.randrange(80)
 ON_NUMBERS |= {
     "Mutual.even": ([SMALL], lambda n: int(n % 2 == 0)), "Mutual.odd": ([SMALL], lambda n: n % 2), "Mutual.evens": ([SMALL] * 2, lambda n, m: int(n % 2 == m % 2 == 0)),
     "Mutual.mix": ([A], mix), "Mutual.first": ([A, SMALL], first), "Mutual.second": ([A, SMALL, A], second), "Mutual.third": ([A, SMALL], third), "Mutual.left": ([A, SMALL], zigzag), "Mutual.right": ([A, SMALL], zigzag),
-    "Mutual.female": ([lambda: random.randrange(16)], lambda n: hofstadter(n)[0]), "Mutual.male": ([lambda: random.randrange(16)], lambda n: hofstadter(n)[1]),
-    "Mutual.couple": ([lambda: random.randrange(16)], lambda n: hofstadter(n)[0] ^ hofstadter(n)[1] << 32), "Mutual.nested": ([lambda: random.randrange(200), lambda: random.randrange(12)], lambda n, m: nested(n, m)[0])}
+    "Mutual.female": ([lambda: random.randrange(16)], lambda n: hofstadter(True, n)[0]), "Mutual.male": ([lambda: random.randrange(16)], lambda n: hofstadter(False, n)[0]),
+    "Mutual.couple": ([lambda: random.randrange(16)], lambda n: hofstadter(True, n)[0] ^ hofstadter(False, n)[0] << 32), "Mutual.nested": ([lambda: random.randrange(200), lambda: random.randrange(12)], lambda n, m: nested(n, m)[0])}
 # C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
 SIGNED = lambda x: (x % 256 ^ 128) - 128
 ON_NUMBERS |= {
@@ -281,8 +282,8 @@ TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 1
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
 DEPENDS |= {"Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
-            "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(n)[2] // 8), "Mutual.male": lambda n: -(-hofstadter(n)[3] // 8),
-            "Mutual.couple": lambda n: -(-max(hofstadter(n)[2:]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
+            "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(True, n)[1] // 8), "Mutual.male": lambda n: -(-hofstadter(False, n)[1] // 8),
+            "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
 
 
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
@@ -456,7 +457,7 @@ def notes(data, name, head, first, last):
 
 
 # The heap itself, and then everything that uses it. One that only needs to know how much it asks for, or one that gets a block that somebody has.
-ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block"]
+ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block", "Mutual.holdSmall", "Mutual.holdLarge"]
 HAS_ONE = ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree", "another"]
 HEAP = {"make", *ASKS, *HAS_ONE}
 
@@ -552,6 +553,13 @@ def check_heap(heap_codes, without, call, blocks_memory, now, same_memory, on):
                 for b in held:
                     model.back(*b)
                 got(what, run(what, times, H, stack=times), (32 * times, 1) if len(held) == times else (0, 0))
+            elif what in ("Mutual.holdSmall", "Mutual.holdLarge"):
+                sizes, held = [32 if (i % 2 == 0) == (what == "Mutual.holdSmall") else 48 for i in range(random.randrange(80))], []
+                while len(held) < len(sizes) and (b := model.new(sizes[len(held)])) != (0, 0):
+                    held.append(b)
+                for b in held[::-1]:
+                    model.back(*b)
+                got(what, run(what, len(sizes), H, stack=-(-len(sizes) // 8)), (sum(sizes), 1) if len(held) == len(sizes) else (0, 0))
             elif what == "isThereRoom":
                 one = model.new(n)
                 if one != (0, 0):

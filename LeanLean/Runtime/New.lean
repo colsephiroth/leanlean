@@ -505,6 +505,9 @@ theorem Heap.new_head (h : Heap bits) (n : Nat) : (h.new n).heap.head = h.head :
 
 theorem Heap.after_returns {T : Target bits} {code : List Byte} {stack : Nat} {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b))
     (keep : Heap.Keepable b.address b.size) (r : Returns T code (h, b) (h.back b apart keep) stack) : Returns T code (h, b) (h.after b) stack := after_is apart keep ▸ r
+/-- The same for a function that starts somewhere inside of the code. -/
+theorem Heap.after_comes {T : Target bits} {code : Compile.Entry} {stack : Nat} {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b))
+    (keep : Heap.Keepable b.address b.size) (r : Compile.ComesFrom T code (h, b) (h.back b apart keep) stack) : Compile.ComesFrom T code (h, b) (h.after b) stack := after_is apart keep ▸ r
 theorem Heap.after_keeps {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     Compile.Keeps bits (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 

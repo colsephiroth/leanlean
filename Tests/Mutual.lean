@@ -3,6 +3,7 @@ import LeanLean.Compiler.Within
 /-! Functions that call each other. -/
 
 namespace Tests.Mutual
+open LeanLean
 
 /-! ## Only registers -/
 
@@ -93,6 +94,26 @@ def Args.text (args : Args) : String := match args with
   | .none => ""
   | .more t .none => t.text
   | .more t rest => t.text ++ ", " ++ rest.text
+end
+
+/-! ## Asking for memory -/
+
+/-! Each of them holds a block while the other one runs, and then it goes back. -/
+mutual
+def holdSmall (n : Nat) : New Nat := do
+  match n with
+  | 0 => return 0
+  | n + 1 =>
+    let ⟨b, _⟩ ← Buf.new 32
+    let k ← holdLarge n
+    if k < 1000000 then return k + b.size else return 0
+def holdLarge (n : Nat) : New Nat := do
+  match n with
+  | 0 => return 0
+  | n + 1 =>
+    let ⟨b, _⟩ ← Buf.new 48
+    let k ← holdSmall n
+    if k < 1000000 then return k + b.size else return 0
 end
 
 /-! ## Functions that nobody proved to end -/

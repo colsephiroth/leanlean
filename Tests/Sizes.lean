@@ -85,7 +85,7 @@ theorem mark_memory (b : Buf bits) (h : 0 < b.size) (a : Address bits) (v : Byte
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) code b (mark b h) := by
   refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (Nat.le_refl 2) (by decide) ⟨trivial, trivial⟩ trivial
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, apart, -⟩ -
-    have begins : c.pc = place := begins
+    replace begins : c.pc = place := begins.trans (BitVec.add_zero _)
     have called : c.back = back := called
     have l₀ : m place = 1 := by
       have := loaded 0 (by decide)

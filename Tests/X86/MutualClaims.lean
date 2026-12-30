@@ -29,6 +29,9 @@ theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : P
     (small : 48 * deep t + 480 < 2 ^ 31) : Makes linux Rose.turned.code leanCounts desk (desk, w, P) t.turned others P (Rose.turned.room t) (48 * deep t + 480) :=
   Rose.turned.compiled t desk w others P h small
 
+/-- Asking for memory works as well. If there's no room for one of the blocks, all of them go back, and the answer is the error. -/
+theorem holdSmall_compiled (n : Nat) (heap : Heap) (n_fits : n < 2 ^ 64) (small : 48 * n + 136 < 2 ^ 31) : Runs linux holdSmall.code n (holdSmall n) heap (48 * n + 136) := holdSmall.compiled n heap n_fits small
+
 /-! ## If nobody proved that they end
 
 `once` gets all of them, and `together k` has all of them side by side. -/

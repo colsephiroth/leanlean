@@ -1,6 +1,7 @@
 import Tests.Mutual
 import LeanLean.Compiler.Making
 import LeanLean.Programs.Pool.Code
+import LeanLean.Programs.Heap.Code
 
 /-! Functions from `Tests/Mutual.lean` as x86-64 machine code: functions that call each other, for which Lean knows that they end. -/
 
@@ -23,5 +24,7 @@ compile_def Rose.turned
 compile_def allTurned
 compile_def Term.text
 compile_def Args.text
+compile_def holdSmall
+compile_def holdLarge
 
 end Tests.Mutual

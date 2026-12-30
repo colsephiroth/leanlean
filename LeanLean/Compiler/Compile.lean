@@ -1438,7 +1438,11 @@ where
       let (claim, proof) ← match claim.getAppFn.constName! with
         | ``ComesFrom => pure <| if isLib then (mkAppN (sized ``Comes) (bytes 6 |>.drop 1), mkAppN (sized ``Comes.of_from) ((bytes 6 |>.drop 1).push proof))
           else (mkAppN (sized ``Returns) (bytes 6 |>.drop 1), mkAppN (sized ``ComesFrom.returns) ((bytes 6 |>.drop 1) ++ #[proof, alone, mkConst ``True.intro]))
-        | _ => pure (mkAppN (sized ``Runs) (bytes 8 |>.drop 1), mkAppN (sized ``RunsFrom.runs) ((bytes 8 |>.drop 1) ++ #[proof, alone, .lam `y (← inferType (mkConst ``True)) (mkConst ``True.intro) .default]))
+        | _ =>
+          let proof := mkAppN (sized ``RunsFrom.runs) ((bytes 8 |>.drop 1) ++ #[proof, alone])
+          -- It's fine whatever comes back.
+          let .forallE _ (.forallE _ β _ _) _ _ ← whnf (← inferType proof) | throwError "I didn't expect this promise."
+          pure (mkAppN (sized ``Runs) (bytes 8 |>.drop 1), mkApp proof (.lam `y β (mkConst ``True.intro) .default))
       check name compiled (← mkForallFVars hyps claim) (← mkLambdaFVars hyps proof)
       if (← getEnv).contains (anywhere ++ `keeps) then
         let keeps := mkAppN (mkConst (anywhere ++ `keeps)) (first ++ hyps)
@@ -1769,8 +1773,6 @@ where
       let mut proof := proof
       for o in claims do
         if let some l := o.known.loop? then proof := proof.replaceFVar l.stack (← mkLambdaFVars o.known.params (← o.stackAt o.known.params))
-      -- What the function asks on the way can also be about an answer of its own.
-      for o in claims do if o.known.new?.isSome && k.loop?.isSome then proof := proof.replaceFVar o.known.tidy o.tidyIs
       -- Parts that are the same become one part in memory. That's far less for Lean to check.
       return ShareCommon.shareCommon' (linking proof)
     let (its, stackless) := (me_.its, k.loop?.isNone)
@@ -1803,7 +1805,8 @@ where
         let ihType ← withLocalDeclD `j nat fun j => do mkForallFVars #[j] (← mkArrow (← mkAppM ``LT.lt #[j, k_]) (mkApp Pk j))
         withLocalDeclD `smaller ihType fun ih => do
         withLocalDeclD `is (← mkEq (me_.measureAt params) k_) fun is => do
-          let w ← step k_ ih is
+          -- What the function asks on the way can also be about an answer of its own.
+          let w := claims.foldl (init := ← step k_ ih is) fun w o => if o.known.new?.isSome then w.replaceFVar o.known.tidy o.tidyIs else w
           let vars := #[k_, ih] ++ params ++ #[is] ++ its ++ rooms
           if one then
             let m := me_.measureAt params

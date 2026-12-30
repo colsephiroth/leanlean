@@ -128,12 +128,14 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
   let e := mkApp2 (sized ``Heap.after) w.heap b
   let came ← mkAppM ``Prod.mk #[w.heap, b]
   let inst (v : Expr) := do passing (← inferType v)
-  let (fn, h, stack, _, theirs) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
-  let promise := mkAppN (sized ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
+  let (fn, h, stack, claim, theirs) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
+  let from_ := claim.isAppOf ``ComesFrom
+  let promise := mkAppN (sized (if from_ then ``Heap.after_comes else ``Heap.after_returns)) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
   let common := #[r.target, ← inferType came, sized ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
-  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common)
-                                           yours := mkAppN (sized ``Returns.yours) common, keeps? := some (mkApp4 (sized ``Heap.after_keeps) w.heap b apart keep)
-                                           known := true }
+  let yours := if from_ then mkAppN (sized ``Works.yours) (common[:9].toArray ++ #[mkConst ``False, mkAppN (sized ``ComesFrom.works) common]) else mkAppN (sized ``Returns.yours) common
+  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized (if from_ then ``ComesFrom.whole else ``Returns.whole)) common)
+                                           yours, keeps? := some (mkApp4 (sized ``Heap.after_keeps) w.heap b apart keep)
+                                           here? := if from_ then some (``Answers.of_from, #[r.target]) else none, known := true }
   return (f.val, apart, keep)
 
 /-- What the reader writes for the heap's own permission. -/
