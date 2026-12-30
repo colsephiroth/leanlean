@@ -92,15 +92,17 @@ def textOf (entries : Array Read) : String :=
 def compare (old : String) (entries : Array Read) : Array String := Id.run do
   let now := textOf entries
   if old == now then return #[]
-  let was : Std.HashMap String Line := (old.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ l | none => m) {}
+  -- Lean can give several conditions the same name, like `inst`. So there can be more than one line for a place.
+  let was : Std.HashMap String (Array Line) := (old.splitOn "\n").foldl (fun m l => match Line.ofText? l with | some l => m.insert l.at_ ((m.getD l.at_ #[]).push l) | none => m) {}
   let mut out := #[]
   for e in entries do
     if was.contains (str e.name) && !e.isWhole && e.wrong.isEmpty then
       out := out.push s!"explained.txt: {str e.name} had all its words, and now some are missing."
       out := out ++ e.missing
     for l in e.kept do
-      if let some o := was[l.at_]? then
-        if o.lean != l.lean && o.words == l.words && l.words != "-" then
+      let before := was.getD l.at_ #[]
+      if let some o := before.find? (·.words == l.words) then
+        if !before.any (·.lean == l.lean) && l.words != "-" then
           out := out.push s!"explained.txt: {l.at_} says something else now, and its words are the same as before. It said: {o.lean} -- Now it says: {l.lean} -- Read the words again. If they still fit, `--keep` it."
   if out.isEmpty then out := #["explained.txt isn't up to date. `--keep` brings it there, and then the pull request shows what changed."]
   return out

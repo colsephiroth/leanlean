@@ -592,7 +592,7 @@ Tests.gcd / else | ee5b5dca | gcd (a - b) b
 Tests.gcd | 70963321 | def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b termination_by a + b
 Tests.gcd.arm.compiled | - | Tests.gcd.arm.compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns Arm.bare gcd.arm.code (a, b) (gcd a b)
 Tests.gcd.compiled | - | Tests.gcd.compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns X86.linux gcd.code (a, b) (gcd a b)
-Tests.gcd_eq / case1 | b339e49b | b = Nat.gcd 0 b
+Tests.gcd_eq / case1 | 59c9f5a7 | b = Nat.gcd 0 b
 Tests.gcd_eq / case2 | 2b535123 | a = a.gcd 0
 Tests.gcd_eq / case3 | 2e5b8dcf | gcd a (b - a) = a.gcd b
 Tests.gcd_eq / case4 | 9b8e432 | gcd (a - b) b = a.gcd b

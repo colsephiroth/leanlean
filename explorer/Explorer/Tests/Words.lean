@@ -102,4 +102,9 @@ A step has no words. -/
 #guard_msgs in
 run_cmd keep `twice id fun e => { e with missing := #["A step has no words."] }
 
+-- Two conditions with the same name. Each one is still there, so only the rest of the file is old.
+/-- info: explained.txt isn't up to date. `--keep` brings it there, and then the pull request shows what changed. -/
+#guard_msgs in
+run_cmd keep `twice (· ++ "\nit / inst | 1 | A\nit / inst | 1 | B\nold | 1 | C") fun e => { e with kept := e.kept ++ #[⟨"it / inst", "A", "1"⟩, ⟨"it / inst", "B", "1"⟩] }
+
 end Explorer.Tests
