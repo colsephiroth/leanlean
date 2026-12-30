@@ -5,6 +5,7 @@ import itertools
 import json
 import math
 import random
+import re
 import sys
 
 # Blocks of up to three pages, at this place.
@@ -1683,6 +1684,16 @@ def insert_var(v, vs):
     return vs if vs[at:at + 1] == [v] else vs[:at] + [v] + vs[at:]
 
 
+def small_divisors(n):
+    """The divisors of `n` from 2 up to its square root."""
+    return [x for x in range(2, n + 1) if x * x <= n and n % x == 0]
+
+
+def number_in(s):
+    """The number that a string says, if it says one: digits, and in between them there can be a `_`."""
+    return (int(s),) if s.isascii() and re.fullmatch("[0-9]+(_[0-9]+)*", s) else None
+
+
 def open_counts(xs, k):
     """How the count goes, letter by letter."""
     return list(itertools.accumulate(xs, lambda n, c: n + 1 if c == ord("(") else 0 if c == ord(")") else n + 2, initial=k))
@@ -1772,6 +1783,26 @@ MAKES = {
     "stretch?": ([NATS, "nat", "nat"], ("option", ("pair", "nat", "nat")), lambda xs, a, b: ((a, b),) if a <= b else None, lambda xs, a, b: CONS + 16, None),
     "other?": ([NATS, "nat", "nat"], ("option", "nat"), lambda xs, a, b: (a,) if a != b else None, lambda xs, a, b: 16, None),
     "EvenOdd.count": ([("pair", "nat", "nat"), "letter"], ("pair", "nat", "nat"), lambda n, d: (n[0] + (d % 2 == 0), n[1] + d % 2), lambda n, d: CONS + adds([n[d % 2]], 1), None),
+    # Loops over ranges, lists and the letters of a string, the way that Lean's own library writes them. What goes into a list is in an array first.
+    "firstTo": (["nat"], NATS, lambda n: list(range(1, n + 1)), lambda n: room_for(0) + pushes(n) + CONS * n, None),
+    "threes": (["nat"], NATS, lambda n: list(range(3, n + 1, 3)), lambda n: room_for(0) + pushes(n // 3) + CONS * (n // 3), None),
+    "smallDivisors": (["nat"], NATS, lambda n: small_divisors(n), lambda n: room_for(0) + pushes(n) + CONS * n, None),
+    "addAll": ([ARRAY], "nat", sum, lambda xs: 24 * (len(xs) + 1) + sum_room(0, *xs), None),
+    "fewOf": ([NATS, "nat"], NATS, lambda xs, n: xs[:n], lambda xs, n: room_for(0) + pushes(len(xs)) + (CONS * 4 + 32) * (len(xs) + 1), None),
+    "restOf": ([NATS, "nat"], NATS, lambda xs, n: xs[n:], lambda xs, n: room_for(0) + pushes(len(xs)) + (CONS * 4 + 32) * (len(xs) + 1), None),
+    "fromLarge": ([NATS, "nat"], NATS, lambda xs, n: list(itertools.dropwhile(lambda x: x < n, xs)), lambda xs, n: room_for(0) + pushes(len(xs)) + (CONS * 4 + 32) * (len(xs) + 1), None),
+    "paired": ([NATS] * 2, ("list", ("pair", "nat", "nat")), lambda xs, ys: list(zip(xs, ys)), lambda xs, ys: room_for(0) + pushes(len(xs)) + (CONS * 8 + 64) * (len(xs) + len(ys) + 1), None),
+    "noDivisors": (["nat"], "answer", lambda n: int(n >= 2 and not small_divisors(n)), lambda n: 256, None),
+    "anyThree": ([NATS], "answer", lambda xs: int(3 in xs), lambda xs: (CONS + 32) * (len(xs) + 1), None),
+    "partSum": ([ARRAY], "nat", lambda xs: sum(xs[1:]), lambda xs: sum_room(0, *xs), None),
+    "weighted": ([ARRAY], "nat", lambda xs: sum(i * x for i, x in enumerate(xs)), lambda xs: 256 + sum_room(0, *(i * x for i, x in enumerate(xs))) * 4, None),
+    "countA": (["text"], "nat", lambda s: s.count("a"), lambda s: 32, None),
+    "untilSpace": (["text"], LETTERS, lambda s: [ord(c) for c in s.split(" ")[0]][::-1], lambda s: CONS * len(s), None),
+    "anyDigit": (["text"], "answer", lambda s: int(any(c in "0123456789" for c in s)), lambda s: 0, None),
+    "onlyA": (["text"], "answer", lambda s: int(set(s) <= {"a"}), lambda s: 0, None),
+    "hasSpace": (["text"], "answer", lambda s: int(" " in s), lambda s: 0, None),
+    "pieces": (["text"], TEXTS, lambda s: s.split(" "), lambda s: room_for(0) + pushes(s.count(" ") + 1) + sum(32 + 2 * CONS + literal("") + NUMBER_TEXT * len(t) + joins("", *t) for t in s.split(" ")), None),
+    "number?": (["text"], ("option", "nat"), number_in, lambda s: 256 + 64 * len(s), None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -2155,6 +2186,16 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name in ("Making.firstTo", "Making.threes", "Making.smallDivisors", "Making.noDivisors"):
+                    xs[0] = few()
+                if name in ("Making.fewOf", "Making.restOf"):
+                    xs[1] = few()
+                if name == "Making.fromLarge" and xs[0]:
+                    xs[1] = random.choice([xs[1], random.choice(xs[0]) + random.randrange(2)])
+                if name == "Making.onlyA" and random.random() < 0.5:
+                    xs[0] = "a" * few()
+                if name == "Making.number?" and random.random() < 0.8:
+                    xs[0] = "".join(random.choice("0123456789_" if random.random() < 0.3 else "0123456789") for _ in range(few()))
                 if name in ("Making.power", "Making.raised", "Making.shifted"):
                     xs[1] = random.randrange(8) if name != "Making.shifted" else random.choice([few(), 64, random.randrange(100)])
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow") or name.startswith("Making.Bang.") and gets[0][0] in ("array", "list") and random.random() < 0.9:
