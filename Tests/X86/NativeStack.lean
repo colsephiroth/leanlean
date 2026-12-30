@@ -1,11 +1,12 @@
 import Tests.X86.CallsC
 import LeanLean.X86.Native
 
-/-! What happens if there isn't enough stack for a bit of C? Linux should stop the program. It's part of `lake exe native`, which starts itself once more for this, because the one that tries it is gone
-afterwards.
+/-! What happens if there isn't enough stack for a bit of C? Linux should stop the program, before the C changes anything that isn't its own. It's part of `lake exe native`. The code runs in a copy of the program,
+because whoever tries it is gone afterwards.
 
-It makes a stack of 65,536 boxes, with a page of 4,096 below it that nobody may touch, and a million boxes below that which belong to somebody else and are full of ones. `roomy` wants 200,000 boxes of
-stack. So without a check on the way down, it lands in the million. -/
+It gets a stack that's too small, with a page of 4,096 boxes below it that nobody may touch, and a million boxes below that which belong to somebody else and are full of ones. `roomy` and `handsLots` want 200,000
+boxes of stack. So without a check on the way down, they land in the million. The program and its copy share all of this memory, so the program sees what became of it. Lean has a message of its own
+for when a thread runs out of stack. The copy switches that off, so it just ends. -/
 
 namespace Tests.Stack
 open LeanLean Compile LeanLean.X86
@@ -15,34 +16,51 @@ def unchecked : List Byte := [
   0x48, 0x81, 0xec, 0xd8, 0x0c, 0x03, 0x00, 0x48, 0x8d, 0x44, 0x24, 0x90, 0x48, 0x89, 0x44, 0x24, 0x88, 0x48, 0x8b, 0x44, 0x24, 0x88, 0xc6,
   0x40, 0x08, 0x4d, 0x48, 0x8b, 0x44, 0x24, 0x88, 0x0f, 0xb6, 0x40, 0x08, 0x48, 0x01, 0xf8, 0x48, 0x81, 0xc4, 0xd8, 0x0c, 0x03, 0x00, 0xc3]
 
-/-- Runs some code that's like `roomy` on a stack of `size` boxes. If it comes back, the answer is how many boxes of somebody else's memory are different then. If it can't even begin, it's 2⁶⁴ - 1. -/
+/-- What the C compiler makes of `handsLots` if nobody tells it to go down for all calls at once. It touches the stack for its own 100,000 boxes, and not for the copy that it hands over. -/
+def uncheckedCopy : List Byte := [
+  0x41, 0x57, 0x41, 0x56, 0x53, 0x49, 0x89, 0xe3, 0x49, 0x81, 0xeb, 0x00, 0x80, 0x01, 0x00, 0x48, 0x81, 0xec, 0x00, 0x08, 0x00, 0x00, 0x48, 0xc7,
+  0x04, 0x24, 0x00, 0x00, 0x00, 0x00, 0x4c, 0x39, 0xdc, 0x75, 0xec, 0x48, 0x81, 0xec, 0xa0, 0x06, 0x00, 0x00, 0x48, 0x89, 0xfb, 0x31, 0xc0, 0xc6,
+  0x04, 0x04, 0x07, 0x48, 0xff, 0xc0, 0x48, 0x3d, 0x00, 0x04, 0x00, 0x00, 0x75, 0xf1, 0xbe, 0x01, 0x00, 0x00, 0x00, 0xba, 0x02, 0x00, 0x00, 0x00,
+  0xb9, 0x03, 0x00, 0x00, 0x00, 0x41, 0xb8, 0x04, 0x00, 0x00, 0x00, 0x41, 0xb9, 0x05, 0x00, 0x00, 0x00, 0x48, 0x89, 0xdf, 0x6a, 0x00, 0x6a, 0x06,
+  0xe8, 0x72, 0x00, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x10, 0x49, 0x89, 0xc6, 0x48, 0x81, 0xec, 0xa0, 0x86, 0x01, 0x00, 0x48, 0x8d, 0xb4, 0x24, 0xa0,
+  0x86, 0x01, 0x00, 0xb9, 0xd4, 0x30, 0x00, 0x00, 0x48, 0x89, 0xe7, 0xf3, 0x48, 0xa5, 0x48, 0x89, 0xdf, 0xe8, 0x67, 0x00, 0x00, 0x00, 0x48, 0x81,
+  0xc4, 0xa0, 0x86, 0x01, 0x00, 0x49, 0x89, 0xc7, 0x4d, 0x01, 0xf7, 0xbf, 0x01, 0x00, 0x00, 0x00, 0xbe, 0x02, 0x00, 0x00, 0x00, 0xba, 0x03, 0x00,
+  0x00, 0x00, 0xb9, 0x04, 0x00, 0x00, 0x00, 0x41, 0xb8, 0x05, 0x00, 0x00, 0x00, 0x41, 0xb9, 0x06, 0x00, 0x00, 0x00, 0x53, 0x6a, 0x07, 0xe8, 0x14,
+  0x00, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x10, 0x4c, 0x01, 0xf8, 0x48, 0x81, 0xc4, 0xa0, 0x86, 0x01, 0x00, 0x5b, 0x41, 0x5e, 0x41, 0x5f, 0xc3, 0x48,
+  0x0f, 0xaf, 0xf2, 0x48, 0x8d, 0x04, 0x3e, 0x49, 0x0f, 0xaf, 0xc8, 0x48, 0x01, 0xc8, 0x4c, 0x0f, 0xaf, 0x4c, 0x24, 0x08, 0x4c, 0x01, 0xc8, 0x48,
+  0x03, 0x44, 0x24, 0x10, 0xc3, 0x81, 0xe7, 0xff, 0x03, 0x00, 0x00, 0x0f, 0xb6, 0x44, 0x3c, 0x08, 0xc3]
+
+/-- Runs some code that's like `roomy` on a stack of `size` boxes. The answer is how many boxes of somebody else's memory are different then, and 2³² more if Linux stopped it. If it can't even begin, it's 2⁶⁴ - 1. -/
 macro "with_little_stack " c:ident " opaque " id:ident : command =>
   `(run_code $c in "void* (*)(void*)"
-    "({ void* mmap(void*, size_t, int, int, int, long); int mprotect(void*, size_t, int); int pthread_attr_init(void*); int pthread_attr_setstack(void*, void*, size_t); \
-        int pthread_create(unsigned long*, const void*, void* (*)(void*), void*); int pthread_join(unsigned long, void**); \
-        size_t others = 1 << 20, page = 4096; uint64_t changed = -1; unsigned long thread; _Alignas(16) char how[256]; void* answer; \
-        unsigned char* all = mmap(0, others + page + #1, 3, 0x22, -1, 0); \
+    "({ void* mmap(void*, size_t, int, int, int, long); int munmap(void*, size_t); int mprotect(void*, size_t, int); int pthread_attr_init(void*); int pthread_attr_setstack(void*, void*, size_t); \
+        int pthread_create(unsigned long*, const void*, void* (*)(void*), void*); int pthread_join(unsigned long, void**); int fork(void); void (*signal(int, void (*)(int)))(int); int waitpid(int, int*, int); void _exit(int); \
+        size_t others = 1 << 20, page = 4096; uint64_t changed = -1; unsigned long thread; _Alignas(16) char how[256]; void* answer; int ended; \
+        unsigned char* all = mmap(0, others + page + #1, 3, 0x21, -1, 0); \
         if (all != (void*)-1) { \
           for (size_t i = 0; i < others; i++) all[i] = 1; \
-          if (!mprotect(all + others, page, 0) && !pthread_attr_init(how) && !pthread_attr_setstack(how, all + others + page, #1) && \
-              !pthread_create(&thread, how, CODE, 0) && !pthread_join(thread, &answer)) { \
-            changed = 0; for (size_t i = 0; i < others; i++) changed += all[i] != 1; } } \
+          int copy = fork(); \
+          if (!copy) { signal(11, 0); _exit(!mprotect(all + others, page, 0) && !pthread_attr_init(how) && !pthread_attr_setstack(how, all + others + page, #1) && \
+              !pthread_create(&thread, how, CODE, 0) && !pthread_join(thread, &answer) ? 0 : 1); } \
+          if (copy > 0 && waitpid(copy, &ended, 0) == copy && (ended == 0 || (ended & 127) == 11)) { \
+            changed = ended ? 1ull << 32 : 0; for (size_t i = 0; i < others; i++) changed += all[i] != 1; } \
+          munmap(all, others + page + #1); } \
         changed; })"
     opaque $id (size : UInt64) : BaseIO UInt64)
 
 with_little_stack roomy.code opaque withOurs
 with_little_stack unchecked opaque withUnchecked
-
-/-- This is what the second program does. -/
-def second (which : String) : IO Unit := do IO.println (← if which = "unchecked" then withUnchecked 65536 else withOurs 65536)
+with_little_stack handsLots.code opaque withOurCopy
+with_little_stack uncheckedCopy opaque withUncheckedCopy
 
 def main : IO Unit := do
-  let run (which : String) := do IO.Process.output { cmd := (← IO.appPath).toString, args := #["too little stack", which] }
-  -- 128 and 11: Linux stopped it, because it touched something that it may not.
-  let ours ← run "ours"
-  unless ours.exitCode = 139 && ours.stdout.isEmpty do throw (.userError s!"C went past the end of the stack, and nobody stopped it: {ours.exitCode}, {ours.stdout}")
-  let other ← run "unchecked"
-  unless other.exitCode = 0 && other.stdout = "9\n" do throw (.userError s!"the test itself: the C without a check should go past the end, and it says {other.exitCode}, {other.stdout}")
-  IO.println "roomy, C that wants more stack than there is: Linux stops it. Without a check on the way down, it changes 9 boxes of somebody else's memory"
+  -- 2³²: Linux stopped it, because it touched something that it may not, and nothing had changed by then.
+  for (what, answer) in [("roomy", ← withOurs 65536), ("handsLots", ← withOurCopy 131072)] do
+    unless answer = 2 ^ 32 do throw (.userError s!"{what} went past the end of the stack, and nobody stopped it in time: {answer}")
+  -- Without a check, the second one gets stopped too, but only after it has changed a lot. How much exactly depends on what else lies on the stack.
+  let (one, two) := (← withUnchecked 65536, ← withUncheckedCopy 131072)
+  unless one = 9 do throw (.userError s!"the test itself: roomy without a check should go past the end, and it says {one}")
+  unless two &&& 0xffffffff00000000 = 2 ^ 32 && 60000 < two &&& 0xffffffff do throw (.userError s!"the test itself: handsLots without a check should go past the end, and it says {two}")
+  IO.println s!"roomy and handsLots, C that wants more stack than there is: Linux stops it. Without a check on the way down, they change {one} and {two &&& 0xffffffff} boxes of somebody else's memory"
 
 end Tests.Stack

@@ -41,7 +41,8 @@ def now : CommandElabM (Array Row) := liftTermElabM do
     -- `f.arm.cost` is for Arm, so with the whole name in front there's no need to know which chip it is.
     let some cost ← LeanLean.Compile.Costs.costOf? x64 name | throwError "There's no '{name}.cost'."
     let room := match cost.room with | none => "?" | some n => if cost.turns == "" then n else s!"{n}: {cost.turns}"
-    rows := rows.push { function := name.toString, bytes := cost.bytes, stack := cost.stack, room }
+    let cs ← LeanLean.Compile.Costs.trustedC (name ++ `compiled)
+    rows := rows.push { function := name.toString, bytes := cost.bytes, stack := cost.stack ++ (if cs.isEmpty then "" else " (C: " ++ ", ".intercalate (cs.map fun (g, n) => s!"{g} {n}") ++ ")"), room }
   -- A whole program is a file with a promise about it.
   let programs := env.constants.fold (init := #[]) fun l name _ => match name with
     | .str p "file" => if env.contains (p ++ `prints) || env.contains (p ++ `plays) then l.push name else l
@@ -52,6 +53,7 @@ def now : CommandElabM (Array Row) := liftTermElabM do
 
 def head : String := "What every compiled function costs. The build checks these numbers, and Costs.lean says how to change them. `gcd.arm` is `gcd` for Arm, and the others are for x86-64.
 The stack and the new memory are what it needs at most, in boxes of one byte, and it can depend on the input. A ? is for something that the claim doesn't say.
+`(C: mixHash 0)` says that it calls C, and that the stack is only right if `mixHash` needs at most 0 boxes of it. That's somebody's word, and nobody has proved it.
 
 function | bytes of code | stack | new memory
 "

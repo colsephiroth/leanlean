@@ -1810,14 +1810,14 @@ You see it when you hover over `f.code`, `f.compiled`, or the `f` in `compile_de
 
 ```lean
 #cost gcd           -- 'gcd' costs 71 bytes of code, no stack, no new memory. That's proved.
-#cost factorial     -- at most `32 * n + 32` boxes of stack, no new memory. That's proved.
+#cost factorial     -- at most `32 * n + 32` boxes of stack, no new memory. That's proved if 'product' needs at most 0 boxes of stack. It's C, and that number is somebody's word, so nobody has proved it.
 #cost Making.half   -- 304 boxes of stack, at most `Making.half.room xs` boxes of new memory (40 for each turn of `loop`, 24 for each turn of `reverseAux`)
 #cost Making.oneMore   -- at most `Making.oneMore.room xs x` boxes of new memory (a block for an array)
 #cost gcd for arm   -- That's proved.
 ```
 
 - **Math:** stack(gcd, (a, b)) = room(gcd, (a, b)) = 0, stack(factorial, n) = 32n + 32, and room(half, xs) = 40|xs| + 24|xs|. For `oneMore`, room(xs, x) = rowRoom(24 + 8 · (|xs| + 1)).
-- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself. How big a block for an array has to be depends on the array, so there it only says how many blocks.
+- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself. How big a block for an array has to be depends on the array, so there it only says how many blocks. `factorial` calls `product`, which is C here, and how much of the stack that needs is somebody's word. `#cost` looks at the claim itself, so a `gcd.cost` that somebody wrote by hand gets an error.
 
 So a proof can use them. Here are two ways to halve every number in a list, `half` with a `map` and `halve` as a function that calls itself:
 
@@ -1875,7 +1875,18 @@ theorem lowByte_is_right (real : RealChip) (x : UInt64) : Returns (linuxOn real)
 - **Math:** for every x, lowByte.code comes back from x with x mod 2⁸, on any real chip
 - **English:** a byte leaves 56 bits of a register over. The rules for calls say that C may leave anything in those, on x86-64 and on Arm. But `Returns` is about the whole register, with zeros in front. So `c_code` lets the C compiler make one more function around yours, which gives back a `uint64_t`, and takes the bytes of that. Then C that's right can meet its condition. For `lowByte` that's one instruction, and often it's none. Alone, the bytes of `lowByte` could never meet it: `plain_bytes_leave_something` proves that for every real chip.
 
-This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. Nobody checks that number. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+Structures work too. Ours puts each number in a register of its own, and C packs two `uint32_t` into one, or puts a larger structure on the stack. So the function around yours gets the numbers one by one, and lets C put the structure together:
+
+```lean
+@[noinline] def addTwo (p : UInt32 × UInt32) : UInt64 := p.1.toUInt64.wrappingAdd p.2.toUInt64
+
+c_code addTwo stack 0 := "struct two { uint32_t a, b; }; uint64_t addTwo(struct two t) { return (uint64_t)t.a + t.b; }"
+```
+
+- **Math:** addTwo(a, b) = a + b, for a, b < 2³²
+- **English:** the bytes take `a` and `b` from two registers, as our code hands them over. The C has to take as many numbers as the Lean function has, and answer with as many. Otherwise there's an error, because it would calculate with whatever is in a register that nobody filled.
+
+This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. That number is somebody's word. There's only an error if it's less than what the C compiler itself writes down for one function in there. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
 
 ### Lean's own names and expressions
 
