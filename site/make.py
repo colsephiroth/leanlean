@@ -339,7 +339,10 @@ def says_what(i):
 def claims(i):
     """The same, for a theorem. A whole program has all its memory to itself, so where a value goes in there is nobody else's business: that's what `unless` is for."""
     names = {j for k in same[same[i][0]] for j in says[k]}
-    return says_what(i) & ~sum(BIT[t] for t in trusts if theorem(i) and names & set(ideas[t].get("unless", [])))
+    return (says_what(i) | (BIT["c-code"] if theorem(i) and other_code(names) else 0)) & ~sum(BIT[t] for t in trusts if theorem(i) and names & set(ideas[t].get("unless", [])))
+def other_code(names):
+    """Does a claim with these names in it leave some code to somebody else? Then it's about a real chip, because C may use instructions that we don't describe, and it names code that has no claim of its own."""
+    return bool(names & {"LeanLean.X86.RealChip", "LeanLean.Arm.RealChip"}) and any(j.endswith(".code") and j.removesuffix("code") + "compiled" not in ours for j in names if j in ours)
 def rests_on(i):
     """The trusted ideas that a definition or a theorem rests on, one bit each."""
     return finish(claims(i) | (BIT["checker"] if any(theorem(k) or ours[k]["axioms"] for k in same[i]) else 0))

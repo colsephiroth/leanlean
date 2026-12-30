@@ -2963,6 +2963,11 @@
    "name": "64-bit Arm chips, as we describe them",
    "state": "trusted",
    "how": "Tested, not proved",
+   "marks": [
+    "LeanLean.Arm.chip",
+    "LeanLean.Arm.bare",
+    "LeanLean.Arm.bareOn"
+   ],
    "does": "The same for Arm: what each of twenty-eight instructions does, which bytes it has, and how functions call each other. It's written by hand after Arm's manual.",
    "why": "A proof is about a description. No proof can show that the description matches the metal.",
    "extra": "The goal is Lean on an ordinary PC with an x86-64 chip. Arm is here because it shows early when a habit of that one chip slips into the parts for every chip. It's also what a Raspberry Pi has, if Lean should run without Linux one day.",
