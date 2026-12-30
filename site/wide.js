@@ -72,7 +72,7 @@ function claim(d, link) {
 /** How the proof goes. */
 function proof(d, c) {
   const all = some(d.steps), one = all.length == 1 && !entries(d, 'Proof').length, plan = text(d, 'Proof');
-  return `${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`<pre>${c.lean(all[0].says)}</pre>${goes(all[0], c)}`, plan ? { why: plan } : null, of(d, 'Proof', ''), c)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}`;
+  return `${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`${all[0].says ? `<pre>${c.lean(all[0].says)}</pre>` : `<p class="lab">${esc(all[0].label)}<span class="kind">, ${KINDS[all[0].kind] || 'a step'}</span></p>`}${goes(all[0], c)}`, plan ? { why: plan } : null, of(d, 'Proof', ''), c)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}`;
 }
 /** A claim about the machine code. The one for the other chip says the same about other bytes, so it only gets a link. */
 function coded(l, link, made) {
