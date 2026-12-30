@@ -14,6 +14,8 @@ compile_def getD
 compile_def lastOr
 compile_def size
 compile_def none?
+compile_def noItems
+compile_def firstOr
 compile_def sum
 compile_def sumByPlace
 compile_def sumFrom
