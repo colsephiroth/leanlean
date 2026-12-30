@@ -179,7 +179,7 @@ ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
     "polynomialOnce", "polynomialTwice", "lowByteToo", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
-    *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "six", "less", "Turned.getX", "firstX", "Twig.getX", "sum"))}
+    *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
 
 
 def exactly(codes, known, without, what):
@@ -190,7 +190,7 @@ def exactly(codes, known, without, what):
 
 
 # The kinds of tests, and in the lines from Lean each function has one of these in front.
-KINDS = ["code", "heap", "value", "row", "make", "refs", "hand", "new", "algebra"]
+KINDS = ["code", "heap", "value", "row", "make", "refs", "hand", "new", "algebra", "kept"]
 
 
 def read_function(kind, parts, found):
@@ -670,8 +670,8 @@ VALUES = {
     *("Values." + n for n in (
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
-        "inOrder.decided instDecidableEqShape.decEq.decided Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
-    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
+        "inOrder.decided instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
+    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
 def check_values(codes, without, call, blocks_memory, same_memory, on):
@@ -769,6 +769,16 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
         if name == "Term.eval":
             t = term(random.randrange(6))
             return [x, y, v.term(t)], evaluate(t, x, y), deep(t)
+        if name.startswith("Hashed"):
+            # The number of nodes comes first, and nobody here has to work it out again.
+            is_deep, at_, nodes = False, NIL, 1
+            for _ in range(random.randrange(20)):
+                is_deep, nodes = random.random() < 0.5, nodes + 1
+                at_ = v.cell(1, [at_], [(8, nodes), (1, is_deep)])
+            return [at_], nodes if name == "Hashed.size" else is_deep, 0
+        if name.startswith("Coin"):
+            c = random.randrange(2)
+            return [c], 2 * (5 + c) if name == "Coin.twice" else c == 0, 0
         if name == "Meters.add":
             return [x, y], x + y, 0
         if name == "Even.sum":
@@ -807,7 +817,8 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
                 "anyInts": lambda: (lambda xs: (v.list(xs, lambda i: bare(i % 2**32)), bool(xs)))([random.randrange(-2**31, 2**31) for _ in word(4)]),
                 "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.number(x), y),
                 "Turned.getX": lambda: (turned((x, y)), x), "firstX": lambda: (lambda ps: (v.list(ps, turned), ps[0][0] if ps else 0))([(anything(), anything()) for _ in word(4)]),
-                "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])()}[name.removeprefix("RefusedNative.")]()
+                "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])(),
+                "Late.getX": lambda: random.choice([(NIL, 0), (turned((x, y)), x)])}[name.removeprefix("RefusedNative.")]()
             return [at_, *([y] if name == "RefusedNative.afterFloat" else [])], want, 0
         if name == "Rose.child":
             more = [(anything(), []) for _ in word(4)]
@@ -1147,10 +1158,20 @@ def build(kind, x, known):
         if id(x) not in known:
             known[id(x)] = Ref(build(kind[1], x.it, known))
         return known[id(x)]
+    if kind == "kept":
+        # One of Lean's names, levels or expressions, the way `Tests/Exprs.lean` writes it. The number that Lean worked out is what's inside first.
+        if "nat" in x:
+            return build("nat", x["nat"], known)
+        if "text" in x:
+            return build("text", x["text"], known)
+        if not x["links"] and not x["inside"]:
+            return bare(x["tag"])
     key = repr((kind, x))
     if key in known and random.random() < known["often"]:
         return known[key]
-    if kind in ("nat", "int"):
+    if kind == "kept":
+        out = Cell(x["tag"], [build("kept", y, known) for y in x["links"]], bytes(x["inside"]) + random.randbytes(-len(x["inside"]) % 8))
+    elif kind in ("nat", "int"):
         out = Big(x)
     elif kind == "word":
         out = Cell(0, [], x.to_bytes(8, "little"))
@@ -1312,6 +1333,17 @@ class Pool:
                 sys.exit("That's another kind of error.")
             return "error", self.read("text", self.word(link(0) + 8))
         return None if w == NIL else (self.read(kind[1], link(0)),)
+
+    def is_kept(self, w, x):
+        """Is this word one of Lean's names, levels or expressions, with the right number in each cell?"""
+        if "nat" in x or "text" in x:
+            kind, y = next(iter(x.items()))
+            return self.read(kind, w) == y
+        if not x["links"] and not x["inside"]:
+            return w == bare(x["tag"])
+        inside = w + 8 + 8 * len(x["links"])
+        return w % 2 == 0 and self.word(w + 7, 1) == x["tag"] and self.word(w + 6, 1) == len(x["links"]) and all(self.word(inside + i, 1) == b for i, b in enumerate(x["inside"])) \
+            and all(self.is_kept(self.word(w + 8 + 8 * i), y) for i, y in enumerate(x["links"]))
 
     def large(self, w):
         """The number in this block."""
@@ -2257,6 +2289,52 @@ def check_algebra(codes, cases, call, blocks_memory, now, same_memory, on):
         sys.exit(f"That wasn't a good test: memory or the stack ran out {ran_out} times.")
     print(f"{name}, a whole part of Lean itself ({len(code)} bytes): the same answer as Lean's own code for {len(cases) - ran_out} formulas {on}, with {products} products in all, and up to {longest} in one. For "
           f"{ran_out} others memory or the stack ran out. Every count was right afterwards.")
+
+
+def check_kept(codes, cases, call, blocks_memory, now, same_memory, on):
+    """Functions that look into Lean's own names, levels and expressions, most of them from Lean itself. The values come from Lean, each with the number that Lean worked out for it, and so do the right
+    answers, which are those of the same functions when Lean compiles them. Many of the values have parts in common, and somebody else may have some of them too."""
+    done, ran_out, most = collections.Counter(), 0, 800
+    for value, answers in cases:
+        high = answers.pop("high", ["", 0])[1]
+        for name, (kind, right, *more) in answers.items():
+            stacks, code = codes[name]
+            known = {"often": random.choice([0, 0.5, 1])}
+            args = [x if isinstance(x, int) else build("kept", x, known) for x in (value, *more)]
+            theirs = [build("kept", x, known) for x in random.sample([value, *value["links"]], random.randrange(2)) if known["often"]]
+            pool = Pool(blocks_memory, [w for w, x in zip(args, (value, *more)) if not isinstance(x, int)] + theirs, unused := random.choice([0, 8, 64, most]), WHOLE)
+            words = [pool.where(w) for w in args]
+            stack = stacks[min(high, len(stacks) - 1)]
+            if kind == "register":
+                # It only looks, so all of the memory stays as it was.
+                if not number(call(name, stack, code, *words), right):
+                    sys.exit(f"{name} gave another answer than Lean's own code.")
+                same_memory(name)
+            else:
+                before = bytes(blocks_memory)
+                w = call(name, stack, code, WHOLE, *words)[0]
+                blocks_memory[:] = now()
+                same_memory(name)
+                theirs = [pool.where(t) for t in theirs]
+                pool.right(name, theirs + [w] * (w != 0))
+                if w == 0:
+                    ran_out += 1
+                    if unused == most:
+                        sys.exit(f"{name} said that memory ran out, and there was enough.")
+                elif not (pool.is_kept(w, right) if kind == "same" else w == bare(right)):
+                    sys.exit(f"{name} gave another answer than Lean's own code.")
+                at_ = WHOLE + DESK
+                for a, size in [*pool.tiles, (WHOLE + len(blocks_memory), 0)]:
+                    if before[at_ - WHOLE:a - WHOLE] != blocks_memory[at_ - WHOLE:a - WHOLE]:
+                        sys.exit(f"{name} changed something outside of the pool.")
+                    at_ = a + size
+            done[name] += 1
+    if set(done) != set(codes) or min(done.values()) < 100:
+        sys.exit("Not every function that looks into Lean's own values was tried.")
+    if not 100 < ran_out < done.total() // 4:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
+    print(f"{len(codes)} functions that look into Lean's own names, levels and expressions ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): the same answers as Lean's own code, "
+          f"{done.total()} times {on}. Memory ran out in {ran_out} of them, never when there was enough. Every count was right afterwards.")
 
 
 def push(r, x):

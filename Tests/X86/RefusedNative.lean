@@ -339,6 +339,25 @@ error: So far I can't look into a value of type 'Tests.RefusedNative.Twig', or m
 #guard_msgs in
 use_compiled Twig.getX
 
+/-! Here somebody gives a type a computed field later on, with Lean's own function for that. If it had been there from the start, it would be fine. But `Late.getX` already goes by the cell without it. -/
+
+inductive Late where
+  | none
+  | some (x y : UInt64)
+def Late.getX (l : @& Late) : UInt64 := match l with | .some x _ => x | .none => 0
+compile_def Late.getX
+
+def Late.sum : Late → UInt64 | .some x y => x.wrappingAdd y | .none => 0
+open Lean in
+run_meta do
+  modifyEnv (Elab.ComputedFields.computedFieldAttr.ext.addEntry · ``Late.sum)
+  Elab.ComputedFields.setComputedFields #[(``Late, #[``Late.sum])]
+/--
+error: So far I can't look into a value of type 'Tests.RefusedNative.Late', or make one. Something else takes the place of its constructors than before, so the type doesn't say what's in memory.
+-/
+#guard_msgs in
+use_compiled Late.getX
+
 /-! ## Proved by hand, and fine
 
 All of this is only about tricks. Whoever proves a claim of their own can use it, and it doesn't matter where the bytes come from. -/

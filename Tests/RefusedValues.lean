@@ -118,58 +118,46 @@ compile_def Vec.head
 
 /-! ## Constructors that never run
 
-Lean's compiler can put something else in the place of a constructor. Then the type doesn't say what's in memory, and code that goes by the type would read the wrong boxes. The one for `Hashed.isDeep` would give back a piece
-of `nodes`, and `X86/NativeValues.lean` shows it doing that. -/
+Lean's compiler can put something else in the place of a constructor. Then the type doesn't say what's in memory, and code that goes by the type would read the wrong boxes. For a type with a computed field, `hiddenIn` says
+what else is in the cell, and `Values.lean` has some of those. Everything else is refused. -/
 
+/-- There's no cell for `Level.zero`, so its number isn't in memory. And Lean doesn't say how it makes that number. -/
+def levelData (l : @& Lean.Level) : UInt64 := l.data
+/--
+error: This isn't in memory, because a constructor without fields has no cell:
+  Lean.Level.zero.data
+Lean works it out with 'Lean.Level.mkData', and doesn't say what that does. So I can't tell which number it is.
+-/
+#guard_msgs in
+compile_def levelData
+
+/-- Here the number would have to be worked out too, because nobody made this value yet. -/
+def askNew (h : @& Hashed) : UInt64 := (Hashed.one true h).nodes
 /--
 error: I can't turn this into x86-64 code yet:
-  h
-So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+  (Hashed.one true h).nodes
+Lean works this out when it makes a value, and so far I can only load it from one that's there already.
 -/
 #guard_msgs in
-compile_def Hashed.isDeep
+compile_def askNew
 
-/-- It's the same without the `@&`. -/
-def keepsHashed (h : Hashed) : Bool := match h with | .leaf => false | .one deep _ => deep
-/--
-error: So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
--/
-#guard_msgs in
-compile_def keepsHashed
-
-def firstHashed (hs : @& List Hashed) : Bool := match hs with | .one deep _ :: _ => deep | _ => false
-/--
-error: I can't turn this into x86-64 code yet:
-  hs.head
-So far I can't look into a value of type 'Tests.Values.Hashed', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
--/
-#guard_msgs in
-compile_def firstHashed
-
-/-- One of Lean's own types. Whether it's a `have` is in the cell, behind a number with the hash in it. -/
-def isHave (e : @& Lean.Expr) : Bool := match e with | .letE _ _ _ _ nondep => nondep | _ => false
+/-- This has a number more in the cell, just like a computed field. But it isn't one, and nobody could say what it is. -/
+inductive Marked where
+  | one (x : UInt64)
+  | two (x y : UInt64)
+inductive Marked._impl where
+  | one (mark x : UInt64)
+  | two (x y : UInt64)
+unsafe def Marked.one._override (x : UInt64) : Marked := unsafeCast (Marked._impl.one (x.wrappingAdd 1) x)
+attribute [implemented_by Marked.one._override] Marked.one
+def Marked.get (m : @& Marked) : UInt64 := match m with | one x => x | two x _ => x
 /--
 error: I can't turn this into x86-64 code yet:
-  e
-So far I can't look into a value of type 'Lean.Expr', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
+  m
+So far I can't look into a value of type 'Tests.Values.Marked', or make one. When a program runs, 'Tests.Values.Marked.one._override' takes the place of 'Tests.Values.Marked.one', so the type doesn't say what's in memory.
 -/
 #guard_msgs in
-compile_def isHave
-
-/-- A choice between names can have a computed field too. -/
-inductive Coin where
-  | heads
-  | tails
-with
-  @[computed_field] worth : Coin → UInt64
-    | .heads => 5
-    | .tails => 6
-def Coin.isHeads (c : Coin) : Bool := match c with | heads => true | tails => false
-/--
-error: So far I can't look into a value of type 'Tests.Values.Coin', or make one. It has a computed field, and Lean makes it with constructors that keep that field too, so the type doesn't say what's in memory.
--/
-#guard_msgs in
-compile_def Coin.isHeads
+compile_def Marked.get
 
 /-! Anybody can do that to a type of their own. -/
 

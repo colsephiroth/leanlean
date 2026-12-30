@@ -15,6 +15,7 @@ Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (
 import collections
 import ctypes
 import functools
+import json
 import mmap
 import os
 import random
@@ -23,7 +24,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 # The same places as in CasesX86.lean.
@@ -82,7 +83,7 @@ def rest(pid):
     return out.raw
 
 
-cases, planted, ended, found, formulas, lean = [], [], False, {k: {} for k in KINDS}, [], []
+cases, planted, ended, found, formulas, lean, tries = [], [], False, {k: {} for k in KINDS}, [], [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -93,6 +94,8 @@ for line in sys.stdin:
         ended = True
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
+    elif kind == "try":
+        tries.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
     elif kind == "lean":
         lean.append(parts)
     else:
@@ -371,6 +374,7 @@ check_fresh(found["new"], found["hand"], ONLY_ARM, call, before_new, memory[BLOC
 
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
+check_kept(found["kept"], tries, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: os.pread(box, WHOLE_SIZE, WHOLE), same_memory, "on this chip")
 check_tall(found["code"], functools.partial(call, at_=TOWER, size=TOWER_SIZE), same_memory, "on this chip")
 
 os.kill(pid, signal.SIGKILL)

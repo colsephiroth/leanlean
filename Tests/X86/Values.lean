@@ -45,6 +45,10 @@ compile_def far
 compile_def Path.length
 compile_def Even.sum
 compile_def Rose.child
+compile_def Hashed.isDeep
+compile_def Hashed.size
+compile_def Coin.isHeads
+compile_def Coin.twice
 
 /-! This is what the claims look like. `At leanLayout xs` is a place where `xs` is. How much stack a function needs can depend on the value: on the length of a list, or on how deep a tree is. -/
 

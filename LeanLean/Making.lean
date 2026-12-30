@@ -116,6 +116,8 @@ structure Piece' where
   place  : Nat
   /-- It's a number, and it has been loaded. -/
   got    : Bool := false
+  /-- For a computed field: `x.hash`, and `v` is only a name for it. -/
+  hidden? : Option Expr := none
   deriving Inhabited
 
 /-- A value that has a name. -/
@@ -1496,6 +1498,22 @@ def rolesHere (c : ConstructorVal) (args : Array Expr) : MetaM (Array Role × Op
   if let some x := args[c.numParams + i]? then if ← isGoneType (← inferType x) then return (roles.map fun _ => .gone, none)
   return (roles, some i)
 
+/-- Give the computed fields in the cell of `now` a name, and go on with all its parts. -/
+def withParts (now : Expr) (roles : Array Role) (fields : Array Expr) (k : Array Piece' → MakeM Expr) : MakeM Expr := do
+  let first ← hiddenOf now
+  let rec go (l : List Expr) (done : Array Expr) : MakeM Expr := do
+    match l with
+    | x :: l => imagining (.mkSimple x.getAppFn.constName!.getString!) (← whnf (← inferType x)) x fun v => go l (done.push v)
+    | [] =>
+      let there := (roles.zip (done ++ fields)).zipIdx.filter (·.1.1 != .gone)
+      k (there.zipIdx.map fun (((r, v), i), j) => { v, role := r, offset := 0, place := j, hidden? := first[i]? })
+  go first.toList #[]
+
+/-- Say `v.hash` with its name wherever it's about a value that's in a cell. After a `match` on `v`, that's `(pre.str s).hash`, and it would look as if somebody made a new value and asked for its hash. -/
+def Now.byName (s : Now) : Now :=
+  let names := s.known.flatMap fun k => match k.now? with | some (_, _, parts) => parts.toList.filterMap fun p => p.hidden?.map (·, p.v) | none => []
+  if names.isEmpty then s else { s with cur := s.cur.replace fun e => if e.isApp then names.lookup e else none }
+
 /-- Is `v` a value that has a name, or a link in a cell? -/
 def Now.isValue (s : Now) (v : Expr) : Bool := v.isFVar && ((s.knownFor v).isSome || s.isIn v)
 
@@ -1973,6 +1991,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       | .done => if m == .linked || isSmall v then ready (.again (b.instantiate1 v) none) else return { todo := .bind, e := v, fill := fun z => .letE n t z b nd, whole := false }
       | _ => return spot.inside fun z => .letE n t z b nd
   | _ =>
+  -- A number that Lean worked out when the value was made. It's in the cell.
+  if let some x ← asksHidden? e then return ← hidden s e x
   let native ← isNative (← inferType e)
   if e.isFVar then
     if (s.knownFor e).isSome || s.isIn e then return ← if linked || !native then ready .done else ready (.unbox e)
@@ -2684,6 +2704,21 @@ partial def boxedIn (s : Now) (e : Expr) (args : Array Expr) : MetaM (Option Spo
     | _ => return some (spot.inside put)
   return none
 
+/-- The computed field `e`, of the value `x`. Once it's clear which constructor that is, there's a name for it. -/
+partial def hidden (s : Now) (e x : Expr) : MetaM Spot := do
+  let put (z : Expr) := mkApp e.appFn! z
+  if let some (.ctorInfo c) := x.getAppFn.constName?.bind (← getEnv).find? then
+    if (← hiddenIn c.name).isEmpty then return { todo := .again (← workedOut e) none, e }
+    throwError "This asks a new value for something that Lean works out when it makes one. So far I can't do that:{indentExpr e}"
+  let spot ← find s x true
+  unless spot.todo matches .done do return spot.inside put
+  let some { now? := some (now, is, parts), .. } := s.knownFor x | return { todo := .look x, e }
+  let there (new h : Expr) : MetaM Spot := do
+    let f ← withLocalDeclD `z (← inferType x) fun z => do mkLambdaFVars #[z] (put z)
+    return { todo := .again new (some (saying (← mkEq e new) (← mkCongrArg f h))), e }
+  let some p := parts.find? fun p => p.hidden?.any (·.getAppFn == e.getAppFn) | there (put now) is
+  there p.v is
+
 /-- Field `i` of the structure `b`. -/
 partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := do
   let e' ← withConfig (fun c => { c with zetaDelta := false, proj := .yes }) (whnfCore e)
@@ -3100,7 +3135,10 @@ def Spot.changing (s : Spot) (type : Expr) : MetaM (Option Expr) := do
       if ← makesSense new then some <$> mkLambdaFVars #[z, is] new else return none
 
 /-- Remember that a number is said in another way from here on. -/
-def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr × Expr × Expr) := match same? with
+def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : MetaM (List (Expr × Expr × Expr)) := do
+  -- The count says a computed field with the constructor, once that's clear.
+  if (← asksHidden? e).isSome then return s.said
+  return match same? with
   | some h =>
     -- Two ways to write a large number are better not mixed: Lean could take forever to see that they're the same.
     -- A power or a shift is a product or a division from here on, for the count too.
@@ -3112,7 +3150,7 @@ def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : List (Expr 
 def Now.swap (s : Now) (type : Expr) (fill : Expr → Expr) (e e' : Expr) (same? : Option Expr) : MakeM Now := do
   let m ← read
   let y := ghostOut m.yType m.y
-  let said := s.renamed type e e' same?
+  let said ← s.renamed type e e' same?
   let (cur, same) ← match same? with
     | none => pure (fill e', s.same)
     | some h =>
@@ -3454,7 +3492,7 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let motiveOf (p : Expr → MetaM Expr) : MetaM Expr := withLocalDeclD `x kn.type fun x => do mkLambdaFVars #[x] (← p x)
   let madeIn (x : Expr) := madeOfValue kn.type x
   let bool := mkConst ``Bool
-  let kindsOf (c : Name) : MetaM (Array Role) := return (← rolesOf c).filter (· != .gone)
+  let kindsOf (c : Name) : MetaM (Array Role) := return (← rolesInCell c).filter (· != .gone)
   let bares ← info.ctors.filterM fun c => return (← kindsOf c).isEmpty
   let cells := info.ctors.filter (!bares.contains ·)
   let bareIs (x : Expr) (b : Bool) : MetaM Expr := return eqOf bool (mkApp (mkConst ``Made.bare) (← madeIn x)) (toExpr b)
@@ -3466,13 +3504,11 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let goOn (c : Name) (p h : Expr) (free : Bool) (real? : Option Expr) : MakeM Expr := do
     noting p h fun h => withFields h #[] fun fields is => do
       let now := mkAppN (ctorOf c) fields
-      let roles ← rolesOf c
-      let there := (roles.zip fields).filter (·.1 != .gone)
-      let kinds := there.toList.map fun (r, _) => match r with | .inside n => LeanLean.Kind.inside n | _ => .linked
-      let mut parts := #[]
-      for ((r, x), j) in there.zipIdx do
-        let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit j)) | throwError "I can't work out where the parts of '{c}' are."
-        parts := parts.push { v := x, role := r, offset := off.nat?.getD (off.rawNatLit?.getD 0), place := j }
+      withParts now (← rolesInCell c) fields fun there => do
+      let kinds := there.toList.map fun p => match p.role with | .inside n => LeanLean.Kind.inside n | _ => .linked
+      let parts ← there.mapM fun p => do
+        let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) (kinds.map toExpr)) (mkNatLit p.place)) | throwError "I can't work out where the parts of '{c}' are."
+        return { p with offset := off.nat?.getD (off.rawNatLit?.getD 0) }
       notingSizes v now is do s.turnedOut v now is fun s => do
         let known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), real?, free } else k
         let has := s.has.map fun | .value v' w said f => .value v' w said (f || (v' == v && free)) | h => h
@@ -3626,7 +3662,7 @@ def wantsRoom (way : Way) (s : Now) (n : Nat) : MetaM Bool := do
   found.get
 where
   kindsOf? (c : Name) : MetaM (Option (List LeanLean.Kind)) := do
-    try return some ((← rolesOf c).toList.filterMap fun r => match r with | .gone => none | .inside n => some (LeanLean.Kind.inside n) | .linked => some .linked)
+    try return some ((← rolesInCell c).toList.filterMap fun r => match r with | .gone => none | .inside n => some (LeanLean.Kind.inside n) | .linked => some .linked)
     catch _ => return none
 
 /-- The cell in front, with its parts written out. -/
@@ -3664,12 +3700,15 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
         let s ← s.itself
         let cur := s.cur
         let s ← s.swap type (fun z => cur.replaceFVar p.v z) p.v x (some is')
+        -- What `v` is made of still says `v.hash` there, and whoever asks for that again gets it from the cell again.
+        if p.hidden?.isSome then return ← k s
         -- From here on, `v` is made of the number that's in the register.
         let now' := now.replaceFVar p.v x
         let f ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (now.replaceFVar p.v z)
         let is := saying (← mkEq v now') (← mkEqTrans is (← mkCongrArg f is'))
         noting (← mkEq v now') is fun is => do
           let parts := parts.map fun q => if q.v == p.v then { q with v := x, got := true } else q
+          sayingAgain s p.v x now now' is' parts.toList #[] fun s parts => do
           k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts) } else k }
   let get (x is' : Expr) : MakeM Expr := naming `x type x (put · is')
   if type.isConstOf ``UInt64 then
@@ -3690,6 +3729,23 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) : MakeM E
     let is ← mkAppM ``Choice.named_is #[← mkExpectedTypeHint (← mkAppM ``Pool.getWhich_is #[can]) (← mkEq which (mkApp (mkConst ``UInt8.toNat) b))]
     get (← mkEqRhs is) is
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
+
+where
+  /-- The value is made of the number `x` by now, so its computed fields are about that one too. -/
+  sayingAgain (s : Now) (p x now now' same : Expr) (l : List Piece') (done : Array Piece') (k : Now → Array Piece' → MakeM Expr) : MakeM Expr := do
+    match l with
+    | [] => k s done
+    | q :: l =>
+      let some h := q.hidden? | return ← sayingAgain s p x now now' same l (done.push q) k
+      let type ← inferType q.v
+      let e := mkApp h.appFn! now'
+      imagining (.mkSimple h.getAppFn.constName!.getString!) type e fun v' => do
+        let mut s := s
+        if mentions q.v s.cur then
+          let f ← withLocalDeclD `z (← inferType p) fun z => do mkLambdaFVars #[z] (mkApp h.appFn! (now.replaceFVar p z))
+          let cur := s.cur
+          s ← s.swap type (fun z => cur.replaceFVar q.v z) q.v v' (some (saying (← mkEq q.v v') (← mkCongrArg f same)))
+        sayingAgain s p x now now' same l (done.push { q with v := v', hidden? := some e }) k
 
 /-- After it's known which constructor `v` is, get whatever is needed from it. If `v` itself isn't needed any more, take it apart. -/
 partial def gettingAt (s : Now) (v : Expr) (k : Now → MakeM Expr) (just? : Option Piece' := none) (there : Array Expr := #[]) : MakeM Expr := do
@@ -4211,12 +4267,20 @@ def Now.madeOf (s : Now) (e : Expr) (parts : Array Piece') : MetaM Now := do
   let k :: known := s.known | return s
   return { s with known := { k with now? := some (e, saying (← mkEq k.v e) (← mkEqRefl e), parts) } :: known }
 
+/-- A new value with a computed field needs the number that Lean would work out for it, and so far nobody here does that. -/
+def notWorkedOut (e : Expr) : MetaM Unit := do
+  let some c := e.getAppFn.constName? | return
+  let hidden ← hiddenIn c
+  let some f := hidden[0]? | return
+  throwError m!"So far I can't make a value with '{.ofConstName c}'. Lean keeps '{.ofConstName f}' in there too, and I'd have to work that out first."
+
 /-- Make a cell for a constructor. -/
 def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
   let e := spot.e
   let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   if ← isChoice c.induct then return ← boxing s spot k
+  notWorkedOut e
   let fields := e.getAppArgs[c.numParams:].toArray
   let (roles, only?) ← rolesHere c e.getAppArgs
   let there := (roles.zip fields).filter (·.1 != .gone)
@@ -5332,6 +5396,7 @@ where go (l : List (Expr × Expr)) (s : Now) : MakeM Expr := match l with
 
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
+  let s := s.byName
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← running { s with cur }
   s.namingProofs noting fun s => do
@@ -5460,7 +5525,7 @@ where
     let some (.ctorInfo info) := (← getEnv).find? c | return none
     if (← onlyField? info.induct).isSome then return none
     let kindOf (r : Role) : Option LeanLean.Kind := match r with | .gone => none | .inside n => some (.inside n) | .linked => some .linked
-    let kinds := (← rolesOf c).toList.filterMap kindOf
+    let kinds := (← rolesInCell c).toList.filterMap kindOf
     if kinds.isEmpty then return none
     let n ← m.way.room kinds
     if s.has.any fun h => match h with | .room _ k _ => k == n | _ => false then return none
@@ -5476,6 +5541,7 @@ where
 /-- `f.room`: it goes through `f` in the same steps as `running`, but all it does is count. Each cell that `f` makes counts, also if there's an empty one to use, because whether there is one depends on
 who else has the values that came in. The numbers and values keep the names that they have in `f`. -/
 partial def costing (s : Now) : MakeM Expr := do
+  let s := s.byName
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← costing { s with cur }
   s.namingProofs (fun p h k => withLocalDeclD `h p fun x => do return (← instantiateMVars (← k x)).replaceFVar x h) fun s => do
@@ -5486,7 +5552,7 @@ partial def costing (s : Now) : MakeM Expr := do
   if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
   if let .again e same? _ means? := spot.todo then
     let type ← inferType spot.e
-    let said := if spot.everywhere then s.said else s.renamed type spot.e e same?
+    let said ← if spot.everywhere then pure s.said else s.renamed type spot.e e same?
     let s := put e { s with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole }
     -- A name may have to go, just as in `Now.swap`. If a structure came apart everywhere, there can be a proof about it anywhere. And a number can have a proof with it that it's below a limit, which has to be about the new number then, because it can stay in the count.
     let some h := same? | return ← costing s
@@ -5593,6 +5659,7 @@ partial def costing (s : Now) : MakeM Expr := do
   | .alloc =>
     let e := spot.e
     let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
+    notWorkedOut e
     if let some only ← onlyField? c.induct then
       let x := e.getAppArgs[c.numParams + only]!
       return ← named e ((s.knownFor x).any (·.free)) fun _ s => costing s
@@ -5690,12 +5757,10 @@ where
       forallTelescope (← inferType ctor) fun ys _ => onlyOurs do
         let now := mkAppN ctor ys
         withLocalDeclD `is (← mkEq v now) fun is => do
-          let roles ← rolesOf c
-          let there := (roles.zip ys).filter (·.1 != .gone)
-          let parts := there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j : Piece' }
+          mkLambdaFVars (ys.push is) <| ← withParts now (← rolesInCell c) ys fun parts => do
           let body ← notingSizes v now is do
-            costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), free := k.free || there.isEmpty } else k }
-          mkLambdaFVars (ys.push is) (← instantiateMVars body)
+            costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), free := k.free || parts.isEmpty } else k }
+          instantiateMVars body
     -- The proofs inside may use that `v` is this one. The count itself doesn't.
     let motive ← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← mkArrow (← mkEq v z) natType)
     return mkApp (mkAppN (mkConst (mkCasesOnName tname) (.succ .zero :: tus)) (params ++ #[motive, v] ++ minors)) (← mkEqRefl v)

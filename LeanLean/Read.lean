@@ -1990,7 +1990,7 @@ def seenAt (x : Expr) : ReadM Expr := do
   if let some s := (← get).seen.find? (·.val == x) then return make s.piece s.word s.stands
   -- A constructor without parts is always there, and it takes no memory.
   if let some (ctor, _) ← constructorApp'? x then
-    if (← rolesOf ctor.name).all (· == .gone) then
+    if (← rolesInCell ctor.name).all (· == .gone) then
       let some (_, piece) := (← get).loans[0]? | oops x "So far I can only hand this over if the function was lent something."
       let layout := (← read).backend.layout
       let word := ofNat64 (mkNatLit (layout.bare ctor.cidx).toNat)
@@ -2151,14 +2151,18 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let params := type.getAppArgs
   let layout := (← read).backend.layout
   let ctors := info.ctors.toArray
-  let roles ← ctors.mapM fun ctor => rolesOf ctor
+  let roles ← ctors.mapM fun ctor => rolesInCell ctor
+  -- The computed fields come first, and they aren't fields of the constructor.
+  let hidden ← ctors.mapM fun ctor => return (← hiddenIn ctor).size
   let bare := (Array.range ctors.size).filter fun i => roles[i]!.all (· == .gone)
   let nat := mkConst ``Nat
   let which (t : Expr) := mkApp (mkAppN (mkConst (c ++ `ctorIdx) us) params) t
   let isCtor (t : Expr) (i : Nat) := mkApp3 (mkConst ``Eq [1]) nat (which t) (mkNatLit i)
   let ctorAt (i : Nat) (fields : Array Expr) := mkAppN (mkConst ctors[i]! us) (params ++ fields)
   let fieldsOf {α : Type} (i : Nat) (k : Array Expr → MetaM α) : MetaM α := do forallTelescope (← inferType (ctorAt i #[])) fun ys _ => k ys
-  let partsWith (i : Nat) (ys : Array Expr) : MetaM (Array Expr) := (roles[i]!.zip ys).filterMapM fun (role, y) => partFor role y
+  let partsWith (i : Nat) (ys : Array Expr) : MetaM (Array Expr) := do
+    let first ← if hidden[i]! == 0 then pure #[] else hiddenOf (ctorAt i ys)
+    (roles[i]!.zip (first ++ ys)).filterMapM fun (role, y) => partFor role y
   -- `casesOn`, for something about every constructor.
   let cases (motive : Expr → MetaM Expr) (t : Expr) (k : Nat → Array Expr → MetaM Expr) : MetaM Expr := do
     let m ← withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← motive t)
@@ -2221,13 +2225,13 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   let (i, h?) := which?
   -- Each field, and why this is the value.
   let fields ← match h? with
-    | none => pure ((Array.range roles[i]!.size).map fun j => Expr.proj c j v)
+    | none => pure ((Array.range (roles[i]!.size - hidden[i]!)).map fun j => Expr.proj c j v)
     | some h => fieldsOf i fun ys => ys.mapIdxM fun j y => do
       let F ← inferType y
       if ys.any (mentions · F) then throwError "So far I can't look at a constructor whose fields depend on each other, like '{ctors[i]!}'."
       return elim us params ctors[i]! (← getLevel F) (.lam `t type F .default) v h (← mkLambdaFVars ys ys[j]!)
   let same ← match h? with
-    | none => cases (fun t => return mkApp3 (mkConst ``Eq [1]) type t (ctorAt i ((Array.range roles[i]!.size).map fun j => Expr.proj c j t))) v fun _ ys => return rflOf type (ctorAt i ys)
+    | none => cases (fun t => return mkApp3 (mkConst ``Eq [1]) type t (ctorAt i ((Array.range (roles[i]!.size - hidden[i]!)).map fun j => Expr.proj c j t))) v fun _ ys => return rflOf type (ctorAt i ys)
     | some h => do
       let motive (t : Expr) : MetaM Expr := withLocalDeclD `h (isCtor t i) fun h' => do
         let fields ← fieldsOf i fun ys => ys.mapIdxM fun j y => do
@@ -2241,9 +2245,9 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
   -- The parts of the cell.
   let kinds := roles[i]!.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
   let mut holes := #[]
-  let mut j := 0
+  let mut j := hidden[i]!
   let mut todo : Array (Expr × Expr × Role × Nat) := #[]
-  for (field, role) in fields.zip roles[i]! do
+  for (field, role) in fields.zip roles[i]![hidden[i]!:].toArray do
     let place := j
     unless role == .gone do j := j + 1
     let ref ← IO.mkRef #[]
@@ -2251,6 +2255,8 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
     todo := todo ++ (← ref.get)
     holes := holes.push hole
   let now := ctorAt i holes
+  if hidden[i]! != 0 then
+    todo := todo ++ (← (← hiddenOf now).mapIdxM fun k x => return (x, ← whnf (← inferType x), roles[i]![k]!, k))
   let parts := partOf madeType (← partsWith i holes).toList
   let stands := mkAppN (sized ``Stands.now) #[← layoutExpr, s.piece, s.word, type, inst, v, now, s.stands, same]
   for (hole, type, role, k) in todo do
@@ -3007,6 +3013,22 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if let some e' ← default? e then return ← goThrough e' last
   -- `p + c`, for a place in a string and a letter: that's no number yet, but it says what it means.
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
+  -- A number that Lean worked out when the value was made. It's in the cell, and it gets loaded from there.
+  if let some v ← asksHidden? e then
+    let put (x : Expr) := mkApp e.appFn! x
+    if (← get).seen.any fun s => s.now?.any (·.1 == v) then
+      let some c := v.getAppFn.constName? | oops e "I can't tell which constructor this is."
+      -- By now it's been loaded.
+      if (← hiddenIn c).contains f then return { val := e }
+      return ← goThrough (← workedOut e) last
+    let r ← goThrough v
+    if let some h := r.same? then return ← next e (← swap v r.val h (put (.bvar 0))) last
+    if let some s := (← get).seen.find? (·.val == r.val) then
+      let (now, h) ← openSeen s
+      return ← next (put r.val) (← swap r.val now h (put (.bvar 0))) last
+    if let some (.ctorInfo c) := r.val.getAppFn.constName?.bind (← getEnv).find? then
+      if (← hiddenIn c.name).isEmpty then return ← goThrough (← workedOut (put r.val)) last
+    oops e "Lean works this out when it makes a value, and so far I can only load it from one that's there already."
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>
     let own ← permission own

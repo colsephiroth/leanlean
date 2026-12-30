@@ -254,7 +254,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray` and [a type with a computed field](#lists-and-types-of-your-own), like Lean's own `Expr` and `Name`. Those it can only look at so far.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
@@ -586,7 +586,18 @@ structure Layout where
 
 `leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
 
-It says where a constructor puts its parts, so it only helps if that constructor is the one that runs. For a type with a `@[computed_field]`, Lean runs others that keep that field in the cell too, and the numbers behind it move back. Lean's own `Expr`, `Level` and `Name` are made that way. So far `compile_def` doesn't look into such a value or make one, and it says why. A list of them is fine, and so is a structure with one in it.
+A type can have a `@[computed_field]`, and Lean's own `Expr`, `Level` and `Name` do. Lean works that field out once, when it makes the value, and keeps it in the cell. So the cell has more in it than the constructor says, and the layout gets that too, in front of everything else:
+
+```lean
+theorem name_made (p : Name) (s : String) : made (Name.str p s) = .cell 1 [.inside 8 (Name.str p s).hash.toNat, .linked (made p), .linked (made s)] := rfl
+```
+
+- **Math:** for every name p and string s, the name p.s is a cell with constructor 1, the number hash(p.s) in eight boxes, a link to p and a link to s
+- **English:** `hash` is Lean's own function. It ends in C code that Lean can't look into, and that's fine here: the claim only says that this number is the one in the cell. It's one more thing to trust about Lean, and the README says so.
+
+Asking such a value for the field loads that number, however big the value is. A constructor without parts has no cell, so there the compiler works it out. That goes for `Name.anonymous.hash`, which is 1723. It doesn't go for the number that a `Level` keeps, because Lean doesn't say how it gets the one for `Level.zero`.
+
+So far nobody here can make a new value of such a type, because the code would have to work the number out. If Lean runs anything else in the place of a constructor, with `implemented_by` or C code, `compile_def` doesn't look into such a value either, and it says why. A list of them is fine, and so is a structure with one in it.
 
 The two together say what it means that a value is in memory:
 

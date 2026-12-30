@@ -77,6 +77,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   -- A loop, or a new function that somebody makes.
   if mainOf f != f then return .inside
   let of (names : List Name) := names.any (·.isPrefixOf f)
+  if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
   if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt] then return .inside
   if c.isC then return .called "code" none
@@ -152,6 +153,7 @@ def Called.stacks (c : Called) : String :=
     -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
     else if c.kind = "hand" then [List.replicate 9 0, List.replicate 9 1536]
     else if c.kind = "new" then (List.range 24).map (List.replicate 9)
+    else if c.kind = "kept" then (List.range 24).map fun n => [n]
     else [[]]
   numbers (small.map c.stack)
 

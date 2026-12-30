@@ -283,9 +283,10 @@ def Rose.child (t : @& Rose) : UInt64 :=
   | node x [] => x
   | node _ (node y _ :: _) => y
 
-/-! ## Constructors that never run
+/-! ## Something more in the cell
 
-`nodes` is worked out once, when a `Hashed` gets made, and then it's kept in the cell. So Lean's compiler runs other constructors than the ones here. Lean's own `Expr`, `Level` and `Name` are made the same way. -/
+`nodes` is worked out once, when a `Hashed` gets made, and then it's kept in the cell. So Lean's compiler runs other constructors than the ones here, and those put `nodes` in front of everything else. Lean's own `Expr`,
+`Level` and `Name` are made the same way, and `Exprs.lean` has functions on those. -/
 
 inductive Hashed where
   | leaf
@@ -295,10 +296,22 @@ with
     | .leaf => 1
     | .one _ sub => sub.nodes.wrappingAdd 1
 
-/-- Nobody can compile this so far. -/
 def Hashed.isDeep (h : @& Hashed) : Bool := match h with | leaf => false | one deep _ => deep
+/-- This loads one number. A `leaf` has no cell, so for that one it's 1, just as it says above. -/
+def Hashed.size (h : @& Hashed) : UInt64 := h.nodes
 
-/-- The same without `nodes`, so here the constructors are the real ones. -/
+/-- A choice between names can have a computed field too. There's no cell to keep it in, so Lean works it out each time. -/
+inductive Coin where
+  | heads
+  | tails
+with
+  @[computed_field] worth : Coin → UInt64
+    | .heads => 5
+    | .tails => 6
+def Coin.isHeads (c : Coin) : Bool := match c with | heads => true | tails => false
+def Coin.twice (c : Coin) : UInt64 := c.worth.wrappingAdd c.worth
+
+/-- The same as `Hashed`, but without `nodes`. So here the constructors are the real ones. -/
 inductive Unhashed where
   | leaf
   | one (deep : Bool) (sub : Unhashed)

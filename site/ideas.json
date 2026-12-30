@@ -1606,10 +1606,10 @@
    "id": "look-values",
    "name": "Look at lists and your own types",
    "state": "built",
-   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied.",
+   "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
-   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register.",
+   "gap": "Signed numbers, floats, numbers of two or four bytes, and a `Nat` that's too big for a register. And Lean's own expressions can't be made so far, only looked at.",
    "proof": [
     {
      "of": "LeanLean.Compile.is_bare",
@@ -4581,11 +4581,11 @@
    "name": "Where Lean puts its values",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
+   "does": "Which bytes a list, an array, a string or a big number has in memory when Lean's own runtime made it, what else Lean keeps in there, like the hash in an expression, and where it counts who holds it. It's written after Lean's file `lean.h`. This only matters where our code and Lean's hand each other values.",
    "why": "Lean's runtime is written in C, and nothing proves what it does.",
    "goal": "Only on the way there. While our functions and Lean's hand each other values, both have to mean the same by every byte. When all of the code is ours, nobody has to trust that any more.",
    "wrong": "Our code would read something else than what Lean put there.",
-   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. It doesn't look into a type if Lean runs something else in the place of its constructors, as it does for one with a `@[computed_field]`, like Lean's own `Expr`. Nobody checks that every other value comes from its type's constructors. `lake exe native` goes over many thousands of values that Lean's runtime made. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
+   "tested": "For each type, `compile_def` asks Lean's compiler where it puts every part, and stops if that's not the same. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean puts that field in the cell too, and `compile_def` reads which one it is. The claims say that the field in memory is what its function in Lean gives. It doesn't look into a type if Lean runs anything else in the place of its constructors. Nobody checks that every value comes from those constructors. `lake exe native` goes over many thousands of values that Lean's runtime made, and over expressions from Lean's C++ code. `use_compiled` says no if a claim isn't about every value of a type, like one with a `Nat` in it, or if somebody described the type by hand. How a `Nat` from 2⁶³ on looks hasn't been compared yet, and neither has an `Int` that needs more than 32 bits.",
    "by": [
     "real-chips",
     "ordinary-programs"
