@@ -96,13 +96,6 @@ error: 'Tests.Ending.aroundAndAround' calls itself on every way through, so no c
 #guard_msgs in
 compile_def aroundAndAround
 
-partial def down (n : UInt64) : UInt64 := if n = 0 then 0 else down (n / 2)
-/--
-error: I can't look into 'Tests.Ending.down'. It's marked partial, so Lean knows nothing about it.
--/
-#guard_msgs in
-compile_def down
-
 /-- The loop calls the function that it's in. -/
 def addUp (fuel : Nat) (xs : List Nat) : Option Nat := do
   let mut sum := 0

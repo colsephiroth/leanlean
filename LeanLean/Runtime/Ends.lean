@@ -43,6 +43,11 @@ theorem either' {p : Prop} [Decidable p] {a : p → Option β} {b : ¬p → Opti
   · exact h _
   · exact k _
 theorem of_eq {o : Option α} {x y : α} (h : Gives o y) (is : x = y) : Gives o x := is ▸ h
+theorem of_some {o : Option α} {x y : α} (h : o = some x) (is : x = y) : Gives o y := by subst is; subst h; exact plain x
+theorem some_of {o : Option α} {y : α} (h : Gives o y) (there : o.isSome) : o = some y := by
+  cases o with
+  | none => cases there
+  | some r => rw [h r rfl]
 end Gives
 
 /-! ## The answer itself, once somebody knows that there is one -/
@@ -69,9 +74,22 @@ theorem either' {a : p → Option β} {b : ¬p → Option β} {x : ∀ q, (a q).
   | isFalse q => exact hy q _
 end
 
+/-! ## If every inner call gives an answer, so does the one around them -/
+
+theorem some_first {o : Option α} {f : α → Option β} (h : o.isSome) (k : ∀ r, (f r).isSome) : (o.bind f).isSome := by
+  cases o with
+  | none => cases h
+  | some r => exact k r
+theorem some_either {p : Prop} [Decidable p] {a b : Option β} (h : a.isSome) (k : b.isSome) : (if p then a else b).isSome := by split <;> assumption
+theorem some_either' {p : Prop} [Decidable p] {a : p → Option β} {b : ¬p → Option β} (h : ∀ q, (a q).isSome) (k : ∀ q, (b q).isSome) : (dite p a b).isSome := by
+  split
+  · exact h _
+  · exact k _
+
 theorem got {o : Option β} (h : o.isSome) : o = some (o.get h) := (Option.some_get h).symm
 theorem get_is {o o' : Option β} {y : β} (e : o = o') (is : o' = some y) (h : o.isSome) : o.get h = y := by subst e; subst is; rfl
 theorem some_of {o : Option β} {y : β} (h : o = some y) : o.isSome := by subst h; rfl
+theorem one_answer {o : Option β} {r y : β} (h : o = some r) (is : o = some y) : r = y := Option.some.inj (h.symm.trans is)
 theorem get_some {o : Option β} {y : β} (h : o = some y) : o.get (some_of h) = y := by subst h; rfl
 
 /-! ## `f.within k` -/

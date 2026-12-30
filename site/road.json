@@ -62,31 +62,10 @@
    "math": "six(a, b, c, d, e, f) = [a, b, c, d, e, f]"
   },
   {
-   "id": "partial",
-   "name": "Functions marked partial",
-   "state": "held",
-   "stop": "check",
-   "step": 3,
-   "size": "small",
-   "what": "`partial` says that nobody proved that a function ends. Lean itself knows nothing about such a function, so the claim is about the calls that do end.",
-   "found": "It's mostly written, on top of the part for functions that nobody proved to end.",
-   "code": "partial def down (n : Nat) : Nat :=\n  if n = 0 then 0 else down (n - 1)",
-   "math": "down(n) = 0 if n = 0, and else down(n − 1), for each n where that ends",
-   "prs": [
-    {
-     "n": 168,
-     "name": "functions that nobody proved to end"
-    }
-   ]
-  },
-  {
    "id": "mutual",
    "name": "Functions that call each other",
    "stop": "check",
    "step": 3,
-   "needs": [
-    "partial"
-   ],
    "size": "medium",
    "what": "Two or more functions that go back and forth. So far a function can only call itself.",
    "found": "194 functions in the middle of Lean's `Meta` all call each other, one way or another. That's the largest group.",

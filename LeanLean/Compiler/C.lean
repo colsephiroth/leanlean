@@ -431,9 +431,14 @@ partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.ge
     let type ← Meta.whnf type
     return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
 
-/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
+/-- Each `f.within` that `compile_def` wrote from the text of `f`, in this file and in all that it imports. Somebody can write one by hand too, and then nobody knows what it has to do with `f`. -/
+initialize fromText : SimplePersistentEnvExtension Name NameSet ←
+  registerSimplePersistentEnvExtension { addEntryFn := NameSet.insert, addImportedFn := fun es => es.foldl (fun s e => e.foldl NameSet.insert s) {} }
+
+/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. With a `partial` function in it, it also says what the answer is: `f.within k x = some y`. -/
 def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
   | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
+  | (``Eq, #[_, o, y]) => y.isAppOf ``Option.some && about o
   | _ => false
 where about (e : Expr) : Bool := match e.getAppFn.constName? with
   -- For another computer, its name comes in between.

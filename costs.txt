@@ -1063,6 +1063,32 @@ Tests.Named.wraps | 26 | 0 | 0
 Tests.Named.wraps.arm | 24 | 0 | 0
 Tests.Named.wrapsByte | 21 | 0 | 0
 Tests.Named.wrapsByte.arm | 20 | 0 | 0
+Tests.Partly.ackermann | 118 | 32 * k | 0
+Tests.Partly.ackermann.arm | 116 | 32 * k | 0
+Tests.Partly.digits | 7022 | 640 | Tests.Partly.digits.room n out k ⋯: 24 and 2 blocks for numbers that are too big for a word for each turn of `digits` and 24 at its end
+Tests.Partly.digits.arm | 9652 | 1024 | Tests.Partly.digits.arm.room n out k ⋯: 24 and 2 blocks for numbers that are too big for a word for each turn of `digits` and 24 at its end
+Tests.Partly.gcd | 81 | 0 | 0
+Tests.Partly.gcd.arm | 40 | 0 | 0
+Tests.Partly.gcds | 144 | 32 | 0
+Tests.Partly.gcds.arm | 156 | 32 | 0
+Tests.Partly.grow | 5012 | 80 * k + 496 | Tests.Partly.grow.room deep n k ⋯: 48 and 2 blocks for numbers that are too big for a word for each turn of `grow`
+Tests.Partly.grow.arm | 6764 | 96 * k + 768 | Tests.Partly.grow.arm.room deep n k ⋯: 48 and 2 blocks for numbers that are too big for a word for each turn of `grow`
+Tests.Partly.halves | 4509 | 48 + (64 * k + 480) | Tests.Partly.halves.room n x k ⋯: 40 and a block for a number, if it's too big for a word for each turn of `again`
+Tests.Partly.halves.arm | 5940 | 64 + (80 * k + 752) | Tests.Partly.halves.arm.room n x k ⋯: 40 and a block for a number, if it's too big for a word for each turn of `again`
+Tests.Partly.inOrder | 2373 | 80 * k + 288 | Tests.Partly.inOrder.room t rest k ⋯: 24 for each turn of `inOrder`
+Tests.Partly.inOrder.arm | 2664 | 80 * k + 320 | Tests.Partly.inOrder.arm.room t rest k ⋯: 24 for each turn of `inOrder`
+Tests.Partly.nextWithout | 169 | 64 | 0
+Tests.Partly.nextWithout.arm | 184 | 64 | 0
+Tests.Partly.sort | 6248 | 48 * k + 336 | Tests.Partly.sort.room xs k ⋯: 24 for each turn of `sort`, 24 for each turn of `loop`, 24 for each turn of `reverseAux`, 24 for each turn of `loop_2`
+Tests.Partly.sort.arm | 8756 | 48 * k + 400 | Tests.Partly.sort.arm.room xs k ⋯: 24 for each turn of `sort`, 24 for each turn of `loop`, 24 for each turn of `reverseAux`, 24 for each turn of `loop_2`
+Tests.Partly.steps | 8958 | 32 * k + 624 | Tests.Partly.steps.room n k ⋯: 4 blocks for numbers that are too big for a word for each turn of `steps`
+Tests.Partly.steps.arm | 13028 | 32 * k + 1008 | Tests.Partly.steps.arm.room n k ⋯: 4 blocks for numbers that are too big for a word for each turn of `steps`
+Tests.Partly.sumBelow | 12483 | 720 | Tests.Partly.sumBelow.room xs sum k ⋯: a block for a number, if it's too big for a word for each turn of `sumBelow` and 128 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Partly.sumBelow.arm | 17860 | 1136 | Tests.Partly.sumBelow.arm.room xs sum k ⋯: a block for a number, if it's too big for a word for each turn of `sumBelow` and 128 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Partly.toRight | 4119 | 48 * k + 272 | Tests.Partly.toRight.room t k ⋯: 64 for each turn of `toRight` and 32 at its end
+Tests.Partly.toRight.arm | 4928 | 48 * k + 288 | Tests.Partly.toRight.arm.room t k ⋯: 64 for each turn of `toRight` and 32 at its end
+Tests.Partly.treeOf | 5833 | max (48 + (80 * k + 496)) (48 + (80 * k + 288)) | Tests.Partly.treeOf.room deep k ⋯: 48 and 2 blocks for numbers that are too big for a word for each turn of `grow`, 24 for each turn of `inOrder`
+Tests.Partly.treeOf.arm | 8028 | max (48 + (96 * k + 768)) (64 + (80 * k + 320)) | Tests.Partly.treeOf.arm.room deep k ⋯: 48 and 2 blocks for numbers that are too big for a word for each turn of `grow`, 24 for each turn of `inOrder`
 Tests.Refs.addAll | 4601 | 512 | Tests.Refs.addAll.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
 Tests.Refs.addAll.arm | 6200 | 768 | Tests.Refs.addAll.arm.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
 Tests.Refs.behind | 2330 | 256 | 40

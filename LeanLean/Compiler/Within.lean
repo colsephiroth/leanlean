@@ -23,6 +23,8 @@ structure Known where
   name : Name
   /-- Does it call itself? Then a call takes one off the limit. -/
   again : Bool
+  /-- The `partial` functions in there. Lean knows nothing about those, so what's proved about this one starts with "if they do what somebody wrote". -/
+  assumes : Array Expr := #[]
   deriving Inhabited
 
 initialize known : SimplePersistentEnvExtension Known (Array Known) ←
@@ -35,6 +37,8 @@ structure Self where
   gives : Expr
   run   : Expr
   runIs : Expr
+  /-- `(self x).isSome`, for the proof that `once` gives an answer if every inner call does. -/
+  there : Expr
   /-- For a loop: what it does in one turn. -/
   turn? : Option Expr := none
 
@@ -50,6 +54,8 @@ structure Ctx where
   still : Bool := true
   /-- The limit for all other functions. -/
   limit : Expr
+  /-- For each `partial` function, a proof that it does what somebody wrote. There isn't one, so whoever uses it has to assume it. -/
+  sure  : IO.Ref (Array (Expr × Expr))
   self? : Option Self := none
 
 abbrev WithinM := ReaderT Ctx TermElabM
@@ -64,6 +70,8 @@ structure Out where
   run   : Expr
   /-- `(h : opt.isSome) → opt = some (run h)` -/
   runIs : Expr
+  /-- `opt.isSome`, if every inner call gives an answer. Nobody says so about other functions that may go on forever. -/
+  there? : Option Expr
 
 /-! ## Which functions are those? -/
 
@@ -71,10 +79,25 @@ structure Out where
 def endless (env : Environment) (c : Name) : Bool :=
   c == ``repeatM || (Elab.PartialFixpoint.eqnInfoExt.find? env c).isSome || (env.find? c matches some (.opaqueInfo _)) && env.contains (Compiler.mkUnsafeRecName c)
 
+/-- Lean keeps the text of a `partial` function under another name, and calls itself by that in there. -/
+def textOfPartial? (env : Environment) (c : Name) : Option ConstantInfo := match env.find? c with
+  | some (.opaqueInfo _) => env.find? (Compiler.mkUnsafeRecName c)
+  | _ => none
+
 /-- All constants in the text of a function, but not in its proofs. -/
 def textOf (env : Environment) (c : Name) : Array Name := match env.find? c with
   | some (.defnInfo d) => d.value.getUsedConstants
   | _ => #[]
+
+/-- What somebody wrote for a `partial` function, as an equation: `∀ x, f x = …`. It's only a proposition, and nothing says that it's true. -/
+def asWritten (c : Expr) : MetaM Expr := do
+  let .const n us := c | throwError "no name"
+  let env ← getEnv
+  let some text := (textOfPartial? env n).bind (·.value? (allowOpaque := true)) | throwError "I can't look into '{n}'."
+  let text := (text.instantiateLevelParams ((← getConstInfo n).levelParams) us).replace fun e => match e with
+    | .const m us => (Compiler.isUnsafeRecName? m).map (mkConst · us)
+    | _ => none
+  lambdaTelescope text fun xs body => do mkForallFVars xs (← mkEq (mkAppN c xs) body)
 
 initialize reached : IO.Ref (NameMap Bool) ← IO.mkRef {}
 
@@ -327,7 +350,7 @@ def Out.plain (y : Expr) : MetaM Out := do
   let β ← typeOf y
   let o := someOf β y
   withLocalDeclD `h (isSome β o) fun h => do
-    return { opt := o, gives := mkApp2 (mkConst ``Ends.Gives.plain) β y, run := ← mkLambdaFVars #[h] y, runIs := ← mkLambdaFVars #[h] (mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``Option [0]) β) o) }
+    return { opt := o, gives := mkApp2 (mkConst ``Ends.Gives.plain) β y, run := ← mkLambdaFVars #[h] y, runIs := ← mkLambdaFVars #[h] (mkApp2 (mkConst ``rfl [1]) (mkApp (mkConst ``Option [0]) β) o), there? := some (mkApp2 (mkConst ``rfl [1]) (mkConst ``Bool) (mkConst ``true)) }
 
 /-- Can somebody look at such a value to see which way to go on? -/
 def isParts (type : Expr) : MetaM Bool := do
@@ -338,7 +361,7 @@ def letting (x : Expr) (o : Out) : MetaM Out := do
   let β := (← whnfR (← instantiateMVars (← inferType o.opt))).appArg!
   let opt ← l o.opt
   withLocalDeclD `h (isSome β opt) fun h => do
-    return { opt, gives := ← l o.gives, run := ← mkLambdaFVars #[h] (← l (o.run.beta #[h])), runIs := ← mkLambdaFVars #[h] (← l (o.runIs.beta #[h])) }
+    return { opt, gives := ← l o.gives, run := ← mkLambdaFVars #[h] (← l (o.run.beta #[h])), runIs := ← mkLambdaFVars #[h] (← l (o.runIs.beta #[h])), there? := ← o.there?.mapM fun e => l e }
 
 /-- `c e` -/
 def after (c? : Option Expr) (e : Expr) : Expr := match c? with
@@ -400,6 +423,7 @@ partial def go (e : Expr) (c? : Option Expr) (ways := false) : WithinM Out := do
   if ← isDo e then unless e.getAppFn.isLambda do return ← go (← inFront e) c? ways
   if let .letE n t v b _ := e.getAppFn then return ← go (.letE n t v (mkAppN b (e.getAppArgs.map (·.liftLooseBVars 0 1))) false) c? ways
   if goes || ways then
+    if let some (e', h) ← castAway? e then return ← same e e' h (← go e' c? ways) c?
     if let some o ← twoWays? e c? ways then return o
   unless goes do
     let some c := c? | do
@@ -425,12 +449,7 @@ partial def go (e : Expr) (c? : Option Expr) (ways := false) : WithinM Out := do
   let itself ← leads g <||> args.anyM fun a => do pure (← isStatic (← inferType a)) <&&> mayGoOn a
   if inside_ g then if itself then
     -- A `for` loop has a plain way too.
-    if let some (e', h) ← otherWay? e then
-      let o ← go e' c? ways
-      let β ← typeOf (match c? with | none => e | some c => c.beta #[e])
-      let same ← match c? with | none => pure h | some c => mkCongrArg c h
-      let (x, y) := match c? with | none => (e, e') | some c => (c.beta #[e], c.beta #[e'])
-      return { o with gives := mkAppN (mkConst ``Ends.Gives.of_eq) #[β, o.opt, x, y, o.gives, same] }
+    if let some (e', h) ← otherWay? e then return ← same e e' h (← go e' c? ways) c?
   if recursive && itself then
     -- What goes in has to be there first.
     for i in [0:args.size] do
@@ -463,6 +482,23 @@ partial def go (e : Expr) (c? : Option Expr) (ways := false) : WithinM Out := do
   throwError "So far I can't follow this:{indentExpr e}"
 where
   inside_ (g : Name) : Bool := rowWays.any (·.1 == g)
+  /-- `o` is right for `e'`, and that's the same as `e`. -/
+  same (e e' h : Expr) (o : Out) (c? : Option Expr) : WithinM Out := do
+    let β ← typeOf (match c? with | none => e | some c => c.beta #[e])
+    let same ← match c? with | none => pure h | some c => mkCongrArg c h
+    let (x, y) := match c? with | none => (e, e') | some c => (c.beta #[e], c.beta #[e'])
+    return { o with gives := mkAppN (mkConst ``Ends.Gives.of_eq) #[β, o.opt, x, y, o.gives, same] }
+  /-- Once Lean knows that `n` is 3, it says that a value is still the same one. Here it's that value right away. -/
+  castAway? (e : Expr) : WithinM (Option (Expr × Expr)) := do
+    let .const f [u, v] := e.getAppFn | return none
+    let some rule := [(``Eq.ndrec_symm, ``ndrec_same), (``Eq.ndrec, ``ndrec_same'), (``Eq.rec, ``rec_same)].lookup f | return none
+    let args := e.getAppArgs
+    unless args.size ≥ 6 do return none
+    let .lam _ _ β _ := args[2]! | return none
+    let β := (if f == ``Eq.rec then β.bindingBody! else β).headBeta
+    if β.hasLooseBVars then return none
+    let h := mkAppN (mkConst rule [v, u]) #[args[0]!, β, args[1]!, args[4]!, args[3]!, args[5]!]
+    return some (args[3]!.beta args[6:], ← args[6:].toArray.foldlM (fun h x => mkCongrFun h x) h)
 
 /-- Names for the parts of a value, where they are something to work out. -/
 partial def naming (e : Expr) (k : Expr → WithinM Out) : WithinM Out := do
@@ -498,11 +534,11 @@ partial def binding (o : Out) (e α c : Expr) : WithinM Out := do
   let .lam n _ b _ := c | throwError "not a function"
   if b == .bvar 0 then return o
   let n := if n.isAnonymous || n.hasMacroScopes then `r else n
-  let (β, f, gives, run, runIs) ← withLocalDeclD n α fun r => do
+  let (β, f, gives, run, runIs, there?) ← withLocalDeclD n α fun r => do
     let k ← go (b.instantiate1 r) none
     let β := (← whnfR (← instantiateMVars (← inferType k.opt))).appArg!
     let l (e : Expr) := mkLambdaFVars #[r] e
-    return (β, ← l k.opt, ← l k.gives, ← l k.run, ← l k.runIs)
+    return (β, ← l k.opt, ← l k.gives, ← l k.run, ← l k.runIs, ← k.there?.mapM fun e => l e)
   let opt := mkApp4 (mkConst ``Option.bind [0, 0]) α β o.opt f
   let cT ← withLocalDeclD n α fun r => do mkLambdaFVars #[r] (b.instantiate1 r)
   withLocalDeclD `h (isSome β opt) fun h => do
@@ -514,7 +550,8 @@ partial def binding (o : Out) (e α c : Expr) : WithinM Out := do
       return {
         opt, gives := mkAppN (mkConst ``Ends.Gives.next) #[α, β, o.opt, e, f, cT, o.gives, gives]
         run := ← mkLambdaFVars #[h] (← mkLetFVars #[r] y)
-        runIs := ← mkLambdaFVars #[h] (← mkLetFVars #[r] (mkAppN (mkConst ``Ends.bound) #[α, β, o.opt, f, r, y, is, runIs.beta #[r, h₂]])) }
+        runIs := ← mkLambdaFVars #[h] (← mkLetFVars #[r] (mkAppN (mkConst ``Ends.bound) #[α, β, o.opt, f, r, y, is, runIs.beta #[r, h₂]]))
+        there? := do some (mkAppN (mkConst ``Ends.some_first) #[α, β, o.opt, f, ← o.there?, ← there?]) }
 
 /-- Is it clear what this comes to? -/
 partial def clear? (p : Expr) : Option Bool := match p with
@@ -546,11 +583,12 @@ partial def twoWays? (e : Expr) (c? : Option Expr) (ways : Bool) : WithinM (Opti
         return some {
           opt, gives := mkAppN (mkConst ``Ends.Gives.either) #[α, β, p, inst, a.opt, b.opt, c, args[3]!, args[4]!, a.gives, b.gives]
           run := ← mkLambdaFVars #[h] (mkAppN (mkConst ``dite [1]) #[β, p, inst, ← side true a, ← side false b])
-          runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst ``Ends.either) #[β, p, inst, a.opt, b.opt, a.run, b.run, a.runIs, b.runIs, h]) }
+          runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst ``Ends.either) #[β, p, inst, a.opt, b.opt, a.run, b.run, a.runIs, b.runIs, h])
+          there? := do some (mkAppN (mkConst ``Ends.some_either) #[β, p, inst, a.opt, b.opt, ← a.there?, ← b.there?]) }
     let sideOf (yes : Bool) (f : Expr) : WithinM Out := withLocalDeclD `q (if yes then p else mkNot p) fun q => do
       let o ← go (f.beta (#[q] ++ more)) c? ways
       let l (e : Expr) := mkLambdaFVars #[q] e
-      return ⟨← l o.opt, ← l o.gives, ← l o.run, ← l o.runIs⟩
+      return ⟨← l o.opt, ← l o.gives, ← l o.run, ← l o.runIs, ← o.there?.mapM fun e => l e⟩
     let (a, b) := (← sideOf true args[3]!, ← sideOf false args[4]!)
     let opt := mkAppN (mkConst ``dite [1]) #[mkApp (mkConst ``Option [0]) β, p, inst, a.opt, b.opt]
     return ← withLocalDeclD `h (isSome β opt) fun h => do
@@ -559,7 +597,9 @@ partial def twoWays? (e : Expr) (c? : Option Expr) (ways : Bool) : WithinM (Opti
       return some {
         opt, gives := mkAppN (mkConst ``Ends.Gives.either') #[α, β, p, inst, a.opt, b.opt, c, args[3]!, args[4]!, a.gives, b.gives]
         run := ← mkLambdaFVars #[h] (mkAppN (mkConst ``dite [1]) #[β, p, inst, ← side true a, ← side false b])
-        runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst ``Ends.either') #[β, p, inst, a.opt, b.opt, a.run, b.run, a.runIs, b.runIs, h]) }
+        runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst ``Ends.either') #[β, p, inst, a.opt, b.opt, a.run, b.run, a.runIs, b.runIs, h])
+        there? := do some (mkAppN (mkConst ``Ends.some_either') #[β, p, inst, a.opt, b.opt, ← a.there?, ← b.there?]) }
+  if let .const f _ := e.getAppFn then if let some info ← getSparseCasesOnInfo f then if args.size ≥ info.arity then return ← someCases e info c? ways
   let some app ← matchMatcherApp? e (alsoCasesOn := true) | return none
   -- It may be clear which one it is.
   let e' ← if ← app.discrs.anyM fun d => isConstructorApp d then withConfig (fun c => { c with zetaDelta := false, zeta := false }) (whnfCore e) else pure e
@@ -572,6 +612,51 @@ partial def twoWays? (e : Expr) (c? : Option Expr) (ways : Bool) : WithinM (Opti
   -- A function that somebody hands over goes right to where it's used.
   if ← app.discrs.anyM fun d => do isStatic (← inferType d) then if let some e' ← delta? e then return some (← go e'.headBeta c? ways)
   matching e app c? ways
+
+/-- A `casesOn` that has a way of its own only for some of the constructors, and all others go the same way. Here each constructor gets one. -/
+partial def someCases (e : Expr) (info : SparseCasesOnInfo) (c? : Option Expr) (ways : Bool) : WithinM (Option Out) := do
+  let args := e.getAppArgs
+  let after (e : Expr) : Expr := match c? with | none => e | some c => c.beta #[e]
+  let x := args[info.majorPos]!
+  if ← mayGoOn x <||> branches x <||> isDo x then return some (← pulling e info.majorPos c?)
+  let more := args[info.arity:].toArray
+  let .lam _ _ other _ := args[info.arity - 1]! | return none
+  if other.hasLooseBVars then throwError "So far I can't follow this `match`:{indentExpr e}"
+  -- What it does if this constructor made it.
+  let way (ctor : Name) (fields : Array Expr) : Expr := match info.insterestingCtors.idxOf? ctor with
+    | some i => (args[info.majorPos + 1 + i]!.beta fields).beta more
+    | none => other.beta more
+  if let some (ctor, fields) ← constructorApp'? (← whnfCore x) then return some (← go (way ctor.name fields[ctor.numParams:].toArray) c? ways)
+  let type ← whnfR (← inferType x)
+  let .const I us := type.getAppFn | return none
+  let ind ← getConstInfoInduct I
+  let at_ := info.majorPos
+  unless ind.numIndices == 0 do throwError "So far I can't follow this `match`:{indentExpr e}"
+  let β ← typeOf (after e)
+  let params := type.getAppArgs
+  let ways' ← ind.ctors.toArray.mapM fun ctor => do
+    forallTelescope (← inferType (mkAppN (mkConst ctor us) params)) fun ys _ => do
+      let o ← go (way ctor ys) c? ways
+      let l (e : Expr) := mkLambdaFVars ys e
+      return (⟨← l o.opt, ← l o.gives, ← l o.run, ← l o.runIs, ← o.there?.mapM fun e => l e⟩ : Out)
+  let cases (u : Level) (motive : Expr) (t : Expr) (alts : Array Expr) : Expr := mkAppN (mkConst (mkCasesOnName I) (u :: us)) (params ++ #[motive, t] ++ alts)
+  let over (k : Expr → MetaM Expr) : MetaM Expr := withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← k t)
+  let motive ← over fun _ => return mkApp (mkConst ``Option [0]) β
+  let optAt (t : Expr) : Expr := cases 1 motive t (ways'.map (·.opt))
+  -- The same `match` about something else. The last way gets a proof about that, and doesn't use it.
+  let back (t : Expr) : MetaM Expr := do
+    let front := mkAppN e.getAppFn (args[:at_].toArray ++ #[t] ++ args[at_ + 1:info.arity - 1])
+    let .forallE n d _ bi ← whnf (← inferType front) | throwError "I can't look into this:{indentExpr e}"
+    let .forallE n' d' _ _ ← pure d | throwError "I can't look into this:{indentExpr e}"
+    return after (mkAppN (.app front (.lam (if n'.isAnonymous then n else n') d' other bi)) more)
+  let motiveG ← over fun t => return mkApp3 (mkConst ``Ends.Gives) β (optAt t) (← back t)
+  let motiveR ← over fun t => mkArrow (isSome β (optAt t)) β
+  let runAt (t : Expr) : Expr := cases 1 motiveR t (ways'.map (·.run))
+  let motiveI ← over fun t => withLocalDeclD `h (isSome β (optAt t)) fun h => do mkForallFVars #[h] (mkApp3 (mkConst ``Eq [1]) (mkApp (mkConst ``Option [0]) β) (optAt t) (someOf β (mkApp (runAt t) h)))
+  let motiveT ← over fun t => return isSome β (optAt t)
+  let there? := do some (cases 0 motiveT x (← ways'.mapM (·.there?)))
+  let (gives, runIs) := (cases 0 motiveG x (ways'.map (·.gives)), cases 0 motiveI x (ways'.map (·.runIs)))
+  return some { opt := optAt x, gives, run := ← withLocalDeclD `h (isSome β (optAt x)) fun h => do mkLambdaFVars #[h] (mkApp (runAt x) h), runIs, there? }
 
 partial def matching (e : Expr) (app : MatcherApp) (c? : Option Expr) (ways : Bool) : WithinM (Option Out) := do
   let after (e : Expr) : Expr := match c? with | none => e | some c => c.beta #[e]
@@ -589,7 +674,7 @@ partial def matching (e : Expr) (app : MatcherApp) (c? : Option Expr) (ways : Bo
     let o ← forallTelescope a fun ys _ => do
       let o ← go ((alt.beta ys).beta app.remaining) c? ways
       let l (e : Expr) := mkLambdaFVars ys e
-      return ⟨← l o.opt, ← l o.gives, ← l o.run, ← l o.runIs⟩
+      return ⟨← l o.opt, ← l o.gives, ← l o.run, ← l o.runIs, ← o.there?.mapM fun e => l e⟩
     outs := outs.push o
     type := b.instantiate1 o.opt
   let optAt (xs : Array Expr) : Expr := mkAppN (mkAppN (elim motiveT 1) xs) (outs.map (·.opt))
@@ -602,9 +687,13 @@ partial def matching (e : Expr) (app : MatcherApp) (c? : Option Expr) (ways : Bo
   let gives := mkAppN (mkAppN (elim motiveG 0) app.discrs) (outs.map (·.gives))
   let run := runAt app.discrs
   let runIs := mkAppN (mkAppN (elim motiveI 0) app.discrs) (outs.map (·.runIs))
+  let motiveT ← over fun xs => return isSome β (optAt xs)
+  let there? := do
+    let all ← outs.mapM (·.there?)
+    some (mkAppN (mkAppN (elim motiveT 0) app.discrs) all)
   let fine ← pure app.uElimPos?.isSome <&&> isTypeCorrect gives <&&> isTypeCorrect run <&&> isTypeCorrect runIs
   if fine then
-    return some { opt, gives, run := ← withLocalDeclD `h (isSome β opt) fun h => do mkLambdaFVars #[h] (mkApp run h), runIs }
+    return some { opt, gives, run := ← withLocalDeclD `h (isSome β opt) fun h => do mkLambdaFVars #[h] (mkApp run h), runIs, there? }
   -- Some ways only count if none of the ones before does. Then it's one constructor after the other.
   let some e' ← delta? e | throwError "I can't look into this:{indentExpr e}"
   return some (← go e'.headBeta c? ways)
@@ -614,22 +703,31 @@ partial def calling (e what : Expr) (dyn : Array Expr) (turn? : Option Expr) : W
   let ctx ← read
   let β ← typeOf e
   let same := nameless what
-  let made (opt gives run runIs : Expr) : MetaM Out := do
+  let made (opt gives run runIs there : Expr) : MetaM Out := do
     withLocalDeclD `h (isSome β opt) fun h => do
-      return { opt, gives, run := ← mkLambdaFVars #[h] (mkApp run h), runIs := ← mkLambdaFVars #[h] (mkApp runIs h) }
+      return { opt, gives, run := ← mkLambdaFVars #[h] (mkApp run h), runIs := ← mkLambdaFVars #[h] (mkApp runIs h), there? := some there }
   -- What comes after the loop may be written down in another way there.
   if let some s := ctx.self? then if s.what == same || (turn?.isSome && s.turn? == turn? && (← isDefEq s.what same)) then
-    return ← made (mkAppN s.self dyn) (mkAppN s.gives dyn) (mkAppN s.run dyn) (mkAppN s.runIs dyn)
+    return ← made (mkAppN s.self dyn) (mkAppN s.gives dyn) (mkAppN s.run dyn) (mkAppN s.runIs dyn) (mkAppN s.there dyn)
   if turn?.isSome && ctx.still then if (ctx.self?.bind (·.turn?)) == turn? then throwError .tagged `still "It isn't `none` in every turn."
   let k ← match (known.getState (← getEnv)).find? (·.what == same) with
     | some k => pure k
     | none => write what
   let calls := mkApp (mkConst ``Limit.calls) ctx.limit
+  let sure' ← k.assumes.mapM assuming
   let opt := mkAppN (mkConst (k.name ++ `within)) (#[calls] ++ dyn)
   withLocalDeclD `h (isSome β opt) fun h => do
     let sure := if k.again then #[mkAppN (mkConst (k.name ++ `some_call)) (#[calls] ++ dyn ++ #[h]), h] else #[h]
     let args := dyn ++ #[ctx.limit] ++ sure
-    return { opt, gives := mkAppN (mkConst (k.name ++ `within_is)) (#[calls] ++ dyn), run := ← mkLambdaFVars #[h] (mkAppN (mkConst (k.name ++ `run)) args), runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst (k.name ++ `run_is)) args) }
+    return { there? := none, opt, gives := mkAppN (mkConst (k.name ++ `within_is)) (sure' ++ #[calls] ++ dyn), run := ← mkLambdaFVars #[h] (mkAppN (mkConst (k.name ++ `run)) args), runIs := ← mkLambdaFVars #[h] (mkAppN (mkConst (k.name ++ `run_is)) args) }
+
+/-- A proof that a `partial` function does what somebody wrote. It has to be assumed further out. -/
+partial def assuming (c : Expr) : WithinM Expr := do
+  if let some (_, h) := (← (← read).sure.get).find? (·.1 == c) then return h
+  let type ← asWritten c
+  let h ← withLCtx {} {} do mkFreshExprMVar type .syntheticOpaque
+  (← read).sure.modify (·.push (c, h))
+  return h
 
 /-- What a function does, once its name is opened, and the proof that this is the same. -/
 partial def opening (e : Expr) : WithinM (Expr × Option Expr) := do
@@ -647,8 +745,13 @@ partial def opening (e : Expr) : WithinM (Expr × Option Expr) := do
     let tail ← mkAppOptM ``Lean.Order.MonadTail #[args[1]!, ← mkAppOptM ``Monad.toBind #[args[1]!, args[2]!]]
     let some i ← synthInstance? tail | throwError "So far I can't say what a loop in this monad does if nobody proved that it ends:{indentExpr args[1]!}"
     return ← equation (mkAppN (mkConst ``repeatM.Internal.eq_of_monadTail us) #[args[0]!, args[1]!, args[2]!, args[3]!, i, args[4]!, args[5]!, args[6]!]) args[7:].toArray
+  if (textOfPartial? (← getEnv) c).isSome then
+    let h ← assuming (mkConst c us)
+    let many := (← inferType h).getNumHeadForalls
+    unless many ≤ args.size do throwError "So far I can't follow this:{indentExpr e}"
+    return ← equation (mkAppN h args[:many]) args[many:].toArray
   if endless (← getEnv) c || (← callsItself c) then
-    let some thm ← getUnfoldEqnFor? c (nonRec := true) | throwError "I can't look into '{c}'. It's marked partial, so Lean knows nothing about it."
+    let some thm ← getUnfoldEqnFor? c (nonRec := true) | throwError "I can't look into '{c}'."
     let many := (← getConstInfo thm).type.getNumHeadForalls
     return ← equation (mkAppN (mkConst thm us) args[:many]) args[many:].toArray
   let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
@@ -677,10 +780,21 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
     if code then try addAndCompile (.defnDecl d) catch _ => unless (← getEnv).contains n do addDecl (.defnDecl d)
     else addDecl (.defnDecl d)
     enableRealizationsForConst n
+    if n == of `within then modifyEnv (fromText.addEntry · n)
   let prove (n : Name) (type value : Expr) : MetaM Unit := do
     addDecl <| .thmDecl { name := n, levelParams := [], type := ← instantiateMVars type, value := ← instantiateMVars value }
+  -- What has to be assumed comes first, one line for each `partial` function in there.
+  let assuming_ (n : Name) (xs : Array Expr) (type value : Expr) : WithinM (Array Expr) := do
+    let value ← instantiateMVars (← mkLambdaFVars xs value)
+    let type ← mkForallFVars xs type
+    let needed := (← (← read).sure.get).filter fun (_, h) => (value.find? (· == h)).isSome
+    let rec each (l : List (Expr × Expr)) (hs : Array Expr) (value : Expr) : MetaM Unit := do match l with
+      | [] => prove n (← mkForallFVars hs type) (← mkLambdaFVars hs value)
+      | (_, m) :: l => withLocalDeclD `as_written (← inferType m) fun h => each l (hs.push h) (value.replace fun e => if e == m then some h else none)
+    each needed.toList #[] value
+    return needed.map (·.1)
   let callsBack := c == ``repeatM || endless (← getEnv) c || (← callsItself c)
-  let again ← lambdaTelescope what fun xs e => do
+  let (again, assumes) ← lambdaTelescope what fun xs e => do
     let β ← typeOf e
     let optType := mkApp (mkConst ``Option [0]) β
     let selfType ← mkForallFVars xs optType
@@ -699,16 +813,16 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
       let o ← withReader (fun ctx => { ctx with limit, self? := none }) (go body none)
       -- Then every call of it ends anyway.
       unless mentions limit (← instantiateMVars o.opt) do throwError .tagged `ordinary m!"'{c}' always ends."
-      withLocalDeclD `k nat fun k => do
+      let assumes ← withLocalDeclD `k nat fun k => do
         define (of `within) (← mkForallFVars (#[k] ++ xs) optType) (← mkLambdaFVars (#[k] ++ xs) (atK k o.opt)) true
         let within := mkAppN (mkConst (of `within)) (#[k] ++ xs)
-        prove (of `within_is) (← mkForallFVars (#[k] ++ xs) (mkApp3 (mkConst ``Ends.Gives) β within e)) (← mkLambdaFVars (#[k] ++ xs) (givesAll within (atK k o.gives)))
+        assuming_ (of `within_is) (#[k] ++ xs) (mkApp3 (mkConst ``Ends.Gives) β within e) (givesAll within (atK k o.gives))
       let within := mkAppN (mkConst (of `within)) (#[mkApp (mkConst ``Limit.calls) limit] ++ xs)
       withLocalDeclD `ends (isSome β within) fun h => do
         let all := xs ++ #[limit, h]
         define (of `run) (← mkForallFVars all β) (← mkLambdaFVars all (o.run.beta #[h])) false
         prove (of `run_is) (← mkForallFVars all (mkApp3 (mkConst ``Eq [1]) optType within (someOf β (mkAppN (mkConst (of `run)) all)))) (← mkLambdaFVars all (o.runIs.beta #[h]))
-      return false
+      return (false, assumes)
     -- It calls itself.
     let runType (s : Expr) : MetaM Expr := do
       withLocalDeclD `h (isSome β (mkAppN s xs)) fun h => mkForallFVars (xs ++ #[h]) β
@@ -718,8 +832,9 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
     withLocalDeclD `gives (← givesOf self) fun gives => do
     withLocalDeclD `run (← runType self) fun run => do
     withLocalDeclD `runIs (← runIsType self run) fun runIs => do
-      let o ← withReader (fun ctx => { ctx with limit, self? := some { what := nameless what, self, gives, run, runIs, turn? } }) (go inside c? (ways := (loops.lookup c).isSome))
-      let o : Out := ⟨← instantiateMVars o.opt, ← instantiateMVars o.gives, ← instantiateMVars o.run, ← instantiateMVars o.runIs⟩
+    withLocalDeclD `there (← mkForallFVars xs (isSome β (mkAppN self xs))) fun there => do
+      let o ← withReader (fun ctx => { ctx with limit, self? := some { what := nameless what, self, gives, run, runIs, there, turn? } }) (go inside c? (ways := (loops.lookup c).isSome))
+      let o : Out := ⟨← instantiateMVars o.opt, ← instantiateMVars o.gives, ← instantiateMVars o.run, ← instantiateMVars o.runIs, ← o.there?.mapM instantiateMVars⟩
       -- Whatever else may go on forever gets what's left of the limit.
       let others := mentions limit o.opt
       unless others || (o.opt.find? fun x => x.isAppOfArity ``Option.some 2).isSome do
@@ -730,7 +845,7 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
         let f ← withLocalDeclD `i nat fun i => do withLocalDeclD `h (← mkAppM ``LT.lt #[i, k]) fun h => do mkLambdaFVars #[i, h] (mkApp once i)
         return mkAppN (mkConst ``Nat.fold [0]) #[selfType, k, f, nothing]
       let which (plain left : Name) : Expr := mkConst (if others then left else plain)
-      withLocalDeclD `k nat fun k => do
+      let assumes ← withLocalDeclD `k nat fun k => do
         let ks := if others then #[k] else #[]
         define (of `once) (← mkForallFVars (ks ++ #[self] ++ xs) optType) (← mkLambdaFVars (ks ++ #[self] ++ xs) (atK k o.opt)) true
         let once := mkConst (of `once)
@@ -744,13 +859,26 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
             mkLambdaFVars #[r, h] (← mkNoConfusion (mkApp3 (mkConst ``Eq [1]) β e r) h))
         let step ← mkLambdaFVars #[self, gives] (← mkLambdaFVars xs (givesAll (mkAppN once (ks ++ #[self] ++ xs)) (atK k o.gives)))
         let step ← mkLambdaFVars ks step
-        prove (of `within_is) (← mkForallFVars (#[k] ++ xs) (mkApp3 (mkConst ``Ends.Gives) β (mkAppN (withinAt k) xs) e))
-          (← mkLambdaFVars (#[k] ++ xs) (mkAppN (which ``Ends.each ``Ends.each_left) (#[selfType, once, nothing, P, start, step, k] ++ xs)))
+        let assumes ← assuming_ (of `within_is) (#[k] ++ xs) (mkApp3 (mkConst ``Ends.Gives) β (mkAppN (withinAt k) xs) e)
+          (mkAppN (which ``Ends.each ``Ends.each_left) (#[selfType, once, nothing, P, start, step, k] ++ xs))
+        -- Nobody can prove what a `partial` function does. But for any function at all: if the inner calls give what that one gives, then `once` gives what somebody wrote, with that one inside.
+        if let (.const _ us, some o_there) := (e.getAppFn, o.there?) then if (textOfPartial? (← getEnv) c).isSome then
+          withLocalDeclD `g (← inferType e.getAppFn) fun g => do
+            let forG (e : Expr) : Expr := e.replace fun e => if e == mkConst c us then some g else none
+            withLocalDeclD `inner (← mkForallFVars xs (mkApp3 (mkConst ``Eq [1]) optType (mkAppN self xs) (someOf β (forG e)))) fun inner => do
+              let is := mkAppN inner xs
+              let gives' ← mkLambdaFVars xs (mkAppN (mkConst ``Ends.Gives.of_some) #[β, mkAppN self xs, forG e, forG e, is, mkApp2 (mkConst ``rfl [1]) β (forG e)])
+              let there' ← mkLambdaFVars xs (mkAppN (mkConst ``Ends.some_of) #[β, mkAppN self xs, forG e, is])
+              let all := #[g, self, inner] ++ xs
+              let opt := mkAppN once (ks ++ #[self] ++ xs)
+              let value := mkAppN (mkConst ``Ends.Gives.some_of) #[β, opt, forG inside, (forG o.gives).replaceFVar gives gives', o_there.replaceFVar there there']
+              prove (of `once_is) (← mkForallFVars all (mkApp3 (mkConst ``Eq [1]) optType opt (someOf β (forG inside)))) (← mkLambdaFVars all value)
         -- Whoever gives an answer had at least one call.
         withLocalDeclD `ends (isSome β (mkAppN (withinAt k) xs)) fun h => do
           let g ← withLocalDeclD `w selfType fun w => do mkLambdaFVars #[w] (mkAppN w xs)
           prove (of `some_call) (← mkForallFVars (#[k] ++ xs ++ #[h]) (← mkAppM ``LT.lt #[mkNatLit 0, k]))
             (← mkLambdaFVars (#[k] ++ xs ++ #[h]) (mkAppN (which ``Ends.some_call ``Ends.some_call_left) #[β, selfType, once, nothing, k, g, mkApp2 (mkConst ``rfl [1]) optType (mkApp (mkConst ``Option.none [0]) β), h]))
+        return assumes
       let calls := mkApp (mkConst ``Limit.calls) limit
       let within := mkAppN (mkConst (of `within)) (#[calls] ++ xs)
       withLocalDeclD `some_call (← mkAppM ``LT.lt #[mkNatLit 0, calls]) fun pos => do
@@ -782,9 +910,9 @@ partial def write (what : Expr) (name? : Option Name := none) : WithinM Known :=
         prove (of `turn) (← mkForallFVars all (mkApp3 (mkConst ``Eq [1]) β (mkAppN (mkConst (of `run)) all) value))
           (← mkLambdaFVars all (mkAppN (mkConst ``Ends.get_is) #[β, within, opt, value, first, is, h]))
         modifyEnv (forLoops.addEntry · (of `run, ← mkLambdaFVars all calls, of `turn))
-      return true
+      return (true, assumes)
   (← read).writing.modify (·.tail)
-  let k : Known := { what := nameless what, name, again }
+  let k : Known := { what := nameless what, name, again, assumes }
   modifyEnv (known.addEntry · k)
   return k
 
@@ -802,14 +930,16 @@ def start (backend : Backend) (f : Name) : TermElabM Known := do
     mkLambdaFVars xs (mkAppN (mkConst f) xs)
   let names ← IO.mkRef {}
   let writing ← IO.mkRef []
+  let sure ← IO.mkRef #[]
   let before ← saveState
-  try (write what (some root)).run { given := f, root, limit := default, names, writing }
+  try (write what (some root)).run { given := f, root, limit := default, names, writing, sure }
   catch e =>
     unless e.toMessageData.hasTag (· == `still) do throw e
     before.restore
     names.set {}
     writing.set []
-    (write what (some root)).run { given := f, root, limit := default, names, writing, still := false }
+    sure.set #[]
+    (write what (some root)).run { given := f, root, limit := default, names, writing, sure, still := false }
 
 /-! ## The claim -/
 
@@ -836,7 +966,11 @@ def claiming (backend : Backend) (k : Known) (f : Name) : MetaM Unit := do
     withLocalDeclD `k (mkConst ``Nat) fun calls => do
       let β ← typeOf (k.what.beta xs)
       let within := mkAppN (mkConst (k.name ++ `within)) (#[calls] ++ xs)
-      withLocalDeclD `ends (isSome β within) fun ends => do
+      -- What `f x` is, Lean doesn't know about a `partial` function. So the claim names the answer.
+      let named := !k.assumes.isEmpty
+      withLocalDeclD `y β fun answer => do
+      withLocalDeclD `ends (if named then mkApp3 (mkConst ``Eq [1]) (mkApp (mkConst ``Option [0]) β) within (someOf β answer) else isSome β within) fun ended => do
+        let ends := if named then mkAppN (mkConst ``Ends.some_of) #[β, within, answer, ended] else ended
         let limit' := mkApp (mkConst ``Limit.mk) calls
         let sure := if k.again then #[mkAppN (mkConst (k.name ++ `some_call)) (#[calls] ++ xs ++ #[ends]), ends] else #[ends]
         let old' := mkAppN (mkConst old.name) (front ++ #[limit'] ++ sure)
@@ -844,11 +978,11 @@ def claiming (backend : Backend) (k : Known) (f : Name) : MetaM Unit := do
         let plain (e : Expr) : Expr := plainCalls (e.replaceFVar limit limit')
         -- How much room it needs gets a name without the limit in it.
         let rooms ← if (← getEnv).contains room then do
-            let r ← forallTelescope (← getConstInfo room).type fun zs _ => do
+            let r ← withLocalDeclD `ends (isSome β within) fun there => do forallTelescope (← getConstInfo room).type fun zs _ => do
               let some i ← zs.findIdxM? fun y => return (← inferType y).isConstOf ``Limit | return none
               let args := zs[:i - count].toArray ++ xs ++ #[limit'] ++ sure ++ zs[i + 1 + many:].toArray
-              let own := zs[:i - count].toArray ++ xs ++ #[calls, ends] ++ zs[i + 1 + many:].toArray
-              let value := mkAppN (mkConst room) args
+              let own := zs[:i - count].toArray ++ xs ++ #[calls, there] ++ zs[i + 1 + many:].toArray
+              let value := (mkAppN (mkConst room) args).replace fun e => if e == ends then some there else none
               addDecl <| .defnDecl { name := of f `room, levelParams := [], type := ← mkForallFVars own (mkConst ``Nat), value := ← mkLambdaFVars own value, hints := .abbrev, safety := .safe }
               return some i
             pure r
@@ -861,14 +995,15 @@ def claiming (backend : Backend) (k : Known) (f : Name) : MetaM Unit := do
               some (mkAppN (mkConst (of f `room)) (args[:i].toArray ++ #[calls, args[i + many]!] ++ args[i + 1 + many:].toArray)) else none
         let rest ← instantiateForall old.type (front ++ #[limit'] ++ sure)
         let rest := (short (plain rest)).replace fun e => if e.isConstOf (of run `code) then some (mkConst (of f `code)) else none
-        let y := k.what.beta xs
+        let y := if named then answer else k.what.beta xs
         -- Now `f x` in the place of `f.run x`.
-        let is := mkAppN (mkConst (k.name ++ `within_is)) (#[calls] ++ xs ++ #[ran, mkAppN (mkConst (k.name ++ `run_is)) (xs ++ #[limit'] ++ sure)])
+        let ranIs := mkAppN (mkConst (k.name ++ `run_is)) (xs ++ #[limit'] ++ sure)
+        let is ← if named then mkEqSymm (mkAppN (mkConst ``Ends.one_answer) #[β, within, ran, answer, ranIs, ended]) else pure <| mkAppN (mkConst (k.name ++ `within_is)) (#[calls] ++ xs ++ #[ran, ranIs])
         let motive ← withLocalDeclD `y β fun z => do
           mkLambdaFVars #[z] (rest.replace fun e => if e.isAppOf run && e.getAppNumArgs == ran.getAppNumArgs then some z else none)
         unless ← isDefEq (motive.beta #[ran]) (← inferType old') do throwError "I can't read the claim about '{run}':{indentExpr (← inferType old')}"
         let proof ← mkAppOptM ``Eq.rec #[none, some ran, some (← withLocalDeclD `y β fun z => do withLocalDeclD `h (← mkEq ran z) fun h => do mkLambdaFVars #[z, h] (motive.beta #[z])), some old', some y, some (← mkEqSymm is)]
-        let all := front ++ #[calls, ends]
+        let all := front ++ #[calls] ++ (if named then #[answer] else #[]) ++ #[ended]
         let type ← mkForallFVars all (motive.beta #[y])
         addDecl <| .thmDecl { name := of f `compiled, levelParams := [], type := ← instantiateMVars type, value := ← instantiateMVars (← mkLambdaFVars all proof) }
   addDocStringCore (of f `code) s!"The {backend.name} machine code of `{f}`."

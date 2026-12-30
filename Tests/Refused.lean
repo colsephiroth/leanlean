@@ -268,7 +268,7 @@ compile_def ackermann
 
 /-- Nobody has proved that this ends, and nobody ever will. -/
 partial def forever (x : UInt64) : UInt64 := forever (x.wrappingAdd 1)
-/-- error: I can't look into 'Tests.forever'. It's marked partial, so Lean knows nothing about it. -/
+/-- error: 'Tests.forever' calls itself on every way through, so no call of it ever ends, and a claim about the calls that end would say nothing. -/
 #guard_msgs in
 compile_def forever
 

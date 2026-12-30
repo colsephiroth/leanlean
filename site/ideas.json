@@ -644,10 +644,10 @@
    "id": "ends",
    "name": "Functions that nobody proved to end",
    "state": "built",
-   "does": "`while`, `repeat`, and functions with `partial_fixpoint`. The promise is about every call that ends, and says nothing about one that goes on forever.",
+   "does": "`while`, `repeat`, `partial` functions, and ones with `partial_fixpoint`. The promise is about every call that ends, and says nothing about one that goes on forever. Lean itself doesn't know what a `partial` function does, so there the promise is about its text.",
    "why": "Ordinary programs often have a loop that ends for a reason that nobody wrote down. They shouldn't need a proof before they can run.",
    "goal": "Lean's own source has many loops like that, for example where it goes on until nothing changes any more.",
-   "gap": "`partial` functions, a function that calls itself from inside of a loop, and two that call each other.",
+   "gap": "A function that calls itself from inside of a loop, and two that call each other.",
    "proof": [
     {
      "of": "LeanLean.Ends.each",
@@ -677,6 +677,10 @@
     "Tests/X86/Ending.lean",
     "Tests/X86/EndingMore.lean",
     "Tests/X86/EndingClaims.lean",
+    "Tests/Partly.lean",
+    "Tests/X86/Partly.lean",
+    "Tests/X86/PartlyClaims.lean",
+    "Tests/Arm/Partly.lean",
     "Tests/Arm/Ending.lean",
     "Tests/Arm/EndingMore.lean"
    ],
