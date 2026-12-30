@@ -186,7 +186,39 @@ private def even : Nat → IO Even
 /-- This list is there before the program starts. Lean puts it in the program's file, and that has to look the same. -/
 private def fixed : List UInt64 := [3, 1, 4, 1, 5, 9, 2, 6]
 
+/-! ## Numbers that are too big for a word
+
+Compiled functions can't get one of Lean's own yet. But `leanCounts` says what such a block looks like, and that comes from reading the source of Lean's runtime. So this looks at real ones, for a `Nat` from 2⁶³ on
+and an `Int` that's as large, on both sides of 0. -/
+
+/-- Eight boxes of the block of a number, as one word. 0 is for the first eight. It has to be one with a block. -/
+@[extern c inline "((uint64_t*)#1)[#2]"] private opaque blockAt (i : @& Int) (k : UInt64) : UInt64
+/-- One of its digits, at the address that the block has for them. -/
+@[extern c inline "((uint64_t**)#1)[2][#2]"] private opaque digitAt (i : @& Int) (k : UInt64) : UInt64
+@[extern c inline "lean_is_scalar(#1)"] private opaque isWord (i : @& Int) : Bool
+
+/-- What our own say in front: the count is 1, and there's a 0 where Lean writes a size of 24. Nobody needs that to look at a number, but whoever gives one back does. -/
+example : leanCounts.bigHead = 0xfa00000000000001 := by decide +kernel
+
+private def bigNumbers : IO Unit := do
+  for i in [0:4000] do
+    let digits ← (List.range (i % 5)).mapM fun _ => number
+    let top ← number
+    let n := wordsNat ((digits ++ [if digits.isEmpty then top ||| 0x8000000000000000 else max 1 top]).map (·.toBitVec))
+    let below := i % 2 = 1
+    let v : Int := if below then -n else n
+    let words := digits.length + 1
+    check "a number with a block" (!isWord v)
+    -- Which kind of block, no links, and the size. The count is in the lower half.
+    check "the head of a big number" ((blockAt v 0).toBitVec >>> 32 == leanCounts.head leanCounts.bigTag 0 24 0 >>> 32)
+    let info := (blockAt v 1).toBitVec
+    let room := (leanCounts.bigRoom.get info).toNat
+    check "the room, the size and the sign of a big number" (words ≤ room && info == leanCounts.bigWord room words below)
+    check "the digits of a big number" (wordsNat ((List.range words).map fun k => (digitAt v (.ofNatWrapping k)).toBitVec) == n)
+  IO.println "what a big number looks like: 4000 of Lean's own are the way leanCounts says, and have a size of 24 in front"
+
 def main : IO Unit := do
+  bigNumbers
   for i in [0:2000] do
     let xs ← list 40 (if i % 2 = 0 then number else few 30)
     let ys ← list 40 (few 30)

@@ -11,6 +11,7 @@ compile_def commonest
 compile_def digitsOf
 compile_def power
 compile_def shifted
+compile_def farDown
 compile_def nearPowers
 compile_def bitsOfBoth
 compile_def lowest

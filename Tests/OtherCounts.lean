@@ -10,13 +10,13 @@ The functions are in `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`. Each chi
 namespace Tests
 open LeanLean Compile
 
-/-- **Math:** word(n) = 8n + 5, bare(i) = 8i + 5, real = the multiples of 8, tagAt = 0, and everything else is as in leanLayout
+/-- **Math:** word(n) = 8n + 5, bare(i) = 8i + 5, real = the multiples of 8, tagAt = 0, size(ks) and partAt(ks, i) are 8 more than in leanLayout, and everything else is as it is there
 
-**English:** the parts are where Lean has them. Which constructor a cell is for is in its first box, and not in its eighth. -/
+**English:** which constructor a cell is for is in its first box, and not in its eighth. Every cell has 8 boxes in it that nobody uses, so all parts come later, and no cell is as big as Lean's. -/
 def other : Layout where
-  size   := leanLayout.size
+  size ks := leanLayout.size ks + 8
   tagAt  := 0
-  partAt := leanLayout.partAt
+  partAt ks i := leanLayout.partAt ks i + 8
   bare i := BitVec.ofNat 64 (8 * i + 5)
   alone s := if s = 8 then none else some { shift := 3, plus := 5 }
   nat    := { shift := 3, plus := 5 }
@@ -24,9 +24,9 @@ def other : Layout where
   real w := w.toNat % 8 = 0
   rows   := { sizeAt := 16, linksAt := 32, bytesAt := 33, lettersAt := 8, textAt := 32, ends := [1, 2] }
   tag_inside ks := by have := leanLayout.tag_inside ks; omega
-  part_inside := leanLayout.part_inside
+  part_inside ks i k h := by have := leanLayout.part_inside ks i k h; omega
   tag_apart ks i k _ := .inl (by simp only [leanLayout, LeanLayout.partAt]; omega)
-  parts_apart := leanLayout.parts_apart
+  parts_apart ks i j k l a b c := by have := leanLayout.parts_apart ks i j k l a b c; omega
   bare_once i j hi hj h := by have := congrArg BitVec.toNat h; simp only [BitVec.toNat_ofNat] at this; omega
   bare_unreal i hi := by simp only [BitVec.toNat_ofNat]; omega
   int_fits := by decide
@@ -42,7 +42,7 @@ def otherCounts : Counts other where
   links  := { shift := 40, width := 8 }
   most   := 200
   mask   := 7
-  linkAt := 8
+  linkAt := 16
   tagBox := 0
   most_pos  := by decide
   most_fits := by decide
@@ -50,9 +50,9 @@ def otherCounts : Counts other where
   mask_some := by decide
   apart := by simp only [Bits.Apart]; omega
   tag_box := ⟨by decide, rfl, rfl, rfl⟩
-  head_inside := leanCounts.head_inside
-  head_apart := leanCounts.head_apart
-  link_at := leanCounts.link_at
+  head_inside ks := by simp only [other, leanLayout, LeanLayout.size]; omega
+  head_apart ks i k _ := .inl (by simp only [other, leanLayout, LeanLayout.partAt]; omega)
+  link_at ks i s h := by have := leanCounts.link_at ks i s h; simp only [other, leanCounts] at *; omega
   real_iff w := by
     show w.toNat % 8 = 0 ↔ _
     rw [← BitVec.toNat_inj, BitVec.toNat_and]

@@ -15,6 +15,8 @@ compile_def digitsIn for arm
 compile_def quoted for arm
 compile_def firsts for arm
 compile_def letterThere for arm
+compile_def letterOrA for arm
+compile_def placeAfter for arm
 compile_def otherIds for arm
 compile_def oneUp for arm
 compile_def smallOnes for arm

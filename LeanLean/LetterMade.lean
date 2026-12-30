@@ -104,6 +104,11 @@ theorem next_after' (s : String) (p : String.Pos.Raw) (h : ¬ p.atEnd s) : p.nex
 theorem after_got {i : Nat} {iw x : Word} (h : x.toNat = iw.toNat + (letterAt s iw.toNat).utf8Size) (is : iw = BitVec.ofNat 64 i) (small : i < 2 ^ 63) : afterAt s i = x.toNat := by
   have : iw.toNat = i := by rw [is, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   rw [h, this]; rfl
+/-- Behind the end, it's one further. That way nobody has to look at a place that's too far away for a register. -/
+theorem afterAt_near (s : String) (i : Nat) : afterAt s i = if i < s.utf8ByteSize then afterAt s i else i + 1 := by
+  split
+  · rfl
+  · rename_i h; rw [afterAt, letterAt_far h]; rfl
 /-- It's further on, but not much. -/
 theorem after_near (s : String) (i : Nat) : i < afterAt s i ∧ afterAt s i ≤ i + 4 :=
   ⟨Nat.lt_add_of_pos_right (letterAt s i).utf8Size_pos, Nat.add_le_add_left (letterAt s i).utf8Size_le_four i⟩

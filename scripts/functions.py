@@ -1620,8 +1620,13 @@ def from_digits(ds, n):
 
 
 def power_room(n, k):
-    """The same for nᵏ, one factor after the other."""
-    return sum(product_room(n**i, n) for i in range(k))
+    """The same for nᵏ. Each time around, n turns into n² and k into half of it. From the first odd k on, there's a number to multiply with, too."""
+    room, out = 0, None
+    while k > 1:
+        new = n if out is None else out * n
+        room += product_room(n, n) + (product_room(out, n) if k % 2 and out is not None else 0)
+        n, k, out = n * n, k // 2, new if k % 2 else out
+    return room + (product_room(out, n) if k and out is not None else 0)
 
 
 def up_room(x, k):
@@ -1630,8 +1635,15 @@ def up_room(x, k):
 
 
 def down_room(x, k):
-    """The same for `x >> k`."""
-    return power_room(2, k) + share_room(x, 2**k)
+    """The same for `x >> k`. If k is at least 62, it first finds out if anything's left, with 2⁶², 2¹²⁴, 2²⁴⁸, … up to 2ᵏ."""
+    room, j = 0, 62
+    while k >= 62:
+        if x < 1 << j:
+            return room
+        if k < 2 * j:
+            break
+        room, j = room + product_room(1 << j, 1 << j), 2 * j
+    return room + power_room(2, k) + share_room(x, 2**k)
 
 
 def cut_to(x, w):
@@ -1885,6 +1897,10 @@ MAKES = {
     "quoted": (["bare letter"], "text", lambda c: f"'{chr(c)}'", lambda c: NUMBER_TEXT + 2 * literal("'") + joins("'", chr(c), "'"), None),
     "firsts": ([TEXTS], LETTERS, lambda ss: [ord(s[0]) for s in ss if s], lambda ss: CONS * len(ss), 0),
     "letterThere": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), None), lambda s, n: 16, None),
+    # A place can be any number, also one that doesn't fit in a register.
+    "letterOrA": (["text", "nat"], ("option", "letter"), lambda s, n: next(((c,) for i, c in places(s) if i == n), (ord("A"),)), lambda s, n: 16, None),
+    "placeAfter": (["text", "nat"], NATS, lambda s, n: [n + next((len(chr(c).encode()) for i, c in places(s) if i == n), 1)],
+                   lambda s, n: CONS + (0 if n < len(s.encode()) else adds([n], 1)), None),
     "otherIds": ([NATS, "nat"], NATS, lambda xs, i: [x for x in xs if x != i], lambda xs, i: CONS * len(xs), 0),
     # Functions that ask for a proof, and ones that call those and ask the question first.
     "backFrom": ([ARRAY, "nat"], NATS, lambda xs, i: xs[:i][::-1], lambda xs, i: CONS * i, None),
@@ -1921,7 +1937,8 @@ MAKES = {
     "commonest": (["nat"] * 2, NATS, lambda a, b: [math.gcd(a, b)], lambda a, b: common(a, b)[1], None),
     "digitsOf": (["nat", NATS], NATS, lambda n, ds: digits(n) + ds, lambda n, ds: CONS * len(str(n)) + sum(2 * share_room(n // 10**i, 10) for i in range(len(str(n)) - 1)), None),
     "power": (["nat"] * 2, NATS, lambda n, k: [n**k], lambda n, k: power_room(n, k) + CONS, None),
-    "shifted": (["nat"] * 2, NATS, lambda n, k: [n << k, n >> k], lambda n, k: 2 * power_room(2, k) + product_room(n, 2**k) + share_room(n, 2**k) + 2 * CONS, None),
+    "shifted": (["nat"] * 2, NATS, lambda n, k: [n << k, n >> k], lambda n, k: up_room(n, k) + down_room(n, k) + 2 * CONS, None),
+    "farDown": (["nat"] * 2, NATS, lambda n, k: [n >> k] if n >> k & 1 else [], lambda n, k: down_room(n, k) + share_room(n >> k, 2) + (down_room(n, k) + CONS if n >> k & 1 else 0), None),
     "bitsOfBoth": (["nat"] * 2, NATS, lambda n, m: [n & m, n | m, n ^ m], lambda n, m: 3 * number_room(max(n, m), max(words_of(n), words_of(m))) + 3 * CONS, None),
     "lowest": (["nat"], ("option", "word"), lambda n: (n % 2**64,), lambda n: BOX + 16, None),
     "nearPowers": (["nat"], NATS, lambda n: [2**64 + n, n % 2**32, n >> 70],
@@ -2275,7 +2292,10 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow") or name.startswith("Making.Bang.") and gets[0][0] in ("array", "list") and random.random() < 0.9:
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
-                if name in ("Making.lettersFrom", "Making.letterThere"):
+                if name == "Making.farDown":
+                    # Lean can always say which bit of a number that is, also far behind the last one.
+                    xs[1] = random.choice([few(), 61, 62, 63, 64, 124, random.randrange(200), random.randrange(2**20), 2**20])
+                if name in ("Making.lettersFrom", "Making.letterThere", "Making.letterOrA", "Making.placeAfter"):
                     # A string of up to 23 bytes, and in it where a letter starts, or any other place.
                     xs[0] = "".join(c for i, c in zip(itertools.accumulate(len(c.encode()) for c in xs[0]), xs[0]) if i < 24)
                     xs[1] = random.choice([0, random.randrange(len(xs[0].encode()) + 2), random.choice([i for i, _ in places(xs[0])] or [0]), xs[1]])
