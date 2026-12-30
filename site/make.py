@@ -7,7 +7,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
     lake build DemoChecks && python3 -I site/make.py --demo
 
-What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
@@ -34,7 +34,6 @@ if "trusted" not in hand:
     for x in hand["ideas"] + hand["trusted"]:
         if "kids" in x: x["kids"] = [k for k in x["kids"] if k not in later]
         if "tried" in x: x["tried"] = [f for f in x["tried"] if there(f)]
-    for l in hand["lanes"]: l["parts"] = [i for i in l["parts"] if isinstance(i, dict) or i not in later]
     if later: print("Not checked yet, so it isn't on the map:", ", ".join(sorted(later)))
 bad = []
 
@@ -299,9 +298,6 @@ if hand.get("goal"):
         above = {"Goal", "Extra"} & set(parts(ours[x["lean"]]["doc"] or "")) if x.get("lean") in ours else ()
         if above and (x.get("goal") or x.get("extra")): bad.append(f"{i} says what it's for in the comment above it already. Take 'goal' and 'extra' out of here")
         elif not above and bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
-for l in hand["lanes"]:
-    for i in l["parts"]:
-        if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
 named = {f.partition(" | ")[0] for x in ideas.values() for f in x.get("on", [])}
 for f in git("ls-files", "LeanLean/*.lean").split("\n"):
     if f not in named: bad.append(f"{f} is on main, but no idea names it. Is there something new?")
@@ -680,7 +676,7 @@ data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    names=hand.get("names", {}), goal=hand.get("goal"), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand.get("names", {}), goal=hand.get("goal"), ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
@@ -700,6 +696,35 @@ if told_:
     notes.keep(os.path.join(folder, "notes.json.xz"), told_["commit"], told_["items"])
     print(f"Notes: {n_} things, {len(boxes)} of them with a box, {size // 1024} KB, from {told_['commit'][:7]}")
 else: print("No notes from the proof explorer yet, so a wide note only has the machine code. site/put.py makes them.")
+# ---- the board on the first page: what has to be built before Lean itself compiles. road.json is written by hand, and road-count.json comes from the count. This puts the numbers into the words, and says which notes can start.
+def road():
+    r, c = (json.load(open(os.path.join(here, f), encoding="utf-8")) for f in ("road.json", "road-count.json"))
+    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"]}
+    wrong = lambda what: bad.append("On the first page's board (site/road.json), " + what)
+    newest = {x["id"] for x in json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))["ideas"]}
+    for i, name in r["today"]:
+        if i not in newest: wrong(f"'{name}' goes to {i}, and that's not in ideas.json")
+    r["today"] = [[i if i in ideas else None, name] for i, name in r["today"]]
+    if len(notes_) < len(r["pieces"]): wrong("two notes have the same id")
+    for i, p in notes_.items():
+        if p.get("state") not in (None, "doing", "held"): wrong(f"{i} says '{p['state']}'. It's 'doing' or 'held', or nothing. When it's built, take the note out, and its name out of the other notes' 'needs'")
+        if p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
+        for n in p.get("needs", []):
+            if not (n[5:] in stops if n.startswith("STOP:") else n in notes_): wrong(f"{i} needs {n}, and there's no such note. If that's built, take it out")
+            elif stops.index(n[5:] if n.startswith("STOP:") else notes_[n]["stop"]) > stops.index(p["stop"]): wrong(f"{i} needs {n}, which only comes after a later flag")
+        p.setdefault("state", "waits" if p.get("needs") else "ready")
+        counted = p.pop("counted", i)
+        p.update(c["notes"].get(counted, {}))
+        for k in ("what", "found"):
+            for w in re.findall(r"\{(\w+)\}", p.get(k, "")):
+                if w not in c["words"]: wrong(f"{i} asks for the number '{w}', and road-count.json doesn't have it")
+                else: p[k] = p[k].replace("{" + w + "}", f"{c['words'][w]:,}")
+    def before(i, seen=()):
+        if i in seen: return True
+        return any(before(n, (*seen, i)) for n in notes_[i].get("needs", []) if n in notes_)
+    if any(map(before, notes_)): wrong("some notes wait for each other in a circle")
+    return dict(r, count=c["count"])
+with open(os.path.join(folder, "road.json"), "w", encoding="utf-8") as f: json.dump(road(), f, ensure_ascii=False, separators=(",", ":"))
 for f in ("index.html", "map.js", "explorer.js", "wide.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
@@ -734,5 +759,5 @@ if kept: shutil.copy(kept, folder)
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)
 if outdated: print("The README or a chapter in Snippets shows other Lean than the code for these, so their math and English from there are left out:", ", ".join(sorted(outdated)))
-print("Everything fits." if not bad else "Look at these, and change site/ideas.json.")
+print("Everything fits." if not bad else "Look at these, and change site/ideas.json or site/road.json.")
 sys.exit(1 if bad else 0)
