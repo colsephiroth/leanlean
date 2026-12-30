@@ -1,13 +1,14 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, a code explorer, Game of Life, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
 
 - **`index.html`:** the page. It goes on the site as it is.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
-- **`explorer.js`:** the code explorer: each compiled function next to its machine code.
-- **`colors.js`:** the colors of the Lean and the math, in a note on the map, in the explorer and on the first page. A name that stands in both has the same color in both.
+- **`wide.js`:** what a note shows when it's opened wide: the steps next to their words. `notes.py` makes its data with the proof explorer.
+- **`explorer.js`:** the machine code in a wide note, and which part of the function made which instructions.
+- **`colors.js`:** the colors of the Lean and the math, in a note on the map and on the first page. A name that stands in both has the same color in both.
 - **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
 - **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
@@ -79,11 +80,19 @@ Each orange line over the border says that a part rests on something that isn't 
 
 Only the library goes on the map: what's in `LeanLean/`, and the checks that go over it. Tests, examples and programs don't, and `make.py` stops if one gets in. An idea that's only shown by an example needs a definition or a theorem from the library in its place. The tests that back an idea can stand under `tried` in `ideas.json`. `make.py` looks if they're still there, and the page doesn't show them.
 
-## The code explorer
+## The wide note
 
-It shows every function that the tests compile, next to its x86-64 and Arm code. It doesn't compile anything itself, and the page says so. All of it comes from the build, so nobody writes a list of functions, and a new one is there once its proofs are checked.
+Every note can be opened wide. Then it goes on where the narrow one stops:
 
-`scripts/Links.lean` reads three things out of Lean for it:
+- **Step by step:** each way that a function can go, or each step of a proof, with what Lean has on the left and what somebody wrote about it on the right. If there are no words for a step, it says so. If the proof about a function goes the same ways as the function, the two are told together, so nothing stands there twice.
+- **What else is proved about it:** the other claims. Each one opens to its conditions and its steps.
+- **The machine code:** for each function that LeanLean compiles, x86-64 and Arm next to each other, and which part of the function made which instructions. The claims about these bytes stand under it.
+
+The steps and the words come from the [proof explorer](../explorer/README.md). `notes.py` makes them small enough for the web: `pages/` has one file for each Lean file, and a note only loads the ones that it needs.
+
+**Notes without a box.** Thousands of definitions and claims have no box, because the map would be full of them. They still have a note. The search finds them, and so do links from other notes. The map then goes to the nearest box: the part that a compiled function belongs to, or else the first thing with a box that needs this one. `things.json` is the list of them all.
+
+**The machine code.** `scripts/Links.lean` reads three things out of Lean for it:
 
 - **Which step made which instruction:** it goes through the compiler's own steps for a function and puts their instructions together again. If that isn't the proved code, byte by byte, it stops with an error.
 - **Which part of the function a step stands for:** the proof of each compiled function has the Lean term in it that a step stands for. If exactly one place in the function says that, the two get the same color. If no place does, or more than one, the step gets no color. It never guesses.
@@ -91,7 +100,9 @@ It shows every function that the tests compile, next to its x86-64 and Arm code.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 
-`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. Only the names of the functions are different: most of them are tests, so a note on the map just has a link to the explorer. A part of the map without a compiled function has its note only on the map.
+`make.py` writes a file for each compiled function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Nobody writes a list of functions, and nothing gets compiled in the browser.
+
+**Who makes it.** Only `put.py` runs the proof explorer, because that needs the finished build. It keeps the result in `notes.json.xz`, next to the finished site. The runs on GitHub take it from there, so what a wide note says can be older than the rest until somebody runs `put.py` again. The links to the code know which version it's from.
 
 ## Game of Life
 

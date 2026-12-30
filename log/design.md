@@ -710,15 +710,16 @@ The doc comments have a fixed form that lines up with the steps of the proof, an
 
 - **Why:** What matters most is that a claim says what it should, and that somebody can see it. The tool can’t tell if words are wrong, so that part stays with the reader.
 - **Before:** The map and the code explorer on the site have most of it already, but about 45 walkthroughs and all the reasons stand in one file that was written by hand.
-- **State:** a draft makes a page for each of the 7,156 definitions, functions and claims. So far only `gcd` and its claims have all their words. The walkthroughs from the site move into doc comments next, if Cole likes the form.
+- **On the site:** it isn’t a place of its own. What it makes is the wide part of a note on the map, because the map is the proof explorer there.
+- **State:** it covers every definition, function and claim, 7,821 of them, and 58 have all their words. The walkthroughs from the site are in the doc comments now.
 - **README:** not there yet
 - **From:** “the most important part is the verification that our claims are what they should be and that the proof actually proves those claims” [Dec 28, 6:14 PM](https://leanlean.fillinger.xyz/#log-JJpe7gFNEEGXw94u1w4UUw) · “it should be a generated artifact from a tool that we can version with the repo itself” [Dec 28, 6:14 PM](https://leanlean.fillinger.xyz/#log-Ezas53TmHEnZ9653B56opp) · “the format of the doc comments should be schema’d so it lines up with the proof steps themselves” [Dec 28, 6:16 PM](https://leanlean.fillinger.xyz/#log-T1EQNZp9rETgBQTA2EkkNo) · “same for whole functions as well” [Dec 28, 6:16 PM](https://leanlean.fillinger.xyz/#log-HUmtGuifif9kYC7VfR74ti) · “it can be the first tool that uses leanlean as a library!” [Dec 28, 6:18 PM](https://leanlean.fillinger.xyz/#log-A4ste4S2xWgHJEUkXUjyLg)
 
 #### A public site that follows `main`
 
-The site is about the project. Its first page opens with Game of Life playing, a recording of what the compiled program really printed. The map, the code explorer, Game of Life and the chat log each have a page of their own, all with the same title bar. It looks hand-drawn, like a whiteboard. The chat log reads like the chat itself, with its drawings and pictures, and with the tasks next to it as they stood at that moment.
+The site is about the project. Its first page opens with Game of Life playing, a recording of what the compiled program really printed. The map, Game of Life and the chat log each have a page of their own, all with the same title bar. A note on the map can be opened wide, and then it shows each step next to its explanation, and the machine code. It looks hand-drawn, like a whiteboard. The chat log reads like the chat itself, with its drawings and pictures, and with the tasks next to it as they stood at that moment.
 
-Its source is in the repo, and GitHub makes it again after every merge. A change to a page is online a few minutes later and doesn’t wait for the proofs. What the map and the explorer say comes from the newest version that has every proof checked. If the site can’t be made any more, an issue opens on GitHub. It’s at [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), on Cloudflare.
+Its source is in the repo, and GitHub makes it again after every merge. A change to a page is online a few minutes later and doesn’t wait for the proofs. What the map says comes from the newest version that has every proof checked. If the site can’t be made any more, an issue opens on GitHub. It’s at [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), on Cloudflare.
 
 - **Before:** A change to a page waited for every proof, up to 41 minutes. The very first version was a private page with a plain look like a business page, and the map on the front.
 - **README:** Where everything is

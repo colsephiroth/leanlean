@@ -76,6 +76,9 @@ def put(folder, proofs, links, code, page):
     with open(os.path.join(folder, "checked.json"), "w") as f: json.dump(dict(commit=proofs, reader=reader(page)), f)
     if links:
         with open(os.path.join(folder, "proofs.json.xz"), "wb") as f: f.write(file)
+    # What the notes show when they're wide. No build on GitHub makes that, so it's always the one from the last put.py. It knows which commit it's from.
+    if git("cat-file", "-e", "origin/site:notes.json.xz", ok=(0, 1, 128)) == 0:
+        with open(os.path.join(folder, "notes.json.xz"), "wb") as f: f.write(git("show", "origin/site:notes.json.xz", raw=True))
     print("Proofs:", name(proofs)); print("Ideas: ", name(code)); print("Page:  ", name(page))
     for c in git("rev-list", "--first-parent", f"{code}..{head}").split():
         if not same(c + "~1", c, LEAN): print("Waits for its check:", name(c))
