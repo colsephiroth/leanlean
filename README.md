@@ -99,7 +99,7 @@ Whoever merges a pull request does both parts, on a computer of our own. No chec
 - **If this file, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
 - **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
 
-**After:** GitHub makes the site again by itself, but it can't check a proof. So if any Lean has changed, the map stays on the older version, and a change to the page that came in the same merge waits with it. This puts the new version online, from a clean copy of the newest `main`:
+**After:** GitHub makes the site again by itself, but it can't check a proof. So if any Lean has changed, the map stays on the older version, and a change to the page that came in the same merge waits with it. The steps and words in the wide notes always wait. This puts the new version online, from a clean copy of the newest `main`:
 
 ```sh
 python3 -I site/put.py
