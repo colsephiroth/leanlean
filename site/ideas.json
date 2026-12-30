@@ -37,6 +37,7 @@
   "BitVec": "Lean's type for a fixed number of bits.",
   "Fin": "Lean's type for the whole numbers below a limit.",
   "Float": "Lean's type for numbers with a decimal point.",
+  "USize": "Lean's type for a number that's as wide as an address. Here that's 64 bits.",
   "Bool": "Lean's type for yes or no.",
   "Option": "Lean's type for a value that may be missing.",
   "ByteArray": "Lean's type for bytes in a row.",
@@ -1186,6 +1187,7 @@
     },
     {
      "of": "LeanLean.Compile.Stands.special_word",
+     "name": "What the code loads stands for the right number",
      "see": [
       "layout"
      ]
