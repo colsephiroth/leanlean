@@ -1,5 +1,5 @@
 import Tests.X86.Exprs
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! A normal Lean program hands Lean's own names, levels and expressions to the proved bytes. Some of them were made while the program runs, some are in the program's file from the start, and some come from the part of Lean
 that's written in C++. The claims say that the number in each cell is the one that Lean's own function gives, so this also looks if that's true for all of these. It's part of `lake exe native`.

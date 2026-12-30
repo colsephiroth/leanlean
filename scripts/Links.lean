@@ -1,4 +1,4 @@
-import LeanLean.Compile
+import LeanLean.Compiler.Compile
 
 /-! What uses what in LeanLean, read out of the compiled library. `site/make.py` runs it for the map on the site, once `lake build` is done:
 

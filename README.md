@@ -38,7 +38,7 @@ This file is the design, together with the chapters in `Snippets/`, one for [eac
 
 ```lean
 import LeanLean
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 open LeanLean
 
 @[grind] def double (x : UInt64) : UInt64 := x.wrappingAdd x
@@ -131,7 +131,7 @@ It plays for 42 seconds, in a window with at least 64 letters in a line and 23 l
 The compiler is also a program of its own. A Lean file goes in, and a program comes out, with what's proved about it. Say this is `Gcd.lean`:
 
 ```lean
-import LeanLean.X86.MakeProgram
+import LeanLean.Programs.X86.MakeProgram
 
 def gcd (a b : Nat) : Nat :=
   if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
@@ -244,7 +244,7 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment, with [one exception](#what-a-signal-can-change). For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 2,068 single questions, 60 program files and 55,853 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
 4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. The compiler as a program, [`lake exe leanlean`](#make-a-program-of-your-own), is such a program too. If all you have is the file that it made, you also take its word that it checked the proof first. If you have the Lean file, you can let it do that again. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. The rules are the ones of Linux on x86-64, and the C compiler stops if it builds for anything else. Nothing checks how much stack is left when normal Lean calls in. If there's too little, Linux stops the program. It does that when somebody touches the page below the stack, and a page is at least 4,096 boxes. So a function mustn't step over it. Our own code goes down in steps that are much smaller, and the C from `c_code` touches the stack every 2,048 boxes on its way down. We've read the one in the compiler and tried the other, and nobody has proved either. Every thread gets such a page, unless somebody switches it off, and then nothing stops the program. `use_compiled` refuses bytes that aren't the ones in the proof, a proof that isn't finished, and one with a condition that could leave out calls. What it can't see is somebody who changes Lean itself on the way: with code of their own that runs while Lean builds, or with `debug.skipKernelTC`, which lets a proof through that nobody checked. `lake build` finds the second one here, but not in a project of your own. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
-6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. The condition is about whole registers, and the rules for C aren't, so `c_code` has the C compiler clear what a small answer leaves over, and put structures together from whole registers. It also refuses C that takes or gives another number of registers than the Lean function. How much stack the C needs is somebody's word too, and `#cost` says so. `c_code` only refuses a number that's less than what one function in there takes by itself, going by what the C compiler writes down. All of the C's own data counts, also what it never uses. Assembly inside the C can move the stack pointer without anybody noticing. Lean's own C is on this list too. A function that makes a new name, level or expression needs the hash in it, and Lean works that out in C. So [`LeansC.lean`](LeanLean/LeansC.lean) has a copy of that C, and each claim names the functions in it that it trusts, like `mixHash` and `exprData`. The scripts compare the numbers that come out with the ones from Lean's own code. Each piece of C that gets replaced or proved comes off this list.
+6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. The condition is about whole registers, and the rules for C aren't, so `c_code` has the C compiler clear what a small answer leaves over, and put structures together from whole registers. It also refuses C that takes or gives another number of registers than the Lean function. How much stack the C needs is somebody's word too, and `#cost` says so. `c_code` only refuses a number that's less than what one function in there takes by itself, going by what the C compiler writes down. All of the C's own data counts, also what it never uses. Assembly inside the C can move the stack pointer without anybody noticing. Lean's own C is on this list too. A function that makes a new name, level or expression needs the hash in it, and Lean works that out in C. So [`LeansC.lean`](LeanLean/Compiler/LeansC.lean) has a copy of that C, and each claim names the functions in it that it trusts, like `mixHash` and `exprData`. The scripts compare the numbers that come out with the ones from Lean's own code. Each piece of C that gets replaced or proved comes off this list.
 7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. That's about the constructors that really run. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean runs others that keep the field in the cell too, and `compile_def` finds out which by reading what they say. If Lean runs anything else in the place of a constructor, `compile_def` doesn't look into such a value, and `use_compiled` looks again, in case somebody changed that in between. What's left to trust there is that every value comes from the constructors that Lean runs for its type, and that a computed field in a cell is what its function in Lean gives. Lean's own `Expr` keeps a hash that way, from a function in C that Lean can't look into, and a claim about a function that only looks says nothing about how it's worked out. C code or an `unsafeCast` could hand over something else, and nobody checks that. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads, and on expressions that come from Lean's C++ code. A claim that isn't about every value of a type, or that rests on a description somebody wrote by hand, doesn't get that far: `use_compiled` says no to it. A `Float` that isn't a number can have many different bits in a cell, and Lean's logic knows only one of those, so the layout says that any of them can be there. Lean's own `Float.toBits` gives the same answer for all of them too, and `lake exe native` tries that. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says, except for a cell that gets more than 2³¹ − 1 holders. Ours says 0 then, and Lean's says −2³¹. Both stay for good. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out. `lake exe native` looks at a few thousand of Lean's own, and they have the same things in the same places. Two things are different: Lean writes a size of 24 in front and we write 0, and Lean has the digits in a block of their own. So nobody may give one of ours back to Lean, or one of Lean's to our pool. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
 8. **What references do.** Lean says nothing about `IO.mkRef`, `get` and `set`, so [four rules](Snippets/Compiler.md#functions-that-work-with-references) of ours do: `Doing.on` in `Doing.lean`. This only matters for functions that work with references. The rules are only for references that no other thread can get to, and each claim has that as a condition: they have to be in memory that belongs to this function alone. They're a definition, so they can't make anything false provable. But if Lean's own references did something else, the claim would be about other ones than yours. Whoever wants to say what a new reference does also assumes that Lean never runs out of them (`EnoughRefs`).
 9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says in words what the claim about `f` takes for granted, like that a number fits in a register. A condition that can never hold makes a claim worth nothing, and no program can always find that out. So if `#trusts` can't tell, it shows you the condition. What to read includes what each claim counts as finished, what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`). It also goes for what a claim leaves out. If nobody proved that a function ends, like one with a `while`, the claim says [what comes of the calls that do](Snippets/Compiler.md#functions-that-nobody-proved-to-end), and nothing about a call that goes on forever. If a function gets something to do in `IO`, its claim says what it answers, and not [how often it did that thing](Snippets/Compiler.md#making-values-and-cleaning-up).
@@ -350,127 +350,160 @@ Nothing here is decided or started.
 
 ## Where everything is
 
-The files follow the layers. Every definition has its meaning in math and in plain English above it.
+LeanLean is five libraries. Each one only uses the ones above it here, and the build stops if a file does it the other way around. `import LeanLean` gets all five, and `import LeanLean.Machine` gets that one with what it needs. Every definition has its meaning in math and in plain English above it. The first column says which of the [layers](#the-layers) a file belongs to.
+
+### `LeanLean/Lint`
+
+Checks on Lean code, for anybody's Lean. They say when something is used twice, or when a function would quietly make up an answer.
 
 | Layer | File | What it says |
 | --- | --- | --- |
-| 2 | `LeanLean/Memory.lean` | memory, and pieces of it that you can cut and join |
-| 2 | `LeanLean/Permission.lean` | pointers, and the right to use what they point at |
-| | `LeanLean/Show.lean` | how Lean prints a few of these things |
-| 3 | `LeanLean/Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
-| 3 | `LeanLean/Point.lean` | numbers with a decimal point as 64 bits, and what Lean says about calculating with them |
-| 4 | `LeanLean/Safe.lean` | what Safe means, and three proofs of what it's worth |
-| 4 | `LeanLean/Together.lean` | many programs at once: one writer or any number of readers |
-| 4 | `LeanLean/Buf.lean` | a block of memory that you own |
-| 4 | `LeanLean/Uses.lean` | how often something may be used |
-| 4 | `LeanLean/Once.lean` | the use-it-once check |
-| | `LeanLean/Named.lean` | names that say what happens when an answer doesn't fit |
-| | `LeanLean/Known.lean` | rules for values: the tactic `known`, which looks for the proof |
-| | `LeanLean/Rules.lean` | which rules a value has in its type |
-| | `LeanLean/Panic.lean` | the warning for functions that quietly use a default |
-| | `LeanLean/PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
-| | `LeanLean/PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
-| 5 | `LeanLean/Call.lean` | what it means that machine code computes a function |
-| 5 | `LeanLean/Account.lean` | part of the compiler's proof: what permissions say about memory |
-| 5 | `LeanLean/Ledger.lean` | the same account with only what's still there, so that checking it takes much less time |
-| 5 | `LeanLean/Run.lean` | part of the compiler's proof: a run whose steps are all known |
-| 5 | `LeanLean/Middle.lean` | the small language between Lean and machine code, and what it means |
-| 5 | `LeanLean/Loop.lean` | what a `for` loop is, as a function that calls itself |
-| 5 | `LeanLean/Glue.lean` | part of the compiler's proof: small facts that the command puts together |
-| 5 | `LeanLean/Chip.lean` | part of the compiler's proof: what it has to know about a chip with registers |
-| 5 | `LeanLean/Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
-| 5 | `LeanLean/Quick.lean` | working out the same bytes in fewer steps, for Lean's proof checker |
-| 5 | `LeanLean/Real.lean` | what's proved for our description of a chip holds on every real one |
-| 5 | `LeanLean/C.lean` | getting the bytes of a C function |
-| 5 | `LeanLean/Speaks.lean` | giving a long part of a proof a name, with only what it really needs |
-| 5 | `LeanLean/Read.lean` | going through a Lean function, once for every way through it |
-| 5 | `LeanLean/Heap.lean` | the memory that nobody uses: handing it out and taking it back |
-| 5 | `LeanLean/New.lean` | functions that ask for memory, and what their machine code promises |
-| 5 | `LeanLean/Defaults.lean` | what `xs[i]!`, `panic!` and the like come to when something is missing |
-| 5 | `LeanLean/ReadNew.lean` | going through such a function |
-| 5 | `LeanLean/Along.lean` | a `USize` and a `Float` in a value: which bits stand for which number |
-| 5 | `LeanLean/Layout.lean` | what it means that a list or a type of your own is in memory, for any layout |
-| 5 | `LeanLean/LeanLayout.lean` | Lean's own layout |
-| 5 | `LeanLean/Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
-| 5 | `LeanLean/Look.lean` | part of the compiler's proof: small facts about looking at a value |
-| 5 | `LeanLean/Same.lean` | finding out if two strings are the same, with the proof |
-| 5 | `LeanLean/Counts.lean` | how a layout counts who has a cell, and how Lean's own does it |
-| 5 | `LeanLean/Books.lean` | what it means that every count is right, and that no memory is lost |
-| 5 | `LeanLean/Pool.lean` | the memory with all the cells in it, and taking one or giving it back |
-| 5 | `LeanLean/LetGo.lean` | cleaning up a value that nobody needs, with no extra memory |
-| 5 | `LeanLean/Cells.lean` | filling a new cell, and what's true for whoever has it |
-| 5 | `LeanLean/Steps.lean` | what a function that makes values promises, and the small steps that it's made of |
-| 5 | `LeanLean/Functions.lean` | what it means that a word stands for a function, and calling one that somebody hands over |
-| 5 | `LeanLean/RowRoom.lean` | how big an array's block gets, and working that out in registers |
-| 5 | `LeanLean/RowCopy.lean` | what an array looks like in memory, and copying one |
-| 5 | `LeanLean/RowOwn.lean` | getting an array to yourself: the same one if nobody else has it, and a copy if somebody does |
-| 5 | `LeanLean/RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
-| 5 | `LeanLean/RowMade.lean` | the same steps, said about a Lean array |
-| 5 | `LeanLean/RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
-| 5 | `LeanLean/IterWays.lean` | iterators that say how many steps are left, and that a plain loop over one of those does the same as Lean's |
-| 5 | `LeanLean/MoreIters.lean` | the first few, the rest, two side by side, a string from the back, and the pieces between two letters |
-| 5 | `LeanLean/TextWays.lean` | loops over the letters of a string and over ranges, as loops over a number |
-| 5 | `LeanLean/PieceWays.lean` | looking for a letter, cutting a string in pieces, and one loop in place of two for `map` and `filter` |
-| 5 | `LeanLean/Text.lean` | what a string looks like while it's being written, and putting one behind another |
-| 5 | `LeanLean/TextMore.lean` | text from the program, numbers as text, and comparing two strings |
-| 5 | `LeanLean/TextMade.lean` | the same steps, said about a Lean string |
-| 5 | `LeanLean/Letters.lean` | how one to four bytes make a letter, and that Lean's functions find the same one |
-| 5 | `LeanLean/LetterMade.lean` | the letter at a place in a string that's in a pool, and where the next one starts |
-| 5 | `LeanLean/LetterText.lean` | a letter as one byte to four, in a string of its own |
-| 5 | `LeanLean/BigMath.lean` | the math of numbers in several words: adding and multiplying with what's carried over |
-| 5 | `LeanLean/Big.lean` | what a large number looks like, making one, and throwing away the words that it doesn't need |
-| 5 | `LeanLean/BigSum.lean` | adding, subtracting and comparing, word by word |
-| 5 | `LeanLean/BigTimes.lean` | multiplying, word by word |
-| 5 | `LeanLean/BigMade.lean` | the same steps, said about a `Nat` |
-| 5 | `LeanLean/BigDivide.lean` | dividing, bit by bit, and what's left over |
-| 5 | `LeanLean/BigBits.lean` | `&&&`, `\|\|\|` and `^^^`, word by word |
-| 5 | `LeanLean/BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
-| 5 | `LeanLean/Whole.lean` | `Int`: what its word says if it's small, and working with ones of any size, by way of natural numbers |
-| 5 | `LeanLean/BigInt.lean` | the pool's functions for an `Int`: its sign, comparing, its size, and going from a `Nat` to an `Int` and back |
-| 5 | `LeanLean/Cost.lean` | what a compiled function costs, and the command `#cost` |
-| 5 | `LeanLean/Compile.lean` | the command `compile_def` |
-| 5 | `LeanLean/PoolCode.lean` | the command that compiles the pool's own functions for a layout |
-| 5 | `LeanLean/BigText.lean` | a number of any size as text, 18 digits at a time, and its lowest word |
-| 5 | `LeanLean/Refs.lean` | what a reference looks like in memory, and reading, writing and making one |
-| 5 | `LeanLean/Doing.lean` | what a function does with references, as a list of steps, and the four rules that say what comes of each |
-| 5 | `LeanLean/Doings.lean` | what a function with references promises, and the same rules one step at a time |
-| 5 | `LeanLean/Trusts.lean` | what a claim leaves to you, and the command `#trusts` |
-| 5 | `LeanLean/Listing.lean` | the code of a compiled function as a list, with the step that each instruction was made for |
-| 5 | `LeanLean/Does.lean` | writing down that list for a function, with the proof that it's the same function |
-| 5 | `LeanLean/LeansData.lean` | the number with a hash in it that Lean keeps in its own values, said without anything that Lean's C would stop at |
-| 5 | `LeanLean/LeansC.lean` | the C that Lean works that number out with |
-| 5 | `LeanLean/Making.lean` | writing the second function for one that makes values, step by step |
-| 5 | `LeanLean/Ends.lean` | what a function comes to if its calls end, and what follows from that |
-| 5 | `LeanLean/Within.lean` | writing that down for a function that nobody proved to end, with `while` for example, and the claim about it |
-| 6 | `LeanLean/Decimal.lean` | a number as text, in memory that a function has already |
+| | `Show.lean` | how Lean prints a few of these things |
+| 4 | `Uses.lean` | how often something may be used |
+| 4 | `Once.lean` | the use-it-once check |
+| | `Named.lean` | names that say what happens when an answer doesn't fit |
+| | `Known.lean` | rules for values: the tactic `known`, which looks for the proof |
+| | `Rules.lean` | which rules a value has in its type |
+| | `Panic.lean` | the warning for functions that quietly use a default |
+| | `PanicMath.lean` | the same warning for math that has no answer, and for searches that find nothing |
+| | `PanicFits.lean` | the same for what doesn't fit: a plain `+`, and changes to a list that do nothing |
 
-Those work for any chip. Then there's a set of files for each kind of computer:
+### `LeanLean/Machine`
+
+What a chip and its memory do, and what a claim about machine code means. If you want to know what a claim says, everything is in here.
+
+| Layer | File | What it says |
+| --- | --- | --- |
+| 2 | `Memory.lean` | memory, and pieces of it that you can cut and join |
+| 2 | `Permission.lean` | pointers, and the right to use what they point at |
+| 3 | `Hardware.lean` | what a machine is, how big its addresses are, and what it says about its own steps |
+| 3 | `Point.lean` | numbers with a decimal point as 64 bits, and what Lean says about calculating with them |
+| 4 | `Safe.lean` | what Safe means, and three proofs of what it's worth |
+| 4 | `Together.lean` | many programs at once: one writer or any number of readers |
+| 4 | `Buf.lean` | a block of memory that you own |
+| 5 | `Call.lean` | what it means that machine code computes a function |
+| 5 | `Account.lean` | part of the compiler's proof: what permissions say about memory |
+| 5 | `Run.lean` | part of the compiler's proof: a run whose steps are all known |
+| 5 | `Along.lean` | a `USize` and a `Float` in a value: which bits stand for which number |
+| 5 | `Layout.lean` | what it means that a list or a type of your own is in memory, for any layout |
+| 5 | `LeanLayout.lean` | Lean's own layout |
+| 5 | `Counts.lean` | how a layout counts who has a cell, and how Lean's own does it |
+| 5 | `Doing.lean` | what a function does with references, as a list of steps, and the four rules that say what comes of each |
+| 6 | `Decimal.lean` | a number as text, in memory that a function has already |
+
+### `LeanLean/Runtime`
+
+What a program needs while it runs: memory from a heap or a pool, counts, arrays, strings, large numbers and references. Each part comes with its proofs.
+
+| Layer | File | What it says |
+| --- | --- | --- |
+| 5 | `Loop.lean` | what a `for` loop is, as a function that calls itself |
+| 5 | `Heap.lean` | the memory that nobody uses: handing it out and taking it back |
+| 5 | `New.lean` | functions that ask for memory, and what their machine code promises |
+| 5 | `Same.lean` | finding out if two strings are the same, with the proof |
+| 5 | `Books.lean` | what it means that every count is right, and that no memory is lost |
+| 5 | `Pool.lean` | the memory with all the cells in it, and taking one or giving it back |
+| 5 | `LetGo.lean` | cleaning up a value that nobody needs, with no extra memory |
+| 5 | `Cells.lean` | filling a new cell, and what's true for whoever has it |
+| 5 | `Steps.lean` | what a function that makes values promises, and the small steps that it's made of |
+| 5 | `RowRoom.lean` | how big an array's block gets, and working that out in registers |
+| 5 | `RowCopy.lean` | what an array looks like in memory, and copying one |
+| 5 | `RowOwn.lean` | getting an array to yourself: the same one if nobody else has it, and a copy if somebody does |
+| 5 | `RowOps.lean` | the steps: push, pop, set, swap, and getting one thing out |
+| 5 | `RowMade.lean` | the same steps, said about a Lean array |
+| 5 | `RowWays.lean` | Lean's own loops over arrays as plain ones, with the proofs that they're the same |
+| 5 | `IterWays.lean` | iterators that say how many steps are left, and that a plain loop over one of those does the same as Lean's |
+| 5 | `MoreIters.lean` | the first few, the rest, two side by side, a string from the back, and the pieces between two letters |
+| 5 | `TextWays.lean` | loops over the letters of a string and over ranges, as loops over a number |
+| 5 | `PieceWays.lean` | looking for a letter, cutting a string in pieces, and one loop in place of two for `map` and `filter` |
+| 5 | `Text.lean` | what a string looks like while it's being written, and putting one behind another |
+| 5 | `TextMore.lean` | text from the program, numbers as text, and comparing two strings |
+| 5 | `TextMade.lean` | the same steps, said about a Lean string |
+| 5 | `Letters.lean` | how one to four bytes make a letter, and that Lean's functions find the same one |
+| 5 | `LetterMade.lean` | the letter at a place in a string that's in a pool, and where the next one starts |
+| 5 | `LetterText.lean` | a letter as one byte to four, in a string of its own |
+| 5 | `BigMath.lean` | the math of numbers in several words: adding and multiplying with what's carried over |
+| 5 | `Big.lean` | what a large number looks like, making one, and throwing away the words that it doesn't need |
+| 5 | `BigSum.lean` | adding, subtracting and comparing, word by word |
+| 5 | `BigTimes.lean` | multiplying, word by word |
+| 5 | `BigMade.lean` | the same steps, said about a `Nat` |
+| 5 | `BigDivide.lean` | dividing, bit by bit, and what's left over |
+| 5 | `BigBits.lean` | `&&&`, `\|\|\|` and `^^^`, word by word |
+| 5 | `BigSteps.lean` | asking about a `Nat`, on the word alone if one side is small for sure |
+| 5 | `Whole.lean` | `Int`: what its word says if it's small, and working with ones of any size, by way of natural numbers |
+| 5 | `BigInt.lean` | the pool's functions for an `Int`: its sign, comparing, its size, and going from a `Nat` to an `Int` and back |
+| 5 | `BigText.lean` | a number of any size as text, 18 digits at a time, and its lowest word |
+| 5 | `Refs.lean` | what a reference looks like in memory, and reading, writing and making one |
+| 5 | `Doings.lean` | what a function with references promises, and the same rules one step at a time |
+| 5 | `Ends.lean` | what a function comes to if its calls end, and what follows from that |
+
+### `LeanLean/Compiler`
+
+From a Lean function to its machine code, with the proof.
+
+| Layer | File | What it says |
+| --- | --- | --- |
+| 5 | `Ledger.lean` | the same account with only what's still there, so that checking it takes much less time |
+| 5 | `Middle.lean` | the small language between Lean and machine code, and what it means |
+| 5 | `Glue.lean` | part of the compiler's proof: small facts that the command puts together |
+| 5 | `Chip.lean` | part of the compiler's proof: what it has to know about a chip with registers |
+| 5 | `Code.lean` | part of the compiler's proof: from the middle to bytes, for every such chip |
+| 5 | `Quick.lean` | working out the same bytes in fewer steps, for Lean's proof checker |
+| 5 | `Real.lean` | what's proved for our description of a chip holds on every real one |
+| 5 | `C.lean` | getting the bytes of a C function |
+| 5 | `Speaks.lean` | giving a long part of a proof a name, with only what it really needs |
+| 5 | `Read.lean` | going through a Lean function, once for every way through it |
+| 5 | `Defaults.lean` | what `xs[i]!`, `panic!` and the like come to when something is missing |
+| 5 | `ReadNew.lean` | going through such a function |
+| 5 | `Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
+| 5 | `Look.lean` | part of the compiler's proof: small facts about looking at a value |
+| 5 | `Functions.lean` | what it means that a word stands for a function, and calling one that somebody hands over |
+| 5 | `Cost.lean` | what a compiled function costs, and the command `#cost` |
+| 5 | `Compile.lean` | the command `compile_def` |
+| 5 | `PoolCode.lean` | the command that compiles the pool's own functions for a layout |
+| 5 | `Trusts.lean` | what a claim leaves to you, and the command `#trusts` |
+| 5 | `Listing.lean` | the code of a compiled function as a list, with the step that each instruction was made for |
+| 5 | `Does.lean` | writing down that list for a function, with the proof that it's the same function |
+| 5 | `LeansData.lean` | the number with a hash in it that Lean keeps in its own values, said without anything that Lean's C would stop at |
+| 5 | `LeansC.lean` | the C that Lean works that number out with |
+| 5 | `Making.lean` | writing the second function for one that makes values, step by step |
+| 5 | `Within.lean` | writing that down for a function that nobody proved to end, with `while` for example, and the claim about it |
+
+### `LeanLean/Programs`
+
+Whole programs, and the parts of the runtime as finished machine code.
+
+All of its files are about one kind of computer, so they're in the next table.
+
+### For each kind of computer
+
+What's above works for any chip. These are about one kind of computer:
 
 | Layer | x86-64 with Linux | Arm | What it says |
 | --- | --- | --- | --- |
-| 3 | `X86.lean` | `Arm.lean` | the chip, with forty-nine and twenty-eight instructions |
-| 3 | `X86/Spelled.lean` | `Arm/Spelled.lean` | how an instruction is written, for people who read the code |
-| 5 | `X86/Target.lean` | `Arm/Target.lean` | how programs there call each other |
-| 3 | `X86/Linux.lean` | | a program with only Linux under it: writing, waiting and quitting |
-| 3 | `X86/File.lean` | | what Linux makes of a program file, and a file of our own |
-| 5 | `X86/Straight.lean` | `Arm/Straight.lean` | part of the proof: running a few instructions |
-| 5 | `X86/Numbers.lean` | | which instructions work out a number, and the proof that they do |
-| 5 | `X86/Code.lean` | `Arm/Code.lean` | which instructions do each of the other small steps, and the proof that they do |
-| 5 | `X86/Functions.lean` | `Arm/Functions.lean` | the few instructions that call a function that somebody handed over |
-| 5 | `X86/Real.lean` | `Arm/Real.lean` | what `Real.lean` says, for this chip |
-| 5 | `Heap/Code.lean` | `Heap/Arm.lean` | the heap as machine code |
-| 5 | `Rows.lean` | `Rows.lean` | comparing strings as machine code, for both chips |
-| 5 | `Pool/Code.lean` | `Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Pool/Ready.lean` has the same functions in Lean. `Pool/Digits.lean` and `Pool/DigitsArm.lean` are for numbers of any size as text |
-| 5 | `Pool/Ints.lean` | `Pool/IntsArm.lean` | the pool's functions for an `Int` as machine code |
-| 5 | `Pool/Whole.lean` | `Pool/WholeArm.lean` | adding, multiplying and dividing `Int`s as machine code |
-| 6 | `X86/Program.lean` | | what a whole program promises |
-| 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
-| 6 | `X86/Pictures.lean` | | the same for a program that shows one picture after the other |
-| 6 | `X86/MakeProgram.lean` | | the command `compile_program` |
-| 6 | `App.lean` | | from a Lean file to a program on the disk, with every proof checked again |
-| | `X86/Native.lean` | | calling the bytes from a normal Lean program |
+| 3 | `Machine/X86.lean` | `Machine/Arm.lean` | the chip, with forty-nine and twenty-eight instructions |
+| 3 | `Compiler/X86/Spelled.lean` | `Compiler/Arm/Spelled.lean` | how an instruction is written, for people who read the code |
+| 5 | `Machine/X86/Target.lean` | `Machine/Arm/Target.lean` | how programs there call each other |
+| 3 | `Machine/X86/Linux.lean` | | a program with only Linux under it: writing, waiting and quitting |
+| 3 | `Machine/X86/File.lean` | | what Linux makes of a program file, and a file of our own |
+| 5 | `Compiler/X86/Straight.lean` | `Compiler/Arm/Straight.lean` | part of the proof: running a few instructions |
+| 5 | `Compiler/X86/Numbers.lean` | | which instructions work out a number, and the proof that they do |
+| 5 | `Compiler/X86/Code.lean` | `Compiler/Arm/Code.lean` | which instructions do each of the other small steps, and the proof that they do |
+| 5 | `Compiler/X86/Functions.lean` | `Compiler/Arm/Functions.lean` | the few instructions that call a function that somebody handed over |
+| 5 | `Compiler/X86/Real.lean` | `Compiler/Arm/Real.lean` | what `Compiler/Real.lean` says, for this chip |
+| 5 | `Programs/Heap/Code.lean` | `Programs/Heap/Arm.lean` | the heap as machine code |
+| 5 | `Programs/Rows.lean` | `Programs/Rows.lean` | comparing strings as machine code, for both chips |
+| 5 | `Programs/Pool/Code.lean` | `Programs/Pool/Arm.lean` | making and cleaning up as machine code, for Lean's own layout. `Programs/Pool/Ready.lean` has the same functions in Lean. `Programs/Pool/Digits.lean` and `Programs/Pool/DigitsArm.lean` are for numbers of any size as text |
+| 5 | `Programs/Pool/Ints.lean` | `Programs/Pool/IntsArm.lean` | the pool's functions for an `Int` as machine code |
+| 5 | `Programs/Pool/Whole.lean` | `Programs/Pool/WholeArm.lean` | adding, multiplying and dividing `Int`s as machine code |
+| 6 | `Machine/X86/Program.lean` | | what a whole program promises |
+| 6 | `Programs/X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
+| 6 | `Programs/X86/Pictures.lean` | | the same for a program that shows one picture after the other |
+| 6 | `Programs/X86/MakeProgram.lean` | | the command `compile_program` |
+| 6 | `Programs/App.lean` | | from a Lean file to a program on the disk, with every proof checked again |
+| | `Programs/X86/Native.lean` | | calling the bytes from a normal Lean program |
 
-WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean/Wasm.lean` says what its instructions do, how a file is put together and which files an engine takes, and `LeanLean/Wasm/Target.lean` how JavaScript calls a function in there.
+WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean/Machine/Wasm.lean` says what its instructions do, how a file is put together and which files an engine takes, and `LeanLean/Machine/Wasm/Target.lean` how JavaScript calls a function in there.
 
 `Tests/` tries the definitions out:
 
@@ -571,7 +604,7 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
 - `App.lean`: the compiler as a program makes the right file, and says no to Lean files that claim something false.
 
-`App/Main.lean` is the compiler as a program. It only reads the command, and `LeanLean/App.lean` does the rest.
+`App/Main.lean` is the compiler as a program. It only reads the command, and `LeanLean/Programs/App.lean` does the rest.
 
 `Demo/` isn't part of the normal build:
 

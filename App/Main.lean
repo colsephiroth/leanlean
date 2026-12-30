@@ -1,6 +1,6 @@
-import LeanLean.App
+import LeanLean.Programs.App
 
-/-! The compiler as a program of its own: a Lean file goes in, and a program comes out, with what's proved about it. `LeanLean/App.lean` does the work and says how. This only reads the command. -/
+/-! The compiler as a program of its own: a Lean file goes in, and a program comes out, with what's proved about it. `LeanLean/Programs/App.lean` does the work and says how. This only reads the command. -/
 
 /-! LeanLean has two functions that read and write memory, and only its own compiler can make code for them. For Lean's compiler they come from somewhere else, so a program that has LeanLean in it doesn't link without them. This one
 never calls them. -/

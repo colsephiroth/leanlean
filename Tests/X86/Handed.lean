@@ -1,6 +1,6 @@
 import Tests.Handed
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! The functions from `Tests/Handed.lean`, as machine code. -/
 

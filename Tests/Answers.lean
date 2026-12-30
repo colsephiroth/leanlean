@@ -1,4 +1,4 @@
-import LeanLean.Panic
+import LeanLean.Lint.Panic
 
 /-! Functions that answer with a number of any size. They keep the values that they get, so they clean them up. `Tests/X86/Answers.lean` and `Tests/Arm/Answers.lean` compile them. -/
 

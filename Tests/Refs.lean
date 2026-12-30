@@ -1,4 +1,4 @@
-import LeanLean.Named
+import LeanLean.Lint.Named
 
 /-! Functions that work with references: they read them, write them, make new ones, and hand them on. `Tests/X86/Refs.lean` and `Tests/Arm/Refs.lean` compile them. -/
 

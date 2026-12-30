@@ -1,5 +1,5 @@
 import Tests.Whole
-import LeanLean.Pool.Whole
+import LeanLean.Programs.Pool.Whole
 
 /-! Functions from `Tests/Whole.lean` that work out and compare `Int`s, as x86-64 machine code. -/
 

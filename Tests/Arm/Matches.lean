@@ -1,5 +1,5 @@
 import Tests.Matches
-import LeanLean.Pool.WholeArm
+import LeanLean.Programs.Pool.WholeArm
 
 /-! The functions from `Tests/Matches.lean`, as Arm machine code. -/
 

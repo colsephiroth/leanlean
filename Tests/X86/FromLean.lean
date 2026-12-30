@@ -1,6 +1,6 @@
 import Tests.FromLean
-import LeanLean.Compile
-import LeanLean.X86.Target
+import LeanLean.Compiler.Compile
+import LeanLean.Machine.X86.Target
 
 /-! The functions from `Tests/FromLean.lean`, as x86-64 machine code. -/
 

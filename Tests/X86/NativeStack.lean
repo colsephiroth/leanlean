@@ -1,5 +1,5 @@
 import Tests.X86.CallsC
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! What happens if there isn't enough stack for a bit of C? Linux should stop the program, before the C changes anything that isn't its own. It's part of `lake exe native`. The code runs in a copy of the program,
 because whoever tries it is gone afterwards.

@@ -1,8 +1,8 @@
 import Tests.Algebra
-import LeanLean.Making
-import LeanLean.Pool.Code
-import LeanLean.Pool.Ints
-import LeanLean.Pool.Whole
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
+import LeanLean.Programs.Pool.Ints
+import LeanLean.Programs.Pool.Whole
 
 /-! The algebra behind `grind` from `Tests/Algebra.lean`, as x86-64 machine code. This is Lean's own function, and nothing about it was changed. -/
 

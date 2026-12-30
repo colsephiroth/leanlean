@@ -1,5 +1,5 @@
 import Tests.X86.Lending
-import LeanLean.Trusts
+import LeanLean.Compiler.Trusts
 
 /-! Functions that call other functions, each with one proof for all of it, and code that cheats with the stack. For calling C, see `CallsC.lean`. -/
 

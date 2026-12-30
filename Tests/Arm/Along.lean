@@ -1,6 +1,6 @@
 import Tests.Along
 import Tests.Arm.New
-import LeanLean.Pool.Arm
+import LeanLean.Programs.Pool.Arm
 
 /-! The functions from `Tests/Along.lean` as Arm machine code. -/
 

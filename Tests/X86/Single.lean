@@ -1,6 +1,6 @@
 import Tests.Single
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! Functions from `Tests/Single.lean` as x86-64 machine code. -/
 

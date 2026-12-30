@@ -1,6 +1,6 @@
 import Tests.Making
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! The bigger functions from `Tests/Making.lean`: two lists at once, and trees. They have a file of their own, so that both can be built at the same time. -/
 

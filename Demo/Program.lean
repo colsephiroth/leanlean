@@ -1,4 +1,4 @@
-import LeanLean.X86.MakeProgram
+import LeanLean.Programs.X86.MakeProgram
 import Demo.Memory
 
 /-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe program` writes it to the disk. The rules and the quick

@@ -1,6 +1,6 @@
 import Tests.X86.Values
 import Tests.X86.Along
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! A normal Lean program that hands its own lists, trees and structures to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing: if a part was
 somewhere else, or a constructor had another number, the answers would be wrong. It's part of `lake exe native`. -/

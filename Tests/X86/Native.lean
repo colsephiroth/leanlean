@@ -6,7 +6,7 @@ import Tests.X86.NativeExprs
 import Tests.X86.NativeRows
 import Tests.X86.NativeStack
 import Tests.X86.RefusedNative
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
 

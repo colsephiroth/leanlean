@@ -1,6 +1,6 @@
 import Tests.Making
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! Functions from `Tests/Making.lean` that call other ones on the way, as Arm machine code. -/
 

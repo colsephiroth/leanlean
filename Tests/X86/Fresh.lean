@@ -1,6 +1,6 @@
 import Tests.Fresh
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! Some of the functions from `Tests/Fresh.lean`, as machine code. The others are in `FreshMore.lean`, so that the computer can do both at once. -/
 

@@ -1,6 +1,6 @@
 import Tests.Fresh
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! The rest of the functions from `Tests/Fresh.lean`, as machine code: the ones that take longest. -/
 

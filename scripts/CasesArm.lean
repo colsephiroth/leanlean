@@ -1,4 +1,4 @@
-import LeanLean.Arm.Spelled
+import LeanLean.Compiler.Arm.Spelled
 import Tests.Arm.Called
 import WrongArm
 

@@ -1,4 +1,4 @@
-import LeanLean.Named
+import LeanLean.Lint.Named
 
 /-! Functions that work with numbers of any size. `Tests/X86/AnySize.lean` and `Tests/Arm/AnySize.lean` compile them. -/
 

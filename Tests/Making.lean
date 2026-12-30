@@ -1,6 +1,6 @@
 import Tests.Values
-import LeanLean.New
-import LeanLean.Named
+import LeanLean.Runtime.New
+import LeanLean.Lint.Named
 
 /-! Functions that make new values, the way anybody would write them in Lean. `Tests/X86/Making.lean` and `Tests/Arm/Making.lean` compile them. -/
 

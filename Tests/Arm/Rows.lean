@@ -1,5 +1,5 @@
 import Tests.Rows
-import LeanLean.Rows
+import LeanLean.Programs.Rows
 
 /-! The functions from `Tests/Rows.lean`, as machine code. Each claim is about any array, bytes or string, wherever that is in memory, as long as it is there in Lean's own layout. -/
 

@@ -1,6 +1,6 @@
-import LeanLean.Making
-import LeanLean.Pool.Arm
-import LeanLean.Pool.DigitsArm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
+import LeanLean.Programs.Pool.DigitsArm
 import Tests.Texts
 
 /-! The functions in `Tests/Texts.lean` as Arm machine code. -/

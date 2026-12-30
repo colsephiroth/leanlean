@@ -1,7 +1,7 @@
 import Lean
-import LeanLean.Making
-import LeanLean.Within
-import LeanLean.X86.MakeProgram
+import LeanLean.Compiler.Making
+import LeanLean.Compiler.Within
+import LeanLean.Programs.X86.MakeProgram
 import Said
 open Lean Meta Elab LeanLean.Compile.Command LeanLean.Compile
 

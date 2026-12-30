@@ -1,5 +1,5 @@
 import Tests.Values
-import LeanLean.Making
+import LeanLean.Compiler.Making
 
 /-! Functions on values with a `USize` or a `Float` in them. They look at such a number, make a value with one in it, and hand it on. `Tests/X86/Along.lean` and `Tests/Arm/Along.lean` compile them.
 

@@ -1,6 +1,6 @@
 import Tests.Making
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! The functions with small numbers from `Tests/Making.lean`. -/
 

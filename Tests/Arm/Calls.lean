@@ -1,5 +1,5 @@
 import Tests.Arm.Lending
-import LeanLean.Trusts
+import LeanLean.Compiler.Trusts
 
 /-! Functions that call other functions on Arm, each with one proof for all of it: Lean functions, and C. They're the same functions as in `Tests/X86`. -/
 

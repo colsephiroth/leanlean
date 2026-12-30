@@ -1,5 +1,5 @@
-import LeanLean.X86.Straight
-import LeanLean.Arm.Straight
+import LeanLean.Compiler.X86.Straight
+import LeanLean.Compiler.Arm.Straight
 
 /-! # Nothing of ours below the stack pointer
 

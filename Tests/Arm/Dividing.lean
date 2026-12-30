@@ -1,6 +1,6 @@
 import Tests.Dividing
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! The functions from `Tests/Dividing.lean` as Arm machine code. -/
 

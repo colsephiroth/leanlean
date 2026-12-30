@@ -1,8 +1,8 @@
 import Tests.Exprs
-import LeanLean.Making
-import LeanLean.Pool.Arm
-import LeanLean.Pool.IntsArm
-import LeanLean.Pool.WholeArm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
+import LeanLean.Programs.Pool.IntsArm
+import LeanLean.Programs.Pool.WholeArm
 
 /-! The functions from `Tests/Exprs.lean`, as Arm machine code, and some from Lean itself. Nothing about those was changed. -/
 

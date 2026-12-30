@@ -266,12 +266,12 @@
     }
    ],
    "on": [
-    "LeanLean/X86/Program.lean | structure Prints",
-    "LeanLean/X86/Program.lean | structure Plays",
-    "LeanLean/X86/Start.lean",
-    "LeanLean/X86/Pictures.lean",
-    "LeanLean/X86/MakeProgram.lean | compile_program",
-    "LeanLean/Decimal.lean"
+    "LeanLean/Machine/X86/Program.lean | structure Prints",
+    "LeanLean/Machine/X86/Program.lean | structure Plays",
+    "LeanLean/Programs/X86/Start.lean",
+    "LeanLean/Programs/X86/Pictures.lean",
+    "LeanLean/Programs/X86/MakeProgram.lean | compile_program",
+    "LeanLean/Machine/Decimal.lean"
    ],
    "tried": [
     "Tests/X86/Program.lean | compile_program countdown with 1 MB"
@@ -289,8 +289,8 @@
    "goal": "The goal is all of Lean, and that's reached one part at a time. This one shows that Lean's own source gets through as it stands, and that what Lean has proved about a function then holds for its machine code.",
    "gap": "Lean's own `grind` doesn't run this code. A normal Lean program can't call functions that make values yet.",
    "on": [
-    "LeanLean/Speaks.lean",
-    "LeanLean/Making.lean | partial def callers"
+    "LeanLean/Compiler/Speaks.lean",
+    "LeanLean/Compiler/Making.lean | partial def callers"
    ],
    "tried": [
     "Tests/Algebra.lean | def formulas",
@@ -312,7 +312,7 @@
    "goal": "One function of Lean's calls the next, thousands deep. If a single one never came back, or came back with something else, what's proved about all the others wouldn't help.",
    "gap": "It says nothing about time, signals and interrupts. A signal can change the stack below the stack pointer in the middle of a run, so code that keeps something there can have this promise and still go wrong. Our compiler makes no such code, and the build checks that.",
    "on": [
-    "LeanLean/Call.lean | structure Returns"
+    "LeanLean/Machine/Call.lean | structure Returns"
    ],
    "tried": [
     "Tests/Before.lean",
@@ -390,16 +390,16 @@
     "LeanLean.slotWord.arm.compiled"
    ],
    "on": [
-    "LeanLean/Compile.lean | compile_def",
-    "LeanLean/Read.lean",
-    "LeanLean/Defaults.lean",
-    "LeanLean/Middle.lean",
-    "LeanLean/Account.lean",
-    "LeanLean/Ledger.lean",
-    "LeanLean/Quick.lean",
-    "LeanLean/Run.lean",
-    "LeanLean/Glue.lean",
-    "LeanLean/Show.lean"
+    "LeanLean/Compiler/Compile.lean | compile_def",
+    "LeanLean/Compiler/Read.lean",
+    "LeanLean/Compiler/Defaults.lean",
+    "LeanLean/Compiler/Middle.lean",
+    "LeanLean/Machine/Account.lean",
+    "LeanLean/Compiler/Ledger.lean",
+    "LeanLean/Compiler/Quick.lean",
+    "LeanLean/Machine/Run.lean",
+    "LeanLean/Compiler/Glue.lean",
+    "LeanLean/Lint/Show.lean"
    ],
    "defs": [
     {
@@ -428,12 +428,12 @@
     }
    ],
    "on": [
-    "LeanLean/Chip.lean",
-    "LeanLean/Code.lean",
-    "LeanLean/X86/Code.lean",
-    "LeanLean/Arm/Code.lean",
-    "LeanLean/X86/Straight.lean",
-    "LeanLean/Arm/Straight.lean"
+    "LeanLean/Compiler/Chip.lean",
+    "LeanLean/Compiler/Code.lean",
+    "LeanLean/Compiler/X86/Code.lean",
+    "LeanLean/Compiler/Arm/Code.lean",
+    "LeanLean/Compiler/X86/Straight.lean",
+    "LeanLean/Compiler/Arm/Straight.lean"
    ],
    "defs": [
     {
@@ -473,7 +473,7 @@
     "make-values"
    ],
    "on": [
-    "LeanLean/Cost.lean"
+    "LeanLean/Compiler/Cost.lean"
    ],
    "tried": [
     "Costs.lean",
@@ -512,7 +512,7 @@
     }
    ],
    "on": [
-    "LeanLean/X86/Numbers.lean"
+    "LeanLean/Compiler/X86/Numbers.lean"
    ],
    "tried": [
     "Tests/Numbers.lean | def divide",
@@ -553,7 +553,7 @@
     }
    ],
    "on": [
-    "LeanLean/Middle.lean | inductive Takes"
+    "LeanLean/Compiler/Middle.lean | inductive Takes"
    ],
    "tried": [
     "Tests/Functions.lean | def larger",
@@ -621,7 +621,7 @@
     }
    ],
    "on": [
-    "LeanLean/Loop.lean"
+    "LeanLean/Runtime/Loop.lean"
    ],
    "tried": [
     "Tests/Functions.lean | def gcd",
@@ -669,8 +669,8 @@
     }
    ],
    "on": [
-    "LeanLean/Ends.lean",
-    "LeanLean/Within.lean"
+    "LeanLean/Runtime/Ends.lean",
+    "LeanLean/Compiler/Within.lean"
    ],
    "tried": [
     "Tests/Ending.lean",
@@ -718,8 +718,8 @@
     }
    ],
    "on": [
-    "LeanLean/Middle.lean | def Answers",
-    "LeanLean/Code.lean | def Linked"
+    "LeanLean/Compiler/Middle.lean | def Answers",
+    "LeanLean/Compiler/Code.lean | def Linked"
    ],
    "tried": [
     "Tests/Functions.lean | def nineTimes",
@@ -761,7 +761,7 @@
     }
    ],
    "on": [
-    "LeanLean/Permission.lean | structure Lent"
+    "LeanLean/Machine/Permission.lean | structure Lent"
    ],
    "tried": [
     "Tests/X86/Lending.lean",
@@ -803,8 +803,8 @@
     }
    ],
    "on": [
-    "LeanLean/Middle.lean | def Op.easier",
-    "LeanLean/Code.lean"
+    "LeanLean/Compiler/Middle.lean | def Op.easier",
+    "LeanLean/Compiler/Code.lean"
    ],
    "tried": [
     "Tests/Numbers.lean | def eighths",
@@ -843,8 +843,8 @@
     }
    ],
    "on": [
-    "LeanLean/New.lean | LeanLean.Runs",
-    "LeanLean/ReadNew.lean"
+    "LeanLean/Runtime/New.lean | LeanLean.Runs",
+    "LeanLean/Compiler/ReadNew.lean"
    ],
    "tried": [
     "Tests/New.lean",
@@ -907,9 +907,9 @@
     "LeanLean.Heap.new.arm.compiled"
    ],
    "on": [
-    "LeanLean/Heap.lean | theorem new_works",
-    "LeanLean/Heap/Code.lean",
-    "LeanLean/Heap/Arm.lean"
+    "LeanLean/Runtime/Heap.lean | theorem new_works",
+    "LeanLean/Programs/Heap/Code.lean",
+    "LeanLean/Programs/Heap/Arm.lean"
    ],
    "defs": [
     {
@@ -963,8 +963,8 @@
     }
    ],
    "on": [
-    "LeanLean/Look.lean",
-    "LeanLean/Describe.lean"
+    "LeanLean/Compiler/Look.lean",
+    "LeanLean/Compiler/Describe.lean"
    ],
    "tried": [
     "Tests/Values.lean | inductive Shape",
@@ -1009,7 +1009,7 @@
     }
    ],
    "on": [
-    "LeanLean/Layout.lean | structure Layout"
+    "LeanLean/Machine/Layout.lean | structure Layout"
    ],
    "tried": [
     "Tests/Layouts.lean"
@@ -1058,18 +1058,18 @@
     "LeanLean.leanCounts.letGo.compiled"
    ],
    "on": [
-    "LeanLean/Counts.lean",
-    "LeanLean/Books.lean",
-    "LeanLean/Pool.lean",
-    "LeanLean/LetGo.lean",
-    "LeanLean/Cells.lean",
-    "LeanLean/Steps.lean | def Makes",
-    "LeanLean/PoolCode.lean",
-    "LeanLean/Making.lean",
-    "LeanLean/LeansData.lean",
-    "LeanLean/Pool/Ready.lean",
-    "LeanLean/Pool/Code.lean",
-    "LeanLean/Pool/Arm.lean"
+    "LeanLean/Machine/Counts.lean",
+    "LeanLean/Runtime/Books.lean",
+    "LeanLean/Runtime/Pool.lean",
+    "LeanLean/Runtime/LetGo.lean",
+    "LeanLean/Runtime/Cells.lean",
+    "LeanLean/Runtime/Steps.lean | def Makes",
+    "LeanLean/Compiler/PoolCode.lean",
+    "LeanLean/Compiler/Making.lean",
+    "LeanLean/Compiler/LeansData.lean",
+    "LeanLean/Programs/Pool/Ready.lean",
+    "LeanLean/Programs/Pool/Code.lean",
+    "LeanLean/Programs/Pool/Arm.lean"
    ],
    "tried": [
     "Tests/Making.lean | def merge",
@@ -1148,7 +1148,7 @@
     }
    ],
    "on": [
-    "LeanLean/Layout.lean | class Choice"
+    "LeanLean/Machine/Layout.lean | class Choice"
    ],
    "tried": [
     "Tests/Days.lean",
@@ -1194,8 +1194,8 @@
     }
    ],
    "on": [
-    "LeanLean/Along.lean",
-    "LeanLean/Layout.lean | def Reads"
+    "LeanLean/Machine/Along.lean",
+    "LeanLean/Machine/Layout.lean | def Reads"
    ],
    "tried": [
     "Tests/Along.lean",
@@ -1233,8 +1233,8 @@
     }
    ],
    "on": [
-    "LeanLean/New.lean | def make",
-    "LeanLean/Steps.lean | def MakesNew"
+    "LeanLean/Runtime/New.lean | def make",
+    "LeanLean/Runtime/Steps.lean | def MakesNew"
    ],
    "tried": [
     "Tests/X86/Catching.lean",
@@ -1299,8 +1299,8 @@
     }
    ],
    "on": [
-    "LeanLean/Same.lean",
-    "LeanLean/Rows.lean"
+    "LeanLean/Runtime/Same.lean",
+    "LeanLean/Programs/Rows.lean"
    ],
    "tried": [
     "Tests/Rows.lean",
@@ -1361,12 +1361,12 @@
     "LeanLean.leanCounts.newRow.compiled"
    ],
    "on": [
-    "LeanLean/RowRoom.lean",
-    "LeanLean/RowCopy.lean",
-    "LeanLean/RowOwn.lean",
-    "LeanLean/RowOps.lean",
-    "LeanLean/RowMade.lean",
-    "LeanLean/RowWays.lean"
+    "LeanLean/Runtime/RowRoom.lean",
+    "LeanLean/Runtime/RowCopy.lean",
+    "LeanLean/Runtime/RowOwn.lean",
+    "LeanLean/Runtime/RowOps.lean",
+    "LeanLean/Runtime/RowMade.lean",
+    "LeanLean/Runtime/RowWays.lean"
    ],
    "tried": [
     "Tests/Arrays.lean",
@@ -1424,10 +1424,10 @@
     }
    ],
    "on": [
-    "LeanLean/IterWays.lean",
-    "LeanLean/MoreIters.lean",
-    "LeanLean/TextWays.lean",
-    "LeanLean/PieceWays.lean"
+    "LeanLean/Runtime/IterWays.lean",
+    "LeanLean/Runtime/MoreIters.lean",
+    "LeanLean/Runtime/TextWays.lean",
+    "LeanLean/Runtime/PieceWays.lean"
    ],
    "tried": [
     "Tests/Iters.lean",
@@ -1491,12 +1491,12 @@
     "LeanLean.leanCounts.appendText.compiled"
    ],
    "on": [
-    "LeanLean/Text.lean",
-    "LeanLean/TextMore.lean",
-    "LeanLean/TextMade.lean",
-    "LeanLean/Letters.lean",
-    "LeanLean/LetterMade.lean",
-    "LeanLean/LetterText.lean"
+    "LeanLean/Runtime/Text.lean",
+    "LeanLean/Runtime/TextMore.lean",
+    "LeanLean/Runtime/TextMade.lean",
+    "LeanLean/Runtime/Letters.lean",
+    "LeanLean/Runtime/LetterMade.lean",
+    "LeanLean/Runtime/LetterText.lean"
    ],
    "tried": [
     "Tests/Texts.lean",
@@ -1570,17 +1570,17 @@
     }
    ],
    "on": [
-    "LeanLean/BigMath.lean",
-    "LeanLean/Big.lean",
-    "LeanLean/BigSum.lean",
-    "LeanLean/BigTimes.lean",
-    "LeanLean/BigDivide.lean",
-    "LeanLean/BigBits.lean",
-    "LeanLean/BigText.lean",
-    "LeanLean/BigMade.lean",
-    "LeanLean/BigSteps.lean",
-    "LeanLean/Pool/Digits.lean",
-    "LeanLean/Pool/DigitsArm.lean"
+    "LeanLean/Runtime/BigMath.lean",
+    "LeanLean/Runtime/Big.lean",
+    "LeanLean/Runtime/BigSum.lean",
+    "LeanLean/Runtime/BigTimes.lean",
+    "LeanLean/Runtime/BigDivide.lean",
+    "LeanLean/Runtime/BigBits.lean",
+    "LeanLean/Runtime/BigText.lean",
+    "LeanLean/Runtime/BigMade.lean",
+    "LeanLean/Runtime/BigSteps.lean",
+    "LeanLean/Programs/Pool/Digits.lean",
+    "LeanLean/Programs/Pool/DigitsArm.lean"
    ],
    "tried": [
     "Tests/AnySize.lean",
@@ -1671,12 +1671,12 @@
     }
    ],
    "on": [
-    "LeanLean/Whole.lean",
-    "LeanLean/BigInt.lean",
-    "LeanLean/Pool/Ints.lean",
-    "LeanLean/Pool/IntsArm.lean",
-    "LeanLean/Pool/Whole.lean",
-    "LeanLean/Pool/WholeArm.lean"
+    "LeanLean/Runtime/Whole.lean",
+    "LeanLean/Runtime/BigInt.lean",
+    "LeanLean/Programs/Pool/Ints.lean",
+    "LeanLean/Programs/Pool/IntsArm.lean",
+    "LeanLean/Programs/Pool/Whole.lean",
+    "LeanLean/Programs/Pool/WholeArm.lean"
    ],
    "tried": [
     "Tests/Whole.lean",
@@ -1741,9 +1741,9 @@
     }
    ],
    "on": [
-    "LeanLean/Functions.lean",
-    "LeanLean/X86/Functions.lean",
-    "LeanLean/Arm/Functions.lean"
+    "LeanLean/Compiler/Functions.lean",
+    "LeanLean/Compiler/X86/Functions.lean",
+    "LeanLean/Compiler/Arm/Functions.lean"
    ],
    "defs": [
     {
@@ -1789,8 +1789,8 @@
    "goal": "What Lean's compiler takes along from function to function has a few such parts in it, like a `Task`. If those stopped us, nearly none of its functions would compile, though hardly any of them looks at one.",
    "gap": "The function can't look inside. What such a value is made of stays open in the claim, and whoever has one says what it is.",
    "on": [
-    "LeanLean/Functions.lean | other : ∀ {α : Type}, α → Made",
-    "LeanLean/Describe.lean"
+    "LeanLean/Compiler/Functions.lean | other : ∀ {α : Type}, α → Made",
+    "LeanLean/Compiler/Describe.lean"
    ],
    "tried": [
     "Tests/Unknown.lean",
@@ -1820,7 +1820,7 @@
    "goal": "How to compare two names, what an empty table is, how to go on in a list: Lean's source hands such things around as values, and each `instance` that gets an argument is a function that makes one.",
    "gap": "For an instance that only says what's true, like what `<` means, the claim promises nothing about which one it is, because the machine has nothing of it. An instance without any argument doesn't compile yet.",
    "on": [
-    "LeanLean/Describe.lean"
+    "LeanLean/Compiler/Describe.lean"
    ],
    "tried": [
     "Tests/Ways.lean",
@@ -1856,8 +1856,8 @@
     }
    ],
    "on": [
-    "LeanLean/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
-    "LeanLean/RowWays.lean | theorem each_way"
+    "LeanLean/Machine/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
+    "LeanLean/Runtime/RowWays.lean | theorem each_way"
    ],
    "tried": [
     "Tests/WithIO.lean",
@@ -1902,10 +1902,10 @@
     }
    ],
    "on": [
-    "LeanLean/Refs.lean",
-    "LeanLean/Doing.lean",
-    "LeanLean/Doings.lean",
-    "LeanLean/Does.lean"
+    "LeanLean/Runtime/Refs.lean",
+    "LeanLean/Machine/Doing.lean",
+    "LeanLean/Runtime/Doings.lean",
+    "LeanLean/Compiler/Does.lean"
    ],
    "tried": [
     "Tests/Refs.lean",
@@ -1963,8 +1963,8 @@
     }
    ],
    "on": [
-    "LeanLean/Making.lean | def liftOf",
-    "LeanLean/Functions.lean | def closure"
+    "LeanLean/Compiler/Making.lean | def liftOf",
+    "LeanLean/Compiler/Functions.lean | def closure"
    ],
    "defs": [
     {
@@ -2012,7 +2012,7 @@
     "LeanLean.X86.useCompiled"
    ],
    "on": [
-    "LeanLean/X86/Native.lean | use_compiled"
+    "LeanLean/Programs/X86/Native.lean | use_compiled"
    ],
    "tried": [
     "Tests/X86/Native.lean",
@@ -2057,10 +2057,10 @@
     "LeanLean.Compile.Command.cCode"
    ],
    "on": [
-    "LeanLean/C.lean | c_code",
-    "LeanLean/Real.lean",
-    "LeanLean/X86/Real.lean",
-    "LeanLean/Arm/Real.lean"
+    "LeanLean/Compiler/C.lean | c_code",
+    "LeanLean/Compiler/Real.lean",
+    "LeanLean/Compiler/X86/Real.lean",
+    "LeanLean/Compiler/Arm/Real.lean"
    ],
    "tried": [
     "Tests/X86/CallsC.lean"
@@ -2101,7 +2101,7 @@
     }
    ],
    "on": [
-    "LeanLean/Safe.lean | theorem never_damages"
+    "LeanLean/Machine/Safe.lean | theorem never_damages"
    ],
    "tried": [
     "Tests/Safety.lean",
@@ -2154,7 +2154,7 @@
     }
    ],
    "on": [
-    "LeanLean/Together.lean | theorem side_by_side"
+    "LeanLean/Machine/Together.lean | theorem side_by_side"
    ],
    "defs": [
     {
@@ -2172,7 +2172,7 @@
    "why": "Low-level code needs this kind of control. Ordinary Lean code doesn't have to know about it.",
    "extra": "The code for Lean's own values, with everything that hands out and frees their cells, uses permissions and no `Buf`. This is for writing low-level code in Lean, like a driver. The README has that as a purpose of its own.",
    "on": [
-    "LeanLean/Buf.lean | structure Buf"
+    "LeanLean/Machine/Buf.lean | structure Buf"
    ],
    "tried": [
     "Tests/Functions.lean | def good"
@@ -2206,8 +2206,8 @@
     "LeanLean.Once.onEveryCommand"
    ],
    "on": [
-    "LeanLean/Once.lean | #needs",
-    "LeanLean/Uses.lean | class NoCopy"
+    "LeanLean/Lint/Once.lean | #needs",
+    "LeanLean/Lint/Uses.lean | class NoCopy"
    ],
    "tried": [
     "Tests/Once.lean"
@@ -2238,7 +2238,7 @@
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
    "gap": "It knows a default by the `!`, by where Lean says that something was missing, or from a list of functions like `\"\".front`, which gives `'A'`. Other answers that nobody asked for get no warning, like `200 + 100`, which is 44 in a `UInt8`. And when something is missing, a program from Lean's own compiler prints a message. Ours prints none, and no claim speaks of it.",
    "on": [
-    "LeanLean/Panic.lean | registerStatefulLinter"
+    "LeanLean/Lint/Panic.lean | registerStatefulLinter"
    ],
    "tried": [
     "Tests/Panic.lean | #underlines",
@@ -2282,7 +2282,7 @@
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
    "gap": "It gets only a little time at each spot, so it also warns about some spots that are fine. `xs[i]!` always gets a warning, even if Lean could work out that nothing can go wrong.",
    "on": [
-    "LeanLean/PanicMath.lean | addLinter"
+    "LeanLean/Lint/PanicMath.lean | addLinter"
    ],
    "tried": [
     "Tests/PanicMath.lean | #underlines"
@@ -2328,8 +2328,8 @@
    "unproved": "Nothing rests on it. Lean checks every proof that `known` finds.",
    "gap": "After an early `return`, the rest of the function has to be behind an `else`. A compiled function that makes a list or a tree can't ask for a rule next to a value yet.",
    "on": [
-    "LeanLean/Known.lean | evalKnown",
-    "LeanLean/Rules.lean"
+    "LeanLean/Lint/Known.lean | evalKnown",
+    "LeanLean/Lint/Rules.lean"
    ],
    "tried": [
     "Tests/Known.lean",
@@ -2360,7 +2360,7 @@
    "goal": "Compiling Lean takes a claim for each of many thousands of functions, and nobody reads them all. This says for each one what's still open, in a line or two.",
    "unproved": "No program can always find out if a condition ever holds. `#trusts` tries to prove that it never does. If that doesn't work, it says so and shows the condition, and then it's for you to look at. Nobody has proved that its words say the same as the Lean.",
    "on": [
-    "LeanLean/Trusts.lean"
+    "LeanLean/Compiler/Trusts.lean"
    ],
    "tried": [
     "Tests/Trusts.lean | #trusts"
@@ -2382,9 +2382,9 @@
    "goal": "What people will read about a compiled Lean is the claims. This shows each one next to what it means, how it's proved and what it leaves to you, and it stays in line with the code by itself.",
    "unproved": "It sees that the words are about the right step. Nobody has proved that they say the same as the Lean, and a program can't tell. How it writes an instruction gets compared with an assembler that other people wrote.",
    "on": [
-    "LeanLean/Listing.lean",
-    "LeanLean/X86/Spelled.lean",
-    "LeanLean/Arm/Spelled.lean"
+    "LeanLean/Compiler/Listing.lean",
+    "LeanLean/Compiler/X86/Spelled.lean",
+    "LeanLean/Compiler/Arm/Spelled.lean"
    ],
    "kids": [
     "whats-left"
@@ -2404,9 +2404,9 @@
    "unproved": "The definitions were judged by reading them, so something could be missed.",
    "gap": "Functions that answer with lists or text need a look of their own.",
    "on": [
-    "LeanLean/Permission.lean | one : ∀ {x y : α}",
-    "LeanLean/Heap.lean | class CanFail.Tells",
-    "LeanLean/X86/Program.lean | structure Prints"
+    "LeanLean/Machine/Permission.lean | one : ∀ {x y : α}",
+    "LeanLean/Runtime/Heap.lean | class CanFail.Tells",
+    "LeanLean/Machine/X86/Program.lean | structure Prints"
    ],
    "kids": [
     "returns",
@@ -2449,7 +2449,7 @@
     }
    ],
    "on": [
-    "LeanLean/Named.lean"
+    "LeanLean/Lint/Named.lean"
    ],
    "tried": [
     "Tests/Named.lean",
@@ -2494,7 +2494,7 @@
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
    "gap": "It leaves out a few that are the point or that nearly everybody means: a `BitVec`, a `Fin`, bits that fall out at the end, powers, and pieces of a text. It also says nothing yet when the same bits get read with a sign, like `(200 : UInt8).toInt8`, which is -56, or about `-128 / -1`, `x.add y`, `xs[2:10]`, and what comes from a letter or a `Float`. And with two unknown numbers, a `*` is often too hard for it.",
    "on": [
-    "LeanLean/PanicFits.lean"
+    "LeanLean/Lint/PanicFits.lean"
    ],
    "tried": [
     "Tests/PanicFits.lean | #underlines"
@@ -2532,7 +2532,7 @@
    "goal": "Only because our own code is in it. A claim about Lean can't be better than the definitions in it, so a made-up answer there has to stop the build, and not wait until somebody reads a warning.",
    "unproved": "Nothing rests on it. If it misses a spot, no claim gets wrong.",
    "on": [
-    "LeanLean/Panic.lean | linter.panic.strict"
+    "LeanLean/Lint/Panic.lean | linter.panic.strict"
    ],
    "tried": [
     "Tests/PanicFits.lean | linter.panic.strict"
@@ -2565,7 +2565,7 @@
    "gap": "14 files that only write proofs switch the warning off. A wrong answer there can only end in an error, because Lean checks every proof that comes out.",
    "on": [
     "lakefile.toml | linter.panic.strict",
-    "LeanLean/Memory.lean | import LeanLean.PanicMath"
+    "LeanLean/Machine/Memory.lean | import LeanLean.Lint.PanicMath"
    ],
    "tried": [
     "Tests/PanicClaims.lean"
@@ -2582,7 +2582,7 @@
    "why": "Everything above uses only this description, so new kinds of hardware can come later.",
    "goal": "The goal needs two machines: the chip, for each of Lean's functions, and the chip with Linux under it, for the whole program. `Safe` and all that follows from it is proved once, for this form, and so for both.",
    "on": [
-    "LeanLean/Hardware.lean | structure Hardware"
+    "LeanLean/Machine/Hardware.lean | structure Hardware"
    ],
    "defs": [
     {
@@ -2617,7 +2617,7 @@
    "extra": "On 64-bit Linux, every address has 64 bits. Other sizes are for chips that aren't part of the goal, like WebAssembly. It went in early because changing it later would have cost more.",
    "gap": "Registers always hold 64 bits. The compiler also works out addresses only where they're as wide as a register.",
    "on": [
-    "LeanLean/Memory.lean | abbrev Address (bits : Nat)"
+    "LeanLean/Machine/Memory.lean | abbrev Address (bits : Nat)"
    ],
    "tried": [
     "Tests/Sizes.lean | mark_returns"
@@ -2640,7 +2640,7 @@
    "extra": "It's for WebAssembly, so for code in a browser. On 64-bit Linux, where our goal is, code is always in memory. There, the promise says exactly what it said before.",
    "gap": "The compiler only makes code for memory so far. For WebAssembly, there are only a few small modules by hand.",
    "on": [
-    "LeanLean/Call.lean | def Target.Takes"
+    "LeanLean/Machine/Call.lean | def Target.Takes"
    ],
    "tried": [
     "Tests/Elsewhere.lean | mark_returns",
@@ -2678,7 +2678,7 @@
    "why": "Everything about who owns what is said with pieces.",
    "goal": "A chip only knows numbered boxes, and Lean only knows values. A sentence like “this call changes nothing else” has to be about the boxes, so that's where all claims about Lean's code begin.",
    "on": [
-    "LeanLean/Memory.lean | def Apart"
+    "LeanLean/Machine/Memory.lean | def Apart"
    ],
    "defs": [
     {
@@ -2729,7 +2729,7 @@
     }
    ],
    "on": [
-    "LeanLean/Permission.lean | structure Permission"
+    "LeanLean/Machine/Permission.lean | structure Permission"
    ],
    "tried": [
     "Tests/Permissions.lean"
@@ -2907,9 +2907,9 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/X86.lean | def chip",
-    "LeanLean/Point.lean",
-    "LeanLean/X86/Target.lean | linux"
+    "LeanLean/Machine/X86.lean | def chip",
+    "LeanLean/Machine/Point.lean",
+    "LeanLean/Machine/X86/Target.lean | linux"
    ],
    "tried": [
     "Tests/X86/Compiled.lean"
@@ -2954,8 +2954,8 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/Arm.lean | def chip",
-    "LeanLean/Arm/Target.lean | bare"
+    "LeanLean/Machine/Arm.lean | def chip",
+    "LeanLean/Machine/Arm/Target.lean | bare"
    ],
    "tried": [
     "Tests/Arm/Compiled.lean | compile_def double for arm"
@@ -2990,8 +2990,8 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/Wasm.lean | def machine",
-    "LeanLean/Wasm/Target.lean | fromJS"
+    "LeanLean/Machine/Wasm.lean | def machine",
+    "LeanLean/Machine/Wasm/Target.lean | fromJS"
    ],
    "tried": [
     "Tests/Wasm.lean | rounds_returns"
@@ -3038,9 +3038,9 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/X86/Linux.lean | def process",
-    "LeanLean/X86/File.lean | def loads",
-    "LeanLean/X86/Program.lean | structure Starts"
+    "LeanLean/Machine/X86/Linux.lean | def process",
+    "LeanLean/Machine/X86/File.lean | def loads",
+    "LeanLean/Machine/X86/Program.lean | structure Starts"
    ],
    "defs": [
     {
@@ -3080,8 +3080,8 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/X86/MakeProgram.lean | def writeProgram",
-    "LeanLean/App.lean | def prove"
+    "LeanLean/Programs/X86/MakeProgram.lean | def writeProgram",
+    "LeanLean/Programs/App.lean | def prove"
    ],
    "more": [
     "LeanLean.X86.writeProgram",
@@ -3102,7 +3102,7 @@
     "real-chips"
    ],
    "on": [
-    "LeanLean/X86/Native.lean | opaque boxesFromLinux"
+    "LeanLean/Programs/X86/Native.lean | opaque boxesFromLinux"
    ],
    "tried": [
     "Tests/X86/Native.lean"
@@ -3130,8 +3130,8 @@
     "LeanLean.X86.Plays"
    ],
    "on": [
-    "LeanLean/LeanLayout.lean | def leanLayout",
-    "LeanLean/Counts.lean | def leanCounts"
+    "LeanLean/Machine/LeanLayout.lean | def leanLayout",
+    "LeanLean/Machine/Counts.lean | def leanCounts"
    ],
    "tried": [
     "Tests/Layouts.lean",
@@ -3170,7 +3170,7 @@
     "LeanLean.Doing.on"
    ],
    "on": [
-    "LeanLean/Doing.lean | noncomputable def on"
+    "LeanLean/Machine/Doing.lean | noncomputable def on"
    ],
    "tried": [
     "Tests/X86/RefsClaims.lean"
@@ -3203,8 +3203,8 @@
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
    "tested": "Nobody checks the condition. The number that says how much stack the C needs is somebody's word too, and `#cost` says so. `c_code` only refuses a number that's less than what the C compiler itself writes down for one function in there. If there's less than it needs, Linux stops the program: `c_code` has the C touch the stack on its way down, so it can't step over the end, and a check on a real x86-64 chip tries that. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition. It also has it put structures together from whole registers, because C packs their parts its own way, and it refuses C that takes another number of registers than the Lean function.",
    "on": [
-    "LeanLean/C.lean | c_code",
-    "LeanLean/LeansC.lean"
+    "LeanLean/Compiler/C.lean | c_code",
+    "LeanLean/Compiler/LeansC.lean"
    ],
    "tried": [
     "Tests/X86/CallsC.lean",

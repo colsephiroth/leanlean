@@ -1,5 +1,5 @@
 import Tests.X86.Values
-import LeanLean.Rows
+import LeanLean.Programs.Rows
 
 /-! Functions on lists and values that the compiler says no to, and what it tells you then. -/
 

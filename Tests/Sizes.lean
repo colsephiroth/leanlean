@@ -292,7 +292,9 @@ stops the build if one of them fills in a number there. -/
 
 open Lean in
 /-- The files that know nothing about any particular computer. -/
-def shared : List Name := [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Middle, `Glue, `Loop, `Heap, `New, `Layout, `LeanLayout, `Look].map (`LeanLean ++ ·)
+def shared : List Name :=
+  [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Layout, `LeanLayout].map (`LeanLean.Machine ++ ·) ++
+  [`Loop, `Heap, `New].map (`LeanLean.Runtime ++ ·) ++ [`Middle, `Glue, `Look].map (`LeanLean.Compiler ++ ·)
 
 open Lean Meta in
 /-- The constants in `e` that get a plain number for `bits`. -/
@@ -337,7 +339,7 @@ run_cmd liftTermElabM do
   if checked < 1000 then throwError "only {checked} definitions and proofs were found, so this check isn't looking in the right place"
   if let some (name, f) := bad[0]? then throwError "{name} says how big an address is, for {f}. {bad.map (·.1)}"
   -- The check does find such a thing where there is one: the files about a PC say 64 everywhere.
-  let (_, there) ← whoFixesASize [`LeanLean.X86.Target]
+  let (_, there) ← whoFixesASize [`LeanLean.Machine.X86.Target]
   if there.isEmpty then throwError "this check finds nothing at all"
 
 end Tests.Sizes

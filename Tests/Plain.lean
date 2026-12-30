@@ -1,7 +1,7 @@
 import LeanLean
-import LeanLean.X86.Linux
-import LeanLean.X86.MakeProgram
-import LeanLean.Arm.Target
+import LeanLean.Machine.X86.Linux
+import LeanLean.Programs.X86.MakeProgram
+import LeanLean.Machine.Arm.Target
 
 /-! LeanLean never changes how Lean itself works. This looks at everything that a file gets when it imports LeanLean, and nothing in there may touch what plain Lean has:
 

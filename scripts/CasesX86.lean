@@ -1,4 +1,4 @@
-import LeanLean.X86.Spelled
+import LeanLean.Compiler.X86.Spelled
 import Tests.X86.Called
 import WrongX86
 

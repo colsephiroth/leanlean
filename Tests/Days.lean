@@ -1,4 +1,4 @@
-import LeanLean.Named
+import LeanLean.Lint.Named
 
 /-! Functions that make values and work with a type that's only a choice between names, or with a structure that has a `Bool` in it. `Tests/X86/Days.lean` and `Tests/Arm/Days.lean` compile them. -/
 

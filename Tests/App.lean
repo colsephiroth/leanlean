@@ -1,14 +1,14 @@
-import LeanLean.App
+import LeanLean.Programs.App
 
 /-! The compiler as a program of its own, `lake exe leanlean`: does it make the right file, and does it say no to a Lean file that claims something false?
 
-A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that. Lean itself has nothing to say against any of it, and that's why `LeanLean/App.lean` checks everything again. -/
+A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that. Lean itself has nothing to say against any of it, and that's why `LeanLean/Programs/App.lean` checks everything again. -/
 
 namespace Tests.App
 open Lean LeanLean.App
 
 /-- An honest program. -/
-def honest : String := "import LeanLean.X86.MakeProgram
+def honest : String := "import LeanLean.Programs.X86.MakeProgram
 
 def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
 termination_by a + b
@@ -73,7 +73,7 @@ end Lies
 "
 
 /-- This one doesn't import what `Prints` means. It says what that is by itself, and then everything prints everything. -/
-def ownWords : String := "import LeanLean.Compile
+def ownWords : String := "import LeanLean.Compiler.Compile
 
 def LeanLean.X86.Prints (_ : List LeanLean.Byte) (_ : String) : Prop := True
 def own.file : List LeanLean.Byte := [0xc3]

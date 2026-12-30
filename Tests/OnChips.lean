@@ -1,6 +1,4 @@
-import LeanLean.Listing
-import LeanLean.X86.Spelled
-import LeanLean.Arm.Spelled
+import LeanLean
 import Tests.All
 import Tests.App
 import Tests.X86.Native

@@ -1,4 +1,4 @@
-import LeanLean.Named
+import LeanLean.Lint.Named
 import Tests.Panic
 
 /-! The warning for what doesn't fit: a plain `+` on numbers with a fixed size, a number that gets cut off, bits that move too far, a change to a list that does nothing, and a list that ends too early. It should be there if

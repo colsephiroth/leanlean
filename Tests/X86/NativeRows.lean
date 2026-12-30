@@ -1,5 +1,5 @@
 import Tests.X86.Rows
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! A normal Lean program that hands its own arrays, bytes and strings to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing. It's part of `lake exe native`. -/
 

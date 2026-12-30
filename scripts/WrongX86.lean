@@ -1,4 +1,4 @@
-import LeanLean.X86
+import LeanLean.Machine.X86
 import Points
 
 /-! Descriptions of x86-64 that are wrong on purpose, for `CasesX86.lean`. Each one is like ours, apart from one mistake that somebody could make. `CasesX86.lean` looks for a case where the mistake shows, and stops

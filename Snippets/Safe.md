@@ -297,7 +297,7 @@ example (x y z : UInt64) : x.checkedAdd y = some z ↔ x.toNat + y.toNat = z.toN
 - **Math:** wrappingAdd(x, y) = (x + y) mod 2⁶⁴ and saturatingAdd(x, y) = min(x + y, 2⁶⁴ - 1). checkedAdd(x, y) is x + y if that's below 2⁶⁴, and otherwise none.
 - **English:** start again at 0, stop at the biggest number, or say that it doesn't fit. The last line says all there is to say about a checked one: if it gives an answer, that's the right one, and if there's a right one, it gives it.
 
-They're ordinary functions in `LeanLean/Named.lean`, each with such a theorem behind it:
+They're ordinary functions in `LeanLean/Lint/Named.lean`, each with such a theorem behind it:
 
 | Names | For | What happens if there's no right answer |
 | --- | --- | --- |

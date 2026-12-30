@@ -1,7 +1,7 @@
 import Explorer.Steps
 import Explorer.Words
-import LeanLean.Listing
-import LeanLean.Trusts
+import LeanLean.Compiler.Listing
+import LeanLean.Compiler.Trusts
 
 /-! # What Lean knows about each thing
 

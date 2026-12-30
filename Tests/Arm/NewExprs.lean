@@ -1,8 +1,8 @@
 import Tests.NewExprs
-import LeanLean.Making
-import LeanLean.Pool.Arm
-import LeanLean.Pool.IntsArm
-import LeanLean.Pool.WholeArm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
+import LeanLean.Programs.Pool.IntsArm
+import LeanLean.Programs.Pool.WholeArm
 
 /-! The functions from `Tests/NewExprs.lean`, as Arm machine code, and some from Lean itself. Nothing about those was changed. Behind `trusting` is the C that the claim takes at its word. -/
 

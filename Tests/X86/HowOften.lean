@@ -1,5 +1,5 @@
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! What a claim doesn't say about a function that gets something to do, like an `IO UInt64`: how often it does that, and in which order. It's only about the answer.
 

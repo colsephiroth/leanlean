@@ -29,7 +29,7 @@ partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
       found := found.push file.path
   return found
 
-/-- The name that Lean knows a file by: `./LeanLean/Buf.lean` is `LeanLean.Buf`, and `./scripts/CasesArm.lean` is `CasesArm`. -/
+/-- The name that Lean knows a file by: `./LeanLean/Machine/Buf.lean` is `LeanLean.Machine.Buf`, and `./scripts/CasesArm.lean` is `CasesArm`. -/
 def nameOf (file : FilePath) : Name :=
   let parts := (file.withExtension "").components.filter (· != ".")
   (if parts.head? == some "scripts" then parts.tail else parts).foldl .str .anonymous
@@ -50,6 +50,17 @@ def withoutDemo (files : Array Name) : IO Unit := do
     for i in (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.imports do
       if ofDemo i.module || i.module == `Checks then
         throw <| .userError s!"{file} imports {i.module}, but only the demo may do that. The normal build doesn't check the demo."
+
+/-- The libraries in the folder `LeanLean`, from the bottom up. -/
+def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime, `LeanLean.Compiler, `LeanLean.Programs]
+
+/-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
+def fromBelow (files : Array Name) : IO Unit := do
+  for file in files do
+    let some own := libraries.findIdx? (·.isPrefixOf file) | continue
+    for i in (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.imports do
+      let other := (libraries.findIdx? (·.isPrefixOf i.module)).getD (if i.module.getRoot == `LeanLean then libraries.length else 0)
+      if own < other then throw <| .userError s!"{file} imports {i.module}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
 
 /-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
 def sweep (files : Array Name) : IO Unit := do
@@ -145,7 +156,7 @@ def onlyImports (file : Name) : IO Bool := do
 
 /-- Give every proof in these files to Lean's separate checker. It says which files it goes through, and that has to be all of them, except the ones that have nothing in them.
 
-When it gets `LeanLean.X86`, it also goes through everything in the folder `LeanLean/X86`, so those files don't get a run of their own. Every other file does, and four runs go at the same time. When one is done, the next
+When it gets `LeanLean.Machine.X86`, it also goes through everything in the folder `LeanLean/Machine/X86`, so those files don't get a run of their own. Every other file does, and four runs go at the same time. When one is done, the next
 one starts, the biggest first, so there's something to do for all four until almost the end. More than four would need a lot of memory: a run takes up to 2.5 GB. -/
 def checkedAgain (files : Array Name) : IO Unit := do
   let files ← files.filterM fun file => return !(← onlyImports file)
@@ -176,6 +187,7 @@ run_cmd do
   let checked := (← leanFiles ".").filter fun file => file != ("." / "Checks.lean" : FilePath) && !ofDemo (nameOf file)
   let files ← checked.mapM (builtFrom ·)
   withoutDemo files
+  fromBelow files
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
   let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
