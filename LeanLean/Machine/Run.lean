@@ -150,26 +150,35 @@ theorem path_of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes 
 come by there more than once: each inner call goes back to the same place. So the proof about such a function talks about the whole path instead, and says at the
 end that this is a run in the sense of `Returns`. -/
 
-/-- A call as in `Call`, only that the place to go back to may be in the code itself. -/
-structure Enters (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
-  loaded   : ∀ i (h : i < code.length), T.code s (place + BitVec.ofNat bits i) = code[i]
-  begins   : T.pc s.1 = place
+/-- Some code, and the byte in it where a function starts. Functions that call each other lie in one piece of code, and each of them starts at a byte of its own.
+If nobody says where, it's the first byte. -/
+structure Entry where
+  bytes : List Byte
+  at_   : Nat := 0
+  deriving Inhabited
+
+instance : Coe (List Byte) Entry := ⟨fun bytes => ⟨bytes, 0⟩⟩
+
+/-- A call as in `Call`, only that the place to go back to may be in the code itself, and that the function can start anywhere in it. `place` is where the code starts. -/
+structure Enters (T : Target bits) {α : Type} [Passed α bits] (code : Entry) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat) : Prop where
+  loaded   : ∀ i (h : i < code.bytes.length), T.code s (place + BitVec.ofNat bits i) = code.bytes[i]
+  begins   : T.pc s.1 = place + BitVec.ofNat bits code.at_
   argument : Holds T.argument x s
-  called   : T.called code place back s
-  apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
-  room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  called   : T.called code.bytes place back s
+  apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.bytes.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
+  room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.bytes.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
   there    : ∀ a, (Passed.memory x).Has a ∨ T.stack s.1 stack a ∨ Passed.Lends x a ∨ T.slip s.1 a → T.there s.1 a
   enough   : T.enough s.1 stack
 
 theorem Enters.of_call {α : Type} [Passed α bits] {bytes : List Byte} {place back : Address bits} {x : α} {s : T.chip.S} {n : Nat} (c : Call T bytes place back x s n) :
-    Enters T bytes place back x s n := ⟨c.loaded, c.begins, c.argument, c.called, c.apart, c.room, c.there, c.enough⟩
+    Enters T bytes place back x s n := ⟨c.loaded, c.begins.trans (BitVec.add_zero _).symm, c.argument, c.called, c.apart, c.room, c.there, c.enough⟩
 
 /-- **English:** the same as `Returns`, said about the path. If `far` holds, that's only for callers whose own place isn't in the code. If there's code already that functions may go on in, then
 the path may go through that too. -/
-structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
-  runs : ∀ place back s, Enters T bytes place back x s n → (far → ¬ row place bytes.length back) →
-    ∃ t, Path T (fun a => row place bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
-        (fun a => T.Takes place bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
+structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : Entry) (x : α) (y : β) (n : Nat) (far : Prop) : Prop where
+  runs : ∀ place back s, Enters T code place back x s n → (far → ¬ row place code.bytes.length back) →
+    ∃ t, Path T (fun a => row place code.bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+        (fun a => T.Takes place code.bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
       (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 n a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
@@ -177,7 +186,7 @@ structure Works (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
 theorem Works.of_returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y : β} {n : Nat} (r : Returns T bytes x y n) :
     Works T bytes x y n True where
   runs _ _ _ e out :=
-    let ⟨t, p, h⟩ := path_of_returns r ⟨e.loaded, e.begins, e.argument, e.called, e.apart, out trivial, e.room, e.there, e.enough⟩
+    let ⟨t, p, h⟩ := path_of_returns r ⟨e.loaded, e.begins.trans (BitVec.add_zero _), e.argument, e.called, e.apart, out trivial, e.room, e.there, e.enough⟩
     ⟨t, p.mono (fun _ => .inl) (fun _ => id) fun _ => .inr, h⟩
   yours := r.yours
   over := r.over
@@ -197,6 +206,16 @@ theorem Works.returns {α β : Type} [Passed α bits] [Passed β bits] {bytes : 
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
   · exact (path.whole home call.outside).2.1
   · exact (path.whole home call.outside).2.2
+
+/-- **English:** the claim about a function that starts anywhere in its code, for whoever calls it from in there. If it starts at the first byte, that's `Returns`. -/
+structure ComesFrom (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : Entry) (x : α) (y : β) (stack : Nat := 0) : Prop where
+  works : Works T code x y stack False
+  fits  : (Passed.words bits x).length ≤ T.argument.length
+  small : stack < 2 ^ 31
+  whole : Passed.whole bits x ∧ Passed.whole bits y
+
+theorem ComesFrom.returns {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : ComesFrom T code x y stack) (alone : T.text = [])
+    (accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length) : Returns T code x y stack := h.works.returns alone h.fits h.small h.whole accepted
 
 /-- A path whose steps are all known: the cores one after the other, and what each step stores. Every store goes to `mine`, and every
 step looks only at `mine` and `lent`. -/

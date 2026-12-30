@@ -400,6 +400,9 @@ structure Pieces extends Numbers where
     able c (jump to at_) ∧ (∀ a, ¬ loads c (jump to at_) a ∧ ¬ stores c (jump to at_) a) ∧
     ∀ m, (exec c m (jump to at_)).2 = m ∧ sp (exec c m (jump to at_)).1 = sp c ∧ (∀ q, r (exec c m (jump to at_)).1 q = r c q) ∧
       pc (exec c m (jump to at_)).1 = place + BitVec.ofNat 64 to
+  /-- Only the way from one to the other counts, and not where they are. -/
+  jump_moved : ∀ a to at_, jump (a + to) (a + at_) = jump to at_
+  call_moved : ∀ a to at_, call (a + to) (a + at_) = call to at_
   call_length : ∀ to at_, (bytes (call to at_)).length = callLength
   call_right : ∀ {to at_ place c}, to < reach → at_ + callLength < reach → even ∣ to → even ∣ at_ → pc c = place + BitVec.ofNat 64 at_ →
     able c (call to at_) ∧ (∀ a, ¬ loads c (call to at_) a) ∧ (∀ a, stores c (call to at_) a → row (sp c - BitVec.ofNat 64 calls.slip) calls.slip a) ∧
@@ -414,21 +417,24 @@ structure Pieces extends Numbers where
 
 /-! ## The code -/
 
-/-- A function where it stands: how many numbers its argument has, what it does, and the other functions that it calls. `bytes` is all the code from this function's first byte on. The others
-are somewhere in there, further on, and `begins` says where. So two functions that call the same one can share it. -/
+/-- A function where it stands: how many numbers its argument has, what it does, and the other functions that it calls. `bytes` is all the code, the function's own part is at byte `at_`, and
+`begins` says where the others are. So two functions that call the same one can share it, and two functions can call each other. -/
 structure Whole where
   fns    : List Fn := []
   count  : Nat
   tree   : Tree
   begins : Nat → Nat := fun _ => 0
+  at_    : Nat := 0
   bytes  : List Byte := []
   deriving Inhabited
 
-/-- Where function `f` starts, seen from this one's first byte. -/
-def startOf (begins : Nat → Nat) : Option Nat → Nat
-  | none => 0
+/-- Where function `f` starts, if this one starts at byte `at_`. -/
+def startOf (at_ : Nat) (begins : Nat → Nat) : Option Nat → Nat
+  | none => at_
   | some f => begins f
-abbrev Whole.start (p : Whole) : Option Nat → Nat := startOf p.begins
+abbrev Whole.start (p : Whole) : Option Nat → Nat := startOf p.at_ p.begins
+/-- The code, and where the function starts in it. -/
+abbrev Whole.entry (p : Whole) : Entry := ⟨p.bytes, p.at_⟩
 
 /-- Both numbers of a question go in registers, one after the other. -/
 def pairOk (L : Limits) (n g : Nat) (a b : Num) : Bool := a.ok L n g (L.room n - g) && b.ok L n g (L.room n - g - 1)
@@ -534,18 +540,23 @@ def treeCode (start : Option Nat → Nat) (n : Nat) : Nat → Nat → List Nat �
     let first := treeCode start n here g l yes
     P.condCode n l.length (c.at_ l) ++ [P.skip c.isSame (P.assemble first).length] ++ first ++ treeCode start n (here + (P.assemble first).length) g l no
   | _, _, l, .done answer => P.answerCode n l.length (answer.map (·.at_ l)) ++ [P.ret]
-  | off, _, l, .again args => P.moves n l.length (changed (args.map (·.at_ l))) ++ [P.jump 0 (off + (P.assemble (P.moves n l.length (changed (args.map (·.at_ l))))).length)]
+  | off, _, l, .again args => P.moves n l.length (changed (args.map (·.at_ l))) ++ [P.jump (start none) (off + (P.assemble (P.moves n l.length (changed (args.map (·.at_ l))))).length)]
 
 /-- Does every number fit in a register? -/
 def ok (p : Whole) : Bool := p.count ≤ P.limits.args && treeOk P.limits p.fns.length p.count 0 [] p.tree
 
-/-- The function's own code. The functions that it calls come after it. -/
-def own (p : Whole) (start : Option Nat → Nat) : List P.Instr := P.treeCode start p.count 0 0 [] p.tree
+/-- The function's own code. -/
+def own (p : Whole) (start : Option Nat → Nat) : List P.Instr := P.treeCode start p.count p.at_ 0 [] p.tree
 
-/-- **English:** the code begins with the function's own part, every function that it calls is there further on, and it's all in reach of a call or a jump. -/
+/-- **English:** in this code, the function `f` starts at byte `begin`. Where the function's own code starts is somewhere before that, or right there. -/
+def There (whole : List Byte) (f : Fn) (begin : Nat) : Prop :=
+  f.code.at_ ≤ begin ∧ Sits whole f.code.bytes (begin - f.code.at_) ∧ P.even ∣ begin - f.code.at_ ∧ P.even ∣ begin ∧ begin < P.reach
+
+/-- **English:** the function's own part is in the code, at byte `at_`, every function that it calls is there too, and it's all in reach of a call or a jump. -/
 structure Placed (p : Whole) : Prop where
-  own   : ∃ rest, p.bytes = P.assemble (P.own p p.start) ++ rest
-  there : ∀ f (h : f < p.fns.length), Sits p.bytes p.fns[f].code (p.begins f) ∧ P.even ∣ p.begins f ∧ (P.assemble (P.own p p.start)).length ≤ p.begins f
+  own   : Sits p.bytes (P.assemble (P.own p p.start)) p.at_
+  even_ : P.even ∣ p.at_
+  there : ∀ f (h : f < p.fns.length), P.There p.bytes p.fns[f] (p.begins f) ∧ (p.fns[f].far = true → p.at_ + (P.assemble (P.own p p.start)).length ≤ p.begins f - p.fns[f].code.at_)
   short : p.bytes.length < P.reach
 
 /-- How much of the stack a call needs before the other function gets any: what it saves, and then what it uses on the way, or the address to go back to and
@@ -659,11 +670,11 @@ theorem Between.jump {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
 - `room`, `free`: the code, the stack and the memory that came in don't share a box.
 - `even`: the stack pointer is at a place that the chip allows.
 - `count`: no more values came in than there are registers for them.
-- `there`, `begins`: the other function's code is in the same piece of code, from `begin` on.
+- `there`, `begins`, `aligned`, `inside`: the other function's code is in the same piece of code, from `begin` on, and it starts somewhere in there.
 - `short`, `small`: the code and the stack are small enough, so every jump gets where it has to go.
-- `at_`: the call goes to `begin`.
+- `at_`: the call goes to that place.
 - `sits`: the instructions for this step are here.
-- `later`: another function's code comes behind this one's.
+- `later`: if the promise needs it, the other function's code comes behind this one's.
 - `enough`: there's enough stack for the call.
 - `lt0`, `le2`, `lt`: there are free registers for the answer, which is one or two numbers.
 - `few`: the other function takes no more values than there are registers for them.
@@ -707,21 +718,20 @@ the place of the other function's. -/
 theorem Between.call {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M : Mem 64} (b : Between K x whole place n s₀ gs g off c m M)
     (room : Rooms T whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
     (even : K.even (P.sp (K.get s₀.1))) (count : (Passed.words 64 x).length ≤ P.limits.args)
-    {theirCode : List Byte} {begin : Nat} (there : Sits whole theirCode begin) (begins : P.even ∣ begin) (short : whole.length < P.reach) (small : n < 2 ^ 31)
-    {start : Option Nat → Nat} {f : Option Nat} (at_ : start f = begin) {args : List Num} {kept info : Nat}
+    {theirCode : Entry} {begin : Nat} (there : Sits whole theirCode.bytes begin) (begins : P.even ∣ begin) (short : whole.length < P.reach) (small : n < 2 ^ 31)
+    {start : Option Nat → Nat} {f : Option Nat} (at_ : start f = begin + theirCode.at_) (aligned : P.even ∣ start f) (inside : start f < P.reach) {far : Prop} {args : List Num} {kept info : Nat}
     (sits : Sits whole (P.assemble (P.stepCode start (Passed.words 64 x).length off g (.call f args kept info))) off)
-    (later : f ≠ none → off + (P.assemble (P.stepCode start (Passed.words 64 x).length off g (.call f args kept info))).length < begin)
+    (later : far → off + (P.assemble (P.stepCode start (Passed.words 64 x).length off g (.call f args kept info))).length < begin)
     (enough : P.frame (Passed.words 64 x).length g args (gs[info]?.getD default).stack ≤ n)
     (lt0 : g < P.limits.room (Passed.words 64 x).length) (le2 : kept ≤ 2) (lt : g + kept ≤ P.limits.room (Passed.words 64 x).length) (few : args.length ≤ P.limits.args)
     (ok : args.all (·.ok P.limits (Passed.words 64 x).length g (P.limits.room (Passed.words 64 x).length - g - 1)) = true)
-    (answers : Answers T theirCode (f ≠ none) (args.map (·.eval (Passed.words 64 x) gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
+    (answers : Answers T theirCode far (args.map (·.eval (Passed.words 64 x) gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
     (true_ : (Step.act (Passed.words 64 x) gs g (.call f args kept info)).Right M)
     (within : (Step.act (Passed.words 64 x) gs g (.call f args kept info)).Within (Passed.memory x) (Passed.lent x)) :
     ∃ c' m' M', Path T (Zone T place whole.length) (Mine x n s₀) (Loan x whole place s₀) (c, m) (c', m') ∧
       Between K x whole place n s₀ gs (g + kept)
         (off + (P.assemble (P.stepCode start (Passed.words 64 x).length off g (.call f args kept info))).length) c' m' M' ∧
       (Step.act (Passed.words 64 x) gs g (.call f args kept info)).Does M M' := by
-  subst at_
   obtain ⟨β, γ, _, _, x', y', promise, words, answer, second, gave, lent, back⟩ := answers
   simp only [Step.act, ← gave, ← lent, ← back] at true_ within ⊢
   generalize (gs[info]?.getD default).stack = theirs_ at *
@@ -767,11 +777,10 @@ theorem Between.call {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
     Chip.run_other fun h' => h ((stackIs a).2 (by have := w₁ a h'; omega))
   generalize P.run (K.get c, m) (P.around.before N g args) = s₁ at *
   -- The call itself.
-  have beginLt : start f < P.reach := by have := there.long; omega
   have callLong := sits₂.long
   rw [P.call_length] at callLong sits₃
   have callPos : 0 < P.callLength := by have := P.bytes_pos (P.call (start f) from_); rwa [P.call_length] at this
-  obtain ⟨able₂, l₂, w₂, does₂⟩ := P.call_right (c := s₁.1) (place := place) (to := start f) (at_ := from_) beginLt (by omega) begins at₁ pc₁
+  obtain ⟨able₂, l₂, w₂, does₂⟩ := P.call_right (c := s₁.1) (place := place) (to := start f) (at_ := from_) inside (by omega) aligned at₁ pc₁
   obtain ⟨sp₂, r₂, pc₂, back₂⟩ := does₂ s₁.2
   rw [← hu] at sp₂ w₂
   rw [sp₁, sub_sub] at sp₂
@@ -805,8 +814,8 @@ theorem Between.call {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
   have text₂ : Loaded P.toChip T.text T.base (K.get c₂) m₂ := b.text.along (s := (c, m)) K room.text (path₁.trans path₂) fun a h =>
     (mem₂ a fun h' => h (.inr ((stackIs a).2 (by omega)))).trans (mem₁ a fun h' => h (.inr h'))
   have nwords : (Passed.words 64 x').length = args.length := by rw [words, List.length_map]
-  have call : Enters T theirCode (place + BitVec.ofNat 64 (start f)) next x' (c₂, m₂) theirs_ := by
-    refine ⟨fun k hk => ?_, by rw [K.pc, e₂]; exact pc₂, ⟨fun i hi => ?_, fun a v hv => ?_, fun l hl a v hv => ?_⟩, K.called.2 ⟨⟨⟨fun a ha => ?_, ?_, ?_⟩, ?_, ?_⟩, text₂⟩,
+  have call : Enters T theirCode (place + BitVec.ofNat 64 begin) next x' (c₂, m₂) theirs_ := by
+    refine ⟨fun k hk => ?_, by rw [K.pc, e₂, pc₂, at_, BitVec.ofNat_add, BitVec.add_assoc], ⟨fun i hi => ?_, fun a v hv => ?_, fun l hl a v hv => ?_⟩, K.called.2 ⟨⟨⟨fun a ha => ?_, ?_, ?_⟩, ?_, ?_⟩, text₂⟩,
       fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩, fun _ _ => K.there .., K.enough ..⟩
     · rw [K.code]; show m₂ _ = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add, loaded₂.bytes _ (by have := there.long; omega)]; exact there.get k hk
@@ -926,7 +935,7 @@ theorem Between.step {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
     (room : Rooms T whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
     (count : (Passed.words 64 x).length ≤ P.limits.args) {start : Option Nat → Nat} {fns : List Fn} (h : Step) (notCall : ∀ f args kept info, h ≠ .call f args kept info) (notForget : ∀ keep, h ≠ .forget keep)
     (sits : Sits whole (P.assemble (P.stepCode start (Passed.words 64 x).length off g h)) off)
-    (le : g ≤ P.limits.room (Passed.words 64 x).length) (ok : h.ok P.limits fns.length (Passed.words 64 x).length g = true) (gets : Gets T whole fns (Passed.words 64 x) gs g [h])
+    (le : g ≤ P.limits.room (Passed.words 64 x).length) (ok : h.ok P.limits fns.length (Passed.words 64 x).length g = true) (itself : Entry) (gets : Gets T itself fns (Passed.words 64 x) gs g [h])
     (true_ : (h.act (Passed.words 64 x) gs g).Right M) (within : (h.act (Passed.words 64 x) gs g).Within (Passed.memory x) (Passed.lent x)) :
     ∃ c' m' M', Path T (Zone T place whole.length) (Mine x n s₀) (Loan x whole place s₀) (c, m) (c', m') ∧
       Between K x whole place n s₀ gs (h.after g) (off + (P.assemble (P.stepCode start (Passed.words 64 x).length off g h)).length) c' m' M' ∧
@@ -1141,7 +1150,7 @@ theorem tree_pos (start : Option Nat → Nat) (N : Nat) (t : Tree) (off g : Nat)
   | done => rw [treeCode, Chip.assemble_append, List.length_append, one]; have := P.bytes_pos P.ret; omega
   | again args =>
     rw [treeCode, Chip.assemble_append, List.length_append, one]
-    have := P.bytes_pos (P.jump 0 (off + (P.assemble (P.moves N l.length (changed (args.map (·.at_ l))))).length)); omega
+    have := P.bytes_pos (P.jump (start none) (off + (P.assemble (P.moves N l.length (changed (args.map (·.at_ l))))).length)); omega
 
 theorem skip_even : P.even ∣ P.skipLength := P.skip_length true 0 ▸ P.bytes_even _
 
@@ -1303,14 +1312,14 @@ holds for everything that can come in. -/
 theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (even : K.even (P.sp (K.get s₀.1))) (count : (Passed.words 64 x).length ≤ P.limits.args)
     (short : whole.length < P.reach) (small : n < 2 ^ 31)
     (room : Rooms T whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
-    (itself : start none = 0) (there : ∀ f (h : f < fns.length), Sits whole fns[f].code (start (some f)) ∧ P.even ∣ start (some f))
+    (itself : P.even ∣ start none ∧ start none < P.reach) (there : ∀ f (h : f < fns.length), P.There whole fns[f] (start (some f)))
     {g g' : Nat} {t e : Tree} {ss : List Step} (takes : Takes (Passed.words 64 x) gs g t ss g' e) {off : Nat} {l : List Nat} {c : T.chip.Core} {m M : Mem 64}
     (b : Between K x whole place n s₀ (view l gs) l.length off c m M) (le : l.length ≤ P.limits.room (Passed.words 64 x).length)
     (ok : treeOk P.limits fns.length (Passed.words 64 x).length g l t = true)
-    (gets : Gets T whole fns (Passed.words 64 x) gs g ss) (true_ : AllTrue M (acts (Passed.words 64 x) gs g ss))
+    (gets : Gets T ⟨whole, start none⟩ fns (Passed.words 64 x) gs g ss) (true_ : AllTrue M (acts (Passed.words 64 x) gs g ss))
     (within : ∀ a ∈ acts (Passed.words 64 x) gs g ss, a.Within (Passed.memory x) (Passed.lent x))
     (sits : Sits whole (P.assemble (P.treeCode start (Passed.words 64 x).length off g l t)) off)
-    (later : ∀ f < fns.length, off + (P.assemble (P.treeCode start (Passed.words 64 x).length off g l t)).length ≤ start (some f))
+    (later : ∀ f (h : f < fns.length), fns[f].far = true → off + (P.assemble (P.treeCode start (Passed.words 64 x).length off g l t)).length ≤ start (some f) - fns[f].code.at_)
     (enough : P.Enough (Passed.words 64 x).length gs n g l ss) :
     ∃ c' m' M' off' l', Path T (Zone T place whole.length) (Mine x n s₀) (Loan x whole place s₀) (c, m) (c', m') ∧
       Between K x whole place n s₀ (view l' gs) l'.length off' c' m' M' ∧ After M (acts (Passed.words 64 x) gs g ss) M' ∧
@@ -1366,7 +1375,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
         (codeIs : ∀ off, P.treeCode start (Passed.words 64 x).length off g l (.step h rest) = P.stepCode start (Passed.words 64 x).length off l.length (h.at_ l) ++
           P.treeCode start (Passed.words 64 x).length (off + (P.assemble (P.stepCode start (Passed.words 64 x).length off l.length (h.at_ l))).length) (h.after g) (h.live l g) rest)
         (actsAre : acts (Passed.words 64 x) gs g (h :: ss) = h.act (Passed.words 64 x) gs g :: acts (Passed.words 64 x) gs (h.after g) ss)
-        (ok' : treeOk P.limits fns.length (Passed.words 64 x).length (h.after g) (h.live l g) rest = true) (gets' : Gets T whole fns (Passed.words 64 x) gs (h.after g) ss)
+        (ok' : treeOk P.limits fns.length (Passed.words 64 x).length (h.after g) (h.live l g) rest = true) (gets' : Gets T ⟨whole, start none⟩ fns (Passed.words 64 x) gs (h.after g) ss)
         (enough' : P.Enough (Passed.words 64 x).length gs n (h.after g) (h.live l g) ss) :
         ∃ c' m' M' off' l', Path T (Zone T place whole.length) (Mine x n s₀) (Loan x whole place s₀) (c, m) (c', m') ∧
           Between K x whole place n s₀ (view l' gs) l'.length off' c' m' M' ∧ After M (acts (Passed.words 64 x) gs g (h :: ss)) M' ∧
@@ -1389,7 +1398,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
           rw [show l.length + (k - l.length) = k by omega] at this
           exact this.symm
       obtain ⟨c'', m'', M'', off', l', path', b₃, after, rest_⟩ := ih b'' (by omega) ok' gets' (true_.2 _ does) (fun a ha => within a (.tail _ ha)) sits.split.2
-        (fun f hf => by have := later f hf; omega) enough'
+        (fun f hf far => by have := later f hf far; omega) enough'
       exact ⟨c'', m'', M'', off', l', path.trans path', b₃, ⟨M', does, after⟩, rest_⟩
     cases h with
     | forget keep =>
@@ -1411,7 +1420,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
         (fun i hi => (k _ fun j hj _ => noParam i hi j hj).trans (b.has i hi)) (fun i hi => by
           have := v i hi; rw [Nat.zero_add] at this
           rw [views' keep gs i hi]; exact this) (fun a h => by rw [q.mem]; exact b.off_ a h)
-      obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b₁ (by omega) ok.2 gets true_ within sits.split.2 (fun f hf => by have := later f hf; rw [← Nat.add_assoc] at this; exact this) enough
+      obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b₁ (by omega) ok.2 gets true_ within sits.split.2 (fun f hf far => by have := later f hf far; rw [← Nat.add_assoc] at this; exact this) enough
       exact ⟨c'', m'', M'', off', l', path₁.trans path', rest_⟩
     | load p =>
       have ok := (Bool.and_eq_true _ _).mp ok
@@ -1425,7 +1434,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
       · obtain rfl : i = 0 := by omega
         rw [Nat.add_zero, vg]; rfl
       obtain ⟨c', m', M', path, b', does⟩ := (b.view (gs' := view l gs ++ [gs[g]?.getD default]) fun k h => by rw [vs k h, views' l gs k h]).step room free count (fns := fns) (.load (p.at_ l)) nofun nofun
-        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.load (p.at_ l))) ++ _) off).split.1) le ok.1
+        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.load (p.at_ l))) ++ _) off).split.1) le ok.1 ⟨whole, start none⟩
         ⟨by rw [vg]; exact gets.1, trivial⟩ (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
       exact ⟨c', m', M', path, b', by rw [← act]; exact does⟩
     | store p v =>
@@ -1436,7 +1445,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
         simp only [Step.act, Num.low]; rw [at_place (views' l gs) p o.2.1, at_eval (views' l gs) v o.1]
       refine go _ (views' l gs) 0 [] (List.append_nil _).symm rfl (fun i hi => absurd hi (Nat.not_lt_zero _)) le ?_ (fun _ => rfl) rfl ok.2 gets enough
       obtain ⟨c', m', M', path, b', does⟩ := b.step room free count (fns := fns) (.store (p.at_ l) (v.at_ l)) nofun nofun
-        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.store (p.at_ l) (v.at_ l))) ++ _) off).split.1) le ok.1
+        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.store (p.at_ l) (v.at_ l))) ++ _) off).split.1) le ok.1 ⟨whole, start none⟩
         trivial (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
       exact ⟨c', m', M', path, b', by rw [← act]; exact does⟩
     | loadWord p =>
@@ -1451,7 +1460,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
       · obtain rfl : i = 0 := by omega
         rw [Nat.add_zero, vg]; rfl
       obtain ⟨c', m', M', path, b', does⟩ := (b.view (gs' := view l gs ++ [gs[g]?.getD default]) fun k h => by rw [vs k h, views' l gs k h]).step room free count (fns := fns) (.loadWord (p.at_ l)) nofun nofun
-        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.loadWord (p.at_ l))) ++ _) off).split.1) le ok.1
+        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.loadWord (p.at_ l))) ++ _) off).split.1) le ok.1 ⟨whole, start none⟩
         ⟨by rw [vg]; exact gets.1, trivial⟩ (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
       exact ⟨c', m', M', path, b', by rw [← act]; exact does⟩
     | storeWord p v =>
@@ -1462,7 +1471,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
         simp only [Step.act]; rw [at_place (views' l gs) p o.2.1, at_eval (views' l gs) v o.1]
       refine go _ (views' l gs) 0 [] (List.append_nil _).symm rfl (fun i hi => absurd hi (Nat.not_lt_zero _)) le ?_ (fun _ => rfl) rfl ok.2 gets enough
       obtain ⟨c', m', M', path, b', does⟩ := b.step room free count (fns := fns) (.storeWord (p.at_ l) (v.at_ l)) nofun nofun
-        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.storeWord (p.at_ l) (v.at_ l))) ++ _) off).split.1) le ok.1
+        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.storeWord (p.at_ l) (v.at_ l))) ++ _) off).split.1) le ok.1 ⟨whole, start none⟩
         trivial (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
       exact ⟨c', m', M', path, b', by rw [← act]; exact does⟩
     | note v =>
@@ -1475,7 +1484,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
       · obtain rfl : i = 0 := by omega
         rw [Nat.add_zero, vg]; rfl
       exact (b.view (gs' := view l gs ++ [gs[g]?.getD default]) fun k h => by rw [vs k h, views' l gs k h]).step room free count (fns := fns) (.note (v.at_ l)) nofun nofun
-        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.note (v.at_ l))) ++ _) off).split.1) le ok.1
+        ((Chip.assemble_append .. ▸ sits : Sits whole (P.assemble (P.stepCode start _ off l.length (.note (v.at_ l))) ++ _) off).split.1) le ok.1 ⟨whole, start none⟩
         ⟨by rw [vg, at_eval vs v o.2]; exact gets.1, trivial⟩ true_.1 (within _ (.head _))
     | call f args kept info =>
       have ok := (Bool.and_eq_true _ _).mp ok
@@ -1503,18 +1512,19 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
         | i + 2, _ => omega
       cases f with
       | none =>
-        obtain ⟨c', m', M', path, b', does⟩ := b₁.call room free even count (theirCode := whole) (begin := 0) ⟨[], [], by simp, rfl⟩ (Nat.dvd_zero _) short small itself sits₁
-          (fun h => absurd rfl h) en lt0 le2 lt few oka (by rw [nums, v₀, v₁, v₂]; exact gets.1) (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
+        obtain ⟨c', m', M', path, b', does⟩ := b₁.call room free even count (theirCode := ⟨whole, start none⟩) (begin := 0) (far := False) ⟨[], [], by simp, rfl⟩ (Nat.dvd_zero _) short small (Nat.zero_add _).symm
+          itself.1 itself.2 sits₁ nofun en lt0 le2 lt few oka (by rw [nums, v₀, v₁, v₂]; exact gets.1) (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
         exact ⟨c', m', M', path, b', by rw [← act]; exact does⟩
       | some f =>
         have hf : f < fns.length := by simpa using hf
         have get : fns[f]?.getD default = fns[f] := by rw [List.getElem?_eq_getElem hf]; rfl
         have ans := gets.1
-        rw [codeOf, get] at ans
+        rw [codeOf, isFar, get] at ans
+        have inThere := there f hf
         have pos := tree_pos (P := P) start (Passed.words 64 x).length rest
-        obtain ⟨c', m', M', path, b', does⟩ := b₁.call room free even count (there f hf).1 (there f hf).2 short small rfl sits₁
-          (fun _ => by
-            have := later f hf
+        obtain ⟨c', m', M', path, b', does⟩ := b₁.call room free even count inThere.2.1 inThere.2.2.1 short small (Nat.sub_add_cancel inThere.1).symm inThere.2.2.2.1 inThere.2.2.2.2 sits₁
+          (far := fns[f].far = true) (fun far => by
+            have := later f hf far
             have this := Nat.le_trans (Nat.le_of_eq (congrArg (off + ·) (List.length_append.symm.trans (congrArg List.length (Chip.assemble_append ..).symm)))) this
             exact Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (pos _ _ _)) (Nat.le_of_eq (Nat.add_assoc ..))) this)
           en lt0 le2 lt few oka (by rw [nums, v₀, v₁, v₂]; exact ans) (by rw [act]; exact true_.1) (by rw [act]; exact within _ (.head _))
@@ -1526,7 +1536,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
     obtain ⟨sits, -⟩ := sits.split
     obtain ⟨-, sits⟩ := sits.split
     rw [List.length_append, P.skip_length, ← Nat.add_assoc] at sits
-    obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b' le ok.1.2 gets true_ within sits (fun f hf => by have := later f hf; omega) enough
+    obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b' le ok.1.2 gets true_ within sits (fun f hf far => by have := later f hf far; omega) enough
     exact ⟨c'', m'', M'', off', l', path.trans path', rest_⟩
   | @no g q yes no ss g' e h _ ih =>
     rw [treeOk, Bool.and_eq_true, Bool.and_eq_true] at ok
@@ -1534,7 +1544,7 @@ theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (
     simp only [treeCode, Chip.assemble_append, List.length_append, single, P.skip_length] at sits later
     obtain ⟨-, sits⟩ := sits.split
     rw [List.length_append, List.length_append, P.skip_length, ← Nat.add_assoc, ← Nat.add_assoc] at sits
-    obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b' le ok.2 gets true_ within sits (fun f hf => by have := later f hf; omega) enough
+    obtain ⟨c'', m'', M'', off', l', path', rest_⟩ := ih b' le ok.2 gets true_ within sits (fun f hf far => by have := later f hf far; omega) enough
     exact ⟨c'', m'', M'', off', l', path.trans path', rest_⟩
 
 /-! ## Starting all over -/
@@ -1687,7 +1697,7 @@ theorem moves_ok {L : Limits} {n had : Nat} {todo : List (Num × Nat)} : ∀ {g 
 /-- What the command in `Compile.lean` has to know about one way through a function, and all that it has to know: which steps that takes, what they do with
 memory, what the function got on the way, and that the stack is enough. -/
 structure Way (P : Pieces) (T : Target 64) (p : Whole) {α : Type} [Passed α] (x : α) (gs : List (Got 64)) (n : Nat) (ws : List (Act 64)) (g : Nat) (e : Tree) : Prop where
-  steps : ∃ ss, Takes (Passed.words 64 x) gs 0 p.tree ss g e ∧ acts (Passed.words 64 x) gs 0 ss = ws ∧ Gets T p.bytes p.fns (Passed.words 64 x) gs 0 ss ∧
+  steps : ∃ ss, Takes (Passed.words 64 x) gs 0 p.tree ss g e ∧ acts (Passed.words 64 x) gs 0 ss = ws ∧ Gets T p.entry p.fns (Passed.words 64 x) gs 0 ss ∧
     P.Enough p.count gs n 0 [] ss
   count : (Passed.words 64 x).length = p.count
   ok : P.ok p = true
@@ -1695,12 +1705,12 @@ structure Way (P : Pieces) (T : Target 64) (p : Whole) {α : Type} [Passed α] (
   small : n < 2 ^ 31
 
 theorem Way.of {p : Whole} {x : α} {gs : List (Got 64)} {n : Nat} {ws : List (Act 64)} (ss : List Step) {g : Nat} {e : Tree} (takes : Takes (Passed.words 64 x) gs 0 p.tree ss g e)
-    (acted : acts (Passed.words 64 x) gs 0 ss = ws) (gets : Gets T p.bytes p.fns (Passed.words 64 x) gs 0 ss) (enough : P.Enough p.count gs n 0 [] ss)
+    (acted : acts (Passed.words 64 x) gs 0 ss = ws) (gets : Gets T p.entry p.fns (Passed.words 64 x) gs 0 ss) (enough : P.Enough p.count gs n 0 [] ss)
     (count : (Passed.words 64 x).length = p.count) (ready : P.ok p = true ∧ P.Placed p) (small : n < 2 ^ 31) : Way P T p x gs n ws g e :=
   ⟨⟨ss, takes, acted, gets, enough⟩, count, ready.1, ready.2, small⟩
 
 theorem Way.rooms (K : Speaks P.toChip P.calls T) {p : Whole} {x : α} {gs : List (Got 64)} {n : Nat} {ws : List (Act 64)} {g : Nat} {e : Tree} (_ : Way P T p x gs n ws g e) {place back : Word} {s : T.chip.S}
-    (call : Enters T p.bytes place back x s n) : Rooms T p.bytes place (Mine x n s) (Loan x p.bytes place s) :=
+    (call : Enters T p.entry place back x s n) : Rooms T p.bytes place (Mine x n s) (Loan x p.bytes place s) :=
   have runs (a : Word) (h : T.Runs a) : T.slip s.1 a := (K.slip _ a).2 (.inr h)
   ⟨⟨fun _ h => .inl h, fun a h => h.elim (fun h => mt K.row.2 (call.apart a h).1) fun h => mt K.row.2 (call.room a h).1⟩,
     fun a h => .inr (.inr (runs a h)), fun a h h' => h.elim (fun h => (call.apart a h).2.2 (runs a h')) fun h => (call.room a h).2.2.1 (runs a h')⟩
@@ -1711,7 +1721,7 @@ theorem Way.few {p : Whole} {x : α} {gs : List (Got 64)} {n : Nat} {ws : List (
 
 /-- From the call to the last thing that the function does. -/
 theorem Way.arrive (K : Speaks P.toChip P.calls T) {p : Whole} {x : α} {gs : List (Got 64)} {n : Nat} {ws : List (Act 64)} {g : Nat} {e : Tree} (w : Way P T p x gs n ws g e)
-    {place back : Word} {s : T.chip.S} (call : Enters T p.bytes place back x s n) (true_ : AllTrue s.2 ws)
+    {place back : Word} {s : T.chip.S} (call : Enters T p.entry place back x s n) (true_ : AllTrue s.2 ws)
     (within : ∀ a ∈ ws, a.Within (Passed.memory x) (Passed.lent x)) :
     ∃ c m M off l, Path T (Zone T place p.bytes.length) (Mine x n s) (Loan x p.bytes place s) s (c, m) ∧ Between K x p.bytes place n s (view l gs) l.length off c m M ∧
       After s.2 ws M ∧ Sits p.bytes (P.assemble (P.treeCode p.start (Passed.words 64 x).length off g l e)) off ∧
@@ -1721,20 +1731,20 @@ theorem Way.arrive (K : Speaks P.toChip P.calls T) {p : Whole} {x : α} {gs : Li
   obtain ⟨⟨ss, takes, rfl, gets, enough⟩, count, ok, fit, small⟩ := w
   rw [← count] at enough
   simp only [Pieces.ok, Bool.and_eq_true, decide_eq_true_eq] at ok
-  obtain ⟨⟨rest, whole_⟩, there, short⟩ := fit
+  obtain ⟨own, even_, there, short⟩ := fit
   obtain ⟨⟨⟨fresh, evenPlace, comeBack⟩, even, ready⟩, text⟩ := K.called.1 call.called
   have has : P.Has (Passed.words 64 x) (K.get s.1) := fun i hi => by
     have e := call.argument.words i hi
     rw [K.argument i (by rw [P.args_is]; omega), P.argument_is i (by omega)] at e
     exact Option.some.inj e
-  have b₀ : Between K x p.bytes place n s (view [] gs) 0 0 s.1 s.2 s.2 :=
-    ⟨⟨fun k hk => (K.code ..).symm.trans (call.loaded k hk), fresh, evenPlace⟩, text, Nat.dvd_zero _, by rw [← K.pc, call.begins]; exact (BitVec.add_zero _).symm, rfl, fun _ _ => rfl, ready, has, fun _ h => absurd h (Nat.not_lt_zero _),
+  have b₀ : Between K x p.bytes place n s (view [] gs) 0 p.at_ s.1 s.2 s.2 :=
+    ⟨⟨fun k hk => (K.code ..).symm.trans (call.loaded k hk), fresh, evenPlace⟩, text, even_, by rw [← K.pc, call.begins], rfl, fun _ _ => rfl, ready, has, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ _ => rfl, fun _ _ => rfl⟩
-  have code_ : P.assemble (P.treeCode p.start (Passed.words 64 x).length 0 0 [] p.tree) = P.assemble (P.own p p.start) := by rw [count]; rfl
-  exact walk (start := p.start) (fns := p.fns) even few short small room (fun a h => ⟨(call.room a h).2.2.2, (call.room a h).2.1⟩) rfl
-    (fun f hf => ⟨(there f hf).1, (there f hf).2.1⟩)
-    takes b₀ (Nat.zero_le _) (by rw [count]; exact ok.2) gets true_ within (by rw [code_]; exact ⟨[], rest, whole_, rfl⟩)
-    (fun f hf => by rw [code_, Nat.zero_add]; exact (there f hf).2.2) enough
+  have code_ : P.assemble (P.treeCode p.start (Passed.words 64 x).length p.at_ 0 [] p.tree) = P.assemble (P.own p p.start) := by rw [count]; rfl
+  exact walk (start := p.start) (fns := p.fns) even few short small room (fun a h => ⟨(call.room a h).2.2.2, (call.room a h).2.1⟩)
+    ⟨even_, Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_right ..) own.long) short⟩ (fun f hf => (there f hf).1)
+    takes b₀ (Nat.zero_le _) (by rw [count]; exact ok.2) gets true_ within (by rw [code_]; exact own)
+    (fun f hf => by rw [code_]; exact (there f hf).2) enough
 
 /-- **The compiler is right**, for each way through a function that ends with an answer. Take an account of permissions that has what the function does with memory on that way, and a line in it for the
 memory of `y`. If the numbers at the end are those of `y`, then the code gives back `y`, and it's Safe.
@@ -1783,7 +1793,7 @@ theorem Way.done (K : Speaks P.toChip P.calls T) {p : Whole} {β : Type} [Passed
     (w : Way P T p x gs n ws g (.done answer)) (gives : answer.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 y)
     {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)
     (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some last) (memory : Passed.memory y = last.out)
-    (over : (Passed.lent y : List (Piece 64)) = []) : Works T p.bytes x y n False := by
+    (over : (Passed.lent y : List (Piece 64)) = []) : Works T p.entry x y n False := by
   obtain ⟨_, i, account, hi⟩ := ledger.account is i hi
   refine works_if x y n False account i hi memory over fun place back s call _ true_ within => ?_
   have room := w.rooms K call
@@ -1864,7 +1874,7 @@ often that happens.
   the turn goes.
 - `Compile.Pieces.Way.arrive`: the turn itself goes like any other way through a function.
   Why: that's the same proof as for a way that ends with an answer, up to its last step.
-- `Compile.Pieces.again_right`: the code puts `x'` where `x` was, and jumps back to its first byte.
+- `Compile.Pieces.again_right`: the code puts `x'` where `x` was, and jumps back to its own first byte.
   Why: it works out all the new numbers first, and only then puts each one in its register. So no number gets lost while another one still needs it. A jump changes nothing but the place in the code.
 - `Compile.Enters`: now everything is as if somebody had just called the code with `x'`.
   Why: the proof goes through all that a call needs. The code is still in memory, because it never wrote there. The memory of `x'` is part of what came with `x`. The stack pointer is where it was, so
@@ -1881,7 +1891,7 @@ theorem Way.again (K : Speaks P.toChip P.calls T) {p : Whole} {β γ : Type} [Pa
     {args : List Num} (w : Way P T p x gs n ws g (.again args)) (gives : args.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 x')
     {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)
     (i : Nat) {last : Erased (Piece 64)} (hi : held[i]? = some last) (memory : Passed.memory x' = last.out)
-    (loans : ∀ l ∈ (Passed.lent x' : List (Piece 64)), l ∈ (Passed.lent x : List (Piece 64))) (less : n' ≤ n) (next : Works T p.bytes x' y n' False) : Works T p.bytes x y n False := by
+    (loans : ∀ l ∈ (Passed.lent x' : List (Piece 64)), l ∈ (Passed.lent x : List (Piece 64))) (less : n' ≤ n) (next : Works T p.entry x' y n' False) : Works T p.entry x y n False := by
   obtain ⟨_, i, account, hi⟩ := ledger.account is i hi
   have r := account.right
   have mine (a : Word) (h : (Passed.memory x').Has a) : (Passed.memory x).Has a := r.part i last hi a (memory ▸ h)
@@ -1925,26 +1935,25 @@ theorem Way.again (K : Speaks P.toChip P.calls T) {p : Whole} {β γ : Type} [Pa
   generalize (P.run (K.get c₁, m₁) (P.moves (Passed.words 64 x).length l.length (changed args))).1 = k at *
   let c₂ := K.set c₁ k
   have e₂ : K.get c₂ = k := K.get_set ..
-  have sits₃ : Sits p.bytes (P.bytes (P.jump 0 from_)) from_ := by simpa [Chip.assemble] using sits₃
+  have sits₃ : Sits p.bytes (P.bytes (P.jump p.at_ from_)) from_ := by simpa [Chip.assemble, startOf] using sits₃
   have long := sits₃.long
-  obtain ⟨able, none_, does⟩ := P.jump_right (to := 0) (by omega) (by omega) (Nat.dvd_zero _) at₃ pc₂
+  obtain ⟨able, none_, does⟩ := P.jump_right (to := p.at_) (by have := w.placed.own.long; omega) (by omega) w.placed.even_ at₃ pc₂
   obtain ⟨m₃, sp₃, r₃, pc₃⟩ := does m₁
-  obtain ⟨path₃, loaded₃⟩ := one_of K room.own (c := c₂) (m := m₁) (i := P.jump 0 from_) sits₃ at₃ (by rw [e₂]; exact loaded₂) (by rw [e₂]; exact pc₂)
+  obtain ⟨path₃, loaded₃⟩ := one_of K room.own (c := c₂) (m := m₁) (i := P.jump p.at_ from_) sits₃ at₃ (by rw [e₂]; exact loaded₂) (by rw [e₂]; exact pc₂)
     (by rw [e₂]; exact able) (fun a h => ((none_ a).1 (by rwa [e₂] at h)).elim) fun a h => ((none_ a).2 (by rwa [e₂] at h)).elim
   rw [e₂, K.set_set, m₃] at path₃
   rw [e₂, m₃] at loaded₃
-  generalize (P.exec k m₁ (P.jump 0 from_)).1 = k₃ at *
+  generalize (P.exec k m₁ (P.jump p.at_ from_)).1 = k₃ at *
   let c₃ := K.set c₁ k₃
   have e₃ : K.get c₃ = k₃ := K.get_set ..
   have sp : P.sp k₃ = P.sp (K.get s.1) := sp₃.trans (sp₂.trans b₁.sp)
   have kept₃ (q : P.Reg) (hq : q ∈ K.keeps ∨ q ∈ P.calls.link) : P.r k₃ q = P.r (K.get s.1) q := (r₃ q).trans ((k₂ q (mine_theirs hq)).trans (b₁.kept q hq))
-  have pc₃ : P.pc k₃ = place := pc₃.trans (BitVec.add_zero _)
   have stack_ (a : Word) : T.stack c₃ n' a → T.stack s.1 n a := by
     rw [K.stack, K.stack, e₃, sp, row_depth (Nat.le_refl _) (by omega), row_depth (Nat.le_refl _) (by omega)]; omega
   have slip_ (a : Word) : T.slip c₃ a ↔ T.slip s.1 a := by rw [K.slip, K.slip, e₃, sp]
   have count : (Passed.words 64 x').length = args.length := by rw [← gives, List.length_map]
   -- It's as if somebody called the code with `x'`.
-  have call' : Enters T p.bytes place back x' (c₃, m₁) n' := by
+  have call' : Enters T p.entry place back x' (c₃, m₁) n' := by
     refine ⟨fun k hk => (K.code ..).trans (loaded₃.bytes k hk), by rw [K.pc, e₃]; exact pc₃, ⟨fun i hi => ?_, fun a v hv => ?_, fun l hl a v hv => ?_⟩, K.called.2 ⟨⟨⟨fun a ha => ?_, evenPlace, ?_⟩, ?_, ?_⟩, ?_⟩,
       fun a ha => ⟨?_, ?_, ?_⟩, fun a ha => ⟨?_, ?_, ?_, ?_⟩, fun _ _ => K.there .., K.enough ..⟩
     · have hi' : i < args.length := count ▸ hi
@@ -1983,7 +1992,7 @@ end Pieces
 
 /-! ## A function's own part, with gaps
 
-A function's own part is the same wherever it stands, apart from its calls: each one says how far away the other function is. So the bytes get worked out once, with a gap for each call. To put a function somewhere,
+A function's own part is the same wherever it stands, apart from its calls: each one says how far away the other function is. A jump inside of the function says how far it goes, too, so that one stays the same. So the bytes get worked out once, with a gap for each call. To put a function somewhere,
 only the gaps have to be filled in. -/
 
 namespace Pieces
@@ -1995,10 +2004,10 @@ inductive Bit (P : Pieces) where
 
 variable (P : Pieces)
 
-/-- Fill in where the functions start. -/
-def Bit.fill {P : Pieces} (start : Option Nat → Nat) : P.Bit → P.Instr
+/-- Fill in where the functions start, if this one starts at byte `a`. -/
+def Bit.fill {P : Pieces} (a : Nat) (start : Option Nat → Nat) : P.Bit → P.Instr
   | .is i => i
-  | .call f at_ => P.call (start f) at_
+  | .call f at_ => P.call (start f) (a + at_)
 
 /-- `stepCode`, with gaps. -/
 def stepBits (n off g : Nat) : Step → List P.Bit
@@ -2006,7 +2015,7 @@ def stepBits (n off g : Nat) : Step → List P.Bit
   | s => (P.stepCode (fun _ => 0) n off g s).map .is
 
 /-- How long that is. -/
-def bitsLength (bs : List P.Bit) : Nat := (P.assemble (bs.map (Bit.fill fun _ => 0))).length
+def bitsLength (bs : List P.Bit) : Nat := (P.assemble (bs.map (Bit.fill 0 fun _ => 0))).length
 
 /-- `treeCode`, with gaps. -/
 def treeBits (n : Nat) : Nat → Nat → List Nat → Tree → List P.Bit
@@ -2027,12 +2036,12 @@ def treeBits (n : Nat) : Nat → Nat → List Nat → Tree → List P.Bit
 
 variable {P}
 
-theorem fill_is (start : Option Nat → Nat) (is : List P.Instr) : (is.map Bit.is).map (Bit.fill start) = is := by
+theorem fill_is (a : Nat) (start : Option Nat → Nat) (is : List P.Instr) : (is.map Bit.is).map (Bit.fill a start) = is := by
   rw [List.map_map]; exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id is)
 
 /-- **English:** every call is equally long, so it doesn't matter where the functions are. -/
-theorem fill_length (start start' : Option Nat → Nat) (bs : List P.Bit) :
-    (P.assemble (bs.map (Bit.fill start))).length = (P.assemble (bs.map (Bit.fill start'))).length := by
+theorem fill_length (a a' : Nat) (start start' : Option Nat → Nat) (bs : List P.Bit) :
+    (P.assemble (bs.map (Bit.fill a start))).length = (P.assemble (bs.map (Bit.fill a' start'))).length := by
   induction bs with
   | nil => rfl
   | cons b bs ih =>
@@ -2042,20 +2051,25 @@ theorem fill_length (start start' : Option Nat → Nat) (bs : List P.Bit) :
     | is i => rfl
     | call f at_ => simp only [Bit.fill, P.call_length]
 
-theorem stepBits_fill (start : Option Nat → Nat) (n off g : Nat) (s : Step) : (P.stepBits n off g s).map (Bit.fill start) = P.stepCode start n off g s := by
-  cases s <;> simp only [stepBits, stepCode, List.map_append, List.map_cons, fill_is, List.append_assoc, List.cons_append, List.nil_append] <;> rfl
+theorem stepBits_fill (a : Nat) (start : Option Nat → Nat) (n off g : Nat) (s : Step) : (P.stepBits n off g s).map (Bit.fill a start) = P.stepCode start n (a + off) g s := by
+  cases s <;> simp only [stepBits, stepCode, List.map_append, List.map_cons, fill_is, List.append_assoc, List.cons_append, List.nil_append, Nat.add_assoc] <;> rfl
 
-theorem treeBits_fill (start : Option Nat → Nat) (n : Nat) (t : Tree) : ∀ off g l, (P.treeBits n off g l t).map (Bit.fill start) = P.treeCode start n off g l t := by
-  have long (bs : List P.Bit) : P.bitsLength bs = (P.assemble (bs.map (Bit.fill start))).length := fill_length _ _ bs
+/-- **English:** the function starts at byte `a`, and all its jumps stay inside of it. So they're the same as at byte 0. -/
+theorem treeBits_fill (start : Option Nat → Nat) (n : Nat) (t : Tree) : ∀ off g l, (P.treeBits n off g l t).map (Bit.fill (start none) start) = P.treeCode start n (start none + off) g l t := by
+  have long (bs : List P.Bit) : P.bitsLength bs = (P.assemble (bs.map (Bit.fill (start none) start))).length := fill_length ..
   induction t with
   | step s rest ih =>
     intro off g l
-    cases s <;> simp only [treeBits, treeCode, List.map_append, fill_is, ih, long, stepBits_fill]
+    cases s <;> simp only [treeBits, treeCode, List.map_append, fill_is, ih, long, stepBits_fill, Nat.add_assoc]
   | choose c yes no ihy ihn =>
     intro off g l
-    simp only [treeBits, treeCode, List.map_append, List.map_cons, fill_is, ihy, ihn, long, List.append_assoc, List.cons_append, List.nil_append]; rfl
+    simp only [treeBits, treeCode, List.map_append, List.map_cons, fill_is, ihy, ihn, long, List.append_assoc, List.cons_append, List.nil_append, Nat.add_assoc]; rfl
   | done answer => intro off g l; simp only [treeBits, treeCode, fill_is]
-  | again args => intro off g l; simp only [treeBits, treeCode, fill_is]
+  | again args =>
+    intro off g l
+    have := P.jump_moved (start none) 0 (off + (P.assemble (P.moves n l.length (changed (args.map (·.at_ l))))).length)
+    rw [Nat.add_zero] at this
+    simp only [treeBits, treeCode, fill_is, Nat.add_assoc, this]
 
 end Pieces
 
@@ -2073,32 +2087,33 @@ def shapeOf : List P.Bit → Shape
   | .is i :: bs => let s := shapeOf bs; ⟨P.bytes i ++ s.first, s.gaps⟩
   | .call f at_ :: bs => let s := shapeOf bs; ⟨[], (f, at_, s.first) :: s.gaps⟩
 
-/-- Put in the calls. -/
-def filled (start : Option Nat → Nat) (s : Shape) : List Byte := s.first ++ s.gaps.flatMap fun (f, at_, more) => P.bytes (P.call (start f) at_) ++ more
+/-- Put in the calls, if the function starts at byte `a`. -/
+def filled (a : Nat) (start : Option Nat → Nat) (s : Shape) : List Byte := s.first ++ s.gaps.flatMap fun (f, at_, more) => P.bytes (P.call (start f) (a + at_)) ++ more
 
 /-- The function's own part. -/
 def shape (count : Nat) (tree : Tree) : Shape := P.shapeOf (P.treeBits count 0 0 [] tree)
 
 variable {P}
 
-theorem shapeOf_filled (start : Option Nat → Nat) (bs : List P.Bit) : P.filled start (P.shapeOf bs) = P.assemble (bs.map (Bit.fill start)) := by
+theorem shapeOf_filled (a : Nat) (start : Option Nat → Nat) (bs : List P.Bit) : P.filled a start (P.shapeOf bs) = P.assemble (bs.map (Bit.fill a start)) := by
   induction bs with
   | nil => rfl
   | cons b bs ih =>
     cases b <;> simp only [shapeOf, filled, List.map_cons, Chip.assemble, List.flatMap_cons, List.append_assoc, List.nil_append, Bit.fill] at ih ⊢ <;> rw [ih]
 
 /-- **English:** filled in, that's the function's own code. -/
-theorem shape_filled (p : Whole) (start : Option Nat → Nat) : P.filled start (P.shape p.count p.tree) = P.assemble (P.own p start) := by
-  rw [shape, shapeOf_filled, treeBits_fill]; rfl
+theorem shape_filled (p : Whole) : P.filled p.at_ p.start (P.shape p.count p.tree) = P.assemble (P.own p p.start) := by
+  rw [shape, shapeOf_filled, show p.at_ = p.start none from rfl, treeBits_fill]; rfl
 
 /-! ## Functions that share code -/
 
 variable (P) in
-/-- **English:** in the code `whole`, the function's own part stands at byte `at_`, and what it calls starts at the bytes that `begins` says, further on. There can be anything in between, and other functions can use
-the same ones. -/
-structure Stands (s : Shape) (whole : List Byte) (at_ : Nat) (begins : Nat → Nat) (count : Nat) : Prop where
-  own   : ∃ rest, whole.drop at_ = P.filled (startOf fun f => begins f - at_) s ++ rest
-  after : ∀ f < count, P.even ∣ begins f - at_ ∧ at_ + (P.filled (startOf fun f => begins f - at_) s).length ≤ begins f ∧ begins f ≤ whole.length
+/-- **English:** in the code `whole`, the function's own part stands at byte `at_`, and what it calls starts at the bytes that `begins` says. There can be anything in between, and other functions can use
+the same ones. All of them come after this function, apart from those in `near`: these are the ones that call this one back, so they can't all come after each other. -/
+structure Stands (s : Shape) (whole : List Byte) (at_ : Nat) (begins : Nat → Nat) (count : Nat) (near : List Nat) : Prop where
+  own   : Sits whole (P.filled at_ (startOf at_ begins) s) at_
+  even_ : P.even ∣ at_
+  there : ∀ f < count, P.even ∣ begins f ∧ (near.contains f = false → at_ + (P.filled at_ (startOf at_ begins) s).length ≤ begins f) ∧ begins f ≤ whole.length
   short : whole.length < P.reach
 
 /-- **English:** each of these is where `begins` says. -/
@@ -2106,41 +2121,46 @@ def AllAt (others : List (List Byte → Nat → Prop)) (whole : List Byte) (begi
 
 variable (P) in
 /-- **English:** the function is there, and so is everything that it calls. `others` says the same about each of those. -/
-def Linked (s : Shape) (others : List (List Byte → Nat → Prop)) (whole : List Byte) (at_ : Nat) : Prop :=
-  ∃ begins, P.Stands s whole at_ begins others.length ∧ AllAt others whole begins
+def Linked (s : Shape) (others : List (List Byte → Nat → Prop)) (whole : List Byte) (at_ : Nat) (near : List Nat := []) : Prop :=
+  ∃ begins, P.Stands s whole at_ begins others.length near ∧ AllAt others whole begins
 
-variable {s : Shape} {whole : List Byte} {at_ : Nat} {begins : Nat → Nat} {fns : List Fn} {count : Nat}
+variable {s : Shape} {whole : List Byte} {at_ : Nat} {begins : Nat → Nat} {fns : List Fn} {count : Nat} {near : List Nat}
 
-theorem sits_none : ∀ f (h : f < ([] : List Fn).length), Sits whole ([] : List Fn)[f].code (begins (count + f)) := fun _ h => absurd h (Nat.not_lt_zero _)
-theorem sits_more {code : List Byte} (first : Sits whole code (begins count)) (more : ∀ f (h : f < fns.length), Sits whole fns[f].code (begins (count + 1 + f))) :
-    ∀ f (h : f < (⟨code⟩ :: fns).length), Sits whole (⟨code⟩ :: fns)[f].code (begins (count + f))
-  | 0, _ => first
+/-- **English:** each of the other functions is where the proof wants it. `base` is where its own code starts, if somebody proved it by itself. -/
+def Theres (whole : List Byte) (begins : Nat → Nat) (near : List Nat) (count : Nat) (fns : List Fn) : Prop :=
+  ∀ f (h : f < fns.length), (fns[f].code = ⟨whole, begins (count + f)⟩ ∧ (fns[f].far = true → False)) ∨ (∃ code, fns[f] = ⟨⟨code, 0⟩, true⟩ ∧ near.contains (count + f) = false ∧ Sits whole code (begins (count + f)))
+
+theorem theres_none : Theres whole begins near count [] := fun _ h => absurd h (Nat.not_lt_zero _)
+/-- One that this compiler made. -/
+theorem theres_shared (more : Theres whole begins near (count + 1) fns) : Theres whole begins near count (⟨⟨whole, begins count⟩, false⟩ :: fns)
+  | 0, _ => .inl ⟨rfl, nofun⟩
+  | f + 1, h => by have := more f (Nat.lt_of_succ_lt_succ h); rwa [show count + 1 + f = count + (f + 1) by omega] at this
+/-- One with a proof of its own. -/
+theorem theres_alone {code : List Byte} (far : near.contains count = false) (first : Sits whole code (begins count)) (more : Theres whole begins near (count + 1) fns) :
+    Theres whole begins near count (⟨⟨code, 0⟩, true⟩ :: fns)
+  | 0, _ => .inr ⟨code, rfl, far, first⟩
   | f + 1, h => by have := more f (Nat.lt_of_succ_lt_succ h); rwa [show count + 1 + f = count + (f + 1) by omega] at this
 
-/-- The code of a function that gets shared is everything from its start on. -/
-theorem Stands.rest {n : Nat} (st : P.Stands s whole at_ begins n) (f : Nat) (h : f < n) : Sits whole (whole.drop (begins f)) (begins f) :=
-  ⟨whole.take (begins f), [], by rw [List.append_nil, List.take_append_drop], by rw [List.length_take]; exact Nat.min_eq_left (st.after f h).2.2⟩
-
 /-- **English:** a function that stands in shared code is where the proof about its own code wants it. -/
-theorem Stands.placed {tree : Tree} {args : Nat} (st : P.Stands s whole at_ begins fns.length) (is : P.shape args tree = s)
-    (there : ∀ f (h : f < fns.length), Sits whole fns[f].code (begins (0 + f))) :
-    P.Placed { fns, count := args, tree, begins := fun f => begins f - at_, bytes := whole.drop at_ } := by
+theorem Stands.placed {tree : Tree} {args : Nat} (st : P.Stands s whole at_ begins fns.length near) (is : P.shape args tree = s) (all : Theres whole begins near 0 fns) :
+    P.Placed { fns, count := args, tree, begins, at_, bytes := whole } := by
   subst is
-  obtain ⟨⟨rest, e⟩, after, short⟩ := st
-  have own (start : Option Nat → Nat) := shape_filled (P := P) { fns, count := args, tree, begins := fun f => begins f - at_, bytes := whole.drop at_ } start
-  simp only at own
-  rw [own] at e after
-  refine ⟨⟨rest, e⟩, fun f h => ⟨?_, (after f h).1, ?_⟩, ?_⟩
-  · have ⟨before, behind, e, l⟩ := there f h
-    rw [Nat.zero_add] at l
-    have := (after f h).2.1
-    refine ⟨before.drop at_, behind, ?_, by rw [List.length_drop, l]⟩
-    show whole.drop at_ = _
-    rw [e, List.drop_append_of_le_length (by omega)]
-  · have := (after f h).2.1
-    exact Nat.le_sub_of_add_le (Nat.add_comm _ _ ▸ this)
-  · show (whole.drop at_).length < _
-    rw [List.length_drop]; omega
+  obtain ⟨own, even_, there, short⟩ := st
+  have is := shape_filled (P := P) { fns, count := args, tree, begins, at_, bytes := whole }
+  simp only at is
+  rw [is] at own there
+  refine ⟨own, even_, fun f h => ?_, short⟩
+  have ⟨e, after, le⟩ := there f h
+  have := all f h
+  rw [Nat.zero_add] at this
+  rcases this with ⟨code, far⟩ | ⟨code, fn, far, sits⟩
+  · refine ⟨?_, fun h => (far h).elim⟩
+    unfold There
+    simp only [code, Nat.sub_self]
+    exact ⟨Nat.le_refl _, ⟨[], [], by simp, rfl⟩, Nat.dvd_zero _, e, by omega⟩
+  · unfold There
+    simp only [fn, Nat.sub_zero]
+    exact ⟨⟨Nat.zero_le _, sits, e, e, by omega⟩, fun _ => after far⟩
 
 /-! Now the code that has it all, function after function. -/
 
@@ -2149,13 +2169,13 @@ def pick (begins : List Nat) (f : Nat) : Nat := begins[f]?.getD 0
 
 variable (P) in
 /-- **English:** the function's own part at byte `at_`, with its calls to where the others begin. -/
-def put (at_ : Nat) (begins : List Nat) (s : Shape) : List Byte := P.filled (startOf fun f => pick begins f - at_) s
+def put (at_ : Nat) (begins : List Nat) (s : Shape) : List Byte := P.filled at_ (startOf at_ (pick begins)) s
 
 /-! `put` is the compiler's own word, and no claim should need it. So the code in a claim is plain bytes, one piece after the other, and this proves that it's the same. -/
 
 variable (P) in
 /-- One call, in a function at byte `at_`. -/
-def callAt (at_ : Nat) (begins : List Nat) (f : Option Nat) (gap : Nat) : List Byte := P.bytes (P.call (startOf (fun f => pick begins f - at_) f) gap)
+def callAt (at_ : Nat) (begins : List Nat) (f : Option Nat) (gap : Nat) : List Byte := P.bytes (P.call (startOf at_ (pick begins) f) (at_ + gap))
 variable (P) in
 /-- The gaps, filled in, each with what comes after it. -/
 def putGaps (at_ : Nat) (begins : List Nat) (gaps : List (Option Nat × Nat × List Byte)) : List Byte :=
@@ -2172,7 +2192,7 @@ theorem put_other {code rest all : List Byte} (h : rest = all) : code ++ rest = 
 theorem size_same {code all : List Byte} {n : Nat} (h : code = all) (size : all.length = n) : code.length = n := h ▸ size
 
 /-- Wherever it stands, it's equally long. -/
-theorem filled_length (start start' : Option Nat → Nat) (s : Shape) : (P.filled start s).length = (P.filled start' s).length := by
+theorem filled_length (a a' : Nat) (start start' : Option Nat → Nat) (s : Shape) : (P.filled a start s).length = (P.filled a' start' s).length := by
   simp only [filled, List.length_append, List.length_flatMap, P.call_length]
 
 theorem drop_next {a n b : Nat} {c rest : List Byte} (h : whole.drop a = c ++ rest) (size : c.length = n) (next : a + n = b) : whole.drop b = rest := by
@@ -2185,13 +2205,15 @@ theorem sits_at {a n : Nat} {c rest : List Byte} (h : whole.drop a = c ++ rest) 
   rw [List.drop_eq_nil_of_le (Nat.le_of_lt lt)] at h
   rw [← size, (List.append_eq_nil_iff.1 h.symm).1] at some_; exact Nat.lt_irrefl _ some_
 
-theorem stands_at {a n total : Nat} {rest : List Byte} {bs : List Nat} (h : whole.drop a = P.put a bs s ++ rest) (size : (P.put a bs s).length = n) (long : whole.length = total)
-    (ok : (decide (total < P.reach) && bs.all fun b => decide ((b - a) % P.even = 0) && (Nat.ble (a + n) b && Nat.ble b total)) = true) : P.Stands s whole a (pick bs) bs.length := by
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Nat.ble_eq] at ok
-  refine ⟨⟨rest, h⟩, fun f hf => ?_, by rw [long]; exact ok.1⟩
-  rw [show (P.filled (startOf fun f => pick bs f - a) s).length = n from size, long, pick, List.getElem?_eq_getElem hf, Option.getD_some]
-  have := ok.2 bs[f] (List.getElem_mem hf)
-  exact ⟨Nat.dvd_of_mod_eq_zero this.1, this.2⟩
+theorem stands_at {a n total : Nat} {rest : List Byte} {bs near : List Nat} (h : whole.drop a = P.put a bs s ++ rest) (size : (P.put a bs s).length = n) (long : whole.length = total)
+    (ok : (decide (0 < n) && decide (total < P.reach) && decide (a % P.even = 0) &&
+      bs.zipIdx.all fun (b, f) => decide (b % P.even = 0) && ((near.contains f || Nat.ble (a + n) b) && Nat.ble b total)) = true) : P.Stands s whole a (pick bs) bs.length near := by
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true, Nat.ble_eq] at ok
+  obtain ⟨⟨⟨pos, short⟩, even_⟩, ok⟩ := ok
+  refine ⟨sits_at h size pos, Nat.dvd_of_mod_eq_zero even_, fun f hf => ?_, by rw [long]; exact short⟩
+  rw [show (P.filled a (startOf a (pick bs)) s).length = n from size, long, pick, List.getElem?_eq_getElem hf, Option.getD_some]
+  have := ok (bs[f], f) (List.mem_zipIdx_iff_getElem?.2 (by simp [hf]))
+  exact ⟨Nat.dvd_of_mod_eq_zero this.1, fun far => this.2.1.resolve_left (by rw [far]; nofun), this.2.2⟩
 
 /-- Each of the others is where the list says. -/
 inductive Each (whole : List Byte) : List (List Byte → Nat → Prop) → List Nat → Prop where
@@ -2207,7 +2229,7 @@ theorem Each.all_ {Ls : List (List Byte → Nat → Prop)} {bs : List Nat} (h : 
     | zero => exact first
     | succ f => exact ih.2 f (Nat.lt_of_succ_lt_succ hf)
 
-theorem linked_at {a : Nat} {bs : List Nat} {others : List (List Byte → Nat → Prop)} (st : P.Stands s whole a (pick bs) bs.length) (each : Each whole others bs) : P.Linked s others whole a :=
+theorem linked_at {a : Nat} {bs : List Nat} {others : List (List Byte → Nat → Prop)} (st : P.Stands s whole a (pick bs) bs.length near) (each : Each whole others bs) : P.Linked s others whole a near :=
   ⟨pick bs, each.all_.1 ▸ st, each.all_.2⟩
 
 end Pieces

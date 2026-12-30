@@ -33,10 +33,24 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
   subst e
   simp only [List.getElem?_map, Option.map_map]; rfl
 
+/-- The same for a function that starts anywhere in its code. -/
+theorem from_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code : Entry} {x : α} {y : β} {n : Nat} (r : ComesFrom bare code x y n) :
+    ComesFrom (bareOn real) code x y n := by
+  refine comes_on exact (onReal real) rfl ⟨rfl, rfl⟩ rfl (fun c c' e i => ?_) (fun _ h => h)
+    (show ∀ q ∈ ([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] : List Reg), q ∈ theirs by decide) r
+  have e : c = c'.1 := e
+  subst e
+  simp only [List.getElem?_map, Option.map_map]; rfl
+
 /-- The same for a function that may ask for new memory. -/
 theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
     (r : Runs bare code x m h n) : Runs (bareOn real) code x m h n :=
   let ⟨y, h', goes, returns, rest⟩ := r.ends
   ⟨y, h', goes, on_real real returns, rest⟩
+
+theorem runs_from_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : Entry} {x : α} {m : New β} {h : Heap} {n : Nat}
+    (r : RunsFrom bare code x m h n) : RunsFrom (bareOn real) code x m h n :=
+  let ⟨y, h', goes, returns, rest⟩ := r.ends
+  ⟨y, h', goes, from_on_real real returns, rest⟩
 
 end LeanLean.Arm

@@ -61,6 +61,9 @@ structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bit
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
 
+theorem Comes.of_from {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Compile.ComesFrom T code x y stack) : Comes T code x y stack :=
+  ⟨h.works, h.fits, h.small, h.whole⟩
+
 /-- If there's no text, that's more than `Returns` says. -/
 theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {stack : Nat} (h : Comes T code x y stack) (none_ : T.text = [])
     (accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length := by exact trivial) : Returns T code x y stack := h.works.returns none_ h.fits h.small h.whole accepted
@@ -149,7 +152,7 @@ theorem Path.with {T : Target bits} {base : Address bits} {text : List Byte} {co
   | here => exact .here
   | step f st _ ih => exact .step ⟨f.here, f.goes, f.alone, f.blind⟩ st ih
 
-theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {x : α} {y : β} {n : Nat} {far : Prop}
+theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {α β : Type} [Passed α bits] [Passed β bits] {code : Entry} {x : α} {y : β} {n : Nat} {far : Prop}
     (none_ : T.text = []) (w : Works T code x y n far) : Works (T.with base text) code x y n far where
   runs place back s e out := by
     have e : Enters (T.with base text) code place back x s n := e
@@ -199,17 +202,11 @@ theorem _root_.LeanLean.Comes.more {C : Chip} {R : Calls C} {T : Target 64} (K :
 
 /-! For a function that calls another one, and knows which. -/
 
-theorem Answers.of_plain {T : Target bits} {base : Address bits} {text : List Byte} (none_ : T.text = []) {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat}
-    {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+theorem Answers.of_plain {T : Target bits} {base : Address bits} {text : List Byte} (none_ : T.text = []) {code : Entry} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat}
+    {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (r : ComesFrom T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
     (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
-    (back : Passed.memory y = info.back) : Answers (T.with base text) code (some i ≠ none) args got second info kept :=
-  .of_works x y (far := some i ≠ none) ⟨fun place back s e out => ((Works.of_returns r).with none_).runs place back s e fun _ => out nofun, r.yours, r.over⟩ words answer more gave lent back
-
-theorem Answers.of_comes {T : Target bits} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
-    (x : α) (y : β) (r : Comes T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
-    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
-    (back : Passed.memory y = info.back) : Answers T code (some i ≠ none) args got second info kept :=
-  .of_works x y (far := some i ≠ none) ⟨fun place back s e _ => r.works.runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
+    (back : Passed.memory y = info.back) : Answers (T.with base text) code far args got second info kept :=
+  .of_works x y (far := far) ⟨fun place back s e _ => (r.works.with none_).runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
 
 /-! ## From one function to another
 
@@ -236,7 +233,7 @@ theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {
       exact h.elim (fun h => (e.apart b h).2.2 (lent b h')) fun h => (e.room b h).2.2.1 (lent b h')
     have can : T.called code a back (K.set s.1 c, s.2) := has.can back _ <| K.called.2 ⟨⟨⟨fun _ h => absurd h (Nat.not_lt_zero _), l'.even, b'⟩, by rw [K.get_set, sp]; exact es, K.ready_set _ rd⟩, l'⟩
     have enters : Enters T code a back x (K.set s.1 c, s.2) n := by
-      refine ⟨fun i h => ?_, by rw [K.pc, K.get_set]; exact pc, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_, fun _ _ => K.there .., K.enough ..⟩
+      refine ⟨fun i (h : i < code.length) => ?_, by rw [K.pc, K.get_set]; exact pc.trans (BitVec.add_zero _).symm, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_, fun _ _ => K.there .., K.enough ..⟩
       · rw [K.code, ← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
       · have := e.argument.1 i h
         rw [K.argument i (by omega)] at this ⊢
@@ -385,7 +382,7 @@ theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr}
     show (Piece.empty.join (Piece.empty.join (Piece.empty.join (Piece.empty.join P.bytes.out)))) _ = _
     simpa [Piece.join, Piece.empty] using byte
   obtain ⟨sits, sits'⟩ := Sits.split (a := H.assemble is) (b := H.bytes jump) (off := 0) (whole := H.assemble (is ++ [jump])) ⟨[], [], by simp [Chip.assemble], rfl⟩
-  have pc : H.pc (K.get s.1) = place := by rw [← K.pc]; exact e.begins
+  have pc : H.pc (K.get s.1) = place := by rw [← K.pc]; exact e.begins.trans (BitVec.add_zero _)
   obtain ⟨p₁, l₁⟩ := go_on K room (c := s.1) (m := s.2) (J.goes _) sits (Nat.dvd_zero _) loaded (by rw [pc]; exact (BitVec.add_zero _).symm)
     (fun b hb => .inl (.inl (mine b (w1 ▸ J.looks _ _ b hb)))) fun b hb => (J.stores _ b hb).elim
   have mem : (H.run (K.get s.1, s.2) is).2 = s.2 := funext fun b => Chip.run_other (J.stores _ b)

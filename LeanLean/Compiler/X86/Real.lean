@@ -48,10 +48,20 @@ theorem on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code :
     Returns (linuxOn real) code x y n := returns_on exact (onReal real) rfl ⟨rfl, rfl⟩ rfl
     (fun _ _ e i => match i with | 0 | 1 => congrArg (fun c : Core => some (c.r _)) e | _ + 2 => rfl) (fun _ _ => trivial) (fun _ h => h) r
 
+/-- The same for a function that starts anywhere in its code. -/
+theorem from_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] {code : Entry} {x : α} {y : β} {n : Nat} (r : ComesFrom linux code x y n) :
+    ComesFrom (linuxOn real) code x y n := comes_on exact (onReal real) rfl ⟨rfl, rfl⟩ rfl
+    (fun _ _ e i => match i with | 0 | 1 => congrArg (fun c : Core => some (c.r _)) e | _ + 2 => rfl) (fun _ _ => trivial) (fun _ h => h) r
+
 /-- The same for a function that may ask for new memory. -/
 theorem runs_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : List Byte} {x : α} {m : New β} {h : Heap} {n : Nat}
     (r : Runs linux code x m h n) : Runs (linuxOn real) code x m h n :=
   let ⟨y, h', goes, returns, rest⟩ := r.ends
   ⟨y, h', goes, on_real real returns, rest⟩
+
+theorem runs_from_on_real (real : RealChip) {α β : Type} [Passed α] [Passed β] [CanFail β] [CanFail.Tells β] {code : Entry} {x : α} {m : New β} {h : Heap} {n : Nat}
+    (r : RunsFrom linux code x m h n) : RunsFrom (linuxOn real) code x m h n :=
+  let ⟨y, h', goes, returns, rest⟩ := r.ends
+  ⟨y, h', goes, from_on_real real returns, rest⟩
 
 end LeanLean.X86
