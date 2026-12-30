@@ -529,6 +529,7 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.
 - `Places.lean`, `X86/Places.lean` and `Arm/Places.lean`: functions on pieces of a text and other structures with a proof in them about one of their own fields, and their machine code.
 - `Iters.lean`, `X86/Iters.lean` and `Arm/Iters.lean`: Lean's own loops over ranges, lists and the letters of a string, and their machine code.
+- `Circles.lean`, `X86/Circles.lean` and `Arm/Circles.lean`: functions that the compiler once went round in a circle for, and their machine code.
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Bang.lean`, `X86/Bang.lean` and `Arm/Bang.lean`: functions where Lean carries on with a default when something is missing, what its own code answers there, and their machine code.

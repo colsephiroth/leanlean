@@ -690,8 +690,11 @@ partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option 
     -- Maybe it never gets here, and then two others can say so. But don't look at all of them again for the same question.
     let key := facts.foldl (fun p (q, _) => mkApp p q) p
     if (← unclear.get).contains key then return none
+    -- If it does work out, the same question gets the same answer the next time. Otherwise a number could go into a box because nobody knows how large it is, and out again because somebody does, for ever.
     unclear.modify (·.insert key)
-    fromNear? p facts without (all := true)
+    let h ← fromNear? p facts without (all := true)
+    if h.isSome then unclear.modify (·.erase key)
+    return h
   -- With large numbers around, Lean can also get lost.
   let try_ (facts : List (Expr × Expr)) : MetaM (Option Expr) := tryCatchRuntimeEx (go facts) fun e => if e.isInterrupt then throw e else return none
   -- `omega` doesn't know much about dividing by a number that isn't clear.
@@ -1929,9 +1932,10 @@ where
     let some law ← synthInstance? (mkApp2 (mkConst ``LawfulBEq [0]) α inst) | return none
     return some (q, mkApp5 (mkConst same) α inst law x y)
 
-/-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. -/
+/-- Two structures with only one thing in them are the same if that's the same: `a = b` as a question about that, and the proof. And an array is `#[]` if its size is 0. -/
 def inOneThing? (p : Expr) : MetaM (Option (Expr × Expr)) := do
   let (``Eq, #[α, a, b]) := p.getAppFnArgs | return none
+  if let some r ← bySize? p then return some r
   if let (``BitVec, #[w]) := α.getAppFnArgs then
     let new := eqOf natType (mkApp2 (mkConst ``BitVec.toNat) w a) (mkApp2 (mkConst ``BitVec.toNat) w b)
     return some (new, saying (eqOf (.sort .zero) p new) (mkApp3 (mkConst ``same_width) w a b))
@@ -2469,8 +2473,10 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
       let some e' ← unfoldDefinition? e | throwError "I can't look into this:{indentExpr e}"
       return ← ready (.again e' none)
-  if native then if isC env c || (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
-    if let some spot ← boxedIn s e args then return spot
+  -- A function of Lean's own that gets called takes its numbers the way it says below. If they came out of their boxes here, they'd go right back in.
+  if native then
+    let onNumbers ← if isC env c then pure true else if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then (! ·) <$> getsCalled c else pure false
+    if onNumbers then if let some spot ← boxedIn s e args then return spot
   -- Another function.
   if let some thm ← faster? c then
     let same := mkConst thm us
@@ -2741,6 +2747,11 @@ partial def yesOrNo (s : Now) (e q inst : Expr) : MetaM Spot := do
     let under (t : Expr) (z : Expr) : Expr := .lam `h t (get (q.liftLooseBVars 0 1) (.headBeta (.app (z.liftLooseBVars 0 1) (.bvar 0)))) .default
     return ← again (mkApp5 (mkConst ``dite [1]) (mkConst ``Bool) p d (under p a) (under (mkNot p) b)) (some (mkApp5 (mkConst ``decide_dite) q p d a b))
   | _, _ => pure ()
+  -- For two arrays there are two ways too. One goes through the lists of all that's in there, and Lean's compiler takes the other one, which goes from place to place.
+  if c == ``Array.instDecidableEq then
+    let some (_, _, d) := (← inferType (mkConst ``Array.instDecidableEq_csimp inst.getAppFn.constLevels!)).eq? | throwError "no equation"
+    let d' := mkAppN d args
+    return ← again (get q d') (some (mkAppN (mkConst ``decide_back) #[q, q, ← mkEqRefl q, d', inst]))
   if [``Eq.ndrec, ``Eq.ndrec_symm, ``Eq.rec].contains c && args.size == 6 then
     -- Both are about the same thing, and only the proof is another one.
     let some p ← decides? (← inferType args[3]!) | throwError "I can't look into this:{indentExpr inst}"
@@ -3349,7 +3360,8 @@ partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (y
   for x in questions p' do
     if only?.isNone then only? := (← inOneThing? x).map (x, ·)
   if let some (x, new, same) := only? then
-    return ← instead x new same (some (x, new, same)) p'
+    -- The size of an array is a number like any other, so nobody has to know later on what it was asked for.
+    return ← instead x new same (if new.isAppOf ``Eq && (new.getArg! 1).isAppOf ``Array.size then none else some (x, new, same)) p'
   -- If a number is a letter, that's a few comparisons, and they can be about one that's too big for a register.
   if !isPure s p then
     let p' ← deltaExpand p (· == ``Nat.isValidChar)

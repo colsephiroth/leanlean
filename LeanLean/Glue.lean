@@ -443,6 +443,8 @@ theorem cond_no {α : Sort _} {b : Bool} (x y : α) (h : b = false) : cond b x y
 theorem and_no_left {p q : Prop} (h : ¬ p) : ¬ (p ∧ q) := fun h' => h h'.1
 theorem and_no_right {p q : Prop} (h : ¬ q) : ¬ (p ∧ q) := fun h' => h h'.2
 theorem or_neither {p q : Prop} (h : ¬ p) (h' : ¬ q) : ¬ (p ∨ q) := (·.elim h h')
+theorem no_items.{u} {α : Type u} (xs : Array α) : (xs = #[]) = (xs.size = 0) := propext Array.size_eq_zero_iff.symm
+theorem no_items'.{u} {α : Type u} (xs : Array α) : (#[] = xs) = (xs.size = 0) := propext ⟨fun h => h ▸ rfl, fun h => (Array.eq_empty_of_size_eq_zero h).symm⟩
 theorem swap_yes {a b : Prop} (h : a = b) (h' : b) : a := h ▸ h'
 theorem swap_no {a b : Prop} (h : a = b) (h' : ¬ b) : ¬ a := h ▸ h'
 theorem same_bool {a b : Bool} (h : a = true) : (a = b) = (b = true) := by subst h; exact propext eq_comm

@@ -2816,6 +2816,18 @@ def decidedHere? (env : Environment) (f : Name) : Option Name := [decidedName f 
 /-- Is the answer there already? -/
 def isDecided (e : Expr) : Bool := e.isAppOfArity ``Decidable.isTrue 2 || e.isAppOfArity ``Decidable.isFalse 2
 
+/-- Is this `#[]`, as it's written in a program? -/
+def hasNoItems (e : Expr) : Bool := e.isAppOf ``Array.empty || ((e.isAppOfArity ``List.toArray 2 || e.isAppOfArity ``Array.mk 2) && e.appArg!.isAppOf ``List.nil)
+
+/-- `xs.size = 0`, for `xs = #[]`, and the proof that it's the same. -/
+def bySize? (p : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``Eq, #[α, a, b]) := p.getAppFnArgs | return none
+  let some (xs, thm) := (if hasNoItems b then some (a, ``no_items) else if hasNoItems a then some (b, ``no_items') else none) | return none
+  let (``Array, #[β]) := (← whnfR α).getAppFnArgs | return none
+  let us := (← whnfR α).getAppFn.constLevels!
+  let q := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkApp2 (mkConst ``Array.size us) β xs) (mkNatLit 0)
+  return some (q, mkApp2 (mkConst ``id [0]) (mkApp3 (mkConst ``Eq [1]) (.sort .zero) p q) (mkApp2 (mkConst thm us) β xs))
+
 /-- Can only somebody's own function say if this is true, like the one that Lean makes for `a = b` in a type of your own? For numbers and strings, it's a comparison. -/
 partial def asksOwn (p : Expr) (deep : Nat := 8) : MetaM Bool := do
   if deep == 0 then return false
@@ -2824,7 +2836,8 @@ partial def asksOwn (p : Expr) (deep : Nat := 8) : MetaM Bool := do
   | (``True, _) | (``False, _) => return false
   | (``And, #[a, b]) | (``Or, #[a, b]) => return (← asksOwn a (deep - 1)) || (← asksOwn b (deep - 1))
   | (``Not, #[a]) => asksOwn a (deep - 1)
-  | (``Ne, #[α, _, _]) | (``Eq, #[α, _, _]) => ofValues α
+  -- For `xs = #[]` that's a comparison too: is the size 0?
+  | (``Ne, #[α, a, b]) | (``Eq, #[α, a, b]) => return !(hasNoItems a || hasNoItems b) && (← ofValues α)
   | (c, args) =>
     if [``LT.lt, ``LE.le, ``GT.gt, ``GE.ge].contains c && args.size == 4 then
       if (← isNumberType args[0]!) || (← whnfR args[0]!).isConstOf ``Int then return false
@@ -2993,6 +3006,9 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
     unless ← isNumberType α do if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
     compared false p
   | (``Eq, #[α, a, b]) =>
+    if let some (q, is) ← bySize? p then
+      let (yes, h) ← settle q
+      return (yes, mkApp4 (mkConst (if yes then ``swap_yes else ``swap_no)) p q is h)
     if (← whnfR α).isConstOf ``Bool then
       if b.isConstOf ``true then
         let (yes, h) ← settleBool a

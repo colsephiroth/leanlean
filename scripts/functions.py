@@ -958,7 +958,7 @@ def check_defaults(cases):
 
 
 ROWS = {"Rows." + n for n in (
-    "first last get maybe getD lastOr size none? sum sumByPlace sumFrom poly dot has allBelow anyTrue search biggest sumAll cell deep ages Person.letters Bush.kid Bush.near byteAt byteOr bytes hash sameBytes letters "
+    "first last get maybe getD lastOr size none? noItems firstOr sum sumByPlace sumFrom poly dot has allBelow anyTrue search biggest sumAll cell deep ages Person.letters Bush.kid Bush.near byteAt byteOr bytes hash sameBytes letters "
     "length isEmpty firstByte letterAt nextPlace startsWithA readNumber often same differ known find").split()} | {"Rows." + n for n in BANGS} | {"isLetterAt"}
 
 
@@ -975,14 +975,14 @@ def check_rows(codes, without, call, blocks_memory, same_memory, on):
     def one(name, v):
         """The arguments and the answer."""
         x, y = anything(), anything()
-        if name in ("first", "last", "get", "maybe", "getD", "lastOr", "none?", "sum", "sumByPlace", "sumFrom", "poly"):
+        if name in ("first", "last", "get", "maybe", "getD", "lastOr", "none?", "noItems", "firstOr", "sum", "sumByPlace", "sumFrom", "poly"):
             xs = word() or [x] * (name in ("first", "last"))
             i, a = place(xs), v.array(xs, v.number)
             power = 0
             for z in xs:
                 power = power * x + z
             return {"first": ([a], xs[:1]), "last": ([a], xs[-1:]), "get": ([a, i, y], [at(xs, i, y)]), "maybe": ([a, i], [at(xs, i, -1) + 1]), "getD": ([a, i], [at(xs, i, 5)]),
-                    "lastOr": ([a, y], [xs[-1] if xs else y]), "none?": ([a], [not xs]), "sum": ([a], [sum(xs)]), "sumByPlace": ([a], [sum(xs)]),
+                    "lastOr": ([a, y], [xs[-1] if xs else y]), "none?": ([a], [not xs]), "noItems": ([a], [not xs]), "firstOr": ([a, y], [xs[0] if xs else y]), "sum": ([a], [sum(xs)]), "sumByPlace": ([a], [sum(xs)]),
                     "sumFrom": ([a, i % 2**63, y], [y + sum(xs[i % 2**63:])]), "poly": ([a, x], [power])}[name]
         if name == "size":
             xs = word()
@@ -1608,6 +1608,13 @@ def fibs(n, a, b):
     return out
 
 
+def steps_from(n, m, x):
+    out = [x]
+    for _ in range(n):
+        out.append(3 * out[-1] % (m + 1))
+    return out
+
+
 def share_room(a, b):
     """The same for `a // b` or `a % b`."""
     return number_room(a, words_of(a) + words_of(b) + 1)
@@ -1879,6 +1886,12 @@ MAKES = {
     "hasSpace": (["text"], "answer", lambda s: int(" " in s), lambda s: 0, None),
     "pieces": (["text"], TEXTS, lambda s: s.split(" "), lambda s: room_for(0) + pushes(s.count(" ") + 1) + sum(32 + 2 * CONS + literal("") + NUMBER_TEXT * len(t) + joins("", *t) for t in s.split(" ")), None),
     "number?": (["text"], ("option", "nat"), number_in, lambda s: 256 + 64 * len(s), None),
+    # Where the compiler once went round in a circle.
+    "stepsFrom": (["nat"] * 3, "nat", lambda n, m, x: steps_from(n, m, x)[-1], lambda n, m, x: sum(product_room(3, x) + adds([m], 1) + share_room(3 * x, m + 1) for x in steps_from(n, m, x)[:-1]), None),
+    "cubed": (["int"], "int", lambda a: a**3, lambda a: raised_room(a, 3), None),
+    "orZero": ([ARRAY], ARRAY, lambda xs: xs or [0], lambda xs: room_for(0) + pushes(1), None),
+    "firstItem": ([ARRAY], ("option", "nat"), lambda xs: (xs[0],) if xs else None, lambda xs: 16, None),
+    "sizeIfOther": ([ARRAY] * 2, ("option", "nat"), lambda xs, ys: None if xs == ys else (len(xs),), lambda xs, ys: 16, None),
     # Types that are only a choice between names, and structures with a `Bool` in them.
     "Day.name": (["bare day"], "text", lambda d: DAYS[min(d, 5)], lambda d: literal(DAYS[min(d, 5)]), None),
     "freeDays": ([("list", "day")], ("list", "day"), lambda ds: [d for d in ds if d >= 5], lambda ds: CONS * len(ds), 0),
@@ -2275,8 +2288,11 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name == "Making.stepsFrom":
+                    # It gives up on a start that's too big for a word.
+                    xs[2] = random.choice([few(), random.getrandbits(62)])
                 if name in ("Making.firstTo", "Making.threes", "Making.smallDivisors", "Making.noDivisors"):
                     xs[0] = few()
                 if name in ("Making.fewOf", "Making.restOf"):
@@ -2330,7 +2346,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] = random.randrange(3 if name == "Making.smallName" else 6)
                 if name in ("Making.trade", "Making.tradeAny"):
                     xs[1:3] = [random.randrange(len(xs[0]) + (name == "Making.tradeAny")) for _ in range(2)]
-                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther", "Making.samePair") and random.random() < 0.6:
+                if name in ("Making.oneIfSame", "Making.oneIfEqual", "Making.oneIfOther", "Making.samePair", "Making.sizeIfOther") and random.random() < 0.6:
                     xs[1] = xs[0]
                 if name == "Making.dropSame" and xs[1] and random.random() < 0.7:
                     xs[0] = random.choice(xs[1])
