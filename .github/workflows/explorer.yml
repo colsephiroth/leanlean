@@ -1,4 +1,4 @@
-# Makes the proof explorer for a pull request that changes it, when somebody gives it a label, and tries its own tests. explorer/README.md says what it is.
+# Makes the proof explorer for a pull request that changes it, and tries its own tests. Somebody has to start it with a label, and check.yml says how. explorer/README.md says what it is.
 #
 # It starts from what main has built, like snippets.yml, so only what's new gets built here. The pages are at the bottom of the run's page, as `explorer`.
 name: Make the proof explorer
