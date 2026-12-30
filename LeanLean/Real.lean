@@ -90,7 +90,7 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
     have called := (K'.called.1 call.called).1
     have call' : Call T code place back x (c, s.2) n := by
       refine ⟨fun k hk => (K.code ..).trans ((K'.code ..).symm.trans (call.loaded k hk)), by rw [K.pc, get, ← K'.pc]; exact call.begins, ⟨fun i hi => ?_, call.argument.memory, call.argument.lent⟩,
-        K.called.2 ⟨by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩, by rw [none_.1, none_.2]; exact .none⟩, fun a h => ?_, call.outside, fun a h => ?_⟩
+        K.called.2 ⟨by simp only [get]; exact ⟨called.1, even _ called.2.1, E.ready _⟩, by rw [none_.1, none_.2]; exact .none⟩, fun a h => ?_, call.outside, fun a h => ?_, fun _ _ => K.there .., K.enough ..⟩
       · have h := call.argument.words i hi
         rw [K'.argument i (by omega)] at h
         rw [K.argument i (by omega), get]; exact h
@@ -107,7 +107,7 @@ theorem returns_on {K : Speaks C R T} (E : Exact K) (K' : Speaks C R T') (args :
     · exact (answer _ _ get'.symm i).symm.trans (holds.words i hi)
     · rw [get', sp, get]
     · rw [get', same q (keeps q hq), get]
-  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, by omega, fun place back s call => ?_, r.small, r.whole⟩ <;>
+  refine ⟨fun place back s call => ?_, fun place back s call => ?_, r.yours, r.over, by omega, fun place back s call => ?_, r.small, r.whole, K'.accepts ..⟩ <;>
     obtain ⟨t, path, home, holds, rest, kept⟩ := go call
   · exact ⟨t, (path.whole home call.outside).1, home, holds, rest, kept⟩
   · exact (path.whole home call.outside).2.1

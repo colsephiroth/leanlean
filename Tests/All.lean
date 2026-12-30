@@ -40,6 +40,7 @@ import Tests.X86.MakingCalls
 import Tests.X86.Algebra
 import Tests.X86.Exprs
 import Tests.X86.NewExprs
+import Tests.X86.Bang
 import Tests.X86.AnySize
 import Tests.X86.AnySizeMore
 import Tests.X86.Whole
@@ -51,6 +52,7 @@ import Tests.X86.WithIOLoops
 import Tests.X86.Refs
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.AnySizeClaims
@@ -59,10 +61,14 @@ import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
 import Tests.X86.RefCheats
 import Tests.X86.FreshIO
+import Tests.X86.Ending
+import Tests.X86.EndingMore
+import Tests.X86.EndingClaims
 import Tests.X86.HowOften
 import Tests.X86.Ways
 import Tests.X86.WaysClaims
 import Tests.X86.Places
+import Tests.X86.Iters
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Widths
@@ -101,6 +107,7 @@ import Tests.Arm.MakingCalls
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
 import Tests.Arm.NewExprs
+import Tests.Arm.Bang
 import Tests.Arm.AnySize
 import Tests.Arm.AnySizeMore
 import Tests.Arm.Whole
@@ -112,6 +119,7 @@ import Tests.Arm.WithIOLoops
 import Tests.Arm.Refs
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
+import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
@@ -124,8 +132,11 @@ import Tests.Arm.Handed
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
+import Tests.Arm.Ending
+import Tests.Arm.EndingMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
+import Tests.Arm.Iters
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
@@ -134,5 +145,6 @@ import Tests.Once
 import Tests.Toy
 import Tests.Sizes
 import Tests.Elsewhere
+import Tests.Wasm
 import Tests.Safety
 import Tests.Gaps

@@ -109,9 +109,9 @@ def hiddenOf (e : Expr) : MetaM (Array Expr) := do
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
   (← hiddenIn ctor).mapM fun f => mkAppOptM f ((Array.replicate info.numParams none).push (some e))
 
-/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too. -/
+/-- Is this Lean's name for the world? Every `IO` function gets it and hands it on, and there's nothing in it when the program runs. What's in the references is only there for the proofs too, and so is how many calls something may take. -/
 def isWorld (type : Expr) : MetaM Bool := do
-  if type.isConstOf `LeanLean.Store then return true
+  if type.isConstOf `LeanLean.Store || type.isConstOf `LeanLean.Limit then return true
   if type.isAppOf ``ST.Internal.Void then return true
   let e ← match ← whnf type with
     | .proj ``Subtype 0 e => pure e
@@ -120,6 +120,9 @@ def isWorld (type : Expr) : MetaM Bool := do
 
 /-- Is there nothing of this left when the program runs? -/
 def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
+
+/-- What `rolesIn` has found out. That's asked for the same few types all the time, thousands of times for a long function. -/
+initialize rolesKnown : EnvExtension (NameMap (Array Nat)) ← registerEnvExtension (pure {}) (asyncMode := .local)
 
 mutual
 
@@ -167,9 +170,12 @@ partial def isChoice (c : Name) : MetaM Bool := do
 
 /-- The fields that are there when the program runs, each with its place. This doesn't look at what they are. -/
 partial def rolesIn (ctor : Name) : MetaM (Array Nat) := do
+  if let some there := (rolesKnown.getState (← getEnv)).find? ctor then return there
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
-  forallTelescopeReducing info.type fun xs _ => do
-    return (← (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!)))
+  let there ← forallTelescopeReducing info.type fun xs _ => do
+    (Array.range info.numFields).filterM fun i => do return !(← isGoneType (← inferType xs[info.numParams + i]!))
+  modifyEnv (rolesKnown.modifyState · (·.insert ctor there))
+  return there
 
 /-- A structure with only one thing in it, apart from proofs, is that thing. Lean's compiler does it this way, and it's the number of the field. -/
 partial def onlyField? (c : Name) : MetaM (Option Nat) := do

@@ -246,6 +246,8 @@ def sayRoom (e : Expr) : MetaM (String × String) := do
   -- `half.making_loop.room` is about a `loop`.
   let env ← getEnv
   let rec short (n : Name) : String := match n with
+    -- One that nobody proved to end has its code in `f.run`.
+    | .str f "run" => if env.contains (f ++ `within) then short f else "run"
     -- `halve.arm.room` is about `halve`, and there's nothing called `halve.arm`.
     | .str f s => if env.contains n || f.isAnonymous then ((s.dropPrefix? "making_").map (·.copy)).getD s else short f
     | n => n.toString

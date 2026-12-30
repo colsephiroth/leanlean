@@ -67,19 +67,30 @@ theorem holds {α : Type} [Passed α] {T : Target 64} {registers more : List (T.
       | tail _ h => cases h
   exact ⟨fun ⟨w, m, l⟩ => ⟨fun i h => same i h ▸ w i h, m, loan.1 l⟩, fun ⟨w, m, l⟩ => ⟨fun i h => same i h ▸ w i h, m, loan.2 l⟩⟩
 
+/-- **English:** a computer like x86-64 and Arm: its code is in memory, every address has a box, nothing about calls is kept outside of memory, and it runs any code that it's given. -/
+structure Plain (T : Target 64) : Prop where
+  inMemory : T.elsewhere = none
+  there    : ∀ c a, T.there c a
+  enough   : ∀ c n, T.enough c n
+  accepts  : ∀ code gets gives, T.accepts code gets gives
+
+theorem linux : Plain X86.linux := ⟨rfl, fun _ _ => trivial, fun _ _ => trivial, fun _ _ _ => trivial⟩
+theorem arm : Plain Arm.bare := ⟨rfl, fun _ _ => trivial, fun _ _ => trivial, fun _ _ _ => trivial⟩
+
 /-- **Math:** Returns(code, x, y, 0) ⇔ the old Returns(code, x, y), and pc stays in the code
 
 **English:** nothing got weaker. -/
-theorem same_as_before {T : Target 64} (inMemory : T.elsewhere = none) (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
+theorem same_as_before {T : Target 64} (plain : Plain T) (none_ : ∀ c a, ¬ T.stack c 0 a) (few : Nat) {α β : Type} [Passed α] [Passed β] (code : List Byte) (x : α) (y : β)
     (hx : Old x) (hy : (Passed.lent y : List Piece) = [] ∧ Passed.whole 64 y) (short : (Passed.words 64 x).length ≤ few) :
     LeanLean.Returns T code x y ↔ Returns T few code x y ∧ Stays T few code x := by
+  have inMemory := plain.inMemory
   have takes := Compile.takes_in inMemory
   have call {place back s} : LeanLean.Call T code place back x s ↔ Call T few code place back x s := by
     have arg := holds (s := s) hx.one (registers := T.argument.take few) (more := T.argument) fun i h => List.getElem?_take_of_lt (by omega)
     have loaded : (∀ i (h : i < code.length), T.code s (place + BitVec.ofNat 64 i) = code[i]) ↔ ∀ i (h : i < code.length), s.2 (place + BitVec.ofNat 64 i) = code[i] := by simp only [Compile.code_in inMemory]
-    exact ⟨fun ⟨a, b, c, d, e, f, _⟩ => ⟨loaded.1 a, b, arg.2 c, d, fun a h => ⟨takes ▸ (e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).1 h'), (e a h).2.2⟩, f⟩,
+    exact ⟨fun ⟨a, b, c, d, e, f, _, _, _⟩ => ⟨loaded.1 a, b, arg.2 c, d, fun a h => ⟨takes ▸ (e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).1 h'), (e a h).2.2⟩, f⟩,
       fun ⟨a, b, c, d, e, f⟩ => ⟨loaded.2 a, b, arg.1 c, d, fun a h => ⟨takes ▸ (e a h).1, fun h' => (e a h).2.1 ((lends hx.one a).2 h'), (e a h).2.2⟩, f,
-        fun a h => (none_ _ _ h).elim⟩⟩
+        fun a h => (none_ _ _ h).elim, fun _ _ => plain.there .., plain.enough ..⟩⟩
   have mine (s : T.chip.S) : (fun a => (Passed.memory x).Has a ∨ T.stack s.1 0 a) = (Passed.memory x).Has :=
     funext fun a => propext ⟨(·.elim id fun h => (none_ _ _ h).elim), .inl⟩
   have theirs (place : Word) (s : T.chip.S) : (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) =
@@ -87,23 +98,23 @@ theorem same_as_before {T : Target 64} (inMemory : T.elsewhere = none) (none_ : 
   have answer {t} : Holds T.answer y t ↔ LeanLean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
   have fits : (Passed.words 64 x).length ≤ (T.argument.take few).length ↔ (Passed.words 64 x).length ≤ T.argument.length := by rw [List.length_take]; omega
   constructor
-  · rintro ⟨answers, safe, yours, -, fits', stays, -, -⟩
+  · rintro ⟨answers, safe, yours, -, fits', stays, -, -, -⟩
     refine ⟨⟨fun p b s h => ?_, fun p b s h => ?_, yours, by rw [onLoan, hy.1]; rfl, fits.2 fits'⟩, fun p b s h => stays p b s (call.2 h)⟩
     · obtain ⟨t, r, h1, h2, h3, h4⟩ := answers p b s (call.2 h)
       exact ⟨t, r, h1, answer.2 h2, fun a ha => h3 a ha (none_ _ _), h4⟩
     · have := safe p b s (call.2 h); rwa [mine, takes, ← theirs] at this
   · rintro ⟨⟨answers, safe, yours, -, fits'⟩, stays⟩
-    refine ⟨fun p b s h => ?_, fun p b s h => ?_, yours, hy.1, fits.1 fits', fun p b s h => stays p b s (call.1 h), by decide, hx.whole, hy.2⟩
+    refine ⟨fun p b s h => ?_, fun p b s h => ?_, yours, hy.1, fits.1 fits', fun p b s h => stays p b s (call.1 h), by decide, ⟨hx.whole, hy.2⟩, plain.accepts ..⟩
     · obtain ⟨t, r, h1, h2, h3, h4⟩ := answers p b s (call.1 h)
       exact ⟨t, r, h1, answer.1 h2, fun a ha _ => h3 a ha, h4⟩
     · rw [mine, takes, ← theirs]; exact safe p b s (call.1 h)
 
 theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words 64 x).length ≤ 2) (one : (Passed.lent x : List Piece).length ≤ 1)
     (r : LeanLean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
-  ((same_as_before rfl (fun _ _ => X86.no_stack) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 r).1
+  ((same_as_before linux (fun _ _ => X86.no_stack) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 r).1
 theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (one : (Passed.lent x : List Piece).length ≤ 1)
     (r : LeanLean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
-  ((same_as_before rfl (fun _ _ => Arm.no_stack) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ r.fits).1 r).1
+  ((same_as_before arm (fun _ _ => Arm.no_stack) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ r.fits).1 r).1
 
 /-! So the old claims are still there, as they were. -/
 
@@ -116,10 +127,12 @@ end Tests.Before
 
 /-! ## The promise as it was when every address had 64 bits and all code was in memory, word for word
 
-The hardware says now how big an address is, and where the code is. For a chip that says 64 and has its code in memory, it's the same promise, with nothing left out and nothing added. -/
+The hardware says now how big an address is, and where the code is, and it can say that some boxes aren't there, that calls take up room outside of memory, or that it refuses some code. A chip that says 64, has its code in memory and says none of the rest is `Plain`,
+and for that it's the same promise, with nothing left out and nothing added. x86-64 and Arm are like that. -/
 
 namespace Tests.AllOf64
 open LeanLean
+open Before (Plain)
 
 structure Holds {α : Type} [Passed α] {T : Target 64} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
   words  : ∀ i (h : i < (Passed.words 64 v).length), registers[i]?.map (· s.1) = some (Passed.words 64 v)[i]
@@ -155,21 +168,21 @@ variable {T : Target 64} {α β : Type} [Passed α] [Passed β] {code : List Byt
 theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ LeanLean.Holds registers v s :=
   ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem call (inMemory : T.elsewhere = none) {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ LeanLean.Call T code place back x s stack := by
-  have takes := Compile.takes_in inMemory
-  have byte := Compile.code_in inMemory s
-  exact ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨by simpa only [byte] using a, b, holds.1 c, d, by simpa only [takes] using e, f, by simpa only [takes] using g⟩,
-    fun ⟨a, b, c, d, e, f, g⟩ => ⟨by simpa only [byte] using a, b, holds.2 c, d, by simpa only [takes] using e, f, by simpa only [takes] using g⟩⟩
+theorem call (plain : Plain T) {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ LeanLean.Call T code place back x s stack := by
+  have takes := Compile.takes_in plain.inMemory
+  have byte := Compile.code_in plain.inMemory s
+  exact ⟨fun ⟨a, b, c, d, e, f, g⟩ => ⟨by simpa only [byte] using a, b, holds.1 c, d, by simpa only [takes] using e, f, by simpa only [takes] using g, fun _ _ => plain.there .., plain.enough ..⟩,
+    fun ⟨a, b, c, d, e, f, g, _, _⟩ => ⟨by simpa only [byte] using a, b, holds.2 c, d, by simpa only [takes] using e, f, by simpa only [takes] using g⟩⟩
 
 /-- **Math:** Returns(code, x, y, n) ⇔ the last Returns(code, x, y, n) -/
-theorem same (inMemory : T.elsewhere = none) : LeanLean.Returns T code x y stack ↔ Returns T code x y stack := by
-  have takes := Compile.takes_in inMemory
+theorem same (plain : Plain T) : LeanLean.Returns T code x y stack ↔ Returns T code x y stack := by
+  have takes := Compile.takes_in plain.inMemory
   constructor
+  · rintro ⟨a, b, c, d, e, f, g, h, -⟩
+    refine ⟨fun p k s i => ?_, fun p k s i => by have := b p k s ((call plain).1 i); rwa [takes] at this, c, d, e, fun p k s i => f p k s ((call plain).1 i), g, h⟩
+    obtain ⟨t, r, j, l, m⟩ := a p k s ((call plain).1 i); exact ⟨t, r, j, holds.2 l, m⟩
   · rintro ⟨a, b, c, d, e, f, g, h⟩
-    refine ⟨fun p k s i => ?_, fun p k s i => by have := b p k s ((call inMemory).1 i); rwa [takes] at this, c, d, e, fun p k s i => f p k s ((call inMemory).1 i), g, h⟩
-    obtain ⟨t, r, j, l, m⟩ := a p k s ((call inMemory).1 i); exact ⟨t, r, j, holds.2 l, m⟩
-  · rintro ⟨a, b, c, d, e, f, g, h⟩
-    refine ⟨fun p k s i => ?_, fun p k s i => by rw [takes]; exact b p k s ((call inMemory).2 i), c, d, e, fun p k s i => f p k s ((call inMemory).2 i), g, h⟩
-    obtain ⟨t, r, j, l, m⟩ := a p k s ((call inMemory).2 i); exact ⟨t, r, j, holds.1 l, m⟩
+    refine ⟨fun p k s i => ?_, fun p k s i => by rw [takes]; exact b p k s ((call plain).2 i), c, d, e, fun p k s i => f p k s ((call plain).2 i), g, h, plain.accepts ..⟩
+    obtain ⟨t, r, j, l, m⟩ := a p k s ((call plain).2 i); exact ⟨t, r, j, holds.1 l, m⟩
 
 end Tests.AllOf64

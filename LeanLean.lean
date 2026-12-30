@@ -28,6 +28,7 @@ import LeanLean.Cells
 import LeanLean.Steps
 import LeanLean.Cost
 import LeanLean.Compile
+import LeanLean.Trusts
 import LeanLean.Heap.Code
 import LeanLean.Heap.Arm
 import LeanLean.PoolCode
@@ -43,3 +44,5 @@ import LeanLean.Pool.Whole
 import LeanLean.Pool.WholeArm
 import LeanLean.Pool.Digits
 import LeanLean.Pool.DigitsArm
+import LeanLean.Ends
+import LeanLean.Within
