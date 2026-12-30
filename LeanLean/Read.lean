@@ -1,3 +1,4 @@
+import LeanLean.LeansData
 import LeanLean.Code
 import LeanLean.C
 import LeanLean.Real
@@ -67,6 +68,16 @@ structure Backend extends Computer where
 
 /-- Something that the compiler says about `Pieces`, for this kind of computer. -/
 def Backend.of (b : Backend) (c : Name) (args : Array Expr) : Expr := mkAppN (mkConst c) (#[mkConst b.pieces] ++ args)
+
+/-- Somebody asked for `root`, and said which C they trust. That one can be made of many functions, and each of them only trusts what it calls. -/
+structure Asked where
+  root : Name
+  may  : Array Name
+
+initialize asked : IO.Ref (Option Asked) ← IO.mkRef none
+/-- It turns out what C this function calls. Then it starts again, with a condition for each of those. -/
+initialize needsTrust : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsTrust
+initialize nowTrusts : IO.Ref (Array Name) ← IO.mkRef #[]
 
 /-- What's known about the machine code of `f`. -/
 def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := b.toComputer.callee?
@@ -763,6 +774,29 @@ def literal? (n : Expr) : MetaM (Option Nat) := do
   | .const ``Nat.zero _ => return some 0
   | _ => return none
 
+/-- The bits of a `USize` or a `Float` that's written in the program, with the proof. For a `USize` that's only for numbers below 2³², because Lean's logic doesn't say how many bits it has. -/
+partial def alongLiteral? (e : Expr) : MetaM (Option (Nat × Expr)) := do
+  if e.hasFVar || e.hasMVar then return none
+  let type ← whnfR (← inferType e)
+  if type.isConstOf ``Float then
+    let some n ← literal? (mkApp (mkConst ``UInt64.toNat) (← plainOf e)) | return none
+    return some (n, rflOf (mkConst ``UInt64) (mkApp (mkConst ``UInt64.ofNat) (mkRawNatLit n)))
+  unless type.isConstOf ``USize do return none
+  let written? := match e.getAppFnArgs with
+    | (``OfNat.ofNat, #[_, n, _]) | (``USize.ofNat, #[n]) => some (n, none)
+    | (``USize.ofBitVec, #[b]) => match b.getAppFnArgs with
+      | (``BitVec.ofNat, #[_, n]) => some (n, none)
+      | (``BitVec.ofNatLT, #[_, n, fits]) => some (n, some fits)
+      | _ => none
+    | _ => none
+  if let some (n, fits?) := written? then
+    let some n ← literal? n | return none
+    unless n < 2 ^ 32 do return none
+    let small := mkApp2 (mkConst (if fits?.isSome then ``Along.usize_fits else ``Along.usize_is)) (mkRawNatLit n) (← mkDecideProof (← mkAppM ``LT.lt #[mkRawNatLit n, mkRawNatLit (2 ^ 32)]))
+    return some (n, fits?.elim small (mkApp small))
+  let some e ← unfoldDefinition? e | return none
+  alongLiteral? e.headBeta
+
 /-- `a < n`, for a number `n`, where it's clear from what `a` is, or where somebody has said that about the same `a`, or more. Those questions come up at every step, and `omega` would look at everything that's known,
 which can be about a whole pool. -/
 def clearly? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
@@ -954,7 +988,7 @@ def isShortType (type : Expr) : Bool := shortTypes.any type.isConstOf
 
 def isNumberType (type : Expr) : MetaM Bool := do
   let type ← whnf type
-  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool || isShortType type
+  return type.isConstOf ``UInt8 || type.isConstOf ``UInt64 || type.isAppOf ``BitVec || type.isConstOf ``Nat || type.isConstOf ``Bool || isShortType type || isAlongType type
 
 /-- Is this a number that a machine works out? -/
 def isNumber (e : Expr) : MetaM Bool := do
@@ -997,6 +1031,8 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if let .str _ "_choice" := c then return ← set false
   if choices.contains c || c == ``Ptr.readIn || isMatcherCore env c then return ← set true
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
+  -- Lean has some that only have C, like `mixHash`.
+  if ((← read).backend.callee? env c).any (·.isC) || c == ``Expr.mkData || c == ``Level.mkData then return ← set true
   if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false
   if let .str t "ctorIdx" := c then if ← isChoice t then return ← set false
   if ← isCalled c then return ← set true
@@ -1050,8 +1086,11 @@ def needed (e type : Expr) (last : Bool := false) : ReadM Bool := do
     if !e.hasFVar && !e.hasExprMVar && type.isConstOf ``Nat then
       let env ← getEnv
       unless ← e.getUsedConstants.anyM fun c => return !ofLean env c && (← callsItself c) do if (← literal? e).isSome then return false
+    if isAlongType simple then if (← alongLiteral? e).isSome then return false
     return ← busy
   let .const c _ := simple.getAppFn | return false
+  -- A name for a type of numbers, like `Expr.Data`.
+  if simple.isConst && (← getEnv).find? c matches some (.defnInfo _) then if ← isNumberType (← whnf simple) then return ← busy
   if c == ``Ptr || c == ``Erased || (isClass (← getEnv) c && !last) || !(← isInductivePredicate? c) then return false
   busy
 where isInductivePredicate? (c : Name) : ReadM Bool := do return (← getEnv).find? c matches some (.inductInfo _)
@@ -1435,6 +1474,21 @@ partial def choiceNumber (v : Expr) : ReadM (Num × Expr) := do
   if let some i ← literal? n.appArg! then return ← small v i
   oops v onlyKnow
 
+/-- The bits of a `USize` or a `Float`. -/
+partial def along (v : Expr) : ReadM (Num × Expr) := do
+  let v ← whnfCore (← instantiateMVars v).consumeMData
+  let u ← plainOf v
+  if let some k ← gotIt? v then return ← gotWord k (toBits64 u)
+  if let some found ← find? (toBits64 u) (sameWord · (toBits64 u)) then return found
+  if let (``Along.named, #[α, inst, b, _, is]) := v.getAppFnArgs then
+    let (a, h) ← u64 b
+    return (a, ← glue ``along_is #[toExpr a, α, inst, v, b, mkAppN (mkConst ``Along.plain_named) #[α, inst, b, v.getArg! 3, is], h])
+  if let some (n, is) ← alongLiteral? v then
+    let (a, h) ← small v n
+    return (a, ← glue ``along_lit #[toExpr a, u.getArg! 0, u.getArg! 1, v, mkRawNatLit n, is, h])
+  if let some v ← open? v then return ← along v
+  oops v onlyKnow
+
 partial def word (e : Expr) : ReadM (Num × Expr) := do
   -- A `Bool` as a number.
   if let (``ite, #[_, p, _, _, _]) := (← instantiateMVars e).consumeMData.getAppFnArgs then
@@ -1509,6 +1563,7 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
   | (``OfNat.ofNat, #[_, n, _]) => if let some n ← literal? n then return ← small u n
   | (``UInt64.ofNat, #[n]) | (``Nat.toUInt64, #[n]) => return ← nat n
   | (``UInt64.ofBitVec, #[b]) => return ← word b
+  | (``Along.plain, #[_, _, v]) | (``USize.toUInt64, #[v]) | (``Float.toBits, #[v]) => return ← along v
   | (``UInt8.toUInt64, #[b]) => return ← u8 b
   | (``UInt32.toUInt64, #[b]) =>
     let (a, h) ← nat (mkApp (mkConst ``UInt32.toNat) b)
@@ -1957,7 +2012,7 @@ partial def isValueType (type : Expr) : MetaM Bool := do
   let some c := type.getAppFn.constName? | return false
   unless (← getEnv).find? c matches some (.inductInfo _) do return false
   if (sizeOfNumber.any (·.1 == c)) || [``Nat, ``BitVec, ``Ptr, ``Erased, ``Lent, ``At, ``Decidable].contains c then return false
-  if ← isChoice c then return false
+  if (alongTypes.any (·.1 == c)) || (← isChoice c) then return false
   unless (← Once.atoms .copy type).isEmpty do return false
   -- A structure with only one thing in it is that thing.
   if let some i ← onlyField? c then return ← withLocalDeclD `x type fun x => do isValueType (← inferType (.proj c i x))
@@ -2066,9 +2121,19 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let h ← glue ``byte_number #[mkNatLit k, n, ← smallNumber w.type w.hole, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
       haveNumber w.type w.hole (.got k) h
     | _ => oops w.hole m!"So far I can't work with something of this type:{indentExpr w.type}"
+  -- Eight boxes at `at_` have bits that stand for this `USize` or `Float`.
+  let special (kind : Special) (piece at_ there : Expr) : ReadM Unit := do
+    let word := mkApp2 (sized ``Piece.number) piece at_
+    let k ← loadPart w.loan piece at_ (mkApp (mkConst ``UInt64.ofBitVec) word) (.proj ``And 0 there) true
+    let (a, h) ← gotWord k word
+    let (a, h) ← match kind with
+      | .usize => pure (a, ← glue ``usize_there #[toExpr a, w.hole, word, .proj ``And 1 there, h])
+      | .float => pure (usualNum a, ← glue ``float_there #[toExpr a, w.hole, word, .proj ``And 1 there, h])
+    addAlso (toBits64 (← plainOf w.hole)) a h
   match w.role with
   | .gone => oops w.hole "This isn't there when the program runs."
   | .inside size => number w.place size (← numberIn w.type w.hole) w.there
+  | .special kind => special kind w.piece w.place w.there
   | .linked =>
     let isPlain ← isNumber w.hole
     let choice ← if isPlain then pure false else isChoiceType w.type
@@ -2083,6 +2148,14 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       modify fun s => { s with seen := s.seen.push { val := w.hole, word, stands, loan := w.loan, piece := w.piece } }
       return
     let (a, h) ← gotWord k word
+    let type' ← whnf w.type
+    if let some (_, kind) := alongTypes.find? (type'.isConstOf ·.1) then
+      -- It has a cell of its own, with only this in it.
+      let offset := layout.partAt [.special kind] 0
+      let part := specialPart kind (← numberIn type' w.hole)
+      let somePart := rflOf (mkApp (mkConst ``Option [0]) (partType madeType)) (mkApp2 (mkConst ``some [0]) (partType madeType) part)
+      let there ← about ``Stands.special_word w.piece word #[mkNatLit 0, partOf madeType [part], stands, mkNatLit 0, toExpr kind, part.appArg!, mkNatLit offset, somePart, rflOf (mkConst ``Nat) (mkNatLit offset)]
+      return ← special kind w.piece (← placeIn word offset) there
     let downTo (shift : Nat) (n is : Expr) : ReadM Unit := do
       let short ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit shift, mkNatLit 64])
       haveNumber w.type w.hole (down a shift) (mkAppN (sized ``down_is) #[word, (← read).xs, (← read).gs, toExpr a, mkNatLit shift, ofNat64 n, h, short, is])
@@ -2245,7 +2318,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
         withLocalDeclD `h (isCtor (ctorAt i ys) i) fun h' => mkLambdaFVars (ys.push h') (rflOf type (ctorAt i ys))
       pure (mkApp (elim us params ctors[i]! .zero m v h minor) h)
   -- The parts of the cell.
-  let kinds := roles[i]!.filterMap fun | .gone => none | .inside s => some (Kind.inside s) | .linked => some .linked
+  let kinds := roles[i]!.filterMap Role.kind?
   let mut holes := #[]
   let mut j := hidden[i]!
   let mut todo : Array (Expr × Expr × Role × Nat) := #[]
@@ -2270,6 +2343,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
     let there ← match role with
       | .linked => about ``Stands.link s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | .inside 8 => about ``Stands.inside_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
+      | .special kind => about ``Stands.special_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, toExpr kind, value, mkNatLit offset, somePart, at_]
       | .inside 1 => about ``Stands.inside_byte s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | _ => pure default
     let place ← placeIn s.word offset
@@ -2646,8 +2720,13 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do
     unless r.trust?.any (·.that.any (·.1 == c)) do
+      let asked? ← asked.get
+      if asked?.any (·.may.contains c) then
+        nowTrusts.modify (·.push c)
+        throw (.internal needsTrust)
       let why := if callee.isC then m!"'{c}' is C, and nobody has proved what it does." else m!"'{f}' calls '{c}'. That's C, and nobody has proved what it does."
-      throwError "{why}\nTo use it anyway, say so: compile_def {r.self}{r.backend.after} trusting {c}. Then the claim gets a condition that everyone can see."
+      let all := match asked? with | some a => a.may.push c | none => #[c]
+      throwError "{why}\nTo use it anyway, say so: compile_def {(asked?.map (·.root)).getD r.self}{r.backend.after} trusting {MessageData.joinSep (all.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
   let that (c : Name) : Expr := ((r.trust?.map (·.that)).getD #[]).find? (·.1 == c) |>.map (·.2) |>.getD (mkConst c)
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
@@ -3045,8 +3124,15 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       let (now, h) ← openSeen s
       return ← next (put r.val) (← swap r.val now h (put (.bvar 0))) last
     if let some (.ctorInfo c) := r.val.getAppFn.constName?.bind (← getEnv).find? then
-      if (← hiddenIn c.name).isEmpty then return ← goThrough (← workedOut (put r.val)) last
+      let _ := c
+      return ← goThrough (← workedOut (put r.val)) last
     oops e "Lean works this out when it makes a value, and so far I can only load it from one that's there already."
+  -- The rest of what Lean keeps in its own values comes from its own C.
+  if f == ``byItself && args.size == 2 then return ← goThrough args[1]! last
+  if f == ``Expr.mkData || f == ``Level.mkData then
+    let (val, same) ← fromC e
+    return ← next e { val, same? := some same } last
+  if f == ``cannot then oops e "Lean itself stops the whole program when this number gets too large, so there's no answer then:"
   match f, args with
   | ``Permission.cut, #[_, c, own, a, h] =>
     let own ← permission own
@@ -3128,9 +3214,9 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   | ``BitVec.toNat, _ | ``Nat.succ, _ | ``BitVec.ofNat, _ | ``UInt64.ofNat, _ | ``UInt8.ofNat, _ | ``Nat.toUInt64, _ | ``Nat.toUInt8, _ | ``Nat.add, _ | ``UInt64.add, _
   | ``UInt32.toNat, _ | ``UInt16.toNat, _ | ``Char.toNat, _ | ``UInt32.toUInt64, _ | ``UInt32.toUInt16, _ | ``UInt32.toUInt8, _ | ``UInt16.toUInt64, _ | ``UInt16.toUInt32, _ | ``UInt16.toUInt8, _ | ``UInt8.toUInt32, _ | ``UInt8.toUInt16, _
   | ``UInt64.toUInt32, _ | ``UInt64.toUInt16, _ | ``UInt32.ofNat, _ | ``UInt16.ofNat, _ | ``Nat.toUInt32, _ | ``Nat.toUInt16, _ | ``UInt32.add, _ | ``UInt32.sub, _ | ``UInt16.add, _ | ``UInt16.sub, _
-  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Choice.which, _ => return ← argsFirst e
+  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Choice.which, _ | ``Along.plain, _ | ``USize.toUInt64, _ | ``Float.toBits, _ => return ← argsFirst e
   -- The number of a name says which one it is.
-  | ``Choice.named, _ => return ← argsFirst e (· == 2)
+  | ``Choice.named, _ | ``Along.named, _ => return ← argsFirst e (· == 2)
   | ``HShiftLeft.hShiftLeft, #[α, _, _, _, _, _] | ``HShiftRight.hShiftRight, #[α, _, _, _, _, _] | ``Nat.shiftRight, #[α, _] =>
     let r ← argsFirst e
     let nat := f == ``Nat.shiftRight || (← whnfR α).isConstOf ``Nat

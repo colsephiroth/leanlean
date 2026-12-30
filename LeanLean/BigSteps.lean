@@ -93,16 +93,66 @@ theorem left_over {v n m : Nat} (is : v = n % m) : v ≤ n ∧ (0 < m → v < m)
 
 /-! ## Powers and shifts -/
 
-/-- **Math:** out · nᵏ -/
-def powOver (n k out : Nat) : Nat := match k with | 0 => out | k + 1 => powOver n k (out * n)
+/-- **Math:** out · nᵏ, by nᵏ = (n²)ᵏᐟ² for an even k, and n · (n²)⁽ᵏ⁻¹⁾ᐟ² for an odd one
 
+**English:** each time around, `k` is only half as large, so this takes as many turns as `k` has bits. It doesn't multiply with 1, since that would cost one more copy of a large number. That way it never needs more memory than one multiplication after the other. -/
+def powOver (n k out : Nat) : Nat :=
+  if k = 0 then out
+  else if k = 1 then if out = 1 then n else out * n
+  else if k % 2 = 0 then powOver (n * n) (k / 2) out
+  else if out = 1 then powOver (n * n) (k / 2) n else powOver (n * n) (k / 2) (out * n)
+termination_by k
+
+theorem square_half (n k : Nat) : (n * n) ^ (k / 2) = n ^ (2 * (k / 2)) := by rw [Nat.pow_mul, Nat.pow_two]
 theorem powOver_is (n k out : Nat) : powOver n k out = out * n ^ k := by
-  induction k generalizing out with
-  | zero => simp [powOver]
-  | succ k ih => rw [powOver, ih, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm n]
-
+  induction k using Nat.strongRecOn generalizing n out with
+  | ind k ih =>
+    have half (h : k ≠ 0) : k / 2 < k := by omega
+    have odd (h : ¬ k % 2 = 0) (m : Nat) : m * n * n ^ (2 * (k / 2)) = m * n ^ k := by
+      rw [Nat.mul_assoc, Nat.mul_comm n, ← Nat.pow_succ]; congr 2; omega
+    rw [powOver]
+    split
+    · rename_i h; rw [h, Nat.pow_zero, Nat.mul_one]
+    · rename_i h; split
+      · rename_i h1; rw [h1, Nat.pow_one]
+        split
+        · rename_i one; rw [one, Nat.one_mul]
+        · rfl
+      · split
+        · rw [ih _ (half h), square_half]; congr 2; omega
+        · rename_i o; split
+          · rename_i one; rw [ih _ (half h), square_half, one, ← odd o, Nat.one_mul]
+          · rw [ih _ (half h), square_half, odd o]
 theorem nat_pow (n k : Nat) : n ^ k = powOver n k 1 := by rw [powOver_is, Nat.one_mul]
 theorem nat_shl (n k : Nat) : n <<< k = n * 2 ^ k := Nat.shiftLeft_eq ..
 theorem nat_shr (n k : Nat) : n >>> k = n / 2 ^ k := Nat.shiftRight_eq_div_pow ..
+
+/-- **Math:** is n < 2ᵐ for some m = j, 2j, 4j, … with m ≤ k? Here p = 2ʲ.
+
+**English:** then there's nothing left of `n` when it moves `k` bits to the right, and nobody has to work out 2ᵏ, which could be far larger than `n`. It never looks at a number with more than `k` bits, or with more than twice as many as `n`. -/
+def movesOut (n k j p : Nat) : Bool := if n < p then true else if j = 0 then false else if k < j + j then false else movesOut n k (j + j) (p * p)
+termination_by k - j
+
+theorem movesOut_is {n k j p : Nat} (is : p = 2 ^ j) (le : j ≤ k) (h : movesOut n k j p = true) : n / 2 ^ k = 0 := by
+  induction hm : k - j using Nat.strongRecOn generalizing j p with
+  | ind m ih =>
+    rw [movesOut] at h
+    split at h
+    · rename_i lt; exact Nat.div_eq_of_lt (Nat.lt_of_lt_of_le (is ▸ lt) (Nat.pow_le_pow_right (by decide) le))
+    · split at h
+      · contradiction
+      split at h
+      · contradiction
+      · exact ih (k - (j + j)) (by omega) (by rw [is, ← Nat.pow_add]) (by omega) h rfl
+
+/-- **Math:** ⌊n / 2ᵏ⌋, and it's 0 if 2ᵏ is far too large -/
+theorem nat_shr_far (n k : Nat) : n >>> k = if k < 62 then n / 2 ^ k else if movesOut n k 62 4611686018427387904 then 0 else n / 2 ^ k := by
+  rw [nat_shr]
+  split
+  · rfl
+  · split
+    · rename_i h; exact movesOut_is (by decide) (by omega) h
+    · rfl
+theorem nat_bit_far (n i : Nat) : n.testBit i = decide ((n >>> i) % 2 = 1) := by rw [nat_shr, nat_bit]
 
 end LeanLean

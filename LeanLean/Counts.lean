@@ -337,13 +337,15 @@ private theorem links_first (ks : List Kind) (i : Nat) (small : ∀ s, Kind.insi
   | inside s =>
     have := small s (e ▸ List.getElem_mem hj)
     simp; omega
+  | special k => cases k <;> simp
 
 /-- **Lean's own way to count.**
 
 **Math:** headAt = 0, and the head is count + 2³² · size + 2⁴⁸ · links + 2⁵⁶ · tag, with 32, 16, 8 and 8 bits. most = 2³¹ − 1, mask = 1 and linkAt = 8. For an array the tag is 246, for a `ByteArray` 248, for a
 string 249, and roomAt = 16. For a big `Nat` the tag is 250, at 8 it says room + 2³² · size, with 31 bits each and the sign in the last bit, and bigAt = 24.
 
-**English:** the eight boxes that `leanLayout` keeps for Lean's own use. A count below 0 is how Lean marks a cell that several threads share. We can't change one of those yet, so nothing
+**English:** the eight boxes that `leanLayout` keeps for Lean's own use. A cell with more than 2³¹ − 1 holders gets a 0 here. In Lean the count goes over the edge
+then and says −2³¹. A cell like that stays for good either way. Besides that, a count below 0 is how Lean marks a cell that several threads share. We can't change one of those yet, so nothing
 here gives such a count a meaning.
 
 A big `Nat` is what Lean calls an `mpz_object`. After the head comes a number the way the GMP library writes it down: 4 boxes for how many words there's room for, 4 for how many there are, and 8 for the address of the first one. GMP puts

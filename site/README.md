@@ -1,18 +1,23 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, a code explorer, Game of Life, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
 
 - **`index.html`:** the page. It goes on the site as it is.
-- **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The page at the top plays it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
+- **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The first page and the one about Game of Life play it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
 - **`map/`:** the map's program, in Rust. It works out what shows and where, draws it, and knows what's under your finger.
 - **`map.js`:** what's between that program and the browser: the canvas, the mouse, touch and keys.
-- **`explorer.js`:** the code explorer: each compiled function next to its machine code.
-- **`colors.js`:** the colors of the Lean and the math, in a note on the map, in the explorer and on the first page. A name that stands in both has the same color in both.
+- **`wide.js`:** what a note shows when it's opened wide: the steps next to their words. `notes.py` makes its data with the proof explorer.
+- **`explorer.js`:** the machine code in a wide note, and which part of the function made which instructions.
+- **`colors.js`:** the colors of the Lean and the math, in a note on the map and on the first page. A name that stands in both has the same color in both.
 - **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
 - **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
+- **`road.json`:** the board on the first page, written by hand: what has to be built before Lean itself compiles, and what each of those needs first.
+- **`road-count.json`:** the numbers on that board. They come from a count, and nobody writes them by hand.
+- **`since.json`:** the page since the first day: each piece that got built, and how much of Lean compiled at a few moments. **`since.js`** draws it.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
+- **`put.py`:** checks main on your own computer, and puts the site online from there. That's how new proofs get on the map.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
 
@@ -20,22 +25,63 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 
 After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare serves what's there, as it is, and only at leanlean.fillinger.xyz: `make.py` writes the settings for that, `wrangler.json`, next to the page. That branch gets written over each time, so never change anything on it.
 
-The job doesn't wait for the proofs. Another one checks those, and that takes much longer. So the site has two parts, and each may come from another version of main:
+That job never checks a proof. So the site has two parts, and each may come from another version of main:
 
 - **The page** is the newest one, a few minutes after its merge.
-- **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version. When main's check is done, the job runs again, and then the map has the new proofs too.
+- **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version.
 
-`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because nothing checks them before a merge. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
+For new proofs on the map, somebody has to check them. After a merge that changes Lean, do this on a clean copy of main:
+
+```sh
+python3 -I site/put.py
+```
+
+It runs `lake build`, and that has to pass. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. If you've built the same Lean there before, the build takes a moment and the rest about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as the main README says. The job runs again when that's done, and then the map has the new proofs too.
+
+`ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because no check of the proofs looks at them. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 
 The list of links between proofs, with the machine code in it, is kept next to the finished site, in `proofs.json.xz`. That's why most runs need no Lean.
 
 If something in `ideas.json` doesn't fit the code any more, the job fails and says what. The last good site stays up until that's fixed.
 
-A pull request that changes the site gets tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. A merge doesn't wait for that, so look at it first.
+The label `check on GitHub` has a pull request that changes the site tried with the same older proofs that it'd meet right after the merge. So one that the site couldn't be made from fails there. No merge waits for that, so put the label on before you merge something that changes the site, and look at what it says.
 
 If it changes nothing but the site, no Lean gets built for it, and the answer is there after a few minutes. Main can have newer Lean that isn't checked yet. Then `fits.py` says which parts of the change have to wait for that, and only what's wrong in any case fails.
 
 If the site still can't be made after a merge, the last good one stays online, and an issue called "The site stopped updating" opens by itself. It closes again once the site can be made.
+
+## The board on the first page
+
+It shows the way from today to Lean itself, with a note for each thing that has to be built first, and three flags: a proof checker, any Lean program, and Lean itself. `road.json` has it, and `make.py` puts the numbers in.
+
+**When a note is started or built, change it in the same pull request:**
+
+- **Started:** give it `"state": "doing"`, or `"held"` if nobody is working on it right now.
+- **Built:** take the note out, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
+- **Which notes can start:** nobody writes that down. A note without anything in `needs` can, and `make.py` works it out.
+
+`make.py` stops if a note needs something that isn't there, or that only comes after a later flag, or if two notes wait for each other.
+
+**The numbers** in `road-count.json` are from a count over all of Lean, and the page says from which day and which version. So they can be a little behind the notes. Three things go into it:
+
+- **What each function of Lean needs:** a script reads the code that Lean's own compiler keeps for each one, and follows every call.
+- **How many compile:** the compiler tries functions picked at random, with 15 seconds for each. The page says how sure that makes the number.
+- **Ordinary programs:** the same for programs from Lean's own tests and from HumanEval, and the list in `Corpus/`.
+
+The scripts for it aren't in the repository yet. Words in `road.json` ask for a number by its name, like `{random}`, so nothing there has to be changed after a new count.
+
+## The page since the first day
+
+[leanlean.fillinger.xyz/#since](https://leanlean.fillinger.xyz/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The board on the first page has the link. What's still to build comes from the board, so nobody writes it down twice.
+
+**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that the goal doesn't need. Each one has:
+
+- **`name` and `what`:** a few words, and a sentence or two.
+- **`at`:** when it was merged, in UTC. The newest one comes last.
+- **`prs`:** the pull requests, each with a simple name.
+- **`plan`:** the step in the README's order of work, if it stood there by the end of December 26, 2026. No new piece gets one: that was the plan at the start, and the page shows how much turned up after it.
+
+**A count** has the version, how many of the random and the easier functions compiled, and what that makes for all of Lean, with the range. The same functions get tried each time, so the numbers can be compared. After a new count, `road-count.json` and the last line here change together, and `make.py` stops if they don't agree.
 
 ## The map
 
@@ -64,17 +110,25 @@ Press T on the map to see how long its pictures take, on your browser and your g
 
 This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
 
-The map shows what's there, in two halves with a wide orange border between them. In front of it is what's built. Behind it is what all of that depends on and nobody has proved: our descriptions of the chips and of Linux, Lean's checker, the hardware and a few more. Plans aren't on the map. The first page has the next few, and the README and the design log have all of them.
+The map shows what's there, in two halves with a wide orange border between them. In front of it is what's built. Behind it is what all of that depends on and nobody has proved: our descriptions of the chips and of Linux, Lean's checker, the hardware and a few more. Plans aren't on the map. They're on the board on the first page, and in the README and the design log.
 
 Each orange line over the border says that a part rests on something that isn't proved. Lean gives those lines, as far as it can: `make.py` follows what a theorem says, and the definitions in it, but not its proof. If that needs our description of a chip, the theorem is only as good as the description. Where Lean can't see it, `rests` in `ideas.json` names it by hand. A feature of the compiler gets its lines from the compiled functions in the tests that `tried` names.
 
 Only the library goes on the map: what's in `LeanLean/`, and the checks that go over it. Tests, examples and programs don't, and `make.py` stops if one gets in. An idea that's only shown by an example needs a definition or a theorem from the library in its place. The tests that back an idea can stand under `tried` in `ideas.json`. `make.py` looks if they're still there, and the page doesn't show them.
 
-## The code explorer
+## The wide note
 
-It shows every function that the tests compile, next to its x86-64 and Arm code. It doesn't compile anything itself, and the page says so. All of it comes from the build, so nobody writes a list of functions, and a new one is there once its proofs are checked.
+Every note can be opened wide. Then it goes on where the narrow one stops:
 
-`scripts/Links.lean` reads three things out of Lean for it:
+- **Step by step:** each way that a function can go, or each step of a proof, with what Lean has on the left and what somebody wrote about it on the right. If there are no words for a step, it says so. If the proof about a function goes the same ways as the function, the two are told together, so nothing stands there twice.
+- **What else is proved about it:** the other claims. Each one opens to its conditions and its steps.
+- **The machine code:** for each function that LeanLean compiles, x86-64 and Arm next to each other, and which part of the function made which instructions. The claims about these bytes stand under it.
+
+The steps and the words come from the [proof explorer](../explorer/README.md). `notes.py` makes them small enough for the web: `pages/` has one file for each Lean file, and a note only loads the ones that it needs.
+
+**Notes without a box.** Thousands of definitions and claims have no box, because the map would be full of them. They still have a note. The search finds them, and so do links from other notes. The map then goes to the nearest box: the part that a compiled function belongs to, or else the first thing with a box that needs this one. `things.json` is the list of them all.
+
+**The machine code.** `scripts/Links.lean` reads three things out of Lean for it:
 
 - **Which step made which instruction:** it goes through the compiler's own steps for a function and puts their instructions together again. If that isn't the proved code, byte by byte, it stops with an error.
 - **Which part of the function a step stands for:** the proof of each compiled function has the Lean term in it that a step stands for. If exactly one place in the function says that, the two get the same color. If no place does, or more than one, the step gets no color. It never guesses.
@@ -82,7 +136,9 @@ It shows every function that the tests compile, next to its x86-64 and Arm code.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 
-`make.py` writes a file for each function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Under the code comes what this function depends on without a proof, going by its own claim, and then those notes in full. The same function in `index.html`, `details`, writes a note on the map and in the explorer, so whatever gets added to a note shows in both. Only the names of the functions are different: most of them are tests, so a note on the map just has a link to the explorer. A part of the map without a compiled function has its note only on the map.
+`make.py` writes a file for each compiled function into `code/`, and `graph.json` has the list. A function belongs to the parts of the map whose `tried` in `ideas.json` names it or its file. Nobody writes a list of functions, and nothing gets compiled in the browser.
+
+**Who makes it.** Only `put.py` runs the proof explorer, because that needs the finished build. It keeps the result in `notes.json.xz`, next to the finished site. The runs on GitHub take it from there, so what a wide note says can be older than the rest until somebody runs `put.py` again. The links to the code know which version it's from.
 
 ## Game of Life
 
@@ -136,7 +192,7 @@ The goal itself stands once, in `goal` at the top of the file, and the map shows
 
 `make.py` stops if one has neither, or both.
 
-`lanes` is the list of what comes next on the first page. A plan stands there as a `name` and a `state`: `progress` or `scope`. Once it's built, write its id in that place.
+Plans aren't in there. They're on [the board](#the-board-on-the-first-page).
 
 A part with a proof behind it can tell that proof step by step, for people who don't read Lean. That's `proof`, a list with one or more of these:
 

@@ -293,6 +293,22 @@ The proof is about calls where this holds:
 #guard_msgs in
 #trusts Tests.Fresh.adders for arm
 
+/-! Lean's own functions for new expressions. They need the C that works out the hash, and all of it is named here. -/
+/--
+info: 'Lean.mkApp' trusts this code to do what it should, without a proof: Lean.Expr.mkAppData
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `f_word` stands for `f`, `a_word` stands for `a`, and everybody else in `others` has what they should
+-/
+#guard_msgs in
+#trusts Lean.mkApp
+/--
+info: 'Lean.mkConst' trusts this code to do what it should, without a proof: LeanLean.levelData, mixHash, LeanLean.exprData
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `declName_word` stands for `declName`, `us_word` stands for `us`, and everybody else in `others` has what they should
+-/
+#guard_msgs in
+#trusts Lean.mkConst for arm
+
 /-! One that works with references. -/
 /--
 info: 'Tests.Refs.push' trusts no other code.

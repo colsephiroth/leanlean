@@ -1624,7 +1624,38 @@ theorem new_right (h : Heap bits) (n : Nat) : (h.new n).heap.head = h.head ∧
 
 /-- **When asking works.** If there are `n + 16` free boxes in a row somewhere, asking for `n` gives you a block. (With `n` at least 16.) So nobody can say that memory ran out when it didn't.
 
-**Math:** (∃a: {a, …, a + max(n, 16) + 15} is free) ⇒ new(h, n) = ok b for some b -/
+**Math:** (∃a: {a, …, a + max(n, 16) + 15} is free) ⇒ new(h, n) = ok b for some b
+
+**English:** if there are `n + 16` free bytes in a row somewhere, asking for `n` gives you a block, for `n` of 16 or more. So nobody can say that memory ran out when it didn't.
+
+**Extra:** it's about blocks from `Buf.new`. The claims for Lean's values say something else: how much memory that nobody has used yet is always enough.
+
+**If:**
+- `room`: there are `n + 16` free boxes in a row, from `a` on. (For fewer than 16, `n` counts as 16.)
+
+**Proof:** a heap, and a row of free boxes in it. The heap comes with a proof that its notes are in order: each free chunk says how big it is and where the next one is, the chunks go upwards and share
+no box, and no chunk ends right where the next one starts.
+- `Heap.free_iff`: a box is free exactly if it's in one of the chunks.
+  Why: the notes list all the memory that the heap has, apart from the eight boxes that say where the first chunk is.
+  Math: `h.Free a ↔ ∃ x ∈ l, x.Has a` is free(h) = x₁ ∪ x₂ ∪ … ∪ xₖ
+- `none_at_0`, `small`: the row doesn't run over the end of memory.
+  Why: addresses start again at 0 after the last one. So a row that runs over the end would have box 0 in it. But box 0 is never free, because each chunk starts at 1 or higher.
+- `x, hx, k₁, k₂`: the whole row is in a single chunk.
+  Why: take the chunk that has the first box of the row. If the row went on past its end, the box right after the chunk would be free too, so it'd be in another chunk. That one would have to start
+  right there, and no two chunks touch. So the row ends before the chunk does.
+  Math: `x.start.toNat ≤ a ∧ a + (n + 16) ≤ x.start.toNat + x.size` is {a, …, a + n + 15} ⊆ x
+- `Heap.Fits`: that chunk is right for the block.
+  Why: a chunk is right if it's exactly as big as the block, or if at least 16 boxes are left over, because those need notes of their own. The row has 16 boxes more than the block, so at least 16 are
+  left.
+  Math: `size = n ∨ n ≤ size ∧ 16 ≤ size - n` is size = n or size ≥ n + 16
+- `h.look (max n 16) = 0`: the search doesn't miss it.
+  Why: the heap goes from chunk to chunk and stops at the first one that's right. If it gets to the end without one, then it has looked at each chunk, and none was right. But this one is. So it does
+  find one.
+- `¬h.look (max n 16) = 0`: and if it finds one, you get a block.
+  Why: that's how `new` is written: the only way to an error is a search that found nothing.
+
+Asking works. All this is about the Lean function. That the machine code of the heap does the same is the claim that `compile_def` proved for it, like for any other function. Lean's `omega` does the
+small sums with addresses by itself. -/
 theorem new_works (h : Heap bits) (n : Nat) (a : Address bits) (room : ∀ b, row a (max n 16 + 16) b → h.Free b) : ∃ b, (h.new n).answer = .ok b := by
   obtain ⟨l, g, t⟩ := h.tight
   have none_at_0 : ¬ h.Free 0 := fun f => by
@@ -1639,7 +1670,29 @@ theorem new_works (h : Heap bits) (n : Nat) (a : Address bits) (room : ∀ b, ro
   · exact absurd (.inr ⟨by omega, by omega⟩) (look_none h _ no g x hx)
   · exact ⟨_, rfl⟩
 
-/-- And if it works, then there really were so many free boxes in a row: the ones that you get. -/
+/-- And if it works, then there really were so many free boxes in a row: the ones that you get.
+
+**Math:** if new(h, n) = ok b, then every box of b was free in h
+
+**English:** a new block is made only of boxes that nobody had.
+
+**Extra:** no other proof goes by it. It says in one line what you'd want to know about the heap.
+
+**If:**
+- `is`: asking for `n` gave the block `b`.
+- `ha`: the block has the box `a`.
+
+**Proof:** asking for `n` gave the block `b`.
+- `hd, r`: the heap from before is split in two: what's left of it, and your block. No box is in both.
+  Why: there are two ways to take a block out of a chunk. If it's exactly as big, the chunk before it now points to the one after it. If it's bigger, you get the end of it, and its note says the new
+  size. For both, the proof goes through the boxes: each one is in the rest or in the block, and never in both.
+  Math: `(memory h).Has a ↔ (memory h').Has a ∨ (memory b).Has a` is memory(h) = memory(h′) ∪ memory(b), and memory(h′) ∩ memory(b) = ∅
+- `Heap.Raw.takeAt_right`: so each box of the block was the heap's.
+  Why: that's one half of what this says about both ways: what's left and the block together are what was there.
+- `part 2`: and it isn't one of the eight boxes that say where the first chunk is.
+  Why: those stay where they are, so they're in what's left of the heap. If the block had one of them too, it'd be in both.
+
+A box is free if the heap has it and it isn't one of those eight. Both are true for each box of the block, so all of them were free. -/
 theorem new_free (h : Heap bits) (n : Nat) (b : {b : Buf bits // b.New n}) (is : (h.new n).answer = .ok b) (a : Address bits) (ha : (Passed.memory b.1).Has a) : h.Free a := by
   have ⟨hd, r⟩ := h.new_right n
   rw [is] at r

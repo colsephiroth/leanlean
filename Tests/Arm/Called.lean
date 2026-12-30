@@ -27,6 +27,7 @@ import Tests.Arm.Matches
 import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
+import Tests.Arm.Along
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers
@@ -47,6 +48,7 @@ import Tests.Arm.Places
 import Tests.Arm.Circles
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs
+import Tests.Arm.NewExprs
 import Tests.Arm.Bang
 import Tests.Sizes
 

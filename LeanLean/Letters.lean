@@ -194,6 +194,26 @@ theorem getLetter_is (s : String) (p : String.Pos.Raw) : (String.Pos.Raw.get s p
 
 /-- The letter at place `i`. -/
 @[noinline] def letterAt (s : @& String) (i : Nat) : Char := ⟨letterCode s i, by rw [← getLetter_is s ⟨i⟩]; exact (String.Pos.Raw.get s ⟨i⟩).valid⟩
+/-- **Math:** get(s, p) = the letter that the bytes of s from p on say, or A if no letter starts there
+
+**English:** the machine code may look right at the place, and the answer is still Lean's.
+
+**Goal:** Lean reads its source letter by letter, and going through the text from the start for each of them would take far too long. This says that looking right at the place gives the same letter.
+
+**Proof:** a string `s` and a place `p` in it. The first byte of a letter says how many bytes the letter has.
+- `get?_is`: Lean's way is the same as reading the bytes at that place.
+  Why: go through the letters. If the place is where a letter starts, its bytes are the ones at that place. If it's further on, skip the letter with all of its bytes. If it's in the middle of a
+  letter, Lean finds nothing. And nothing can be read there either, because a byte in the middle never looks like the first byte of a letter.
+- `code_of_letter`: if there's a letter, our code puts it together from its bytes.
+  Why: the first byte says if there are one, two, three or four. Each of the others gives six bits. That's the same sum as in Lean's library, only in another order.
+- `code_of_none`: if there's none, both give an A.
+  Why: that's what Lean's function says for a place without a letter. Our code sees it at the first byte, or because the place is behind the end.
+- `getLetter_is`: our code gives the number of the letter that Lean finds.
+  Why: that's the last three put together.
+- `end`: so the number of the letter is always the same, and the letter is too.
+  Why: a letter in Lean is nothing but its number.
+
+So the machine code may look right at the place, and never goes through the whole string. -/
 theorem letterAt_is (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get s p = letterAt s p.byteIdx := Char.ext (getLetter_is s p)
 
 theorem letterAt_is' (s : String) (p : String.Pos.Raw) (h : ¬ String.Pos.Raw.atEnd s p) : String.Pos.Raw.get' s p h = letterAt s p.byteIdx := letterAt_is s p
@@ -237,6 +257,19 @@ theorem letterAt_is? (s : String) (p : String.Pos.Raw) : String.Pos.Raw.get? s p
   cases h : s.toByteArray.utf8DecodeChar? p.byteIdx with
   | some c => simp only [Option.isSome_some, ite_true]; exact congrArg some (Char.ext (code_of_letter h).symm)
   | none => rfl
+
+/-- Behind the end there's no letter, and there Lean says 'A'. -/
+theorem letterAt_far {s : String} {i : Nat} (h : ¬ i < s.utf8ByteSize) : letterAt s i = 'A' := by
+  refine Char.ext (code_of_none ?_)
+  cases e : s.toByteArray.utf8DecodeChar? i with
+  | none => rfl
+  | some c => exact absurd (ByteArray.lt_size_of_isSome_utf8DecodeChar? (e ▸ rfl : (s.toByteArray.utf8DecodeChar? i).isSome)) h
+
+/-- A place can be too far away for a register. This asks first if it's behind the end. -/
+theorem letterAt_near (s : String) (i : Nat) : letterAt s i = if i < s.utf8ByteSize then letterAt s i else 'A' := by
+  split
+  · rfl
+  · rename_i h; exact letterAt_far h
 
 /-! With `some` around both sides, a question is about what's in there. -/
 

@@ -7,7 +7,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
     lake build DemoChecks && python3 -I site/make.py --demo
 
-What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, for the explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
+What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, since.js and since.json for the page since the first day, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
 - the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
@@ -17,6 +17,8 @@ If something in ideas.json doesn't fit the code any more, this says what, and en
 On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the Lean files come from there, from a version that has all its proofs checked, and only the page is the newest one.
 """
 import collections, hashlib, json, lzma, os, re, shutil, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import notes
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
 demo, checked = sys.argv[1] == "--demo", os.environ.get("CHECKED")
@@ -32,7 +34,6 @@ if "trusted" not in hand:
     for x in hand["ideas"] + hand["trusted"]:
         if "kids" in x: x["kids"] = [k for k in x["kids"] if k not in later]
         if "tried" in x: x["tried"] = [f for f in x["tried"] if there(f)]
-    for l in hand["lanes"]: l["parts"] = [i for i in l["parts"] if isinstance(i, dict) or i not in later]
     if later: print("Not checked yet, so it isn't on the map:", ", ".join(sorted(later)))
 bad = []
 
@@ -205,31 +206,64 @@ def here_or_bad(i, d):
 called = {}
 for i in says: called.setdefault(ours[i]["name"], i)      # by the name that people write, because a private theorem has a longer one inside of Lean
 last_names = {x["name"].rsplit(".", 1)[-1] for x in ours.values()}
+def parts(doc):
+    """The parts of a comment, as the explorer in `explorer/` reads them: "**Goal:** text", and under some of them entries like "- `label`: says" with a line "Why:". The explorer checks if they fit. This only shows them."""
+    out, part, entry, gap = {}, None, None, False
+    for line in doc.split("\n"):
+        t, deep = line.strip(), len(line) - len(line.lstrip())
+        if not t: gap = True; continue
+        if m := re.fullmatch(r"\*\*(Math|English|Goal|Extra|If|Proof|Ways|Refuses|Trusted):\*\* ?(.*)", t):
+            part = out[m[1]] = dict(text=m[2], entries=[], end=""); entry = None
+        elif not part: pass
+        elif m := re.fullmatch(r"- `(.+?)`: (.*)", t):
+            entry = dict(labels=m[1].split("`, `"), say=m[2], last="say")
+            (part["entries"][-1].setdefault("inner", []) if deep >= 2 and part["entries"] else part["entries"]).append(entry)
+        elif entry and (not gap or deep >= 2):
+            if m := re.fullmatch(r"(Why|Math): (.*)", t): entry["last"] = m[1].lower(); t = m[2]; entry[entry["last"]] = t
+            else: entry[entry["last"]] += " " + t
+        elif part["entries"]: entry = None; part["end"] = (part["end"] + " " + t).strip()
+        elif gap: part = None      # more words about the whole thing
+        else: part["text"] += " " + t
+        gap = False
+    def clean(e):
+        code = re.fullmatch(r"`(.+?)` is (.*)", e.get("math", ""))
+        return dict(labels=e["labels"], say=e["say"], why=e.get("why", ""), **dict(code=code[1], math=code[2]) if code else {}, **{"inner": list(map(clean, e["inner"]))} if "inner" in e else {})
+    return {k: dict(x, entries=list(map(clean, x["entries"]))) for k, x in out.items()}
+def every(steps): return [s for t in steps for s in [t] + every(t.get("inner", []))]
+upper = lambda t: t[:1].upper() + t[1:]
+
 def walked(i, p):
-    """A proof, told step by step. Lean can't read the words, but it knows what the proof really uses. So a step can't lean on a theorem that's gone, or that this proof doesn't need any more."""
-    about = f"{i}: the steps for the proof of {p.get('of')}"
-    for k in ("of", "show", "start", "steps", "end"):
-        if not p.get(k): bad.append(f"{about} have no '{k}'"); return
-    if p["of"] not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    """A proof, told step by step. The words are in the comment above it, and `ideas.json` only says which proof it is. This puts them next to each other."""
+    about = f"{i}: the proof of {p.get('of')}"
+    if "steps" in p:      # a checked version from before December 30 has the words in `ideas.json`
+        for s in p["steps"]: s.setdefault("by", [])
+        return
+    if p.get("of") not in called or not theorem(called[p["of"]]): bad.append(f"{about}: there's no such theorem any more"); return
+    # A command makes the claim about the code of a function. Then the words are at the function.
+    at_ = p.get("words", p["of"])
+    if at_ not in called: bad.append(f"{about}: there's no {at_} any more"); return
     here_or_bad(i, called[p["of"]])
-    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} need a 'name', because {i} has more than one proof")
-    needed, todo = set(), [called[p["of"]]]
+    said = parts(ours[called[at_]]["doc"] or "")
+    if "Proof" not in said or "English" not in said: bad.append(f"{about}: the comment above {at_} has no **Proof:** or no **English:**"); return
+    p.update(show=upper(said["English"]["text"]), start=upper(said["Proof"]["text"]), steps=said["Proof"]["entries"], end=upper(said["Proof"]["end"]))
+    if len(ideas[i]["proof"]) > 1 and not p.get("name"): bad.append(f"{about} needs a 'name', because {i} has more than one proof")
+    needed, todo = set(), [called[p["of"]], called[at_]]
     while todo:
         j = todo.pop()
         if j not in needed: needed.add(j); todo += [k for k in says[j] + uses[j] if k in says]
-    for n, s in enumerate(p["steps"], 1):
-        if not s.get("say") or not s.get("why"): bad.append(f"{about}: step {n} needs 'say' and 'why'")
-        if bool(s.get("code")) != bool(s.get("math")): bad.append(f"{about}: step {n} needs its math next to its Lean")
-        for d in s.get("by", []):
-            if called.get(d) not in needed: bad.append(f"{about}: step {n} goes by {d}, and the proof doesn't use that any more. Read the proof again")
-    text = " ".join([p["show"], p["start"], p["end"]] + [s.get("say", "") + " " + s.get("why", "") for s in p["steps"]])
-    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") for s in p["steps"]])
+    spaces = [".".join(at_.split(".")[:n]) + "." for n in range(at_.count(".") + 1, 0, -1)] + [""]
+    for s in every(p["steps"]):
+        s.update(say=upper(s["say"]), why=upper(s["why"]))
+        # Some of the steps are theorems that the proof goes by, and others only have a name in there.
+        s["by"] = [d for l in s["labels"] for d in [next((z + l for z in spaces if called.get(z + l) in needed), None)] if d and inside(called[d])]
+    text = " ".join([p["show"], p["start"], p["end"]] + [s["say"] + " " + s["why"] for s in every(p["steps"])])
+    code = "\n".join([words(j)["code"] or "" for j in [called[p["of"]], called[at_]] + [d["lean"] for d in ideas[i].get("defs", [])[:1] if d["lean"] in ours]] + [s.get("code", "") + " " + " ".join(s["labels"]) for s in every(p["steps"])])
     said_ = set(re.findall(r"`([^`]+)`", text))
     for n in said_:
-        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand.get("names", {}) and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} say `{n}`, and nothing says what that is. Say it under 'names'")
+        if re.fullmatch(r"[^\W\d][\w']*", n) and n not in p.get("names", {}) and n not in hand.get("names", {}) and n not in last_names and not re.search(rf"(?<![\w'.]){re.escape(n)}(?![\w'])", code): bad.append(f"{about} says `{n}`, and nothing says what that is. Say it under 'names'")
     for n in p.get("names", {}):
         if n not in said_: bad.append(f"{about}: nothing in there says `{n}`, but it's under 'names'")
-    for k in p.get("see", []) + [k for s in p["steps"] for k in s.get("see", [])]:
+    for k in p.get("see", []):
         if k not in ideas: bad.append(f"{about}: no idea {k}")
 theorem = lambda i: ours[i]["kind"] == "theorem"
 for x in ideas.values():
@@ -261,10 +295,9 @@ for x in ideas.values():
 # How our goal needs each thing, or what it's there for if compiling Lean doesn't need it. A checked version from before December 28 doesn't have these yet.
 if hand.get("goal"):
     for i, x in [(i, x) for i, x in ideas.items() if i != "leanlean"] + [(f"{i}, {d['lean']}", d) for i, x in ideas.items() for d in x.get("defs", [])]:
-        if bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
-for l in hand["lanes"]:
-    for i in l["parts"]:
-        if isinstance(i, str) and i not in ideas: bad.append(f"lane {l['name']}: no idea {i}")
+        above = {"Goal", "Extra"} & set(parts(ours[x["lean"]]["doc"] or "")) if x.get("lean") in ours else ()
+        if above and (x.get("goal") or x.get("extra")): bad.append(f"{i} says what it's for in the comment above it already. Take 'goal' and 'extra' out of here")
+        elif not above and bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
 named = {f.partition(" | ")[0] for x in ideas.values() for f in x.get("on", [])}
 for f in git("ls-files", "LeanLean/*.lean").split("\n"):
     if f not in named: bad.append(f"{f} is on main, but no idea names it. Is there something new?")
@@ -302,7 +335,10 @@ def says_what(i):
 def claims(i):
     """The same, for a theorem. A whole program has all its memory to itself, so where a value goes in there is nobody else's business: that's what `unless` is for."""
     names = {j for k in same[same[i][0]] for j in says[k]}
-    return says_what(i) & ~sum(BIT[t] for t in trusts if theorem(i) and names & set(ideas[t].get("unless", [])))
+    return (says_what(i) | (BIT["c-code"] if theorem(i) and other_code(names) else 0)) & ~sum(BIT[t] for t in trusts if theorem(i) and names & set(ideas[t].get("unless", [])))
+def other_code(names):
+    """Does a claim with these names in it leave some code to somebody else? Then it's about a real chip, because C may use instructions that we don't describe, and it names code that has no claim of its own."""
+    return bool(names & {"LeanLean.X86.RealChip", "LeanLean.Arm.RealChip"}) and any(j.endswith(".code") and j.removesuffix("code") + "compiled" not in ours for j in names if j in ours)
 def rests_on(i):
     """The trusted ideas that a definition or a theorem rests on, one bit each."""
     return finish(claims(i) | (BIT["checker"] if any(theorem(k) or ours[k]["axioms"] for k in same[i]) else 0))
@@ -333,7 +369,7 @@ for x in ideas.values():
     for d in x.get("more", []):
         if d in says: add(d)
     for p in x.get("proof", []):
-        for d in [p["of"]] + [d for s in p["steps"] for d in s.get("by", [])]:
+        for d in [p["of"]] + [d for s in every(p.get("steps", [])) for d in s["by"]]:
             if d in called: add(called[d])
 bit = {"propext": 1, "Classical.choice": 2, "Quot.sound": 4}
 def mask(a):
@@ -354,7 +390,7 @@ def about(i, d):
     if d:
         if d.get("code"): n["code"] = d["code"]
         n["purpose"] = d["purpose"]
-        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)})
+        n.update({k: d[k] for k in ("goal", "extra") if d.get(k)} or {k.lower(): upper(p["text"]) for k, p in parts(x["doc"] or "").items() if k in ("Goal", "Extra")})
         if d.get("math"): n.update(math=d["math"], english=d["english"], ours=1)
         if (not n["math"] or not n["english"]) and not outdated & {ours[k]["name"] for k in ring}: bad.append(f"{d['name']} has no math or no English in the code, the README or Snippets any more")
     n["axioms"] = mask(x["axioms"])
@@ -566,7 +602,8 @@ def rests(i):
 def seen(x):
     y = {k: v for k, v in x.items() if k not in ("defs", "more", "tried", "marks", "unless", "rests", "proof")}
     place_of = lambda l: [number[same[called[d]][0]] for d in l if d in called]
-    if x.get("proof"): y["proof"] = [dict(p, of=place_of([p["of"]]), steps=[dict(s, by=place_of(s["by"])) if "by" in s else s for s in p["steps"]]) for p in x["proof"]]
+    def step(s): return {k: v for k, v in dict(s, by=place_of(s["by"]), inner=list(map(step, s.get("inner", [])))).items() if v and k != "labels"}
+    if x.get("proof"): y["proof"] = [dict({k: v for k, v in p.items() if k != "words"}, of=place_of([p["of"]]), steps=list(map(step, p["steps"]))) for p in x["proof"] if "steps" in p]
     # The theorem that a walkthrough is about belongs to the idea, also if it isn't among its definitions.
     more = [number[same[d][0]] for d in x.get("more", []) if d in says] + [n for p in y.get("proof", []) for n in p["of"]]
     if more: y["more"] = list(dict.fromkeys(more))
@@ -635,14 +672,14 @@ for x in life:
 # Its proofs were checked in the version that changed it last, so the links go there.
 drawn = dict(commit=git("log", "-1", "--format=%H", "--", "Demo"), date=git("log", "-1", "--format=%cI", "--", "Demo"))
 
-proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"))
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "Links.lean"), "rb").read()).hexdigest())
 at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
     checked=dict(commit=proofs["commit"], date=at("%cI"), subject=at("%s"), lean=read("lean-toolchain").strip().split(":v")[-1]),
     repo="https://github.com/colsephiroth/leanlean",
     numbers=dict(nodes=len(nodes), links=sum(len(n.get("says", [])) + len(n.get("uses", [])) for n in nodes), library=len(library), all=len(says)),
-    names=hand.get("names", {}), goal=hand.get("goal"), lanes=hand["lanes"], ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
+    names=hand.get("names", {}), goal=hand.get("goal"), ideas=show, trusted=trust, lean=nodes, library=library, functions=functions)
 text = "{\n" + ",\n".join(f'"{k}": ' + ("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)) for k, v in data.items()) + "\n}\n"
 os.makedirs(folder, exist_ok=True)
 with open(os.path.join(folder, "graph.json"), "w", encoding="utf-8") as f: f.write(text)
@@ -650,11 +687,72 @@ with open(os.path.join(folder, "life.json"), "w", encoding="utf-8") as f: json.d
 os.makedirs(os.path.join(folder, "code"), exist_ok=True)
 for k, p in pages.items():
     with open(os.path.join(folder, "code", k + ".json"), "w", encoding="utf-8") as f: json.dump(p, f, ensure_ascii=False, separators=(",", ":"))
-for f in ("index.html", "map.js", "explorer.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
+# What the notes show when they're wide. Without CHECKED, the proof explorer reads it out of the build. With it, this takes what's there from the last time, because then nothing is built. NOTES is a folder from an earlier run of the
+# explorer, to save time while trying things.
+wide = checked and os.path.join(checked, "notes.json.xz")
+if checked: told_ = notes.load(wide) if os.path.exists(wide) else None
+else: told_ = dict(commit=proofs["commit"], items=notes.small(notes.read(os.environ["NOTES"]) if os.environ.get("NOTES") else notes.explore(clone)))
+if told_:
+    boxes = {ours[k]["name"]: number[i] for i in order for k in same[i] if ours[k]["name"] in told_["items"]}
+    n_, size = notes.write(folder, told_["commit"], told_["items"], boxes, {f["full"]: f for f in reversed(functions)},
+                           {x["id"]: [f.partition(" | ")[0] for f in x.get("on", []) + x.get("tried", [])] for x in hand["ideas"]})
+    notes.keep(os.path.join(folder, "notes.json.xz"), told_["commit"], told_["items"])
+    print(f"Notes: {n_} things, {len(boxes)} of them with a box, {size // 1024} KB, from {told_['commit'][:7]}")
+else: print("No notes from the proof explorer yet, so a wide note only has the machine code. site/put.py makes them.")
+# ---- the board on the first page: what has to be built before Lean itself compiles. road.json is written by hand, and road-count.json comes from the count. This puts the numbers into the words, and says which notes can start.
+def road():
+    r, c = (json.load(open(os.path.join(here, f), encoding="utf-8")) for f in ("road.json", "road-count.json"))
+    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"]}
+    wrong = lambda what: bad.append("On the first page's board (site/road.json), " + what)
+    newest = {x["id"] for x in json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))["ideas"]}
+    for i, name in r["today"]:
+        if i not in newest: wrong(f"'{name}' goes to {i}, and that's not in ideas.json")
+    r["today"] = [[i if i in ideas else None, name] for i, name in r["today"]]
+    if len(notes_) < len(r["pieces"]): wrong("two notes have the same id")
+    for i, p in notes_.items():
+        if p.get("state") not in (None, "doing", "held"): wrong(f"{i} says '{p['state']}'. It's 'doing' or 'held', or nothing. When it's built, take the note out, and its name out of the other notes' 'needs'")
+        if p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
+        for n in p.get("needs", []):
+            if not (n[5:] in stops if n.startswith("STOP:") else n in notes_): wrong(f"{i} needs {n}, and there's no such note. If that's built, take it out")
+            elif stops.index(n[5:] if n.startswith("STOP:") else notes_[n]["stop"]) > stops.index(p["stop"]): wrong(f"{i} needs {n}, which only comes after a later flag")
+        p.setdefault("state", "waits" if p.get("needs") else "ready")
+        counted = p.pop("counted", i)
+        p.update(c["notes"].get(counted, {}))
+        for k in ("what", "found"):
+            for w in re.findall(r"\{(\w+)\}", p.get(k, "")):
+                if w not in c["words"]: wrong(f"{i} asks for the number '{w}', and road-count.json doesn't have it")
+                else: p[k] = p[k].replace("{" + w + "}", f"{c['words'][w]:,}")
+    def before(i, seen=()):
+        if i in seen: return True
+        return any(before(n, (*seen, i)) for n in notes_[i].get("needs", []) if n in notes_)
+    if any(map(before, notes_)): wrong("some notes wait for each other in a circle")
+    return dict(r, count=c["count"])
+# ---- the page since the first day: since.json has the pieces that got built, and how much of Lean compiled at a few moments. What's left comes from the board, so the two always fit together.
+def since(board):
+    d = json.load(open(os.path.join(here, "since.json"), encoding="utf-8"))
+    wrong = lambda what: bad.append("On the page since the first day (site/since.json), " + what)
+    for k, what in ("pieces", "a piece"), ("counts", "a count"):
+        when = [x["at"] for x in d[k]]
+        if not all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", t) for t in when): wrong(f"{what} has a time that doesn't look like 2026-12-25T09:05:04Z")
+        if when != sorted(when): wrong(f"{what} stands before an older one")
+    names = [p["name"] for p in d["pieces"]]
+    for n in names:
+        if names.count(n) > 1: wrong(f"'{n}' is there twice")
+    for p in board["pieces"]:
+        if p["name"] in names: wrong(f"'{p['name']}' is built, and it's still on the board")
+    for p in d["pieces"]:
+        if not p.get("prs") and not p.get("commits"): wrong(f"'{p['name']}' doesn't say which pull request it was")
+    c, new = board["count"], d["counts"][-1]
+    if c["commit"] != new["commit"] or round(new["n"], -2) != c["compile"]: wrong(f"the newest count is from {new['commit']}, with {new['n']}. The board has one from {c['commit']}, with {c['compile']}")
+    return dict(d, functions=c["functions"], stops=[{k: s[k] for k in ("id", "name")} for s in board["stops"]], left=[{k: p[k] for k in ("name", "stop", "state")} for p in board["pieces"]])
+board = road()
+for f, what in ("road.json", board), ("since.json", since(board)):
+    with open(os.path.join(folder, f), "w", encoding="utf-8") as out: json.dump(what, out, ensure_ascii=False, separators=(",", ":"))
+for f in ("index.html", "since.js", "map.js", "explorer.js", "wide.js", "colors.js", "drawing.js", "card.png", "film.txt.gz"): shutil.copy(os.path.join(here, f), folder)
 # How Cloudflare serves the folder. The site only answers at leanlean.fillinger.xyz, because the workers.dev address would skip that domain's protections.
 with open(os.path.join(folder, "wrangler.json"), "w", encoding="utf-8") as f:
     json.dump(dict(name="leanlean", compatibility_date="2026-12-17", workers_dev=False, preview_urls=False, observability=dict(enabled=True), assets=dict(directory=".")), f, indent=1)
-with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("wrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
+with open(os.path.join(folder, ".assetsignore"), "w", encoding="utf-8") as f: f.write("notes.json.xz\nproofs.json.xz\nwrangler.json\n.assetsignore\n.wrangler\n.git\n.gitignore\nnode_modules\n")
 shutil.copytree(os.path.join(here, "fonts"), os.path.join(folder, "fonts"), dirs_exist_ok=True)
 
 # The map's program, always from its source. The same Rust makes the same file, byte by byte, so anybody can check the one on the site.
@@ -675,13 +773,14 @@ print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
 print("Built:", sum(1 for x in show if x.get("state")), "| not a proof:", ", ".join(x["id"] for x in show if x.get("how")))
 for x in trust: print(f"Trusted: {x['id']}: {sum(1 for y in show if y.get('state') and y['needs'] & x['needs'])} parts and {x['count']} theorems rest on it, {len(below[x['id']])} definitions in it")
 print("From Lean:", data["numbers"], f"| in LeanLean/ and not on the page: {len(all_) - sum(1 for i in order if ours[i]['module'].startswith('LeanLean'))} of {len(all_)}", f"| {len(text) // 1024} KB")
-if checked:      # for checked.py, the next time
-    if not os.path.exists(kept):
-        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
-    shutil.copy(kept, folder)
+# For checked.py, the next time. Without CHECKED, nobody has said that the proofs hold, so put.py makes sure of that before it puts this online.
+list_ = kept or os.path.join(folder, "proofs.json.xz")
+if not os.path.exists(list_):
+    with lzma.open(list_, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
+if kept: shutil.copy(kept, folder)
 # On GitHub, a line like this shows up as an error on the run's page.
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)
 if outdated: print("The README or a chapter in Snippets shows other Lean than the code for these, so their math and English from there are left out:", ", ".join(sorted(outdated)))
-print("Everything fits." if not bad else "Look at these, and change site/ideas.json.")
+print("Everything fits." if not bad else "Look at these, and change site/ideas.json, site/road.json or site/since.json.")
 sys.exit(1 if bad else 0)

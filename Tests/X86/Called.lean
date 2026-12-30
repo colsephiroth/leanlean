@@ -26,6 +26,7 @@ import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
+import Tests.X86.Along
 import Tests.X86.Widths
 import Tests.X86.Dividing
 import Tests.X86.Answers
@@ -46,6 +47,7 @@ import Tests.X86.Places
 import Tests.X86.Circles
 import Tests.X86.Algebra
 import Tests.X86.Exprs
+import Tests.X86.NewExprs
 import Tests.X86.Bang
 import Tests.X86.CallsC
 import Tests.X86.MakingClaims

@@ -39,6 +39,11 @@ def firsts (ss : List String) : List Char := match ss with
     | some c => c :: firsts ss
 /-- The letter at any place, if there is one. In the middle of a letter, or behind the end, there's none. -/
 def letterThere (s : String) (n : Nat) : Option Char := String.Pos.Raw.get? s ⟨n⟩
+set_option linter.panic false in
+/-- The same, but if there's none it's an 'A'. The place can be any number, also one that doesn't fit in a register. -/
+def letterOrA (s : String) (n : Nat) : Option Char := some (String.Pos.Raw.get s ⟨n⟩)
+/-- Where the next letter starts. Behind the end, and in the middle of a letter, that's one further. -/
+def placeAfter (s : String) (n : Nat) : List Nat := [(String.Pos.Raw.next s ⟨n⟩).byteIdx]
 
 /-- One more for each number, and after the largest one with four bytes comes 0. -/
 def oneUp (xs : List UInt32) : List UInt32 := xs.map (·.wrappingAdd 1)

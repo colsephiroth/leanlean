@@ -546,7 +546,25 @@ structure Does (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits
 
 /-! ## Functions that call themselves -/
 
-/-- If it holds for `k` whenever it holds for everything smaller, it holds for every `k`. -/
+/-- **Math:** if P(k) follows from P(j) for all j < k, then P(k) holds for every k
+
+**English:** if something is true for a number whenever it's true for all smaller ones, then it's true for every number. For a function that calls itself, this says that its promise holds for
+everything that can come in. The promise says that the code comes back, so the loop always ends.
+
+**Goal:** Lean's functions call themselves all the time. For each of them, this is the step from one turn to all turns.
+
+**If:**
+- `h`: if it's true for all smaller numbers, it's true for `k`.
+
+**Proof:** something that gets smaller with each turn. Lean wants that anyway before it takes a function that calls itself: it finds it alone, or you say it with `termination_by`. Suppose that the
+promise holds for everything smaller than some `x`. On a way through the function that ends with an answer, there's nothing left to do. On a way that starts over, `x'` is smaller. So the promise holds
+for `x'`, and by `Pieces.Way.again`, it does for `x`. That's `h`.
+- `Nat.strongRecOn`: so it holds for every size.
+  Why: it holds for 0, because nothing is smaller. So it holds for 1, then for 2, and so on. Lean has this rule for all numbers at once.
+  Math: `(∀ k, (∀ j, j < k → P j) → P k) → ∀ k, P k` is (for every k: if P(j) for all j < k, then P(k)) ⇒ P(k) for every k
+
+Each function with a loop has the promise for everything that can come in. If it calls itself before the end and not as the last thing, each call needs some stack. Then the same sum also says how
+much: so many boxes for each step that the size can go down. -/
 theorem climb (P : Nat → Prop) (h : ∀ k, (∀ j, j < k → P j) → P k) (k : Nat) : P k := Nat.strongRecOn k h
 
 /-- The stack for one call deeper. `f` is what one call takes, and `b` is what it takes when it doesn't call itself again. -/

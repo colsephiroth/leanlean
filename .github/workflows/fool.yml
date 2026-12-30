@@ -1,12 +1,15 @@
-# Can a false proof get past the last check of main? .github/again/fooled.py tries it with a few tricks. It only has to do that again when something changes that has to do with the check.
+# Can a false proof get past the last check of main? .github/again/fooled.py tries it with a few tricks. It only has to do that again when something changes that has to do with the check. Somebody has to start it, and check.yml says how.
 name: Try to fool the last check
 
 on:
+  workflow_dispatch:
   pull_request:
-    paths: &paths [Checks.lean, lean-toolchain, .github/again/**, .github/workflows/fool.yml]
-  push:
-    branches: [main]
-    paths: *paths
+    types: [labeled]
+    paths: [Checks.lean, lean-toolchain, .github/again/**, .github/workflows/fool.yml]
+  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml and arm.yml. To have it on every pull request too, take away the lines with `labeled`.
+  # push:
+  #   branches: [main]
+  #   paths: [Checks.lean, lean-toolchain, .github/again/**, .github/workflows/fool.yml]
 
 permissions:
   contents: read

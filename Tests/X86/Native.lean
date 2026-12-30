@@ -357,7 +357,4 @@ where
 
 end Tests.X86
 
-/-- With arguments, it's the second program that `NativeStack.lean` starts. -/
-def main : List String → IO Unit
-  | ["too little stack", which] => Tests.Stack.second which
-  | _ => Tests.X86.main
+def main : IO Unit := Tests.X86.main

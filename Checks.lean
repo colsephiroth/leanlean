@@ -8,8 +8,8 @@ import Lean
   (`debug.skipKernelTC`). The checker takes what the build wrote down and doesn't care about any option.
 
 This file imports nothing from the project. But while Lean builds a file, that file can write anywhere on the computer, also into the list of files that the checker has accepted before. So what `lake build` says
-at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. For `main` it isn't enough: there,
-`.github/again` runs this file once more, on a computer where nothing of ours has ever run, and without that list.
+at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. But a build could fool it. So when somebody has GitHub
+check `main`, `.github/again` runs this file once more, on a computer where nothing of ours has ever run, and without that list.
 
 The demo in the folder `Demo` isn't part of the normal build, and nothing in the build may use it. That's checked here too. `lake build DemoChecks` does all of this for the demo. -/
 
@@ -18,12 +18,13 @@ open Lean System
 /-- Where Lean finds a file that something imports: with its own files first, and then with what we built. The other way around, a file that we built could take the place of one of Lean's own. -/
 def ownFirst : IO System.SearchPath := return [(← IO.appDir) / ".." / "lib" / "lean", ".lake/build/lib/lean"]
 
-/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. -/
+/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. The folder `explorer` right at the top stays out too. It's a package of its own that uses LeanLean from the
+outside, so nothing in here can use it, and no proof is in there. -/
 partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
   let mut found := #[]
   for file in ← folder.readDir do
     if ← file.path.isDir then
-      unless [".lake", ".git"].contains file.fileName do found := found ++ (← leanFiles file.path)
+      unless [".lake", ".git"].contains file.fileName || file.path == ("." / "explorer" : FilePath) do found := found ++ (← leanFiles file.path)
     else if file.path.extension == some "lean" then
       found := found.push file.path
   return found

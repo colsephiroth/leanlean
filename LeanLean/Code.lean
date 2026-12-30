@@ -161,7 +161,83 @@ theorem reg_takes {n g d room : Nat} (few : n ≤ N.limits.args) (le : g ≤ N.l
              rw [reg, N.rank_work _ few j (by omega)]; omega
   | _ => rcases (N.reg_rank few le lo hi _ ok).2 with h | h <;> simp only [Num.takes] <;> omega
 
-/-- The code for a number works it out, loads and stores nothing, and touches only its own registers. -/
+/-- The code for a number works it out, loads and stores nothing, and touches only its own registers.
+
+**Math:** the code for e puts the value of e in its register, stores nothing, and keeps every register in front of d
+
+**English:** the code for a sum like `(a + 5) * b` leaves the right number in the right register, on every chip. It touches no memory, and it doesn't disturb any number that's still needed.
+
+**Goal:** all code that the compiler writes works out numbers: the place to load from, what to store, what to compare. This says once, for all chips, that those numbers are the right ones.
+
+**If:**
+- `few`: no more values came in than there are registers for them.
+- `le`, `lo`: the numbers that the function got before are in registers of their own, all in front of `d`.
+- `hi`: if the sum needs registers to work in, there are enough from `d` on.
+- `ok`: the chip can do each operation in the sum, and the registers are enough for it.
+- `has`: what came in is in its registers.
+- `got`: what the function got before is in its registers too.
+
+**Proof:** a chip that says, for each single operation, which instructions do it, and that proves that they do. This proof doesn't know which chip it is.
+- `Compile.Num`: go by how the sum is put together.
+  Why: it's a number that's there already, a constant, or something made of smaller sums. So if it's right for the smaller ones, we only need to look at one operation.
+- `rk`, `one`: everything before that is still there.
+  Why: each piece only touches registers from its own place on. The proof keeps count of that for each of them.
+- `arg`: a number that came in, or that the function got before, needs no code.
+  Why: it's in its register already.
+  - `hi`: the register is one that really holds something.
+    Why: the compiler checked that before it wrote the code, and that check is in `ok`.
+  - `part 1`: no code runs, so it touches no memory.
+    Why: the code is empty.
+  - `part 2`: the number is in that register.
+    Why: `has` says so.
+  - `part 3`: and it isn't one of the registers further on.
+    Why: what came in has the first places.
+  - `part 4`: and no other register changes.
+    Why: again, the code is empty.
+- `got`: the same goes for a number that the function got before.
+  Why: it's in its register too.
+  - `hk`: the function has really got that one by now.
+    Why: the compiler checked it, and that check is in `ok`.
+  - `part 1`: no code runs, so it touches no memory.
+    Why: the code is empty.
+  - `part 3`: the register isn't one of those further on.
+    Why: what the function got has places in front of `d`.
+- `lit`: a constant takes one small step.
+  Why: the chip has the proof that its instructions put that number there.
+  - `hd`: there's a register for it.
+    Why: `ok` says that at least one is free.
+  - `end`: the chip puts the constant there.
+    Why: that's one of the small steps that each chip proves.
+- `two`: do the first of the two smaller sums, then the second one, and then the one operation with both results.
+  Why: the second one only uses registers further on. So the result of the first one stays where it is. The chip has the proof that its instructions give what `Op.eval` says, and that's what Lean
+  says. If the second number is a constant that fits in the instruction, it goes right in there.
+  - `okb, r1, oka`, `small, okb`: both smaller sums are fine too.
+    Why: the check that the compiler did goes through all of the sum, so it went through these two.
+  - `hd`, `hd'`: there's a register for the result.
+    Why: `ok` asks for one more than the smaller sums need.
+  - `h_1`: if the second one is a small constant, it goes right into the instruction.
+    Why: the chip has a proof for those instructions, `brief_right`.
+  - `h_2`: otherwise it gets a register of its own.
+    Why: that one is further on than the result of the first sum. So the first result is still there when the operation needs it.
+- `byte`: to keep only the lowest byte of a sum, do the sum first and then cut the rest off.
+  Why: the chip has a proof for that one instruction.
+  - `hd`: there's a register for it.
+    Why: the sum needs at least one, and the result can go there.
+  - `q, v, k`: the sum and the cut, one after the other, do the right thing.
+    Why: it's true for the smaller sum, and the chip has the proof for the rest.
+  - `part 3`: the result is where it should be.
+    Why: it goes in the register at `d`, and nothing went further on for good.
+- `not`: to turn all bits of a sum around, do the sum first, and then turn them.
+  Why: it goes the same way, with another instruction at the end.
+  - `hd`: there's a register for it.
+    Why: the sum needs at least one, and the result can go there.
+  - `q, v, k`: the sum and the instruction that turns the bits do the right thing.
+    Why: it's true for the smaller sum, and the chip has the proof for the rest.
+  - `part 3`: the result is where it should be.
+    Why: it goes in the register at `d`.
+
+That's one of the shared proofs. Loading, storing, choosing and calling go the same way: the chip proves one small step, and all the rest is proved once. What the instructions really do is our
+description of each chip, and that's not proved. -/
 theorem code_right {xs : List Word} (few : xs.length ≤ N.limits.args) {gs : List (Got 64)} {g : Nat} (e : Num) (d room : Nat) (s : N.Core × Mem 64)
     (le : g ≤ N.limits.room xs.length) (lo : g ≤ d) (hi : 0 < room → d + room ≤ N.limits.room xs.length) (ok : e.ok N.limits xs.length g room = true)
     (has : N.Has xs s.1) (got : N.HasGot xs.length gs g s.1) :
@@ -570,7 +646,64 @@ theorem Between.jump {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M :
   · rw [e]; intro i hi; rw [regs]; exact b.has i hi
   · rw [e]; intro k hk; rw [regs]; exact b.got k hk
 
-/-- **Calling a function**, another one or the same one. All that's used about it is what it promises. -/
+/-- **Calling a function**, another one or the same one. All that's used about it is what it promises.
+
+**Math:** if the state is right before the call and the other code Works for its argument, then it's right after the call, one step further on
+
+**English:** a function calls another one in the middle of its own work. Afterwards it has the answer, and everything that it still needs is where it was.
+
+**Goal:** a function of Lean's is hardly ever alone, and most of what it does is calling others. With this, each function gets its proof once, and everybody who calls it goes by the promise.
+
+**If:**
+- `b`: before the call, everything is as it has to be between two steps.
+- `room`, `free`: the code, the stack and the memory that came in don't share a box.
+- `even`: the stack pointer is at a place that the chip allows.
+- `count`: no more values came in than there are registers for them.
+- `there`, `begins`: the other function's code is in the same piece of code, from `begin` on.
+- `short`, `small`: the code and the stack are small enough, so every jump gets where it has to go.
+- `at_`: the call goes to `begin`.
+- `sits`: the instructions for this step are here.
+- `later`: another function's code comes behind this one's.
+- `enough`: there's enough stack for the call.
+- `lt0`, `le2`, `lt`: there are free registers for the answer, which is one or two numbers.
+- `few`: the other function takes no more values than there are registers for them.
+- `ok`: the compiler checked that the numbers for it can be worked out.
+- `answers`: the other function keeps its promise.
+- `true_`: the caller's account is right about the memory that it hands over.
+- `within`: the caller only hands over what it has.
+
+**Proof:** the other function's promise, and nothing else about it. The caller is somewhere in its code, and all is in order: its numbers are in their registers, and there's enough stack left.
+- `giveIn, lentIn`, `giveMine, lentMine, backPart, noTwice`: what the other function gets is in memory, and it's the caller's to give.
+  Why: the account has a line for this call, and that's what the line says.
+- `csp`, `r31`, `down16`, `enough₁`, `enough₂`, `stackIs`: the call fits on the stack.
+  Why: the compiler counted how much this function puts there and how much the other one needs. `omega` compares that with what there is.
+- `goes₁, v₁, sp₁, k₁, w₁, l₁, saved₁`, `path₁, loaded₁`, `pc₁`, `at₁`, `mem₁`: put away what has to survive, and get the argument ready.
+  Why: the other function may use the same registers. So the code puts what it still needs on its own part of the stack, and the argument in the registers where the other one looks for it. The chip
+  has the proof that this works.
+- `total`, `sits₁, sits`, `sits₂, sits₃`: a call is three pieces of code, one after the other: before it, the call itself, and behind it.
+  Why: that's how the compiler writes it.
+- `beginLt`, `callLong`, `callPos`, `able₂, l₂, w₂, does₂`, `e₁`, `path₂, loaded₂`, `mem₂`, `mem₂'`, `e₂`: the call instruction jumps there and leaves the address to come back to.
+  Why: on x86-64 that address goes on the stack, and on Arm in a register.
+- `theirStack`, `theirSlip`, `stackOk`, `slipOk`, `text₂`, `nwords`, `call`: this is a proper call, just as the promise wants it.
+  Why: the proof goes through the list. The other function's code is in memory. The argument is in place. The memory that it gets to keep, the memory that it's lent, and its part of the stack don't
+  overlap. And there's as much stack as it needs, because the compiler counted that before.
+- `path₄`, `ready₄, sp₄, kept₄`, `pc₄`, `result₄`, `loaded₄`: so it comes back with its answer.
+  Why: that's the promise. What happens in there doesn't matter to the caller. It's all safe, and it changes only the memory that it got.
+- `saved₄`: what was put away is still there.
+  Why: it's on the caller's part of the stack. The other function was never given that, so it didn't touch it.
+- `goes₅, w₅, l₅, sp₅, p₅, k₅, a₅, a₅', link₅, r₅`, `path₅, loaded₅`, `pc₅`, `m₅`, `e₆`: the code takes it back, and keeps the answer.
+  Why: now all registers are as they were, and the answer is in the next free one.
+- `all`: the three pieces of the run make one.
+  Why: each one begins where the one before it ends.
+- `rest₄`, `off'`: memory that isn't the caller's own is as it was.
+  Why: the caller only wrote to its own stack, and the other function only to what it got.
+- `part 2`: so everything is as it has to be, one step further on.
+  Why: that's a list too, and the steps above have each line of it.
+- `part 3`, `part 4`: and memory is what the account says: the answer is where the argument was, and the rest is as before.
+  Why: the promise says what the answer looks like in memory.
+
+After the call, everything is in order again, one step further. So for the rest of the proof, a call is a step like any other. If a function calls itself, its own promise for something smaller takes
+the place of the other function's. -/
 theorem Between.call {gs : List (Got 64)} {g off : Nat} {c : T.chip.Core} {m M : Mem 64} (b : Between K x whole place n s₀ gs g off c m M)
     (room : Rooms T whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
     (even : K.even (P.sp (K.get s₀.1))) (count : (Passed.words 64 x).length ≤ P.limits.args)
@@ -1096,7 +1229,77 @@ theorem at_cond {L : Limits} {xs : List Word} {n : Nat} {l : List Nat} {gs gs' :
   cases q <;> (simp only [Cond.at_, Cond.first, Cond.second] at a b; simp only [Cond.at_, Cond.holds]; rw [at_eval v _ a, at_eval v _ b])
 theorem at_same (l : List Nat) (q : Cond) : (q.at_ l).isSame = q.isSame := by cases q <;> rfl
 
-/-- **From one point of the function to another**, whichever way it goes. -/
+/-- **From one point of the function to another**, whichever way it goes.
+
+**Math:** if the function goes from tree t to tree e, then the code goes from the start of the code for t to the start of the code for e
+
+**English:** at each question, the machine code goes on where the function does: at the code for yes, or at the code for no.
+
+**Goal:** Lean's functions decide something nearly everywhere. This says once and for all that the code never takes the wrong branch, so nobody has to show it for each function.
+
+**If:**
+- `even`: the stack pointer is at a place that the chip allows.
+- `count`: no more values came in than there are registers for them.
+- `short`, `small`: the code and the stack are small enough, so every jump gets where it has to go.
+- `room`, `free`: the code, the stack and the memory that came in don't share a box.
+- `itself`, `there`: each function that this one calls is in the same code, and its place is known.
+- `takes`: this is the way that the function goes in Lean.
+- `b`, `le`: right now everything is as it has to be between two steps.
+- `ok`: the compiler checked that everything fits.
+- `gets`: what the function gets on that way is what the loads and the calls give.
+- `true_`, `within`: the account of memory has a line for each load, store and call, and the line is right.
+- `sits`: the code for this part of the function is here.
+- `later`: the functions that it calls come behind it.
+- `enough`: there's enough stack for each call on the way.
+
+**Proof:** the function as a tree. Each fork in it has a question, whether two numbers are the same or one is below the other. The code for yes comes right after the question, and the code for no
+after that.
+- `single`: one instruction alone is only its own bytes.
+  Why: that's how a list of instructions turns into bytes.
+- `ask`: at a question, the code works out both numbers, compares them, and ends up at the code for the answer.
+  Why: they end up in registers, the compare instruction leaves a note in the core, and the jump goes by that note.
+- `Compile.Numbers.code_right`: the code works out both numbers.
+  Why: they end up in registers, or one of them is right in the instruction. Nothing else that the function needs gets lost.
+- `Compile.Pieces.cond_right`: it compares them, and that gives the answer to the question.
+  Why: the compare instruction leaves a note in the core, and that note is the answer. For “the same”, it doesn't matter which number comes first.
+  Math: `(if q.isSame then v = w else v.toNat < w.toNat) ↔ q.holds xs gs` is v = w, or v < w ⇔ q is true for what came in
+- `step`: a small step takes the machine to where the next one begins.
+  Why: each kind of step has its own proof about its instructions. What's true between two steps is true again after it, and the rest of the way is shorter.
+  - `go`: once a step is right, the rest of the way goes by itself.
+    Why: what's left is a smaller tree, and for that one we already know it.
+  - `load`, `loadWord`: loading gives the number that Lean says is there.
+    Why: the account has a permission for that place, and it says what's there.
+  - `store`, `storeWord`: storing changes that one place and nothing else.
+    Why: the function owns it. Nobody else has a permission for it, so nothing that's true about the rest changes.
+  - `call`: a call comes back with its answer.
+    Why: that's the promise of the other function.
+  - `note`: working out a number touches no memory.
+    Why: only one register of our own changes.
+  - `forget`: moving the numbers that are still needed together loses none of them.
+    Why: each of them moves to a place that's free by then.
+- `yes`: if the answer is yes, it just goes on.
+  Why: the jump does nothing then, and the next byte is the first one of the code for yes.
+  - `c', path, b'`: we're at the code for yes.
+    Why: `ask` says so, because the answer is yes.
+  - `sits`: and that code is there.
+    Why: it's one part of the code for the fork.
+  - `c'', m'', M'', off', l', path', rest_`: on the way it's in, the rest goes the same way.
+    Why: behind a question there's only a smaller tree. So the proof goes on with that one, down to an answer.
+  - `part 1`: the two pieces of the run make one.
+    Why: the second one begins where the first one ends.
+- `no`: if it's no, it jumps over the code for yes.
+  Why: the jump goes exactly as far as that code is long. So it lands on the first byte of the code for no.
+  - `c', path, b'`: we're at the code for no.
+    Why: `ask` says so, because the answer is no.
+  - `sits`: and that code is there.
+    Why: it's the other part of the code for the fork.
+  - `c'', m'', M'', off', l', path', rest_`: on the way it's in, the rest goes the same way.
+    Why: there's only a smaller tree left here too.
+  - `part 1`: the two pieces of the run make one.
+    Why: the second one begins where the first one ends.
+
+Whichever way the function goes, the code goes too. `compile_def` then proves each way by itself. At each fork it has a proof for yes and one for no, and since the answer is one of the two, the claim
+holds for everything that can come in. -/
 theorem walk {gs : List (Got 64)} {start : Option Nat → Nat} {fns : List Fn} (even : K.even (P.sp (K.get s₀.1))) (count : (Passed.words 64 x).length ≤ P.limits.args)
     (short : whole.length < P.reach) (small : n < 2 ^ 31)
     (room : Rooms T whole place (Mine x n s₀) (Loan x whole place s₀)) (free : ∀ a, T.stack s₀.1 n a → ¬ (Passed.memory x).Has a ∧ ¬ Passed.Lends x a)
@@ -1533,8 +1736,49 @@ theorem Way.arrive (K : Speaks P.toChip P.calls T) {p : Whole} {x : α} {gs : Li
     takes b₀ (Nat.zero_le _) (by rw [count]; exact ok.2) gets true_ within (by rw [code_]; exact ⟨[], rest, whole_, rfl⟩)
     (fun f hf => by rw [code_, Nat.zero_add]; exact (there f hf).2.2) enough
 
-/-- **The compiler is right**, for each way through a function that ends with an answer. Take an account of permissions that has what the function does with
-memory on that way, and a line in it for the memory of `y`. If the numbers at the end are those of `y`, then the code gives back `y`, and it's Safe. -/
+/-- **The compiler is right**, for each way through a function that ends with an answer. Take an account of permissions that has what the function does with memory on that way, and a line in it for the
+memory of `y`. If the numbers at the end are those of `y`, then the code gives back `y`, and it's Safe.
+
+**Math:** if one way through the function ends with the numbers of y, and every step on it had the right to the memory it used, then Works(bytes, x, y, n)
+
+**English:** the machine code that the compiler makes gives back what the function says, uses at most `n` boxes of stack and touches no other memory. That goes for every function that it can read, not
+just for one of them.
+
+**Goal:** if this weren't proved once for all functions, somebody would have to think up a proof for each one in Lean's source.
+
+**If:**
+- `w`: this is one way through the function, and it ends with an answer.
+- `gives`: the numbers at the end of it are the numbers of `y`.
+- `ledger`: there's an account of who may use which memory on that way, with the newest line first.
+- `is`: read from the oldest line on, it has what the function does on this way.
+- `hi`: the account has a line, number `i`, for the memory that `y` is in.
+- `memory`: what that line says is what `y` looks like in memory.
+- `over`: `y` has nothing in it that's only lent.
+
+**Proof:** the steps on this way, with the numbers of the answer at the end. The account of who may use which memory. And a chip, with a proof for each kind of small step that its instructions do that
+step.
+- `Compile.Account.right`: the account is never wrong about memory.
+  Why: it begins with the memory that came in, and there are only a few rules for changing it. The proof goes through them, and each one keeps this true: what a permission says is what's in memory, no
+  two permissions share a box, and no box is in there that wasn't there at the start.
+- `Compile.Pieces.Between`: write down what has to be true between two steps.
+  Why: the core is at the right place in the code. What came in is still in its registers, and so is everything that the function got on the way. The stack pointer and the caller's registers are as
+  they were at the start. And memory is what the account says. When somebody calls the code, all of that is true.
+- `Compile.Pieces.walk`: each step keeps it true.
+  Why: take the instructions for one step and run them. The chip has a proof that they do what the step says. They touch only the boxes that the account allows, and nothing that the list above is
+  about gets lost. What an instruction does is our description of the chip. Nobody can prove that the metal does the same.
+- `Compile.Pieces.cond_right`: at a question, the code goes the same way as the function.
+  Why: the code compares the two numbers. If the answer is yes, it goes on with the next instruction, and that's where the code for yes is. If it's no, it jumps over that, to the code for no.
+- `Compile.Pieces.Between.call`: a call to another function counts as one step.
+  Why: all that's known about the other function is its promise, and that's enough: it comes back with its answer, and changes only what it was given.
+- `Compile.Pieces.Way.arrive`: so the code gets to the end of the way.
+  Why: it's true at the start and each step keeps it true, so it's true at the end. That's the longest part of the compiler's proof, and most of it is about where each piece of the code starts.
+- `Compile.Pieces.answer_ok`: it puts the answer where the caller looks for it.
+  Why: the last instructions work out the numbers of the answer and put them in the right registers. They touch no memory.
+- `end`: and it goes back to the caller.
+  Why: the address to go back to was left by the caller. It's still there, because the function doesn't own that place, and so it never wrote to it. The return instruction goes there.
+
+The core is back at the caller, the registers have the answer, and memory has what the account says. Every step on the way was allowed. Lean's `omega` does the sums with places and lengths by itself,
+and the rest is written out. -/
 theorem Way.done (K : Speaks P.toChip P.calls T) {p : Whole} {β : Type} [Passed β] {x : α} {y : β} {gs : List (Got 64)} {n : Nat} {ws : List (Act 64)} {g : Nat} {answer : List Num}
     (w : Way P T p x gs n ws g (.done answer)) (gives : answer.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 y)
     {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)
@@ -1590,8 +1834,49 @@ theorem Way.done (K : Speaks P.toChip P.calls T) {p : Whole} {β : Type} [Passed
   · rw [e₃, sp₃, sp]
   · rw [e₃, r₃ q (.inr (K.keeps_theirs q hq))]; exact (k₂ q (K.keeps_theirs q hq)).trans (b₁.kept q (.inl hq))
 
-/-- **And for each way that ends by starting all over**, with `x'` in place of `x`. If the code gives back `y` for `x'`, then it does for `x`. No stack is used up on the
-way, so it doesn't matter how often that happens. -/
+/-- **And for each way that ends by starting all over**, with `x'` in place of `x`. If the code gives back `y` for `x'`, then it does for `x`. No stack is used up on the way, so it doesn't matter how
+often that happens.
+
+**Math:** if one way through the function ends with starting over with x′, and Works(bytes, x′, y, n′) with n′ ≤ n, then Works(bytes, x, y, n)
+
+**English:** one turn of a loop hands over to the next one. Lean already knows that something gets smaller each time, so that gets to an end.
+
+**Goal:** Lean may go through a loop once or a million times, depending on your file. One proof has to be good for all of that.
+
+**If:**
+- `w`: this is one way through the function, and it ends with starting over.
+- `gives`: the numbers at the end of it are the numbers of `x'`.
+- `ledger`: there's an account of who may use which memory on that way, with the newest line first.
+- `is`: read from the oldest line on, it has what the function does on this way.
+- `hi`: the account has a line, number `i`, for the memory that `x'` is in.
+- `memory`: what that line says is what `x'` looks like in memory.
+- `loans`: everything that `x'` may only look at was lent to `x` already.
+- `less`: the next turn doesn't need more stack than this one has.
+- `next`: for `x'`, the code gives back `y`.
+
+**Proof:** one way through the function that ends with starting over. And the promise for `x'`: call the code with it, and it comes back with `y`.
+- `r`: the account is never wrong about memory.
+  Why: it begins with the memory that came in, and each rule for changing it keeps it right.
+- `mine`: the memory of `x'` is part of what came with `x`.
+  Why: it's one of the lines in the account, and the account never has a box that wasn't there at the start.
+- `runs`: the turn runs, and then the promise for `x'` counts. So the code comes back with `y`.
+  Why: at the end of the turn, everything is as if somebody had just called the code with `x'`. A promise holds for every call, and it doesn't matter that nobody made this one. The steps below say how
+  the turn goes.
+- `Compile.Pieces.Way.arrive`: the turn itself goes like any other way through a function.
+  Why: that's the same proof as for a way that ends with an answer, up to its last step.
+- `Compile.Pieces.again_right`: the code puts `x'` where `x` was, and jumps back to its first byte.
+  Why: it works out all the new numbers first, and only then puts each one in its register. So no number gets lost while another one still needs it. A jump changes nothing but the place in the code.
+- `Compile.Enters`: now everything is as if somebody had just called the code with `x'`.
+  Why: the proof goes through all that a call needs. The code is still in memory, because it never wrote there. The memory of `x'` is part of what came with `x`. The stack pointer is where it was, so
+  there's as much stack as before. And the address to go back to is still there.
+- `Compile.Path.trans`: the two runs, one behind the other, are one run for `x`.
+  Why: what the second part may write to is part of what the first one may write to, so the whole run is safe. And no stack got used up on the way. So it doesn't matter how many turns there are.
+- `yours`: what's in the answer is the function's to give away.
+  Why: `next` says so for `x'`, and what `x'` had was part of what `x` had.
+- `over`: nothing in the answer is only lent.
+  Why: `next` says so too.
+
+The code gives `y` for `x` too. This alone doesn't say that a loop ever ends. That's the next one. -/
 theorem Way.again (K : Speaks P.toChip P.calls T) {p : Whole} {β γ : Type} [Passed β] [Passed γ] {x : α} {x' : γ} {y : β} {gs : List (Got 64)} {n n' : Nat} {ws : List (Act 64)} {g : Nat}
     {args : List Num} (w : Way P T p x gs n ws g (.again args)) (gives : args.map (·.eval (Passed.words 64 x) gs) = Passed.words 64 x')
     {done : List (Act 64)} {held : List (Erased (Piece 64))} (ledger : Ledger (Passed.memory x) (Passed.lent x) done held) (is : done.reverse = ws)

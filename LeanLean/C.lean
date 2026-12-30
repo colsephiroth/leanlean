@@ -46,7 +46,8 @@ def x64 : Computer where
   name   := "x86-64"
   triple := "x86_64-unknown-linux-gnu"
   number := 62
-  flags  := #["-fcf-protection=none"]
+  -- The first one leaves out a mark at the beginning for a check that Linux doesn't do for our bytes. The other one is about the stack, and it's explained below.
+  flags  := #["-fcf-protection=none", "-mllvm", "-no-x86-call-frame-opt"]
 
 def arm64 : Computer where
   name   := "Arm"
@@ -160,18 +161,34 @@ be longer than a page. Then the C lands behind the page, in memory that belongs 
   Those come on top, and then a step can still be a bit longer than a page.
 - `-fstack-usage` makes it write down if a function's piece of the stack grows while it runs, as it does for `uint8_t t[n]` and `alloca`. That gets refused. On x86-64, Clang doesn't touch all of it if such a
   piece has to begin at a round address, or if a big structure gets handed over after it. And `stack n` is one number for every argument, so it could hardly be right.
+- `-mllvm -no-x86-call-frame-opt` is only for x86-64. If some call in a function has more numbers than fit in registers, Clang likes to put them on the stack one by one, and goes down for each call by itself. Then
+  it also goes down by itself for a big structure that gets handed over, and doesn't touch that. With this, it goes down for all calls at once, right at the beginning, where it touches the stack.
 
 Assembly inside the C can still move the stack pointer by itself. If it says so, the C compiler refuses it, and if it doesn't, nobody notices. -/
 
-/-- Let the C compiler turn a bit of C into the bytes of the function called `name`. -/
-private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte)) :=
+/-- How much of the stack each function takes for itself, as the C compiler writes it down: `code.c:1:10:square	0	static`. This gives back the most. -/
+private def mostOf (said : String) : Except String Nat := do
+  let mut most := 0
+  for line in said.splitOn "\n" do
+    if line.isEmpty then continue
+    let [_, size, how] := line.splitOn "\t" | throw s!"I can't read what the C compiler wrote about the stack: {line}"
+    if how.startsWith "dynamic" then
+      throw "Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack \
+        without anybody noticing. Give the array a fixed size."
+    let some n := size.toNat? | throw s!"I can't read what the C compiler wrote about the stack: {line}"
+    most := max most n
+  return most
+
+/-- Let the C compiler turn a bit of C into the bytes of the function called `name`. The number is how much of the stack one function in there takes at least, itself or another one that it calls. -/
+private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte × Nat)) :=
   IO.FS.withTempDir fun dir => do
     let o := dir / "code.o"
-    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
-      if ((← IO.FS.readFile (dir / "code.su")).splitOn "\tdynamic").length ≠ 1 then
-        return .error "Its piece of the stack grows while it runs, like for an array with a size that isn't fixed. Then nobody can say beforehand how much it needs, and it could go past the end of the stack \
-          without anybody noticing. Give the array a fixed size."
-      return functionIn computer (← IO.FS.readBinFile o) name
+    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fno-jump-tables", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
+      let said ← IO.FS.readFile (dir / "code.su")
+      let o ← IO.FS.readBinFile o
+      return do
+        let most ← mostOf said
+        return (← functionIn computer o name, most)
 
 /-! ### Numbers that don't fill a register
 
@@ -194,6 +211,17 @@ C itself says what comes out of that: a `uint64_t` fills the register. The C com
 way around. Ours always come with zeros in front, and that's more than the rules ask for. But Clang takes it for granted that an `int8_t` comes with its sign in front, and so does code for a
 `char`. Here that gets sorted out by C too.
 
+### Structures
+
+Ours puts each number of a structure in a register of its own, one after the other. C doesn't: it packs two `uint32_t` into one register, and a structure of more than 16 bytes comes on the stack, or behind an
+address on Arm. If one that takes two registers finds only one left, all of it goes on the stack. So the function around it gets the numbers one by one, and lets C put the structure together:
+
+```
+uint64_t leanlean_call(uint64_t a0, uint64_t a1) { return (uint64_t)add((struct two){a0, a1}); }
+```
+
+Whatever C does with a structure after that, it does on both sides of the call, and the C compiler makes that call disappear.
+
 Nobody has to trust this. It's a way to get bytes for which the condition can be true. -/
 
 /-- What C calls the whole numbers that fit in a register, and if they fill it. -/
@@ -204,8 +232,10 @@ private def wholeNumbers : List (String × Bool) := [("_Bool", false), ("char", 
 private inductive Kind where
   | number (fills : Bool)
   | address
-  /-- With the type of each field. -/
-  | struct (fields : Array Kind)
+  /-- With the name and the type of each field. -/
+  | struct (fields : Array (String × Kind))
+  /-- A number that takes two registers. -/
+  | wide
   | nothing
   | other
   deriving Inhabited
@@ -228,46 +258,91 @@ private partial def meantBy? (j : Json) : Option String :=
   | some d => some (textOf d "id")
   | none => (Said.of j).all.findSome? meantBy?
 
+/-- Is this the type of an address? `uint8_t *[2]` is two of them in a row, and that's something else. For an address of something longer, like a function, the `*` stands in brackets: `uint64_t (*)(uint64_t)`. -/
+private def isAddress (type : String) : Bool :=
+  let type := ["const", "volatile", "restrict", "__restrict"].foldl (fun t word => t.replace word "") type
+  type.trimAsciiEnd.endsWith "*" || (type.splitOn "*)").length > 1
+
 private partial def Said.kindOf (c : Said) (type : String) (deep : Nat := 4) : Kind :=
+  let pointer := isAddress type
   let type := (type.replace "const " "").replace "volatile " ""
   let struct (is : Json → Bool) : Kind :=
     match c.all.find? fun d => textOf d "kind" == "RecordDecl" && textOf d "tagUsed" == "struct" && (d.getObjValAs? Bool "completeDefinition").toOption == some true && is d with
     | some d => if deep = 0 then .other else
-      .struct <| (Said.of d).all.filter (textOf · "kind" == "FieldDecl") |>.map fun f => if (f.getObjVal? "isBitfield").toOption.isSome then .other else c.kindOf (typeIn f) (deep - 1)
+      .struct <| (Said.of d).all.filter (textOf · "kind" == "FieldDecl") |>.map fun f =>
+        (textOf f "name", if (f.getObjVal? "isBitfield").toOption.isSome || (textOf f "name").isEmpty then .other else c.kindOf (typeIn f) (deep - 1))
     | none => .other
-  if type.contains '*' then .address
+  if pointer then .address
   else if type == "void" then .nothing
-  else if type == "__int128" || type == "unsigned __int128" then .struct #[.number true, .number true]
+  else if type == "__int128" || type == "unsigned __int128" then .wide
   else if let some (_, fills) := wholeNumbers.find? (·.1 == type) then .number fills
   else if type.startsWith "enum " then .number false
   else if let some d := c.all.find? fun d => textOf d "kind" == "TypedefDecl" && textOf d "name" == type then
     if (typeIn d).startsWith "struct " then struct fun s => some (textOf s "id") == meantBy? d
     else if deep = 0 then .other else c.kindOf (typeIn d) (deep - 1)
-  else if type.startsWith "struct " then struct fun s => "struct " ++ textOf s "name" == type
+  else if type.startsWith "struct " then
+    -- One without a name of its own goes by the name that a `typedef` gives it.
+    let named := c.all.find? fun d => textOf d "kind" == "TypedefDecl" && "struct " ++ textOf d "name" == type
+    if c.all.any fun s => textOf s "kind" == "RecordDecl" && "struct " ++ textOf s "name" == type then struct fun s => "struct " ++ textOf s "name" == type
+    else match named with | some d => struct fun s => some (textOf s "id") == meantBy? d | none => .other
   else .other
 
 /-- Does an answer like this fill every register that it comes back in? A structure of up to two numbers comes back in one register each if they take eight boxes each. -/
 private def Kind.fills : Kind → Bool
   | .number f => f
-  | .address => true
-  | .struct fs => 0 < fs.size && fs.size ≤ 2 && fs.all fun | .number f => f | .address => true | _ => false
-  | .nothing => true
+  | .address | .wide | .nothing => true
+  | .struct fs => 0 < fs.size && fs.size ≤ 2 && fs.all fun | (_, .number f) => f | (_, .address) => true | _ => false
   | .other => false
 
+/-- How many registers it takes in our way of handing over values, one for each number. -/
+private partial def Kind.count : Kind → Nat
+  | .number _ | .address => 1
+  | .wide => 2
+  | .struct fs => (fs.map (·.2.count)).sum
+  | .nothing | .other => 0
+
+/-- Put an argument of the type `type` together from the numbers `a…`, beginning with `next`. `place` says which part of the argument this is, like `.first.size`. There's nothing if a part of it is of a kind that
+we don't hand over. -/
+private partial def Kind.from? (k : Kind) (type place : String) (next : Nat) : Option String :=
+  match k with
+  | .number _ => some s!"a{next}"
+  | .address => some s!"(__typeof__((({type}*)0)->{place.drop 1}))a{next}"
+  | .struct fs => do
+    let mut parts := #[]
+    let mut next := next
+    for (name, k) in fs do
+      parts := parts.push (← k.from? type s!"{place}.{name}" next)
+      next := next + k.count
+    let inside := "{" ++ ", ".intercalate parts.toList ++ "}"
+    return if place.isEmpty then s!"({type}){inside}" else inside
+  | .wide | .nothing | .other => none
+
+/-- C that gets and gives whole registers, and how many of them. -/
+private structure Around where
+  source : String
+  takes  : Nat
+  gives  : Nat
+
 /-- The C with a function around `name` that gets and gives whole registers. An answer that's a number becomes an `answer` first, the way C turns one number into another. -/
-private def wrapped (c : Said) (source name answer : String) : Except String String := do
+private def wrapped (c : Said) (source name answer : String) : Except String Around := do
   let some f := c.all.findRev? fun d => textOf d "kind" == "FunctionDecl" && textOf d "name" == name | throw s!"There's no function called '{name}' in it."
+  if (f.getObjValAs? Bool "variadic").toOption == some true then throw s!"'{name}' can get any number of things. So far C can only get a fixed number of them."
   let mut takes := #[]
+  let mut gets := #[]
   for p in (Said.of f).all do
     unless textOf p "kind" == "ParmVarDecl" do continue
-    let type := typeIn p
     let own := textOf ((p.getObjVal? "type").toOption.getD .null) "qualType"
-    match c.kindOf type with
-    | .number _ => takes := takes.push s!"uint64_t a{takes.size}"
-    | .address | .struct _ => takes := takes.push s!"__typeof__({own}) a{takes.size}"
-    | _ => throw s!"'{name}' gets a '{own}'. So far C can only get whole numbers, addresses and structures of those."
-  let type := (((typeIn f).splitOn " (").head!)
-  let call := s!"{name}({", ".intercalate ((List.range takes.size).map fun i => s!"a{i}")})"
+    let kind := c.kindOf (typeIn p)
+    let type := s!"__typeof__({own})"
+    if kind matches .address then
+      gets := gets.push s!"a{takes.size}"
+      takes := takes.push s!"{type} a{takes.size}"
+    else
+      let some it := kind.from? type "" takes.size | throw s!"'{name}' gets a '{own}'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those."
+      gets := gets.push it
+      for _ in [0:kind.count] do takes := takes.push s!"uint64_t a{takes.size}"
+  let type := ((typeIn f).takeWhile (· ≠ '(')).trimAsciiEnd.copy
+  let call := s!"{name}({", ".intercalate gets.toList})"
   let kind := c.kindOf type
   let (gives, back) ← match kind with
     | .number _ => pure ("uint64_t", s!"return ({answer}){call};")
@@ -277,19 +352,35 @@ private def wrapped (c : Said) (source name answer : String) : Except String Str
         throw s!"'{name}' answers with a '{type}'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, \
           or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t."
       pure (s!"__typeof__({type})", s!"return {call};")
-  return "\n".intercalate ["#pragma clang attribute push(__attribute__((internal_linkage)), apply_to = function)", source, "#pragma clang attribute pop",
-    s!"{gives} {around}({if takes.isEmpty then "void" else ", ".intercalate takes.toList}) \{ [[clang::always_inline]] {back} }", ""]
+  -- With a wish of its own for where the parts lie, a structure could still come back in memory.
+  let size := s!"_Static_assert(sizeof(__typeof__({type})) == {8 * kind.count}, \"the parts of the answer have to lie next to each other\");"
+  return {
+    source := "\n".intercalate <| ["#pragma clang attribute push(__attribute__((internal_linkage)), apply_to = function)", source, "#pragma clang attribute pop"] ++
+      (if kind matches .struct _ then [size] else []) ++
+      [s!"{gives} {around}({if takes.isEmpty then "void" else ", ".intercalate takes.toList}) \{ [[clang::always_inline]] {back} }", ""]
+    takes := takes.size, gives := kind.count }
 where around := "leanlean_call"
 
+/-- What comes out of a bit of C. -/
+structure FromC where
+  bytes : List Byte
+  /-- How many registers it takes the arguments from. -/
+  takes : Nat
+  /-- How many registers it puts the answer in. -/
+  gives : Nat
+  /-- One function in there takes this much of the stack for itself, so it can't do with less. It can need more: this leaves out other functions that are at work at the same time, and up to 128 boxes below the
+  stack pointer on x86-64. -/
+  stack : Nat
+
 /-- Let Lean's own C compiler turn a bit of C into bytes. They get and give whole registers, and `answer` is what C calls the type of the Lean function's answer. -/
-def compileC (computer : Computer) (source name answer : String) : IO (Except String (List Byte)) := do
+def compileC (computer : Computer) (source name answer : String) : IO (Except String FromC) := do
   -- First just as it is. If there's anything wrong with it, that's about the C that somebody wrote.
   if let .error why ← bytesOfC computer source name then return .error why
   let around ← clang computer source #["-fsyntax-only", "-Xclang", "-ast-dump=json"] fun said => return do
     wrapped (.of (← Json.parse said)) source name answer
   match around with
   | .error why => return .error why
-  | .ok around => bytesOfC computer around "leanlean_call"
+  | .ok around => return (← bytesOfC computer around.source "leanlean_call").map fun (bytes, stack) => { bytes, takes := around.takes, gives := around.gives, stack }
 
 /-- What C calls the type of an answer. Everything that isn't a smaller number fills its register. -/
 partial def smallInC (type : Expr) : MetaM String := do
@@ -303,36 +394,7 @@ partial def smallInC (type : Expr) : MetaM String := do
   if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do smallInC (← Meta.inferType (.proj c i x))
   return "uint64_t"
 
-def cCode (computer : Computer) (f n : Syntax) (source : TSyntax `str) (stack : Nat) : CommandElabM Unit := do
-  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
-  if (computer.callee? (← getEnv) name).isSome then throwErrorAt f "'{name}' has machine code already."
-  unless stack < 2 ^ 31 do throwErrorAt n "That's more stack than a function may ask for."
-  let symbol := (getExternNameFor (← getEnv) `c name).getD name.getString!
-  let answer ← liftTermElabM do Meta.forallTelescopeReducing (← getConstInfo name).type fun _ type => smallInC type
-  let bytes ← match ← compileC computer source.getString symbol answer with
-    | .ok bytes => pure bytes
-    | .error why => throwErrorAt source why
-  let code := name ++ computer.names ++ `code
-  liftCoreM do
-    addAndCompile <| .defnDecl
-      { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := toExpr bytes
-        hints := .abbrev, safety := .safe }
-    addDocStringCore code s!"What a C compiler made of the C code for `{name}`. Nobody has proved that it does what `{name}` says."
-  modifyEnv (callees.addEntry · (name ++ computer.names, { stack, isC := true, trusts := #[name] }))
-
-/-- `c_code f stack n := "…"` says that this bit of C is the code for the Lean function `f`, and that it needs `n` boxes of the stack at most. It makes
-`f.code`, the bytes that Lean's own C compiler turns it into. `c_code f for arm stack n := "…"` does the same for a 64-bit Arm, and makes `f.arm.code`.
-
-Nobody proves here that the C does what `f` says. Any claim that rests on it has that as a condition.
-
-Nobody checks `n` either. All of the C's own data counts, also the parts that it never uses, because the C touches the stack on its way down. If there's less stack left than it needs, Linux stops the program.
-
-The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. A number can have any type in C that it fits in, like
-`uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. Two numbers come back as a structure of two that take 8 bytes each. -/
-elab (name := cCodeCmd) "c_code " f:ident &" stack " n:num " := " source:str : command => cCode x64 f n source n.getNat
-
-@[inherit_doc cCodeCmd]
-elab "c_code " f:ident " for " &"arm" &" stack " n:num " := " source:str : command => cCode arm64 f n source n.getNat
+/-! The command itself, `c_code`, is in `Compile.lean`. It has to know how many registers the Lean function takes. -/
 
 /-! ## What does a claim trust? -/
 

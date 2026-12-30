@@ -255,7 +255,106 @@ example : withSign.code = [0x48, 0x0f, 0xbe, 0xc7, 0xc3] := rfl
 compile_def lowOnes trusting lowByte lowTwo lowFour
 compile_def smallOnes trusting lowByte atMost64 nextByte withSign
 
-/-! Not everything can be cleared like that. If an answer is made of two numbers, C puts each in a register of its own only if they take 8 bytes each. For anything else, there's an error. -/
+/-! ## C with structures
+
+Ours puts each number in a register of its own. C packs two `uint32_t` into one register, and a structure of three `uint64_t` goes on the stack. So the function around it gets the numbers one by one and lets C put
+the structures together. Without that, `plusFive 40` was 40, and not 45. -/
+
+c_code addTwo stack 0 := "struct two { uint32_t a, b; }; uint64_t addTwo(struct two t) { return (uint64_t)t.a + t.b; }"
+c_code lineOf stack 0 := "typedef struct { uint64_t a, b, c; } line; uint64_t lineOf(line t) { return t.a * t.b + t.c; }"
+c_code mixed stack 0 := "
+  struct inside { uint64_t b; uint16_t c; };
+  struct outside { uint8_t a; struct inside in; };
+  uint64_t mixed(const struct outside t, uint64_t d, _Bool e) { return t.a + t.in.b * 3 + t.in.c * 5 + d * 7 + e; }"
+
+/-- This is what a function of two numbers would be too: `mov ecx, esi`, `mov eax, edi`, `add rax, rcx` and `ret`. -/
+example : addTwo.code = [0x89, 0xf1,  0x89, 0xf8,  0x48, 0x01, 0xc8,  0xc3] := rfl
+
+compile_def plusFive trusting addTwo
+compile_def structures trusting lineOf mixed
+
+/-- A block as a structure: its size, and the address of the first box. -/
+@[noinline] def startOf (b : @& Buf) (h : 0 < b.size) (_ : b.size < 2 ^ 64) : UInt8 := b.get 0 h
+c_code startOf stack 0 := "struct block { uint64_t size; const uint8_t* address; }; uint8_t startOf(struct block b) { return b.address[0]; }"
+
+/-! C has to take as many numbers as the Lean function has, and answer with as many. With one more, it would calculate with whatever is in that register. -/
+
+@[noinline] def other (x : UInt64) : UInt64 := x
+/-- error: This C gets 2 numbers, and 'Tests.X86.other' gets 1. An address counts as one, and a block as two: how long it is, and where it is. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t other(uint64_t x, uint64_t y) { return x + y; }"
+/-- error: This C gets 0 numbers, and 'Tests.X86.other' gets 1. An address counts as one, and a block as two: how long it is, and where it is. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t other(void) { return 0; }"
+/-- error: This C answers with 2 numbers, and 'Tests.X86.other' with 1. -/
+#guard_msgs in
+c_code other stack 0 := "struct two { uint64_t a, b; }; struct two other(uint64_t x) { return (struct two){x, x}; }"
+/-- error: This C answers with 0 numbers, and 'Tests.X86.other' with 1. -/
+#guard_msgs in
+c_code other stack 0 := "void other(uint64_t x) { }"
+/-- error: 'other' can get any number of things. So far C can only get a fixed number of them. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t other(uint64_t x, ...) { return x; }"
+/-- error: 'other' gets a 'unsigned __int128'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t other(unsigned __int128 x) { return x; }"
+/-- error: 'other' gets a 'struct rows'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+#guard_msgs in
+c_code other stack 0 := "struct rows { uint8_t* row[2]; }; uint64_t other(struct rows x) { return x.row[1] - x.row[0]; }"
+
+@[noinline] def seven (a b c d e f g : UInt64) : UInt64 := a ^^^ b ^^^ c ^^^ d ^^^ e ^^^ f ^^^ g
+/-- error: 'Tests.X86.seven' gets 7 numbers, and so far I can only hand over 6. -/
+#guard_msgs in
+c_code seven stack 0 := "uint64_t seven(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t g) { return a ^ b ^ c ^ d ^ e ^ f ^ g; }"
+
+/-! The number of numbers isn't enough. A part of a structure can also be of a kind that nothing here knows, and then there's an error too. -/
+
+/-- error: 'other' gets a 'struct bits'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+#guard_msgs in
+c_code other stack 0 := "struct bits { uint64_t low : 5; }; uint64_t other(struct bits x) { return x.low; }"
+/--
+error: 'other' answers with a 'struct bits'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+-/
+#guard_msgs in
+c_code other stack 0 := "struct bits { uint64_t low : 5; }; struct bits other(uint64_t x) { return (struct bits){x}; }"
+/--
+error: 'other' answers with a 'union either'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+-/
+#guard_msgs in
+c_code other stack 0 := "union either { uint64_t all; uint8_t low; }; union either other(uint64_t x) { return (union either){.low = x}; }"
+
+/-! If C answers with a larger number than the Lean function, C itself makes it smaller, the way it always does. Here that's `movzx eax, dil` and `ret` again. -/
+@[noinline] def lowAgain (x : UInt64) : UInt8 := x.toUInt8Wrapping
+c_code lowAgain stack 0 := "uint64_t lowAgain(uint64_t x) { return x; }"
+example : lowAgain.code = lowByte.code := rfl
+
+/-! ## Other C that gets an error -/
+
+/-- error: It has memory of its own (.bss). Nobody hands that over in a call, so the condition would be false. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t last[9]; uint64_t other(uint64_t x) { return x; }"
+/-- error: There should be one function in it, called 'other', and this has 'another'. -/
+#guard_msgs in
+c_code other stack 0 := "uint64_t another(uint64_t x) { return x; } uint64_t other(uint64_t x) { return x; }"
+/--
+error: The C compiler says:
+/code.c:1:39: error: unused variable 'y' [-Werror,-Wunused-variable]
+    1 | uint64_t other(uint64_t x) { uint64_t y; return x; }
+      |                                       ^
+1 error generated.
+-/
+#guard_msgs in
+c_code other stack 0 := "uint64_t other(uint64_t x) { uint64_t y; return x; }"
+/-- error: That's more stack than a function may ask for. -/
+#guard_msgs in
+c_code other stack 2147483648 := "uint64_t other(uint64_t x) { return x; }"
+/-- error: 'Tests.square' has machine code already. -/
+#guard_msgs in
+c_code square stack 0 := "uint64_t square(uint64_t x) { return x * x; }"
+
+/-! ## What C can't answer with
+
+Not everything can be cleared like that. If an answer is made of two numbers, C puts each in a register of its own only if they take 8 bytes each. For anything else, there's an error. -/
 
 @[noinline] def bothOf (x : UInt64) : UInt64 × UInt8 := (x, x.toUInt8Wrapping)
 /--
@@ -263,10 +362,15 @@ error: 'bothOf' answers with a 'struct two'. That can leave something else in a 
 -/
 #guard_msgs in
 c_code bothOf stack 0 := "struct two { uint64_t x; uint8_t low; }; struct two bothOf(uint64_t x) { return (struct two){x, x}; }"
+/--
+error: 'bothOf' answers with a 'struct three'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+-/
+#guard_msgs in
+c_code bothOf stack 0 := "struct three { uint64_t x, low, more; }; struct three bothOf(uint64_t x) { return (struct three){x, x, x}; }"
 c_code bothOf stack 0 := "typedef struct { uint64_t x, low; } two; two bothOf(uint64_t x) { return (two){x, (uint8_t)x}; }"
 
 @[noinline] def halfOf (x : UInt64) : UInt64 := x >>> 1
-/-- error: 'halfOf' gets a 'float'. So far C can only get whole numbers, addresses and structures of those. -/
+/-- error: 'halfOf' gets a 'float'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
 #guard_msgs in
 c_code halfOf stack 0 := "uint64_t halfOf(float x) { return (int)x; }"
 
@@ -279,6 +383,55 @@ c_code roomy stack 200016 := "uint64_t roomy(uint64_t x) { uint8_t t[200000]; ui
 
 /-- It goes down 2,048 boxes at a time, and writes a 0 there each time, before it goes any further: `sub rsp, 2048`, `mov qword ptr [rsp], 0`, `cmp rsp, r11` and `jne` back to the first of them. -/
 example : (roomy.code.drop 10).take 20 = [0x48, 0x81, 0xec, 0x00, 0x08, 0x00, 0x00,  0x48, 0xc7, 0x04, 0x24, 0x00, 0x00, 0x00, 0x00,  0x4c, 0x39, 0xdc,  0x75, 0xec] := rfl
+
+/-! C can also go down later: when it hands over a big structure, it puts a copy of it on the stack. If some other call in the same function has more than six numbers, Clang used to go down for each call by itself, and
+didn't touch the stack on the way to the copy. `c_code` tells it to go down for all calls at once, at the beginning. `NativeStack.lean` runs this one too. -/
+
+c_code handsLots stack 200032 := "
+  struct big { uint8_t t[100000]; };
+  static __attribute__((noinline)) uint64_t sum(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t g, uint64_t h) { return a + b * c + d * e + f * g + h; }
+  static __attribute__((noinline)) uint64_t get(uint64_t i, struct big b) { return b.t[i & 1023]; }
+  uint64_t handsLots(uint64_t x) {
+    struct big b;
+    for (uint64_t i = 0; i < 1024; i++) { __asm__(\"\"); b.t[i] = 7; }
+    return sum(x, 1, 2, 3, 4, 5, 6, 0) + get(x, b) + sum(1, 2, 3, 4, 5, 6, 7, x);
+  }"
+
+/-! The number after `stack` is somebody's word. But it can't be less than what the C compiler itself says that a function in there takes. -/
+
+@[noinline] def tooDeep (x : UInt64) : UInt64 := x.wrappingAdd 77
+/--
+error: That's too little stack. The C compiler says that one function in there takes 2888 boxes for itself. If it calls others, those need some too, and 8 more for each call.
+-/
+#guard_msgs in
+c_code tooDeep stack 0 := "uint64_t tooDeep(uint64_t x) { uint8_t t[3000]; uint8_t* volatile p = t; p[8] = 77; return p[8] + x; }"
+
+/-! And `#cost` says what its numbers rest on. -/
+
+/-- info: 'Tests.polynomial' costs 78 bytes of code, 32 boxes of stack, no new memory. That's proved if 'Tests.square' needs at most 0 boxes of stack. It's C, and that number is somebody's word, so nobody has proved it. -/
+#guard_msgs in
+#cost polynomial
+/-- info: 'Tests.square' is C itself. Nobody has proved what it costs. -/
+#guard_msgs in
+#cost square
+
+/-! A cost that somebody wrote down by hand isn't proved, whatever its name is. -/
+
+def slow (x : UInt64) : UInt64 := x.wrappingAdd 1
+def slow.cost (_ : UInt64) : Cost := ⟨1, 0, some 0⟩
+/-- error: There's no x86-64 machine code of 'Tests.X86.slow'. -/
+#guard_msgs in
+#cost slow
+def quick (x : UInt64) : UInt64 := x.wrappingAdd 1
+def quick.code : List Byte := plusTen.code
+theorem quick.compiled (x : UInt64) : Returns linux quick.code x (plusTen x) := plusTen.compiled x
+def quick.cost (_ : UInt64) : Cost := ⟨1, 0, some 0⟩
+theorem quick.cost_holds : True := trivial
+/--
+error: There's a 'Tests.X86.quick.cost', but it isn't what the claim about the machine code says, so somebody wrote it by hand. Only compile_def makes one that's proved.
+-/
+#guard_msgs in
+#cost quick
 
 /-! If a function's piece of the stack grows while it runs, the C compiler doesn't always touch all of it. And `stack` is one number for every argument. So there's an error. -/
 

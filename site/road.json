@@ -1,0 +1,426 @@
+{
+ "stops": [
+  {
+   "id": "check",
+   "name": "A proof checker",
+   "says": "con-leche checks Lean's proofs, and comes with a proof of its own. It would be the first program with a real job."
+  },
+  {
+   "id": "any",
+   "name": "Any Lean program",
+   "says": "Whatever somebody writes in Lean, without changing it."
+  },
+  {
+   "id": "lean",
+   "name": "Lean itself",
+   "says": "With none of the C++ left that has to be right today."
+  }
+ ],
+ "today": [
+  ["big-numbers", "Numbers of any size"],
+  ["strings", "Strings"],
+  ["arrays", "Arrays"],
+  ["make-values", "Lists and trees"],
+  ["look-values", "Lean's own expressions"],
+  ["closures", "Functions as values"],
+  ["references", "References"],
+  ["ways", "Loops"],
+  ["tiny-program", "Whole programs"]
+ ],
+ "steps": [
+  "Finish what's open",
+  "USize and Float inside of values",
+  "More than five arguments",
+  "Functions marked partial, and functions that call each other",
+  "IO steps inside CoreM and MetaM, and functions as values in code with a state",
+  "Hash maps, bytes, trees, and the small faults",
+  "Any main, files, and memory that grows",
+  "What only Lean itself needs",
+  "Take the place of the C++",
+  "Real threads"
+ ],
+ "pieces": [
+  {
+   "id": "reviews",
+   "name": "What the daily reviews found",
+   "state": "doing",
+   "stop": "check",
+   "step": 0,
+   "size": "medium",
+   "what": "Every day, a review goes through LeanLean and looks for mistakes and gaps in what's there already.",
+   "found": "Being right comes before being fast, so these go first."
+  },
+  {
+   "id": "args",
+   "name": "More than five arguments",
+   "stop": "check",
+   "step": 2,
+   "size": "medium",
+   "what": "A function gets its arguments in registers, and there are six of those. One that makes values needs a register for its memory, so it's left with five. The rest have to go on the stack.",
+   "found": "A function in Lean's `MetaM` gets four arguments before you write any of your own, and a tactic gets eight. The most that any function gets is {most_args}.",
+   "code": "def six (a b c d e f : Nat) :\n    List Nat :=\n  [a, b, c, d, e, f]\n\ncompile_def six\n-- 'six.making' gets 7 numbers, and\n-- so far I can only hand over 6",
+   "math": "six(a, b, c, d, e, f) = [a, b, c, d, e, f]"
+  },
+  {
+   "id": "partial",
+   "name": "Functions marked partial",
+   "state": "held",
+   "stop": "check",
+   "step": 3,
+   "size": "small",
+   "what": "`partial` says that nobody proved that a function ends. Lean itself knows nothing about such a function, so the claim is about the calls that do end.",
+   "found": "It's mostly written, on top of the part for functions that nobody proved to end.",
+   "code": "partial def down (n : Nat) : Nat :=\n  if n = 0 then 0 else down (n - 1)",
+   "math": "down(n) = 0 if n = 0, and else down(n − 1), for each n where that ends",
+   "prs": [
+    {
+     "n": 168,
+     "name": "functions that nobody proved to end"
+    }
+   ]
+  },
+  {
+   "id": "mutual",
+   "name": "Functions that call each other",
+   "stop": "check",
+   "step": 3,
+   "needs": [
+    "partial"
+   ],
+   "size": "medium",
+   "what": "Two or more functions that go back and forth. So far a function can only call itself.",
+   "found": "194 functions in the middle of Lean's `Meta` all call each other, one way or another. That's the largest group.",
+   "code": "mutual\ndef even : Nat → Bool\n  | 0 => true\n  | n + 1 => odd n\ndef odd : Nat → Bool\n  | 0 => false\n  | n + 1 => even n\nend",
+   "math": "even(0) = true, even(n + 1) = odd(n)\nodd(0) = false, odd(n + 1) = even(n)"
+  },
+  {
+   "id": "iosteps",
+   "name": "IO steps inside MetaM",
+   "full": "IO steps inside CoreM and MetaM",
+   "stop": "any",
+   "step": 4,
+   "size": "small",
+   "what": "An error in `CoreM` isn't the same kind of thing as an error in `IO`. So whenever an `IO` step runs inside of `CoreM`, Lean turns one kind into the other, and the compiler doesn't know how to follow that yet. `MetaM` is built on `CoreM`, so it's the same there.",
+   "found": "It's not only about files and printing. `MetaM` keeps its state in a reference, and Lean takes this way each time it reads or changes it.",
+   "code": "def ask (r : IO.Ref Nat) :\n    CoreM Nat := r.get\n\ncompile_def ask\n-- with IO in the place of CoreM,\n-- this compiles today",
+   "math": "ask(r) = what r holds now"
+  },
+  {
+   "id": "statefns",
+   "name": "Handing over code that has a state",
+   "stop": "check",
+   "step": 4,
+   "size": "large",
+   "what": "Functions as values work, and references work. The two together in one function don't yet.",
+   "found": "Nearly everything in Lean's `MetaM` is written that way.",
+   "code": "def feed (f : Nat → BaseIO Nat)\n    (r : IO.Ref Nat) :\n    BaseIO Nat := do\n  let n ← r.get\n  f n",
+   "math": "feed(f, r) = f(n), where n is what r holds now"
+  },
+  {
+   "id": "usize",
+   "name": "Hash maps",
+   "full": "Working with USize, and hash maps",
+   "stop": "check",
+   "step": 5,
+   "size": "medium",
+   "what": "A hash map finds the right place with a `USize`, a number as wide as the computer's addresses. Lean doesn't say if that's 32 or 64 bits.",
+   "found": "Lean finds nearly everything about a program in hash maps, and con-leche does too.",
+   "code": "def place (hash : UInt64)\n    (size : Nat) : Nat :=\n  (hash.toUSize &&&\n    (.ofNat size - 1)).toNat",
+   "math": "place(hash, size) = hash mod size, if size is a power of 2"
+  },
+  {
+   "id": "hash",
+   "name": "Lean's hash, which is C",
+   "full": "Lean's hash functions",
+   "stop": "check",
+   "step": 5,
+   "size": "small",
+   "what": "Lean keeps a hash inside of every name and every expression, and works it out in C. `String.hash` and `mixHash` are C too. Lean can't look into them, so nothing can be proved about them.",
+   "found": "Functions that make Lean's own expressions compile today, and their claims name that C as something to trust. To prove them too, Lean needs a definition of these hashes. That would be a change in Lean itself.",
+   "prs": [
+    {
+     "n": 175,
+     "name": "make Lean's own expressions and names"
+    }
+   ]
+  },
+  {
+   "id": "bytes",
+   "name": "Making bytes",
+   "full": "Making a ByteArray, and the bytes of a string",
+   "stop": "check",
+   "step": 5,
+   "size": "small",
+   "what": "Looking at a `ByteArray` works, and making one doesn't. In Lean 4.37 a string is a `ByteArray` too, so pieces of strings and comparing them end up here."
+  },
+  {
+   "id": "ownproof",
+   "name": "Proofs that don't check yet",
+   "full": "Proofs of ours that don't check",
+   "stop": "check",
+   "step": 5,
+   "size": "medium",
+   "what": "For some functions the compiler writes a proof that Lean's checker turns down. Then you get an error and no code. So nothing wrong gets out, but the function doesn't compile.",
+   "found": "{proof} of {tried} functions of Lean's that miss nothing big stop here, and {programs_proof} of {programs} ordinary programs. There are many small causes, and each one is a mistake in the compiler."
+  },
+  {
+   "id": "speed",
+   "name": "Compiling faster",
+   "state": "held",
+   "stop": "check",
+   "step": 5,
+   "needs": [
+    "reviews"
+   ],
+   "size": "large",
+   "what": "Lean checks a proof for each function, and that takes time. Long functions take much longer than short ones.",
+   "found": "A first round is done. For ordinary programs, time is what's missing most: it stops {programs_slow} of {programs}, and nothing else stops {programs_only_slow} of those. {slow} of {tried} functions of Lean's that miss nothing big need more than 15 seconds.",
+   "prs": [
+    {
+     "n": 165,
+     "name": "compile faster"
+    }
+   ]
+  },
+  {
+   "id": "acts",
+   "name": "What got done, in which order",
+   "full": "Which things got done, and in which order",
+   "stop": "check",
+   "step": 6,
+   "size": "medium",
+   "what": "Today a claim about something in `IO` says what it answers. It doesn't say what it did, how often, or in which order. Code that prints once passes for code that prints twice.",
+   "found": "Everything that prints or writes files waits for this one.",
+   "code": "def main : IO Unit := do\n  IO.println \"one\"\n  IO.println \"two\"",
+   "math": "main = print(\"one\"), then print(\"two\")"
+  },
+  {
+   "id": "print",
+   "name": "Read, print, and end well",
+   "full": "Any main: read, print, and say what went wrong",
+   "stop": "check",
+   "step": 6,
+   "needs": [
+    "acts"
+   ],
+   "size": "medium",
+   "what": "A whole program with any `main`, with the words from the command line, what somebody types, and an exit code that says how it went.",
+   "found": "{at_most_print} of {others} ordinary programs miss nothing big but this, or nothing big at all."
+  },
+  {
+   "id": "files",
+   "name": "Files and folders",
+   "stop": "check",
+   "step": 6,
+   "needs": [
+    "acts"
+   ],
+   "size": "medium",
+   "what": "Open, read, write and list. Each of them needs a line about what Linux does.",
+   "found": "This is much smaller than it sounds: only {files} of Lean's functions ever get to a file."
+  },
+  {
+   "id": "grow",
+   "name": "Memory that grows",
+   "stop": "check",
+   "step": 6,
+   "size": "medium",
+   "what": "A program of ours gets one block of memory when it starts. When that's full, it stops, even if the computer has more. Lean needs gigabytes for a large file, and little for a small one."
+  },
+  {
+   "id": "unsafe",
+   "name": "Tricks that Lean can't check",
+   "stop": "check",
+   "step": 7,
+   "size": "large",
+   "what": "Asking if two values sit at the same address, changing one in place, and treating a value of one type as another. Lean takes these on trust.",
+   "found": "Comparing addresses only saves time, so the plain version can stand in for it, but on large expressions that would be far too slow. The tables that other people's tactics add to Lean's environment have no plain version."
+  },
+  {
+   "id": "trees",
+   "name": "TreeMap",
+   "full": "TreeMap, and other functions for any type that call themselves",
+   "stop": "any",
+   "step": 5,
+   "size": "small",
+   "what": "The compiler wants a number that gets smaller with each call. In a tree it's the tree itself that gets smaller. That works for your own types, but not yet where the type is still open, as in Lean's own library.",
+   "found": "{trees} of {tried} functions of Lean's that miss nothing big stop here."
+  },
+  {
+   "id": "later",
+   "name": "Declared first, written later",
+   "full": "Functions declared first and written later",
+   "stop": "any",
+   "step": 7,
+   "needs": [
+    "mutual",
+    "iosteps",
+    "statefns"
+   ],
+   "size": "medium",
+   "what": "Some of Lean's most important functions are only declared in one file and written in another. The two find each other through a name in C, and Lean's logic doesn't know that they belong together.",
+   "found": "67 functions, and among them the ones that everything else uses: `inferType`, `whnf`, `isDefEq` and `simp`.",
+   "code": "-- in Lean/Meta/Basic.lean\n@[extern \"lean_infer_type\"]\nopaque inferType : Expr → MetaM Expr\n\n-- in Lean/Meta/InferType.lean\n@[export lean_infer_type]\ndef inferTypeImp (e : Expr) :\n    MetaM Expr := …",
+   "math": "inferType(e) = inferTypeImp(e)\n\nNothing in Lean says so. Somebody has to."
+  },
+  {
+   "id": "globals",
+   "name": "Values made at the start",
+   "full": "Values that are made when Lean starts",
+   "stop": "any",
+   "step": 7,
+   "needs": [
+    "print",
+    "statefns"
+   ],
+   "size": "medium",
+   "what": "Lean keeps tables of its tactics, commands and options in references that get made and filled before anything else runs.",
+   "found": "{start} pieces of code run when Lean starts, and {constants} constants are worked out once and kept.",
+   "code": "builtin_initialize attributeMapRef :\n    IO.Ref (Std.HashMap Name\n      AttributeImpl)\n  ← IO.mkRef {}",
+   "math": "attributeMapRef is one reference, made before main begins. Every attribute in Lean gets written into it."
+  },
+  {
+   "id": "thunk",
+   "name": "Values worked out later",
+   "full": "Values that are worked out later",
+   "stop": "any",
+   "step": 7,
+   "needs": [
+    "statefns"
+   ],
+   "size": "small",
+   "what": "A `Thunk` holds a function until somebody asks for the answer, and then keeps the answer."
+  },
+  {
+   "id": "spot",
+   "name": "Tasks, without threads",
+   "full": "Tasks, worked out on the spot",
+   "stop": "any",
+   "step": 7,
+   "needs": [
+    "statefns"
+   ],
+   "size": "small",
+   "what": "Lean's code is full of tasks for other threads. A task can also be worked out right where it starts.",
+   "found": "Lean's own runtime does exactly that when it has no threads. So this small piece is enough for right answers, and real threads can wait.",
+   "counted": "tasks"
+  },
+  {
+   "id": "system",
+   "name": "Time and other programs",
+   "full": "Time, random numbers, other programs",
+   "stop": "any",
+   "step": 7,
+   "needs": [
+    "acts"
+   ],
+   "size": "medium",
+   "what": "The clock, the settings of the computer, starting another program, and what Lean asks about itself, like its version."
+  },
+  {
+   "id": "floatmath",
+   "name": "Working with Float",
+   "state": "held",
+   "stop": "any",
+   "step": 7,
+   "size": "small",
+   "what": "We've described what the chip does with a `Float`, and compared that with real chips. Now the compiler has to use it. That's mostly written.",
+   "found": "In Lean itself, `Float` is there to measure time and to show numbers. No proof depends on it.",
+   "counted": "float",
+   "prs": [
+    {
+     "n": 169,
+     "name": "decimal numbers on the chip"
+    }
+   ]
+  },
+  {
+   "id": "locks",
+   "name": "Locks",
+   "full": "Instructions that nobody can get in between",
+   "stop": "any",
+   "step": 9,
+   "size": "large",
+   "what": "Threads that share something need instructions that change a box of memory in one go. The chip's description has none yet. It also has to say what one core sees of another one's writes."
+  },
+  {
+   "id": "threads",
+   "name": "Real threads",
+   "full": "Real threads and locks",
+   "stop": "any",
+   "step": 9,
+   "needs": [
+    "locks",
+    "grow",
+    "spot"
+   ],
+   "size": "large",
+   "what": "Lean works on several proofs at the same time, and hands values from one thread to another. Values that are shared that way need another kind of counting.",
+   "found": "Only for speed. Lean gives the same answers without it."
+  },
+  {
+   "id": "onecopy",
+   "name": "One copy of the code",
+   "stop": "lean",
+   "step": 7,
+   "size": "medium",
+   "what": "A function that gets handed around brings along its own copy of everything that it needs. In small programs nobody notices.",
+   "found": "Lean hands around about 24,600 functions. With a copy each, the program would be about 70 times as long. That's an estimate from 300 of them."
+  },
+  {
+   "id": "exprs",
+   "name": "Expressions without C++",
+   "full": "Lean's C++ for expressions",
+   "stop": "lean",
+   "step": 8,
+   "needs": [
+    "args",
+    "unsafe",
+    "hash"
+   ],
+   "size": "medium",
+   "what": "Putting something in the place of a variable, comparing two expressions, and filling in what's still open. Lean does these in C++ to be fast. Here they have to be done in Lean."
+  },
+  {
+   "id": "checker",
+   "name": "Swap out the C++ checker",
+   "full": "Lean's C++ proof checker",
+   "stop": "lean",
+   "step": 8,
+   "needs": [
+    "STOP:check"
+   ],
+   "size": "medium",
+   "what": "The part that decides if a proof counts. It's C++ today, and nobody has to write it in Lean again: two checkers in Lean exist and come with Lean 4.37, lean4lean and con-leche. con-leche has a proof that it never accepts a proof of False.",
+   "found": "Lean has to be able to call it. con-leche has its own kind of expressions, so there's a translation in between."
+  },
+  {
+   "id": "olean",
+   "name": "Loading .olean files",
+   "full": "Reading and writing .olean files",
+   "stop": "lean",
+   "step": 8,
+   "needs": [
+    "files",
+    "unsafe"
+   ],
+   "size": "medium",
+   "what": "Lean loads what it built before by putting the file straight into memory and using it as values. So our values have to lie there exactly the way Lean's do, box by box, large numbers included.",
+   "found": "Large numbers don't yet: we write a 0 where Lean writes a size."
+  },
+  {
+   "id": "run",
+   "name": "Running code right away",
+   "full": "Running code that was just written",
+   "stop": "lean",
+   "step": 8,
+   "needs": [
+    "olean",
+    "globals",
+    "unsafe"
+   ],
+   "size": "large",
+   "what": "When you write a tactic, Lean runs it right away. A part in C++ goes through its code step by step. To compile Lean this can be rewritten in Lean. Later our own compiler could make machine code on the spot."
+  }
+ ]
+}

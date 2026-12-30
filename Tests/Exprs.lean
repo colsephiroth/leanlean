@@ -82,7 +82,7 @@ def sayExpr (e : Expr) : String :=
   | .mdata _ b => sayCell 10 [sayPlain 0 [], sayExpr b] e.data
   | .proj n i b => sayCell 11 [sayName n, sayNat i, sayExpr b] e.data
 
-private def pick {α : Type} (x : α) (xs : List α) : IO α := return match xs[← IO.rand 0 xs.length]? with | some y => y | none => x
+def pick {α : Type} (x : α) (xs : List α) : IO α := return match xs[← IO.rand 0 xs.length]? with | some y => y | none => x
 
 /-- Now and then there's a number in there that's too big for a word, if that's allowed. -/
 def someName (big : Bool) : Nat → IO Name

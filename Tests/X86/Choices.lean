@@ -67,7 +67,19 @@ compile_def gcd
 /-- **Math:** for all a, b < 2⁶⁴, calling the code with (a, b) always comes back, with gcd(a, b)
 
 **English:** it's Lean's own `Nat.gcd` here, the one from the math library. The code finds it by taking the smaller number away from the bigger one, again and
-again. It uses no stack at all, however long that takes. -/
+again. It uses no stack at all, however long that takes.
+
+**Goal:** this is what we want to be able to say about each function of Lean: these bytes do what the word means, and not only what we wrote down for it.
+
+**If:**
+- `a_fits`: `a` fits in a register. A `Nat` can be as large as you like, and a register can't.
+- `b_fits`: `b` fits in a register too.
+
+**Proof:** put two claims together. `gcd.compiled` says that the code answers what our `gcd` says, and `gcd_eq` says that this is `Nat.gcd`.
+
+**Refuses:**
+- `forgets_the_zero`: the same code without the two questions about 0. It's right for nearly all numbers, but with a 0 it goes around forever, and the claim says that it always comes back.
+-/
 theorem gcd_compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : Returns linux gcd.code (a, b) (Nat.gcd a b) := gcd_eq a b ▸ gcd.compiled a b a_fits b_fits
 
 compile_def total

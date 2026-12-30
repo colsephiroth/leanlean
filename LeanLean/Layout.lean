@@ -1,5 +1,6 @@
 import LeanLean.Heap
 import LeanLean.Account
+import LeanLean.Along
 
 /-! # Layer 5: what a value looks like in memory
 
@@ -23,12 +24,14 @@ variable {bits : Nat}
 
 /-- A part of a cell.
 
-**Math:** inside(s, n) for numbers s and n, or linked(x) for an x ∈ α
+**Math:** inside(s, n) for numbers s and n, special(k, n) for a number n and a k ∈ {usize, float}, or linked(x) for an x ∈ α
 
 **English:** either a number that sits right in the cell and takes up `size` boxes there, or a link to something that has its own place. What `α` is depends on who's talking: the value that
-the link leads to, or the word that's really there. -/
+the link leads to, or the word that's really there. A `USize` and a `Float` are numbers in the cell too, but `special` ones: `Along.lean` says why. There the `n` also depends on who's talking: the bits that Lean says for
+the number, or the ones that are really there. -/
 inductive Part (α : Type) where
   | inside (size n : Nat)
+  | special (kind : Special) (n : Nat)
   | linked (x : α)
   deriving Inhabited
 
@@ -75,7 +78,7 @@ structure Obj where
 - `number`: a number of a fixed size, that many boxes. A `Bool` is one too, and so is a type that's only a choice between names.
 - `nat`: a number of any size.
 - `int`: a whole number, and it can be below 0.
-- `cell`: constructor number `tag`, with these parts. Proofs and types aren't there when a program runs, so they aren't parts.
+- `cell`: constructor number `tag`, with these parts. Proofs and types aren't there when a program runs, so they aren't parts. A `USize` or a `Float` that somebody links to has a cell of its own, with only that number in it.
 - `array`: an `Array`, with a link for each thing in it.
 - `bytes`: a `ByteArray`. The bytes sit right in it.
 - `text`: a `String`. That's bytes too, and it also says how many letters they make, because a letter can take up to four bytes.
@@ -139,6 +142,12 @@ instance {α : Type} [Choice α] : Passed α bits where
     have := Choice.small x; have := Choice.small y
     simp only [BitVec.toNat_ofNat] at *; omega)
 
+/-- A `USize` or a `Float` is 64 bits in a register too: the ones that Lean says for it. That's how our own functions hand them to each other. Lean's own programs put a `Float` in another kind of register. -/
+instance {α : Type} [Along α] : Passed α bits where
+  words x := [(plain x).toBitVec]
+  memory _ := .empty
+  one {x y _} _ _ h _ _ _ _ _ := Along.same x y (UInt64.toBitVec_inj.1 (List.cons.inj h).1)
+
 instance : MadeOf UInt8 where made x := .number 1 x.toNat
 instance : MadeOf UInt16 where made x := .number 2 x.toNat
 instance : MadeOf UInt32 where made x := .number 4 x.toNat
@@ -146,6 +155,8 @@ instance : MadeOf Char where made x := .number 4 x.toNat
 instance : MadeOf UInt64 where made x := .number 8 x.toNat
 instance : MadeOf Bool where made x := .number 1 x.toNat
 instance : MadeOf Nat where made n := .nat n
+/-- **Math:** made(x) = cell(0, special(k, plain(x))), with k = usize for a `USize` and k = float for a `Float` -/
+instance {α : Type} [Along α] : MadeOf α where made x := .cell 0 [.special (Along.special α) (plain x).toNat]
 instance : MadeOf Int where made i := .int i
 
 /-- **Math:** made([]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs))
@@ -193,8 +204,6 @@ instance : MadeOf String where made s := .text s.toByteArray.data.toList s.lengt
 
 /-! Nobody can say yet what these look like. A value can still have some of them in it, as long as the function doesn't look there. -/
 
-instance : MadeOf USize where made _ := .other
-instance : MadeOf Float where made _ := .other
 instance : MadeOf Float32 where made _ := .other
 instance : MadeOf FloatArray where made _ := .other
 instance {α : Type} : MadeOf (Thunk α) where made _ := .other
@@ -216,18 +225,21 @@ export Deep (deep)
 /-- What a layout knows about a part before it sees the value: how many boxes the number takes, or that it's a link. That comes from the type. -/
 inductive Kind where
   | inside (size : Nat)
+  | special (kind : Special)
   | linked
   deriving DecidableEq, Repr
 
 /-- **English:** a link always takes eight boxes, whatever size an address has, like the heap's notes. -/
 def Kind.size : Kind → Nat
   | inside s => s
+  | special _ => 8
   | linked => 8
 
 namespace Part
 
 def kind {α : Type} : Part α → Kind
   | inside s _ => .inside s
+  | special k _ => .special k
   | linked _ => .linked
 
 /-- **Math:** number(inside(s, n)) = n and number(linked(w)) = w
@@ -235,6 +247,7 @@ def kind {α : Type} : Part α → Kind
 **English:** what the boxes of this part have in them, as a number. -/
 def number : Part Word → Nat
   | inside _ n => n
+  | special _ n => n
   | linked w => w.toNat
 
 end Part
@@ -338,16 +351,22 @@ end Layout
 
 /-! ## Which word stands for which value -/
 
-/-- Put words in the place of the links. -/
+/-- Put words in the place of the links, and of the numbers that have a way of their own. -/
 def linkedTo {α : Type} (words : Nat → Word) (parts : List (Part α)) : List (Part Word) :=
   parts.mapIdx fun j p => match p with
     | .inside s n => .inside s n
+    | .special k _ => .special k (words j).toNat
     | .linked _ => .linked (words j)
 
 /-- **Math:** Says(c, a, o, s, n) means that c has box a + o + k for every k < s, with ⌊n / 2⁸ᵏ⌋ mod 2⁸ in it
 
 **English:** the `s` boxes that start `o` boxes after `a` say the number `n`. The lowest byte comes first. -/
 def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < s → c (a + BitVec.ofNat bits (o + k)) = some (BitVec.ofNat 8 (n / 2 ^ (8 * k)))
+
+/-- **Math:** reads(q, wⱼ) = n for every part j that's special(q, n)
+
+**English:** the word for each `USize` and each `Float` has bits that stand for that number. For a `Float` that isn't a number, there are many. -/
+def Reads (words : Nat → Word) (parts : List (Part Made)) : Prop := ∀ (j : Nat) (k : Special) (n : Nat), parts[j]? = some (.special k n) → (k.reads ⟨words j⟩).toNat = n
 
 /-- **What it means that a value is in memory.**
 
@@ -356,7 +375,7 @@ def Says (c : Piece bits) (a : Address bits) (o s n : Nat) : Prop := ∀ k, k < 
 - w ↦ nat(n) if w = word(n) < 2⁶⁴
 - w ↦ int(i) if −2ᵇ ≤ 2i < 2ᵇ and w = word(i mod 2ᵇ), where b is how many bits a small `Int` has
 - bare(i) ↦ cell(i)
-- w ↦ cell(i, p₁ … pₖ) if there are words w₁ … wₖ with wⱼ ↦ m for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c
+- w ↦ cell(i, p₁ … pₖ) if there are words w₁ … wₖ with wⱼ ↦ m for each pⱼ = linked(m) and reads(q, wⱼ) = n for each pⱼ = special(q, n), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c
 - w ↦ array(m₁ … mₖ) if the boxes for the size say k, and there are words w₁ … wₖ with wⱼ ↦ mⱼ, where the boxes for link j say wⱼ
 - w ↦ bytes(b₁ … bₖ) if the boxes for the size say k, and the boxes after that have b₁ … bₖ in them
 - w ↦ text(b₁ … bₖ, l) if it's the same with b₁ … bₖ and what comes at the end, and the boxes for the letters say l
@@ -373,7 +392,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
-      (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
+      (reads : Reads words parts) (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
   | array {w : Word} {ms : List Made} (room : L.rows.linksAt + 8 * ms.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 ms.length)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), ms[j]? = some m → Stands L c (words j) m)
       (there : ∀ j, j < ms.length → Says c (w.setWidth bits) (L.rows.linksAt + 8 * j) 8 (words j).toNat) : Stands L c w (.array ms)
@@ -419,6 +438,7 @@ theorem linkedTo_kinds {α : Type} (words : Nat → Word) (parts : List (Part α
 
 theorem linkedTo_at {α : Type} (words : Nat → Word) (parts : List (Part α)) (j : Nat) : (linkedTo words parts)[j]? = parts[j]?.map fun p => match p with
     | .inside s n => .inside s n
+    | .special k _ => .special k (words j).toNat
     | .linked _ => .linked (words j) := by simp only [linkedTo, List.getElem?_mapIdx]
 
 namespace Layout
@@ -442,7 +462,34 @@ private theorem find_one {α β : Type} (l : List α) (f : α × Nat → Option 
       subst this; exact e.symm.trans is
     · rw [only j z m ne] at e; cases e
 
-/-- What's in the boxes of part `i`. -/
+/-- **Math:** the boxes from partAt(i) on have the bytes of part i, the lowest one first
+
+**English:** a cell with several parts goes into a row of boxes. Look in the boxes for part `i`, and you find just the bytes of part `i`.
+
+**Goal:** Lean puts a value with several parts in one cell. A proof about code that reads or changes one of them needs to know that it's there, and that the others aren't in the way.
+
+**If:**
+- `room`: the whole cell fits in memory.
+- `hp`: `p` is part number `i`.
+- `hk`: `k` is a byte of that part, and not one behind it.
+
+**Proof:** a layout. It says where the tag goes and where each part goes. And it comes with proofs that each part is inside the cell, that no two parts share a box, and that no part is on top of the
+tag.
+- `Layout.bytes`: say what the cell has in each box.
+  Why: take a box. If it's the one for the tag, the tag is in it. If not, go through the parts, and the first one that has this box says which byte is in it.
+- `kind`, `ins`: the layout only needs to know what kind of part each one is.
+  Why: the list of the kinds is as long as the list of the parts, and in the same order.
+- `tag`: part `i` isn't on top of the tag.
+  Why: the layout has a proof of that. So the box is one that a part has to answer for.
+- `is`: part `i` does have this box.
+  Why: it's one of the boxes from the start of the part to its end.
+- `only`: no other part has it.
+  Why: take another part `j`. The layout has a proof that the two share no box. So the search can't stop too early, at a part that isn't the right one.
+- `Layout.parts_apart`: so it's the byte that part `i` says.
+  Why: the first part that answers is part `i`, because it's the only one.
+
+Nothing in here says how Lean lays out its values. It holds for any layout that comes with those proofs. Lean's own way is one of them, and that it's the way Lean's runtime does it is tested and not
+proved. The small sums with places are done by `omega`. -/
 theorem part_there (L : Layout) (a : Address bits) (c : Cell) (room : L.size (c.parts.map Part.kind) ≤ 2 ^ bits) {i : Nat} {p : Part Word} (hp : c.parts[i]? = some p) {k : Nat}
     (hk : k < p.kind.size) : L.bytes a c (a + BitVec.ofNat bits (L.partAt (c.parts.map Part.kind) i + k)) = some (BitVec.ofNat 8 (p.number / 2 ^ (8 * k))) := by
   have kind (j : Nat) (q : Part Word) (h : c.parts[j]? = some q) : (c.parts.map Part.kind)[j]? = some q.kind := by rw [List.getElem?_map, h]; rfl

@@ -870,10 +870,61 @@ theorem opens (room : Room whole codeAt (owned N S) lent) (small : N + S ≤ 2 ^
       apply BitVec.eq_of_toNat_eq; simp)
   exact ⟨P, fun a h => (has a).1 h, there, Fine.less (R := [.forGood (fun _ => False) N]) (R' := []) rfl rfl ⟨nofun, Nat.zero_le _, Nat.zero_le _, fun ⟨_, h, k⟩ => by cases List.mem_singleton.1 h; cases k⟩ (fun _ _ h => nomatch h) start.1, by rw [start.2]; exact Nat.le_refl _⟩
 
-/-- **Math:** let the three pieces of code come back with first, look(x) and next(x) for every x. If 4096 + room ≤ N, where room is what the first thing, all pictures and all steps can take, then the file plays
-reel(look, next, nanos, count, first).
+/-- **Math:** let the three pieces of code come back with first, look(x) and next(x) for every x. If 4096 + room ≤ N, where room is what the first thing, all pictures and all steps can take, then the file
+plays reel(look, next, nanos, count, first).
 
-**English:** put three compiled functions in a program, and the program shows one picture after the other, with a wait after each. There's enough memory if the pool is big enough, and that's up to whoever makes the program to show. -/
+**English:** put three compiled functions in a program, and the program shows one picture after the other, with a wait after each. There's enough memory if the pool is big enough, and that's up to
+whoever makes the program to show.
+
+**Extra:** Lean doesn't show one picture after the other, so this isn't the theorem for it. But it takes a step that Lean needs too, from proofs about functions to a proof about a whole file.
+
+**If:**
+- `firsts`: the first code comes back with the first thing to show, or with no room.
+- `looks`: the second code comes back with the text for a thing, whichever thing it gets.
+- `nexts`: the third code comes back with the next thing.
+- `deep`: none of the three needs more than `k` boxes of stack, and `k` isn't huge.
+- `some_`: there's at least one picture, and their number fits in 32 bits.
+- `time`: the wait after a picture fits in a number that Linux takes.
+- `pool`: the pool is made of whole pieces of 16 boxes, and it isn't larger than 2 GB.
+- `short`: each of the three pieces of code is shorter than 16 MB. So every jump and every call gets where it has to go.
+- `enough`: the pool has room for the first thing, for all pictures and for all steps.
+
+**Proof:** a proof for each of the three functions, from `compile_def`. And enough memory for all of them, which whoever makes the program has to show.
+- `S1`, `shareLength`, `dropLength`, `total`, `small`: all the sizes are small enough.
+  Why: we know how long each piece is, and `omega` adds them up. The two functions that share a value and let go of it are always the same, so Lean counts their bytes.
+- `is`, `flen`: the file says what we meant.
+  Why: our description of Linux says how it reads a file: this part goes there, that much memory comes with it, and the program starts here. Reading our file that way gives our code, zeros for the
+  memory, and a start at the first instruction.
+- `codeIs`, `fileIs`, `room`: the code, the memory and the rest of the file don't get in each other's way.
+  Why: the file says where each of them begins and how long it is. So whether two of them share a box is a question about four numbers.
+- `parts`, `begin_, parts`, `shareSits, parts`, `dropSits, parts`, `firstSits, parts`, `lookSits, nextSits`, `at_`: each piece of code is at its place in the file.
+  Why: we made the file by putting them one after the other. Each one begins where the one in front of it ends.
+- `K`: so everything is there that the loop needs.
+  Why: that's a list, and each line on it is a condition of this theorem or one of the steps so far.
+- `run`: from the first instruction on, the program does what it should, and it gets to the end.
+  Why: Linux puts the core at the first instruction and leaves the rest of the memory empty. The steps below begin there, each one where the last one ended.
+- `X86.opens`: the first instructions get the memory ready.
+  Why: all of it is zeros at the start. They write two numbers at the front, and then it's a pool that's in order, with nothing in it.
+- `X86.call_makes`: the first function makes the first thing to show.
+  Why: its proof says that it comes back with the right value or with no room, and there's enough room.
+- `X86.Reel`: once around: make the text, show it, let go of it, wait, and go on to the next thing.
+  Why: each piece has its own proof, and they fit together, because each one ends where the next one starts. Showing and waiting are up to Linux. If it takes only a part of the text, the code asks
+  again for the rest.
+- `X86.goes_around`: go around as often as there are pictures.
+  Why: one turn shows one picture and leaves one less to go, with enough memory for the rest. If it's right for some number of pictures, it's right for one more.
+- `X86.Trail`: if Linux says no, stop.
+  Why: Linux may refuse to show something. Then the program quits right away and says that it failed. What came out until then is right.
+- `ownsIs`, `lentIs`: the program only gets to use the memory and to look at the file.
+  Why: that's what the file asks Linux for. The memory is the only part of it that anybody may write to.
+- `ends`: at the end, it quits.
+  Why: no picture is left, so the last instructions ask Linux to end the program.
+- `safe`: at every moment until then, it's allowed to do what it does.
+  Why: each step of the run says which boxes it touches, and all of them are in its own memory or in the file.
+- `stays`: and it's always at one of its own instructions.
+  Why: each step says that too. So the program never runs into bytes that aren't code.
+
+It covers every instruction in the file, from the first one to the last. What Linux does with a file, with a text and with a wait is our description of it. Writing the file to the disk isn't part of
+the proof either. -/
 theorem plays_pictures {σ : Type} [MadeOf σ] {first : σ} {look : σ → String} {next : σ → σ} {codeFirst codeLook codeNext : List Byte} {forFirst : Nat} {forLook forNext : σ → Nat} {k₁ k₂ k₃ k N count nanos : Nat}
     (firsts : ∀ (desk : Word) others (P : Pool), Fine leanCounts desk P.bytes.out others → Makes linux codeFirst leanCounts desk (desk, P) first others P forFirst k₁)
     (looks : ∀ x (desk w : Word) others (P : Pool), Fine leanCounts desk P.bytes.out (.value w (made x) :: others) → Makes linux codeLook leanCounts desk (desk, w, P) (look x) others P (forLook x) k₂)

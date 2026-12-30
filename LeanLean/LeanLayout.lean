@@ -6,8 +6,8 @@ This is how Lean itself puts values in memory, as its file `lean.h` says it for 
 each other values without copying them.
 
 A cell starts with eight boxes for Lean's own use. The last of those says which constructor it is. The others hold how many use the cell and how big it is, and another thread may change
-them at any time, so `bytes` says nothing about them. After that come the links, in the order in which they were written down. Then come the numbers, the big ones first, and those of the same
-size in the order in which they were written down.
+them at any time, so `bytes` says nothing about them. After that come the links, in the order in which they were written down. Then comes every `USize`. After that come the other numbers, the big ones first, and those of the same
+size in the order in which they were written down. A `Float` is one of those with 8 boxes.
 
 An array starts with the same eight boxes. Then come its size, how many there's room for, and the links. A `ByteArray` has bytes there instead. A string has one number more in front of its bytes,
 the number of its letters, and there's a 0 at its end, for functions written in C. `bytes` and `Stands` say nothing about how much room there is, because a function that only looks doesn't need it.
@@ -19,9 +19,11 @@ runtime made. -/
 
 namespace LeanLean.LeanLayout
 
-/-- The bigger this is, the earlier a part comes. Links come first. -/
+/-- The bigger this is, the earlier a part comes. Links come first, and then every `USize`. -/
 def rank : Kind → Nat
-  | .linked => 9
+  | .linked => 10
+  | .special .usize => 9
+  | .special .float => 8
   | .inside s => s
 
 /-- Does part `j` come before part `i`? -/

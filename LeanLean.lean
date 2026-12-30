@@ -18,6 +18,7 @@ import LeanLean.Arm
 import LeanLean.Arm.Target
 import LeanLean.Heap
 import LeanLean.New
+import LeanLean.Along
 import LeanLean.Layout
 import LeanLean.LeanLayout
 import LeanLean.Counts
@@ -32,6 +33,8 @@ import LeanLean.Trusts
 import LeanLean.Heap.Code
 import LeanLean.Heap.Arm
 import LeanLean.PoolCode
+import LeanLean.LeansData
+import LeanLean.LeansC
 import LeanLean.Making
 import LeanLean.Pool.Ready
 import LeanLean.Pool.Code

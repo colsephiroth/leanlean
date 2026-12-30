@@ -83,8 +83,8 @@ partial def variablesOf (xs : Array Expr) (es : Array Expr) : MetaM (Array Expr)
         todo := todo.push (← inferType (.fvar x))
   return xs.filter (used.contains ·.fvarId!)
 
-/-- Make `f.cost` and `f.cost_holds` from `f.code` and `f.compiled`, and say it where people look. -/
-def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Unit := do
+/-- What `f.cost` is and what `f.cost_holds` says, both worked out from `f.code` and `f.compiled`, and the proof. -/
+def costFrom (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM (Declaration × Declaration) := do
   let of (part : Name) := f ++ version ++ c.names ++ part
   let (code, compiled) := (mkConst (of `code), of `compiled)
   let (bytes, counted) ← sizeOf (of `code)
@@ -104,9 +104,8 @@ def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Uni
     -- The same arguments as `f`.
     let its := ((args.find? (·.getAppFn.isConstOf f)).map (·.getAppArgs)).getD #[]
     let ys ← variablesOf xs (its.push stack |>.push room)
-    addDecl <| .defnDecl { name := of `cost, levelParams := [], type := ← mkForallFVars ys (mkConst ``Cost), value := ← mkLambdaFVars ys (mkApp3 (mkConst ``Cost.mk) (mkNatLit bytes) stack room)
-                           hints := .abbrev, safety := .safe }
-    setReducibleAttribute (of `cost)
+    let numbers := .defnDecl { name := of `cost, levelParams := [], type := ← mkForallFVars ys (mkConst ``Cost), value := ← mkLambdaFVars ys (mkApp3 (mkConst ``Cost.mk) (mkNatLit bytes) stack room)
+                               hints := .abbrev, safety := .safe }
     let cost := mkAppN (mkConst (of `cost)) ys
     let field (n : Name) := mkApp (mkConst n) cost
     let proof := mkAppN (mkConst compiled) xs
@@ -116,8 +115,23 @@ def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Uni
         let h ← mkEq (field ``Cost.room) (some_ n)
         pure (← mkForallFVars #[n] (← mkArrow h P), mkApp3 (mkConst ``Cost.of_room) (← mkLambdaFVars #[n] P) args[last - 1]! proof)
     let length := mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) code) (field ``Cost.bytes)
-    withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := of `cost_holds, levelParams := []
-                                                                  type := ← mkForallFVars xs (mkAnd length claim), value := ← mkLambdaFVars xs (mkApp4 (mkConst ``And.intro) length claim counted proof) }
+    return (numbers, .thmDecl { name := of `cost_holds, levelParams := [], type := ← mkForallFVars xs (mkAnd length claim), value := ← mkLambdaFVars xs (mkApp4 (mkConst ``And.intro) length claim counted proof) })
+
+/-- Make `f.cost` and `f.cost_holds`. -/
+def addCost (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM Unit := do
+  let (numbers, holds) ← costFrom c f version
+  addDecl numbers
+  setReducibleAttribute (f ++ version ++ c.names ++ `cost)
+  withOptions (Elab.async.set · false) <| addDecl holds
+
+/-- Is `f.cost` what comes out of the claim? Anybody can write down a definition with that name. So nobody may say that its numbers are proved before looking at the claim itself. -/
+def costHolds (c : Computer) (f : Name) : MetaM Bool := do
+  let env ← getEnv
+  let of (part : Name) := f ++ c.names ++ part
+  unless [`code, `compiled, `cost, `cost_holds].all (env.contains <| of ·) do return false
+  let (.defnDecl numbers, .thmDecl holds) ← costFrom c f | return false
+  let (some (.defnInfo n), some (.thmInfo h), some (.thmInfo _)) := (env.find? (of `cost), env.find? (of `cost_holds), env.find? (of `compiled)) | return false
+  return n.value == numbers.value && h.type == holds.type
 
 /-! ## Saying it -/
 
@@ -275,6 +289,22 @@ def Said.words (s : Said) : String :=
     | some n => (if n.isNat && n != "0" then "at most " else "") ++ boxesOf "new memory" n ++ if s.turns == "" then "" else s!" ({s.turns})"
     | none => "and the claim doesn't say how much new memory"
 
+/-- The C that the claim about `f` trusts, and how much of the stack somebody said that it needs. The number in `f.cost` has that in it, and nobody has proved it. -/
+def trustedC (compiled : Name) : MetaM (List (Name × Nat)) := do
+  let env ← getEnv
+  let some info := env.find? compiled | return []
+  return (trusted info.type).filterMap fun code => match (callees.getState env).find? code.getPrefix with
+    | some { isC := true, stack, trusts } => some (trusts[0]?.getD code.getPrefix, stack)
+    | _ => none
+
+/-- What has to be true about the C for the numbers to be right: `if 'square' needs at most 0 boxes of stack`. There's nothing if there's no C. -/
+def ifC (cs : List (Name × Nat)) : String :=
+  if cs.isEmpty then "" else "if " ++ " and ".intercalate (cs.map fun (g, n) => s!"'{g}' needs at most {if n = 1 then "1 box" else s!"{n} boxes"} of stack")
+
+/-- How sure that is. -/
+def howSure (cs : List (Name × Nat)) : String :=
+  if cs.isEmpty then "That's proved" else s!"That's proved {ifC cs}. {if cs.length = 1 then "It's C, and that number is" else "They're C, and those numbers are"} somebody's word, so nobody has proved {if cs.length = 1 then "it" else "them"}"
+
 /-- Say it when somebody hovers over this piece of the command, below what they'd see there anyway. -/
 def sayOnHover (at_ : Syntax) (f : Name) (words : String) : MetaM Unit := do
   if at_.getPos?.isNone then return
@@ -290,21 +320,23 @@ def withCost (c : Computer) (at_ : Syntax) (f : Name) (version : Name := .anonym
   let some said ← costOf? c (f ++ version) | throwError "I can't read what '{f}' costs."
   let of (part : Name) := f ++ version ++ c.names ++ part
   let words := said.words
+  let cs ← trustedC (of `compiled)
   let names := s!"`{f}`"
   for part in [`code, `compiled] do
     let doc := (← findDocString? (← getEnv) (of part)).getD ""
-    addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. That's proved, in `{(of `cost_holds).toString}`."
-  addDocStringCore (of `cost) s!"What the {c.name} machine code of {names} costs: {words}.\n\n`{(of `cost_holds).toString}` proves it."
+    addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. {howSure cs}. The proof is `{(of `cost_holds).toString}`."
+  addDocStringCore (of `cost) s!"What the {c.name} machine code of {names} costs: {words}.\n\n`{(of `cost_holds).toString}` proves it{if cs.isEmpty then "" else ", " ++ ifC cs}."
   addDocStringCore (of `cost_holds) s!"The {c.name} machine code of {names} needs no more than `{(of `cost).toString}` says."
-  sayOnHover at_ f s!"For {c.name}, proved: {words}."
+  sayOnHover at_ f s!"For {c.name}, proved{if cs.isEmpty then "" else " " ++ ifC cs}: {words}."
 
 def showCost (c : Computer) (f : Syntax) : CommandElabM Unit := do
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
   if let some { isC := true, .. } := c.callee? (← getEnv) name then
     logInfoAt f m!"'{name}' is C itself. Nobody has proved what it costs."
     return
-  let some said ← liftTermElabM <| costOf? c name | throwErrorAt f "There's no {c.name} machine code of '{name}'."
-  logInfoAt f m!"'{name}' costs {said.words}. That's proved."
+  let some said ← (if (← getEnv).contains (name ++ c.names ++ `code) then liftTermElabM <| costOf? c name else pure none) | throwErrorAt f "There's no {c.name} machine code of '{name}'."
+  unless ← liftTermElabM <| costHolds c name do throwErrorAt f "There's a '{name ++ c.names}.cost', but it isn't what the claim about the machine code says, so somebody wrote it by hand. Only compile_def makes one that's proved."
+  logInfoAt f m!"'{name}' costs {said.words}. {howSure (← liftTermElabM <| trustedC (name ++ c.names ++ `compiled))}."
 
 /-- `#cost f` says what `f`'s machine code costs: how many bytes it has, how much of the stack it needs at most, and how much new memory. `#cost f for arm` does the same for Arm. It reads `f.cost`, and
 `f.cost_holds` proves that. -/

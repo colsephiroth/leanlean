@@ -36,7 +36,25 @@ theorem list_turns {β : Type} (start stop : Nat) (turn : (i : Nat) → start �
       | done => rfl
       | yield now => exact ih (a + 1) (Nat.le_succ_of_le from_) now (by omega) l is fun a h => inside a (.tail _ h)
 
-/-- **Math:** `for h : i in [a:b] do …` = turnsIn(a, b, …) -/
+/-- **Math:** `for h : i in [a:b] do …` = turnsIn(a, b, …)
+
+**English:** a `for` loop is the same as a function that does one turn and then calls itself for the rest.
+
+**Goal:** our proof is only about functions that call themselves, and people wrote Lean's source with `for`. This does it for loops that count, and others like it do it for lists and arrays.
+
+**Proof:** how Lean says what a `for` loop is: it makes the list of numbers `a`, `a + 1`, …, and goes through that.
+- `size`: there are `stop - start` numbers in that list.
+  Why: it goes up by one each time.
+- `end`: swap the loop for one over a list.
+  Why: Lean's own library has the theorem that a `for` over a range goes through the list of its numbers.
+- `Compile.list_turns`: the two do the same for a list of any length.
+  Why: it's true for none left, and if it's true for some number left, it's true for one more.
+  - `zero`: count how many numbers are left. If none are left, both stop.
+    Why: the list is empty, and `turnsIn` sees that `i` isn't below the end any more. Both give what they have by now.
+  - `succ`: if there's one more, both do the same turn.
+    Why: the first number of the list is `i`. If the turn says stop, both stop with the same. If it says go on, both go on with the rest, and that's one number shorter.
+
+The compiler only has to know functions that call themselves. A `for` becomes one of those, and nothing about it has to be trusted. -/
 theorem for_in_is_turns {β : Type} (start stop : Nat) (init : β) (turn : (i : Nat) → i ∈ [start:stop] → β → Id (ForInStep β)) :
     (forIn' (m := Id) [start:stop] init turn) = turnsIn start stop (fun i h => turn i ⟨h.1, h.2, Nat.mod_one _⟩) start (Nat.le_refl _) init := by
   rw [Std.Legacy.Range.forIn'_eq_forIn'_range']
@@ -88,7 +106,23 @@ private theorem array_turns {α β : Type} (xs : Array α) (f : (a : α) → a �
 
 /-- **Math:** going through xs is the same as: for i in [0, size(xs)), do it with xs[i]
 
-**English:** `for x in xs do …` is `for h : i in [0:xs.size] do …`, with `xs[i]` in the place of `x`. -/
+**English:** `for x in xs do …` is `for h : i in [0:xs.size] do …`, with `xs[i]` in the place of `x`.
+
+**Goal:** going through an array with `for x in xs` is one of the most common loops in Lean's source. In a function that only looks, this makes it one that counts, and the compiler can do those.
+
+**Proof:** how Lean itself goes through an array. It counts how many things are left, and starts with all of them.
+- `Compile.for_in_is_turns`: turn the loop that counts into a function that calls itself.
+  Why: that's proved under Loops, for any loop that counts.
+- `array_turns`: say how many things are left, and show that the two loops do the same from there on.
+  Why: it's true for nothing left, and if it's true for some number left, it's true for one more. So they're the same for an array of any size.
+  - `zero`: if nothing's left, both stop.
+    Why: Lean's loop is at 0. The other one is at the end of the array, because the place is always the size minus what's left. Both give what they have by now.
+  - `succ`: if something's left, both look at the same thing, and then both do the same.
+    Why: Lean's loop takes the one at the size minus what's left. That's `i`. If the turn says stop, both stop with that. If it says go on, both have one less to go.
+- `end`: at the start, all of the things are left.
+  Why: Lean's loop starts there, and the other one starts at `xs.size - xs.size`, and that's 0.
+
+The compiler only has to know how to count and how to look at `xs[i]`. The place `i` is always inside the array, and that's part of the same proof, so there's nothing to check when the code runs. -/
 theorem for_in_array {α β : Type} (xs : Array α) (init : β) (f : (a : α) → a ∈ xs → β → Id (ForInStep β)) :
     (forIn' (m := Id) xs init f) = forIn' (m := Id) [0:xs.size] init fun i (h : i ∈ [0:xs.size]) now => f (xs.getInternal i h.2.1) (Array.getElem_mem h.2.1) now := by
   rw [for_in_is_turns]

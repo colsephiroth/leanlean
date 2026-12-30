@@ -84,11 +84,44 @@ theorem some_call (g : γ → Option β) (none_ : g nothing = none) (h : (g (Nat
   cases k with
   | zero => rw [show Nat.repeat once 0 nothing = nothing from rfl, none_] at h; cases h
   | succ k => exact Nat.succ_pos k
-/-- **Math:** within(k) = once(within(k − 1)) for k > 0 -/
+/-- **Math:** within(k) = once(within(k − 1)) for k > 0
+
+**English:** the compiler needs something that gets smaller with each call. Here that's the number of calls that are left.
+
+**Goal:** Lean's source has functions that nobody proved to end, with `while` for example. With this, the compiler can go through them the same way as through all others.
+
+**If:**
+- `h`: `k` isn't 0.
+
+**Proof:** a call with `k` more calls allowed. `once` is what the function does in one call.
+- `succ`: however `g` looks at the answer, what it sees is one call of `once`, around the same with `k − 1`.
+  Why: that's how it's put together: `once`, `k` times inside of itself. So each inner call has one less.
+  Math: `0 < k → g (Nat.repeat once k nothing) = g (once (Nat.repeat once (k - 1) nothing))` is k > 0 ⇒ g(onceᵏ(nothing)) = g(once(onceᵏ⁻¹(nothing)))
+
+The number is only there for the proof. When the program runs, nobody counts. -/
 theorem one_call (g : γ → β) (h : 0 < k) : g (Nat.repeat once k nothing) = g (once (Nat.repeat once (k - 1) nothing)) := by
   cases k with
   | zero => cases h
   | succ k => rfl
+/-- **Math:** P(nothing), and P(w) ⇒ P(once(w)) for every w, so P(onceᵏ(nothing)) for every k
+
+**English:** Lean writes a second function, `within k`. That's what the first one comes to if there are at most `k` calls inside of each other, and otherwise nothing. This is why an answer from it is
+always the one that the first
+function gives.
+
+**Goal:** when nobody proved that a function of Lean's ends, its claim is about the calls that do. This connects the answer in that claim with the function in Lean's source.
+
+**If:**
+- `start`: `P` is true for nothing.
+- `step`: if `P` is true for what the inner calls give, then it's true for the call around them.
+
+**Proof:** what the function does in one call, `once`, where the inner calls may give nothing. If they give nothing, or the right answers, then so does `once`. That's `P`.
+- `end`: so it's true for every number of calls.
+  Why: with no calls at all there's no answer, so there's nothing that could be wrong. And one more call around it changes nothing about that. So it's true for none, and if it's true for `k`, it's
+  true for one more.
+  Math: `P nothing → (∀ w, P w → P (once w)) → ∀ k, P (Nat.repeat once k nothing)` is P(nothing), and P(w) ⇒ P(once(w)) for every w, so P(onceᵏ(nothing)) for every k
+
+The promise about the machine code asks for an answer from `within`. With this, that's the answer that the function itself gives. -/
 theorem each (P : γ → Prop) (start : P nothing) (step : ∀ w, P w → P (once w)) : ∀ k, P (Nat.repeat once k nothing)
   | 0 => start
   | k + 1 => step _ (each P start step k)

@@ -880,7 +880,9 @@ where
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
 def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   let info ← getConstInfo f
-  forallTelescope info.type fun xs _ => onlyOurs do
+  forallTelescope info.type fun xs answer => onlyOurs do
+    for (x, _) in ← realArgs xs do getReady (← inferType x)
+    getReady answer
     let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
     let came ← together parts.toList
     let y := mkAppN (mkConst f) xs
@@ -1042,8 +1044,12 @@ where
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
+      let calls (c : Name) : Bool := fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c)
+      if (← asked.get).isSome && !t.that.all (calls ·.1) then
+        nowTrusts.set ((t.that.map (·.1)).filter calls)
+        throw (.internal needsTrust)
       for (c, _) in t.that do
-        unless fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c) do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
+        unless calls c do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
     let common : Common := {
       backend, target, speaks, came, type := ← inferType came, inst := ← instOf came, xs, answer := answerType, answerInst, count := words.size, new? }
     -- Which conditions does it need? One that it only needs to keep that same condition going isn't needed.
@@ -1537,12 +1543,76 @@ that `f` calls have to be compiled for Arm too. -/
 elab (name := compileDef) "compile_def " f:ident : command => liftTermElabM <| compile x86 f
 
 @[inherit_doc compileDef]
-elab "compile_def " f:ident &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile x86 f (cs.map fun c => ⟨c.raw⟩)
+elab (name := compileTrusting) "compile_def " f:ident &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile x86 f (cs.map fun c => ⟨c.raw⟩)
 
 @[inherit_doc compileDef]
 elab "compile_def " f:ident " for " &"arm" : command => liftTermElabM <| compile arm f
 
 @[inherit_doc compileDef]
-elab "compile_def " f:ident " for " &"arm" &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile arm f (cs.map fun c => ⟨c.raw⟩)
+elab (name := compileTrustingArm) "compile_def " f:ident " for " &"arm" &" trusting" cs:(ppSpace ident)+ : command => liftTermElabM <| compile arm f (cs.map fun c => ⟨c.raw⟩)
+
+/-! ## C -/
+
+/-- How many registers the arguments of `f` take, and how many the answer takes. -/
+def registersOf (b : Backend) (f : Name) : MetaM (Nat × Nat) := do
+  let _ : Size := ⟨b.bits⟩
+  let info ← getConstInfo f
+  forallTelescope info.type fun xs answer => onlyOurs do
+    for (x, _) in ← realArgs xs do getReady (← inferType x)
+    getReady answer
+    let count (what : String) (e : Expr) : MetaM Nat := do
+      let mut n ← mkAppM ``List.length #[← mkAppOptM ``Passed.words #[none, boxBits, none, e]]
+      let mut count := 0
+      repeat
+        n ← withTransparency .all <| whnf n
+        if let some k := n.nat? <|> n.rawNatLit? then return count + k
+        let some rest := (n.app1? ``Nat.succ) <|> (match n.getAppFnArgs with | (``HAdd.hAdd, #[_, _, _, _, a, .app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal 1))) _]) => some a | _ => none) |
+          throwError "I can't tell how many registers {what} of '{f}' takes:{indentExpr n}"
+        n := rest
+        count := count + 1
+      return count
+    let parts ← (← realArgs xs).mapM fun (x, i) => comesIn info.type x i
+    return (← if parts.isEmpty then pure 0 else do count "what goes in" (← together parts.toList), ← count "the answer" (mkAppN (mkConst f) xs))
+
+/-- What `c_code` does. -/
+def cCode (backend : Backend) (f n : Syntax) (source : TSyntax `str) (stack : Nat) : CommandElabM Unit := do
+  let computer := backend.toComputer
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
+  if (computer.callee? (← getEnv) name).isSome then throwErrorAt f "'{name}' has machine code already."
+  unless stack < 2 ^ 31 do throwErrorAt n "That's more stack than a function may ask for."
+  let symbol := (getExternNameFor (← getEnv) `c name).getD name.getString!
+  let answer ← liftTermElabM do Meta.forallTelescopeReducing (← getConstInfo name).type fun _ type => smallInC type
+  let made ← match ← compileC computer source.getString symbol answer with
+    | .ok made => pure made
+    | .error why => throwErrorAt source why
+  -- If C takes a register that nobody fills, it calculates with whatever is in there.
+  let (takes, gives) ← liftTermElabM <| withRef f <| registersOf backend name
+  let numbers (n : Nat) := if n = 1 then "1 number" else s!"{n} numbers"
+  unless made.takes = takes do throwErrorAt source "This C gets {numbers made.takes}, and '{name}' gets {takes}. An address counts as one, and a block as two: how long it is, and where it is."
+  unless made.gives = gives do throwErrorAt source "This C answers with {numbers made.gives}, and '{name}' with {gives}."
+  if backend.limits.args < takes then throwErrorAt source "'{name}' gets {takes} numbers, and so far I can only hand over {backend.limits.args}."
+  if stack < made.stack then throwErrorAt n "That's too little stack. The C compiler says that one function in there takes {made.stack} boxes for itself. If it calls others, those need some too, and 8 more for each call."
+  let code := name ++ computer.names ++ `code
+  liftCoreM do
+    addAndCompile <| .defnDecl
+      { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := toExpr made.bytes
+        hints := .abbrev, safety := .safe }
+    addDocStringCore code s!"What a C compiler made of the C code for `{name}`. Nobody has proved that it does what `{name}` says."
+  modifyEnv (callees.addEntry · (name ++ computer.names, { stack, isC := true, trusts := #[name] }))
+
+/-- `c_code f stack n := "…"` says that this bit of C is the code for the Lean function `f`, and that it needs `n` boxes of the stack at most. It makes
+`f.code`, the bytes that Lean's own C compiler turns it into. `c_code f for arm stack n := "…"` does the same for a 64-bit Arm, and makes `f.arm.code`.
+
+Nobody proves here that the C does what `f` says. Any claim that rests on it has that as a condition.
+
+Nobody proves `n` either. There's an error if the C compiler itself says that a function in there takes more, and the rest is your word: what several functions need together when they call each other, and up to 128
+boxes below the stack pointer. All of the C's own data counts, also the parts that it never uses, because the C touches the stack on its way down. If there's less stack left than it needs, Linux stops the program.
+
+The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. A structure in C gets as many of them as it has parts. A number can have any type in C that it fits in, like
+`uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. Two numbers come back as a structure of two that take 8 bytes each. -/
+elab (name := cCodeCmd) "c_code " f:ident &" stack " n:num " := " source:str : command => cCode x86 f n source n.getNat
+
+@[inherit_doc cCodeCmd]
+elab "c_code " f:ident " for " &"arm" &" stack " n:num " := " source:str : command => cCode arm f n source n.getNat
 
 end LeanLean.Compile.Command
