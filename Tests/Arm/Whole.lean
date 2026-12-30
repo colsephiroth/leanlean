@@ -1,5 +1,5 @@
 import Tests.Whole
-import LeanLean.Pool.WholeArm
+import LeanLean.Programs.Pool.WholeArm
 
 /-! Functions from `Tests/Whole.lean` that work out and compare `Int`s, as Arm machine code. -/
 

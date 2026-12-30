@@ -1,7 +1,7 @@
 import Tests.Bang
-import LeanLean.Rows
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Programs.Rows
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! The functions from `Tests/Bang.lean`, as machine code for Arm. The strict mode of the lint is on in this package, and it has nothing to say here, because `Tests/Bang.lean` has switched it off for these. -/
 

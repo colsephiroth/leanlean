@@ -1,7 +1,7 @@
-import LeanLean.Same
-import LeanLean.Named
-import LeanLean.PanicMath
-import LeanLean.PanicFits
+import LeanLean.Runtime.Same
+import LeanLean.Lint.Named
+import LeanLean.Lint.PanicMath
+import LeanLean.Lint.PanicFits
 
 /-! Functions that look at arrays, bytes and strings, in ordinary Lean. What their machine code does is in `X86/Rows.lean` and `Arm/Rows.lean`, and `Layouts.lean` has it for a made-up layout too. -/
 

@@ -1,8 +1,8 @@
 import Tests.X86.Compiled
 import Tests.Named
 import Tests.Making
-import LeanLean.Making
-import LeanLean.Pool.Code
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Code
 
 /-! The functions from `Tests/Named.lean`, all the way to the bytes. -/
 

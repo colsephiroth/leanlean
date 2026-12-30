@@ -1,6 +1,6 @@
 import Tests.X86.Ending
-import LeanLean.X86.Native
-import LeanLean.Trusts
+import LeanLean.Programs.X86.Native
+import LeanLean.Compiler.Trusts
 
 /-! What a claim about a function that nobody proved to end looks like, what comes of one, and what the compiler says no to. -/
 

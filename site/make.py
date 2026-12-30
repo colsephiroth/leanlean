@@ -300,7 +300,8 @@ if hand.get("goal"):
         elif not above and bool(x.get("goal")) == bool(x.get("extra")): bad.append(f"{i} needs either 'goal', which says how our goal needs it, or 'extra', which says what it's for if compiling Lean doesn't need it")
 named = {f.partition(" | ")[0] for x in ideas.values() for f in x.get("on", [])}
 for f in git("ls-files", "LeanLean/*.lean").split("\n"):
-    if f not in named: bad.append(f"{f} is on main, but no idea names it. Is there something new?")
+    # A file that only imports others, like LeanLean/Machine.lean, has nothing of its own.
+    if f not in named and not all(l.startswith("import ") for l in read(f).splitlines()): bad.append(f"{f} is on main, but no idea names it. Is there something new?")
 
 # ---- what rests on what's trusted. Lean says it, wherever Lean can: a theorem is about our description of a chip if you need that description to know what the theorem says.
 # So this follows what a theorem says and what the definitions in it are made of, but not its proof.

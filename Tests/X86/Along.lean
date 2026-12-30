@@ -1,6 +1,6 @@
 import Tests.Along
 import Tests.X86.New
-import LeanLean.Pool.Code
+import LeanLean.Programs.Pool.Code
 
 /-! The functions from `Tests/Along.lean` as x86-64 machine code. -/
 

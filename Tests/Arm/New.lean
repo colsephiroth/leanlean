@@ -1,6 +1,6 @@
 import Tests.New
 import Tests.Arm.Calls
-import LeanLean.Heap.Arm
+import LeanLean.Programs.Heap.Arm
 
 /-! The functions from `Tests/New.lean` that ask for new memory, as Arm code. Each claim is about any heap: big, small, full or in pieces. The heap itself is compiled too, in
 `Heap/Arm.lean`. -/

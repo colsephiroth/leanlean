@@ -1,4 +1,4 @@
-import LeanLean.Making
+import LeanLean.Compiler.Making
 
 /-! Another made-up layout, to see that no habit of Lean's own got into the parts that make values and clean up. `Tests/Layouts.lean` does that for looking at them.
 

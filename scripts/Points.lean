@@ -1,4 +1,4 @@
-import LeanLean.Point
+import LeanLean.Machine.Point
 import Tests.Claims
 
 /-! Numbers with a decimal point for the cases that compare our descriptions with real chips, and descriptions of calculating that are wrong on purpose.

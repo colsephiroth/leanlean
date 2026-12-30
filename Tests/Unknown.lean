@@ -1,4 +1,4 @@
-import LeanLean.Named
+import LeanLean.Lint.Named
 import Lean.CoreM
 
 /-! Functions that get values that nobody here can describe, like a `Float32` in a list, or a `Task`. They can keep one, hand it on, or let go of it.

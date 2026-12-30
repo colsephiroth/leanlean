@@ -1,4 +1,4 @@
-import LeanLean.X86.MakeProgram
+import LeanLean.Programs.X86.MakeProgram
 import Tests.X86.Choices
 
 /-! Small whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `scripts/compare_linux.py` runs all of them. There's a bigger one in `Demo/`. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/

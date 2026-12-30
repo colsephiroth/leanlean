@@ -1,4 +1,4 @@
-import LeanLean.Memory
+import LeanLean.Machine.Memory
 
 /-! Random numbers for the files in `scripts/` that write test cases. -/
 

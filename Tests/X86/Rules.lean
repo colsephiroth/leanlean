@@ -1,5 +1,5 @@
 import Tests.Rules
-import LeanLean.X86.Target
+import LeanLean.Machine.X86.Target
 
 /-! Functions with rules, all the way from Lean to the bytes. A rule is only there for the proofs, so the bytes are what they'd be without it. -/
 

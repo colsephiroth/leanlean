@@ -1,6 +1,6 @@
-import LeanLean.Wasm.Target
-import LeanLean.Run
-import LeanLean.Buf
+import LeanLean.Machine.Wasm.Target
+import LeanLean.Machine.Run
+import LeanLean.Machine.Buf
 import Tests.Tools
 
 /-! # WebAssembly: a few modules by hand

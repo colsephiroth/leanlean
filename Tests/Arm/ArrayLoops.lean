@@ -1,6 +1,6 @@
 import Tests.Arrays
-import LeanLean.Making
-import LeanLean.Pool.Arm
+import LeanLean.Compiler.Making
+import LeanLean.Programs.Pool.Arm
 
 /-! Loops over arrays: the functions from `Tests/Arrays.lean`, as machine code. -/
 

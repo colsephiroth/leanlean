@@ -941,7 +941,7 @@ compile_def allNotZero
 ```
 
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
-- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
+- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/Runtime/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
 A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
 
@@ -1228,7 +1228,7 @@ class OneByOne (σ β : Type) where
 - **Math:** a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′
 - **English:** from where it is now, an iterator gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends.
 
-For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/IterWays.lean` is that proof for `for x in it do …`.
+For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/Runtime/IterWays.lean` is that proof for `for x in it do …`.
 
 What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits.
 

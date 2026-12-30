@@ -1,4 +1,4 @@
-import LeanLean.Trusts
+import LeanLean.Compiler.Trusts
 import Tests.All
 import Tests.Claims
 import Tests.Elsewhere

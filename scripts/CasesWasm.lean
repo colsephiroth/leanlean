@@ -1,4 +1,4 @@
-import LeanLean.Wasm.Target
+import LeanLean.Machine.Wasm.Target
 import Tests.Random
 import Tests.Wasm
 

@@ -1,6 +1,6 @@
 import Tests.X86.Making
 import Tests.X86.Values
-import LeanLean.X86.Native
+import LeanLean.Programs.X86.Native
 
 /-! Functions that make values and that the compiler says no to so far, and what it tells you then. -/
 

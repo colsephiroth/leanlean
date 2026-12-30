@@ -110,7 +110,7 @@ run_cmd Command.liftTermElabM do
   for f in all do
     let some module := (env.getModuleIdxFor? f).bind (env.header.moduleNames[·.toNat]?) | continue
     let some range := (← findDeclarationRanges? f).map (·.range) | continue
-    if module.getRoot != `LeanLean || module == `LeanLean.Named || (privateToUserName f).isInternalDetail || env.isProjectionFn f || (env.find? f).any (· matches .thmInfo _ | .ctorInfo _) then continue
+    if module.getRoot != `LeanLean || module == `LeanLean.Lint.Named || (privateToUserName f).isInternalDetail || env.isProjectionFn f || (env.find? f).any (· matches .thmInfo _ | .ctorInfo _) then continue
     unless files.contains module do files := files.insert module ((← IO.FS.readFile (modToFilePath root module "lean")).splitOn "\n").toArray
     looked := looked + 1
     if let some what ← withOptions (maxHeartbeats.set · 0) <| wrong? f ((files.find? module).getD #[]) range.pos.line then logError what

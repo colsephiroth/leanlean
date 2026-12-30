@@ -1,6 +1,6 @@
 import Tests.Values
 import Tests.Rows
-import LeanLean.Compile
+import LeanLean.Compiler.Compile
 
 /-! A tiny made-up layout, to see that no habit of Lean's own got into the parts that should work for any layout.
 
