@@ -159,6 +159,20 @@ example : lowByte.arm.code = [0x00, 0x1c, 0x40, 0x92,  0xc0, 0x03, 0x5f, 0xd6] :
 compile_def lowOnes for arm trusting lowByte lowTwo lowFour
 compile_def smallOnes for arm trusting lowByte atMost64 nextByte withSign
 
+/-! ### Structures
+
+Arm packs two `uint32_t` into one register too, and a structure of three `uint64_t` comes behind an address. -/
+
+c_code addTwo for arm stack 0 := "struct two { uint32_t a, b; }; uint64_t addTwo(struct two t) { return (uint64_t)t.a + t.b; }"
+c_code lineOf for arm stack 0 := "typedef struct { uint64_t a, b, c; } line; uint64_t lineOf(line t) { return t.a * t.b + t.c; }"
+c_code mixed for arm stack 0 := "
+  struct inside { uint64_t b; uint16_t c; };
+  struct outside { uint8_t a; struct inside in; };
+  uint64_t mixed(const struct outside t, uint64_t d, _Bool e) { return t.a + t.in.b * 3 + t.in.c * 5 + d * 7 + e; }"
+
+compile_def plusFive for arm trusting addTwo
+compile_def structures for arm trusting lineOf mixed
+
 /-! ### C with a lot of data of its own
 
 It touches the stack on its way down, so that it can't step over the end of it. `Tests/X86/CallsC.lean` has more about that. -/
@@ -167,6 +181,16 @@ c_code roomy for arm stack 200016 := "uint64_t roomy(uint64_t x) { uint8_t t[200
 
 /-- 2,048 boxes at a time: `sub sp, sp, 2048`, `ldr xzr, [sp]`, `cmp sp, x9` and `b.ne` back to the first of them. -/
 example : (roomy.arm.code.drop 12).take 16 = [0xff, 0x03, 0x20, 0xd1,  0xff, 0x03, 0x40, 0xf9,  0xff, 0x63, 0x29, 0xeb,  0xa1, 0xff, 0xff, 0x54] := rfl
+
+c_code handsLots for arm stack 100048 := "
+  struct big { uint8_t t[100000]; };
+  static __attribute__((noinline)) uint64_t sum(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t g, uint64_t h) { return a + b * c + d * e + f * g + h; }
+  static __attribute__((noinline)) uint64_t get(uint64_t i, struct big b) { return b.t[i & 1023]; }
+  uint64_t handsLots(uint64_t x) {
+    struct big b;
+    for (uint64_t i = 0; i < 1024; i++) { __asm__(\"\"); b.t[i] = 7; }
+    return sum(x, 1, 2, 3, 4, 5, 6, 0) + get(x, b) + sum(1, 2, 3, 4, 5, 6, 7, x);
+  }"
 
 @[noinline] def growing (x : UInt64) : UInt64 := x.wrappingAdd 77
 /--

@@ -188,15 +188,21 @@ ON_NUMBERS |= {
 ON_NUMBERS |= {"Making.Bang.more": ([lambda: random.choice([3, 4, SMALL(), HALF()])], lambda n: n + 1 if n > 3 else 0), "Making.Bang.function": ([lambda: random.choice([0, SMALL(), HALF()]), HALF], lambda n, x: x + n if n else 0)}
 # Small ones that others call, or that are here to be compared with something else.
 ON_NUMBERS |= {
-    "timesItself": ([A], lambda x: x * x), "lowByteToo": ([A], lambda x: x % 2**8), "polynomialOnce": ([A], lambda x: x * x + 5 * x + 1), "negative": ([A], lambda x: -x),
+    "timesItself": ([A], lambda x: x * x), "lowAgain": ([A], lambda x: x % 2**8), "lowByteToo": ([A], lambda x: x % 2**8), "polynomialOnce": ([A], lambda x: x * x + 5 * x + 1), "negative": ([A], lambda x: -x),
     "minusOne": ([A], lambda x: -(x + 1)), "onlyThere": ([A], lambda x: x + 1), "twiceSmall": ([lambda: anything() % 2**63], lambda x: 2 * x), "twiceIfSmall'": ON_NUMBERS["twiceIfSmall"],
     "halfOf": ([PERCENT], lambda p: p // 2), "sumsUp": ([SMALL, A], lambda n, x: x * (n + 1)),
     "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
     # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
     "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
+# C that gets its numbers in structures.
+SMALL_ONE = lambda: random.randrange(2**8)
+ON_NUMBERS |= {
+    "addTwo": ([FOUR] * 2, lambda x, y: x + y), "plusFive": ([A], lambda x: x % 2**32 + 5), "lineOf": ([A] * 3, lambda a, b, c: a * b + c),
+    "mixed": ([SMALL_ONE, A, TWO, A, lambda: random.randrange(2)], lambda a, b, c, d, e: a + 3 * b + 5 * c + 7 * d + e),
+    "structures": ([A] * 2, lambda x, y: x * 3 + y + 200 + 3 * x + 300000 + 7 * y + 1)}
 # These need so much of the stack that they run on the tall one, after everything else.
-TALL = {"roomy": ([A], lambda x: x + 77)}
+TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n}
 
@@ -204,7 +210,7 @@ DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
-    "polynomialOnce", "polynomialTwice", "lowByteToo", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
+    "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
 
@@ -246,7 +252,7 @@ CHANGES = {
     "fillFor": (0, a_byte, lambda b, v: {k: v for k in range(len(b))}), "mark": (1, nothing, lambda b: {0: 7}), "Sizes.mark": (1, nothing, lambda b: {0: 7}),
     "Sizes.fillAll": (0, lambda b: (*a_byte(b), random.randrange(len(b) + 2)), lambda b, v, i: {k: v for k in range(i, len(b))})}
 # The same for the ones that only look.
-LOOKS = {"byteAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "itemAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "first": (1, nothing, lambda b: b[0]), "sumOfThree": (3, nothing, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, nothing, len),
+LOOKS = {"startOf": (1, nothing, lambda b: b[0]), "byteAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "itemAt": (1, lambda b: (random.randrange(len(b)),), lambda b, i: b[i]), "first": (1, nothing, lambda b: b[0]), "sumOfThree": (3, nothing, lambda b: b[0] + b[1] + b[2]), "lengthOf": (0, nothing, len),
          "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
          "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
          "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
@@ -332,7 +338,7 @@ def check_tall(codes, call, same_memory, on):
             if not number(call(name, stack, code, *args), what(*args)):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    print(f"{len(TALL)} function that needs a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in TALL)} bytes): right 100 times {on}.")
+    print(f"{len(TALL)} functions that need a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in TALL)} bytes): right 100 times {on}.")
 
 
 # The heap, and functions that ask it for memory. The heap gets a row of boxes in BLOCKS, often a small one, so memory really runs out. Everything around it is somebody else's.

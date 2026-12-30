@@ -330,9 +330,17 @@ of the register of every answer, so they'd give something else than Lean if anyt
 @[noinline] def withSign (x : UInt8) : UInt64 := if x < 128 then x.toUInt64 else x.toUInt64 ||| 0xffffffffffffff00
 /-- The C for this one has 200,000 boxes of its own, far more than it needs. -/
 @[noinline] def roomy (x : UInt64) : UInt64 := x.wrappingAdd 77
+/-- The C for this one hands a structure of 100,000 boxes to another function. -/
+@[noinline] def handsLots (x : UInt64) : UInt64 := (x.wrappingAdd x).wrappingAdd 120
+/-- For these, C gets the numbers in structures. -/
+@[noinline] def addTwo (p : UInt32 × UInt32) : UInt64 := p.1.toUInt64.wrappingAdd p.2.toUInt64
+@[noinline] def lineOf (a b c : UInt64) : UInt64 := (a.wrappingMul b).wrappingAdd c
+@[noinline] def mixed (a : UInt8) (b : UInt64) (c : UInt16) (d : UInt64) (e : Bool) : UInt64 := (a.toUInt64.wrappingAdd (b.wrappingMul 3)).wrappingAdd ((c.toUInt64.wrappingMul 5).wrappingAdd ((d.wrappingMul 7).wrappingAdd e.toUInt64))
 
 def lowOnes (x : UInt64) : UInt64 :=
   ((lowByte x).toUInt64.wrappingMul 3).wrappingAdd (((lowTwo x).toUInt64.wrappingMul 5).wrappingAdd ((lowFour x).toUInt64.wrappingMul 7))
+def plusFive (x : UInt64) : UInt64 := addTwo (x.toUInt32Wrapping, 5)
+def structures (x y : UInt64) : UInt64 := (lineOf x 3 y).wrappingAdd (mixed 200 x 60000 y true)
 def smallOnes (x y : UInt64) : UInt64 :=
   ((atMost64 x y).toUInt64.wrappingMul 11).wrappingAdd (((nextByte (lowByte y)).toUInt64.wrappingMul 13).wrappingAdd (withSign (lowByte y)))
 
