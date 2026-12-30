@@ -1041,7 +1041,9 @@
     "Tests/X86/Values.lean",
     "Tests/Arm/Values.lean",
     "Tests/X86/NativeValues.lean",
-    "Tests/RefusedValues.lean"
+    "Tests/RefusedValues.lean",
+    "Tests/X86/Exprs.lean",
+    "Tests/Arm/Exprs.lean"
    ],
    "defs": [
     {
@@ -1165,7 +1167,9 @@
     "Tests/Arm/Places.lean",
     "Tests/Matches.lean",
     "Tests/X86/Matches.lean",
-    "Tests/Arm/Matches.lean"
+    "Tests/Arm/Matches.lean",
+    "Tests/X86/NewExprs.lean",
+    "Tests/Arm/NewExprs.lean"
    ],
    "defs": [
     {
