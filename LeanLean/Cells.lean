@@ -321,6 +321,7 @@ theorem Pool.setByte_out (p : Pool bits) (w : Word) (o : Nat) (v : UInt8) (h) : 
 inductive Field where
   | link (w : Word) (m : Erased Made)
   | eight (x : UInt64)
+  | special (k : Special) (x : UInt64)
   | one (x : UInt8)
 
 namespace Field
@@ -328,18 +329,22 @@ namespace Field
 def part : Field → Part Word
   | link w _ => .linked w
   | eight x => .inside 8 x.toNat
+  | special k x => .special k x.toNat
   | one x => .inside 1 x.toNat
-/-- What that part of the value is. -/
+/-- What that part of the value is. For a `USize` or a `Float` it's the number that the bits stand for. -/
 noncomputable def made : Field → Part Made
   | link _ m => .linked m.out
   | eight x => .inside 8 x.toNat
+  | special k x => .special k (k.reads x).toNat
   | one x => .inside 1 x.toNat
 def kind : Field → Kind
   | link .. => .linked
   | eight _ => .inside 8
+  | special k _ => .special k
   | one _ => .inside 1
 def word : Field → Word
   | link w _ => w
+  | special _ x => x.toBitVec
   | _ => 0
 /-- Who holds what goes in. -/
 noncomputable def holds : Field → List Holder
@@ -503,6 +508,9 @@ def Pool.fill (C : Counts L) (desk a : Word) (n : Nat) (all : List Field) (l : E
   | .eight x :: fs, j, P, h =>
     have e := drop_head h.2.1
     fill C desk a n all l R fs (j + 1) (P.set a (L.partAt (all.map Field.kind) j) x.toBitVec (h.1.can e.1 h.2.2 rfl)) ⟨by rw [Pool.set_out]; exact h.1.set e.1 h.2.2 rfl rfl, e.2, h.2.2⟩
+  | .special k x :: fs, j, P, h =>
+    have e := drop_head h.2.1
+    fill C desk a n all l R fs (j + 1) (P.set a (L.partAt (all.map Field.kind) j) x.toBitVec (h.1.can e.1 h.2.2 rfl)) ⟨by rw [Pool.set_out]; exact h.1.set e.1 h.2.2 rfl rfl, e.2, h.2.2⟩
   | .one x :: fs, j, P, h =>
     have e := drop_head h.2.1
     fill C desk a n all l R fs (j + 1) (P.setByte a (L.partAt (all.map Field.kind) j) x (h.1.can_one e.1 h.2.2 rfl)) ⟨by rw [Pool.setByte_out]; exact h.1.setOne e.1 h.2.2 rfl rfl, e.2, h.2.2⟩
@@ -637,16 +645,15 @@ theorem Filled.finish {all : List Field} {i l : Nat} {m : Made} (h : Filled C de
 /-- The cell of a constructor stands for the value. -/
 theorem is_cell {all : List Field} {i : Nat} (some_ : all ≠ []) (M : List Obj) (h : ∀ (j : Nat) (w : Word) (m : Erased Made), all[j]? = some (.link w m) → Is L M w m.out) :
     Is L (⟨a, i, some 1, all.map Field.part, .cell⟩ :: M) a (.cell i (all.map Field.made)) := by
-  refine .cell _ (.head _) (by simpa using some_) rfl rfl rfl _ (fields_linked all) fun j m e => ?_
-  rw [List.getElem?_map] at e
-  cases k : all[j]? with
-  | none => rw [k] at e; cases e
-  | some f =>
-    rw [k] at e
-    cases f with
-    | link w m => cases e; exact (h j w m k).grow (.tail _)
-    | eight => cases e
-    | one => cases e
+  refine .cell _ (.head _) (by simpa using some_) rfl rfl rfl _ (fields_linked all) (fun j m e => ?_) fun j s n e => ?_
+  all_goals
+    rw [List.getElem?_map] at e
+    cases k : all[j]? with
+    | none => rw [k] at e; cases e
+    | some f =>
+      rw [k] at e
+      cases f <;> cases e
+      first | exact (h j _ _ k).grow (.tail _) | rfl
 
 /-- A number with a cell of its own. -/
 theorem is_box {x : UInt64} (alone : L.alone 8 = none) (M : List Obj) : Is L (⟨a, 0, some 1, [Field.eight x].map Field.part, .cell⟩ :: M) a (.number 8 x.toNat) := .boxed _ (.head _) alone rfl rfl rfl rfl

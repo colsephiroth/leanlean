@@ -261,6 +261,15 @@ LeanLean.Compile.Stands.link / ho | abe6fdef | L.partAt (List.map Part.kind part
 LeanLean.Compile.Stands.link / hp | dcefc435 | parts[j]? = some (Part.linked m)
 LeanLean.Compile.Stands.link / s | 128bd035 | Stands L c w (Made.cell i parts)
 LeanLean.Compile.Stands.link | 767ec3f1 | theorem Stands.link {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {m : Made} {o : Nat} (hp : parts[j]? = some (.linked m)) (ho : L.partAt (parts.map Part.kind) j = o) : ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨c.number (partAt w o)⟩).PartOf c ∧ Stands L c (c.number (partAt w o)) m
+LeanLean.Compile.Stands.special_word / cell / at_ | 8be2b024 | (linkedTo words parts)[j]? = some (Part.special k (BitVec.toNat (words j)))
+LeanLean.Compile.Stands.special_word / cell / e | 884bbd83 | c.number (partAt w o) = words j
+LeanLean.Compile.Stands.special_word / cell / h (again) | 6980b512 | ({ addr := partAt w o }.holds { toBitVec := words j }).PartOf c
+LeanLean.Compile.Stands.special_word / cell / h | f75cd6db | ({ addr := BitVec.setWidth bits w + BitVec.ofNat bits (L.partAt (List.map Part.kind { tag := i, parts := linkedTo words parts }.parts) j) }.holds { toBitVec := BitVec.ofNat 64 (Part.special k (BitVec.toNat (words j))).number }).PartOf (L.bytes (BitVec.setWidth bits w) { tag := i, parts := linkedTo words parts })
+LeanLean.Compile.Stands.special_word / cell | f23375e5 | Made.cell i parts = Made.cell i parts → s ≍ ⋯ → ({ addr := partAt w o }.holds { toBitVec := c.number (partAt w o) }).PartOf c ∧ (k.reads { toBitVec := c.number (partAt w o) }).toNat = n
+LeanLean.Compile.Stands.special_word / ho | abe6fdef | L.partAt (List.map Part.kind parts) j = o
+LeanLean.Compile.Stands.special_word / hp | 53e4e634 | parts[j]? = some (Part.special k n)
+LeanLean.Compile.Stands.special_word / s | 128bd035 | Stands L c w (Made.cell i parts)
+LeanLean.Compile.Stands.special_word | 8ffa7e54 | theorem Stands.special_word {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {k : Special} {n o : Nat} (hp : parts[j]? = some (.special k n)) (ho : L.partAt (parts.map Part.kind) j = o) : ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨c.number (partAt w o)⟩).PartOf c ∧ (k.reads ⟨c.number (partAt w o)⟩).toNat = n
 LeanLean.Compile.climb / Nat.strongRecOn | 6cb4d01e | Nat.strongRecOn.{u} {motive : Nat → Sort u} (n : Nat) (ind : (n : Nat) → ((m : Nat) → m < n → motive m) → motive n) : motive n
 LeanLean.Compile.climb / h | 8672d417 | ∀ (k : Nat), (∀ (j : Nat), j < k → P j) → P k
 LeanLean.Compile.climb | 78709d75 | theorem climb (P : Nat → Prop) (h : ∀ k, (∀ j, j < k → P j) → P k) (k : Nat) : P k
@@ -352,6 +361,11 @@ LeanLean.Layout.part_there / only | a3ac0a7a | (if L.partAt (List.map Part.kind 
 LeanLean.Layout.part_there / room | 757a2c92 | L.size (List.map Part.kind c.parts) ≤ 2 ^ bits
 LeanLean.Layout.part_there / tag | e7dcc794 | L.tagAt < L.partAt (List.map Part.kind c.parts) i ∨ L.partAt (List.map Part.kind c.parts) i + p.kind.size ≤ L.tagAt
 LeanLean.Layout.part_there | ea828322 | theorem part_there (L : Layout) (a : Address bits) (c : Cell) (room : L.size (c.parts.map Part.kind) ≤ 2 ^ bits) {i : Nat} {p : Part Word} (hp : c.parts[i]? = some p) {k : Nat} (hk : k < p.kind.size) : L.bytes a c (a + BitVec.ofNat bits (L.partAt (c.parts.map Part.kind) i + k)) = some (BitVec.ofNat 8 (p.number / 2 ^ (8 * k)))
+LeanLean.Point.usual_fast / 9218868437227405312#64 < n &&& 9223372036854775807#64 | d62446f8 | (if 9218868437227405312#64 < n &&& 9223372036854775807#64 then 9221120237041090560#64 else n) = ((n &&& 9223372036854775807#64) + 4503599627370495#64) >>> 63 * (n ^^^ 9221120237041090560#64) ^^^ n
+LeanLean.Point.usual_fast / low | 35570ba | (n &&& 9223372036854775807#64).toNat ≤ 9223372036854775807
+LeanLean.Point.usual_fast / one | 28999aeb | ∀ {v : BitVec 64} {k : Nat}, v.toNat / 2 ^ 63 = k → k < 2 ^ 64 → v >>> 63 = BitVec.ofNat 64 k
+LeanLean.Point.usual_fast / ¬9218868437227405312#64 < n &&& 9223372036854775807#64 | e9a13b8c | (if 9218868437227405312#64 < n &&& 9223372036854775807#64 then 9221120237041090560#64 else n) = ((n &&& 9223372036854775807#64) + 4503599627370495#64) >>> 63 * (n ^^^ 9221120237041090560#64) ^^^ n
+LeanLean.Point.usual_fast | e34981be | theorem usual_fast (n : UInt64) : usual n = fast n
 LeanLean.Runs.always / Asks.Goes.always | 4da357ce | LeanLean.Asks.Goes.always {bits : Nat} {β : Type} {all : Address bits → Prop} {p : β → Prop} {m : Asks bits β} {h h' : Heap bits} {a : β} (g : Asks.Goes all m h (Except.ok a) h') (is : Asks.Always p m) : p a
 LeanLean.Runs.always / inst | f73f665d | CanFail.Tells β bits
 LeanLean.Runs.always / is | 810402e2 | Asks.Always p m

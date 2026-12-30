@@ -1,4 +1,5 @@
 import Tests.X86.Values
+import Tests.X86.Along
 import LeanLean.X86.Native
 
 /-! A normal Lean program that hands its own lists, trees and structures to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing: if a part was
@@ -32,6 +33,12 @@ def has := Tree.has
 def eval := Term.eval
 def even := Even.sum
 def child := Rose.child
+def mixedSum := Mixed.sum
+def mixedBits := Mixed.bits
+def mixedPick := Mixed.pick
+def roomOr := Values.roomOr
+def firstRoom := Values.firstRoom
+def secondBits := Values.secondBits
 end Plain
 
 use_compiled total
@@ -63,6 +70,12 @@ use_compiled far
 use_compiled Path.length
 use_compiled Even.sum
 use_compiled Rose.child
+use_compiled Mixed.sum
+use_compiled Mixed.bits
+use_compiled Mixed.pick
+use_compiled roomOr
+use_compiled firstRoom
+use_compiled secondBits
 
 /-! Each `Hashed` has its number of nodes in the cell too, and `Hashed.size` loads that. -/
 
@@ -134,6 +147,15 @@ private def hashed : Nat → IO (Hashed × Unhashed × Bool)
     let deep ← coin
     let (h, u, _) ← hashed n
     return (.one deep h, .one deep u, deep)
+/-- Any 64 bits as a `Float`. Lean's own functions leave them as they are, also if it's not a number. And some that the chip itself worked out. -/
+private def float : IO Float := do match ← IO.rand 0 5 with
+  | 0 => return 0 / (← pure 0)
+  | 1 => return -(0 / (← pure 0))
+  | 2 => return Float.sqrt (-(← number).toFloat)
+  | 3 => return Float.ofBits (.lor 0x7ff0000000000000 (← number))
+  | _ => return Float.ofBits (← number)
+/-- The bits that are really there. `Float.toBits` always gives the same ones for something that isn't a number. -/
+@[extern c inline "((union { double there; uint64_t bits; }){ .there = #1 }).bits"] private opaque bitsThere (x : Float) : UInt64
 private def color : IO Color := return match ← IO.rand 0 2 with | 0 => .red | 1 => .green | _ => .blue
 
 private def shape : Nat → IO Shape
@@ -198,6 +220,7 @@ def main : IO Unit := do
   let long := (List.range 100000).map UInt64.ofNat
   check "a long list" (total long == 4999950000 && addUp long 1 == 4999950001)
   IO.println "total: right for a list from the program's file, for one that 8 threads look at, and for 100000 numbers"
+  let mut others := 0
   for _ in [0:2000] do
     let x ← number
     let y ← number
@@ -209,6 +232,15 @@ def main : IO Unit := do
       bright := ← coin, x, name := toString y, half := x.toUInt32Wrapping, color := c, next := if ← coin then some y else none, y, quarter := y.toUInt16Wrapping, byte := (x.wrappingAdd y).toUInt8Wrapping }
     check "Pixel" (p.sum == Plain.sum p && p.pick == Plain.pick p)
     check "Meters" (((⟨x⟩ : Meters).add ⟨y⟩).meters == x.wrappingAdd y)
+    let m : Mixed := { bright := ← coin, x, weight := ← float, name := toString x, room := x.toUSizeWrapping ^^^ y.toUSizeWrapping, half := y.toUInt32Wrapping, y, more := (← number).toUSizeWrapping }
+    check "Mixed" (m.sum == Plain.mixedSum m && m.bits == Plain.mixedBits m && m.pick == Plain.mixedPick m)
+    if bitsThere m.weight != m.weight.toBits then others := others + 1
+    let ms ← list 3 (return { m with room := (← number).toUSizeWrapping })
+    check "roomOr" (roomOr ms m.bright == Plain.roomOr ms m.bright)
+    let rooms ← list 3 (return (← number).toUSizeWrapping)
+    check "firstRoom" (firstRoom rooms m.more == Plain.firstRoom rooms m.more)
+    let floats ← list 4 float
+    check "secondBits" (secondBits floats == Plain.secondBits floats)
     let s ← shape 6
     check "Shape" (s.area == Plain.area s && s.isRed == Plain.isRed s)
     let t ← term 6
@@ -229,7 +261,9 @@ def main : IO Unit := do
     unless depth = 0 do check "the wrong place" ((wrongPlace h).toNat == depth + 1)
     let r : Rose := .node x (← list 3 (return .node (← number) []))
     check "Rose" (r.child == Plain.child r)
-  IO.println "Option, Color, Pixel, Meters, Shape, Term, Tree, Even, Rose, Hashed, Coin, Unhashed: right for 2000 values of each that Lean made"
+  IO.println "Option, Color, Pixel, Mixed, Meters, Shape, Term, Tree, Even, Rose, Hashed, Coin, Unhashed: right for 2000 values of each that Lean made"
+  check "floats that aren't a number" (others > 200)
+  IO.println s!"Mixed: in {others} of them there was a float that isn't a number, with other bits than Lean says, and the answer was the one that Lean says"
   IO.println "Hashed: the code for the same type without a computed field was wrong each time, so it matters that the compiler knows about that field"
 
 end Tests.Values

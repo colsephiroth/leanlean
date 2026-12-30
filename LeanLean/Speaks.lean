@@ -126,6 +126,10 @@ partial def namedAs (cache : IO.Ref Spoken) (name : Name) (type e : Expr) : Meta
   let parts := (← cache.get).parts
   let (type, e) := ShareCommon.shareCommon' (instead parts type, instead parts e)
   let mut open_ : Std.HashMap FVarId Expr := {}
+  -- This proof is about what a name stands for, so there's no use in trying without it. For a long number, Lean's checker would take seconds to find that out.
+  if let some about := e.find? (·.isAppOfArity `LeanLean.noted_u64 1) then
+    let v := mkApp (mkConst `LeanLean.noted) (mkApp (mkConst ``UInt64.toBitVec) about.appArg!)
+    for d in ← getLCtx do if let some v' := d.value? then if instead parts v' == v then open_ := open_.insert d.fvarId v
   for _ in [0:if isThm then 4 else 1] do
     let said (e : Expr) : Expr := if open_.isEmpty then e else instead open_ e
     let (type, value) := (said type, said e)

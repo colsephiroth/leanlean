@@ -471,6 +471,14 @@ Tests.Making.Place.turn | 5201 | 336 | Tests.Making.Place.turn.room p: 24 and 2 
 Tests.Making.Place.turn.arm | 6312 | 416 | Tests.Making.Place.turn.arm.room p: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.Place.turn.other | 5228 | 336 | Tests.Making.Place.turn.other.room p: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.Place.turn.otherArm | 6280 | 416 | Tests.Making.Place.turn.otherArm.room p: 24 and 2 blocks for numbers that are too big for a word
+Tests.Making.Reading.apart | 3208 | 208 | 184
+Tests.Making.Reading.apart.arm | 3900 | 224 | 184
+Tests.Making.Reading.moved | 2232 | 256 | 48
+Tests.Making.Reading.moved.arm | 2304 | 272 | 48
+Tests.Making.Reading.next | 4761 | 496 | Tests.Making.Reading.next.room r: 48 and a block for a number, if it's too big for a word
+Tests.Making.Reading.next.arm | 6160 | 752 | Tests.Making.Reading.next.arm.room r: 48 and a block for a number, if it's too big for a word
+Tests.Making.Reading.weighed | 2511 | 256 | 48
+Tests.Making.Reading.weighed.arm | 2608 | 272 | 48
 Tests.Making.Shelf.put | 4241 | 288 | Tests.Making.Shelf.put.room s x: 56 and 2 blocks for arrays
 Tests.Making.Shelf.put.arm | 5336 | 368 | Tests.Making.Shelf.put.arm.room s x: 56 and 2 blocks for arrays
 Tests.Making.Task.late | 2179 | 272 | 16
@@ -723,6 +731,10 @@ Tests.Making.lastDigit | 5709 | 624 | Tests.Making.lastDigit.room n: 16 and a bl
 Tests.Making.lastDigit.arm | 7564 | 1008 | Tests.Making.lastDigit.arm.room n: 16 and a block for a number, if it's too big for a word
 Tests.Making.lastOne | 2242 | 192 | 16
 Tests.Making.lastOne.arm | 2456 | 208 | 16
+Tests.Making.lastPlace | 2120 | 272 | Tests.Making.lastPlace.room xs y: 0 for each turn of `lastPlace` and 16 at its end
+Tests.Making.lastPlace.arm | 2228 | 320 | Tests.Making.lastPlace.arm.room xs y: 0 for each turn of `lastPlace` and 16 at its end
+Tests.Making.lastValue | 2204 | 272 | Tests.Making.lastValue.room xs y: 0 for each turn of `lastValue` and 16 at its end
+Tests.Making.lastValue.arm | 2328 | 320 | Tests.Making.lastValue.arm.room xs y: 0 for each turn of `lastValue` and 16 at its end
 Tests.Making.laterOf | 2376 | 192 | 24
 Tests.Making.laterOf.arm | 2588 | 208 | 24
 Tests.Making.lengths | 4669 | 528 | Tests.Making.lengths.room xs ys: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
@@ -769,6 +781,8 @@ Tests.Making.newTask | 1682 | 192 | 24
 Tests.Making.newTask.arm | 1660 | 208 | 24
 Tests.Making.noDivisors | 9758 | 672 | Tests.Making.noDivisors.room n: 4 blocks for numbers that are too big for a word for each turn of `eachNumber` and a block for a number, if it's too big for a word at its end
 Tests.Making.noDivisors.arm | 14992 | 1104 | Tests.Making.noDivisors.arm.room n: 4 blocks for numbers that are too big for a word for each turn of `eachNumber` and a block for a number, if it's too big for a word at its end
+Tests.Making.noReading | 1862 | 192 | 72
+Tests.Making.noReading.arm | 1872 | 208 | 72
 Tests.Making.noZ | 5774 | 528 | Tests.Making.noZ.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
 Tests.Making.noZ.arm | 8016 | 832 | Tests.Making.noZ.arm.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
 Tests.Making.nones | 5734 | 528 | Tests.Making.nones.room n: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `pushTimes`
@@ -831,6 +845,8 @@ Tests.Making.pieces | 15926 | 576 | Tests.Making.pieces.room s: 64 once, 32, a b
 Tests.Making.pieces.arm | 24484 | 864 | Tests.Making.pieces.arm.room s: 64 once, 32, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `eachPiece` and 32, a block for an array and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `nextFit`, 24 and a block for a number, if it's too big for a word for each turn of `goBack` and a block for a number, if it's too big for a word at its end, 64 for each turn of `loop`, 24 for each turn of `reverseAux`, 64 and a block for a string for each turn of `eachLetter`, and it always fails if a number gets too big for a word
 Tests.Making.placeOf | 2215 | 192 | 16
 Tests.Making.placeOf.arm | 2468 | 208 | 16
+Tests.Making.places | 2779 | 48 * rs.length + 240 | Tests.Making.places.room rs: 40 for each turn of `places`
+Tests.Making.places.arm | 3188 | 48 * rs.length + 256 | Tests.Making.places.arm.room rs: 40 for each turn of `places`
 Tests.Making.plusLarge | 6335 | 496 | Tests.Making.plusLarge.room n: 48 and 5 blocks for numbers that are too big for a word
 Tests.Making.plusLarge.arm | 8884 | 752 | Tests.Making.plusLarge.arm.room n: 48 and 5 blocks for numbers that are too big for a word
 Tests.Making.power | 6262 | 528 | Tests.Making.power.room n k: 24 once, 2 blocks for numbers that are too big for a word for each turn of `powOver`
@@ -843,6 +859,8 @@ Tests.Making.quoted | 3836 | 368 | Tests.Making.quoted.room c: 144 and 2 blocks 
 Tests.Making.quoted.arm | 4504 | 464 | Tests.Making.quoted.arm.room c: 144 and 2 blocks for strings
 Tests.Making.raised | 12928 | 624 | Tests.Making.raised.room n k: 9 blocks for numbers that are too big for a word once, 2 blocks for numbers that are too big for a word for each turn of `powOver`
 Tests.Making.raised.arm | 19152 | 1024 | Tests.Making.raised.arm.room n k: 9 blocks for numbers that are too big for a word once, 2 blocks for numbers that are too big for a word for each turn of `powOver`
+Tests.Making.reading | 2519 | 272 | 64
+Tests.Making.reading.arm | 2732 | 320 | 64
 Tests.Making.repeated | 2913 | 352 | Tests.Making.repeated.room s: a block for a string
 Tests.Making.repeated.arm | 3468 | 448 | Tests.Making.repeated.arm.room s: a block for a string
 Tests.Making.restOf | 9072 | 544 | Tests.Making.restOf.room xs n: 56 once, 24, a block for an array and a block for a number, if it's too big for a word for each turn of `overWalk`, 24 and a block for a number, if it's too big for a word for each turn of `goBack` and a block for a number, if it's too big for a word at its end
@@ -1064,6 +1082,7 @@ Tests.RefusedNative.anyInts | 27 | 0 | 0
 Tests.RefusedNative.counted | 11 | 0 | 0
 Tests.RefusedNative.coupleCount | 27 | 0 | 0
 Tests.RefusedNative.firstX | 38 | 0 | 0
+Tests.RefusedNative.halfOf | 18 | 0 | 0
 Tests.RefusedNative.less | 11 | 0 | 0
 Tests.RefusedNative.light | 27 | 0 | 0
 Tests.RefusedNative.six | 7 | 0 | 0
@@ -1271,6 +1290,14 @@ Tests.Values.Meters.add | 7 | 0 | 0
 Tests.Values.Meters.add.arm | 8 | 0 | 0
 Tests.Values.Meters.add.tiny | 7 | 0 | 0
 Tests.Values.Meters.add.tinyArm | 8 | 0 | 0
+Tests.Values.Mixed.bits | 73 | 0 | 0
+Tests.Values.Mixed.bits.arm | 68 | 0 | 0
+Tests.Values.Mixed.heavy | 115 | 0 | 0
+Tests.Values.Mixed.heavy.arm | 104 | 0 | 0
+Tests.Values.Mixed.pick | 43 | 0 | 0
+Tests.Values.Mixed.pick.arm | 36 | 0 | 0
+Tests.Values.Mixed.sum | 74 | 0 | 0
+Tests.Values.Mixed.sum.arm | 56 | 0 | 0
 Tests.Values.Path.length | 88 | 32 | 0
 Tests.Values.Path.length.arm | 100 | 16 | 0
 Tests.Values.Path.length.tiny | 81 | 32 | 0
@@ -1364,6 +1391,10 @@ Tests.Values.first | 38 | 0 | 0
 Tests.Values.first.arm | 32 | 0 | 0
 Tests.Values.first.tiny | 28 | 0 | 0
 Tests.Values.first.tinyArm | 32 | 0 | 0
+Tests.Values.firstRoom | 35 | 0 | 0
+Tests.Values.firstRoom.arm | 32 | 0 | 0
+Tests.Values.firstWeight | 97 | 0 | 0
+Tests.Values.firstWeight.arm | 88 | 0 | 0
 Tests.Values.howManyHashed | 45 | 0 | 0
 Tests.Values.inOrder.arm.decided.arm | 24 | 0 | 0
 Tests.Values.inOrder.decided | 23 | 0 | 0
@@ -1405,12 +1436,16 @@ Tests.Values.pairs | 118 | 48 | 0
 Tests.Values.pairs.arm | 128 | 48 | 0
 Tests.Values.pairs.tiny | 104 | 48 | 0
 Tests.Values.pairs.tinyArm | 136 | 48 | 0
+Tests.Values.roomOr | 58 | 0 | 0
+Tests.Values.roomOr.arm | 52 | 0 | 0
 Tests.Values.sameMaybe.arm.decided.arm | 88 | 0 | 0
 Tests.Values.sameMaybe.decided | 117 | 0 | 0
 Tests.Values.second | 59 | 0 | 0
 Tests.Values.second.arm | 52 | 0 | 0
 Tests.Values.second.tiny | 52 | 0 | 0
 Tests.Values.second.tinyArm | 56 | 0 | 0
+Tests.Values.secondBits | 130 | 0 | 0
+Tests.Values.secondBits.arm | 108 | 0 | 0
 Tests.Values.smallAlone.arm.decided.arm | 40 | 0 | 0
 Tests.Values.smallAlone.decided | 47 | 0 | 0
 Tests.Values.times | 39 | 0 | 0

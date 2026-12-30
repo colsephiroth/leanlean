@@ -337,6 +337,7 @@ private theorem links_first (ks : List Kind) (i : Nat) (small : ∀ s, Kind.insi
   | inside s =>
     have := small s (e ▸ List.getElem_mem hj)
     simp; omega
+  | special k => cases k <;> simp
 
 /-- **Lean's own way to count.**
 

@@ -598,6 +598,7 @@ A function that calls itself as the very last thing needs no stack here either, 
 ```lean
 inductive Part (α : Type) where
   | inside (size n : Nat)
+  | special (kind : Special) (n : Nat)
   | linked (x : α)
   deriving Inhabited
 
@@ -617,8 +618,8 @@ class MadeOf (α : Type) where
   made : α → Made
 ```
 
-- **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
-- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `ref` is for [a reference](#functions-that-work-with-references), and only says which one it is. `other` is for what we can't describe yet, like a `Float`: a list can have those in it, but a function that looks at one gets an error.
+- **Math:** made(\[\]) = cell(0) and made(x :: xs) = cell(1, linked(made x), linked(made xs)). For a type T with constructors c₀, c₁, …, made(cᵢ p₁ … pₖ) = cell(i, q₁ … qₖ), where qⱼ is inside(s, pⱼ) for a number of s boxes, special(usize, pⱼ) for a `USize`, special(float, bits(pⱼ)) for a `Float`, and linked(made pⱼ) for everything else. made(#\[x₁, …, xₖ\]) = array(made x₁, …, made xₖ).
+- **English:** a value is a tree of cells, one for each constructor that has something in it. `compile_def` works this out for a type of your own, so you never write it. Proofs and types aren't there when a program runs, so they aren't parts. A type that's only a choice between names is a number, and a structure with one thing in it is that thing. An array is a row of things, and a string is a row of bytes that also says how many letters it has. `fn` is for a function, and [says itself](#functions-that-get-a-function) which words stand for it. `ref` is for [a reference](#functions-that-work-with-references), and only says which one it is. `other` is for what we can't describe yet, like a `Float32`: a list can have those in it, but a function that looks at one gets an error.
 
 **Which bytes that is.** All of that is in one place, and nothing else in the compiler knows it. It's the only part of this that has to do with Lean's own programs, so it can be swapped:
 
@@ -645,7 +646,30 @@ structure Layout where
 - **Math:** numbers tagAt, partAt(ks, i) and size(ks) for every list of kinds ks, a word bare(i) for each constructor without parts, a way to put numbers in words, a number of bits for a small whole number, the set real of words that can be the address of a cell, and five more numbers for arrays and strings. The box tagAt and the rows of the parts share no box and end before size(ks), the bare(i) are all different, and none is in real.
 - **English:** which box says which constructor it is, where each part starts, and how big a cell is. A constructor with no parts needs no cell, only a word. Small numbers can go into a link, in the place of an address. `rows` says where an array or a string has its size, and where the first thing in it is. The last seven lines are proofs that two things never land in the same box, that nobody takes a number for an address, and that a small `Int` fits in a word.
 
-`leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links and then the numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
+`leanLayout` is how Lean itself does it. A cell starts with eight boxes for Lean's own use, and the last of those is the constructor's number. Then come the links, then every `USize`, and then the other numbers, the big ones first. `[]` is the word 1, and `x :: xs` is 24 boxes. An array has its size after 8 boxes and its links after 24.
+
+**A `USize` or a `Float` in a value.** Lean keeps those two in a way of their own, and `special` is for them:
+
+```lean
+structure Mixed where
+  bright : Bool
+  x      : UInt64
+  weight : Float
+  name   : String
+  room   : USize
+  half   : UInt32
+  y      : UInt64
+  more   : USize
+
+def Special.reads : Special → UInt64 → UInt64
+  | usize, n => n
+  | float, n => Point.usual n
+```
+
+- **Math:** in a cell for `Mixed`, the parts start at name 8, room 16, more 24, x 32, weight 40, y 48, half 56 and bright 60. reads(usize, n) = n. reads(float, n) = 0x7ff8000000000000 if n is one of the patterns for NaN, and n otherwise.
+- **English:** both `USize` come first, right behind the link, even if one of them is written last. For a `Float` it's another thing: there are about 2⁵³ ways to write "not a number" with 64 bits, a chip can make any of them, and to Lean they're all the same. So a cell can have any of those, and the code turns it into the one that Lean says when it loads it. Without that, `x.toBits` would give an answer that Lean's logic says is impossible.
+
+A function can load such a number, hand it on, put it in a new value, compare its bits, and use one that's written in the program. It can't calculate with a `Float` yet.
 
 A type can have a `@[computed_field]`, and Lean's own `Expr`, `Level` and `Name` do. Lean works that field out once, when it makes the value, and keeps it in the cell. So the cell has more in it than the constructor says, and the layout gets that too, in front of everything else:
 
@@ -672,7 +696,7 @@ inductive Stands (L : Layout) (c : Piece bits) : Word → Made → Prop where
   | bare {w : Word} (i : Nat) (small : i < 256) (word : w = L.bare i) : Stands L c w (.cell i [])
   | cell {w : Word} {i : Nat} {parts : List (Part Made)} (some_ : parts ≠ []) (small : i < 256) (real : L.real w) (room : L.size (parts.map Part.kind) ≤ 2 ^ bits)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), parts[j]? = some (.linked m) → Stands L c (words j) m)
-      (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
+      (reads : Reads words parts) (there : (L.bytes (w.setWidth bits) ⟨i, linkedTo words parts⟩).PartOf c) : Stands L c w (.cell i parts)
   | array {w : Word} {ms : List Made} (room : L.rows.linksAt + 8 * ms.length ≤ 2 ^ bits) (size : Says c (w.setWidth bits) L.rows.sizeAt 8 ms.length)
       (words : Nat → Word) (links : ∀ (j : Nat) (m : Made), ms[j]? = some m → Stands L c (words j) m)
       (there : ∀ j, j < ms.length → Says c (w.setWidth bits) (L.rows.linksAt + 8 * j) 8 (words j).toNat) : Stands L c w (.array ms)
@@ -690,14 +714,14 @@ structure At (L : Layout) {α : Type} [MadeOf α] (v : α) (bits : Nat := 64) wh
   is    : Stands L piece word (made v)
 ```
 
-- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. Every word stands for fn(P) and for other here. An At(v) is a piece c and a word w that stands for made(v) in it.
+- **Math:** w stands for cell(i, p₁ … pₖ) in the piece c if there are words w₁ … wₖ where wⱼ stands for m in c for each pⱼ = linked(m), reads(q, wⱼ) = n for each pⱼ = special(q, n), and bytes(w, cell(i, p₁ … pₖ with these words)) ⊆ c. For array(m₁ … mₖ), the size in c says k, and link j in c is a wⱼ that stands for mⱼ. Bytes and text have the bytes themselves there. Every word stands for fn(P) and for other here. An At(v) is a piece c and a word w that stands for made(v) in it.
 - **English:** the cell is there, and so is everything that it links to. Two values can share a cell, and the piece can be bigger than the value. A function gets the word, and may look at the piece.
 
 A program uses one layout all the way through, and every claim says which one. The facts that the compiler uses about it are proved once for all layouts, and it asks a layout only where something gets loaded. So a layout costs nothing when a program runs. `Tests/Layouts.lean` has a tiny made-up one that's different wherever it can be: the constructor's number comes first, the parts follow with no gaps, and every number sits in the link. The same functions compile with it, on both kinds of chip, without a change anywhere else.
 
 **What doesn't work yet:**
 
-- Looking at an `Int`, a float, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
+- Looking at an `Int`, a `Float32`, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
 - A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, however deep it sits, because a normal Lean program could have a big one there. It's the same for an `Int`. It goes by the claim: a part that the claim says nothing about, like a function or a `Thunk`, can have any number in it.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
@@ -949,12 +973,13 @@ theorem once_passes_for_twice (lib : Lib linux leanCounts) (a : IO UInt64) (worl
 
 Nothing that's proved is wrong because of that. The word for something to do promises to leave everything else as it was, what's in the references too, and `changes_nothing` in `Tests/X86/HowOften.lean` proves it. So these claims are for things to do that only work something out, like the ones in `actions`. One that really does something, like writing to a reference, can't keep the promise. `compile_def` refuses to make one, and if somebody hands one over, the claim says nothing.
 
-**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a number with a decimal point, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
+**Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a `Float32`, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
 
 ```lean
 structure Settings where
   deep  : Nat
   say   : String → IO Unit
+  later : Thunk Nat
   extra : USize
 
 structure Job where
@@ -970,8 +995,8 @@ theorem job_add_compiled (lib : Lib linux leanCounts) (j : Job) (n : Nat) (desk 
     MakesAnywhere lib.on Job.add.code leanCounts desk (desk, w, v, P) (j.add n) others P (Job.add.room j n) 256
 ```
 
-- **Math:** add((name, how, steps), n) = (name, how, n :: steps), for every map lib.other that says what a value of `Settings` is made of
-- **English:** `Settings` has a number in it that Lean's compiler keeps in a way of its own, so nobody here says what a `Settings` looks like. `lib.other` stands for that, and the claim holds whatever it is. So the new job has the very same settings as the old one, and nothing in them got lost or was given back twice. Whoever has a real `Settings` can say what it is.
+- **Math:** add((name, how, steps), n) = (name, how, n :: steps), for every map lib.other that says what a `Thunk Nat` is made of
+- **English:** `later` is something that only gets worked out when somebody asks, and nobody here says what that looks like in memory. `lib.other` stands for it, and the claim holds whatever it is. So the new job has the very same settings as the old one, and nothing in them got lost or was given back twice. Whoever has a real `Thunk` can say what it is.
 
 This is how a function can take the settings of Lean's own compiler along. `nameOr : Option String → CoreM String` in `Tests/Unknown.lean` is one of those.
 
