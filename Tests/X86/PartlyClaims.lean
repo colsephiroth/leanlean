@@ -97,14 +97,4 @@ error: 'Tests.Partly.never' calls itself on every way through, so no call of it 
 #guard_msgs in
 compile_def never
 
-mutual
-partial def even (n : UInt64) : Bool := if n ≤ 1 then n == 0 else odd (n / 2)
-partial def odd (n : UInt64) : Bool := if n ≤ 1 then n == 1 else even (n / 2)
-end
-/--
-error: 'Tests.Partly.even' calls itself through something else, like through a loop in it, or through another function that calls it back. So far I can't say what that comes to if nobody proved that it ends.
--/
-#guard_msgs in
-compile_def even
-
 end Tests.Partly

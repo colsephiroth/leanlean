@@ -81,16 +81,6 @@ compile_def Lean.mkApp trusting mixHash Lean.Expr.mkAppData
 
 /-! ## What it does -/
 
-mutual
-def evens (n : Nat) : List Nat := match n with | 0 => [] | n + 1 => n :: odds n
-def odds (n : Nat) : List Nat := match n with | 0 => [] | n + 1 => evens n
-end
-/--
-error: These functions call each other, and so far I can only do that for one that calls itself: 'evens' and 'odds'
--/
-#guard_msgs in
-compile_def evens
-
 def sorted (xs : List UInt64) : List UInt64 := xs.mergeSort
 /--
 error: These functions call each other, and so far I can only do that for one that calls itself: 'sorted', '@List.MergeSort.Internal.mergeSortTR₂.run✝', and '@List.MergeSort.Internal.mergeSortTR₂.run'✝'

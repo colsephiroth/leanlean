@@ -715,7 +715,9 @@ partial def matching (e : Expr) (app : MatcherApp) (c? : Option Expr) (ways : Bo
   let there? := do
     let all ← outs.mapM (·.there?)
     some (mkAppN (mkAppN (elim motiveT 0) app.discrs) all)
-  let fine ← pure app.uElimPos?.isSome <&&> isTypeCorrect gives <&&> isTypeCorrect run <&&> isTypeCorrect runIs
+  -- Some of these `match`es are opened already. That's the same by definition, but Lean only sees it if it looks into the others too.
+  let correct (e : Expr) : MetaM Bool := isTypeCorrect e <||> withOptions (smartUnfolding.set · false) (isTypeCorrect e)
+  let fine ← pure app.uElimPos?.isSome <&&> correct gives <&&> correct run <&&> correct runIs
   if fine then
     return some { opt, gives, run := ← withLocalDeclD `h (isSome β opt) fun h => do mkLambdaFVars #[h] (mkApp run h), runIs, there? }
   -- Some ways only count if none of the ones before does. Then it's one constructor after the other.
