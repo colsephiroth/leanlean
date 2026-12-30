@@ -96,6 +96,7 @@ Whoever merges a pull request does both parts, on a computer of our own. No chec
 
 - **Always:** `lake build`. It goes over every proof.
 - **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](#run-and-compare-the-compiled-code) for x86-64 and Arm, and `python3 -I scripts/corpus.py check` for the ordinary programs.
+- **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `lake exe program`, and `cmp life /tmp/life`. Both ways have to make the same file.
 - **If this file, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
 - **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
 - **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
@@ -124,6 +125,36 @@ That's Game of Life, in the folder `Demo`. The normal build leaves it out. GitHu
 Lean checks the demo's proofs while it builds it. `lake build DemoChecks` checks them all once more, and everything else with them.
 
 It plays for 42 seconds, in a window with at least 64 letters in a line and 23 lines. That's for Linux itself. On Windows, WSL has a real Linux in it, so it should work there. Nobody has tried that yet.
+
+### Make a program of your own
+
+The compiler is also a program of its own. A Lean file goes in, and a program comes out, with what's proved about it. Say this is `Gcd.lean`:
+
+```lean
+import LeanLean.X86.MakeProgram
+
+def gcd (a b : Nat) : Nat :=
+  if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
+termination_by a + b
+
+compile_def gcd
+def main : IO Unit := IO.println (gcd 1071 462)
+compile_program main
+```
+
+- **Math:** gcd(0, b) = b, gcd(a, 0) = a, gcd(a, b) = gcd(a, b − a) if 0 < a < b, and gcd(a − b, b) if 0 < b ≤ a. The program prints gcd(1071, 462).
+- **English:** an ordinary function and an ordinary program, and two lines that say what to compile.
+
+```sh
+lake exe leanlean Gcd.lean
+./gcd
+```
+
+It says that this program prints `toString (gcd 1071 462) ++ "\n"` and quits, if that number fits in a register. If the file has a theorem that says the same without the "if", it goes by that one. The program has 759 bytes. So far it can make [two kinds of programs](Snippets/Programs.md#a-whole-program), for x86-64 Linux.
+
+- **Nobody has to trust the Lean file.** It can switch Lean's check off, and it can change how Lean shows things. So everything that the claim rests on goes through Lean's proof checker once more, with nothing from the file running, and the bytes come out of the proof. If anything doesn't fit, no program gets written. Lean's own library and LeanLean don't get checked again there, because `lake build` does that.
+- **But the file runs code.** Lean reads it first, and a Lean file can do anything on your computer while that happens. So only use files that you would run.
+- **The first time takes a few minutes more,** because the compiler has to become a program first. That one has about 300 MB.
 
 ### Run and compare the compiled code
 
@@ -211,7 +242,7 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
    - What comes out of a calculation with a decimal point is what Lean's own `Float.Model` says, and the comparison is with that. It depends on a setting of the chip, so those instructions have a meaning only with the usual one. We try five other settings too, and with each of them the chip does something else. The chip also writes down in the same register what happened in a calculation, and our description leaves that out, because none of our instructions looks at it.
    - The comparison gets tested too, with descriptions that are wrong on purpose: 1,111 for x86-64, 460 for Arm and 53 for Linux. Each one has a mistake that somebody could make, and the real thing has to disagree with it. That still says nothing about a mistake that only shows for a few numbers that nobody tried. And on x86-64, an address from 2⁴⁷ on is one that the description takes and the chip refuses, also for a jump or a `ret`.
 3. **Linux.** It starts the program, gives it memory and files, and has to keep a program's registers and memory as they were whenever it takes over for a moment, with [one exception](#what-a-signal-can-change). For a whole program of our own, there's a description of what it does: `loads` and `Starts` for the start, and `process` for a write, for a wait and for quitting. We compare that with a real Linux: 2,068 single questions, 60 program files and 55,853 steps of whole programs matched, and `readelf` sees the same in the files. Linux also refuses a file with too many entries in front, and so does `loads`. A normal Lean program needs more of Linux than that, and nobody describes it. It often promises more memory than the computer has. If it can't deliver later, it stops the program, and no program can see that coming.
-4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
+4. **That a whole program gets to the disk as it is.** The proof is about a list of bytes in Lean. `writeProgram` writes that list to a file, and an ordinary Lean program runs it, so Lean's own compiler and runtime have a hand in it. The compiler as a program, [`lake exe leanlean`](#make-a-program-of-your-own), is such a program too. If all you have is the file that it made, you also take its word that it checked the proof first. If you have the Lean file, you can let it do that again. Lean has no proofs about what's on a disk. A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has.
 5. **What's around our bytes when normal Lean calls them.** Once it's on the disk, a whole program from `compile_program` has nothing around it, so this and the next two are only about bytes in a normal Lean program. That's Lean's own compiler, the C compiler and the linker. They have to put the bytes in the program as they are, and call them by the rules. The rules are the ones of Linux on x86-64, and the C compiler stops if it builds for anything else. Nothing checks how much stack is left when normal Lean calls in. If there's too little, Linux stops the program. It does that when somebody touches the page below the stack, and a page is at least 4,096 boxes. So a function mustn't step over it. Our own code goes down in steps that are much smaller, and the C from `c_code` touches the stack every 2,048 boxes on its way down. We've read the one in the compiler and tried the other, and nobody has proved either. Every thread gets such a page, unless somebody switches it off, and then nothing stops the program. `use_compiled` refuses bytes that aren't the ones in the proof, a proof that isn't finished, and one with a condition that could leave out calls. What it can't see is somebody who changes Lean itself on the way: with code of their own that runs while Lean builds, or with `debug.skipKernelTC`, which lets a proof through that nobody checked. `lake build` finds the second one here, but not in a project of your own. Lean arrays also need a bit of C, because Lean keeps an array behind a header of its own, and so does asking Linux for the first big block.
 6. **C that a compiled function calls.** Its claim names what that C is trusted to do. A claim about `linux` with nothing in front of it trusts no other code. The condition is about whole registers, and the rules for C aren't, so `c_code` has the C compiler clear what a small answer leaves over, and put structures together from whole registers. It also refuses C that takes or gives another number of registers than the Lean function. How much stack the C needs is somebody's word too, and `#cost` says so. `c_code` only refuses a number that's less than what one function in there takes by itself, going by what the C compiler writes down. All of the C's own data counts, also what it never uses. Assembly inside the C can move the stack pointer without anybody noticing. Lean's own C is on this list too. A function that makes a new name, level or expression needs the hash in it, and Lean works that out in C. So [`LeansC.lean`](LeanLean/LeansC.lean) has a copy of that C, and each claim names the functions in it that it trusts, like `mixHash` and `exprData`. The scripts compare the numbers that come out with the ones from Lean's own code. Each piece of C that gets replaced or proved comes off this list.
 7. **That Lean puts its values in memory the way `leanLayout` says.** This only matters where our code and Lean's hand each other values. It's what `lean.h` says for the version in `lean-toolchain`, and nobody has proved it. For each type that gets described, `compile_def` asks Lean's own compiler where it puts every part, and stops if that's not the same. That's about the constructors that really run. For a type with a `@[computed_field]`, like Lean's own `Expr`, Lean runs others that keep the field in the cell too, and `compile_def` finds out which by reading what they say. If Lean runs anything else in the place of a constructor, `compile_def` doesn't look into such a value, and `use_compiled` looks again, in case somebody changed that in between. What's left to trust there is that every value comes from the constructors that Lean runs for its type, and that a computed field in a cell is what its function in Lean gives. Lean's own `Expr` keeps a hash that way, from a function in C that Lean can't look into, and a claim about a function that only looks says nothing about how it's worked out. C code or an `unsafeCast` could hand over something else, and nobody checks that. `lake exe native` tries it on many thousands of lists, trees and structures that Lean's runtime made, some of them shared by several threads, and on expressions that come from Lean's C++ code. A claim that isn't about every value of a type, or that rests on a description somebody wrote by hand, doesn't get that far: `use_compiled` says no to it. Lean keeps its own count in the first boxes of a cell. The layout says nothing about those, so no function that only looks at a value uses them. One that makes values does, and `leanCounts` says where the count is, how it goes up and down, and when a cell stays for good. That's also what `lean.h` says. How a `Nat` from 2⁶³ on looks, and an `Int` that needs more than 32 bits, comes from the source of Lean's runtime and of GMP, because `lean.h` leaves it out, and nothing compares it with a real one yet. So far all of this only matters for values in our own pool, because normal Lean can't call those functions yet.
@@ -435,6 +466,7 @@ Those work for any chip. Then there's a set of files for each kind of computer:
 | 6 | `X86/Start.lean` | | part of the proof: the code in front, and that it does what `Program.lean` says |
 | 6 | `X86/Pictures.lean` | | the same for a program that shows one picture after the other |
 | 6 | `X86/MakeProgram.lean` | | the command `compile_program` |
+| 6 | `App.lean` | | from a Lean file to a program on the disk, with every proof checked again |
 | | `X86/Native.lean` | | calling the bytes from a normal Lean program |
 
 WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean/Wasm.lean` says what its instructions do, how a file is put together and which files an engine takes, and `LeanLean/Wasm/Target.lean` how JavaScript calls a function in there.
@@ -535,6 +567,9 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
 - `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
 - `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
+- `App.lean`: the compiler as a program makes the right file, and says no to Lean files that claim something false.
+
+`App/Main.lean` is the compiler as a program. It only reads the command, and `LeanLean/App.lean` does the rest.
 
 `Demo/` isn't part of the normal build:
 

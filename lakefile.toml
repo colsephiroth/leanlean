@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["LeanLean", "Tests", "scripts", "Costs", "Checks"]
+defaultTargets = ["LeanLean", "App", "Tests", "scripts", "Costs", "Checks"]
 
 [leanOptions]
 autoImplicit = false
@@ -24,7 +24,7 @@ roots = ["CasesX86", "CasesArm", "CasesLinux", "CasesWasm", "WrongX86", "Points"
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "LeanLean", "Tests", "scripts", "Costs"]
+needs = ["sources", "LeanLean", "App", "Tests", "scripts", "Costs"]
 
 [[input_dir]]
 name = "sources"
@@ -54,6 +54,16 @@ srcDir = "scripts"
 root = "Corpus"
 supportInterpreter = true
 moreLinkArgs = [".lake/build/corpus.o"]
+
+# The compiler as a program: `lake exe leanlean FILE.lean` makes a program out of a Lean file, and says what's proved about it. The library here is only for the checks of the normal build. That one doesn't link the program.
+[[lean_exe]]
+name = "leanlean"
+root = "App.Main"
+supportInterpreter = true
+
+[[lean_lib]]
+name = "App"
+globs = ["App.+"]
 
 # The demo, Game of Life. It isn't part of the normal build: `lake build DemoChecks` builds it and checks its proofs, on top of everything else.
 [[lean_lib]]

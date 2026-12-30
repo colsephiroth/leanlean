@@ -221,6 +221,11 @@ jobs:
       - name: Call the compiled functions from a normal Lean program
         if: steps.look.outputs.skip != 'yes'
         run: lake exe native
+      - name: Make a program out of a Lean file with the compiler, and run it
+        if: steps.look.outputs.skip != 'yes'
+        run: |
+          lake exe leanlean Tests/X86/Program.lean --program Tests.X86.Program.main --out /tmp/gcd
+          test "$(/tmp/gcd)" = 21
       - name: Compare our description of Linux with this one, and run the whole programs
         if: steps.look.outputs.skip != 'yes'
         run: |

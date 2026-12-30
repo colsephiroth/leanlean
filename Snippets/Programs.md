@@ -89,6 +89,8 @@ theorem Plays.so_far {file : List Byte} {acts : List Act} (p : Plays file acts) 
 
 **How it works:** some bytes come first, 126 for a number and 293 for pictures. They set up the stack and the memory for values, call the compiled functions, ask Linux to write until it's all gone, and to wait. These bytes are written by hand, and proved once for all functions. So `compile_program` only has to put the pieces together. The two functions that make text out of a number are in `Decimal.lean`, with a proof that they do what Lean's own `toString` does.
 
+**From a Lean file to the program:** `lake exe leanlean FILE.lean` does all of this from outside of Lean, and writes the file to the disk. It checks every proof again before that. The [README](../README.md#make-a-program-of-your-own) says how.
+
 **How it grows into any `main : IO Unit`:** Lean itself doesn't say what `IO.print` and `IO.sleep` do. Those are pieces of C with no meaning in Lean. So the claim is about what comes out, and says nothing about `main`. The command puts in what everybody knows about them. A bigger program does more such things, with something to work out in between, and what it does next can depend on what Linux said. That's a list of wishes, just like `Asks` for memory. `process`, `loads` and the loop that writes stay as they are, and each new wish needs a line about what Linux does. The words of the command come from the stack that Linux makes, and `Starts` doesn't say so yet.
 
 ## What a program may reach
