@@ -155,7 +155,7 @@ theorem the_block : ∃ b : Buf, b.size = 16 ∧ b.address = 200 ∧ (∀ a v, P
 
 /-- Call the code with the numbers 16, 200 and 400: that's the block and the heap. -/
 def tryNew (code : List Byte) : chip.S :=
-  (⟨fun q => if q = rsp then 300 else if q = rdi then 16 else if q = rsi then 200 else if q = rdx then 400 else 0, 0, .ofAdd 0 0, fun _ => false⟩, newMem code)
+  (⟨fun q => if q = rsp then 300 else if q = rdi then 16 else if q = rsi then 200 else if q = rdx then 400 else 0, 0, .ofAdd 0 0, fun _ => false, fun _ => 0⟩, newMem code)
 
 theorem newMem_loaded {code : List Byte} (short : code.length ≤ 100) : ∀ i (h : i < code.length), newMem code (0 + BitVec.ofNat 64 i) = code[i] := by
   intro i hi

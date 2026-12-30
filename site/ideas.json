@@ -4245,6 +4245,7 @@
     "scripts/engine_wasm.js",
     "scripts/CasesWasm.lean",
     "scripts/WrongX86.lean | def special",
+    "scripts/Points.lean",
     "scripts/WrongArm.lean | def special",
     "scripts/WrongLinux.lean | def asks"
    ],
@@ -4340,16 +4341,17 @@
    "name": "Intel and AMD chips, as we describe them",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "What each of thirty-five instructions does and which bytes it has, written by hand after Intel's manual. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
+   "does": "What each of forty-nine instructions does and which bytes it has, written by hand after Intel's manual. For numbers with a decimal point, it says that the chip does what Lean says, as long as its setting for them is the usual one. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
    "why": "Intel and AMD publish no exact model of their chips, so there's nothing to prove it against.",
    "goal": "The goal is Lean on an ordinary PC, and there these chips give the bytes their meaning. “This code does what Lean's source says” can't even be written down without saying what each byte does.",
    "wrong": "The proofs would be about a chip that nobody has. On yours, the same code could do something else.",
-   "tested": "More than 95,000 single instructions did the same on an Intel Xeon and on an AMD EPYC, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
+   "tested": "More than 130,000 single instructions did the same on an Intel Xeon, and LLVM reads the same bytes the same way. GitHub compares them again for every pull request.",
    "by": [
     "real-chips"
    ],
    "on": [
     "LeanLean/X86.lean | def chip",
+    "LeanLean/Point.lean",
     "LeanLean/X86/Target.lean | linux"
    ],
    "tried": [

@@ -343,7 +343,7 @@ theorem pool_is_fine (n : Nat) (h : n = 1 ∨ n = 2) : Fine leanCounts 4096 (poo
 
 /-- Call the code with the numbers 4096 and 8192: that's the desk and the list. -/
 def tryPool (n : Byte) (code : List Byte) : chip.S :=
-  (⟨fun q => if q = rsp then 300 else if q = rdi then 4096 else if q = rsi then 8192 else 0, 0, .ofAdd 0 0, fun _ => false⟩, poolMem n code)
+  (⟨fun q => if q = rsp then 300 else if q = rdi then 4096 else if q = rsi then 8192 else 0, 0, .ofAdd 0 0, fun _ => false, fun _ => 0⟩, poolMem n code)
 /-- What the code has done after `k` steps, or when it's back. -/
 def afterPool (k : Nat) (n : Byte) (code : List Byte) : chip.S := runs k (tryPool n code)
 
