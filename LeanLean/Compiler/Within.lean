@@ -1000,12 +1000,28 @@ partial def writeAll (ms : Array Member) : WithinM (Array Known) := do
               let text := forG (w.text.beta xs)
               let value := mkAppN (mkConst ``Ends.Gives.some_of) #[β, opt, text, (forG (w.gives.beta xs)).replaceFVars gives gives', (o_there.beta xs).replaceFVars there there']
               prove (of m `once_is) (← mkForallFVars all (mkApp3 (mkConst ``Eq [1]) (option β) opt (someOf β text))) (← mkLambdaFVars all value)
+      -- With many functions, taking all of them apart again for each one would take Lean minutes. So what's needed about all of them side by side is said once.
+      unless one do
+        let whole := mkApp (mkConst (of first `together)) k
+        withLocalDeclD `α (mkSort 1) fun α => do
+          withLocalDeclD `at_ (← mkArrow sideType (option α)) fun g => do
+          withLocalDeclD `none_ (mkApp3 (mkConst ``Eq [1]) (option α) (mkApp g nothing) (mkApp (mkConst ``Option.none [0]) α)) fun none_ => do
+          withLocalDeclD `ends (isSome α (mkApp g whole)) fun h => do
+            let all := #[k, α, g, none_, h]
+            prove (of first `together_some) (← mkForallFVars all (← mkAppM ``LT.lt #[mkNatLit 0, k])) (← mkLambdaFVars all (mkAppN (pick ``Ends.some_call ``Ends.some_call_left) #[α, sideType, once, nothing, k, g, none_, h]))
+          withLocalDeclD `at_ (← mkArrow sideType α) fun g => do
+          withLocalDeclD `some_call (← mkAppM ``LT.lt #[mkNatLit 0, k]) fun pos => do
+            let all := #[k, α, g, pos]
+            let less ← mkAppM ``HSub.hSub #[k, mkNatLit 1]
+            let after := mkAppN once ((if others then #[less] else #[]).push (mkApp (mkConst (of first `together)) less))
+            prove (of first `together_call) (← mkForallFVars all (mkApp3 (mkConst ``Eq [1]) α (mkApp g whole) (mkApp g after.headBeta))) (← mkLambdaFVars all (mkAppN (pick ``Ends.one_call ``Ends.one_call_left) #[α, sideType, once, nothing, k, g, pos]))
       -- Whoever gives an answer had at least one call.
       for (m, i) in ms.zipIdx do about m fun xs _ β => do
         withLocalDeclD `ends (isSome β (mkAppN (withinAt m k) xs)) fun h => do
           let g ← withLocalDeclD `w sideType fun w => do mkLambdaFVars #[w] (mkAppN (place w i) xs)
           prove (of m `some_call) (← mkForallFVars (#[k] ++ xs ++ #[h]) (← mkAppM ``LT.lt #[mkNatLit 0, k]))
-            (← mkLambdaFVars (#[k] ++ xs ++ #[h]) (mkAppN (pick ``Ends.some_call ``Ends.some_call_left) #[β, sideType, once, nothing, k, g, mkApp2 (mkConst ``rfl [1]) (option β) (mkApp (mkConst ``Option.none [0]) β), h]))
+            (← mkLambdaFVars (#[k] ++ xs ++ #[h]) (mkAppN (if one then mkAppN (pick ``Ends.some_call ``Ends.some_call_left) #[β, sideType, once, nothing, k] else mkApp2 (mkConst (of first `together_some)) k β)
+              #[g, mkApp2 (mkConst ``rfl [1]) (option β) (mkApp (mkConst ``Option.none [0]) β), h]))
       return assumes
     let calls := mkApp (mkConst ``Limit.calls) limit
     for m in ms do about m fun xs _ β => do
@@ -1031,7 +1047,7 @@ partial def writeAll (ms : Array Member) : WithinM (Array Known) := do
       withLocalDeclD `ends (isSome β within) fun h => do
         let all := xs ++ #[limit, pos, h]
         let g ← withLocalDeclD `w sideType fun w => do mkLambdaFVars #[w] (mkAppN (place w i) xs)
-        let start := mkAppN (pick ``Ends.one_call ``Ends.one_call_left) #[option β, sideType, once, nothing, calls, g, pos]
+        let start := if one then mkAppN (pick ``Ends.one_call ``Ends.one_call_left) #[option β, sideType, once, nothing, calls, g, pos] else mkAppN (mkConst (of first `together_call)) #[calls, option β, g, pos]
         let opt ← put (w.opt.beta xs)
         let start := mkApp2 (mkConst ``id [0]) (mkApp3 (mkConst ``Eq [1]) (option β) within opt) start
         let motive ← withLocalDeclD `o (option β) fun z => do mkLambdaFVars #[z] (isSome β z)
@@ -1153,13 +1169,18 @@ partial def neededFor (k : Known) (all : Array Known := #[]) (around : List Name
   return all.push k
 
 /-- The code for `f.run`, and the claim about `f`. Code that only uses registers comes first, as everywhere. With `values`, it goes right to the way for functions that make values. -/
-def compileEnding (backend : Backend) (stx : Syntax) (f : Name) (values := false) : TermElabM Unit := do
+def compileEnding (backend : Backend) (stx : Syntax) (f : Name) (values := false) : TermElabM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   let k ← start backend f
   let run := k.name ++ `run
   let all ← neededFor k
   let pool := compileMaking backend (mkIdent run)
   let registers : TermElabM Unit := do
-    for k in all do unless (← getEnv).contains (k.name ++ `run ++ backend.names ++ `code) do compile backend (mkIdent (k.name ++ `run))
+    for k' in all do
+      let run := k'.name ++ `run ++ backend.names
+      -- When one of several functions that call each other is written, all of them are. Then only the one that somebody asked for needs all of the code in one piece.
+      let env ← getEnv
+      let there := if k'.name == k.name then env.contains (run ++ `code) else ((parts.getState env).find? run).isSome
+      unless there do compile backend (mkIdent (k'.name ++ `run))
   if ← pure values <||> makesValue run then pool else
     let before ← saveState
     if ← keepsValue run then
@@ -1176,7 +1197,7 @@ def compileEnding (backend : Backend) (stx : Syntax) (f : Name) (values := false
   Costs.withCost backend.toComputer stx f
 
 /-- Is there something in `f` that nobody proved to end? Then its claim is about the calls that do end, and this writes it. For every other function, the answer is `false` and nothing has happened. -/
-def compileMaybe (backend : Backend) (stx : Ident) (f : Name) (values := false) : TermElabM Bool := do
+def compileMaybe (backend : Backend) (stx : Ident) (f : Name) (values := false) : TermElabM Bool := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do
   unless ← pure (endless (← getEnv) f) <||> leads f do return false
   let before ← saveState
   try discard <| start backend f catch e =>
