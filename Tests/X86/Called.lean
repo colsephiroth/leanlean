@@ -21,6 +21,7 @@ import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Letters
 import Tests.X86.LettersLook
+import Tests.X86.Matches
 import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown

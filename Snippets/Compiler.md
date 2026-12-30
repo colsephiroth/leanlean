@@ -786,6 +786,28 @@ compile_def Task.turn
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
 
+**A `match` that looks at more than a constructor.** A pattern can also have a letter or a number written in it, and it can keep a proof of what it found:
+
+```lean
+def placeOf (xs : Array Char) (i : Nat) : Option Nat :=
+  if h : i < xs.size then
+    match xs[i] with
+    | 'z' => some 0
+    | _   => some i
+  else none
+
+def firstTwo (xs : List Nat) : Nat := match h : xs.length with
+  | 0     => 7
+  | 1     => xs[0]
+  | _ + 2 => xs[1]
+
+compile_def placeOf
+compile_def firstTwo
+```
+
+- **Math:** placeOf(xs, i) = none if i ≥ |xs|, 0 if xsᵢ = z, and else i. And firstTwo(xs) = 7 if |xs| = 0, x₀ if |xs| = 1, and else x₁
+- **English:** Lean makes a function of its own from each `match`. For a letter, that one asks whether the two are the same, and carries what comes next over to the letter with a proof. Nothing of that proof is there when the program runs, so `compile_def` proves that the answer is the same without it, and goes on with a plain question. In `firstTwo`, `h` is what makes `xs[0]` and `xs[1]` allowed. It stays in the proofs, and the machine code only has the length.
+
 **Functions in `IO`.** Most of Lean's own code is in `IO`, or in something built on top of it. So far these functions can stop with an error, catch one, pass on what another function did, take settings along, and go through a list or an array with `for`. They can also [read and write references](#functions-that-work-with-references), and that's all they can get to from outside so far:
 
 ```lean
@@ -935,6 +957,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
+- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Two functions that call each other, and making a value on the way in a function that answers with a number.
 - In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
