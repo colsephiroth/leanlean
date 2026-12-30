@@ -2534,7 +2534,8 @@ where
     let h := mkApp4 (mkConst ``Eq.mpr [0]) old now is h
     -- A number that's written in the program can have a name by now, and one that's too large for a register was worked out on the way. `omega` doesn't look at what a name stands for.
     let (old, h) ← do let old' ← literalsIn (← zetaReduce old); pure (old', saying old' h)
-    withLocalDeclD `h old fun h' => do return saying goal ((← byNumbers (← if yes then plainly p else return mkNot (← plainly p))).replaceFVar h' h)
+    let p ← plainly p
+    withLocalDeclD `h old fun h' => do return saying goal ((← byNumbers (if yes then p else mkNot p)).replaceFVar h' h)
   /-- `f args = g args`, from `f = g`. -/
   over (args : Array Expr) (h : Expr) : MetaM Expr := args.foldlM (fun h a => mkCongrFun h a) h
   fnArgs (f : Expr) (args : Array Expr) : MetaM (Array Matters) := do

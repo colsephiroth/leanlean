@@ -2007,6 +2007,7 @@
     "LeanLean/Steps.lean | def Makes",
     "LeanLean/PoolCode.lean",
     "LeanLean/Making.lean",
+    "LeanLean/LeansData.lean",
     "LeanLean/Pool/Ready.lean",
     "LeanLean/Pool/Code.lean",
     "LeanLean/Pool/Arm.lean"

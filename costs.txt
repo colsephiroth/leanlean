@@ -36,8 +36,8 @@ Lean.mkApp | 2351 | 192 | 32
 Lean.mkApp.arm | 2360 | 208 | 32
 Lean.mkBVar | 4741 | 480 | mkBVar.room idx: 24 and a block for a number, if it's too big for a word once, and it always fails if a number gets too big for a word
 Lean.mkBVar.arm | 6244 | 736 | mkBVar.arm.room idx: 24 and a block for a number, if it's too big for a word once, and it always fails if a number gets too big for a word
-Lean.mkConst | 7632 | 432 | mkConst.room declName us: 80 once, 0 for each turn of `foldl_2` and 16 at its end, 0 for each turn of `any_2`, 0 for each turn of `any_4`
-Lean.mkConst.arm | 10692 | 528 | mkConst.arm.room declName us: 80 once, 0 for each turn of `foldl_2` and 16 at its end, 0 for each turn of `any_2`, 0 for each turn of `any_4`
+Lean.mkConst | 6786 | 400 | mkConst.room declName us: 64 once, 0 for each turn of `foldl` and 16 at its end, 0 for each turn of `any`, 0 for each turn of `any_2`
+Lean.mkConst.arm | 9352 | 464 | mkConst.arm.room declName us: 64 once, 0 for each turn of `foldl` and 16 at its end, 0 for each turn of `any`, 0 for each turn of `any_2`
 Lean.mkFVar | 2581 | 192 | 24
 Lean.mkFVar.arm | 2868 | 208 | 24
 Lean.mkForall | 2892 | 208 | 48
@@ -253,12 +253,12 @@ Tests.Exprs.isHave | 273 | 0 | 0
 Tests.Exprs.isHave.arm | 192 | 0 | 0
 Tests.Exprs.levelNumber | 224 | 48 | 0
 Tests.Exprs.levelNumber.arm | 224 | 48 | 0
-Tests.Exprs.nodesOfNew | 2775 | 208 | 80
-Tests.Exprs.nodesOfNew.arm | 3132 | 224 | 80
+Tests.Exprs.nodesOfNew | 2788 | 208 | 80
+Tests.Exprs.nodesOfNew.arm | 3152 | 224 | 80
 Tests.Exprs.onItself | 2432 | 192 | 32
 Tests.Exprs.onItself.arm | 2404 | 208 | 32
-Tests.Exprs.oneDeeper | 1841 | 192 | 32
-Tests.Exprs.oneDeeper.arm | 1796 | 208 | 32
+Tests.Exprs.oneDeeper | 1854 | 192 | 32
+Tests.Exprs.oneDeeper.arm | 1812 | 208 | 32
 Tests.Exprs.plainLet | 3398 | 208 | 56
 Tests.Exprs.plainLet.arm | 4020 | 224 | 56
 Tests.Exprs.remember | 2586 | 288 | Tests.Exprs.remember.room n h: 0 for each turn of `remember` and 40 at its end
