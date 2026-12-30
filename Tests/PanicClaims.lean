@@ -12,8 +12,8 @@ definition in it. The names in `Named.lean` are left out, because they say it th
 namespace Tests.PanicClaims
 open Lean Meta Elab Term Linter LeanLean LeanLean.Panic
 
-/-- What our commands prove: `f.compiled`, and `f.prints` for a program. -/
-def isClaim (f : Name) : Bool := f matches .str _ "compiled" | .str _ "prints"
+/-- What our commands prove: `f.compiled`, and `f.prints` or `f.plays` for a program. -/
+def isClaim (f : Name) : Bool := f matches .str _ "compiled" | .str _ "prints" | .str _ "plays"
 
 /-- Every definition of ours that these mention, and every one that those mention. What a theorem says counts, but not how it's proved. -/
 def reached (from_ : Array Name) : CoreM (Array Name) := do
@@ -99,12 +99,15 @@ set_option maxHeartbeats 0 in
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   let root := ((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD "."
-  let mut claims := #[``Returns, ``Makes, ``MakesNew, ``MakesOn, ``Doing.on, ``Safe, ``X86.loads, ``X86.Prints]
+  -- Every kind of claim, also one that comes later.
+  let mut claims := #[``Returns, ``Makes, ``MakesNew, ``MakesOn, ``Doing.on, ``Safe, ``X86.loads] ++ (Compile.Trusts.kinds.map (·.head)).toArray
   for module in env.header.moduleNames, data in env.header.moduleData do
     if module.getRoot == `Tests then claims := claims ++ data.constNames.filter isClaim
   let mut files : NameMap (Array String) := {}
   let mut looked : Nat := 0
-  for f in ← reached claims do
+  let all ← reached claims
+  for kind in [``Returns, ``Makes, ``X86.Prints, ``X86.Plays] do unless all.contains kind do logError m!"This leaves out `{.ofConstName kind}`."
+  for f in all do
     let some module := (env.getModuleIdxFor? f).bind (env.header.moduleNames[·.toNat]?) | continue
     let some range := (← findDeclarationRanges? f).map (·.range) | continue
     if module.getRoot != `LeanLean || module == `LeanLean.Named || (privateToUserName f).isInternalDetail || env.isProjectionFn f || (env.find? f).any (· matches .thmInfo _ | .ctorInfo _) then continue

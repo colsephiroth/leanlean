@@ -3,7 +3,7 @@
 
     python3 -I .github/again/fooled.py
 
-First comes a project where every proof holds, because a check that refuses everything would be no use. Then there's a false one in the demo. In each of the others, `lake build` says that every proof holds, and
+First comes a project where every proof holds, because a check that refuses everything would be no use. Then there's a false one in the demo, in three ways. In each of the others, `lake build` says that every proof holds, and
 check.sh has to find the false one.
 """
 import os, shutil, subprocess, sys, tempfile
@@ -89,6 +89,23 @@ at, _ = build("demo", GOOD, "import LeanLean.A\n", *PARTS, demo=BAD.replace("two
 code, said = again(at, "demo")
 if code == 0 or "didn't accept a proof in Demo.Life" not in said: sys.exit(f"check.sh didn't find the false proof in the demo.\n{said}")
 print("Caught: a false proof in the demo", flush=True)
+
+# While the demo gets built, there's one more file in it, with the false proof. The repository doesn't have that file, and what was built from it stays behind.
+USES_EVIL = "import Demo.Evil\ntheorem inTheDemo : 1 + 1 = 3 := absurd twoAndTwo (by decide)\n"
+def left_behind(name, repository):
+    at = os.path.join(tmp, name)
+    write(at, GOOD.replace("twoAndTwo", "fine"), "import LeanLean.A\n", USES_EVIL)
+    with open(os.path.join(at, "Demo/Evil.lean"), "w") as out: out.write(BAD)
+    code, said = run(at, "lake", "build", *PARTS)
+    if code: sys.exit(f"{name}: the project doesn't build.\n{said}")
+    os.remove(os.path.join(at, "Demo/Evil.lean"))
+    with open(os.path.join(at, "Demo/Life.lean"), "w") as out: out.write(repository)
+    code, said = again(at, "demo")
+    if code == 0 or "Demo.Life imports Demo.Evil, and there's no such file" not in said: sys.exit(f"{name}: check.sh didn't find it (it ended with {code}).\n{said}")
+left_behind("left_behind", USES_EVIL)
+print("Caught: a false proof in a file of the demo that isn't in the repository", flush=True)
+left_behind("looks_harmless", GOOD.replace("twoAndTwo", "inTheDemo"))
+print("Caught: the same, and the files in the repository look harmless", flush=True)
 
 at, said = build("list", BAD, LIST)
 caught("a file that writes to the list of accepted proofs while it's built", at, said)

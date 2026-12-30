@@ -54,4 +54,25 @@ run_cmd do
     let out := whys.toList.map fun (why, fs) => m!"\n- {fs.size} of them, because {why}: {(fs.toList.take 5).map toString |> ", ".intercalate}{if fs.size > 5 then " and more" else ""}"
     logInfo m!"On {if arm then "Arm" else "x86-64"}, the tests call {run} functions, and {inside} more pieces of code are inside of those. {(whys.map (·.2.size)).sum} never run:{MessageData.joinSep out ""}"
 
+/-! A new function has to be noticed, whatever its name is. These names look like something that the compiler adds by itself, and for a while such a function never ran and nobody heard of it. They come after the
+check, so it doesn't ask for them. -/
+
+def plusFiveMore (x : UInt64) : UInt64 := x.wrappingAdd 5
+def makingTea (x : UInt64) : UInt64 := x.wrappingAdd 6
+private def quiet (x : UInt64) : UInt64 := x.wrappingAdd 7
+def Shop.other (x : UInt64) : UInt64 := x.wrappingAdd 8
+def Shop.other.price (x : UInt64) : UInt64 := x.wrappingAdd 9
+def plusFiveMore.tiny (x : UInt64) : UInt64 := x.wrappingAdd 10
+compile_def plusFiveMore
+compile_def makingTea
+compile_def quiet
+compile_def Shop.other
+compile_def Shop.other.price
+compile_def plusFiveMore.tiny
+
+run_cmd do
+  for f in [``plusFiveMore, ``makingTea, ``quiet, ``Shop.other, ``Shop.other.price, ``plusFiveMore.tiny] do
+    let some c := (LeanLean.Compile.Command.callees.getState (← getEnv)).find? f | throwError "'{f}' has no code."
+    unless (← liftTermElabM (fateOf f c)) matches .called "code" _ do throwError "'{f}' has code, and nobody would notice that it never runs."
+
 end Tests

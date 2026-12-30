@@ -136,9 +136,12 @@ def isFunction (n : Name) : MetaM Bool := do
     let t ← inferType x
     return !(← isProp t) && !(← isTypeFormerType t) && !(← x.fvarId!.getBinderInfo).isInstImplicit
 
+/-- What the program calls it. Lean puts something in front of the name of a `private` function. -/
+def shown (n : Name) : String := toString (privateToUserName n)
+
 /-- Written by the program, and not made up by Lean on the way. -/
 def isWritten (n : Name) : MetaM Bool := do
-  return !n.isInternalDetail && !(← isMatcher n) && !(← isMadeWithType n)
+  return !(privateToUserName n).isInternalDetail && !(← isMatcher n) && !(← isMadeWithType n)
 where isMadeWithType (n : Name) : MetaM Bool := do
   let env ← getEnv
   let .str p s := n | return false
@@ -498,10 +501,10 @@ unsafe def main (args : List String) : IO UInt32 := do
     | .ok r => pure r
     | .error e => throw <| .userError (← e.toMessageData.toString)
   -- What each of them uses from Lean's own library.
-  let uses := fns.map fun n => (toString n, toJson <| match env.find? n with
+  let uses := fns.map fun n => (shown n, toJson <| match env.find? n with
     | some i => ((i.value? (allowOpaque := true)).map Expr.getUsedConstants |>.getD #[]).filter (fun c => !isOwn env c && !c.isInternalDetail) |>.map toString
     | none => #[])
-  put <| Json.mkObj [("uses", Json.mkObj uses.toList), ("roots", toJson (roots.map toString)), ("functions", toJson (fns.map toString)), ("odd", toJson odd)]
+  put <| Json.mkObj [("uses", Json.mkObj uses.toList), ("roots", toJson (roots.map shown)), ("functions", toJson (fns.map shown)), ("odd", toJson odd)]
   if more.contains "look" || !isSaid || !odd.isEmpty then
     put <| Json.mkObj [("done", true)]
     return 0
@@ -509,8 +512,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   let wants (n : String) : Bool := !more.contains ("no=" ++ n) && !more.contains "say" && (only.isEmpty || only.contains n)
   for n in fns.reverse do
     if roots.contains n && (n == `main || n == `program) then continue
-    unless wants (toString n) do continue
-    put <| Json.mkObj [("n", toString n), ("start", true)]
+    unless wants (shown n) do continue
+    put <| Json.mkObj [("n", shown n), ("start", true)]
     let (r, env', ms) ← limited env secs.toNat! do
       let general ← isGeneral n
       let mut target := n
@@ -522,7 +525,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       discard <| auto target
       return if general then "ok, at one type" else "ok"
     env := env'
-    put <| Json.mkObj [("n", toString n), ("r", r), ("ms", ms)]
+    put <| Json.mkObj [("n", shown n), ("r", r), ("ms", ms)]
   -- What the program says with an empty text at the start, as a function that gets the words of the command.
   let hasMain := roots == #[`program]
   if hasMain then
@@ -550,14 +553,14 @@ unsafe def main (args : List String) : IO UInt32 := do
       for t in closed do for c in ← callsIn fnsNow (← getConstInfo t).type do unless out.any (·.1 == c) do out := out.push (c, false)
       if hasMain && (compiledNow `said || more.contains "say") then out := out.push (mkApp (mkConst `said) (toExpr (more.filterMap fun a => (a.dropPrefix? "arg=").map (·.toString))), false)
       for f in fnsNow do
-        if more.contains s!"quiet={f}" then continue
+        if more.contains s!"quiet={shown f}" then continue
         for c in ← callsOf f do unless out.any (·.1 == c) do out := out.push (c, true)
       return out)).toBaseIO with
     | .ok r => pure r.1
     | .error e => throw <| .userError (← e.toMessageData.toString)
   for (c, made) in calls do
     let f := c.getAppFn.constName?.getD .anonymous
-    let name := if let `corpusAt := f.getRoot then toString (f.replacePrefix `corpusAt .anonymous) else toString f
+    let name := if let `corpusAt := f.getRoot then shown (f.replacePrefix `corpusAt .anonymous) else shown f
     let text ← match ← (runMeta env none (return toString (← ppExpr c))).toBaseIO with | .ok (t, _) => pure t | .error _ => pure ""
     let about : List (String × Json) := [("call", Json.str name), ("text", .str (shorten text)), ("made", .bool made)]
     put <| Json.mkObj (("start", .str "Lean") :: about)
