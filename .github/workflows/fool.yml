@@ -6,7 +6,7 @@ on:
   pull_request:
     types: [labeled]
     paths: [Checks.lean, lean-toolchain, .github/again/**, .github/workflows/fool.yml]
-  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml, arm.yml and server.yml. To have it on every pull request too, take away the lines with `labeled`.
+  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml and arm.yml. To have it on every pull request too, take away the lines with `labeled`.
   # push:
   #   branches: [main]
   #   paths: [Checks.lean, lean-toolchain, .github/again/**, .github/workflows/fool.yml]

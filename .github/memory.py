@@ -2,7 +2,7 @@
 
     python3 -I .github/memory.py lake build
 
-Several files get built at the same time, 8 on our server, and together they have to fit. If they don't, the build just dies there, and nothing says which file it was. So this warns as soon as a single file takes more than LIMIT.
+Several files get built at the same time, and together they have to fit. If they don't, the build just dies there, and nothing says which file it was. So this warns as soon as a single file takes more than LIMIT.
 It looks once a second and only counts what a file needs for itself, because all of them share what they import. It never makes a build fail.
 """
 import os, subprocess, sys, time
@@ -25,7 +25,7 @@ while build.poll() is None:
     for name, mb in now.items():
         before, most[name] = most.get(name, 0), max(mb, most.get(name, 0))
         if before <= LIMIT < mb and name not in ALONE:
-            print(f"::warning file={name}::This file takes more than {LIMIT} MB while it's built. With a few like that at the same time, our server runs out of memory.", flush=True)
+            print(f"::warning file={name}::This file takes more than {LIMIT} MB while it's built. With a few like that at the same time, a computer with little memory runs out of it.", flush=True)
     time.sleep(1)
 print(f"The most memory at once was {together} MB, and these files needed the most:", *(f"{mb:6} MB  {name}" for name, mb in sorted(most.items(), key=lambda x: -x[1])[:8]), sep="\n")
 sys.exit(build.returncode if build.returncode >= 0 else 128 - build.returncode)

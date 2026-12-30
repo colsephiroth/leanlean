@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   pull_request:
     types: [labeled]
-  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml, server.yml and fool.yml. To have it on every pull request too, take away the lines with `labeled`.
+  # Since December 30, 2026, a merge doesn't start this. To have it back, take the # away here and in check.yml and fool.yml. To have it on every pull request too, take away the lines with `labeled`.
   # push:
   #   branches: [main]
 
