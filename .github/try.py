@@ -1,4 +1,4 @@
-"""Tries demo.py and due.py on a small repository of its own, with a stand-in for GitHub's answers. rules.yml runs this when a pull request changes something in here.
+"""Tries demo.py and due.py on a small repository of its own, with a stand-in for GitHub's answers. rules.yml runs this for a pull request that changes something in here, once it gets a label.
 
     python3 -I .github/try.py
 """
@@ -61,6 +61,9 @@ check.insert(0, run(git("rev-parse", "HEAD"), "success"))
 merge("LeanLean/A.lean", "5"); expect("once it has passed, the next merge skips it", demo(), no)
 runs["check.yml"] = [run(bad, "failure")]; expect("if nothing has passed yet, it runs", demo(), yes)
 runs["check.yml"] = None; expect("if GitHub doesn't answer, it runs", demo(), yes)
+merge("LeanLean/A.lean", "6"); runs["check.yml"] = [run(git("rev-parse", "HEAD~1"), "success", event="workflow_dispatch")]
+expect("a check of main that somebody started counts too", demo("workflow_dispatch"), no)
+runs["check.yml"][0]["event"] = "pull_request"; expect("and the one of a pull request doesn't", demo("workflow_dispatch"), yes)
 expect("a pull request that leaves the demo alone skips it", demo("pull_request"), no)
 merge("site/film.txt.gz", "new"); expect("a pull request with a new recording runs it", demo("pull_request"), yes)
 

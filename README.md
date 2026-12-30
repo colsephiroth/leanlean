@@ -70,7 +70,7 @@ The chapter about [layer 5](Snippets/Compiler.md) calls such a theorem `f_compil
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. After a merge, `main` gets built from nothing too: on our own server when it's free, and otherwise on GitHub's computers. Then another computer checks every proof in it, one where none of our files has ever run. On a pull request it starts from what `main` has built, and builds and checks what changed and everything that uses it. It also runs the compiled code on an x86-64 and on an Arm computer, with the commands below.
+This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. We do that on a computer of our own before a change goes into `main`, and run the compiled code there too, with the commands below.
 
 **What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, `lake exe program` [below](#play-the-demo) is the quick way. Measured on December 27, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
 
@@ -81,7 +81,12 @@ This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compil
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
 
-A merge doesn't wait for the check of `main`. We test a pull request before it goes in, and GitHub checks it too, but what counts is the check of `main` right after the merge. Until it has passed, the newest `main` can have something in it that doesn't hold. If it doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once `main` passes again. When merges come close together, the newest one gets checked, with all the others in it. The [site](https://leanlean.fillinger.xyz) shows only proofs that passed on `main`, and says from which version. On your own computer, `lake build` tells you for the version you have.
+GitHub can check all of it again, but since December 30, 2026 only when somebody starts that. No merge and no pull request does it by itself:
+
+- **`main`:** Actions > Check the proofs and run the code > Run workflow, and the same for Run the code on Arm. That builds everything from nothing, runs the compiled code on a real chip of each kind, and then another computer goes over every proof, one where none of our files has ever run. If `main` doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once it passes again.
+- **A pull request:** give it a label, like `check on GitHub`.
+
+So for most versions of `main`, it's our word that `lake build` passed. The [site](https://leanlean.fillinger.xyz) shows only proofs from a version of `main` that passed, on GitHub or on a computer of our own, and says which version that is. On your own computer, `lake build` tells you for the version you have.
 
 ### Play the demo
 
@@ -507,9 +512,9 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 
 `Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `DemoChecks.lean` does the same for the demo, and the build stops if anything outside of the demo uses it. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
 
-While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. That's why `main` doesn't count on it. `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
+While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. A build of our own before a merge counts on it all the same. The check of `main` on GitHub doesn't, when somebody starts that: `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
 
-`Corpus/` has 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. `scripts/Corpus.lean` tries one of them, `scripts/Said.lean` stands in for `IO` in it, `scripts/corpus.c` calls the code, and `scripts/corpus.py` goes through all of them. A function that compiled before has to compile again, with the same answers as from Lean's own compiler. GitHub tries that when a pull request changes the compiler, and once a day on main. No claim rests on any of it.
+`Corpus/` has 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. `scripts/Corpus.lean` tries one of them, `scripts/Said.lean` stands in for `IO` in it, `scripts/corpus.c` calls the code, and `scripts/corpus.py` goes through all of them. A function that compiled before has to compile again, with the same answers as from Lean's own compiler. We try that before a change to the compiler goes in, and GitHub does it once a day on main. No claim rests on any of it.
 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 

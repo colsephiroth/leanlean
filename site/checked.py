@@ -6,7 +6,7 @@
     python3 -I site/checked.py FOLDER KEY page    the same, for one that changes nothing but the site
 
 KEY is the name of the newest build that main has put into GitHub's cache, or nothing. check.yml puts one there only when every proof has passed, and the name ends with its commit.
-The site has the last list of links with it (proofs.json.xz), for when no newer build is there. So most of the time this needs no Lean at all.
+The site has the last list of links with it (proofs.json.xz), for when no newer build is there. put.py puts a new one there, from a computer of our own where every proof has passed. So most of the time this needs no Lean at all.
 
 What belongs together stays together:
 - The definitions and the proofs come from a version that's checked.
@@ -65,9 +65,9 @@ found = [(c, l, *choose(c)) for c, l in found]
 found = [x for x in found if not x[1] or x[1]["reader"] == reader(x[3])]
 if not found:
     if trying: say(build="yes", fits="no", links="no"); sys.exit()
-    sys.exit("Main has no checked build yet, so the site stays as it is. It gets made again when main's check is done.")
+    sys.exit("Main has no checked version that this can use, so the site stays as it is. site/put.py checks main and puts it online, or a check of main on GitHub.")
 if not trying and kept and found[0][0] != kept["commit"] and before(found[0][0], kept["commit"]):
-    sys.exit("The site shows a newer checked version than the one that's left to make it from, so it stays as it is. It gets made again when main's next check is done.")
+    sys.exit("The site shows a newer checked version than the one that's left to make it from, so it stays as it is. site/put.py checks main and puts it online, or a check of main on GitHub.")
 
 name = lambda c: git("log", "-1", "--format=%h %s", c)
 def put(folder, proofs, links, code, page):

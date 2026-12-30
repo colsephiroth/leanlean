@@ -635,7 +635,7 @@ for x in life:
 # Its proofs were checked in the version that changed it last, so the links go there.
 drawn = dict(commit=git("log", "-1", "--format=%H", "--", "Demo"), date=git("log", "-1", "--format=%cI", "--", "Demo"))
 
-proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"))
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "Links.lean"), "rb").read()).hexdigest())
 at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
@@ -675,10 +675,11 @@ print("Commit:", data["checked"]["commit"][:7], data["checked"]["subject"])
 print("Built:", sum(1 for x in show if x.get("state")), "| not a proof:", ", ".join(x["id"] for x in show if x.get("how")))
 for x in trust: print(f"Trusted: {x['id']}: {sum(1 for y in show if y.get('state') and y['needs'] & x['needs'])} parts and {x['count']} theorems rest on it, {len(below[x['id']])} definitions in it")
 print("From Lean:", data["numbers"], f"| in LeanLean/ and not on the page: {len(all_) - sum(1 for i in order if ours[i]['module'].startswith('LeanLean'))} of {len(all_)}", f"| {len(text) // 1024} KB")
-if checked:      # for checked.py, the next time
-    if not os.path.exists(kept):
-        with lzma.open(kept, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
-    shutil.copy(kept, folder)
+# For checked.py, the next time. Without CHECKED, nobody has said that the proofs hold, so put.py makes sure of that before it puts this online.
+list_ = kept or os.path.join(folder, "proofs.json.xz")
+if not os.path.exists(list_):
+    with lzma.open(list_, "wb") as f: f.write(json.dumps(dict(proofs, links=links), ensure_ascii=False, separators=(",", ":")).encode())
+if kept: shutil.copy(kept, folder)
 # On GitHub, a line like this shows up as an error on the run's page.
 mark = "::error title=site/ideas.json doesn't fit the code::" if os.environ.get("GITHUB_ACTIONS") else "WRONG "
 for x in dict.fromkeys(bad): print(mark + x)

@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
   # Only to try a change to this file.
   pull_request:
+    types: [labeled]
     paths: [.github/workflows/demo.yml]
 
 permissions:

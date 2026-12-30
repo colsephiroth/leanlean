@@ -14,11 +14,11 @@ def git(*a): return subprocess.run(["git", *a], check=True, capture_output=True,
 def passed():
     """The versions of this branch whose check passed. GitHub calls a check passed only when none of its jobs failed."""
     file = env["GITHUB_WORKFLOW_REF"].split("@")[0].rsplit("/", 1)[1]
-    ask = urllib.request.Request(f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/actions/workflows/{file}/runs?branch={env['GITHUB_REF_NAME']}&event=push&status=success&per_page=100",
+    ask = urllib.request.Request(f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/actions/workflows/{file}/runs?branch={env['GITHUB_REF_NAME']}&status=success&per_page=100",
                                  headers={"Authorization": f"Bearer {env['GH_TOKEN']}", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(ask, timeout=30) as answer: return {r["head_sha"] for r in json.load(answer)["workflow_runs"] if r["conclusion"] == "success"}
+    with urllib.request.urlopen(ask, timeout=30) as answer: return {r["head_sha"] for r in json.load(answer)["workflow_runs"] if r["conclusion"] == "success" and r["event"] != "pull_request"}
 
-if env["GITHUB_EVENT_NAME"] == "push":
+if env["GITHUB_EVENT_NAME"] != "pull_request":
     try:
         good = passed()
         last = next((c for c in git("rev-list", "HEAD")[1:] if c in good), None)
