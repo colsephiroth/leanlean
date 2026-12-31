@@ -4,7 +4,7 @@ import Lean
 
 - `builtFrom`: every Lean file is part of the build, also one that no other file imports.
 - `onlyLeansAxioms`: nothing rests on more than Lean's own three axioms. An unfinished proof (`sorry`) counts as one more axiom, so it's caught too.
-- `checkedAgain`: con-leche accepts every proof, down to the first one in Lean's own library. It's a second checker, written separately from the one that Lean uses while it builds. A file can switch that first one off
+- `checkedAgain`: con-leche accepts every proof, down to the first one in Lean's own library. It's the one checker whose yes counts. Lean's own looks at each proof too while it builds, so that a wrong one shows at its line, but a file can switch that off
   (`debug.skipKernelTC`). con-leche takes what the build wrote down and doesn't care about any option.
 
 This file imports nothing from the project. But while Lean builds a file, that file can write anywhere on the computer, also into the list of files that the checker has accepted before. So what `lake build` says
@@ -145,7 +145,7 @@ The whole release is more than 600 MB, and con-leche is 9 MB of that. So this do
 and that's fine, because what counts is the SHA-256. -/
 def conLeche : IO FilePath := do
   let some (_, computer, bytes, sum) := releases.find? fun (target, _) => target.isPrefixOf System.Platform.target
-    | throw <| .userError s!"`Checks.lean` doesn't know a con-leche for {System.Platform.target}, so nobody can check the proofs a second time here."
+    | throw <| .userError s!"`Checks.lean` doesn't know a con-leche for {System.Platform.target}, so nobody can check the proofs here."
   let own : FilePath := ".lake" / "con-leche"
   let right : IO Bool := return (← own.pathExists) && (← sha256 #[own]) == some #[sum]
   if ← right then return own
@@ -153,7 +153,7 @@ def conLeche : IO FilePath := do
   let zip := s!"https://github.com/leanprover/lean4/releases/download/v{release}/lean-{release}-{computer}.zip"
   let out ← IO.Process.output { cmd := "sh", args := #["-c",
     s!"mkdir -p .lake; rm -rf {own} {new}; \{ printf '\\037\\213\\010\\0\\0\\0\\0\\0\\0\\003'; curl -fsSL -r {bytes} {zip}; } | gzip -dc > {new}; chmod +x {new}; mv {new} {own}"] }
-  unless ← right do throw <| .userError s!"con-leche, the second checker, isn't here, and it couldn't be downloaded from {zip} the way it should be. That takes `curl`, `gzip`, and `sha256sum` or `shasum`.\n{out.stderr}"
+  unless ← right do throw <| .userError s!"con-leche, which checks all the proofs, isn't here, and it couldn't be downloaded from {zip} the way it should be. That takes `curl`, `gzip`, and `sha256sum` or `shasum`.\n{out.stderr}"
   return own
 
 /-- What `accepted` should say now: a line for this Lean and this file, and one for what the build made from each file. -/

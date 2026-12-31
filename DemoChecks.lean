@@ -1,7 +1,7 @@
 import Checks
 
 /-! `lake build DemoChecks` builds the demo in the folder `Demo`, Game of Life, and does the same for it as `Checks.lean` does for everything else: every file is there and imports no file of the demo that isn't, nothing rests on more than Lean's own three
-axioms, and con-leche, the second checker, accepts every proof. It imports `Checks.lean`, so everything that the demo is made with gets checked first.
+axioms, and con-leche accepts every proof. It imports `Checks.lean`, so everything that the demo is made with gets checked first.
 
 The normal build leaves the demo out, because it's only an example and takes a while. On GitHub, this runs when a file of the demo changes, and once a day if anything else has. -/
 

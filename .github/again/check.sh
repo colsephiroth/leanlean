@@ -8,7 +8,7 @@
 set -euo pipefail
 strange=$(find .lake ! -type f ! -type d -print -quit)
 if [ -n "$strange" ]; then echo "$strange is neither a file nor a folder, so it could lead out of here."; exit 1; fi
-# What the build says about its own proofs doesn't count: the list of the ones that were accepted, the second checker that it used, and anything it made of the two files that do the checking. Checks.lean gets con-leche anew.
+# What the build says about its own proofs doesn't count: the list of the ones that were accepted, the con-leche that it used, and anything it made of the two files that do the checking. Checks.lean gets con-leche anew.
 rm -rf .lake/con-leche .lake/build/accepted.txt .lake/build/lib/lean/{Checks,DemoChecks}{,.*}
 # Without these, Lean finds only its own files. Checks.lean says itself where ours are.
 unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT
