@@ -64,6 +64,10 @@ The chapter about [layer 5](Snippets/Compiler.md) calls such a theorem `f_compil
 
 `use_compiled` only works if the proof is there, and Lean's proof checker has to agree that it's about the very bytes that will run. The proof can also be one of your own. It uses Lean's own `@[extern]` and `@[csimp]`, and so far it's for functions on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](Snippets/Compiler.md#lists-and-types-of-your-own) that are marked `@&`. It works in programs that are compiled: `#eval` can't run a function after that. The program has to be for x86-64 Linux. If somebody builds it for Windows, a Mac or an Arm chip, the C compiler stops and says why. For Arm, `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
+## Help build it
+
+The [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece) has what's still to build, one issue for each piece, and some are good ones to start with. [CONTRIBUTING.md](CONTRIBUTING.md) says how to claim one and what a pull request needs. It's written so that your Claude can go by it.
+
 ## Build it
 
 ```sh

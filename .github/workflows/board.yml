@@ -1,0 +1,45 @@
+# Keeps one GitHub issue for each piece on the board, and lets people claim them. board.py does the work, and CONTRIBUTING.md says how claiming goes.
+#
+# - After a merge that changes a piece: the issues get the new words. A piece that's gone from the files gets its issue closed.
+# - When somebody writes `/claim` or `/release`: it answers, and sets the label and the name.
+# - A few times a day: a piece that nobody works on any more is free again, and one with a pull request says so.
+#
+# Everything here runs with the files on main, whoever writes the comment, and no word from a comment gets into a command. It can write to issues and to nothing else.
+name: Keep the board
+
+on:
+  push:
+    branches: [main]
+    paths: [site/road.json, site/road-count.json, board/**, .github/board.py, .github/workflows/board.yml]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "41 1,7,13,19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  board:
+    name: keep the board
+    if: github.event_name != 'issue_comment' || (!github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/release')))
+    # One after the other. GitHub drops one that waits when the next one comes, and that's fine: each run answers all that's still open.
+    concurrency:
+      group: board-${{ github.event.issue.number || 'all' }}
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -I .github/board.py "$HOW"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOW: ${{ github.event_name == 'issue_comment' && 'answer' || github.event_name == 'schedule' && 'quiet' || 'issues' }}
+          ISSUE: ${{ github.event.issue.number }}

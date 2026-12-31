@@ -1,0 +1,13 @@
+Part of #
+
+**Before:** what didn't work, in a sentence, with the error if there was one.
+
+**After:** what works now, with a small example and its claim.
+
+**How:** the idea, in a few lines.
+
+**What there is to trust:** nothing new. Or: what, and where the README says it.
+
+**What ran:** the commands from "Before and after a merge" in the README, and what came out. And which ones didn't run, and why.
+
+**What it doesn't do yet:**
