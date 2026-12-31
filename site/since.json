@@ -43,7 +43,7 @@
   {"name": "USize and Float in values", "what": "A function can look at a value with such a number in it, and make one. Before, one like that anywhere in a value stopped the compiler.", "at": "2026-12-30T12:03:00Z", "prs": [{"n": 186, "name": "values with a USize or a Float"}]},
   {"name": "More than five arguments", "what": "A function can get up to 128 numbers, and remember more on the way than fits in the registers. The others go on the stack, where Lean's own compiler puts them too.", "at": "2026-12-31T00:13:00Z", "prs": [{"n": 193, "name": "more than five arguments"}]},
   {"name": "Functions marked partial", "what": "Lean knows nothing about what such a function does. So the claim is about its text, and about every call that ends.", "at": "2026-12-30T19:50:57Z", "prs": [{"n": 192, "name": "partial functions"}]},
-  {"name": "Functions that call each other", "what": "Two or more functions that go back and forth. Each has a claim of its own. That works for `partial` ones too, and for a function that calls itself from inside of a loop.", "at": "2026-12-31T01:00:00Z", "prs": [{"n": 194, "name": "functions that call each other"}]}
+  {"name": "Functions that call each other", "what": "Two or more functions that go back and forth. Each has a claim of its own. That works for `partial` ones too, and for a function that calls itself from inside of a loop.", "at": "2026-12-31T01:00:00Z", "prs": [{"n": 195, "name": "functions that call each other"}]}
  ],
  "counts": [
   {"commit": "0417300", "at": "2026-12-26T04:22:15Z", "n": 120, "low": 3, "high": 237, "random": [2, 400], "easier": [2, 178]},
