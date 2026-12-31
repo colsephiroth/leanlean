@@ -13,7 +13,7 @@ Four things are different from a chip:
 - **The engine keeps track of calls,** where no program can get at it. There's only so much room for that.
 - **The engine looks at the whole file before it runs any of it,** and refuses it if something in there doesn't fit. `Module.Fine` says when it takes one.
 
-This description is trusted. `scripts/compare_wasm.py` compares it with real engines, and with an assembler that other people wrote.
+This description is trusted. `scripts/chips/compare_wasm.py` compares it with real engines, and with an assembler that other people wrote.
 -/
 
 namespace LeanLean.Wasm

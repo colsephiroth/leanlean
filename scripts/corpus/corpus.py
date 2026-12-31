@@ -12,7 +12,7 @@ Before the command there can be --seconds N, how long one function may take, and
 """
 import argparse, collections, concurrent.futures, glob, json, os, re, subprocess, sys, tempfile, time
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOL, PROGRAMS, COUNT = (os.path.join(HERE, p) for p in (".lake/build/bin/corpus", "Corpus/programs", "Corpus/count.jsonl"))
 
 # What the compiler said, and what that means. The first line that fits counts.
@@ -177,11 +177,11 @@ def in_order(work, on):
 def build():
     """leanc is the C compiler that comes with Lean."""
     os.makedirs(HERE + "/.lake/build", exist_ok=True)
-    subprocess.run(["leanc", "-c", "-O2", "scripts/corpus.c", "-o", ".lake/build/corpus.o"], cwd=HERE, check=True)
+    subprocess.run(["leanc", "-c", "-O2", "scripts/corpus/corpus.c", "-o", ".lake/build/corpus.o"], cwd=HERE, check=True)
     # Lake doesn't see a change in corpus.o, so without this it would keep a tool with the old one in it.
     if os.path.exists(TOOL):
         os.remove(TOOL)
-    subprocess.run(["lake", "build", "LeanLean", "Said", "corpus"], cwd=HERE, check=True)
+    subprocess.run(["lake", "build", "LeanLean", "corpus.Said", "corpus"], cwd=HERE, check=True)
 
 
 def count(out, only):
@@ -263,7 +263,7 @@ def never_compared(ps):
 def page(path):
     all_ = lines(path)
     ps = [p for p in all_ if "functions" in p]
-    out = ["# What compiles today", "", "`python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.", "", f"**{first_line(all_)}**", ""]
+    out = ["# What compiles today", "", "`python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.", "", f"**{first_line(all_)}**", ""]
     by = collections.defaultdict(list)
     alone = collections.Counter()
     for p in ps:

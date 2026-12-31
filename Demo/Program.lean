@@ -1,7 +1,7 @@
 import LeanLean.Programs.X86.MakeProgram
 import Demo.Memory
 
-/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe program` writes it to the disk. The rules and the quick
+/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe leanlean Demo/Program.lean --out life` writes it to the disk. The rules and the quick
 functions are in `Demo/Life.lean`, with the proof that they agree. -/
 
 namespace Life
@@ -56,7 +56,7 @@ example (r x : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m
   let ⟨m, start⟩ := can_start is r x flags replies
   ⟨i, m, is, start⟩
 
-/-- The whole file: about 20 kB, and that's what the README and the site say. It isn't the exact number, because that changes with nearly everything we do to the compiler. `lake exe program` says it. -/
+/-- The whole file: about 20 kB, and that's what the README and the site say. It isn't the exact number, because that changes with nearly everything we do to the compiler. The compiler says it when it writes the file. -/
 example : 15000 < main.file.length ∧ main.file.length < 25000 := by decide +kernel
 
 end Life

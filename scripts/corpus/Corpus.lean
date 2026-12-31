@@ -2,7 +2,7 @@ import Lean
 import LeanLean.Compiler.Making
 import LeanLean.Compiler.Within
 import LeanLean.Programs.X86.MakeProgram
-import Said
+import corpus.Said
 open Lean Meta Elab LeanLean.Compile.Command LeanLean.Compile
 
 /-! Tries one ordinary Lean program with `compile_def`. It reads the program the way Lean does, compiles its functions one after the other, and runs what comes out next to what Lean's own compiler makes.
@@ -446,7 +446,7 @@ def limited (env : Environment) (secs : Nat) (x : TermElabM String) : IO (String
     return (if e.isInterrupt then "too slow" else shorten said, env, ms)
 
 unsafe def main (args : List String) : IO UInt32 := do
-  let file :: out :: secs :: more := args | throw <| .userError "corpus PROGRAM OUT SECONDS [...]. The top of scripts/Corpus.lean says more."
+  let file :: out :: secs :: more := args | throw <| .userError "corpus PROGRAM OUT SECONDS [...]. The top of scripts/corpus/Corpus.lean says more."
   initSearchPath (← findSysroot) ((← IO.getEnv "LEAN_PATH").map (System.SearchPath.parse) |>.getD [])
   enableInitializersExecution
   let h ← IO.FS.Handle.mk out .write
@@ -456,7 +456,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (header, pstate, _) ← Parser.parseHeader ictx
   let imports := (Elab.headerToImports header).map fun i => ({ module := i.module } : Import)
   let opts : Options := (({} : Options).setBool `Elab.async false).setBool `linter.all false
-  let base ← importModules (imports ++ #[{ module := `LeanLean }, { module := `Said }]) {} (loadExts := true)
+  let base ← importModules (imports ++ #[{ module := `LeanLean }, { module := `corpus.Said }]) {} (loadExts := true)
   let ways := [(true, false), (true, true), (false, false), (false, true)]
   let mut found : Option (Read × Bool × Bool) := none
   let mut said : Array (Name × String) := #[]

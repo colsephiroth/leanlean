@@ -72,11 +72,11 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. We do that on a computer of our own before a change goes into `main`, and run the compiled code there too, with the commands below.
 
-**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, `lake exe program` [below](#play-the-demo) is the quick way. Measured on December 27, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, [the demo](#play-the-demo) is the quick way. Measured on December 27, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
-| `lake exe program`, only the demo and what it's made with | 7 minutes | 3 GB | 0.7 GB |
+| the demo, with the compiler and what else it needs | 7 minutes | 3 GB | 0.7 GB |
 | `lake build`, everything, with every proof checked again at the end | 30 to 40 minutes | 7 to 9 GB | 2 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
@@ -95,8 +95,8 @@ Whoever merges a pull request does both parts, on a computer of our own. No chec
 **Before:** put the newest `main` into the pull request. Then these have to pass:
 
 - **Always:** `lake build`. It goes over every proof.
-- **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](#run-and-compare-the-compiled-code) for x86-64 and Arm, and `python3 -I scripts/corpus.py check` for the ordinary programs.
-- **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `lake exe program`, and `cmp life /tmp/life`. Both ways have to make the same file.
+- **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](#run-and-compare-the-compiled-code) for x86-64 and Arm, and `python3 -I scripts/corpus/corpus.py check` for the ordinary programs.
+- **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `/tmp/life > /tmp/film.txt`, and `gunzip -c site/film.txt.gz | cmp - /tmp/film.txt`. It has to show the same as the recording on the site.
 - **If this file, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
 - **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
 - **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
@@ -114,7 +114,7 @@ It runs `lake build` first, and nothing goes online if that doesn't pass. When s
 To make [a program that's all ours](Snippets/Programs.md#a-whole-program), and run it, on Linux with an Intel or AMD chip. This doesn't need `lake build` first:
 
 ```sh
-lake exe program
+lake exe leanlean Demo/Program.lean --out life
 ./life
 ```
 
@@ -154,7 +154,7 @@ It says that this program prints `toString (gcd 1071 462) ++ "\n"` and quits, if
 
 - **Nobody has to trust the Lean file.** It can switch Lean's check off, and it can change how Lean shows things. So everything that the claim rests on goes through Lean's proof checker once more, with nothing from the file running, and the bytes come out of the proof. If anything doesn't fit, no program gets written. Lean's own library and LeanLean don't get checked again there, because `lake build` does that.
 - **But the file runs code.** Lean reads it first, and a Lean file can do anything on your computer while that happens. So only use files that you would run.
-- **The first time takes a few minutes more,** because the compiler has to become a program first. That one has about 300 MB.
+- **The first time takes a few minutes more,** because the compiler has to become a program first, like for the demo above. That one has about 300 MB.
 
 ### Run and compare the compiled code
 
@@ -168,35 +168,35 @@ To compare the description of x86-64 with the chip of your own computer, one ins
 
 ```sh
 sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
-lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
+lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py
 ```
 
 To compare the description of Linux with the Linux of your own computer, and to run the whole programs one instruction at a time next to what Lean says:
 
 ```sh
 sudo apt install binutils python3   # readelf reads the same files, to see if it agrees
-lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+lake env lean --run scripts/chips/CasesLinux.lean | scripts/chips/compare_linux.py
 ```
 
 And the same for the Arm chip. On an Arm computer with Linux, this uses its own chip, and anywhere else an emulator:
 
 ```sh
 sudo apt install llvm python3       # and qemu-user for the emulator
-lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
+lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/compare_arm.py
 ```
 
 And the same for WebAssembly, which has no chip of its own. This asks every engine that your computer has: Chrome's, also the one in Node, Firefox's, and Safari's, which Linux has as `jsc`:
 
 ```sh
 sudo apt install llvm python3 nodejs libjavascriptcoregtk-bin
-lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py
+lake env lean --run scripts/chips/CasesWasm.lean | scripts/chips/compare_wasm.py
 ```
 
 To try ordinary Lean programs that other people wrote, and to compare their answers with the ones from Lean's own compiler. [Corpus](Corpus/README.md) says how that works, and [Count.md](Corpus/Count.md) how many of them compile today:
 
 ```sh
-python3 -I scripts/corpus.py build
-python3 -I scripts/corpus.py check
+python3 -I scripts/corpus/corpus.py build
+python3 -I scripts/corpus/corpus.py check
 ```
 
 To read the claims and their proofs step by step, each next to its explanation and its machine code. [explorer](explorer/README.md) says how that works:
@@ -249,7 +249,7 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 8. **What references do.** Lean says nothing about `IO.mkRef`, `get` and `set`, so [four rules](Snippets/Compiler.md#functions-that-work-with-references) of ours do: `Doing.on` in `Doing.lean`. This only matters for functions that work with references. The rules are only for references that no other thread can get to, and each claim has that as a condition: they have to be in memory that belongs to this function alone. They're a definition, so they can't make anything false provable. But if Lean's own references did something else, the claim would be about other ones than yours. Whoever wants to say what a new reference does also assumes that Lean never runs out of them (`EnoughRefs`).
 9. **That the claims say what we mean.** They're short and written in Lean, so a person can read them. [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says in words what the claim about `f` takes for granted, like that a number fits in a register. A condition that can never hold makes a claim worth nothing, and no program can always find that out. So if `#trusts` can't tell, it shows you the condition. What to read includes what each claim counts as finished, where the numbers of an argument are if there are too many for the registers (`Target.number` in `Call.lean`, and `more` in `X86/Target.lean` and `Arm/Target.lean`), what a program has to print (`Prints` and `Plays` in `X86/Program.lean`), the rules of a game that it plays (`life` and `picture` in `Demo/Life.lean`), what a block is in a running program (`Passed (Buf bits)` in `Buf.lean`), and what a list is there (`Stands` in `Layout.lean`). It also goes for what a claim leaves out. If nobody proved that a function ends, like one with a `while`, the claim says [what comes of the calls that do](Snippets/Compiler.md#functions-that-nobody-proved-to-end), and nothing about a call that goes on forever. If a function gets something to do in `IO`, its claim says what it answers, and not [how often it did that thing](Snippets/Compiler.md#making-values-and-cleaning-up).
 10. **WebAssembly, for code that runs in a browser.** The compiler doesn't make any yet, so this is only about a few small modules in `Tests/Wasm.lean`. For code like that, all of this takes the place of the chip and of Linux:
-    - **Our description of it:** what each instruction does, which bytes it has, how a file is put together, and which files a browser takes. We compare it with real engines, and `scripts/compare_wasm.py` says which. So far 2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome 158, in Firefox 161, in Node 22 (V8 12.4) and in Safari's engine (JavaScriptCore from WebKitGTK 2.52.6). The last two also ran with each of their ways to run code by itself. Safari itself and phones haven't been tried. LLVM reads the same bytes the same way. We also put a mistake in our description on purpose, 56 times, and the comparison found each of them. That was once, by hand. GitHub doesn't do it again, as it does for the chips.
+    - **Our description of it:** what each instruction does, which bytes it has, how a file is put together, and which files a browser takes. We compare it with real engines, and `scripts/chips/compare_wasm.py` says which. So far 2,957 runs, 13,872 whole files and a loop with 100 million rounds went the same way in Chrome 158, in Firefox 161, in Node 22 (V8 12.4) and in Safari's engine (JavaScriptCore from WebKitGTK 2.52.6). The last two also ran with each of their ways to run code by itself. Safari itself and phones haven't been tried. LLVM reads the same bytes the same way. We also put a mistake in our description on purpose, 56 times, and the comparison found each of them. That was once, by hand. GitHub doesn't do it again, as it does for the chips.
     - **The engine:** it makes code for the real chip out of the file, and nobody has proved that it does that right.
     - **Room for calls:** an engine keeps track of calls where no program can see it, and a claim says how much of that it needs. No engine promises how much it takes for one call. So we count more than we've seen in any of them. If there's less left than the claim says, the engine may stop the program.
     - **The JavaScript around it:** it has to hand the engine the right bytes and the right memory, pass numbers as `BigInt`, hand over only blocks that are really in that memory, and leave the memory alone during a call.
@@ -600,10 +600,10 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Sizes.lean`: a tiny made-up machine with addresses of any size, the promise for a piece of its code, and a check that the shared files never say how big an address is.
 - `Wasm.lean`: four WebAssembly modules by hand with their claims, and what nobody can claim there.
 - `Tools.lean`: what the tests for each chip share.
-- `Claims.lean`: what the two programs in `scripts/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
+- `Claims.lean`: what the two programs in `scripts/chips/` share. It finds every function that has machine code, and it says which ones never run on a real chip, and why.
 - `X86/Called.lean` and `Arm/Called.lean`: the functions that those programs call on a real chip.
 - `OnChips.lean`: stops the build if there's a function that nobody calls and that isn't on the list.
-- `Random.lean`: the numbers that the programs in `scripts/` try, at random, with the difficult ones coming up often.
+- `Random.lean`: the numbers that the programs in `scripts/chips/` try, at random, with the difficult ones coming up often.
 - `App.lean`: the compiler as a program makes the right file, and says no to Lean files that claim something false.
 
 `App/Main.lean` is the compiler as a program. It only reads the command, and `LeanLean/Programs/App.lean` does the rest.
@@ -618,7 +618,9 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 
 While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. A build of our own before a merge counts on it all the same. The check of `main` on GitHub doesn't, when somebody starts that: `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
 
-`Corpus/` has 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. `scripts/Corpus.lean` tries one of them, `scripts/Said.lean` stands in for `IO` in it, `scripts/corpus.c` calls the code, and `scripts/corpus.py` goes through all of them. A function that compiled before has to compile again, with the same answers as from Lean's own compiler. We try that before a change to the compiler goes in, and GitHub does it once a day on main. No claim rests on any of it.
+`scripts/` has a folder for each of its jobs: `chips/` compares our descriptions and the compiled code with real chips, with Linux and with browsers, `corpus/` tries ordinary Lean programs, and `site/` reads the proofs for the map. `Snippets.lean` next to them checks the Lean in this file and the chapters.
+
+`Corpus/` has 181 ordinary Lean programs, from Lean's own tests and from a collection of small tasks. `scripts/corpus/Corpus.lean` tries one of them, `scripts/corpus/Said.lean` stands in for `IO` in it, `scripts/corpus/corpus.c` calls the code, and `scripts/corpus/corpus.py` goes through all of them. A function that compiled before has to compile again, with the same answers as from Lean's own compiler. We try that before a change to the compiler goes in, and GitHub does it once a day on main. No claim rests on any of it.
 
 `Costs.lean` stops the build if a compiled function doesn't cost what `costs.txt` says, and says how to put in the new numbers.
 

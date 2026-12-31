@@ -1,6 +1,6 @@
 # What compiles today
 
-`python3 -I scripts/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
+`python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
 **30 of 181 programs compile whole, and 196 of their 527 functions. 1097 of 1097 calls give the same answer as Lean's own code.**
 

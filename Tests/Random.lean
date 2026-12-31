@@ -1,6 +1,6 @@
 import LeanLean.Machine.Memory
 
-/-! Random numbers for the files in `scripts/` that write test cases. -/
+/-! Random numbers for the files in `scripts/chips/` that write test cases. -/
 
 namespace Tests
 open LeanLean

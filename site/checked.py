@@ -30,11 +30,14 @@ def git(*a, ok=(0,), raw=False):
     if r.returncode not in ok: sys.exit(f"git {' '.join(a)}: {r.stderr.decode()}")
     return r.returncode if len(ok) > 1 else r.stdout if raw else r.stdout.decode().strip()
 # What a proof can depend on. life.json was read out of Lean, and main's check compares it, so it waits for that too. Links.lean only reads the result, so it goes with the page.
-LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "site/life.json", ":!scripts/Links.lean", ":!explorer"]
-PAGE = ["--", "site", "scripts/Links.lean", ":!site/ideas.json", ":!site/life.json", ":!site/README.md"]
+LEAN = ["--", "*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "costs.txt", "site/life.json", ":!scripts/site/Links.lean", ":!scripts/Links.lean", ":!explorer"]
+PAGE = ["--", "site", "scripts/site/Links.lean", "scripts/Links.lean", ":!site/ideas.json", ":!site/life.json", ":!site/README.md"]
 def same(a, b, what): return git("diff", "--quiet", a, b, *what, ok=(0, 1)) == 0
 def before(a, b): return git("merge-base", "--is-ancestor", a, b, ok=(0, 1)) == 0
-def reader(at): return hashlib.sha256(git("show", f"{at}:scripts/Links.lean", raw=True)).hexdigest()
+def reader(at):
+    # Versions from before December 31 have it right in `scripts`.
+    path = next(p for p in ("scripts/site/Links.lean", "scripts/Links.lean") if git("cat-file", "-e", f"{at}:{p}", ok=(0, 1, 128)) == 0)
+    return hashlib.sha256(git("show", f"{at}:{path}", raw=True)).hexdigest()
 def say(**k):
     print(*(f"{a}: {b}" for a, b in k.items()), sep="\n")
     if os.environ.get("GITHUB_OUTPUT"):

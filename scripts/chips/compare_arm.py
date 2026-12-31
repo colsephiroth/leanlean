@@ -11,7 +11,7 @@ gets there, it stops here.
 This samples. It proves nothing about the cases it didn't try. And one rule of real chips isn't in this emulator: that the stack pointer has to be a multiple of 16 for a load or a store. Only a real chip
 can say if our description is right about that.
 
-Usage: lake env lean --run scripts/CasesArm.lean | scripts/compare_arm.py
+Usage: lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/compare_arm.py
 """
 import atexit
 import collections

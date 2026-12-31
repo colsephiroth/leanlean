@@ -10,7 +10,7 @@ gets there, it stops here.
 
 This samples. It proves nothing about the cases it didn't try.
 
-Usage: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py      (on Linux, on an Intel or AMD chip)
+Usage: lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py      (on Linux, on an Intel or AMD chip)
 """
 import collections
 import ctypes

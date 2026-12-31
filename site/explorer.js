@@ -1,6 +1,6 @@
 /* The machine code in a wide note: a compiled function next to its instructions, and which part of it made which of them.
  *
- * Nothing here gets compiled. `make.py` writes a file for each function, `code/NAME.json`, from what the build made: scripts/Links.lean says how each instruction got its step, and each step its place in the function.
+ * Nothing here gets compiled. `make.py` writes a file for each function, `code/NAME.json`, from what the build made: scripts/site/Links.lean says how each instruction got its step, and each step its place in the function.
  * A step without a place has none that Lean could tell for sure, and then this says so.
  *
  * A `piece` is a place in the Lean function that at least one step belongs to. It has the same color everywhere. */

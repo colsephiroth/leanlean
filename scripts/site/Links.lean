@@ -2,7 +2,7 @@ import LeanLean.Compiler.Listing
 
 /-! What uses what in LeanLean, read out of the compiled library. `site/make.py` runs it for the map on the site, once `lake build` is done:
 
-    lake env lean --run scripts/Links.lean MODULE... > links.json
+    lake env lean --run scripts/site/Links.lean MODULE... > links.json
 
 It goes over every constant in those modules and writes, for each one that a person wrote, what its statement and its proof mention directly. What Lean makes by itself
 (helpers of a `match`, constructors, projections, parts of a proof) counts for the thing that it was made for. For everything from Lean's own library, it says only which axioms it rests on. -/

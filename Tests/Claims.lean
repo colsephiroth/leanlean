@@ -7,7 +7,7 @@ import Tests.Values
 import Tests.Handed
 import Tests.Rules
 
-/-! What `scripts/CasesX86.lean` and `scripts/CasesArm.lean` share: which functions they call on a chip. That's every one that has code, and Lean finds them itself. The few that nobody calls are in
+/-! What `scripts/chips/CasesX86.lean` and `scripts/chips/CasesArm.lean` share: which functions they call on a chip. That's every one that has code, and Lean finds them itself. The few that nobody calls are in
 `notCalled`, each with a reason. `Tests/OnChips.lean` stops the build if one is missing. -/
 
 namespace Tests
@@ -52,7 +52,7 @@ def forOthers : MetaM (List (Name × Compiled)) := do
 
 /-- Nobody calls these on a chip, and this is why. A name stands for everything that begins with it. If it can be any part of a name, like `tiny`, it's in the second list. -/
 def notCalled : List (Name × String) :=
-  let program := "it's a part of whole programs. scripts/compare_linux.py runs those"
+  let program := "it's a part of whole programs. scripts/chips/compare_linux.py runs those"
   let cheat := "it's wrong on purpose, for a theorem that nobody can pass it off as something else"
   [(`Tests.HowOften, "it's here for a theorem about what a claim doesn't say. The functions in Tests/FreshIO.lean do the same things, and those run"),
     (`Tests.Refs.giveUp, cheat), (`Tests.Refs.spoil, cheat), (`Tests.X86.makesItStay, cheat),

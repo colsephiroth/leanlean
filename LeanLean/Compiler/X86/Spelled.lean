@@ -1,6 +1,6 @@
 import LeanLean.Machine.X86
 
-/-! How to write an instruction in words, `mov rax, rdi`. No claim depends on it. It's for people who read machine code, and `scripts/compare_x86.py` gives the same words to an assembler that other people wrote, to see if that makes the same
+/-! How to write an instruction in words, `mov rax, rdi`. No claim depends on it. It's for people who read machine code, and `scripts/chips/compare_x86.py` gives the same words to an assembler that other people wrote, to see if that makes the same
 bytes out of them. -/
 
 namespace LeanLean.X86.Spelled
