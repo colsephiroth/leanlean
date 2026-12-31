@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board
 T0 = datetime.datetime(2027, 1, 1, tzinfo=datetime.timezone.utc)
 at = lambda d: (T0 + datetime.timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")
-PIECES = [dict(id=i, name=n, what="w", found="", code=None, math=None, size="small", first=i == "a", stop="s", waits=w, held=h, part=None) for i, n, w, h in (("a", "A", [], False), ("b", "B", [], False), ("c", "C", ["A"], False), ("d", "D", [], True), ("e", "E", [], False))]
+PIECES = [dict(id=i, name=n, what="w", found="", code=None, math=None, size="small", first=i == "a", stop="s", waits=w, held=h, later=l, part=None) for i, n, w, h, l in (("a", "A", [], False, False), ("b", "B", [], False, False), ("c", "C", ["A"], False, False), ("d", "D", [], True, False), ("e", "E", [], False, False), ("f", "F", [], False, True), ("g", "G", ["F"], False, True))]
 board.pieces = lambda: PIECES
 board.text = lambda p: "## Where to start\n\n## Done when"
 
@@ -51,8 +51,8 @@ def same(got, want, what):
 gh = Fake(); gh.l = [{"name": "piece", "color": "ffffff", "description": None}, {"name": "On Hold", "color": "000000"}, {"name": "bug", "color": "d73a4a"}]   # two were made by hand, with other colors
 board.make(gh)
 same((sorted(l["name"] for l in gh.l), gh.l[0]["color"]), (sorted(["bug", *board.COLORS]), "ffffff"), "labels that were there already")
-board.make(gh); same((len(gh.l), len(gh.i)), (len(board.COLORS) + 1, 5), "making them again makes nothing twice")
-same([state(gh, n)[0] for n in range(1, 6)], ["free", "free", "waits", "on hold", "free"], "the first labels")
+board.make(gh); same((len(gh.l), len(gh.i)), (len(board.COLORS) + 1, 7), "making them again makes nothing twice")
+same([state(gh, n)[0] for n in range(1, 8)], ["free", "free", "waits", "on hold", "free", "later", "later"], "the first labels")
 same("good first issue" in board.labels(gh.i[1]), True, "a good one to start with")
 def answer(n): board.answer(gh, n)
 # Two at the same moment, and only one run gets to look: the first comment wins, and both get an answer.
@@ -68,8 +68,11 @@ gh.say(1, "eve", "/claim `$(x)`"); answer(1); same("name your branch" in gh.c[1]
 gh.say(3, "bob", "/claim c"); answer(3); same(state(gh, 3), ("waits", []), "a piece that waits")
 gh.say(4, "bob", "/claim d"); answer(4); same(state(gh, 4), ("on hold", []), "a piece on hold")
 gh.say(4, "own", "/claim d", "OWNER"); answer(4); same(state(gh, 4), ("taken", ["own"]), "the owner takes the one on hold")
+gh.say(6, "bob", "/claim f"); answer(6); same((state(gh, 6), "for later" in gh.c[6][-1]["body"]), (("later", []), True), "a piece for later")
+gh.say(7, "own", "/claim g", "OWNER"); answer(7); same((state(gh, 7), "First comes: F" in gh.c[7][-1]["body"]), (("later", []), True), "a piece for later that waits for another one")
+gh.say(6, "own", "/claim f", "OWNER"); answer(6); same(state(gh, 6), ("taken", ["own"]), "the owner says that it's time")
 # An issue that somebody else opens is no piece, whatever it says.
-gh.ask("POST", "issues", dict(title="x", body="<!-- piece: b -->", labels=["piece"], user="eve")); gh.say(6, "eve", "/claim b"); answer(6); same(gh.i[6]["assignees"], [], "a made-up piece")
+gh.ask("POST", "issues", dict(title="x", body="<!-- piece: b -->", labels=["piece"], user="eve")); gh.say(8, "eve", "/claim b"); answer(8); same(gh.i[8]["assignees"], [], "a made-up piece")
 # Two at most for one person.
 gh.say(2, "ann", "/claim b"); answer(2); gh.say(5, "ann", "/claim e"); answer(5); same((state(gh, 2)[1], state(gh, 5)[1]), (["ann"], []), "a third piece")
 # A word keeps it, a pull request keeps it, and nothing for three days frees it.

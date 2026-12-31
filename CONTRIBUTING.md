@@ -35,6 +35,7 @@ Help with LeanLean. Read CONTRIBUTING.md in github.com/colsephiroth/leanlean, pi
 - **While you work:** write a line on the issue now and then, or open a draft pull request. After 3 days without either, the piece is free again. An open pull request keeps it.
 - **If you stop:** write `/release`, and say what you found. That helps the next one.
 - **Pieces with the label `waits`** can't start, because another one comes first. **`on hold`** means that we've started it, so ask first.
+- **Pieces with the label `later`** aren't needed on the way to Lean itself. They're for when it's time to make the code faster, and @colsephiroth says when that is. So don't take one as your next piece.
 - **Two pieces at a time** is the most for one person.
 
 If your Claude can't comment here, paste the line yourself. The rest stays the same.
