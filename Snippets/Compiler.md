@@ -443,7 +443,48 @@ theorem gcd_always (a b : UInt64) : Returns linux gcd.code (a, b) (gcd a b) 32
 
 **When the function still has something to do after the inner call,** each call inside of another one takes a piece of the stack. Nobody knows beforehand how many there will be, so the claim has a stack that grows with `k`, like `32 * k + 496`, and the condition that this is less than 2 GB. A loop needs the same for every `k`.
 
-So far a `partial` function gets an error. Lean itself knows nothing about those, so their claim has to look different. A function that calls itself from inside of a loop, and two that call each other, get one too.
+So far a function that calls itself from inside of a loop, and two that call each other, get an error.
+
+### Partial functions
+
+For a `while` loop, Lean has an equation that says what the loop does. For a `partial` function it has nothing. All that a proof can use about this one is that it takes a `Nat` and gives one back:
+
+```lean
+partial def steps (n : Nat) : Nat := if n ≤ 1 then 0 else 1 + steps (if n % 2 = 0 then n / 2 else 3 * n + 1)
+
+compile_def steps
+```
+
+- **Math:** steps(n) = 0 if n ≤ 1, and else 1 + steps(n/2) for an even n, and 1 + steps(3n + 1) for an odd one
+- **English:** how many steps it takes from `n` to 1. Nobody knows if that ends for every `n`.
+
+So no claim can say what `steps n` is. It names the answer instead, as `y`:
+
+```lean
+#eval Partly.steps.within 112 27 -- some 111
+
+theorem steps_compiled (n k y : Nat) (ends : steps.within k n = some y) (desk w : Word) (others : List Holder) (P : Pool)
+    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) (small : 32 * k + 624 < 2 ^ 31) :
+    Makes linux steps.code leanCounts desk (desk, w, P) y others P (steps.room n k (by simp [ends])) (32 * k + 624)
+```
+
+- **Math:** for all n, k and y: if within(k)(n) = y, the code comes back from n with y
+- **English:** `steps.within` is ordinary Lean, written from the text of `steps`. If it comes to `y`, then so does the machine code.
+
+What does `steps.within` have to do with `steps`? Lean can't say that they're the same, but `compile_def` proves these two for each function:
+
+```lean
+theorem steps_once (g : Nat → Nat) (again : Nat → Option Nat) (inner : ∀ n, again n = some (g n)) (n : Nat) :
+    steps.once again n = some (if n ≤ 1 then 0 else 1 + g (if n % 2 = 0 then n / 2 else 3 * n + 1))
+
+theorem steps_is (as_written : ∀ n, steps n = if n ≤ 1 then 0 else 1 + steps (if n % 2 = 0 then n / 2 else 3 * n + 1))
+    (k n y : Nat) (h : steps.within k n = some y) : steps n = y
+```
+
+- **Math:** if every inner call gives g(…), then once gives what the text says, with g in it. And if steps(n) = (the text) for every n, then within(k)(n) = y ⇒ steps(n) = y
+- **English:** the first one holds without any condition. The second one has your text in it as you wrote it, and says what's left to believe: that `steps` does what's written there. For a compiled Lean program, that's so.
+
+A function that calls a `partial` one gets a claim of the same kind. `use_compiled` always says no to those: no proof can say that our code gives the same answer as `steps`, because Lean doesn't know what that is.
 
 ## Stack that grows with the input
 

@@ -44,6 +44,7 @@ import Tests.X86.FreshMore
 import Tests.X86.FreshIO
 import Tests.X86.Ending
 import Tests.X86.EndingMore
+import Tests.X86.Partly
 import Tests.X86.Ways
 import Tests.X86.Places
 import Tests.X86.Circles

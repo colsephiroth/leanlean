@@ -14,5 +14,6 @@ compile_def countDown
 compile_def halve
 compile_def countIO
 compile_def both
+compile_def firstUpTo
 
 end Tests.Ending

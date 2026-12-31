@@ -65,6 +65,8 @@ import Tests.X86.FreshIO
 import Tests.X86.Ending
 import Tests.X86.EndingMore
 import Tests.X86.EndingClaims
+import Tests.X86.Partly
+import Tests.X86.PartlyClaims
 import Tests.X86.HowOften
 import Tests.X86.Ways
 import Tests.X86.WaysClaims
@@ -141,6 +143,7 @@ import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ending
 import Tests.Arm.EndingMore
+import Tests.Arm.Partly
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Iters

@@ -133,6 +133,35 @@ def ways_out(n, m):
 ON_NUMBERS |= {
     "Ending.steps": ([lambda: random.randrange(10**6)], steps), "Ending.gcd": ([A] * 2, math.gcd), "Ending.triangle": ([lambda: random.randrange(40)], lambda n: n * (n + 1) * (n + 2) // 6),
     "Ending.waysOut": ([A, lambda: random.randrange(20)], ways_out), "Ending.stepsFrom": ([lambda: random.randrange(10**6), A], lambda n, count: count + steps(n))}
+
+
+def ackermann(m, n):
+    """The answer, and how many calls there are inside of each other at most."""
+    if m == 0:
+        return n + 1, 1
+    if n == 0:
+        y, deep = ackermann(m - 1, 1)
+        return y, deep + 1
+    x, inner = ackermann(m, n - 1)
+    y, deep = ackermann(m - 1, x)
+    return y, max(inner, deep) + 1
+
+
+def next_without(n, m):
+    while math.gcd(n, m) != 1:
+        n = (n + 1) % 2**64
+    return n
+
+
+def turned_on(a, *xs):
+    b, c, d, e, f, g = xs[a.bit_length() % 6:] + xs[:a.bit_length() % 6]
+    return (b + 3 * c) % 2**64 ^ (5 * d + 7 * e) % 2**64 ^ (11 * f + 13 * g) % 2**64
+
+
+# `partial` functions, and what calls one.
+ON_NUMBERS |= {
+    "Partly.gcd": ([A] * 2, math.gcd), "Partly.gcds": ([A] * 2, lambda a, b: math.gcd(a, b) ^ math.gcd(a // 2, b)), "Partly.ackermann": ([lambda: random.randrange(4)] * 2, lambda m, n: ackermann(m, n)[0]),
+    "Partly.nextWithout": ([A, lambda: random.randrange(1, 1000)], next_without), "Partly.turnedOn": ([A] * 7, turned_on)}
 # C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
 SIGNED = lambda x: (x % 256 ^ 128) - 128
 ON_NUMBERS |= {
@@ -269,7 +298,7 @@ ON_NUMBERS |= {"Many." + name: f for name, f in {
 # These need so much of the stack that they run on the tall one, after everything else.
 TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
-DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Many.goesDown": lambda *xs: xs[-1]}
+DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8), "Many.goesDown": lambda *xs: xs[-1]}
 
 
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
@@ -2351,8 +2380,55 @@ MAKES |= {
     "Ending.countDown": (["nat"], ("or text", "nat"), count_down, lambda n: 400, None),
     "Ending.halve": (["nat"] * 2, ("pair", "byte", "nat"), halve, lambda n, a: CONS + halvings(a), None),
     "Ending.countIO": (["nat"], ("or error", "nat"), lambda n: ("error", "13") if n > 10 and n % 3 == 1 else n if n <= 10 else 9 + n % 3 - 3 * (n % 3 > 1), lambda n: 16 + 200, None),
-    "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None)}
+    "Ending.both": (["nat"], "nat", lambda n: steps(n) + (len(str(n)) if n else 0), lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n) + 200 * steps(n), None),
+    "Ending.firstUpTo": (["nat", ARRAY], ("option", "nat"), lambda most, xs: next(((x,) for x in xs if x <= most), None), lambda most, xs: 16, None)}
 NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Ending.")}
+
+
+def grown(deep, n):
+    return None if deep == 0 else (grown(deep - 1, 2 * n % 2**64), n, grown(deep - 1, (2 * n + 1) % 2**64))
+
+
+def to_right(t):
+    out = None
+    for x in in_order(t)[::-1]:
+        out = (None, x, out)
+    return out
+
+
+def sum_below(xs, total):
+    for x in xs:
+        if x == 13:
+            return "error", f"thirteen after {total}"
+        total += x
+    return total
+
+
+def dealt(n, *hands):
+    while n:
+        hands = hands[1:] + ([n] + hands[0],)
+        n -= 1
+    return list(hands)
+
+
+# `partial` functions, and what calls one.
+MAKES |= {
+    "Partly.steps": (["nat"], "nat", steps, lambda n: 200 * steps(n), None),
+    "Partly.digits": (["nat", NATS], NATS, lambda n, out: [int(d) for d in str(n)] + out, lambda n, out: CONS * len(str(n)) + 2 * halvings(n), None),
+    "Partly.grow": (["nat", "bare word"], "tree", grown, lambda deep, n: (32 + BOX) * 2**deep, None),
+    "Partly.inOrder": (["tree", WORDS], WORDS, lambda t, rest: in_order(t) + rest, lambda t, rest: CONS * len(in_order(t)), None),
+    "Partly.treeOf": (["nat"], WORDS, lambda deep: in_order(grown(deep, 1)), lambda deep: (32 + BOX + CONS) * 2**deep, None),
+    "Partly.sort": ([NATS], NATS, sorted, lambda xs: 4 * CONS * (len(xs) + 1) ** 2, None),
+    "Partly.toRight": (["tree"], "tree", to_right, lambda t: 64 * (2 * len(in_order(t)) + 1), None),
+    "Partly.halves": (["nat", "bare word"], WORDS, lambda n, x: [x >> i for i in range(n)], lambda n, x: (CONS + BOX) * n, None),
+    "Partly.sumBelow": ([NATS, "nat"], ("or text", "nat"), sum_below, lambda xs, total: 400 + 2 * CONS * len(str(total + sum(xs))) + 2 * halvings(total + sum(xs)) + len(xs) * (number_room(total + sum(xs), words_of(total + sum(xs)) + 1) + 16), None),
+    "Partly.firstAbove": (["nat", ARRAY, "nat"], ("option", "nat"), lambda most, xs, i: next(((j,) for j in range(i, len(xs)) if most < xs[j]), None), lambda most, xs, i: 16, None),
+    "Partly.isUp": ([ARRAY, "nat"], "answer", lambda xs, i: int(all(xs[j] <= xs[j + 1] for j in range(i, len(xs) - 1))), lambda xs, i: 0, None),
+    "Partly.dealt": (["nat"] + [NATS] * 6, ("list", NATS), dealt, lambda n, *hands: CONS * (n + 6), None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Partly.")}
+# How many calls there can be inside of each other in one of those.
+INSIDE = {"steps": lambda n: steps(n) + 1, "digits": lambda n, out: len(str(n)), "grow": lambda deep, n: deep + 1, "inOrder": lambda t, rest: deep(t) + 1, "treeOf": lambda d: d + 1, "sort": lambda xs: 2 * len(xs) + 2, "toRight": lambda t: 2 * len(in_order(t)) + 1, "halves": lambda n, x: n + 1,
+          "sumBelow": lambda xs, total: len(xs) + 1, "firstAbove": lambda most, xs, i: len(xs) + 1, "isUp": lambda xs, i: len(xs) + 1, "dealt": lambda n, *hands: n + 1}
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
@@ -2505,6 +2581,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     few_turns = {"stepsBig": 10**6, "nextPrime": 3000, "shrink": 300, "path": 20, "countDown": 60, "countIO": 60, "both": 10**6}
                     if name_[7:] in few_turns:
                         xs[0] = random.randrange(few_turns[name_[7:]])
+                    if name_ == "Ending.firstUpTo":
+                        xs[0] = random.choice([xs[0]] + xs[1])
                     if name_ == "Ending.halfOfEven":
                         xs[0] = 2 * few() % 24
                     if name_ == "Ending.firstSpace" and random.random() < 0.7:
@@ -2526,6 +2604,22 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] += 4
                 if name == "Making.frontOf":
                     xs[0] = xs[0] or [some("nat")]
+                if name.startswith("Partly."):
+                    if name_[7:] in ("steps", "grow", "treeOf"):
+                        # There's one page for the stack here, and 97 already takes 118 calls inside of each other.
+                        xs[0] = random.choice([n for n in range(900) if steps(n) < 80]) if name_[7:] == "steps" else random.randrange(7)
+                    if name_ == "Partly.halves":
+                        xs[0] = random.randrange(24)
+                    if name_ == "Partly.digits":
+                        xs[0] %= 10**180
+                    if name_ == "Partly.dealt":
+                        xs[0] = random.randrange(20)
+                    if name_ == "Partly.firstAbove":
+                        xs[0], xs[2] = random.choice([xs[0]] + xs[1]), random.randrange(4)
+                    if name_ == "Partly.isUp":
+                        xs = [sorted(xs[0]) if random.random() < 0.7 else xs[0], random.randrange(4)]
+                    if name_ == "Partly.sumBelow":
+                        xs[0] = [13 if random.random() < 0.1 else x for x in xs[0]]
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":
@@ -2564,6 +2658,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             if name == "Making.lettersFrom":
                 sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
+            if name.startswith("Partly."):
+                m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
             # This one looks at the note, to see how much of the stack is left.
             spare = 3584 if name == "Making.build" else 0
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))

@@ -155,6 +155,8 @@ structure Now where
   owed  : List (Expr × Expr) := []
   /-- The same for an item of an array, like `xs[i]`. Only an answer about it needs to know. -/
   items : List (Expr × Expr × Expr) := []
+  /-- Every step on the way to what the machine asks, for something in a question. Whoever gets the answer as a proof knows the question as somebody wrote it, and this leads from there to here. -/
+  onTheWay : List (Expr × Expr × Expr) := []
   /-- What came apart everywhere at once. The count never says it as a whole, but a proof that the function was given can still be about that. -/
   whole : List (Expr × Expr × Expr) := []
   /-- With references: the proof that what's in them now may be in them if the function stops here. -/
@@ -1867,6 +1869,41 @@ def Now.before (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
 def Now.after (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
   Now.before { s with said := ← s.said.reverse.mapM fun (old, new, is) => return (new, old, ← mkEqSymm is) } e
 
+/-- The same without the names that things have by now and without registers, and the proof that it's the same. -/
+def Now.unnamed (s : Now) (e : Expr) : MetaM (Expr × Expr) := do
+  -- What's in a register has a name too, but what that stands for is how the machine got it.
+  let plain (e : Expr) : MetaM Expr := Meta.transform e (pre := fun x => do
+    let .fvar f := x | return .continue
+    let some v ← f.getValue? | return .continue
+    return if v.isAppOf ``itemIn || v.isFVar || !v.hasFVar then .visit v else .continue)
+  let mut cur ← plain e
+  let mut h ← mkEqRefl e
+  for _ in [0:8] do
+    let (was, is) ← s.before cur
+    let was ← plain was
+    if was == cur then break
+    h ← mkEqTrans is h
+    cur := was
+  return (cur, h)
+
+/-- The question `p` as somebody wrote it, and `q`, which is what the machine asks by now. This goes along all the steps from one to the other, and gives the proof that they're the same. -/
+def Now.along? (s : Now) (p q : Expr) : MetaM (Option Expr) := do
+  let (cur, is) ← s.unnamed p
+  let mut cur := cur
+  let mut h ← mkEqSymm is
+  for (old, new, same) in s.onTheWay.reverse do
+    let (old', isOld) ← s.unnamed old
+    let f ← kabstract cur old'
+    unless f.hasLooseBVars do continue
+    let (new', isNew) ← s.unnamed new
+    let f := .lam `z (← inferType old) f .default
+    unless ← makesSense f do continue
+    h ← mkEqTrans h (← mkCongrArg f (← mkEqTrans isOld (← mkEqTrans same (← mkEqSymm isNew))))
+    cur := f.beta #[new']
+  let (q', isq) ← s.unnamed q
+  unless ← isDefEq cur q' do return none
+  return some (← mkEqTrans h isq)
+
 /-- What this says once every structure in it has come apart, as far as that has happened, and the proof that it's the same. -/
 def Now.apart (s : Now) (p : Expr) : MetaM (Expr × Expr) := do
   let env ← getEnv
@@ -2330,7 +2367,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       (fun h => return ((mkApp b h).headBeta.beta args[5:], some (← over args[5:] (mkApp6 (mkConst ``when_dite_no us) args[0]! p inst h a b))))
   if c == ``askFor && args.size ≥ 7 then
     -- What it asked before, when the numbers in registers were still parts of values.
-    let proof (yes : Bool) (q h : Expr) : MetaM Expr := do
+    let proofOf (p : Expr) (yes : Bool) (q h : Expr) : MetaM Expr := do
       let (q', is) ← s.before q
       let (q', is) ← if s.items.isEmpty then pure (q', is) else do
         -- What was read has a name by now.
@@ -2341,7 +2378,6 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let (read, isRead) ← s.before read
         let (q'', is') ← { s with said := s.items }.before read
         pure (q'', ← mkEqTrans is' (← mkEqTrans isRead is))
-      let p := args[1]!
       if let (``Eq, #[_, a, _]) := q'.getAppFnArgs then if let (``textSame, #[x, y]) := a.getAppFnArgs then
         let iff := mkApp2 (mkConst ``textSame_iff) x y
         let h := mkApp4 (mkConst ``Eq.mpr [0]) (if yes then q' else mkNot q') (if yes then q else mkNot q) (← if yes then pure is else mkCongrArg (mkConst ``Not) is) h
@@ -2401,6 +2437,15 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
+    let proof (yes : Bool) (q h : Expr) : MetaM Expr := do
+      let p := args[1]!
+      if s.onTheWay.isEmpty then return ← proofOf p yes q h
+      tryCatchRuntimeEx (proofOf p yes q h) fun e => do
+        if e.isInterrupt then throw e
+        let some is ← s.along? p q | throw e
+        let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
+        let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
+        return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
     let q := args[3]!
     return ← asking s e q args[4]! (fun q i => mkAppN f (args.set! 3 q |>.set! 4 i))
       (fun h => do let hp ← proof true q h; return ((mkApp args[5]! hp).headBeta.beta args[7:], some (← over args[7:] (← mkAppOptM ``askFor_yes #[none, none, none, args[2]!, args[4]!, args[5]!, args[6]!, h, hp]))))
@@ -3493,6 +3538,13 @@ def Spot.changing (s : Spot) (type : Expr) : MetaM (Option Expr) := do
     withLocalDeclD `is (← mkEq s.e z) fun is => do
       let new ← forEveryNamed s.e z is new
       if ← makesSense new then some <$> mkLambdaFVars #[z, is] new else return none
+
+/-- Remember this step, if it's a part of a question. -/
+def Now.stepping (s : Now) (e e' : Expr) (same? : Option Expr) : MetaM (List (Expr × Expr × Expr)) := do
+  if e.isFVar || (← inferType e).isSort then return s.onTheWay
+  let asks (x : Expr) : Bool := x.isAppOf ``askFor && ((x.getAppArgs[3]?).bind (·.find? (· == e))).isSome
+  unless (s.cur.find? asks).isSome do return s.onTheWay
+  return (e, e', ← match same? with | some h => pure h | none => mkEqRefl e) :: s.onTheWay
 
 /-- Remember that a number is said in another way from here on. -/
 def Now.renamed (s : Now) (type e e' : Expr) (same? : Option Expr) : MetaM (List (Expr × Expr × Expr)) := do
@@ -5985,12 +6037,12 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
     -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
     let said := if spot.everywhere then s.said else now.said
-    return ← running { now with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole }
+    return ← running { now with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole, onTheWay := ← s.stepping spot.e e same? }
   if let .first p h go := spot.todo then
     return ← noting p h fun fact => do
       let (e, same) ← go fact
       let items := if e.isAppOf ``itemIn then (spot.e, e, same) :: s.items else s.items
-      running { (← s.swap (← inferType spot.e) spot.fill spot.e e (some same)) with said := s.said, items }
+      running { (← s.swap (← inferType spot.e) spot.fill spot.e e (some same)) with said := s.said, items, onTheWay := ← s.stepping spot.e e same }
   noting (← sameFor s.cur) s.same fun same => do
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
@@ -6093,7 +6145,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
         let type ← withoutId (← inferType spot.e)
         let go (is : Bool) (f : Expr → MetaM (Expr × Option Expr)) (h : Expr) : MakeM Expr := s.answered p is h fun s => do
           let (e, same?) ← f h
-          running { (← s.swap type spot.fill spot.e e same?) with said := s.said }
+          running { (← s.swap type spot.fill spot.e e same?) with said := s.said, onTheWay := ← s.stepping spot.e e same? }
         let some (q, is) ← onWords s p | deciding p inst (go true yes) (go false no)
         -- The words are what's asked about. What that says about the numbers is worth a note too.
         decidingWord q (fun h => noting p (mkApp4 (mkConst ``Iff.mpr) p q is h) (go true yes)) (fun h => do noting (mkNot p) (← mkAppM ``mt #[mkApp3 (mkConst ``Iff.mp) p q is, h]) (go false no))
@@ -6141,7 +6193,7 @@ partial def costing (s : Now) : MakeM Expr := do
     let said ← if spot.everywhere then pure s.said else s.renamed type spot.e e same?
     -- A proof about what stood there, like the one that something is short enough, has to be about the new one then.
     let proved ← if same?.isSome then hasProofAbout spot.e s.cur else pure false
-    let s := put e { s with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole }
+    let s := put e { s with said := means?.toList ++ said, whole := spot.apart e same? ++ s.whole, onTheWay := ← s.stepping spot.e e same? }
     -- A name may have to go, just as in `Now.swap`. If a structure came apart everywhere, there can be a proof about it anywhere. And a number can have a proof with it that it's below a limit, which has to be about the new number then, because it can stay in the count.
     let some h := same? | return ← costing s
     -- The same goes for one side of `match h : n with …`, which asks for a proof about `n`.
@@ -6150,6 +6202,7 @@ partial def costing (s : Now) : MakeM Expr := do
     return ← costing { s with cur := (← spot.changing type).elim s.cur (·.beta #[e, h]) }
   if let .first p h go := spot.todo then return ← withLocalDeclD `fact p fun fact => do
     let (e, same) ← go fact
+    let s := { s with onTheWay := ← s.stepping spot.e e same }
     let s := if e.isAppOf ``itemIn then { s with items := (spot.e, e, same) :: s.items } else s
     return (← instantiateMVars (← costing (← turned e (some same) s))).replaceFVar fact h
   let clean (s : Now) (ready : Bool := true) : MetaM Now := do
@@ -6181,7 +6234,7 @@ partial def costing (s : Now) : MakeM Expr := do
       return mkApp4 (mkConst ``Eq.mp [0]) (mkNot p) (mkNot asks) (← mkCongrArg (mkConst ``Not) is) h
     let side (p : Expr) (f : Expr → MetaM (Expr × Option Expr)) : MakeM (Expr × Bool) := withLocalDeclD `h p fun h => do
       let (now, same?) ← f h
-      let body ← costing (← turned now same? s)
+      let body ← costing (← turned now same? { s with onTheWay := ← s.stepping spot.e now same? })
       let body ← instantiateMVars body
       return (← mkLambdaFVars #[h] body, mentions h (← withoutProofs body))
     let (a, a?) ← side p fun h => do yes (← was true h)

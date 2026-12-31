@@ -45,6 +45,7 @@ import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO
 import Tests.Arm.Ending
 import Tests.Arm.EndingMore
+import Tests.Arm.Partly
 import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Circles

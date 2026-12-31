@@ -3314,8 +3314,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let f ← if n == 6 then pure { val := m, same? := some same } else swap old m same (mkAppN (.bvar 0) args[6:])
     return ← next e f last
   if f == ``ForIn.forIn && n ≥ 2 then if (← whnfR args[1]!).isConstOf ``Lean.Loop then
-    throwError "Nobody has proved that this `while` or `repeat` ends, and the claim says that the code always comes back.\n\
-      Use a `for` loop, or a function that calls itself. There, `termination_by` says what gets smaller."
+    throwError "Nobody has proved that this `while` or `repeat` ends. The claim about such a loop comes with LeanLean.Compiler.Within, so import that, or all of LeanLean."
   if f == ``ForIn'.forIn' && n == 9 then
     if (← whnfR args[1]!).isAppOf ``Array then return ← overRow e args[6]! fun e xs => mkAppM ``for_in_array #[xs, e.getArg! 7, e.getArg! 8]
     return ← next e (← forLoop e args) last

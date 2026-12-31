@@ -965,7 +965,7 @@ partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident :=
   let info ← getConstInfo name
   unless info.levelParams.isEmpty do throwError "So far I can only compile functions for one fixed type."
   if (backend.callee? (← getEnv) name).any (·.isC) then throwError "'{name}' is C. It has code already."
-  unless info.value?.isSome do throwError "I can't look into '{name}'. If it's marked partial, nobody has proved that it ends, and the claim says that the code always comes back."
+  unless info.value?.isSome do throwError "I can't look into '{name}'. If it's marked partial, nobody has proved that it ends. The claim about such a function comes with LeanLean.Compiler.Within, so import that, or all of LeanLean."
   let trusted ← trusting.mapM fun c => do
     let c' ← realizeGlobalConstNoOverloadWithInfo c
     let some { isC := true, stack, .. } := backend.callee? (← getEnv) c' | throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."

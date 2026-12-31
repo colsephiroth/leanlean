@@ -14,5 +14,6 @@ compile_def countDown for arm
 compile_def halve for arm
 compile_def countIO for arm
 compile_def both for arm
+compile_def firstUpTo for arm
 
 end Tests.Ending
