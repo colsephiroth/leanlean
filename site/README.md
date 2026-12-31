@@ -12,6 +12,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`drawing.js`:** shows a drawing in the chat log the way the chat does, and lets nothing in it run.
 - **`ideas.json`:** what's on the map, written by hand: what's built, what has to be trusted without a proof, the words for both, and which definitions belong to them.
 - **`road.json`:** the board on the first page, written by hand: what has to be built before Lean itself compiles, and what each of those needs first.
+- **`../board/`:** a longer text for each note on that board, for somebody who wants to build it.
 - **`road-count.json`:** the numbers on that board. They come from a count, and nobody writes them by hand.
 - **`since.json`:** the page since the first day: each piece that got built, and how much of Lean compiled at a few moments. **`since.js`** draws it.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
@@ -22,6 +23,8 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`card.png`:** the picture that shows when somebody shares a link.
 
 ## How it gets online
+
+**For now, only `site/put.py` puts anything online,** the page too. GitHub's job for it has been switched off since December 31, 2026, like nearly all the others. What this part says about that job is for when it's on again.
 
 After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare serves what's there, as it is, and only at leanlean.fillinger.xyz: `make.py` writes the settings for that, `wrangler.json`, next to the page. That branch gets written over each time, so never change anything on it.
 
@@ -54,13 +57,16 @@ If the site still can't be made after a merge, the last good one stays online, a
 
 It shows the way from today to Lean itself, with a note for each thing that has to be built first, and three flags: a proof checker, any Lean program, and Lean itself. `road.json` has it, and `make.py` puts the numbers in.
 
-**When a note is started or built, change it in the same pull request:**
+Each note is also an issue on GitHub that people can claim, with a longer text from `board/` that says where to start and when it's done. [CONTRIBUTING.md](../CONTRIBUTING.md) says how that goes. The files here are the list, and `.github/board.py` makes the issues from them after each merge. So nobody keeps two lists, and a change to an issue by hand gets written over.
 
-- **Started:** give it `"state": "doing"`, or `"held"` if nobody is working on it right now.
-- **Built:** take the note out, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
+**When a note is started or built:**
+
+- **Started:** claim it on GitHub, with `/claim` and the name of your branch. We do that too. The page shows it as started the next time that the site gets made. If we've started one and stopped, it gets `"state": "held"`, and `"doing"` is for what nobody can claim: work that was going on before the issues were there, or that never ends, like the daily reviews. That kind has no issue and no file.
+- **New:** give it a file in `board/` with its `id` as the name. If several people can work on it side by side, give it `parts`. Then each part is an issue with a file of its own, and the page still shows one note. `"first": true` marks one that's good to start with.
+- **Built:** in the same pull request, take the note out, with its file in `board/`, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
 - **Which notes can start:** nobody writes that down. A note without anything in `needs` can, and `make.py` works it out.
 
-`make.py` stops if a note needs something that isn't there, or that only comes after a later flag, or if two notes wait for each other.
+`make.py` stops if a note has no file in `board/`, if it needs something that isn't there, or that only comes after a later flag, or if two notes wait for each other.
 
 **The numbers** in `road-count.json` are from a count over all of Lean, and the page says from which day and which version. So they can be a little behind the notes. Three things go into it:
 
