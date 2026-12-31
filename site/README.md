@@ -1,6 +1,6 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is for, a map of its ideas and proofs, Game of Life, and the chat log.
 
 - **`index.html`:** the page. It goes on the site as it is.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The first page and the one about Game of Life play it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
@@ -39,7 +39,7 @@ For new proofs on the map, somebody has to check them. After a merge that change
 python3 -I site/put.py
 ```
 
-It runs `lake build`, and that has to pass. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. If you've built the same Lean there before, the build takes a moment and the rest about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as the main README says. The job runs again when that's done, and then the map has the new proofs too.
+It runs `lake build`, and that has to pass. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. If you've built the same Lean there before, the build takes a moment and the rest about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as [CONTRIBUTING.md](../CONTRIBUTING.md#checks-on-github) says. The job runs again when that's done, and then the map has the new proofs too.
 
 `ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because no check of the proofs looks at them. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 
@@ -81,12 +81,12 @@ The scripts for it aren't in the repository yet. Words in `road.json` ask for a 
 
 [leanlean.fillinger.xyz/#since](https://leanlean.fillinger.xyz/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The board on the first page has the link. What's still to build comes from the board, so nobody writes it down twice.
 
-**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that the goal doesn't need. Each one has:
+**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that Lean itself doesn't need. Each one has:
 
 - **`name` and `what`:** a few words, and a sentence or two.
 - **`at`:** when it was merged, in UTC. The newest one comes last.
 - **`prs`:** the pull requests, each with a simple name.
-- **`plan`:** the step in the README's order of work, if it stood there by the end of December 26, 2026. No new piece gets one: that was the plan at the start, and the page shows how much turned up after it.
+- **`plan`:** the step in the order of work that the README had at the start, if it stood there by the end of December 26, 2026. No new piece gets one, and the page shows how much turned up after it.
 
 **A count** has the version, how many of the random and the easier functions compiled, and what that makes for all of Lean, with the range. The same functions get tried each time, so the numbers can be compared. After a new count, `road-count.json` and the last line here change together, and `make.py` stops if they don't agree.
 
@@ -117,7 +117,7 @@ Press T on the map to see how long its pictures take, on your browser and your g
 
 This could become the first real use of LeanLean's own compiler, once WebAssembly is one of its targets: only numbers and a few bytes of memory go in and out, and the browser gives it just three functions.
 
-The map shows what's there, in two halves with a wide orange border between them. In front of it is what's built. Behind it is what all of that depends on and nobody has proved: our descriptions of the chips and of Linux, Lean's checker, the hardware and a few more. Plans aren't on the map. They're on the board on the first page, and in the README.
+The map shows what's there, in two halves with a wide orange border between them. In front of it is what's built. Behind it is what all of that depends on and nobody has proved: our descriptions of the chips and of Linux, Lean's checker, the hardware and a few more. Plans aren't on the map. They're on the board on the first page, and under "Still open" in the chapters in `Snippets`.
 
 Each orange line over the border says that a part rests on something that isn't proved. Lean gives those lines, as far as it can: `make.py` follows what a theorem says, and the definitions in it, but not its proof. If that needs our description of a chip, the theorem is only as good as the description. Where Lean can't see it, `rests` in `ideas.json` names it by hand. A feature of the compiler gets its lines from the compiled functions in the tests that `tried` names.
 

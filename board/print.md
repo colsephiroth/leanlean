@@ -8,12 +8,12 @@ Most of the ordinary programs that we try miss nothing big but this.
 
 ## What a program asks of any system
 
-Today a whole program relies on Linux for five things: getting started, memory, printing, waiting and quitting, and being left alone. The README has them under "The order of work", with what takes their place on a computer without an operating system. `Plays` has Linux in it from the first line, because `loads`, `Starts` and `process` are all about Linux. If it goes on like that, the next system needs claims of its own for everything.
+Today a whole program relies on Linux for five things: getting started, memory, printing, waiting and quitting, and being left alone. `Snippets/Programs.md` has them under "With no operating system", with what takes their place there. `Plays` has Linux in it from the first line, because `loads`, `Starts` and `process` are all about Linux. If it goes on like that, the next system needs claims of its own for everything.
 
 So write down what a program asks for by itself, and make Linux one answer to that:
 
 - **What a program does** is said without any system: print this text, wait so long, read a line, stop with this number. `Act` in `Program.lean` is like that already, for printing and waiting.
-- **How a system does it** is one file for each: which registers, which numbers, what can go wrong. For Linux that's `Linux.lean` and `File.lean`, with `Wish`, `Reply` and `Event`. That's the part to trust, and it stands in the README's list.
+- **How a system does it** is one file for each: which registers, which numbers, what can go wrong. For Linux that's `Linux.lean` and `File.lean`, with `Wish`, `Reply` and `Event`. That's the part to trust, and it stands in `TRUST.md`.
 - **The claim about a program** uses only words of the first kind, and names the system. Then it says the same on a Raspberry Pi without an operating system, and only the system's name is different.
 
 Build only the one for Linux here. The Raspberry Pi comes much later, and it needs whole programs on Arm first.
@@ -23,6 +23,7 @@ Rust shows what to avoid. Its std also builds for [WebAssembly without any syste
 ## What to settle first
 
 - **What if a system can't do something?** A computer without an operating system may have no keyboard and no words of a command. We'd have `compile_program` stop, and say what's missing. A program shouldn't find out only when it runs.
+- **What if nobody reads any more?** Linux stops a program that writes to another one that's gone, unless the program asks for an error first. Lean's runtime does that. Ours has to do it too, because a failure that can be noticed is an ordinary error here.
 - **Is that a list of what each system can do?** For chips we turned such a list down, because one core that can call functions doesn't need it. Systems really do differ in this. So it may be right here, but only with what a program asks for today.
 - **Where it goes.** What a claim means is in `LeanLean/Machine`, so that's the place for all of this. The functions that print and read, written in Lean, would be the first ones in Std: "Three libraries for what runs: core, alloc and std".
 
@@ -30,5 +31,5 @@ Rust shows what to avoid. Its std also builds for [WebAssembly without any syste
 
 - `lake exe leanlean` makes a program out of a `main` that prints in a loop, reads a line, looks at its arguments, and ends with an exit code.
 - Its claim says what comes out for each input.
-- Each new line about Linux is compared with a real one by `compare_linux.py`, with wrong versions that it has to notice, and stands in the README's list of what you have to trust.
+- Each new line about Linux is compared with a real one by `compare_linux.py`, with wrong versions that it has to notice, and stands in `TRUST.md`, the list of what you have to trust.
 - The words of the claim that say what a program does have nothing of Linux in them. A made-up system in the tests shows it, the way `Tests/OtherCounts.lean` does for a made-up layout: the same `main` gets the same promise there.

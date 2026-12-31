@@ -6,7 +6,7 @@
 GitHub makes the site again after each merge, but it doesn't check proofs then, so the map would never get new ones. This does: `lake build` goes over every proof first, and nothing goes online if it doesn't pass.
 Then make.py makes the whole site out of that build. In it is proofs.json.xz, the list of what's checked and for which commit. GitHub's runs start from that one until there's a newer one.
 
-It needs what README.md says for `lake build`, and Rust for the map. And it writes over the branch `site`, so only somebody who may do that can use it.
+It needs what CONTRIBUTING.md says for `lake build`, and Rust for the map. And it writes over the branch `site`, so only somebody who may do that can use it.
 """
 import os, subprocess, sys, tempfile
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,6 +1,6 @@
 {
  "goal": {
-  "says": "Compile Lean itself, first for an ordinary 64-bit PC with Linux. Then the Lean you run is machine code that's proved to do what Lean's own source says, with none of the C and C++ that's under it today. What we make on the way should be hard to use wrongly, and clear to people and to AI agents. And we build only what the goal needs.",
+  "says": "Any kind of software, written in Lean, and all of it formally verified. The end goal is to look at the LeanLean website, rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeanLean. The big first step is to compile Lean itself, for an ordinary 64-bit PC with Linux. Then the Lean you run is machine code that's proved to do what Lean's own source says, with none of the C and C++ that's under it today. What we make on the way should be hard to use wrongly, and clear to people and to AI agents. And for now, we build only what the first step needs.",
   "quotes": [
    {
     "says": "goal is to essentially lean-ception it where we rewrite the lean compiler in lean+",
@@ -2901,7 +2901,7 @@
    "name": "The design matches the code",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "The README and the chapters in `Snippets` are the design. Once a day, a check finds out if a piece of Lean in there isn't in the code, or if the math or the plain English next to it is missing.",
+   "does": "The README and the chapters in `Snippets` are the design. Before a change to them goes in, a check finds out if a piece of Lean in there isn't in the code, or if the math or the plain English next to it is missing.",
    "why": "A design that's out of date is worse than none.",
    "extra": "A compiled Lean wouldn't be any different without it. It's for whoever reads the design, person or agent, so that the Lean in there is what the code says.",
    "unproved": "No proof uses it.",
