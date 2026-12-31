@@ -16,7 +16,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`road-count.json`:** the numbers on that board. They come from a count, and nobody writes them by hand.
 - **`since.json`:** the page since the first day: each piece that got built, and how much of Lean compiled at a few moments. **`since.js`** draws it.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
-- **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
+- **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/site/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
 - **`put.py`:** checks main on your own computer, and puts the site online from there. That's how new proofs get on the map.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
@@ -135,11 +135,11 @@ The steps and the words come from the [proof explorer](../explorer/README.md). `
 
 **Notes without a box.** Thousands of definitions and claims have no box, because the map would be full of them. They still have a note. The search finds them, and so do links from other notes. The map then goes to the nearest box: the part that a compiled function belongs to, or else the first thing with a box that needs this one. `things.json` is the list of them all.
 
-**The machine code.** `scripts/Links.lean` reads three things out of Lean for it:
+**The machine code.** `scripts/site/Links.lean` reads three things out of Lean for it:
 
 - **Which step made which instruction:** it goes through the compiler's own steps for a function and puts their instructions together again. If that isn't the proved code, byte by byte, it stops with an error.
 - **Which part of the function a step stands for:** the proof of each compiled function has the Lean term in it that a step stands for. If exactly one place in the function says that, the two get the same color. If no place does, or more than one, the step gets no color. It never guesses.
-- **The words for each instruction:** these are the ones that `scripts/compare_x86.py` and `scripts/compare_arm.py` check against LLVM.
+- **The words for each instruction:** these are the ones that `scripts/chips/compare_x86.py` and `scripts/chips/compare_arm.py` check against LLVM.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 

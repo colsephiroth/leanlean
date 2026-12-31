@@ -68,7 +68,7 @@ import Tests.Arm.Choices
 import Tests.RefusedValues
 import Tests.Sizes
 
-/-! The functions that `scripts/CasesX86.lean` calls on a real x86-64 chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
+/-! The functions that `scripts/chips/CasesX86.lean` calls on a real x86-64 chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
 
 namespace Tests.X86
 open LeanLean LeanLean.Compile

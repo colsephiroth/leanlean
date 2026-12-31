@@ -214,10 +214,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends llvm libjavascriptcoregtk-bin
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake build CasesX86
+        run: lake build chips.CasesX86
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/CasesX86.lean | scripts/compare_x86.py
+        run: lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py
       - name: Call the compiled functions from a normal Lean program
         if: steps.look.outputs.skip != 'yes'
         run: lake exe native
@@ -229,18 +229,18 @@ jobs:
       - name: Compare our description of Linux with this one, and run the whole programs
         if: steps.look.outputs.skip != 'yes'
         run: |
-          lake build CasesLinux
-          lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py
+          lake build chips.CasesLinux
+          lake env lean --run scripts/chips/CasesLinux.lean | scripts/chips/compare_linux.py
       - name: Compare our description of WebAssembly with real engines
         # GitHub's computer has Chrome, Firefox and Node already.
         if: steps.look.outputs.skip != 'yes'
         run: |
-          lake build CasesWasm
-          lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py --all
+          lake build chips.CasesWasm
+          lake env lean --run scripts/chips/CasesWasm.lean | scripts/chips/compare_wasm.py --all
       - name: Write the demo to the disk and run it
         if: steps.demo.outputs.changed == 'yes'
         run: |
-          lake exe program
+          lake exe leanlean Demo/Program.lean --out life
           ./life > film.txt
           # 840 pictures, and each one begins at the top of the screen.
           test "$(grep -c $'\x1b\\[H' film.txt)" = 840

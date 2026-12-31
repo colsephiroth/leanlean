@@ -9,7 +9,7 @@ It takes every address for plain memory, where eight bytes at once can start at 
 they're written to. And with a program that runs without any operating system, all of memory can count as such a device until that program sets it up. Then a core refuses to load or
 store eight bytes at an address that isn't a multiple of 8.
 
-This description is trusted. `scripts/compare_arm.py` compares it with a real chip or an emulator, and with an assembler that other people wrote.
+This description is trusted. `scripts/chips/compare_arm.py` compares it with a real chip or an emulator, and with an assembler that other people wrote.
 -/
 
 namespace LeanLean.Arm

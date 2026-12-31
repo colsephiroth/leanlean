@@ -1,6 +1,6 @@
 import LeanLean.Machine.Arm
 
-/-! How to write an instruction in words, `add x0, x0, x1`. No claim depends on it. It's for people who read machine code, and `scripts/compare_arm.py` gives the same words to an assembler that other people wrote, to see if that makes the same
+/-! How to write an instruction in words, `add x0, x0, x1`. No claim depends on it. It's for people who read machine code, and `scripts/chips/compare_arm.py` gives the same words to an assembler that other people wrote, to see if that makes the same
 bytes out of them. -/
 
 namespace LeanLean.Arm.Spelled

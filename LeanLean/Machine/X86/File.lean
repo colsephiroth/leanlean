@@ -5,7 +5,7 @@ import LeanLean.Machine.X86.Linux
 A program file isn't only instructions. In front it says which bytes go where in memory, and where to begin. Linux reads that, and the format is called ELF.
 
 `loads` says what Linux makes of a file, for the few kinds of files that we need. That's trusted. It's written after `elf(5)`, `execve(2)` and the System V ABI, and
-`scripts/compare_linux.py` asks Linux itself, and `readelf`, if they see our files the same way.
+`scripts/chips/compare_linux.py` asks Linux itself, and `readelf`, if they see our files the same way.
 
 `file` makes such a file. That isn't trusted: `loads_file` proves that Linux gets out of it what went in. -/
 

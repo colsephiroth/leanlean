@@ -6,7 +6,7 @@ stopped after one instruction. So a function gets the whole state as its argumen
 compared too. It also asks each engine which modules it takes, how deep calls can go, and if a function that calls itself at the end can go on forever. And it asks LLVM whether it reads the same bytes as the same
 instruction. This samples. It proves nothing about the cases it didn't try.
 
-Usage: lake env lean --run scripts/CasesWasm.lean | scripts/compare_wasm.py      (with --all, it's an error if one of the three isn't on this computer)
+Usage: lake env lean --run scripts/chips/CasesWasm.lean | scripts/chips/compare_wasm.py      (with --all, it's an error if one of the three isn't on this computer)
 """
 import collections
 import concurrent.futures

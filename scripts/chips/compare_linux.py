@@ -14,7 +14,7 @@ And it gets some descriptions that are wrong on purpose, from WrongLinux.lean. I
 
 This samples. It proves nothing about the cases it didn't try.
 
-Usage: lake env lean --run scripts/CasesLinux.lean | scripts/compare_linux.py      (on Linux, on an Intel or AMD chip)
+Usage: lake env lean --run scripts/chips/CasesLinux.lean | scripts/chips/compare_linux.py      (on Linux, on an Intel or AMD chip)
 """
 import collections
 import ctypes

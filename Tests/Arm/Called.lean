@@ -58,7 +58,7 @@ import Tests.Arm.NewExprs
 import Tests.Arm.Bang
 import Tests.Sizes
 
-/-! The functions that `scripts/CasesArm.lean` calls on a real Arm chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
+/-! The functions that `scripts/chips/CasesArm.lean` calls on a real Arm chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
 
 namespace Tests.Arm
 open LeanLean LeanLean.Compile

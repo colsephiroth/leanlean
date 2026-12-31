@@ -410,7 +410,7 @@ where
 partial def bare (e : Expr) : Expr := match e.getAppFnArgs with
   | (``UInt64.toBitVec, #[x]) | (``UInt8.toBitVec, #[x]) | (``BitVec.ofNat, #[_, x]) | (``BitVec.setWidth, #[_, _, x]) | (``UInt64.toNat, #[x]) => bare x
   | (``Value.word, #[x]) | (``Value.byte, #[x]) => bare x
-  | (``Got.mk, args) => if h : 1 < args.size then bare args[1] else e
+  | (``Compile.Got.mk, args) => if h : 1 < args.size then bare args[1] else e
   | _ => e
 
 /-- One step of the middle: how far in it stands, what it does, and what the proof says about it. -/
