@@ -23,6 +23,9 @@ theorem numbered_compiled_arm (xs : Array Nat) (k : Nat) (desk w v : Word) (othe
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made k) :: others)) :
     Makes Arm.bare numbered.arm.code leanCounts desk (desk, w, v, P) (xs.zipIdx k) others P (numbered.arm.room xs k) 848 := numbered.arm.compiled xs k desk w v others P h
 
+/-- The number comes second, it starts at `k`, and nothing gets lost at either end. -/
+example : numbered #[5, 6, 7] 3 = #[(5, 3), (6, 4), (7, 5)] ∧ numbered #[] 3 = #[] ∧ byPlace #[5, 6, 7] = #[5, 7, 9] := by decide +kernel
+
 /-! ## How much memory -/
 
 /-- A push may need one new block. -/

@@ -1275,7 +1275,7 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 - Making a `ByteArray`.
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
-- Putting one in the middle with `insertIdx`, and Lean's own `qsort`.
+- Putting one in the middle with `insertIdx`, `mapFinIdx`, where the function also gets the proof that the place is in range, and Lean's own `qsort`.
 - A loop that counts in bigger steps, like `for i in [0:n:2]`.
 
 ## Making strings

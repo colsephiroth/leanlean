@@ -1397,7 +1397,7 @@
    "does": "A function can build an array and change it: `push`, `set`, `swap`, `map`, `filter`, `++` and loops with `for`. If nobody else has the array, that happens in place.",
    "why": "It's the next part of the third of the five pieces. With it you can compile a sort that works right in the array.",
    "goal": "More than half of the files in Lean's compiler use arrays, and they count on `push` not making a copy. If it did, collecting a hundred thousand things one by one would mean copying about five billion.",
-   "gap": "What says how much memory a loop can need counts far too much, because it can't know who else has the array. And `map` makes a second array, where Lean's own code uses the first one again.",
+   "gap": "What says how much memory a loop can need counts far too much, because it can't know who else has the array. And `map` and `mapIdx` make a second array, where Lean's own code uses the first one again.",
    "proof": [
     {
      "of": "LeanLean.leanCounts.pushArray.compiled",
