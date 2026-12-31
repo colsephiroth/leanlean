@@ -1257,7 +1257,7 @@ This is what works so far:
 
 - **One step:** `#[]`, `#[x, y]`, `push`, `popIfAny`, `set`, `swap`, `setIfInBounds`, `xs[i]`, `xs[i]?`, `getD`, `size` and `back?`.
 - **Loops:** `for x in xs` and `for i in [a:b]`, also with `break`, `continue` and `return`.
-- **All at once:** `map`, `filter`, `filterMap`, `foldl`, `foldr`, `any`, `all`, `++`, `reverse`, `extract`, `Array.replicate`, `Array.range`, `toList` and `List.toArray`.
+- **All at once:** `map`, `mapIdx`, `zipIdx`, `filter`, `filterMap`, `foldl`, `foldr`, `any`, `all`, `++`, `reverse`, `extract`, `Array.replicate`, `Array.range`, `toList` and `List.toArray`.
 - **What can be in there:** anything that a function can make, like other arrays, lists and types of your own. An array can also be a part of one of those.
 
 Lean's own `map` or `reverse` is written with proofs in every step, and that's hard to turn into code. So for each of them there's a plain loop in `RowWays.lean`, with a proof that it's the same function. `compile_def` uses that proof, and nobody has to trust the loop:
@@ -1274,7 +1274,7 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 - Making a `ByteArray`.
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
-- Taking one out in the middle or putting one in there, going through two arrays at once with `zip`, and Lean's own `qsort`.
+- Putting one in the middle with `insertIdx`, and Lean's own `qsort`.
 - A loop that counts in bigger steps, like `for i in [0:n:2]`.
 
 ## Making strings

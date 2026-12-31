@@ -600,6 +600,8 @@ Tests.Making.build | 5268 | max 272 (BitVec.toNat spare) | Tests.Making.build.ro
 Tests.Making.build.arm | 7220 | max 320 (BitVec.toNat spare) | Tests.Making.build.arm.room xs t spare: 0 for each turn of `build`, 32 for each turn of `insert` and 48 at its end
 Tests.Making.bump | 5604 | 496 | Tests.Making.bump.room xs i: a block for an array and a block for a number, if it's too big for a word for each turn of `bump`
 Tests.Making.bump.arm | 7696 | 752 | Tests.Making.bump.arm.room xs i: a block for an array and a block for a number, if it's too big for a word for each turn of `bump`
+Tests.Making.byPlace | 5973 | 528 | Tests.Making.byPlace.room xs: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `mapIdxOver`
+Tests.Making.byPlace.arm | 8228 | 832 | Tests.Making.byPlace.arm.room xs: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `mapIdxOver`
 Tests.Making.bySize | 1479 | 192 | 0
 Tests.Making.bySize.arm | 1452 | 208 | 0
 Tests.Making.cap | 3875 | 320 | Tests.Making.cap.room xs k: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
@@ -861,6 +863,8 @@ Tests.Making.number? | 13997 | 560 | Tests.Making.number?.room s: 72 and 2 block
 Tests.Making.number?.arm | 21076 | 880 | Tests.Making.number?.arm.room s: 72 and 2 blocks for numbers that are too big for a word once, 24 for each turn of `eachLetter` and 40 at its end, 2 blocks for numbers that are too big for a word for each turn of `eachLetter_2`, and it always fails if a number gets too big for a word
 Tests.Making.numberText | 10471 | 704 | Tests.Making.numberText.room n: 64 once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.numberText.arm | 14620 | 1120 | Tests.Making.numberText.arm.room n: 64 once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Making.numbered | 6721 | 560 | Tests.Making.numbered.room xs k: 32 once, 24, a block for an array and a block for a number, if it's too big for a word for each turn of `mapIdxOver`
+Tests.Making.numbered.arm | 9576 | 848 | Tests.Making.numbered.arm.room xs k: 32 once, 24, a block for an array and a block for a number, if it's too big for a word for each turn of `mapIdxOver`
 Tests.Making.onClock | 6503 | 640 | Tests.Making.onClock.room n k: 2 blocks for numbers that are too big for a word
 Tests.Making.onClock.arm | 9148 | 1024 | Tests.Making.onClock.arm.room n k: 2 blocks for numbers that are too big for a word
 Tests.Making.oneIfEqual | 3152 | 336 | Tests.Making.oneIfEqual.room a b xs: 24 once, 0 for each turn of `beq`
