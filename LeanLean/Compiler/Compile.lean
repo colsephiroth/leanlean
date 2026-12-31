@@ -1274,7 +1274,9 @@ where
         let some (_, _, rhs) := (← inferType h).eq? | throwError "I can't look into '{m.name}'."
         pure (rhs, some h)
       else pure ((((← getConstInfo m.name).value?.map (·.beta args)).getD m.y), none)
-    let first : Reading := { account := mkApp2 (sized ``Ledger.begin) start lent, done := listOf (sized ``Act) [] }
+    -- With much to go through, the proofs stay out of what the function still does. Otherwise each step would copy the ones before it, and the time would double again and again.
+    let long := (← (body.numObjs : IO Nat)) > 30000
+    let first : Reading := { account := mkApp2 (sized ``Ledger.begin) start lent, done := listOf (sized ``Act) [], long }
     let shared ← IO.mkRef first
     let reader := { reader with unfolds? }
     -- A function that has a pool calls others all the time, so there it always pays to forget what's not needed any more. For any other function that's only for when it doesn't fit.

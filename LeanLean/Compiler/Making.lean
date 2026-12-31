@@ -4273,21 +4273,22 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
           sayingAgain s p.v x now now' is' parts.toList #[] fun s parts => do
           k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts) } else k }
   let get (x is' : Expr) : MakeM Expr := naming `x type x (put · is')
+  -- Where the number lies is worked out from the whole cell. So these say the place themselves, because `mkAppM` would compare it step by step, and with ten parts that takes minutes. Lean's checker is quick at it.
   if type.isConstOf ``UInt64 then
     let can ← mkAppM ``Fine.word_can #[fine, at_]
     get (← mkAppM ``UInt64.ofBitVec #[mkAppN (mkConst ``Pool.get) #[mkNatLit 64, s.P, w, mkNatLit p.offset, can]]) (← mkAppM ``Fine.word_is #[fine, at_, can])
   else if type.isConstOf ``UInt8 then
     let can ← mkAppM ``Fine.byte_can #[fine, at_]
-    get (← mkAppM ``Pool.getByte #[s.P, w, mkNatLit p.offset, ghost type p.v, can]) (← mkAppM ``Pool.getByte_is #[can])
+    get (mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit p.offset, ghost type p.v, can]) (← mkAppM ``Pool.getByte_is #[can])
   else if type.isConstOf ``Bool then
     let can ← mkAppM ``Fine.bool_can #[fine, at_]
-    let b ← mkAppM ``Pool.getByte #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (← mkAppM ``UInt8.ofNat #[← mkAppM ``Bool.toNat #[p.v]]), can]
+    let b := mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (← mkAppM ``UInt8.ofNat #[← mkAppM ``Bool.toNat #[p.v]]), can]
     -- The byte gets a name. If `b != 0` had one too, there'd be a question in it.
     naming `b (mkConst ``UInt8) b fun b => do put (← mkAppM ``bne #[b, ← mkNumeral (mkConst ``UInt8) 0]) (← mkAppM ``Pool.getBool_is #[can])
   else if ← isNameType type then
     let can ← mkAppM ``Fine.which_can #[fine, at_]
     let which ← mkAppM ``Choice.which #[p.v]
-    let b ← mkAppM ``Pool.getByte #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (mkApp (mkConst ``UInt8.ofNat) which), can]
+    let b := mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (mkApp (mkConst ``UInt8.ofNat) which), can]
     let is ← mkAppM ``Choice.named_is #[← mkExpectedTypeHint (← mkAppM ``Pool.getWhich_is #[can]) (← mkEq which (mkApp (mkConst ``UInt8.toNat) b))]
     get (← mkEqRhs is) is
   else if let (true, .special kind) := (isAlongType type, p.role) then

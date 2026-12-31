@@ -2965,6 +2965,8 @@ partial def settleIf (p inst : Expr) : ReadM (Bool × Expr) := do if ← asksOwn
 /-- A function that may ask for memory isn't worked out here, but in `ReadNew.lean`. -/
 partial def goThrough (e : Expr) (last : Bool := false) : ReadM Found := do
   let e := (← instantiateMVars e).consumeMData.headBeta
+  -- Each step puts what it found in many places. If those aren't one and the same in memory, the next step goes through every copy.
+  let e := if (← get).long then ShareCommon.shareCommon' e else e
   if let some w := (← get).waiting.find? (·.hole == e) then
     loadWaiting w
     return { val := e }
