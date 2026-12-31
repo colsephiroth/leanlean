@@ -60,7 +60,7 @@ def sha256 (paths : Array FilePath) (before : Option Summer := none) : IO (Optio
     let mine := (Array.range paths.size).filterMap fun i => if i % 4 = k then paths[i]? else none
     if mine.isEmpty then return some #[]
     let out ← IO.Process.output { cmd := summer.cmd.toString, args := summer.args ++ mine.map (·.toString) }
-    let sums := ((out.stdout.splitOn "\n").filter (· != "")).toArray.map fun line => (line.splitOn " ").head!
+    let sums := ((out.stdout.splitOn "\n").filter (· != "")).toArray.map fun line => (line.splitOn " ").headD ""
     return if out.exitCode = 0 && sums.size = mine.size then some sums else none
   let parts ← parts.mapM fun part => IO.ofExcept part.get
   return (Array.range paths.size).mapM fun i => do (← (← parts[i % 4]?))[i / 4]?
@@ -129,13 +129,13 @@ def now (p : Place) (files : Array Name) (before : Option Summer := none) : IO (
   let mut paths ← #["Checks.lean", "ConLeche.lean"].filterMapM fun (file : String) => do
     let path := p.lake / ".." / file
     return if ← path.pathExists then some path else none
-  let mut ends := #[paths.size]   -- where each part ends
+  let mut parts := #[(s!"Lean {versionString} {githash}", 0, paths.size)]   -- what each line begins with, and where its files are
   for file in files do
-    paths := paths ++ (← (← #["olean", "olean.server", "olean.private"].mapM (p.oleanOf file ·)).filterM (·.pathExists))
-    ends := ends.push paths.size
+    let mine ← (← #["olean", "olean.server", "olean.private"].mapM (p.oleanOf file ·)).filterM (·.pathExists)
+    parts := parts.push (s!"{file}", paths.size, paths.size + mine.size)
+    paths := paths ++ mine
   let some sums ← sha256 paths before | return none
-  let first := " ".intercalate <| s!"Lean {versionString} {githash}" :: (sums.take ends[0]!).toList
-  return some { paths, sums, lines := #[first] ++ files.mapIdx fun i file => " ".intercalate <| s!"{file}" :: (sums.extract ends[i]! ends[i + 1]!).toList }
+  return some { paths, sums, lines := parts.map fun (first, i, j) => " ".intercalate (first :: (sums.extract i j).toList) }
 
 /-- The list, if it's by the same Lean and the same two files. -/
 def before (p : Place) (lines : Array String) : IO (Option (Std.HashSet String)) := do
