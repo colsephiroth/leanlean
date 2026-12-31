@@ -44,31 +44,6 @@ def builtFrom (file : FilePath) : IO Name := do
 /-- Is this a file of the demo? -/
 def ofDemo (file : Name) : Bool := [`Demo, `DemoChecks].contains file.getRoot
 
-/-- What the normal build makes can't rest on the demo, because that hasn't been checked then. -/
-def withoutDemo (files : Array Name) : IO Unit := do
-  for file in files do
-    for i in (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.imports do
-      if ofDemo i.module || i.module == `Checks then
-        throw <| .userError s!"{file} imports {i.module}, but only the demo may do that. The normal build doesn't check the demo."
-
-/-- The libraries in the folder `LeanLean`, from the bottom up. -/
-def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime, `LeanLean.Compiler, `LeanLean.Programs]
-
-/-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
-def fromBelow (files : Array Name) : IO Unit := do
-  for file in files do
-    let some own := libraries.findIdx? (·.isPrefixOf file) | continue
-    for i in (← readModuleData (modToFilePath ".lake/build/lib/lean" file "olean")).1.imports do
-      let other := (libraries.findIdx? (·.isPrefixOf i.module)).getD (if i.module.getRoot == `LeanLean then libraries.length else 0)
-      if own < other then throw <| .userError s!"{file} imports {i.module}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
-
-/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
-def sweep (files : Array Name) : IO Unit := do
-  for old in ← FilePath.walkDir ".lake/build/lib/lean" do
-    if old.extension == some "olean" then
-      let name := ((old.withExtension "").components.drop 4).foldl .str .anonymous
-      unless files.contains name || name == `Checks || ofDemo name do IO.FS.removeFile old
-
 /-- Where to look for what was built, for the programs that aren't Lean. -/
 def searchPath : IO String := return ":".intercalate ((← ownFirst).map (·.toString))
 
@@ -78,6 +53,44 @@ def oleanOf (file : Name) (ending := "olean") : IO FilePath := do
     let path := modToFilePath folder file ending
     if ← path.pathExists then return path
   return modToFilePath ".lake/build/lib/lean" file ending
+
+/-- Look into what the build made from a file, and give the memory back. A file comes in as a whole, and if somebody else has it already, Lean makes a copy. All files together are several GB, so nobody may keep one.
+
+The word `unsafe` is there because `look` could give back a piece of the file, which is gone afterwards. So it only gives back texts and yes or no. The answer goes through a `Ref`, so that it's there before the file goes. -/
+unsafe def lookInto {α : Type} (file : Name) (look : ModuleData → α) : IO α := do
+  let (data, region) ← readModuleData (← oleanOf file)
+  let answer ← IO.mkRef (look data)
+  region.free
+  answer.get
+
+/-- The files that a file imports. Each letter gets copied, so nothing of the file is left in the answer. -/
+def importsOf (file : Name) : IO (Array String) :=
+  unsafe lookInto file fun data => data.imports.map fun i => String.ofList i.module.toString.toList
+
+/-- What the normal build makes can't rest on the demo, because that hasn't been checked then. -/
+def withoutDemo (files : Array Name) : IO Unit := do
+  for file in files do
+    for i in ← importsOf file do
+      if ofDemo i.toName || i.toName == `Checks then
+        throw <| .userError s!"{file} imports {i}, but only the demo may do that. The normal build doesn't check the demo."
+
+/-- The libraries in the folder `LeanLean`, from the bottom up. -/
+def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime, `LeanLean.Compiler, `LeanLean.Programs]
+
+/-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
+def fromBelow (files : Array Name) : IO Unit := do
+  for file in files do
+    let some own := libraries.findIdx? (·.isPrefixOf file) | continue
+    for i in ← importsOf file do
+      let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeanLean then libraries.length else 0)
+      if own < other then throw <| .userError s!"{file} imports {i}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
+
+/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
+def sweep (files : Array Name) : IO Unit := do
+  for old in ← FilePath.walkDir ".lake/build/lib/lean" do
+    if old.extension == some "olean" then
+      let name := ((old.withExtension "").components.drop 4).foldl .str .anonymous
+      unless files.contains name || name == `Checks || ofDemo name do IO.FS.removeFile old
 
 /-- Follow every definition and proof in these files, down through Lean's own library, to the axioms that it rests on. This gives back how many there are.
 
@@ -153,19 +166,6 @@ def lines (files : Array Name) : IO (Option (Array String)) := do
     paths := paths ++ mine
   let some sums ← sha256 paths | return none
   return some (#[s!"Lean {versionString} {githash} {sums[0]!}"] ++ parts.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList))
-
-/-- Look into what the build made from a file, and give the memory back. A file comes in as a whole, and if somebody else has it already, Lean makes a copy. All files together are several GB, so nobody may keep one.
-
-The word `unsafe` is there because `look` could give back a piece of the file, which is gone afterwards. So it only gives back texts and yes or no. The answer goes through a `Ref`, so that it's there before the file goes. -/
-unsafe def lookInto {α : Type} (file : Name) (look : ModuleData → α) : IO α := do
-  let (data, region) ← readModuleData (← oleanOf file)
-  let answer ← IO.mkRef (look data)
-  region.free
-  answer.get
-
-/-- The files that a file imports. Each letter gets copied, so nothing of the file is left in the answer. -/
-def importsOf (file : Name) : IO (Array String) :=
-  unsafe lookInto file fun data => data.imports.map fun i => String.ofList i.module.toString.toList
 
 /-- These files and everything under them, down to the first file of Lean's own library, and what each one imports. This file has all of Lean's library open already, so what's in `env` doesn't have to be read again. -/
 def everythingBelow (env : Environment) (files : Array Name) : IO (Array Name × NameMap (Array Name)) := do
