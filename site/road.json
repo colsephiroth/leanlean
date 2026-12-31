@@ -178,9 +178,7 @@
    "full": "Three libraries for what runs: core, alloc and std",
    "stop": "check",
    "step": 6,
-   "needs": [
-    "statefns"
-   ],
+   "needs": [],
    "size": "medium",
    "what": "What a program needs while it runs is one library today, `Runtime`. Rust cuts the same thing in three. Core works anywhere, alloc needs memory handed to it, and std needs a system underneath, like Linux. With a library for each, the build stops if a file in core uses one of the others.",
    "found": "Printing and files bring most of what goes in std, so the best time is right before them. Files move, so it should also be a day without a large open pull request.",
