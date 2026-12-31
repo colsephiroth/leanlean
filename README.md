@@ -14,7 +14,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**What "proved" means here:** each compiled function comes with a theorem about its exact bytes, and Lean's own checker has accepted the proof. The theorem says that a call always comes back with the answer that the Lean function gives, and that it changes no memory that isn't its own. Three things to know about that:
+**What "proved" means here:** each compiled function comes with a theorem about its exact bytes. Lean's own checker has accepted the proof, and for everything in here con-leche has too. The theorem says that a call always comes back with the answer that the Lean function gives, and that it changes no memory that isn't its own. Three things to know about that:
 
 - **The command isn't proved.** `compile_def` makes the bytes and the proof together. If it gets something wrong, the proof doesn't check, and you get an error and no code. So nobody has to trust the command.
 - **Memory can run out.** A function that needs new memory, like one that makes a list, can also answer that there wasn't enough. Its theorem says when that can happen, and how much stack a call needs.
@@ -74,14 +74,14 @@ The [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aop
 lake build
 ```
 
-This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. We do that on a computer of our own before a change goes into `main`, and run the compiled code there too, with the commands below.
+This needs [Lean](https://lean-lang.org/install/), and the first time `curl` and `gzip`, to download [con-leche](https://github.com/leanprover/con-leche), the proof checker that the build ends with (9 MB). The C compiler for `c_code` comes with Lean. If it finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms. We do that on a computer of our own before a change goes into `main`, and run the compiled code there too, with the commands below.
 
-**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, [the demo](#play-the-demo) is the quick way. Measured on December 27, 2026, and the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, [the demo](#play-the-demo) is the quick way. Measured on December 31, 2026, and the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. With 8 threads, everything takes about 20 minutes. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
 | the demo, with the compiler and what else it needs | 7 minutes | 3 GB | 1.1 GB |
-| `lake build`, everything, with every proof checked again at the end | 30 to 40 minutes | 7 to 9 GB | 2 GB |
+| `lake build`, everything, with con-leche going over every proof at the end | 40 to 50 minutes | 9 to 11 GB | 6 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
 
@@ -227,7 +227,7 @@ lake exe explorer --project .. --out /tmp/explorer   # then open /tmp/explorer/i
 
 | Layer | What it is | Built on |
 | --- | --- | --- |
-| 1. Lean | Lean's own logic and its proof checker | nothing |
+| 1. Lean | Lean's own logic, and con-leche, which checks the proofs | nothing |
 | 2. [Memory and permissions](Snippets/Memory.md) | Bytes, and who may use which of them | 1 |
 | 3. [Hardware](Snippets/Hardware.md) | Each kind describes itself: a core, a GPU, an AI chip | 2 |
 | 4. [Safe](Snippets/Safe.md) | Pieces that can't be used wrongly, such as `Buf` | 2 and 3 |
@@ -238,7 +238,11 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 
 ## What you have to trust
 
-1. **Lean's logic and its proof checker.** The build stops if any proof rests on more than Lean's own three axioms. [con-leche](https://github.com/leanprover/con-leche), a Lean checker that is itself proved, can double-check it.
+1. **Lean's logic and con-leche.** The build stops if any proof rests on more than Lean's own three axioms. It ends with [con-leche](https://github.com/leanprover/con-leche), a proof checker from the people who make Lean, and only its yes counts. Lean's own checker looks at each proof too, while Lean builds the file, so a wrong one shows at its line. But a file can switch that off, and then only con-leche looks at it.
+   - **What's proved about con-leche:** if it says yes to a file and to every file under it, then for each of those files there's a world of sets in which every theorem in it is true. So none of them proves `False`. That's [`main_modular`](https://github.com/leanprover/con-leche/blob/61dd3abd7ed891256ca75f5033a3653f2f3d0179/ConLeche/MainTheorem.lean#L119), and it needs a yes to every file of Lean's own library too, so the build asks for those as well.
+   - **What that takes for granted:** a set theory that's stronger than Lean, because Lean can't prove that about itself. And it was Lean's own checker that said yes to the proof about con-leche, so that one still has to be right about this. We haven't checked that proof ourselves.
+   - **What it leaves out:** con-leche is a Lean program, so Lean's compiler and runtime have to run it as it's written, with its big numbers too. Nobody has proved that it reads Lean's files the way Lean does. They've only compared the two. The files also mustn't change while it goes through them.
+   - **What's ours:** `Checks.lean` starts con-leche on each file and keeps a list of the ones that it accepted. The program comes from the release of Lean 4.38.0-rc2, and the build takes it only if its SHA-256 is the right one. The con-leche that comes with Lean 4.37 can't read what Lean 4.37 builds.
 2. **Our description of the chip.** No proof can show that it matches the metal, and Intel and AMD publish no precise model to check against.
    - It covers one core that nobody interrupts, says nothing about time, and takes every address for plain memory. So whoever calls the code has to hand over only addresses where there's really memory. Safe code never touches any others.
    - It says which boxes a step reads and writes. Safe checks by itself that nothing else changes and that nothing else matters. A step that reads something and ignores it, or stores the byte that was there already, is something that Safe knows only from the description.
@@ -625,9 +629,9 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Program.lean`, `Step.lean`, `Picture.lean` and `Memory.lean`: the whole program that plays it, its machine code, and how much memory it can need.
 - `Write.lean`: writes it to the disk.
 
-`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if `leanchecker`, the separate checker that comes with Lean, doesn't accept a proof. That catches a file that switched Lean's own check off. `DemoChecks.lean` does the same for the demo, and the build stops if anything outside of the demo uses it. `leanchecker` leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean.
+`Checks.lean` runs at the end of the build, and stops it if a Lean file isn't part of it, if anything rests on more than Lean's own three axioms (an unfinished proof does), or if con-leche doesn't say yes to every file. If con-leche gets stuck, the build stops too, and says that nobody knows if the proof holds, and not that it's wrong. That catches a file that switched Lean's own check off. `DemoChecks.lean` does the same for the demo, and the build stops if anything outside of the demo uses it. con-leche also goes through Lean's own library, down to the first file. On Linux, all the con-leches that run at the same time may have 8 GB of memory together. If they need more, the biggest one is stopped and goes again at the end, by itself. con-leche leaves out a file that it accepted before, but only if nothing it looks at has changed since: the file itself, everything that the file imports, `Checks.lean` and Lean. That gives nothing away of what's proved about con-leche, as long as the list of those files is right.
 
-While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. A build of our own before a merge counts on it all the same. The check of `main` on GitHub doesn't, when somebody starts that: `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
+While Lean builds a file, that file can do anything on your computer, so a file made for it could also trick this check, for example by writing to the list of files that were accepted before. A build of our own before a merge counts on it all the same. The check of `main` on GitHub doesn't, when somebody starts that: `.github/again` takes only what was built to a new computer with a new Lean, builds none of our files there, and goes over every proof, with a con-leche that's just been downloaded. `python3 -I .github/again/fooled.py` tries to get a false proof past that. One thing is left: a file could also change what gets built from another file. The proofs would still have to hold, but maybe not of the claim that you read in that other file.
 
 `scripts/` has a folder for each of its jobs: `chips/` compares our descriptions and the compiled code with real chips, with Linux and with browsers, `corpus/` tries ordinary Lean programs, and `site/` reads the proofs for the map. `Snippets.lean` next to them checks the Lean in this file and the chapters.
 

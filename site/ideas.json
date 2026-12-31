@@ -2827,15 +2827,16 @@
   },
   {
    "id": "build-checks",
-   "name": "Every proof, checked again",
+   "name": "Every proof, checked by con-leche",
    "state": "built",
    "how": "A check, not a proof",
-   "does": "At the end of each build, a second checker goes over all the proofs. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. We do that on a computer of our own before a change goes into `main`. When somebody starts it, GitHub does it again for `main` on a new computer, where none of our files has ever run. No merge does that by itself.",
+   "does": "At the end of each build, con-leche goes over all the proofs, down to the first one in Lean's own library. It's a checker with a proof of its own, and only its yes counts. The build stops at an unfinished one, or at one that rests on more than Lean's own three basic rules. We do that on a computer of our own before a change goes into `main`. When somebody starts it, GitHub does it again for `main` on a new computer, where none of our files has ever run. No merge does that by itself.",
    "why": "A file could switch off Lean's first check. This catches that. And while Lean builds a file, that file can change anything on the computer, so on GitHub the check runs on another one.",
-   "goal": "The point of a compiled Lean is that you don't have to take anybody's word for it. A file that got around Lean's check would look like all the others, so a second program goes over every proof.",
+   "goal": "The point of a compiled Lean is that you don't have to take anybody's word for it. A file that got around Lean's check would look like all the others, so a program of its own goes over every proof.",
    "gap": "While it's built, a file could change what gets built from another one. Every proof would still have to hold, but maybe not of the claim that you read in that other file. Nothing checks that yet.",
    "on": [
     "Checks.lean | onlyLeansAxioms",
+    "Checks.lean | checkedAgain",
     ".github/workflows/check.yml | lake build",
     ".github/again/check.sh"
    ],
@@ -2934,14 +2935,14 @@
   },
   {
    "id": "checker",
-   "name": "Lean's proof checker, and its axioms",
+   "name": "con-leche, the proof checker, and Lean's axioms",
    "state": "trusted",
-   "how": "Checked twice, not proved",
-   "does": "Lean goes over every step of every proof, and we believe it when it says yes. We also believe its three axioms, the facts that it takes without a proof.",
-   "why": "A checker can't vouch for itself. We use Lean's own and don't change it, so you don't have to trust anything that every other proof in Lean doesn't need too.",
-   "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. The checker itself is C++ today. The goal needs one that's written in Lean, and even that one would be going over the proof about itself.",
+   "how": "Trusted, with a proof of its own",
+   "does": "con-leche goes over every step of every proof, and we believe it when it says yes. We also believe Lean's three axioms, the facts that it takes without a proof.",
+   "why": "Something has to have the last word on a proof. con-leche is the checker with a proof of its own, so less is left to believe than with Lean's. Some is left all the same, because no checker can vouch for itself.",
+   "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. Lean's own checker is C++ today. The goal needs one that's written in Lean, like con-leche, and even the proof about that one was checked by Lean.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. When somebody starts it, GitHub does that on a computer where none of our files has ever run.",
+   "tested": "The build stops if a proof rests on any other axiom, or if con-leche doesn't say yes to every file, Lean's own library included. con-leche comes with a proof: what it accepts never proves something false. That proof is about con-leche as it's written in Lean. It takes a strong set theory for granted, it was checked by Lean's own checker, and it leaves out how the program was compiled. That con-leche reads Lean's files the way Lean does has been compared, not proved. Lean's own checker also looks at each proof while a file is built, so a wrong one shows right there.",
    "by": [
     "build-checks"
    ]

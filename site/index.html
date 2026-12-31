@@ -541,7 +541,7 @@ footer{margin-top:20px}
 <div class="says">
 <div><h3>It isn't a new language</h3><p>It's a normal library. Every LeanLean function is a real Lean function, and Lean itself hasn't had to change.</p></div>
 <div><h3>Today the proof stops too early</h3><p>In Lean you can prove things about your functions. But then Lean turns them into C, and a C compiler does the rest. Nothing proves that what runs still does what you wrote.</p></div>
-<div><h3>What "proved" means</h3><p>Lean's own checker has accepted a proof about the exact bytes of each function. If the command that makes them gets something wrong, there's no proof and so no code.</p></div>
+<div><h3>What "proved" means</h3><p>Lean's own checker and con-leche have both accepted a proof about the exact bytes of each function. If the command that makes them gets something wrong, there's no proof and so no code.</p></div>
 </div></div>
 <div class="demo">
 <div class="two" data-sk="btn"><div><h3>You write this, in Lean</h3><pre>def double (x : UInt64) :
@@ -557,7 +557,7 @@ footer{margin-top:20px}
 
 <div class="band" id="trust"><div class="in"><h2>What you still have to trust</h2><p class="lead">A proof is always about a description. These are the places where the description meets the world. Press one to see on the map what rests on it.</p>
 <ol class="trust">
-<li><b><a href="#checker">Lean's proof checker</a></b>The build stops if a proof rests on more than Lean's own three axioms.</li>
+<li><b><a href="#checker">con-leche, the proof checker</a></b>It goes over every proof, and the build stops if one rests on more than Lean's own three axioms.</li>
 <li><b><a href="#x86">Our description of the chip</a></b>No proof can show that it matches the metal. So we compare it with real chips, one instruction at a time. It says nothing about time.</li>
 <li><b><a href="#linux">Linux</a></b>It starts the program, gives it memory, and has to leave its registers and memory alone. For a whole program of ours, there's a description of what it does, and we compare that with a real Linux.</li>
 <li><b><a href="#around">What's around our bytes</a></b>When a normal Lean program calls them, that's Lean's own compiler, the C compiler and the linker. A whole program of ours has nothing around it.</li>
@@ -608,7 +608,7 @@ footer{margin-top:20px}
 <div id="cmds2"></div>
 <div class="facts">
 <div><h3>What the proof covers</h3><p>Everything that the program does, from its first instruction to its last: the rules, the pictures, the memory it asks for, and that it touches no other. If Linux refuses something on the way, it stops early, with an error.</p></div>
-<div><h3>What's still trusted</h3><p>The chip and Linux do what we wrote down about them, Lean's proof checker is right, and your window shows text the way it should. <a href="#trust">The whole list</a> is on the first page.</p></div>
+<div><h3>What's still trusted</h3><p>The chip and Linux do what we wrote down about them, con-leche checks the proofs right, and your window shows text the way it should. <a href="#trust">The whole list</a> is on the first page.</p></div>
 <div><h3>What it's made with</h3><p>The compiler, the memory and the strings come from LeanLean, and every program gets those with their proofs. <a href="#tiny-program">Whole programs on the map</a> shows that part.</p></div>
 </div></div></div>
 </section>
