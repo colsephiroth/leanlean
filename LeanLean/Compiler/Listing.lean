@@ -157,7 +157,7 @@ def frame? (e : Expr) : Option Frame := match e.getAppFnArgs with
 /-- How many numbers the argument of a program has and what it keeps on the stack, and its tree. -/
 def whole? (env : Environment) (program : Name) : Option (Frame × Tree) := do
   match (← (← env.find? program).value?).getForallBody.getLambdaBody.getAppFnArgs with
-  | (``Whole.mk, #[_, frame, _, _, _]) => return (← frame? frame, ← tree? (← (← env.find? (program ++ `tree)).value?))
+  | (``Whole.mk, #[_, frame, _, _, _, _]) => return (← frame? frame, ← tree? (← (← env.find? (program ++ `tree)).value?))
   | _ => none
 
 /-! ## What the proof says about each step -/

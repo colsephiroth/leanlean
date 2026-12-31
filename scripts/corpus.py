@@ -28,7 +28,7 @@ GAPS = [
     ("fractions", "Fractions, `Rat`", r"'Rat\.|\bRat\b"),
     ("bytes", "Making a `ByteArray` or a `FloatArray`", r"\{ data := |ByteArray|utf8Encode"),
     ("thunks", "Making a `Thunk`", r"\{ fn := "),
-    ("each other", "Functions that call each other", r"These functions call each other"),
+    ("each other", "Functions that call each other, in a way that the compiler can't do yet", r"These functions call each other"),
     ("registers", "Too much to remember at once for the registers", r"too much to remember|registers for that|so far I can only hand over \d"),
     ("ends", "Seeing that a function ends, when it isn't one plain number that gets smaller", r"gets smaller|calls itself with a smaller|one number that gets smaller|a number that gets smaller|WellFounded"),
     ("any type", "Calling a function that works for any type and calls itself, like `List.replicate`", r"works for any type|for one fixed type|for certain types"),
