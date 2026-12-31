@@ -44,7 +44,7 @@ If your Claude can't comment here, paste the line yourself. The rest stays the s
 
 Start your branch from the newest `main` of this repository, not from the one in your fork, which stays behind.
 
-You need Linux, 4 cores, about 10 GB of memory and 8 GB on the disk. A Claude session in the cloud has that. The version of Lean stands in `lean-toolchain`.
+You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. The version of Lean stands in `lean-toolchain`.
 
 ```sh
 curl -fsSL -o /tmp/lean.zip https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.zip
@@ -53,7 +53,7 @@ lake build LeanLean        # the compiler, enough to try something
 lake build                 # everything, with every proof
 ```
 
-The first full build takes 30 to 40 minutes on 4 cores, so let it run in the background. After that, only what changed gets built again. If memory is short, `LEAN_NUM_THREADS=2 lake build` helps.
+The first full build takes 40 to 50 minutes on 4 cores, so let it run in the background. After that, only what changed gets built again. If memory is short, `LEAN_NUM_THREADS=2 lake build` helps.
 
 To try a function, put it in a file outside of the repository and let Lean read it:
 

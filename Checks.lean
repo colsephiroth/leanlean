@@ -203,6 +203,36 @@ def toCheck (files : Array Name) (imports : NameMap (Array Name)) (now : Option 
     out := more.foldl .insert out
   return files.filter (out.contains ·)
 
+/-- How much memory all con-leches together may have, in kB. Next to them, this file itself needs about 2.5 GB. -/
+def most : Nat := 8000000
+
+/-- How much memory a program has right now, in kB. On a computer without `/proc`, like a Mac, it's always 0, and then there's no limit. -/
+def memory (pid : UInt32) : IO Nat := do
+  try
+    let status ← IO.FS.readFile s!"/proc/{pid}/status"
+    let some line := (status.splitOn "\n").find? (·.startsWith "VmRSS:") | return 0
+    return ((line.splitOn " ").filterMap (·.toNat?)).headD 0
+  catch _ => return 0
+
+/-- What con-leche needs to know where the files are. -/
+def path : IO String := return s!"--search-path={← searchPath}"
+
+/-- What to say when con-leche didn't say yes. -/
+def no (what : String) (code : UInt32) (said : String) : IO.Error :=
+  .userError <| (if code = 1 then s!"con-leche didn't accept a proof in {what}" else s!"con-leche couldn't get to the end of {what}, so nobody knows if the proofs in there hold") ++ s!" (it ended with {code}).\n{said}"
+
+/-- One look at how files are connected. con-leche says no if one is under itself, or if one is missing. -/
+def graph (checker : FilePath) (files : Array Name) (what : String) : IO String := do
+  let out ← IO.Process.output { cmd := checker.toString, args := #["--check-graph", ← path, "--"] ++ files.map toString }
+  unless out.exitCode = 0 do throw (no what out.exitCode s!"{out.stdout}\n{out.stderr}")
+  return out.stdout
+
+/-- A con-leche that's going through a file. -/
+structure Run where
+  file : Name
+  child : IO.Process.Child { stdin := .null, stdout := .piped, stderr := .piped }
+  said : List (Task (Except IO.Error String))
+
 /-- Give every proof in `changed` to con-leche. `below` is `files` and everything under them.
 
 con-leche looks at one file at a time and believes what the files under it say. That's enough, because each of those has its own turn, and no file is under itself. con-leche has a proof about just that, `main_modular`: if it says yes
@@ -211,20 +241,14 @@ to a file and to every file under it, then nothing in there proves something fal
 Only 0 means yes. 1 means that a proof is wrong. Anything else means that con-leche didn't get to the end, because there's something in the file that it can't do, or because it needed too much time or memory. That says nothing about the proofs,
 so it stops the build too, but with other words.
 
-Four go at the same time. When one is done, the next one starts. Our own files come first, the biggest one at the front, so there's something to do for all four until almost the end. Most need up to 1.5 GB of memory.
-The few that import nearly everything need 3.5 GB, because con-leche reads all that's under a file. So only one of those goes at a time. -/
+Four go at the same time. When one is done, the next one starts. Our own files come first, the biggest one at the front, so there's something to do for all four until almost the end. The few that import nearly everything need 3.5 GB each,
+because con-leche reads all that's under a file, so only one of those goes at a time. What the others need, nobody knows before. Most need 1 GB, and a few with long proofs need 6, and more with more threads. So whenever all of them together have
+more than `most`, the biggest one is stopped. It hasn't said yes then, so it goes again from the start, at the end, when nothing else is running. -/
 def checkedAgain (files below changed : Array Name) (imports : NameMap (Array Name)) : IO Unit := do
-  let checker := (← conLeche).toString
-  let path := s!"--search-path={← searchPath}"
-  let run (args : Array String) (what : String) : IO String := do
-    let out ← IO.Process.output { cmd := checker, args }
-    if out.exitCode = 0 then return out.stdout
-    let said := s!"(it ended with {out.exitCode}).\n{out.stdout}\n{out.stderr}"
-    throw <| .userError <| if out.exitCode = 1 then s!"con-leche didn't accept a proof in {what} {said}"
-      else s!"con-leche couldn't get to the end of {what}, so nobody knows if the proofs in there hold {said}"
+  let checker ← conLeche
   -- con-leche finds out by itself what's under our files. If it doesn't come to the same as we do, a file could be left out.
-  let graph ← run (#["--check-graph", path, "--"] ++ files.map toString) "the list of files"
-  unless graph.contains s!": {below.size} modules," do throw <| .userError s!"con-leche doesn't find the same files as this check, which has {below.size}: {graph}"
+  let all ← graph checker files "the list of files"
+  unless all.contains s!": {below.size} modules," do throw <| .userError s!"con-leche doesn't find the same files as this check, which has {below.size}: {all}"
   let mut own : NameMap Nat := {}   -- our own files, and how big they are
   for file in files do own := own.insert file (← (← oleanOf file).metadata).byteSize.toNat
   let sizes := own
@@ -244,28 +268,59 @@ def checkedAgain (files below changed : Array Name) (imports : NameMap (Array Na
             sum := sum + size
     return sum
   let (mine, leans) := changed.partition sizes.contains
-  let (wide, others) := mine.partition (under · > 1000000000)
-  let queue := others.qsort (fun a b => sizes.getD a 0 > sizes.getD b 0) ++ leans
-  let (nextWide, nextOther) := (← IO.mkRef 0, ← IO.mkRef 0)
-  let take (files : Array Name) (next : IO.Ref Nat) : IO (Option Name) := return files[← next.modifyGet fun i => (i, i + 1)]?
-  let workers ← (Array.range 4).mapM fun i => IO.asTask (prio := .dedicated) do
-    let mut done : Array Name := #[]
-    repeat
-      -- The first of the four takes the wide ones, one after the other, and then helps with the rest.
-      let mut one ← if i = 0 then take wide nextWide else pure none
-      if one.isNone then one ← take queue nextOther
-      let some file := one | break
-      try
-        if sizes.contains file then discard <| run #["--check-graph", path, "--", toString file] s!"{file}"
-        discard <| run #["--olean", "--module", path, "--", toString file] s!"{file}"
-      catch e =>
-        nextWide.set wide.size   -- so the others stop too
-        nextOther.set queue.size
-        throw e
-      done := done.push file
-    return done
+  let (wide, narrow) := mine.partition (under · > 1000000000)
+  let mut others := (narrow.qsort (fun a b => sizes.getD a 0 > sizes.getD b 0) ++ leans).toList
+  let mut wides := wide.toList
+  let mut later : List Name := []
+  let mut running : Array Run := #[]
   let mut done : NameSet := {}
-  for worker in workers do done := (← IO.ofExcept worker.get).foldl .insert done
+  let mut round := 0
+  try
+    repeat
+      -- Start new ones.
+      while running.size < 4 do
+        let mut next := none
+        if let file :: rest := wides then
+          unless running.any (wide.contains ·.file) do
+            next := some file
+            wides := rest
+        if next.isNone then
+          if let file :: rest := others then
+            next := some file
+            others := rest
+        if next.isNone && running.isEmpty then
+          if let file :: rest := later then
+            next := some file
+            later := rest
+        let some file := next | break
+        if sizes.contains file then discard <| graph checker #[file] s!"{file}"
+        let child ← IO.Process.spawn { cmd := checker.toString, args := #["--olean", "--module", ← path, "--", toString file], stdin := .null, stdout := .piped, stderr := .piped }
+        running := running.push { file, child, said := [← IO.asTask (prio := .dedicated) child.stdout.readToEnd, ← IO.asTask (prio := .dedicated) child.stderr.readToEnd] }
+      if running.isEmpty then break
+      -- See which ones are done.
+      let mut still := #[]
+      for run in running do
+        match ← run.child.tryWait with
+        | none => still := still.push run
+        | some 0 => done := done.insert run.file
+        | some code => throw (no s!"{run.file}" code ("\n".intercalate (run.said.map fun text => text.get.toOption.getD "")))
+      running := still
+      -- Too much memory?
+      round := round + 1
+      if round % 10 = 0 && running.size > 1 then
+        let need ← running.mapM (memory ·.child.pid)
+        if need.sum > most then
+          let biggest := (Array.range running.size).foldl (fun a b => if need[b]! > need[a]! then b else a) 0
+          if h : biggest < running.size then
+            let run := running[biggest]
+            run.child.kill
+            discard <| run.child.wait
+            later := later ++ [run.file]
+            running := running.eraseIdx biggest
+      IO.sleep 20
+  catch e =>
+    for run in running do run.child.kill
+    throw e
   for file in changed do unless done.contains file do throw <| .userError s!"con-leche didn't go through {file}"
 
 run_cmd do
