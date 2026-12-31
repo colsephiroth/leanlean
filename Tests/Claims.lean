@@ -55,7 +55,9 @@ def notCalled : List (Name × String) :=
   let program := "it's a part of whole programs. scripts/chips/compare_linux.py runs those"
   let cheat := "it's wrong on purpose, for a theorem that nobody can pass it off as something else"
   [(`Tests.HowOften, "it's here for a theorem about what a claim doesn't say. The functions in Tests/FreshIO.lean do the same things, and those run"),
-    (`Tests.Refs.giveUp, cheat), (`Tests.Refs.spoil, cheat), (`Tests.X86.makesItStay, cheat),
+    (`Tests.Refs.giveUp, cheat), (`Tests.Refs.spoil, cheat), (`Tests.Refs.skip, cheat), (`Tests.Refs.justOnce, cheat),
+    (`Tests.Refs.again, "it's here for the theorems about `skip` and `justOnce`. The one in Tests/Acting.lean does the same thing, and that one runs"),
+    (`Tests.X86.makesItStay, cheat),
     (`Tests.X86.doubled, "it's C that's wrong on purpose"), (`Tests.X86.quadrupled, "it calls C that's wrong on purpose"),
     (`Tests.RefusedNative.Tally.get, "what this C should do is said wrong on purpose, so no answer would be right"),
     (`Tests.X86.Program, program), (``lengthFrom, program), (``putFrom, program), (``putLine, program)]
