@@ -272,7 +272,7 @@ for x in ideas.values():
     i, state = x["id"], x.get("state")
     if not re.fullmatch(r"[a-z0-9-]+", i): bad.append(f"{i}: an id has only a-z, 0-9 and -")
     if (state == "trusted") != (i in trusts): bad.append(f"{i}: 'trusted' is the state of what's in the list `trusted`, and of nothing else")
-    if state not in ("built", "trusted", None): bad.append(f"{i} is '{state}', and the map shows only what's there. Plans belong in README.md")
+    if state not in ("built", "trusted", None): bad.append(f"{i} is '{state}', and the map shows only what's there. Plans belong on the board")
     for k in x.get("kids", []):
         if k not in ideas: bad.append(f"{i}: no idea {k}")
         elif k in trusts: bad.append(f"{i}: {k} is trusted, so it belongs in 'rests'")

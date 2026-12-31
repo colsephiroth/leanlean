@@ -10,4 +10,4 @@ Lean looks at the clock to say how long something took, and starts other program
 
 - `monoNanosNow` compiles first, with a claim that holds for whatever the clock says, as long as it never goes back.
 - Then the others, one pull request for each kind.
-- Each new line about Linux is compared with a real one by `compare_linux.py`, and stands in the README's list of what you have to trust.
+- Each new line about Linux is compared with a real one by `compare_linux.py`, and stands in `TRUST.md`, the list of what you have to trust.

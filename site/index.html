@@ -538,7 +538,7 @@ footer{margin-top:20px}
 @media(prefers-reduced-motion:reduce){.go a:hover{transform:none}.pick svg{transition:none}}
 </style>
 <noscript><style>.short li[data-sk],.base{border:2.5px solid var(--green)}.world div[data-sk=goal]{border:2.5px dashed var(--soft)}.wire i{border-top:3px solid var(--soft);height:6px}.short .to i{border-top:3px solid var(--green);height:6px}.wall,.how{display:none}</style></noscript></head><body class="v-home">
-<noscript><p style="padding:16px 4vw">The map, the board of notes, Game of Life, the chat log and some of the drawings need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
+<noscript><p style="padding:16px 4vw">The map, the board of notes, Game of Life, the chat log and some of the drawings need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the main things without it.</p></noscript>
 
 <nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop"><span><span class="far">The </span>project</span></a><a href="#map" data-tab="map" data-sk="loop"><span><span class="far">The </span>map</span></a><a href="#life" data-tab="life" data-sk="loop"><span><span class="far">Game of </span>Life</span></a><a href="#log" data-tab="log" data-sk="loop"><span><span class="few">Chat </span>log</span></a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
 
@@ -626,7 +626,7 @@ footer{margin-top:20px}
 
 <div class="band" id="try"><div class="in"><h2>Try it</h2><p class="lead">You need <a href="https://lean-lang.org/install/">Lean</a> and nothing else. We build it on Linux, on Intel, AMD and 64-bit Arm chips. We haven't tried a Mac or Windows yet. The times are for 4 cores of a cloud computer.</p>
 <div id="cmds"></div>
-<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> is the design. Once a day, a check compares every piece of Lean in it with the code.</p>
+<p class="lead" style="margin-top:26px">The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> says how to start, and <a href="https://github.com/colsephiroth/leanlean/tree/main/Snippets">its chapters</a> are the design. Before a change to them goes in, a check compares every piece of Lean in there with the code.</p>
 </div></div>
 </section>
 
@@ -1228,7 +1228,7 @@ $('road').addEventListener('click',e=>{if(e.target.closest('.shut')){const k=hel
 document.addEventListener('keydown',e=>{if(tab=='home'&&e.key=='Escape'&&held0&&innerWidth<=940)pin('')});
 /* the page since the first day */
 let S0=0;async function sinceOpen(){if(S0)return;S0=1;try{const[m,d]=await Promise.all([import('./since.js'),fetch('since.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw r.status;return r.json()})]);m.open($('since'),d,{esc,txt,ink,rng,stroke,square,shade,calm})}catch(e){S0=0;console.error(e);$('since').querySelector('.lead').textContent='The notes didn\'t load. Try it again in a moment.'}}
-async function roadOpen(){try{const r=await fetch('road.json',{cache:'no-cache'});if(!r.ok)throw r.status;R0=await r.json();wall()}catch(e){console.error(e);$('wall').innerHTML='<p class="note">The notes didn\'t load. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the plan too.</p>'}}
+async function roadOpen(){try{const r=await fetch('road.json',{cache:'no-cache'});if(!r.ok)throw r.status;R0=await r.json();wall()}catch(e){console.error(e);$('wall').innerHTML='<p class="note">The notes didn\'t load. The <a href="https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece">board on GitHub</a> has them too.</p>'}}
 
 const TOOLS={$,esc,txt,ink,low,G:()=>G,colors:(a,b,c)=>colors(a,b,c)};
 /* which tab is showing: a section of the first one, the map or one of its nodes, or the chat log */

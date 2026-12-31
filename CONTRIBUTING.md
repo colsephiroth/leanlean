@@ -1,6 +1,6 @@
 # Helping with LeanLean
 
-LeanLean is a proved way to get from Lean to machine code, and the first big test is compiling Lean itself. The [README](README.md) says what's there. What's still to build stands on the [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece), one issue for each piece.
+LeanLean is a proved way to get from Lean to machine code, and the first big test is compiling Lean itself. The [README](README.md) says what's there, and [the rules](#the-rules) below say what we go by. What's still to build stands on the [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece), one issue for each piece.
 
 This page is written so that your Claude can go by it alone. If you do the work yourself, it's the same page.
 
@@ -44,7 +44,7 @@ If your Claude can't comment here, paste the line yourself. The rest stays the s
 
 Start your branch from the newest `main` of this repository, not from the one in your fork, which stays behind.
 
-You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. The version of Lean stands in `lean-toolchain`.
+You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. We build on Intel, AMD and 64-bit Arm chips, and haven't tried a Mac or Windows yet. The version of Lean stands in `lean-toolchain`. The first time, the build also needs `curl` and `gzip`, to download con-leche, the proof checker (9 MB). The C compiler for `c_code` comes with Lean.
 
 ```sh
 curl -fsSL -o /tmp/lean.zip https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.zip
@@ -53,7 +53,16 @@ lake build LeanLean        # the compiler, enough to try something
 lake build                 # everything, with every proof
 ```
 
-The first full build takes 40 to 50 minutes on 4 cores, so let it run in the background. After that, only what changed gets built again. If memory is short, `LEAN_NUM_THREADS=2 lake build` helps.
+If `lake build` finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms.
+
+The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, and for the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+
+| | Time | Most memory at once | On the disk |
+| --- | --- | --- | --- |
+| [the demo](README.md#try-it), with the compiler and what else it needs | 7 minutes | 3 GB | 1.1 GB |
+| `lake build`, with con-leche going over every proof at the end | 40 to 50 minutes | 9 to 11 GB | 6 GB |
+
+Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. If memory is short, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
 
 To try a function, put it in a file outside of the repository and let Lean read it:
 
@@ -88,12 +97,25 @@ To look for a word, put `| grep -i loop` between the two parts of the first one.
 
 The folder belongs to [memory-graph](https://github.com/colsephiroth/memory-graph). If you have that, `memory-graph -p scan "loop array"` finds memories by words, and `memory-graph -p open p0rhw6q` shows one with its links. Opening one adds a line to `use.txt`, so leave that out of your commits too.
 
+## The rules
+
+1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
+2. **A LeanLean function is a real Lean function.** It is not a separate language that looks like Lean.
+3. **Lean itself stays as it is.** We add pieces that are hard to use wrongly and make proofs easier: commands, tactics, proofs and warnings. Nothing changes what Lean's own code means. If something matters for correctness and would need that, it becomes a lint where that's possible. Otherwise it waits for a stricter subset of Lean, or for a language of its own.
+4. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
+5. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
+6. **What a function needs and promises is in its first line.** A person or an agent can read one line and know.
+7. **Build up from the smallest parts.** Prove the smallest things, build the next layer from them, and repeat. A layer never looks past the one below it.
+8. **Add things when a real program needs them.** We don't collect properties.
+9. **A failure that can be noticed is an ordinary error.** Running out of memory, a disk that can't read and a device that's gone all give an error that the program can handle, and then it carries on.
+10. **No made-up answers unless the name says so.** `wrappingAdd` may start again at 0, because it says that it does. A plain `+` means that the answer fits. The lint watches over this, and each project decides if it warns or stops the build. The compiler does [what Lean does](Snippets/Compiler.md#when-something-is-missing).
+
 ## While you work
 
 - **Make the smallest example that fails.** It becomes the test.
 - **Show the claim first.** If a piece has a part "What to settle first", open a draft pull request with the claim in Lean and in math, before you build on it.
-- **Trust nothing new without saying so.** No axiom, no `sorry`, nothing that switches Lean's check off. If a piece needs something new to believe, like a line about what Linux does, it goes on the README's list "What you have to trust", and the pull request says it at the top.
-- **Both chips.** New features go for x86-64 and Arm. If Arm has to wait, the pull request says so.
+- **Trust nothing new without saying so.** No axiom, no `sorry`, nothing that switches Lean's check off. If a piece needs something new to believe, like a line about what Linux does, it goes on the list in [TRUST.md](TRUST.md), and the pull request says it at the top.
+- **Both chips.** New features go for x86-64 and Arm. They're settled on x86-64 first, and Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip. If Arm has to wait, the pull request says so.
 - **Words.** Each definition has its math and its plain English above it. Write short sentences and everyday words, as in the files around it.
 - **Keep to the piece.** Something else that you find gets a line in the pull request, and no change.
 
@@ -103,7 +125,7 @@ Every pull request:
 
 - [ ] `lake build` passes.
 - [ ] The new functions stand in `Tests/`, for both chips, and in `scripts/`, where they run on a real chip or in the emulator.
-- [ ] The commands under [Before and after a merge](README.md#before-and-after-a-merge) that fit your change pass. You can run all of them on your own Linux computer. For Arm, `qemu-user` stands in for the chip.
+- [ ] The commands under [Before and after a merge](#before-and-after-a-merge) that fit your change pass. You can run all of them on your own Linux computer. For Arm, `qemu-user` stands in for the chip.
 - [ ] No program in `Corpus/` that compiled before got lost.
 - [ ] If the piece is built: its note is out of `site/road.json`, its file out of `board/`, and it stands at the end of `site/since.json`. [site/README.md](site/README.md#the-board-on-the-first-page) says how. Then the issue closes by itself.
 
@@ -113,12 +135,12 @@ If one of them can't run where you are, say which one. That's fine, and we run i
 
 From your fork into `main`, as a draft until the checks above are through. Put `Part of #12` in it, with the number of your issue. The form says what else goes in.
 
-GitHub checks nothing here for now. So what you ran counts, and the pull request says what came out. We read the change first, and then run the same commands ourselves before a merge.
+GitHub [checks nothing here for now](#checks-on-github). So what you ran counts, and the pull request says what came out. We read the change first, and then run the same commands ourselves before a merge.
 
 **What a review looks at,** in this order:
 
 1. Does the claim say what the piece asks for, and does it hold for every input that it should?
-2. Is there anything new to trust, and does the README say so?
+2. Is there anything new to trust, and does [TRUST.md](TRUST.md) say so?
 3. Can wrong code pass? There should be a test with some.
 4. Did anything get lost, slower or longer: `Corpus/count.jsonl`, `costs.txt`, the time to build?
 5. Can somebody read it who has never seen it?
@@ -126,3 +148,31 @@ GitHub checks nothing here for now. So what you ran counts, and the pull request
 @colsephiroth decides about each merge.
 
 What you send in goes under this repository's [license](LICENSE), Apache 2.0, as its section 5 says.
+
+### Before and after a merge
+
+Whoever merges a pull request does both parts, on a computer of our own. The checks on GitHub are switched off, so don't start them, and don't wait for them.
+
+**Before:** put the newest `main` into the pull request. Then these have to pass:
+
+- **Always:** `lake build`. It goes over every proof.
+- **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](scripts/README.md) for x86-64 and Arm, and `python3 -I scripts/corpus/corpus.py check` for the ordinary programs.
+- **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `/tmp/life > /tmp/film.txt`, and `gunzip -c site/film.txt.gz | cmp - /tmp/film.txt`. It has to show the same as the recording on the site.
+- **If the README, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
+- **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
+- **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
+
+**After:** if any Lean or anything on the site has changed, put the new version online. The site doesn't change by itself after a merge, because GitHub's job for that is off too. This does it, from a clean copy of the newest `main`:
+
+```sh
+python3 -I site/put.py
+```
+
+It runs `lake build` first, and nothing goes online if that doesn't pass. When several merges come close together, once after the last one is enough.
+
+### Checks on GitHub
+
+GitHub could check all of this again, but since December 31, 2026 that's switched off, and our own checks are the ones that count. That goes for the daily checks too: of the demo, of the Lean in the README and the chapters, and of the ordinary programs. Only the small job that answers people on the [board](#claim-a-piece) runs there. The files for the others are still in `.github/workflows`. Somebody can switch one on again under Actions, and then:
+
+- **`main`:** Actions > Check the proofs and run the code > Run workflow, and the same for Run the code on Arm. That builds everything from nothing, runs the compiled code on a real chip of each kind, and then another computer goes over every proof, one where [none of our files has ever run](TRUST.md#what-a-build-cant-see). If `main` doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once it passes again.
+- **A pull request:** give it a label, like `check on GitHub`.

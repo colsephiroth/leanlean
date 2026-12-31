@@ -10,7 +10,7 @@ These are the questions, and what the compiler does with the answers today:
 - **Which laws hold?** If the order of a sum doesn't matter, several parts of it can be worked out at the same time, with threads or SIMD. Today the compiler swaps some of Lean's own functions for loops that are proved to be the same, like `map_way` in `LeanLean/Runtime/RowWays.lean`. That list is ours, and it doesn't follow anybody else's `@[csimp]`.
 - **How often does it run?** Nobody can prove that. It's measured, and it only says where the work is worth it. Nothing uses it today.
 
-Number 2 of the README's "Ideas for later" belongs to this too: swapping in a faster version that somebody proved equal.
+Swapping in a faster version belongs to this too. You write the clear one, prove that a fast one is equal, and swap it in with Lean's own `@[csimp]`. The same could go for machine code: anyone or anything may suggest faster bytes, and they only get in with a proof. That proof is about what the code does and not how fast it is, so speed still has to be measured.
 
 ## What to settle first
 
