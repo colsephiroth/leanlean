@@ -201,6 +201,8 @@ def main : IO Unit := do
   -- Lean's own names, levels and expressions for the functions that look into those, with Lean's own answers.
   for line in ← Exprs.lines do IO.println line
   for line in ← Exprs.newLines do IO.println line
+  -- What Lean's own code does for the functions with a step of one kind inside of another.
+  for line in ← Refs.lines do IO.println line
   -- What Lean's own code answers where something may be missing.
   let (answers, messages) ← Bang.quietly
   if messages < 30 then throw (.userError "Lean's own code should have a message each time that something is missing.")

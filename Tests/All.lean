@@ -51,6 +51,7 @@ import Tests.X86.Days
 import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Refs
+import Tests.X86.Inside
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Matches
@@ -60,6 +61,7 @@ import Tests.X86.AnySizeClaims
 import Tests.X86.WholeClaims
 import Tests.X86.WithIOClaims
 import Tests.X86.RefsClaims
+import Tests.X86.InsideClaims
 import Tests.X86.RefCheats
 import Tests.X86.FreshIO
 import Tests.X86.Ending
@@ -127,6 +129,7 @@ import Tests.Arm.Days
 import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
 import Tests.Arm.Refs
+import Tests.Arm.Inside
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
 import Tests.Arm.Matches

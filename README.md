@@ -577,6 +577,7 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Bang.lean`, `X86/Bang.lean` and `Arm/Bang.lean`: functions where Lean carries on with a default when something is missing, what its own code answers there, and their machine code.
 - `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
+- `Inside.lean`, `X86/Inside.lean` and `Arm/Inside.lean`: functions that do a step of one kind inside of another, like a step of `IO` in `CoreM` or `MetaM`, their machine code, and what Lean's own code does there. `X86/InsideClaims.lean`: what such a claim looks like.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.
 - `Decided.lean`, `X86/Decided.lean` and `Arm/Decided.lean`: functions that answer `Decidable p`, and ones that ask those, and their machine code.

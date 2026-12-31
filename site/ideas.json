@@ -1942,7 +1942,7 @@
    "id": "references",
    "name": "References",
    "state": "built",
-   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too, and so do steps of `IO` inside of `CoreM` and `MetaM`, where an error becomes one of another kind. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
    "goal": "While Lean works on a proof, it keeps what it has found out so far in references, and one function after the other reads and changes them. So this is about the code that does the actual work.",
    "gap": "Only references that no other thread can get to. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
@@ -1966,7 +1966,11 @@
     "Tests/X86/Refs.lean",
     "Tests/X86/RefsClaims.lean",
     "Tests/X86/RefCheats.lean",
-    "Tests/Arm/Refs.lean"
+    "Tests/Arm/Refs.lean",
+    "Tests/Inside.lean",
+    "Tests/X86/Inside.lean",
+    "Tests/X86/InsideClaims.lean",
+    "Tests/Arm/Inside.lean"
    ],
    "defs": [
     {
@@ -1982,6 +1986,12 @@
      "name": "MakesOn",
      "purpose": "What the code of such a function promises: it always comes back, with the right answer and the right things in the references, or with 0. It may say 0 only if there's too little memory that nobody has ever used, and then the references hold what the function's first steps wrote.",
      "goal": "Many functions in Lean's compiler give back nothing at all, and only change what's in the references. A claim about their answer would be true and useless."
+    },
+    {
+     "lean": "LeanLean.MakesOnAnywhere",
+     "name": "MakesOnAnywhere",
+     "purpose": "The same promise for a function that also has a value that nobody here can describe. It holds whatever that value looks like in memory.",
+     "goal": "The settings of `CoreM` and `MetaM` have such values in them. So the claims about functions in there look like this."
     },
     {
      "lean": "LeanLean.Doing.Stops",
@@ -3216,7 +3226,7 @@
    "why": "Lean seals off `mkRef`, `get` and `set`, so no theorem can say what they do. Somebody has to write it down.",
    "goal": "Lean keeps most of what its compiler knows in references, and doesn't say in any theorem what those do. Until somebody writes that down, “the machine code does the same” means nothing for all of that code.",
    "wrong": "The code would still do what the rules say, but that wouldn't be what Lean's own references do. The rules are a definition and not an axiom, so they can't make anything false provable.",
-   "tested": "Ten compiled functions that use references ran thousands of times on real chips, and what was in the references was compared with what should be. Nobody has compared them with references that Lean's own runtime made.",
+   "tested": "Twenty-three compiled functions that use references ran thousands of times on real chips, and what was in the references was compared with what should be. For twelve of them, Lean's own compiled code said what that is, with references that its own runtime made.",
    "by": [
     "real-chips"
    ],

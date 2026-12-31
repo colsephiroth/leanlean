@@ -24,7 +24,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 # The same places as in CasesX86.lean.
@@ -83,7 +83,7 @@ def rest(pid):
     return out.raw
 
 
-cases, planted, ended, found, formulas, lean, tries = [], [], False, {k: {} for k in KINDS}, [], [], []
+cases, planted, ended, found, formulas, lean, tries, inside = [], [], False, {k: {} for k in KINDS}, [], [], [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -98,6 +98,8 @@ for line in sys.stdin:
         tries.append(tuple(map(json.loads, line.rstrip("\n").split(";", 1)[1].split(";;"))))
     elif kind == "lean":
         lean.append(parts)
+    elif kind == "inside":
+        inside.append(parts)
     else:
         read_function(kind, parts, found)
 if not (cases and planted and found["code"] and ended):
@@ -371,6 +373,7 @@ check_values(found["value"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on th
 check_defaults(lean)
 check_rows(found["row"], ONLY_ARM, call, memory[BLOCKS], same_memory, "on this chip")
 check_making(found["make"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_inside(inside)
 check_refs(found["refs"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_handed(found["hand"], ONLY_ARM, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_fresh(found["new"], found["hand"], ONLY_ARM, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")

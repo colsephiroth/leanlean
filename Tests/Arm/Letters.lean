@@ -8,6 +8,8 @@ namespace Tests.Making
 
 compile_def lettersFrom for arm
 compile_def putLetters for arm
+compile_def asText for arm
+compile_def widths for arm
 compile_def louder for arm
 compile_def codes for arm
 compile_def fromCodes for arm

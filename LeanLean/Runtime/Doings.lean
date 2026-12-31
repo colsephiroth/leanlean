@@ -215,6 +215,16 @@ theorem ranE_orElse' (t : Doing σ (Except ε α)) (h : ε → Doing σ (Except 
   rw [orElse, ranE, course_bind]
   show _ = next (t.course S) fun y S => match outE w y with | .ok a w => now (.ok a w) S | .error e w => (h e).ranE S w
   exact next_same (e := t.course S) (F := fun y S => next (course _ S) fun y S => now (outE w y) S) fun y S => by cases y <;> rfl
+theorem ran_either' (t : Doing σ (Except ε α)) (f : α → Doing σ β) (h : ε → Doing σ β) :
+    (t.either f h).ran S w = next (t.ranE S w) fun o S => match o with | .ok a w => (f a).ran S w | .error e w => (h e).ran S w := by
+  rw [either, ran, course_bind]
+  show _ = next (t.course S) fun y S => match outE w y with | .ok a w => (f a).ran S w | .error e w => (h e).ran S w
+  exact next_same (e := t.course S) (F := fun y S => next (course _ S) fun y S => now (ST.Out.mk y w) S) fun y S => by cases y <;> rfl
+theorem ranE_either' {ε' : Type} (t : Doing σ (Except ε α)) (f : α → Doing σ (Except ε' β)) (h : ε → Doing σ (Except ε' β)) :
+    (t.either f h).ranE S w = next (t.ranE S w) fun o S => match o with | .ok a w => (f a).ranE S w | .error e w => (h e).ranE S w := by
+  rw [either, ranE, course_bind]
+  show _ = next (t.course S) fun y S => match outE w y with | .ok a w => (f a).ranE S w | .error e w => (h e).ranE S w
+  exact next_same (e := t.course S) (F := fun y S => next (course _ S) fun y S => now (outE w y) S) fun y S => by cases y <;> rfl
 end
 
 /-- The four rules say what comes of it, and `Stops` what's in the references on the way. -/
