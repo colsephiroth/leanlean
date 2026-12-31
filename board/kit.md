@@ -1,6 +1,8 @@
-"Three libraries for what runs: core, alloc and std" is about what compiled code needs while it runs. This one is for what somebody wants to build with: reading a web page, or handing out the files in a folder.
+"Three libraries for what runs: core, alloc and std" is about what compiled code needs while it runs. Kit is for what somebody wants to build with: reading a web page, or handing out the files in a folder.
 
 The end goal in the README is this website in a Lean browser, from a Lean server, on a Lean operating system. Those have to be built out of something, and Lean doesn't have all of it.
+
+The name is short like core and std, and says that you build something with it. On December 31, 2026, no package in Lean's list, [Reservoir](https://reservoir.lean-lang.org/), was called that.
 
 ## What makes it different from the other three
 
@@ -40,13 +42,9 @@ The server speaks no HTTPS. That takes cryptography, and "Constant time, as a pr
 
 ## What to settle first
 
-- **The name.** "Batteries" is taken, and there's a `lean_extras` and an `extra`. None of the 1,030 packages in Lean's list, [Reservoir](https://reservoir.lean-lang.org/), has one of these names:
-  - **Kit:** as short as core and std, and it says that you build something with it.
-  - **Goods:** useful things, and nothing more than that.
-  - **Pantry:** you take out what you need.
 - **In this repository, or in one of its own?** We'd begin here, as a library that the normal build leaves out, like the demo. Then it always goes with the version of Lean that we use, and it shows at once if a change to the compiler breaks something. But whoever wants only this has to download all of LeanLean. It can move once somebody else uses it.
-- **May it use what other people wrote?** We'd say yes, if it has proofs that con-leche accepts and a license that fits. Then this library holds only what nobody has. The price is that all of them have to go with the same version of Lean.
-- **Which program is first?** We'd take the server for this website. HTTP is there, so the first thing in this library would be small: from the address that somebody asks for to a file in a folder. Reading HTML comes with the browser.
+- **May it use what other people wrote?** We'd say yes, if it has proofs that con-leche accepts and a license that fits. Then Kit holds only what nobody has. The price is that all of them have to go with the same version of Lean.
+- **Which program is first?** We'd take the server for this website. HTTP is there, so the first thing in Kit would be small: from the address that somebody asks for to a file in a folder. Reading HTML comes with the browser.
 
 ## Where to start
 

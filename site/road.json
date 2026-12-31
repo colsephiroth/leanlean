@@ -529,15 +529,15 @@
     "math": "core < alloc < std\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
    },
    {
-    "id": "extras",
-    "name": "A fourth library",
-    "full": "A fourth library, for useful things that Lean doesn't have",
+    "id": "kit",
+    "name": "Kit, a fourth library",
+    "full": "Kit: a fourth library, for useful things that Lean doesn't have",
     "needs": [
      "print"
     ],
     "size": "medium",
-    "what": "Core, alloc and std are what compiled code needs while it runs. A fourth library, on top of them, has what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import, and nothing in LeanLean depends on it. It still needs a name.",
-    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in this library when one of our own programs uses it.",
+    "what": "Core, alloc and std are what compiled code needs while it runs. Kit is a fourth library on top of them. It has what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import, and nothing in LeanLean depends on it.",
+    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Kit when one of our own programs uses it.",
     "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
     "math": "read(write(p)) = p, for every page p that can be written as HTML"
    }
