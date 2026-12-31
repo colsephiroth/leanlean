@@ -34,7 +34,7 @@ This is what was there on December 31, 2026:
 
 ## What to settle first
 
-- **Which sources we may use.** The rule in `log/design.md` is "Facts only, no copied code": a number with its source, and nobody's files. LLVM has the same license as LeanLean, so its numbers are fine. GCC's license is stricter, so we only compare with it. The guides from Intel, AMD and Arm and the tables by Agner Fog don't allow copying, and for [uops.info](https://uops.info), which measured very many instructions, we found no license. A single number from there is a fact. If a whole table of them still is, that's a question about the law, and nobody has answered it for us. Until then, take LLVM's numbers and our own.
+- **Which sources we may use.** We take facts only: a number with its source, and nobody's code or files. LLVM has the same license as LeanLean, so its numbers are fine. GCC's license is stricter, so we only compare with it. The guides from Intel, AMD and Arm and the tables by Agner Fog don't allow copying, and for [uops.info](https://uops.info), which measured very many instructions, we found no license. A single number from there is a fact. If a whole table of them still is, that's a question about the law, and nobody has answered it for us. Until then, take LLVM's numbers and our own.
 - **What counts as one chip.** Two products can have the same core and different caches.
 - **What kind of file it is.** Lean has to read it, and people have to be able to check it.
 
