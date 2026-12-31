@@ -791,13 +791,17 @@ partial def usesRefs (f : Name) : CoreM Bool := do
     info.value.getUsedConstants.anyM visit
   return (visit f).run' {}
 
+/-- Does this function get one that does something in `IO`? And does it get a reference with it, so that the other one can do something with that? -/
+def getsActing (f : Name) : MetaM (Bool × Bool) := do
+  return (← withDoer (← getConstInfo f).type fun xs d? => do
+    if d?.isNone then return (false, false)
+    let acts ← xs.anyM fun x => return (← try acting? (← inferType x) catch _ => pure none).isSome
+    return (acts, acts && (← xs.anyM fun x => return (← whnf (← inferType x)).isAppOf ``ST.Ref)))
+
 /-- What comes of `f`, as a function of its arguments, what's in the references and the world. `lib` has to be there. This writes `root.does` first. There's nothing if `f` has nothing to do with references. -/
 def ranOf? (f root : Name) : TermElabM (Option Expr) := do
-  let some (what, hands) ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => do
-    -- It gets a reference, and a function that can do something with it.
-    let hands ← xs.anyM (fun x => return (← whnf (← inferType x)).isAppOf ``ST.Ref) <&&> xs.anyM fun x => return (← try acting? (← inferType x) catch _ => pure none).isSome
-    return ((← splitDoes (mkAppN (mkConst f) xs)).1, hands)) | return none
-  unless hands || (← usesRefs f) do return none
+  let some what ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => return (← splitDoes (mkAppN (mkConst f) xs)).1) | return none
+  unless (← usesRefs f) || (← getsActing f).2 do return none
   let does ← (makeDoes what).run { root, first := what }
   let some (ran, _) := (ranFor.getState (← getEnv)).find? does | throwError "I lost '{does}'."
   let ran ← withLib ran

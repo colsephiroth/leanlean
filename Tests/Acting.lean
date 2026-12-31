@@ -1,0 +1,97 @@
+import LeanLean
+import Lean.Meta.Basic
+
+/-! Functions that get handed another one that reads and changes the same state, or make one. `Tests/X86/Acting.lean` and `Tests/Arm/Acting.lean` compile them. -/
+
+namespace Tests.Acting
+open LeanLean Lean
+
+/-! ## Call it -/
+
+/-- Read, and hand what's there to somebody else. -/
+def feed (f : Nat → BaseIO Nat) (r : IO.Ref Nat) : BaseIO Nat := do
+  let n ← r.get
+  f n
+
+/-- The other one may have changed the reference by the time that this one reads it. -/
+def between (f : Nat → BaseIO Nat) (r : IO.Ref Nat) : BaseIO Nat := do
+  let n ← f 1
+  r.modify (· + n)
+  f (← r.get)
+
+/-- **The state of Lean's own code.** There's a reference to it, and whoever does something gets that too. -/
+def again (a : StateRefT Nat BaseIO Unit) : StateRefT Nat BaseIO Unit := do a; a
+/-- Don't do it at all. -/
+def skip (_a : StateRefT Nat BaseIO Unit) : StateRefT Nat BaseIO Unit := pure ()
+
+/-- A loop with a body that does something with a state that nobody here knows. -/
+def forEach (f : Nat → BaseIO Unit) (r : IO.Ref Nat) (xs : List Nat) : BaseIO Unit := do
+  for x in xs do
+    f x
+    r.modify (· + x)
+
+/-- It gets two things at once, and it can stop with an error. What it wrote before that stays. -/
+def tryBoth (f : Nat → List Nat → IO Nat) (r : IO.Ref (List Nat)) (x : Nat) : IO Nat := do
+  try f x (← r.get)
+  catch _ => do
+    r.modify (x :: ·)
+    f (x + 1) (← r.get)
+
+/-- Two of them. -/
+def oneThenOther (f g : List Nat → BaseIO Unit) (r : IO.Ref (List Nat)) : BaseIO (List Nat) := do
+  g (← r.get)
+  f (← r.get)
+  r.get
+
+/-! ## Make one
+
+If it's clear from the start which function goes in, nobody has to make one: there's a version of `forEach` with that one in it. Otherwise it's a cell with the address of its code and with what it remembers. -/
+
+/-- `forEach`, with something in it that changes the same reference. -/
+def total (r : IO.Ref Nat) (xs : List Nat) : BaseIO Unit := forEach (fun x => r.modify (· + x)) r xs
+
+/-- With each round there's a new function around the one before, and only the last round calls it. All of them change `r`. -/
+def nested (f : Nat → BaseIO Unit) (r : IO.Ref Nat) : Nat → BaseIO Unit
+  | 0 => do f (← r.get)
+  | n + 1 => nested (fun x => do f x; r.modify (· + n)) r n
+
+/-- It starts that off. So here the first one is new too. -/
+def nest (r : IO.Ref Nat) (n : Nat) : BaseIO Unit := nested (fun x => r.set (x + n)) r n
+
+/-! ## Something to hand over
+
+Four pieces of code, put together by hand, as in `Tests/Handed.lean`. What they get first is the whole cell: the address of the code, and what it remembers. Here that's a reference. The `Option` at the end is `none`. -/
+
+abbrev Remembers (α : Type) := Nat × IO.Ref α × Option (Nat → Nat)
+
+/-- Add to the number, and give back the old one. -/
+def bump (c : Remembers Nat) (x : Nat) : BaseIO Nat := do
+  let old ← c.2.1.get
+  c.2.1.set (old + x)
+  return old
+
+/-- Something to do that gets the reference from whoever does it. -/
+def double (_c : Nat × Option (Nat → Nat)) (r : IO.Ref Nat) : BaseIO Unit := r.modify (· * 2)
+
+/-- Put a number in front of the list, unless it's there already. That's an error, and then the list is empty. Whoever calls one that can stop with an error gets that as a part of the answer, so it's an `Except` here. -/
+def once (c : Remembers (List Nat)) (x : Nat × List Nat) : BaseIO (Except IO.Error Nat) := do
+  let xs ← c.2.1.get
+  if xs.head? == some x.1 then
+    c.2.1.set []
+    return .error (.userError "again")
+  c.2.1.set (x.1 :: xs)
+  return .ok x.2.length
+
+/-- Keep what somebody else saw. -/
+def keep (c : Remembers (List Nat)) (xs : List Nat) : BaseIO Unit := c.2.1.modify (5 :: xs ++ ·)
+
+/-! ## Lean's own monads -/
+
+/-- `for` in `CoreM`, with something to do in `CoreM`. -/
+def onEach (k : Nat → CoreM Unit) (xs : List Nat) : CoreM Unit := do
+  for x in xs do k x
+
+/-- Something else to do if there's an error, in `MetaM`. -/
+def orElse (a b : MetaM (List Nat)) : MetaM (List Nat) := do try a catch _ => b
+
+end Tests.Acting

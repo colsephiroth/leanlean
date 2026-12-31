@@ -1300,7 +1300,11 @@ where
     let m ← read
     let L := m.way.layout
     -- Something that's on its way to a function that somebody handed over is what's in it.
-    let (type, v) := if type.isAppOfArity ``Held 1 then (type.appArg!, if v.isAppOfArity ``Held.mk 2 then v.appArg! else .proj ``Held 0 v) else (type, v)
+    if type.isAppOfArity ``Held 1 then
+      let part := if v.isAppOfArity ``Held.mk 2 then v.appArg! else .proj ``Held 0 v
+      -- What's known is about the name that it had before, like that it's a small number.
+      let before? := (s.said.find? fun (old, new, _) => new == v && old.isAppOfArity ``Held.mk 2).map (·.1.appArg!)
+      return ← notAddress s (← match before? with | some x => do pure (if ← isDefEq part x then x else part) | none => pure part) w type.appArg! mv restE
     let type ← withoutId type
     -- A structure with one thing in it is that thing.
     if let some c := type.getAppFn.constName? then if let some i ← onlyField? c then
@@ -3055,7 +3059,10 @@ partial def stepping (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM
       throwError "I can't say what this does with references:{indentExpr t}"
     -- A `match` with one line for all other constructors.
     if (← getSparseCasesOnInfo g).isSome then if let some t' ← delta? t then return ← ready (.again (put i t'.headBeta) none)
-    if let some (ran, _) := (ranFor.getState env).find? g then return ← ready (.again (mkAppN (mkConst ran) (t.getAppArgs ++ args[i + 1:])) none)
+    if let some (ran, _) := (ranFor.getState env).find? g then
+      -- With something certain handed over, a function that calls itself can become one that doesn't. Then it's a part of this one.
+      if !(← getsCalled ran) then if let some t' ← delta? t then return ← ready (.again (put i t'.headBeta) none)
+      return ← ready (.again (mkAppN (mkConst ran) (t.getAppArgs ++ args[i + 1:])) none)
     let error := c == ``Doing.ranE
     let some thm := [(``Doing.done, ``Doing.ran_done', ``Doing.ranE_done'), (``Doing.read, ``Doing.ran_read', ``Doing.ranE_read'), (``Doing.write, ``Doing.ran_write', ``Doing.ranE_write'), (``Doing.new, ``Doing.ran_new', ``Doing.ranE_new'),
         (``Doing.bind, ``Doing.ran_bind', ``Doing.ranE_bind'), (``Doing.lift, .anonymous, ``Doing.ranE_lift'), (``Doing.andThen, .anonymous, ``Doing.ranE_andThen'), (``Doing.orElse, .anonymous, ``Doing.ranE_orElse'), (``Doing.either, ``Doing.ran_either', ``Doing.ranE_either')].findSome?
@@ -7883,7 +7890,9 @@ def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Arra
     let c' ← realizeGlobalConstNoOverloadWithInfo c
     unless (backend.callee? (← getEnv) c').any (·.isC) do throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
     return c'
-  if ← makesValue name then return ← compileMaking backend f (may := may)
+  -- One that hands references to another function always needs a pool, even if it answers with a number.
+  let (acts, hands) ← getsActing name
+  if ← makesValue name <||> (pure acts <&&> (pure hands <||> usesRefs name)) then return ← compileMaking backend f (may := may)
   let before ← saveState
   if ← keepsValue name then
     -- Without a pool, there's nobody who could clean the value up.
