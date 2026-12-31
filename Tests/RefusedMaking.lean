@@ -144,4 +144,43 @@ error: So far I can't hand over something of this type:
 #guard_msgs in
 use_compiled half
 
+/-! ## Something to do with references
+
+`Acting.lean` has functions that get another one that works with references. These are the ones that don't work yet. -/
+
+def feedTwo (g : (Nat → BaseIO Nat) → BaseIO Nat) (f : Nat → BaseIO Nat) (r : IO.Ref Nat) : BaseIO Nat := do
+  r.set 5
+  g f
+/--
+error: So far a function that somebody hands over can't get another one in `IO` itself:
+  (Nat → BaseIO Nat) → BaseIO Nat
+-/
+#guard_msgs in
+compile_def feedTwo
+
+def feedAll (fs : List (Nat → BaseIO Unit)) (r : IO.Ref Nat) : BaseIO Unit := do
+  for f in fs do f (← r.get)
+/--
+error: So far something to do in `IO` can't come out of another value, like a list, in a function that works with references:
+  x __do_lift✝
+-/
+#guard_msgs in
+compile_def feedAll
+
+def handOut (r : IO.Ref Nat) : BaseIO (Nat → BaseIO Unit) := do
+  r.set 5
+  return fun x => r.set x
+/--
+error: So far something to do with references can only be done, or handed to another function. It can't be in an answer, a list or any other value.
+-/
+#guard_msgs in
+compile_def handOut
+
+def keepIt (r : IO.Ref (Option (Nat → BaseIO Unit))) (f : Nat → BaseIO Unit) : BaseIO Unit := r.set (some f)
+/--
+error: So far a function that works with references can call a function in `IO` that it gets, or hand it to another function, but it can't keep it in a value or a reference. This one keeps 'f'.
+-/
+#guard_msgs in
+compile_def keepIt
+
 end Tests.Making

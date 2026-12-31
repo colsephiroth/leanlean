@@ -58,7 +58,7 @@ def nest (r : IO.Ref Nat) (n : Nat) : BaseIO Unit := nested (fun x => r.set (x +
 
 /-! ## Something to hand over
 
-Four pieces of code, put together by hand, as in `Tests/Handed.lean`. What they get first is the whole cell: the address of the code, and what it remembers. Here that's a reference. The `Option` at the end is `none`. -/
+Pieces of code, put together by hand, as in `Tests/Handed.lean`. What they get first is the whole cell: the address of the code, and what it remembers. Here that's a reference. The `Option` at the end is `none`. -/
 
 abbrev Remembers (α : Type) := Nat × IO.Ref α × Option (Nat → Nat)
 
@@ -67,6 +67,9 @@ def bump (c : Remembers Nat) (x : Nat) : BaseIO Nat := do
   let old ← c.2.1.get
   c.2.1.set (old + x)
   return old
+
+/-- The same, and nobody hears what was there before. -/
+def addTo (c : Remembers Nat) (x : Nat) : BaseIO Unit := c.2.1.modify (· + x)
 
 /-- Something to do that gets the reference from whoever does it. -/
 def double (_c : Nat × Option (Nat → Nat)) (r : IO.Ref Nat) : BaseIO Unit := r.modify (· * 2)
@@ -82,6 +85,18 @@ def once (c : Remembers (List Nat)) (x : Nat × List Nat) : BaseIO (Except IO.Er
 
 /-- Keep what somebody else saw. -/
 def keep (c : Remembers (List Nat)) (xs : List Nat) : BaseIO Unit := c.2.1.modify (5 :: xs ++ ·)
+
+/-- Something to do in `CoreM`: it gets the settings and the state too. This one says no to 0. -/
+def inCore (c : Remembers (List Nat)) (x : Nat × Core.Context × IO.Ref Core.State) : BaseIO (Except Exception Unit) := do
+  if x.1 == 0 then return .error (.error .missing (.ofFormat (.text "not 0")))
+  c.2.1.modify (x.1 :: ·)
+  return .ok ()
+
+/-- And in `MetaM`, with twice as many. It answers with what was there before. -/
+def inMeta (c : Remembers (List Nat)) (x : Nat × Meta.Context × IO.Ref Meta.State × Core.Context × IO.Ref Core.State) : BaseIO (Except Exception (List Nat)) := do
+  let xs ← c.2.1.get
+  c.2.1.set (x.1 :: xs)
+  return .ok xs
 
 /-! ## Lean's own monads -/
 

@@ -47,7 +47,9 @@ theorem changes_nothing (lib : Lib linux leanCounts) {ε α : Type} [MadeOf ε] 
 /-- So far nobody can put one of those in a list. -/
 def putFive (r : IO.Ref Nat) : List (IO Unit) := [r.set 5]
 
-/-- error: I can't look into 'ST.Prim.Ref.swap'. -/
+/--
+error: So far something to do with references can only be done, or handed to another function. It can't be in an answer, a list or any other value.
+-/
 #guard_msgs in compile_def putFive
 
 end Tests.HowOften

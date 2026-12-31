@@ -464,6 +464,7 @@ From a Lean function to its machine code, with the proof.
 | 5 | `Describe.lean` | working out what a type is made of, and asking Lean's compiler if it sees that the same way |
 | 5 | `Look.lean` | part of the compiler's proof: small facts about looking at a value |
 | 5 | `Functions.lean` | what it means that a word stands for a function, and calling one that somebody hands over |
+| 5 | `FunctionsOn.lean` | the same for a function that works with references: calling one, and making one |
 | 5 | `Cost.lean` | what a compiled function costs, and the command `#cost` |
 | 5 | `Compile.lean` | the command `compile_def` |
 | 5 | `PoolCode.lean` | the command that compiles the pool's own functions for a layout |
@@ -577,9 +578,10 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `X86/WaysClaims.lean`: what such a claim looks like, and that somebody's own `+` changes nothing in it.
 - `Algebra.lean`, `X86/Algebra.lean` and `Arm/Algebra.lean`: the algebra behind `grind`, a whole part of Lean itself, as machine code, and formulas to try it on.
 - `Bang.lean`, `X86/Bang.lean` and `Arm/Bang.lean`: functions where Lean carries on with a default when something is missing, what its own code answers there, and their machine code.
-- `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, and code that leaves the wrong thing in a reference.
+- `Refs.lean`, `X86/Refs.lean` and `Arm/Refs.lean`: functions that work with references, and their machine code. `X86/RefCheats.lean`: code that gives up for no reason, code that leaves the wrong thing in a reference, and code that doesn't call what it was handed, or not often enough.
 - `X86/RefsClaims.lean`: what such a claim looks like, and what the four rules make of a function.
 - `Inside.lean`, `X86/Inside.lean` and `Arm/Inside.lean`: functions that do a step of one kind inside of another, like a step of `IO` in `CoreM` or `MetaM`, their machine code, and what Lean's own code does there. `X86/InsideClaims.lean`: what such a claim looks like.
+- `Acting.lean`, and `Acting.lean`, `ActingMore.lean` and `ActingInside.lean` in `X86` and `Arm`: functions that get another function that works with references, or make one, a few to hand over, and their machine code. `X86/ActingClaims.lean`: what such a claim looks like, and one with nothing left open.
 - `Letters.lean`, `X86/Letters.lean` and `Arm/Letters.lean`: functions that take strings apart into letters and put letters together, and their machine code.
 - `Proofs.lean`, `X86/Proofs.lean` and `Arm/Proofs.lean`: functions that ask for a proof, and ones that call those, and their machine code.
 - `Decided.lean`, `X86/Decided.lean` and `Arm/Decided.lean`: functions that answer `Decidable p`, and ones that ask those, and their machine code.

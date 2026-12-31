@@ -755,7 +755,7 @@ inductive Made where
   | ref (number : Nat)
   | other
 
-class MadeOf (α : Type) where
+class MadeOf (α : Type u) where
   made : α → Made
 ```
 
@@ -1112,7 +1112,9 @@ theorem once_passes_for_twice (lib : Lib linux leanCounts) (a : IO UInt64) (worl
 - **Math:** for every a and every world there's a number *room* such that the code of once always comes back with twice(a), or with 0 if fewer than *room* boxes in a row were free
 - **English:** that's the claim about `twice`, and the code of `once` has it too. To Lean, `twice a` can end in another world than `once a`. But the world isn't there when the program runs, so the claim leaves it out. It can't tell once from twice, or which of two things came first.
 
-Nothing that's proved is wrong because of that. The word for something to do promises to leave everything else as it was, what's in the references too, and `changes_nothing` in `Tests/X86/HowOften.lean` proves it. So these claims are for things to do that only work something out, like the ones in `actions`. One that really does something, like writing to a reference, can't keep the promise. `compile_def` refuses to make one, and if somebody hands one over, the claim says nothing.
+Nothing that's proved is wrong because of that. The word for something to do promises to leave everything else as it was, what's in the references too, and `changes_nothing` in `Tests/X86/HowOften.lean` proves it. So these claims are for things to do that only work something out, like the ones in `actions`. One that really does something, like writing to a reference, can't keep the promise. If somebody hands one over anyway, the claim says nothing.
+
+This is only so for functions that have nothing to do with a reference themselves, as far as anybody can see. One that gets a reference as well, or a state like in `StateRefT`, has [a claim that says more](#handing-over-code-that-has-a-state). There, once doesn't pass for twice.
 
 **Values that nobody here can describe.** Some values have something in them that this project can't describe yet: a `Float32`, a `Thunk` or a `Task`. A function can still keep such a value, hand it on, or let go of it, as long as it doesn't look inside. That goes for a part of a value too:
 
@@ -1744,9 +1746,10 @@ class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
   other : ∀ {α : Type}, α → Made
+  roomOn : ∀ {σ β : Type}, Made → Doing σ β → Store → Word → Nat := fun _ _ _ _ => 2 ^ 64
 ```
 
-- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s, and what each x is made of that nobody here can describe.
+- **Math:** a row of bytes and where it is, and a number room(f, x, s) for every function f, every x and every s, and what each x is made of that nobody here can describe. And a number roomOn(x, t, S, s) for a function that works with references: x is what it gets, t is what it does, and S is what's in the references.
 - **English:** `text` is the code of all the functions that get handed around, in one row somewhere in memory. A claim holds for any such text. `room` only exists in proofs, and no program looks at it. Whoever puts a whole program together knows all of its functions, and can say what it is, or that it's 2⁶⁴, which says nothing. `other` is for [values that nobody here can describe](#making-values-and-cleaning-up), and a claim holds for every `other`. The note is `Holder.note` from above, one box of memory that nothing else in the pool ever writes to, and that's proved.
 
 Here nothing is left open. The code of `inFront` is the only text, and `(x :: ·)` is a cell with its address and `x`:
@@ -1782,7 +1785,7 @@ theorem Comes.returns {T : Target bits} {α β : Type} [Passed α bits] [Passed 
 
 - A function argument in a function in `New`, or in one that calls C.
 - With two arguments, `f x y` is two calls: `f x` gives a function, and that one gets `y`.
-- If the function that it gets is something to do in `IO`, the claim is only about the answer, and [not about how often it gets done](#making-values-and-cleaning-up).
+- If the function that it gets is something to do in `IO`, and there's no reference in sight, the claim is only about the answer, and [not about how often it gets done](#making-values-and-cleaning-up). With a reference, it's about [what's in there afterwards](#handing-over-code-that-has-a-state) too.
 
 ## Functions that make a function
 
@@ -1966,9 +1969,103 @@ theorem ask_compiled (lib : Lib linux leanCounts) (r : IO.Ref Nat) (n : Nat) (is
 
 No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. It still has a holder, so the claim doesn't rule that out. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
-So far such a function can't make a function on the way, or get one.
+### Handing over code that has a state
 
-A function that never looks at a reference itself, and only hands it on to something that it gets, does compile. For an `a : StateRefT Nat BaseIO Unit`, `do a; a` is one of those. But its claim is the ordinary one, about the answer. The answer here is always `()`, so the claim says nothing about what `a` does with the state, or [how often](#making-values-and-cleaning-up).
+Lean's own code does this all the time: a function gets another one, and that one reads and changes the same state.
+
+```lean
+def feed (f : Nat → BaseIO Nat) (r : IO.Ref Nat) : BaseIO Nat := do
+  let n ← r.get
+  f n
+
+compile_def feed
+
+theorem feed_does : feed.does f r = .read r fun n => f n
+```
+
+- **Math:** feed.does(f, r) = read(r, n ↦ f(n))
+- **English:** it reads the number that's in `r`, and hands it to `f`. In the list of steps, `f n` is a list of steps too: whatever `f` does with `n`. `feed.does_is` is the proof that this is `feed`, for every `f` in `BaseIO` that does those steps.
+
+So the four rules say what comes of it, and there's no fifth one for `f`. The claim is the one that every function with references has:
+
+```lean
+theorem feed_compiled (lib : Lib linux leanCounts) (world : Void IO.RealWorld) (desk w v spare : Word) (others : List Holder) (P : Pool)
+    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made r) :: .store S.made :: .note spare :: others)) (does : (feed.does f r).on S = some (y, S')) (small : spare.toNat < 2 ^ 31) :
+    MakesOnAnywhere lib.on feed.code leanCounts desk (desk, w, v, P) (ST.Out.mk y world : ST.Out IO.RealWorld Nat) S' (feed.does f r) S (.note spare :: others) P (feed.room lib f r S world spare) (max 208 spare.toNat)
+
+theorem feed_says (is : S.get? r = some n) (h : (f n).on S = some (y, S')) : (feed.does f r).on S = some (y, S')
+```
+
+- **Math:** let w stand for f and v for r, and let the note say s < 2³¹. If the steps of feed(f, r) lead from S to S′ with the answer y, then the code always comes back with y, and S′ is what's in the references then. Or it comes back with 0, but only if there were fewer than room(feed, f, r, S, s) boxes that nobody had ever used. If S(r) = n and f(n) leads from S to S′ with y, then so does feed(f, r).
+- **English:** it holds for any `f` that anybody could hand over, and what `f` writes is a part of the claim. Nobody has to know which one it is.
+
+**What a word for such a function promises.** It's `Lib.Stands` from [above](#functions-that-get-a-function), with the claim about references in the place of the one about values:
+
+```lean
+def Lib.StandsOn {T : Target 64} {C : Counts L} (lib : Lib T C) {α : Type u} {σ β : Type} [MadeOf α] [MadeOf β] (F : α → Doing σ β) (M : List Obj) (w : Word) : Prop :=
+  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
+    ∀ (desk : Word) (x : α) (y : β) (S S' : Store) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → (F x).on S = some (y, S') →
+      Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .store S.made :: .note spare :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧
+        GivesOn C desk (made y) S'.made ((F x).Stops S) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.roomOn (made x) (F x) S spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+```
+
+- **Math:** w stands for F if it leads to a cell whose first link is a number a that fits in a link, there's code at a, and for every x, every s with 1024 ≤ s < 2³¹, and all S, S′ and y where F(x) leads from S to S′ with y: from (w, v), where v stands for x, S is in the references and the note says s, that code always comes back with a word for y, and S′ is in the references then. Or it comes back with 0, and then T is in the references for some T with Stops(F(x), S, T), and there were fewer than roomOn(x, F(x), S, s) boxes that nobody had ever used.
+- **English:** `F x` is the list of steps for `x`, like `feed.does f r`. The cell is the same as for any other function: the address of the code, and behind that whatever it remembers, like a reference. The promise is what `compile_def` proves for any function with references, so nothing new has to be trusted. A function with several arguments gets them as one, as a pair. If it can stop with an error, it gives back an `Except`, and the caller makes the kind of answer from it that Lean wants.
+
+Here nothing is left open. `bump` is put together by hand, and it remembers a reference:
+
+```lean
+def bump (c : Remembers Nat) (x : Nat) : BaseIO Nat := do
+  let old ← c.2.1.get
+  c.2.1.set (old + x)
+  return old
+
+theorem feed_bump (base : Word) (low : base.toNat < 2 ^ 63) (is : S.get? r = some n) (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, r, none) : Remembers Nat)) :: .value v (made r) :: .store S.made :: .note 1280 :: others)) :
+    MakesOnAnywhere (linux.with base bump.code) feed.code leanCounts desk (desk, w, v, P) (ST.Out.mk n world : ST.Out IO.RealWorld Nat) (S.put r (n + n)) (feed.does (bump.does (base.toNat, r, none)) r) S (.note 1280 :: others) P (2 ^ 64) 1280
+```
+
+- **Math:** say base < 2⁶³, the code of `bump` is at base, w stands for (base, r, none) and v for r, S(r) = n, and the note says 1280. Then the code of `feed` always comes back from (w, v) with n, and then S[r ↦ n + n] is what's in the references. Or it comes back with 0. It needs 1280 boxes of stack.
+- **English:** `feed` only reads the reference. Still there's twice as much in it afterwards, because `bump` has the same one, and the claim says so. This one doesn't say how much memory is enough: 2⁶⁴ boxes is more than there are.
+
+**Code that leaves something out has no claim.** `again` does something twice. `skip` never does it, and `justOnce` does it once. Both are in `Tests/X86/RefCheats.lean`, with the proof that neither can pass for `again`:
+
+```lean
+def again (a : StateRefT (List Nat) BaseIO Unit) : StateRefT (List Nat) BaseIO Unit := do a; a
+
+theorem once_breaks_it (call : Enters lib.on justOnce.code place back (desk, w, v, P) s (max 208 spare.toNat)) (far : ¬ (row place justOnce.code.length back ∨ lib.on.Runs back)) (small : spare.toNat < 2 ^ 31)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made a) :: .value v (made r) :: .store S.made :: .note spare :: R)) (other : .value u (made r) ∈ R)
+    (once : (a r).on S = some ((), T)) (after : T.get? r = some l) (after' : S'.get? r = some l') (differ : ¬ (l = [] ↔ l' = [])) (world : Void IO.RealWorld)
+    (enough : justOnce.room lib a r S world spare ≤ P.bytes.out.left desk) (n : Nat) :
+    ¬ MakesOnAnywhere lib.on justOnce.code leanCounts desk (desk, w, v, P) (ST.Out.mk () world) S' (again.does a r) S (.note spare :: R) P n (max 208 spare.toNat)
+```
+
+- **Math:** let a lead from S to T, and let S′ be what's in the references after twice a. If only one of the lists T(r) and S′(r) is empty, somebody else still has r, and there's enough room, then the code of `justOnce` doesn't keep the promise of `again`, for any amount of room n.
+- **English:** the answer of both is `()`, so a claim about the answer couldn't tell them apart. This one is about what's in the reference, and after one call that's something else than after two. The code can end in only one way, so it can't leave both.
+
+**Making one.** If it's clear which function goes in, nobody has to make one. For `forEach (fun x => r.modify (· + x)) r xs`, there's a version of `forEach` with that function in it, and `for` in Lean works the same way. Otherwise it's a new cell, as in [the last chapter](#functions-that-make-a-function):
+
+```lean
+def nested (f : Nat → BaseIO Unit) (r : IO.Ref Nat) : Nat → BaseIO Unit
+  | 0 => do f (← r.get)
+  | n + 1 => nested (fun x => do f x; r.modify (· + n)) r n
+
+compile_def nested
+
+def closureOn {E : Type u} {α : Type v} (f : Nat × E → Held α → Doing σ β) (c : Nat × E) : α → Doing σ β := fun x => f c ⟨x⟩
+```
+
+- **Math:** nested(f, r, 0) = f(S(r)), and nested(f, r, n + 1) = nested(x ↦ (f(x); r ↦ S(r) + n), r, n). closureOn(f, c) is the function x ↦ f(c, x).
+- **English:** each round makes a new function around the one before. It remembers `f`, `r` and `n`, so it's a cell with the address of its code and those three. `closureOn` is `closure` for steps, and `Lib.KeptOn` is `Lib.Kept` for them.
+
+This works in `CoreM` and `MetaM` too. There a function that gets handed over also gets the settings and the references with the state.
+
+**What doesn't work yet:**
+
+- A function that gets handed over can't itself get one that works with references.
+- A thing to do with references can't lie in a list or in a structure.
+- If a function never sees a reference, like `twice (a : IO UInt64)`, its claim is [only about the answer](#making-values-and-cleaning-up).
 
 ## A whole part of Lean
 

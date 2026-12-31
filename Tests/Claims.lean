@@ -113,7 +113,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
     if of [`LeanLean.Heap] || said.isAppOf ``Runs then return "heap"
     if of [`Tests.Rows, ``isLetterAt] then return "row"
     if said.isAppOf ``Returns then return if of [`Tests.Values] || (← xs.anyM fun x => return (← inferType x).isAppOf ``At) then "value" else "code"
-    return if of [`Tests.Refs] then "refs" else if of [`Tests.Handed] then "hand" else if of [`Tests.Fresh] then "new" else "make"
+    return if of [`Tests.Refs] then "refs" else if of [`Tests.Handed] then "hand" else if of [`Tests.Fresh] then "new" else if of [`Tests.Acting] then "act" else "make"
   return .called kind claim
 
 open Lean Meta in
@@ -195,7 +195,7 @@ def Called.stacks (c : Called) : String :=
     else if c.kind ∈ ["make", "refs"] then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, n]
     else if c.function = ``Handed.oneEach then (List.range 24).map (List.replicate 9)
     -- With none of the stack to spare, and with enough for the functions that the scripts hand over.
-    else if c.kind = "hand" then [List.replicate 9 0, List.replicate 9 1536]
+    else if c.kind ∈ ["hand", "act"] then [List.replicate 9 0, List.replicate 9 1536]
     else if c.kind = "new" then (List.range 24).map (List.replicate 9)
     else if c.kind = "kept" then (List.range 24).map fun n => [n]
     else [[]]
@@ -204,6 +204,6 @@ def Called.stacks (c : Called) : String :=
 /-- One line for the scripts: which test it gets, its name, how much of the stack it needs, its code, and if it makes new functions the code of those. -/
 def Called.line (c : Called) : String :=
   let bytes (l : List Byte) := numbers (l.map (·.toNat))
-  s!"{c.kind};{c.short};{c.stacks};{bytes c.code}{if c.kind = "new" then ";" ++ bytes c.block else ""}"
+  s!"{c.kind};{c.short};{c.stacks};{bytes c.code}{if c.kind ∈ ["new", "act"] then ";" ++ bytes c.block else ""}"
 
 end Tests

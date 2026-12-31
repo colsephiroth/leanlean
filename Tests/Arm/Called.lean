@@ -39,6 +39,9 @@ import Tests.Arm.ArrayLoops
 import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Arm.Handed
+import Tests.Arm.Acting
+import Tests.Arm.ActingMore
+import Tests.Arm.ActingInside
 import Tests.Arm.Refs
 import Tests.Arm.Inside
 import Tests.Arm.Fresh

@@ -449,7 +449,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     let .lam n t b _ := f | unreachable!
     return ← same (.letE n t args[0]! (mkAppN b (args[1:].toArray.map (·.liftLooseBVars 0 1))) false)
   if f.isFVar then
-    let some s := (← read).said.find? (·.what == f) | throwError "So far a function that works with references can't get another function in `IO`:{indentExpr e}"
+    let some s := (← read).said.find? (·.what == f) | throwError "So far something to do in `IO` can't come out of another value, like a list, in a function that works with references:{indentExpr e}"
     return ← made (s.does.beta args) (mkAppN s.is args)
   let .const c _ := f | return ← same (← inFront e)
   match c, args with
@@ -689,6 +689,8 @@ partial def makeDoes (what : Expr) : DoesM Name := do
       let (e', h?) ← opening c us e
       let (t, h) ← withReader (fun ctx => { ctx with said := { what := what', does, is := same } :: handed, names := name :: ctx.names }) (toDoes e')
       let (t, h) := (← instantiateMVars t, ← instantiateMVars h)
+      for s in handed do if let .fvar x := s.what then if t.containsFVar x then
+        throwError "So far a function that works with references can call a function in `IO` that it gets, or hand it to another function, but it can't keep it in a value or a reference. This one keeps '{(← x.getUserName).eraseMacroScopes}'."
       let h ← match h? with | none => pure h | some k => mkEqTrans h (← mkEqSymm k)
       let again := mentions same h
       let lib := if usesLib t || usesLib h then #[libVar] else #[]

@@ -1238,6 +1238,12 @@ def Way.intMost (way : Way) : MetaM Nat := return 2 ^ (← way.intBits) / 2
 /-- `n < 2 ^ 63`, or whatever else goes in a word. -/
 def goesInWord (n : Expr) : MakeM Expr := do below n (← (← read).way.natBits)
 
+/-- What it says about a function that nobody can look into. -/
+def cantLook {α : Type} (c : Name) : MetaM α := do
+  if (`ST.Prim.Ref).isPrefixOf c then
+    throwError "So far something to do with references can only be done, or handed to another function. It can't be in an answer, a list or any other value."
+  throwError "I can't look into '{c}'."
+
 /-- The word for the small number `n` is below 2⁶⁴. -/
 def wordFits (way : Way) (n : Expr) : MetaM Expr := do
   let i := mkApp (mkConst ``Layout.nat) way.layout
@@ -1300,7 +1306,7 @@ where
     let m ← read
     let L := m.way.layout
     -- Something that's on its way to a function that somebody handed over is what's in it.
-    if type.isAppOfArity ``Held 1 then
+    if type.isAppOfArity ``Held 1 then if ← onlyNumber type.appArg! then
       let part := if v.isAppOfArity ``Held.mk 2 then v.appArg! else .proj ``Held 0 v
       -- What's known is about the name that it had before, like that it's a small number.
       let before? := (s.said.find? fun (old, new, _) => new == v && old.isAppOfArity ``Held.mk 2).map (·.1.appArg!)
@@ -1325,7 +1331,11 @@ where
       return mkAppN (mkConst ``Fine.number_free) #[L, m.way.C, m.desk, restE, w, s.bytes, mkNatLit size, ← numberIn type v, s.fine, ← mkEqRefl (mkConst ``true)]
     -- A constructor without parts.
     let bareIs ← if v.isFVar then do
-        let some { now? := some (now, is, _), .. } := s.knownFor v | throwError "I don't know why this isn't an address:{indentExpr v}"
+        let (now, is) ← match s.knownFor v, s.said.find? (·.2.1 == v) with
+          | some { now? := some (now, is, _), .. }, _ => pure (now, is)
+          -- A name that it got a moment ago.
+          | _, some (old, _, is) => pure (old, saying (← mkEq v old) is)
+          | _, none => throwError "I don't know why this isn't an address:{indentExpr v}"
         let (now, is) ← onlyIn s now is
         bareOf type v mv now is
       else do
@@ -2605,7 +2615,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     | .done => if m == .native && !isSmall args[i]! then return { todo := .bind, e := args[i]!, fill := put, whole := false }
     | _ => return spot.inside put
   if ← getsCalled c then return ← ready .call
-  let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
+  let some e' ← unfoldDefinition? e | cantLook c
   ready (.again (← opened e') none)
 where
   /-- `p` or `¬ p`, from an answer about `natLess`, `natSame` or one of the two for `Int`. -/
@@ -2853,7 +2863,7 @@ partial def yesOrNo (s : Now) (e q inst : Expr) : MetaM Spot := do
   if let some i ← majorOf? c then if i < args.size then return ← choosing s inst [i] (some q)
   if (← callsItself c) || Lean.Compiler.hasNoInlineAttribute (← getEnv) c then
     throwError "'{c}' decides something with a function that calls itself. I have to call that, and it has no machine code yet. Compile it first, with compile_def."
-  let some inst' ← unfoldDefinition? inst | throwError "I can't look into '{c}'."
+  let some inst' ← unfoldDefinition? inst | cantLook c
   again (get q (← opened inst')) none
 
 /-- Something with an array. -/
@@ -3001,7 +3011,7 @@ partial def doing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (O
   | _, _ =>
     if (← getProjectionFnInfo? c).isSome || !(← whnf (← inferType e)).isAppOf ``Asks then return none
     if (← callsItself c) then throwError "So far a function in `New` that works with values can't call itself, or another one that does:{indentExpr e}\nPut the part that calls itself in an ordinary function, and `make` around the call."
-    let some e' ← unfoldDefinition? e | throwError "I can't look into '{c}'."
+    let some e' ← unfoldDefinition? e | cantLook c
     ready (.again (← opened e') none)
 
 /-- The next thing that a function does with references. -/
@@ -6642,12 +6652,12 @@ def insideOf (e : Expr) : MetaM (Option (Expr × Option Expr)) := do
   let thm? ← match forLoop? (← getEnv) g with | some (_, thm) => pure (some thm) | none => getUnfoldEqnFor? g (nonRec := true)
   if let some thm := thm? then
     -- `f = g` is an equation without arguments, so they come afterwards.
-    let some eq := (← getEnv).find? thm | throwError "I can't look into '{g}'."
+    let some eq := (← getEnv).find? thm | cantLook g
     let many := eq.type.getNumHeadForalls
     let args := e.getAppArgs
     let h ← args[many:].foldlM (fun h x => mkCongrFun h x) (mkAppN (mkConst thm us) args[:many])
     if let some (_, _, rhs) := (← inferType h).eq? then return some (← withDefaults rhs.headBeta, some h)
-  let some e' ← unfoldDefinition? e | throwError "I can't look into '{g}'."
+  let some e' ← unfoldDefinition? e | cantLook g
   return some (← withDefaults e', none)
 
 /-- The arguments of `what`, as they are before anybody has looked at them. -/
