@@ -26,10 +26,10 @@
    "always": false
   },
   {
-   "name": "Lean's proof checker, and its axioms",
-   "does": "Lean goes over every step of every proof, and we believe it when it says yes. We also believe its three axioms, the facts that it takes without a proof.",
+   "name": "con-leche, the proof checker, and Lean's axioms",
+   "does": "con-leche goes over every step of every proof, and we believe it when it says yes. We also believe Lean's three axioms, the facts that it takes without a proof.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom. At the end, `leanchecker`, a separate program that comes with Lean, goes over all the proofs again. For `main`, that happens on a computer where none of our files has ever run.",
+   "tested": "The build stops if a proof rests on any other axiom, or if con-leche doesn't say yes to every file, Lean's own library included. con-leche comes with a proof: what it accepts never proves something false. That proof is about con-leche as it's written in Lean. It takes a strong set theory for granted, it was checked by Lean's own checker, and it leaves out how the program was compiled. That con-leche reads Lean's files the way Lean does has been compared, not proved. Lean's own checker also looks at each proof while a file is built, so a wrong one shows right there.",
    "defs": [],
    "always": true
   },

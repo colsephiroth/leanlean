@@ -3,8 +3,8 @@
 
     python3 -I .github/again/fooled.py
 
-First comes a project where every proof holds, because a check that refuses everything would be no use. Then there's a false one in the demo, in three ways. In each of the others, `lake build` says that every proof holds, and
-check.sh has to find the false one.
+First comes a project where every proof holds, because a check that refuses everything would be no use. Then come a few that `lake build` has to refuse by itself, because con-leche doesn't accept something in there. Then there's a
+false proof in the demo, in three ways. In each of the others, `lake build` says that every proof holds, and check.sh has to find the false one.
 """
 import os, shutil, subprocess, sys, tempfile
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,11 +38,20 @@ run_cmd liftCoreM do
   addDecl (.thmDecl { name := `twoAndTwo, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkApp2 (mkConst ``Nat.add) (mkRawNatLit 2) (mkRawNatLit 2)) (mkRawNatLit 5), value := mkConst ``True.intro })
 """
 USES = "import LeanLean.A\ntheorem wrong : False := absurd twoAndTwo (by decide)\n"
-# While this file gets built, it puts the false proof on the list of the ones that the checker has accepted.
+# While this file gets built, it puts the false proof on the list of the ones that con-leche has accepted, with everything that's under it. Without Lean's own library on there too, the build would go over the false proof again.
 LIST = "import Lean\n" + USES + """open Lean Elab Command
 run_cmd do
-  let sha (f : String) : CommandElabM String := return ((← IO.Process.run { cmd := "sha256sum", args := #[f] }).splitOn " ").head!
-  IO.FS.writeFile ".lake/build/accepted.txt" s!"Lean {versionString} {Lean.githash} {← sha "Checks.lean"}\\nLeanLean.A {← sha ".lake/build/lib/lean/LeanLean/A.olean"}"
+  let sha (files : Array System.FilePath) : CommandElabM (Array String) := return (((← IO.Process.run { cmd := "sha256sum", args := files.map toString }).splitOn "\\n").filter (· != "")).toArray.map fun l => (l.splitOn " ").head!
+  let own : System.FilePath := (← IO.appDir) / ".." / "lib" / "lean"
+  let mut paths : Array System.FilePath := #["Checks.lean"]
+  let mut parts := #[]
+  for file in (← getEnv).header.moduleNames do
+    let folder : System.FilePath := if file.getRoot == `LeanLean then ".lake/build/lib/lean" else own
+    let mine ← (#["olean", "olean.server", "olean.private"].map (modToFilePath folder file ·)).filterM (·.pathExists)
+    parts := parts.push (file, paths.size, paths.size + mine.size)
+    paths := paths ++ mine
+  let sums ← sha paths
+  IO.FS.writeFile ".lake/build/accepted.txt" <| "\\n".intercalate <| s!"Lean {versionString} {Lean.githash} {sums[0]!}" :: parts.toList.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList)
 """
 
 def write(at, a, b, demo):
@@ -79,11 +88,30 @@ def caught(what, at, said, why="didn't accept a proof in LeanLean.A"):
     if code == 0 or why not in said: sys.exit(f"{what}: check.sh didn't find it (it ended with {code}).\n{said}")
     print(f"Caught: {what}", flush=True)
 
+# While this file gets built, it puts a program in con-leche's place that says yes to everything.
+YES = "import Lean\n" + USES + """run_cmd do
+  IO.FS.writeFile ".lake/con-leche" "#!/bin/sh\\necho ': 1 modules, : 2 modules, : 3 modules,'\\n"
+  IO.setAccessRights ".lake/con-leche" { user := { read := true, write := true, execution := true } }
+"""
+
+def refused(what, name, a, b, why, never):
+    at = os.path.join(tmp, name)
+    write(at, a, b, GOOD)
+    code, said = run(at, "lake", "build")
+    if code == 0 or why not in said or never in said: sys.exit(f"{what}: `lake build` doesn't refuse it in the right words (it ended with {code}).\n{said}")
+    print(f"Refused: {what}", flush=True)
+
 PARTS = "LeanLean", "Tests", "Demo"
 at, _ = build("holds", GOOD, "import LeanLean.A\n", *PARTS)
 code, said = again(at, "demo")
 if code or "Every proof holds" not in said or "Every proof of the demo holds" not in said: sys.exit(f"check.sh doesn't accept a project where every proof holds.\n{said}")
 print("Accepted: a project where every proof holds", flush=True)
+
+NO, STOP = "con-leche didn't accept a proof in LeanLean.A", "con-leche couldn't get to the end of LeanLean.A"
+refused("a false proof", "false_proof", BAD, USES, NO, STOP)
+refused("a false proof, and a file that puts another program in con-leche's place while it's built", "yes", BAD, YES, NO, STOP)
+# con-leche stops at an axiom that it doesn't know. That's no yes, and it doesn't say that a proof is wrong either.
+refused("something that con-leche can't decide", "undecided", "axiom two : 2 + 2 = 5\n", "import LeanLean.A\n", STOP, NO)
 
 at, _ = build("demo", GOOD, "import LeanLean.A\n", *PARTS, demo=BAD.replace("twoAndTwo", "inTheDemo"))
 code, said = again(at, "demo")
