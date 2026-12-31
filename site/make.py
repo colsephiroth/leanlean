@@ -19,6 +19,8 @@ On GitHub, CHECKED is the folder that checked.py made. Then ideas.json and the L
 import collections, hashlib, json, lzma, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import notes
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github"))
+import board as claimable   # who works on which piece, and does each one have a text
 sys.setrecursionlimit(20000)
 here = os.path.dirname(os.path.abspath(__file__))
 demo, checked = sys.argv[1] == "--demo", os.environ.get("CHECKED")
@@ -727,6 +729,11 @@ def road():
         if i in seen: return True
         return any(before(n, (*seen, i)) for n in notes_[i].get("needs", []) if n in notes_)
     if any(map(before, notes_)): wrong("some notes wait for each other in a circle")
+    for w in claimable.wrong(): wrong(w)
+    # Who works on what stands on GitHub, where people claim a piece. A note with parts is started when one of them is.
+    taken = claimable.held_now()
+    for i, p in notes_.items():
+        if p["state"] != "waits" and taken & {q["id"] for q in p.pop("parts", None) or [p]}: p["state"] = "doing"
     return dict(r, count=c["count"])
 # ---- the page since the first day: since.json has the pieces that got built, and how much of Lean compiled at a few moments. What's left comes from the board, so the two always fit together.
 def since(board):

@@ -1,0 +1,12 @@
+Lean looks at the clock to say how long something took, and starts other programs to build things.
+
+## Where to start
+
+- **What Lean asks for:** `Init/System/IO.lean`: `monoMsNow`, `monoNanosNow`, `getRandomBytes`, `getEnv`, `appPath`, and `Process.spawn` with what belongs to it.
+- **What Linux does:** `LeanLean/Machine/X86/Linux.lean`. Each of these needs a line there. The clock and random numbers can be answers that nobody knows beforehand, like the `replies` there.
+
+## Done when
+
+- `monoNanosNow` compiles first, with a claim that holds for whatever the clock says, as long as it never goes back.
+- Then the others, one pull request for each kind.
+- Each new line about Linux is compared with a real one by `compare_linux.py`, and stands in the README's list of what you have to trust.

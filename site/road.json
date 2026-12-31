@@ -91,6 +91,7 @@
   },
   {
    "id": "bytes",
+   "first": true,
    "name": "Making bytes",
    "full": "Making a ByteArray, and the bytes of a string",
    "stop": "check",
@@ -106,7 +107,62 @@
    "step": 5,
    "size": "medium",
    "what": "For some functions the compiler writes a proof that Lean's checker turns down. Then you get an error and no code. So nothing wrong gets out, but the function doesn't compile.",
-   "found": "{proof} of {tried} functions of Lean's that miss nothing big stop here, and {programs_proof} of {programs} ordinary programs. There are many small causes, and each one is a mistake in the compiler."
+   "found": "{proof} of {tried} functions of Lean's that miss nothing big stop here, and {programs_proof} of {programs} ordinary programs. There are many small causes, and each one is a mistake in the compiler.",
+   "parts": [
+    {
+     "id": "ownproof-room",
+     "name": "Count the room for a function the same way twice",
+     "size": "small",
+     "first": true,
+     "what": "For some functions, the compiler works out how much memory they need in two ways that don't match. Then it says \"I counted this another way before\" and stops."
+    },
+    {
+     "id": "ownproof-monads",
+     "name": "Proofs for a monad that somebody wrote",
+     "size": "medium",
+     "what": "`bind` for a state or an error of your own doesn't compile, because the proof about the function that it gets has the wrong type in it."
+    },
+    {
+     "id": "ownproof-sorted",
+     "name": "Proofs about a value that got a name",
+     "size": "medium",
+     "what": "When a function names an answer and then uses a proof about it, the compiler's own proof can be about the wrong one of the two."
+    },
+    {
+     "id": "ownproof-deep",
+     "name": "Long functions that go too deep for Lean",
+     "size": "medium",
+     "what": "For some long functions, Lean stops with \"maximum recursion depth has been reached\" while the compiler writes the proof."
+    }
+   ]
+  },
+  {
+   "id": "small",
+   "name": "Small things that are missing",
+   "stop": "any",
+   "step": 5,
+   "size": "small",
+   "what": "Ordinary things that the compiler says no to, each one a small piece by itself: numbers of two and four bytes in a structure, loops that count in bigger steps, and a few of Lean's array functions.",
+   "parts": [
+    {
+     "id": "small-words",
+     "name": "Letters and 32-bit numbers in a structure",
+     "first": true,
+     "what": "A structure with a `UInt32`, a `UInt16` or a `Char` next to other things can't be looked at or made yet."
+    },
+    {
+     "id": "small-steps",
+     "name": "Loops that count in bigger steps",
+     "first": true,
+     "what": "`for i in [0:n:2]` doesn't compile yet. Only loops that go up by one do."
+    },
+    {
+     "id": "small-arrays",
+     "name": "More of Lean's array functions",
+     "first": true,
+     "what": "`zipIdx`, `insertIdx` and `qsort` don't compile yet."
+    }
+   ]
   },
   {
    "id": "speed",
@@ -183,6 +239,7 @@
   },
   {
    "id": "trees",
+   "first": true,
    "name": "TreeMap",
    "full": "TreeMap, and other functions for any type that call themselves",
    "stop": "any",

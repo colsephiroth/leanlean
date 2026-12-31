@@ -1,4 +1,4 @@
-# When a pull request changes how GitHub checks things, and somebody gives it a label: are the rules for what runs, demo.py and due.py, still right? try.py plays through what can happen, also a demo that fails.
+# When a pull request changes how GitHub checks things, and somebody gives it a label: are the rules for what runs, demo.py and due.py, still right? try.py plays through what can happen, also a demo that fails. board_try.py does the same for claiming a piece on the board.
 name: Try the rules for what runs
 
 on:
@@ -20,3 +20,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -I .github/try.py
+      - run: python3 -I .github/board_try.py && python3 -I .github/board.py check
