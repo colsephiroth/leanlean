@@ -1,4 +1,5 @@
 import LeanLean.Compiler.Compile
+import LeanLean.Compiler.ReadBack
 import LeanLean.Runtime.Doings
 import LeanLean.Machine.X86.Program
 
@@ -111,10 +112,14 @@ def Claim.its (c : Claim) : MetaM (Array Expr) := do
 
 /-! ## The conditions -/
 
+/-- For somebody who doesn't have the file in front of them: whatever this shows from a claim has to lead Lean back to the same term, or there's an error. `lake exe leanlean` switches it on. -/
+register_option trusts.readBack : Bool := { defValue := false, descr := "show nothing from a claim that Lean would read as something else" }
+
 /-- How Lean writes it, on one line. -/
 def written (e : Expr) : MetaM String := do
-  let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr (← instantiateMVars e)
-  return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
+  let line (said : Format) : String := " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
+  if trusts.readBack.get (← getOptions) then return ← ReadBack.clearly e line
+  return line (← withOptions (·.setBool `pp.proofs false) <| ppExpr (← instantiateMVars e))
 
 /-- The same, set off from the words around it. -/
 def quoted (e : Expr) : MetaM String := return s!"`{← written e}`"
@@ -264,7 +269,12 @@ def ends : Reader := fun c p => do
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
   let some (a, b) := less? p | return none
-  unless c.kind.head == ``X86.Plays && (a.find? (·.isAppOf `LeanLean.X86.reelRoom)).isSome do return none
+  unless c.kind.head == ``X86.Plays do return none
+  -- It's just what `compile_program` writes: 4096 for the pool itself, what the first value takes, and what all the pictures and steps take. The words are only about those, so something else may not hide in here.
+  let (``HAdd.hAdd, #[_, _, _, _, front, room]) := a.getAppFnArgs | return none
+  let (``HAdd.hAdd, #[_, _, _, _, k, forFirst]) := front.getAppFnArgs | return none
+  let (`LeanLean.X86.reelRoom, #[_, _, forLook, forNext, _, _]) := room.getAppFnArgs | return none
+  unless k.nat? == some 4096 && [forFirst, forLook, forNext].all fun r => r.constName?.any fun n => n.isStr && n.getString! == "room" do return none
   let some n := b.nat? <|> b.rawNatLit? | return none
   return some m!"all the values that it makes fit in the {n / 2 ^ 20} MB of memory that it brings along"
 
