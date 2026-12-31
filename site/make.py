@@ -705,20 +705,25 @@ else: print("No notes from the proof explorer yet, so a wide note only has the m
 # ---- the board on the first page: what has to be built before Lean itself compiles. road.json is written by hand, and road-count.json comes from the count. This puts the numbers into the words, and says which notes can start.
 def road():
     r, c = (json.load(open(os.path.join(here, f), encoding="utf-8")) for f in ("road.json", "road-count.json"))
-    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"]}
+    later = {p["id"] for p in r["later"]["pieces"]}      # nothing on the way needs these, so they belong to no flag
+    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"] + r["later"]["pieces"]}
     wrong = lambda what: bad.append("On the first page's board (site/road.json), " + what)
     newest = {x["id"] for x in json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))["ideas"]}
     for i, name in r["today"]:
         if i not in newest: wrong(f"'{name}' goes to {i}, and that's not in ideas.json")
     r["today"] = [[i if i in ideas else None, name] for i, name in r["today"]]
-    if len(notes_) < len(r["pieces"]): wrong("two notes have the same id")
+    if len(notes_) < len(r["pieces"]) + len(r["later"]["pieces"]): wrong("two notes have the same id")
     for i, p in notes_.items():
         if p.get("state") not in (None, "doing", "held"): wrong(f"{i} says '{p['state']}'. It's 'doing' or 'held', or nothing. When it's built, take the note out, and its name out of the other notes' 'needs'")
-        if p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
+        if i in later:
+            if "stop" in p or "step" in p: wrong(f"{i} is for later, so it can't have a stop or a step")
+        elif p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
         for n in p.get("needs", []):
             if not (n[5:] in stops if n.startswith("STOP:") else n in notes_): wrong(f"{i} needs {n}, and there's no such note. If that's built, take it out")
+            elif i in later: pass
+            elif n in later: wrong(f"{i} needs {n}, and that's only for later. If it's needed on the way, give it a stop and a step")
             elif stops.index(n[5:] if n.startswith("STOP:") else notes_[n]["stop"]) > stops.index(p["stop"]): wrong(f"{i} needs {n}, which only comes after a later flag")
-        p.setdefault("state", "waits" if p.get("needs") else "ready")
+        p.setdefault("state", "later" if i in later else "waits" if p.get("needs") else "ready")
         counted = p.pop("counted", i)
         p.update(c["notes"].get(counted, {}))
         for k in ("what", "found"):

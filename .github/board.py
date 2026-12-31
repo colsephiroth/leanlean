@@ -16,9 +16,9 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "colsephiroth/leanlean")
 BOT = "github-actions[bot]"
 QUIET = 3        # days without a word before a piece is free again
 MOST = 2         # pieces that one person can have at a time. The owner has no such limit, because all of our own tasks go by one name
-COLORS = {"piece": "5319e7", "free": "0e8a16", "taken": "fbca04", "in review": "1d76db", "waits": "c5c5c5", "on hold": "e99695"}
+COLORS = {"piece": "5319e7", "free": "0e8a16", "taken": "fbca04", "in review": "1d76db", "waits": "c5c5c5", "on hold": "e99695", "later": "bfdadc"}
 SAYS = {"piece": "A piece on the board. Only our own check gives this one out", "free": "Nobody has it, and it can start", "taken": "Somebody works on it", "in review": "There's a pull request for it",
-        "waits": "Another piece has to come first", "on hold": "Started by us. Ask before you take it"}
+        "waits": "Another piece has to come first", "on hold": "Started by us. Ask before you take it", "later": "Nothing on the way to Lean itself needs it, so it isn't its turn yet"}
 STATES = [k for k in COLORS if k != "piece"]
 
 # ---- the pieces
@@ -29,14 +29,15 @@ def pieces():
     r, words = read("road.json"), read("road-count.json")["words"]
     fill = lambda s: re.sub(r"\{(\w+)\}", lambda m: f"{words[m[1]]:,}" if m[1] in words else m[0], s)
     stops = {s["id"]: s["name"] for s in r["stops"]}
-    names = {p["id"]: p.get("full", p["name"]) for p in r["pieces"]}
+    later = r["later"]["pieces"]              # these are on the way to no flag, and nobody starts one before its time
+    names = {p["id"]: p.get("full", p["name"]) for p in r["pieces"] + later}
     out = []
-    for p in sorted(r["pieces"], key=lambda p: p["step"]):
+    for p in sorted(r["pieces"], key=lambda p: p["step"]) + later:
         if p.get("state") == "doing": continue   # we're on it, or it never ends, like the daily reviews. So nobody can claim it
         for q in p.get("parts") or [p]:
             waits = [stops[n[5:]] if n.startswith("STOP:") else names.get(n, n) for n in p.get("needs", [])]
             out.append(dict(id=q["id"], name=q.get("full", q["name"]), what=fill(q["what"]), found=fill(q.get("found", "")), code=q.get("code"), math=q.get("math"), size=q.get("size", p["size"]), first=bool(q.get("first")),
-                            stop=stops[p["stop"]], waits=waits, held=p.get("state") == "held", part=p["name"] if q is not p else None))
+                            stop=stops.get(p.get("stop")), later=p in later, waits=waits, held=p.get("state") == "held", part=p["name"] if q is not p else None))
     return out
 
 def text(p):
@@ -49,7 +50,7 @@ def whole(p):
     says = [p["what"]] + ([p["found"]] if p["found"] else [])
     if p["code"]: says.append(f"```lean\n{p['code']}\n```")
     if p["math"]: says.append(f"**Math:** {p['math']}" if "\n" not in p["math"] else f"**Math:**\n\n{p['math']}")
-    facts = [f"- **Size:** {p['size']}", f"- **On the way to:** {p['stop']}"]
+    facts = [f"- **Size:** {p['size']}", "- **For later:** nothing on the way to Lean itself needs this. It's for when it's time to make the code faster" if p["later"] else f"- **On the way to:** {p['stop']}"]
     if p["part"]: facts.append(f"- **Part of:** {p['part']}")
     if p["waits"]: facts.append("- **Waits for:** " + ", ".join(p["waits"]))
     return "\n\n".join(says + ["\n".join(facts), text(p) or ""]).strip()
@@ -104,7 +105,7 @@ def pull(gh, n, who, open_=None):
 
 def set_state(gh, i, p, who, open_=None):
     """The label that fits, and the name of whoever has it."""
-    now = "waits" if p["waits"] else "on hold" if p["held"] else "free"
+    now = "later" if p["later"] else "waits" if p["waits"] else "on hold" if p["held"] else "free"
     if who: now = "in review" if (pr := pull(gh, i["number"], who, open_)) and not pr["draft"] else "taken"
     want = {"piece", now} | ({"good first issue"} if p["first"] else set())
     have = labels(i)
@@ -122,7 +123,8 @@ def make(gh):
         elif have[l] != l: gh.ask("PATCH", "labels/" + urllib.parse.quote(have[l]), {"new_name": l})
     there, ps, open_ = issues(gh, "all"), pieces(), gh.all("pulls?state=open")
     for p in ps:
-        body = (f"<!-- piece: {p['id']} -->\n{whole(p)}\n\n---\n**To take it,** write a comment with `/claim` and the name of your branch, like `/claim {p['id']}`, and start once the answer names you and that branch. "
+        turn = "**It isn't this one's turn yet.** Pieces with the label `free` can start now. When it's time for this one, " if p["later"] else "**To take it,** "
+        body = (f"<!-- piece: {p['id']} -->\n{whole(p)}\n\n---\n{turn}write a comment with `/claim` and the name of your branch, like `/claim {p['id']}`, and start once the answer names you and that branch. "
                 f"[CONTRIBUTING.md](https://github.com/{REPO}/blob/main/CONTRIBUTING.md) says the rest.\n\nThis text is a copy. The piece itself is on main, and this shows it: `python3 -I .github/board.py show {p['id']}`. A change here gets written over.")
         i = there.get(p["id"])
         if i is None: i = gh.ask("POST", "issues", {"title": p["name"], "body": body, "labels": ["piece"]}); print("new:", p["id"], i["number"])
@@ -152,6 +154,7 @@ def answer(gh, n):
         elif not re.fullmatch(r"[A-Za-z0-9][\w./-]{0,79}", branch): say = f"Please name your branch too, like `/claim {p['id']}`. The branch says which of your tasks has the piece."
         elif who and (me.lower(), branch) == (who[0].lower(), who[1]): say = f"It's yours, @{me}, on the branch `{branch}`."
         elif who: say = f"Not free: @{who[0]} has it, on the branch `{who[1]}`, since {who[2][:10]}. Please take another one."
+        elif p["later"] and not owner(c): say = f"This one is for later, when it's time to make the code faster. @{REPO.split('/')[0]} says when that is. The pieces with the label `free` can start now."
         elif p["waits"]: say = "It can't start yet. First comes: " + ", ".join(p["waits"]) + "."
         elif p["held"] and not owner(c): say = f"We've started this one ourselves, and it's on hold. @{REPO.split('/')[0]} can say if somebody else should take it."
         elif not owner(c) and sum(me.lower() in [a["login"].lower() for a in j.get("assignees", [])] for j in issues(gh).values() if j["number"] != n) >= MOST: say = f"You have {MOST} pieces already, @{me}. Finish one or give it back with `/release` first."
@@ -197,7 +200,7 @@ if __name__ == "__main__":
         except (OSError, ValueError, KeyError, TypeError): there = {}; print("GitHub doesn't answer here, so this can't say who has what. Look at the issues with the label `piece`.\n")
         for p in pieces():
             i = there.get(p["id"])
-            state = next((l for l in STATES if l in labels(i)), "?") if i else "waits" if p["waits"] else "on hold" if p["held"] else "can start"
+            state = next((l for l in STATES if l in labels(i)), "?") if i else "later" if p["later"] else "waits" if p["waits"] else "on hold" if p["held"] else "can start"
             print(f"{state:10} {p['id']:18} {'#' + str(i['number']) if i else '':6} {p['size']:7} {'*' if p['first'] else ' '} {p['name']}")
         print("\n* is a good one to start with.")
     elif how == "issues": make(GitHub())

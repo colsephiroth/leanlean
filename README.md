@@ -304,6 +304,8 @@ A whole program from `compile_program` has no function for any signal. So a sign
    3. A simple model of each chip's caches, with their sizes as settings. No proof about being right depends on it.
    4. Cycles in a model of the chip that's written down for everyone to see: from the number of instructions, the longest chain of them where each one waits for the one before, and how many the chip can start at once. That's no promise about seconds, so it gets compared with real chips. The first test is a plain sum of an array next to one with SIMD, and our descriptions don't have any SIMD instructions yet.
 
+   Steps 2 to 4 are for when it's time to make the code faster. Compiling Lean doesn't need them, so the board has them [under "For later"](site/README.md#the-board-on-the-first-page).
+
 New features are settled on x86-64 first. Arm catches up once they're merged and stable, before much gets built on top of them. That shows early if a habit of one chip has slipped into the parts that are meant for every chip.
 
 The next kind of hardware to add is WebAssembly. It's [described](Snippets/Hardware.md#our-webassembly) and compared with real engines, and next the compiler has to make code for it. After that come RISC-V and graphics chips. Anything else is far in the future.
