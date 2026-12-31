@@ -2837,6 +2837,7 @@
    "on": [
     "Checks.lean | onlyLeansAxioms",
     "Checks.lean | checkedAgain",
+    "ConLeche.lean | releases",
     ".github/workflows/check.yml | lake build",
     ".github/again/check.sh"
    ],
@@ -2942,7 +2943,7 @@
    "why": "Something has to have the last word on a proof. con-leche is the checker with a proof of its own, so less is left to believe than with Lean's. Some is left all the same, because no checker can vouch for itself.",
    "goal": "“Proved” means that this checker said yes, and compiling Lean doesn't change that. Lean's own checker is C++ today. The goal needs one that's written in Lean, like con-leche, and even the proof about that one was checked by Lean.",
    "wrong": "Something false could pass as proved. Then nothing here would mean anything.",
-   "tested": "The build stops if a proof rests on any other axiom, or if con-leche doesn't say yes to every file, Lean's own library included. con-leche comes with a proof: what it accepts never proves something false. That proof is about con-leche as it's written in Lean. It takes a strong set theory for granted, it was checked by Lean's own checker, and it leaves out how the program was compiled. That con-leche reads Lean's files the way Lean does has been compared, not proved. Lean's own checker also looks at each proof while a file is built, so a wrong one shows right there.",
+   "tested": "The build stops if a proof rests on any other axiom, or if con-leche doesn't say yes to every file, Lean's own library included. `leanlean`, the command that makes a program out of somebody's Lean file, writes nothing before con-leche has accepted all that the claim rests on. con-leche comes with a proof: what it accepts never proves something false. That proof is about con-leche as it's written in Lean. It takes a strong set theory for granted, it was checked by Lean's own checker, and it leaves out how the program was compiled. That con-leche reads Lean's files the way Lean does has been compared, not proved. Lean's own checker also looks at each proof while a file is built, so a wrong one shows right there.",
    "by": [
     "build-checks"
    ]
@@ -3136,11 +3137,11 @@
    "name": "Writing the program to the disk",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "In Lean, a program is a list of bytes, and the proof is about that list. A small function, `writeProgram`, puts it on the disk. An ordinary Lean program runs that function, so Lean's compiler and its runtime have a hand in it. The compiler as a program, `leanlean`, is one of those: it gets a Lean file, checks every proof in it again that the claim rests on, takes the bytes out of the proof and writes them.",
+   "does": "In Lean, a program is a list of bytes, and the proof is about that list. A small function, `writeProgram`, puts it on the disk. An ordinary Lean program runs that function, so Lean's compiler and its runtime have a hand in it. The compiler as a program, `leanlean`, is one of those: it gets a Lean file, has con-leche go over every proof that the claim rests on, takes the bytes out of the proof and writes them.",
    "why": "Lean has no proofs about what's on a disk.",
    "goal": "The proof is about a list of bytes inside of Lean, and what people start is a file. A compiled Lean has to get from the one to the other like any other program.",
-   "wrong": "The file could have other bytes in it than the ones that are proved. And if all you have is the program, you take the compiler's word that it checked the proof.",
-   "tested": "A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has. Lean files that claim something false go to `leanlean` in the build, like one that switches Lean's check off, and it has to say no to each of them before it writes anything.",
+   "wrong": "The file could have other bytes in it than the ones that are proved. And if all you have is the program, you take the compiler's word that con-leche accepted the proof. A Lean file also runs code while Lean reads it. The compiler looks if that changed con-leche, LeanLean or Lean, but a program that the file leaves running could still do that later.",
+   "tested": "A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has. Lean files that claim something false go to `leanlean` in the build, like one that switches Lean's check off or puts another program in con-leche's place, and it has to say no to each of them before it writes anything.",
    "by": [
     "real-chips"
    ],

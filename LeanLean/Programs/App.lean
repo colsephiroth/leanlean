@@ -1,20 +1,30 @@
 import LeanLean.Compiler.Trusts
 import LeanLean.Programs.X86.MakeProgram
-import Lean.Replay
+import ConLeche
+import LeanExport.Basic
+import LeanExport.Parse
 
 /-! # Layer 6: from a Lean file to a program on the disk
 
-This is what `lake exe leanlean` does. It gets a Lean file with a `compile_program` in it, and writes the program that's proved in there. Nobody has to trust the Lean file for that:
+This is what `lake exe leanlean` does. It gets a Lean file with a `compile_program` in it, and writes the program that's proved in there. Nobody has to trust the Lean file for that. It can run code of its own while Lean reads it, it can switch off
+Lean's check, and it can write other things to the disk than Lean would. So nothing that comes from there counts by itself:
 
-1. **Somebody else reads it.** `lean` goes through the file, in a process of its own, and writes down every definition and every proof (`readWith`). A Lean file can run code of its own while Lean reads it, and it can switch off
-   Lean's check. So nothing that Lean says there counts.
-2. **Every proof gets checked again.** What the claim rests on goes through Lean's proof checker once more, one piece after the other, and nothing from the file runs while that happens (`prove`). That's how `leanchecker` works too.
-3. **The bytes come out of the proof.** The claim is about `main.file`, and there's a proof that this is a list of bytes that's written out. Those are the ones that go to the disk (`provedFile`). Nothing gets run to find out what they are.
-4. **It says what's proved,** and what's left to you, as `#trusts` does.
+1. **What the file can't touch comes first.** Before Lean reads the file, this gets the definitions of Lean and LeanLean, con-leche, and the list of what con-leche accepted in the last build (`Known`).
+2. **Somebody else reads it.** `lean` goes through the file, in a process of its own, and writes down every definition and every proof (`readWith`).
+3. **What comes from there is only a text.** Another process looks into what Lean wrote down, and hands over the claim and what it rests on as a text (`handOver`). Lean's `.olean` files go into memory as they are, so one that somebody made up could do
+   anything to a program that opens it. A text can't, and this puts together new terms from it (`fromText`). Then this looks if all that it got at the beginning is still the same on the disk (`Known.same`).
+4. **con-leche goes over every proof.** This writes those terms to a file of its own, and con-leche has to say yes to it (`accept`). So con-leche sees just what the rest here is about. Lean's own checker looked at each
+   proof too, while Lean read the file, unless the file switched that off. It doesn't go over them once more here, because con-leche goes over all that it would, and only con-leche's yes counts.
+5. **The bytes come out of the proof.** The claim is about `main.file`, and there's a proof that this is a list of bytes that's written out. Those are the ones that go to the disk (`provedFile`). Nothing gets run to find out what they are.
+6. **It says what's proved,** and what's left to you, as `#trusts` does.
 
 If anything doesn't fit, there's an error and no file.
 
-**What's not checked again:** Lean's own library and LeanLean itself. `lake build` does that for LeanLean. What's left to trust is on the list in the README: this file and the Lean that it runs on are a part of number 4 there. -/
+**What about Lean's own library and LeanLean?** The claim rests on those too. If con-leche has accepted all of their files in `lake build`, and they haven't changed since, it only goes through what's new. Otherwise it goes over everything that the claim
+rests on, down to the first definition. That takes half a minute more, and 5 GB of memory.
+
+**What's left:** a file that somebody used before, or a program that this one leaves running, could change LeanLean itself or Lean. No check in here can see that. What there is to trust is on the list in the README: this file and the Lean that it runs on
+are a part of number 4 there. -/
 
 namespace LeanLean.App
 open Lean Meta System Compile
@@ -22,68 +32,101 @@ open Lean Meta System Compile
 -- No claim is built from anything in here. A default that nobody asked for can only end in an error, or in a worse message.
 set_option linter.panic false
 
-/-! ## Reading what Lean wrote down -/
+/-! ## What's there before Lean reads the file -/
 
-/-- A Lean file, once Lean has read it: what it imports, and every definition and proof in it. -/
-structure Read where
-  imports   : Array Name
-  constants : Array ConstantInfo
+/-- The files of LeanLean that say what a claim means. Lean's own library is under them. -/
+def ours : Array Name := #[`LeanLean.Compiler.Trusts, `LeanLean.Programs.X86.MakeProgram]
 
-/-- Look into what Lean made from a file. -/
-def readFile (olean : FilePath) : IO Read := do
+/-- What this goes by. All of it is from before any code in somebody's file runs. -/
+structure Known where
+  /-- Where LeanLean and Lean are. -/
+  place    : ConLeche.Place
+  /-- The definitions of LeanLean and Lean. -/
+  env      : Environment
+  checker  : FilePath
+  /-- Has con-leche accepted all the files that `env` comes from? -/
+  accepted : Bool
+  /-- Those files and con-leche, and the SHA-256 of each. -/
+  files    : Array FilePath
+  sums     : Array String
+  /-- The program that found out. -/
+  summer   : ConLeche.Summer
+
+/-- What to say on a computer that can't work out a SHA-256. -/
+def noSums {α : Type} : IO α := throw <| .userError "This needs `sha256sum` or `shasum`, to see if a file has changed."
+
+/-- Get all that. -/
+def Known.get (place : ConLeche.Place) : IO Known := do
+  let checker ← ConLeche.get place
+  let some summer ← ConLeche.summer? | noSums
+  searchPathRef.set place.folders
+  unsafe enableInitializersExecution
+  let env ← importModules (ours.map ({ module := · })) {} (trustLevel := 0) (loadExts := true)
+  let some now ← ConLeche.now place env.header.moduleNames summer | noSums
+  let accepted := match ← ConLeche.before place now.lines with
+    | some before => now.lines.all before.contains
+    | none => false
+  let some own ← ConLeche.sha256 #[checker] summer | noSums
+  return { place, env, checker, accepted, files := now.paths ++ #[checker], sums := now.sums ++ own, summer }
+
+/-- Is it all still there, as it was? If a file changed one of these while Lean read it, a claim could mean something else than it says, or con-leche could be another program. -/
+def Known.same (known : Known) : IO Unit := do
+  let changed (file : FilePath) : IO.Error := .userError s!"{file} changed while Lean read your file. It belongs to Lean, to LeanLean or to con-leche, so nothing that I could say now would count. If your file did that, don't use it, and get Lean and LeanLean anew."
+  for file in known.files do unless ← file.pathExists do throw (changed file)
+  let some now ← ConLeche.sha256 known.files known.summer | noSums
+  for file in known.files, before in known.sums, now in now do unless before == now do throw (changed file)
+
+/-! ## What Lean wrote down, as a text
+
+This part runs in a process of its own, and nobody has to trust what comes out of it. If it leaves something out or makes something up, con-leche says no, or the program isn't there. -/
+
+/-- Look into what Lean made from a file: what it imports, and every definition and proof in it. A file with `module` at the top has them in more than one part, and the last one has them all. -/
+def readFile (olean : FilePath) : IO (Array Name × Array ConstantInfo) := do
   let (data, _) ← readModuleData olean
-  if data.isModule then throw <| .userError s!"{olean} comes from a file with `module` at the top. So far I can't read those. Without that word, it works."
-  return { imports := data.imports.map (·.module), constants := data.constants }
+  let mut constants := data.constants
+  if data.isModule then
+    let parts ← readModuleDataParts #[olean, olean.addExtension "server", olean.addExtension "private"]
+    if let some (all, _) := parts.back? then constants := all.constants
+  return (data.imports.map (·.module), constants)
 
-/-- Does this file belong to Lean itself or to LeanLean? Those don't get checked again here. -/
-def isKnown (file : Name) : Bool := [`Init, `Std, `Lean, `LeanLean].contains file.getRoot
-
-/-- Everything that a program could rest on, apart from Lean and LeanLean: what's in its own file, and in the files that this one imports. The other part of the answer is which files of Lean and LeanLean those import. -/
-partial def gather (file : Read) : IO (Std.HashMap Name ConstantInfo × Array Name) := do
+/-- Everything that a program could rest on, apart from the files that are in `known`: what's in its own file, and in the files that this one imports. -/
+partial def gather (file : Array Name × Array ConstantInfo) (known : NameSet) : IO (Std.HashMap Name ConstantInfo) := do
   let mut all : Std.HashMap Name ConstantInfo := {}
-  let mut known := #[`LeanLean.Compiler.Trusts, `LeanLean.Programs.X86.MakeProgram]
-  let mut seen : NameSet := {}
+  let mut seen := known
   let mut todo := #[file]
   while h : todo.size > 0 do
-    let now := todo.back
+    let (imports, constants) := todo.back
     todo := todo.pop
-    for c in now.constants do
-      if all.contains c.name then throw <| .userError s!"Two files have something called '{c.name}', so I can't tell which one the claim is about."
+    for c in constants do
+      if let some other := all[c.name]? then
+        -- Lean makes some small theorems again in each file that needs them, and those are the same.
+        if other matches .thmInfo _ && c matches .thmInfo _ && other.type == c.type then continue
+        throw <| .userError s!"Two files have something called '{c.name}', so I can't tell which one the claim is about."
       all := all.insert c.name c
-    for i in now.imports do
+    for i in imports do
       if seen.contains i then continue
       seen := seen.insert i
-      if isKnown i then known := known.push i else todo := todo.push (← readFile (← findOLean i))
-  return (all, known)
+      todo := todo.push (← readFile (← findOLean i))
+  return all
 
-/-- What a constant needs to be there before Lean's proof checker can look at it. An inductive type comes with its constructors, and with the types that are declared together with it. -/
-def needs (c : ConstantInfo) : List Name := c.getUsedConstantsAsSet.toList ++ match c with
-  | .inductInfo i => i.all ++ i.ctors
+/-- What a constant needs to be there before a checker can look at it. An inductive type comes with its constructors, with the types that are declared together with it, and with the rules for going through it. A number and a text that are written out need
+the types that they belong to. -/
+def needs (c : ConstantInfo) : List Name :=
+  let written (e : Expr) : List Name :=
+    (if (e.find? fun | .lit (.natVal _) => true | _ => false).isSome then [``Nat] else []) ++
+    (if (e.find? fun | .lit (.strVal _) => true | _ => false).isSome then [``String.ofList, ``Char.ofNat] else [])
+  c.getUsedConstantsAsSet.toList ++ written c.type ++ ((c.value? (allowOpaque := true)).map written).getD [] ++ match c with
+  | .inductInfo i => i.all ++ i.ctors ++ i.all.map mkRecName ++ (List.range i.numNested).map fun k => i.all.head!.str s!"rec_{k + 1}"
   | .ctorInfo i => [i.induct]
   | .recInfo i => i.all
   | .defnInfo i => i.all
   | .opaqueInfo i => i.all
+  | .quotInfo _ => [``Eq, ``Quot, ``Quot.mk, ``Quot.lift, ``Quot.ind]
   | _ => []
 
-/-- What `names` rest on, down to the axioms: everything from the files that nobody has checked, and every axiom, also those that something in Lean or LeanLean rests on. -/
-def restsOn (env : Environment) (all : Std.HashMap Name ConstantInfo) (names : List Name) : IO (Std.HashMap Name ConstantInfo × Array Name) := do
-  let mut mine : Std.HashMap Name ConstantInfo := {}
-  let mut axioms := #[]
-  let mut seen : NameHashSet := {}
-  let mut todo := names.toArray
-  while h : todo.size > 0 do
-    let n := todo.back
-    todo := todo.pop
-    if seen.contains n then continue
-    seen := seen.insert n
-    -- What Lean and LeanLean have comes first. If a file says something else under one of those names, that doesn't count, and what goes by it has to hold for the real one.
-    let known := env.find? n
-    let some c := known <|> all[n]? | throw <| .userError s!"The claim rests on '{n}', and that isn't there."
-    if c.isUnsafe || c.isPartial then throw <| .userError s!"The claim rests on '{n}', and nothing can be proved about that."
-    if known.isNone then mine := mine.insert n c
-    if c.isAxiom then axioms := axioms.push n
-    todo := todo ++ (needs c).toArray
-  return (mine, axioms)
+/-- Write a Lean file's worth of definitions and proofs to the disk, the way Lean does. -/
+def writeConstants (olean : FilePath) (name : Name) (imports : Array Name) (constants : Array ConstantInfo) : IO Unit :=
+  saveModuleDataParts name #[(olean, { isModule := false, imports := imports.map ({ module := · }), constNames := constants.map (·.name), constants, extraConstNames := #[], entries := #[] })]
 
 /-! ## The claim -/
 
@@ -133,19 +176,12 @@ def provedFile (env : Environment) (file : Name) : Except String (List Byte) := 
   unless (env.find? packed).any fun c => c.value? == some (Command.inPieces bytes) do throw s!"The bytes of '{packed}' aren't written the way that I know."
   return bytes
 
-/-- Where the files of Lean and LeanLean come from that a program needs. Somebody who looks at many programs can keep what comes out, because it takes a lot of memory. -/
-abbrev Base := Array Name → IO Environment
-
-/-- Get them from the disk. Only Lean's and LeanLean's own files come in here as they are. So nothing from the Lean file runs, and nothing in it can change how a claim gets shown. -/
-def fromDisk : Base := fun known => do
-  unsafe enableInitializersExecution
-  importModules (known.map ({ module := · })) {} (trustLevel := 0) (loadExts := true)
-
-/-- Read a file that Lean went through, check everything again that the claim rests on, and take the program out of it. `asked` is the program that somebody wants, if there's more than one. -/
-def prove (olean : FilePath) (asked : Option Name := none) (base : Base := fromDisk) : IO Proved := do
+/-- Pick the program out of a file that Lean went through, and write its claim and what that rests on to standard output, as a text. The format is the one that Lean has for other checkers. `known` are the files that the other side has already, and `asked` is
+the program that somebody wants, if there's more than one. The claim comes last. -/
+def handOver (olean folder : FilePath) (known : Array Name) (asked : Option Name := none) : IO Unit := do
   let file ← readFile olean
-  let (all, known) ← gather file
-  let claims := file.constants.filterMap fun c => (programOf? c).map (·, c)
+  let all ← gather file (known.foldl .insert {})
+  let claims := file.2.filterMap fun c => (programOf? c).map (·, c)
   let programs := (claims.map (·.1)).foldl (fun fs f => if fs.contains f then fs else fs.push f) #[]
   let list := ", ".intercalate (programs.toList.map toString)
   let program ← match asked, programs with
@@ -154,13 +190,112 @@ def prove (olean : FilePath) (asked : Option Name := none) (base : Base := fromD
     | none, #[] => throw <| .userError "There's no program in this file. Put this at the end, below your `main`:\n\n  compile_program main\n\nIf it shows pictures, say how much memory it gets, like `compile_program main with 64 MB`."
     | none, _ => throw <| .userError s!"There's more than one program in this file. Say which one you want, with --program: {list}"
   let some claim := bestClaim program ((claims.filter (·.1 == program)).map (·.2)) | throw <| .userError s!"I can't tell which claim about '{program}' to go by."
+  let last := [program ++ `file ++ `eq_packed, claim.name]
+  let mut some := #[]
+  let mut seen : NameHashSet := {}
+  let mut todo := last.toArray
+  while h : todo.size > 0 do
+    let n := todo.back
+    todo := todo.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    let .some c := all[n]? | continue
+    some := some.push c
+    todo := todo ++ (needs c).toArray
+  -- Lean can write out what's in an environment. So this makes one that has only these in it.
+  writeConstants (folder / "Some.olean") `Some #[] some
+  searchPathRef.set [folder]
+  LeanExport.dumpEnv (← importModules #[{ module := `Some }] {}) last ["--ignore-missing"]
+
+/-! ## What con-leche goes over -/
+
+/-- Put the terms together again that a text describes, one after the other. -/
+def fromText (text : String) : IO (Array ConstantInfo) := do
+  let stream := IO.FS.Stream.ofBuffer (← IO.mkRef { data := text.toUTF8 })
+  let read ← try LeanExport.parseStream stream catch e => throw <| .userError s!"What Lean wrote down about this file makes no sense. {e}"
+  return read.constOrder.filterMap (read.constMap[·]?)
+
+/-- Everything that a claim rests on. -/
+structure Rests where
+  /-- What comes from somebody's file, with each one after those that it needs. -/
+  mine   : Array ConstantInfo
+  /-- What comes from Lean and LeanLean. -/
+  theirs : Array ConstantInfo
+  /-- All the axioms, wherever they come from. -/
+  axioms : Array Name
+
+/-- What `names` rest on, down to the first definition. -/
+def restsOn (env : Environment) (read : Array ConstantInfo) (names : List Name) : IO Rests := do
+  let all : Std.HashMap Name ConstantInfo := read.foldl (fun all c => all.insert c.name c) {}
+  let mut theirs := #[]
+  let mut axioms := #[]
+  let mut seen : NameHashSet := {}
+  let mut todo := names.toArray
+  while h : todo.size > 0 do
+    let n := todo.back
+    todo := todo.pop
+    if seen.contains n then continue
+    -- What Lean and LeanLean have comes first. If a file says something else under one of those names, that doesn't count, and what goes by it has to hold for the real one.
+    let known := env.find? n
+    let some c := known <|> all[n]? | throw <| .userError s!"The claim rests on '{n}', and that isn't there."
+    if c.isUnsafe || c.isPartial then throw <| .userError s!"The claim rests on '{n}', and nothing can be proved about that."
+    seen := seen.insert n
+    if known.isSome then theirs := theirs.push c
+    if c.isAxiom then axioms := axioms.push n
+    todo := todo ++ (needs c).toArray
+  return { mine := read.filter fun c => seen.contains c.name && !env.contains c.name, theirs, axioms }
+
+/-- Have con-leche go over everything that a claim rests on. This comes back only if it says yes.
+
+If it has accepted all the files of Lean and LeanLean before, it gets one more file that imports those, just like at the end of `lake build`. Otherwise, it gets one file that has everything in it and imports nothing. con-leche has a proof about both ways:
+if it says yes, nothing that it went over proves something false. The first one is `main_modular`, and the second one is `main_oleans`. -/
+def accept (known : Known) (rests : Rests) (what : String) : IO Unit := IO.FS.withTempDir fun folder => do
+  let file := `Claim
+  let (imports, constants) := if known.accepted then (ours, rests.mine) else (#[], rests.theirs ++ rests.mine)
+  writeConstants (folder / "Claim.olean") file imports constants
+  let folders := if known.accepted then known.place.folders ++ [folder] else [folder]
+  if known.accepted then discard <| ConLeche.graph known.checker folders #[file] what
+  let args := if known.accepted then ConLeche.oneFile folders file else #["--olean", ConLeche.searchPath folders, "--", toString file]
+  let out ← IO.Process.output { cmd := known.checker.toString, args }
+  ConLeche.yes what out.exitCode s!"{out.stdout}\n{out.stderr}"
+
+/-- How somebody would write down this constant in Lean. An inductive type brings its constructors and its rules with it, so those have nothing of their own. -/
+def written? (all : Std.HashMap Name ConstantInfo) : ConstantInfo → Option Declaration
+  | .defnInfo d => some (.defnDecl d)
+  | .thmInfo t => some (.thmDecl t)
+  | .opaqueInfo o => some (.opaqueDecl o)
+  | .axiomInfo a => some (.axiomDecl a)
+  | .inductInfo i => do
+    let types ← i.all.mapM fun (n : Name) => do
+      let .inductInfo i ← all[n]? | none
+      let ctors ← i.ctors.mapM fun (n : Name) => do some ({ name := n, type := (← all[n]?).type } : Constructor)
+      some ({ name := n, type := i.type, ctors } : InductiveType)
+    return .inductDecl i.levelParams i.numParams types false
+  | _ => none
+
+/-- Lean's own definitions and LeanLean's, and these next to them. Nothing gets checked here, because con-leche has done that. -/
+def withThese (env : Environment) (constants : Array ConstantInfo) : IO Environment := do
+  let all : Std.HashMap Name ConstantInfo := constants.foldl (fun all c => all.insert c.name c) {}
+  let mut env := env.toKernelEnv
+  for c in constants do
+    if (env.find? c.name).isSome then continue
+    let some new := written? all c | throw <| .userError s!"I can't tell where '{c.name}' comes from."
+    match env.addDeclWithoutChecking new with
+    | .ok more => env := more
+    | .error _ => throw <| .userError s!"Lean can't do anything with '{c.name}'."
+  return .ofKernelEnv env
+
+/-- Take the program out of a text from `handOver`, once con-leche has accepted everything that its claim rests on. -/
+def prove (known : Known) (text : String) (asked : Option Name := none) : IO Proved := do
+  let read ← fromText text
+  let some (claim, program) := (do let c ← read.back?; return (c, ← programOf? c)) | throw <| .userError "The claim about the program got lost on the way."
+  if let some f := asked then unless program == f do throw <| .userError s!"This should be the program '{f}', and it's '{program}'."
   let bytes := program ++ `file
-  let base ← base known
-  let (mine, axioms) ← restsOn base all [claim.name, bytes ++ `eq_packed]
-  if let some a := axioms.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
+  let rests ← restsOn known.env read [claim.name, bytes ++ `eq_packed]
+  if let some a := rests.axioms.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
     throw <| .userError <| if a == ``sorryAx then s!"'{claim.name}' isn't proved: somebody left the proof unfinished." else s!"'{claim.name}' rests on '{a}', and nobody has proved that."
-  let checked ← try base.toKernelEnv.replay mine catch e => throw <| .userError s!"Lean's proof checker says no to this file. So nothing is proved about '{program}'.\n{e}"
-  let env := Environment.ofKernelEnv checked
+  accept known rests s!"what '{claim.name}' rests on"
+  let env ← withThese known.env rests.mine
   let bytes ← IO.ofExcept ((provedFile env bytes).mapError IO.userError)
   let say : MetaM String := do
     let reading ← Elab.Term.TermElabM.run' <| Trusts.readClaim Command.x64 claim.name program
@@ -172,7 +307,7 @@ def prove (olean : FilePath) (asked : Option Name := none) (base : Base := fromD
     if type.hasLooseBVars then throwError "What '{claim.name}' says depends on something in front of it, and I don't know how to show that."
     let said := type.getAppArgs[1]!
     let what := if type.isAppOf ``X86.Prints then "prints this text and quits" else "does these things, one after the other, and quits"
-    addMessageContextFull m!"It's proved, and Lean's proof checker went over all of it again: this program {what}.{indentExpr said}\n{given}" >>= (·.toString)
+    addMessageContextFull m!"It's proved, and con-leche accepted the proof: this program {what}.{indentExpr said}\n{given}" >>= (·.toString)
   let opts : Options := {}
   let (says, _) ← (say.run' {} {}).toIO { fileName := "leanlean", fileMap := default, options := opts, maxHeartbeats := 0 } { env }
   return { program, bytes, says }
@@ -195,14 +330,31 @@ def readWith (reader : Reader) (file olean : FilePath) (tell : String → IO Uni
   unless said.stdout.trimAscii.isEmpty do tell said.stdout.trimAsciiEnd.toString
   unless said.exitCode == 0 && (← olean.pathExists) do throw <| .userError s!"Lean found something wrong in {file}, so there's no program.\n{said.stderr}"
 
+/-- How to have somebody else open what Lean wrote down, and hand over the text: what Lean wrote, a folder to work in, the files that are known already, and the program that somebody asked for. -/
+abbrev Hands := FilePath → FilePath → Array Name → Option Name → IO String
+
+/-- The word that has this program do `handOver`, and nothing else. -/
+def handOverWord : String := "--hand-over"
+
+/-- This same program does it, in a process of its own. -/
+def withSelf : Hands := fun olean folder known asked => do
+  let list := folder / "known.txt"
+  IO.FS.writeFile list ("\n".intercalate (known.toList.map toString))
+  let out ← IO.Process.output { cmd := (← IO.appPath).toString, args := #[handOverWord, olean.toString, folder.toString, list.toString] ++ (asked.map toString).toArray }
+  unless out.exitCode == 0 do throw <| .userError <| if out.stderr.trimAscii.isEmpty then s!"Something is wrong with what Lean wrote down about this file. Nothing could open it (it ended with {out.exitCode})." else out.stderr.trimAsciiEnd.toString
+  return out.stdout
+
 /-- The whole way: have Lean read the file, prove that the program does what it should, and only then write it to the disk. If anything goes wrong on the way, there's an error, and whatever was at `out` before is still there. -/
-def make (reader : Reader) (file out : FilePath) (asked : Option Name := none) (tell : String → IO Unit := IO.println) (base : Base := fromDisk) : IO Proved := do
+def make (known : Known) (reader : Reader) (hands : Hands) (file out : FilePath) (asked : Option Name := none) (tell : String → IO Unit := IO.println) : IO Proved := do
   unless ← file.pathExists do throw <| .userError s!"There's no file {file}."
   if ← out.isDir then throw <| .userError s!"{out} is a folder. Say where the program should go, with --out."
   IO.FS.withTempDir fun folder => do
     let olean := folder / "read.olean"
     readWith reader file olean tell
-    let proved ← prove olean asked base
+    let text ← hands olean folder known.env.header.moduleNames asked
+    -- That was the last thing that could be somebody else's. From here on, only con-leche still runs.
+    known.same
+    let proved ← prove known text asked
     -- First next to where it should go, and then there in one step. So nobody ever sees half a program.
     let part := out.addExtension "part"
     X86.writeProgram part proved.bytes

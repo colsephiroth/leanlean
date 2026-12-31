@@ -4,7 +4,7 @@
 #     .github/again/check.sh [demo]
 #
 # It runs in a fresh copy of the repository, with what was built in .lake and a fresh Lean. It never calls Lake: that would build a file again if it looked out of date, and then the file could do
-# something here. Checks.lean imports only Lean itself, and it only reads what was built.
+# something here. Checks.lean imports only Lean itself and ConLeche.lean, which imports only Lean too, and both only read what was built.
 set -euo pipefail
 strange=$(find .lake ! -type f ! -type d -print -quit)
 if [ -n "$strange" ]; then echo "$strange is neither a file nor a folder, so it could lead out of here."; exit 1; fi
@@ -13,7 +13,9 @@ rm -rf .lake/con-leche .lake/build/accepted.txt .lake/build/lib/lean/{Checks,Dem
 # Without these, Lean finds only its own files. Checks.lean says itself where ours are.
 unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT
 own=$(mktemp -d)
-lean -o "$own/Checks.olean" Checks.lean | tee "$own/said"
+# Checks.lean gets the ConLeche.lean of this copy, and not what the build made of it. That one gets checked like all the others.
+lean -o "$own/ConLeche.olean" ConLeche.lean
+LEAN_PATH=$own lean -o "$own/Checks.olean" Checks.lean | tee "$own/said"
 if ! grep -q "con-leche went through all of them" "$own/said"; then echo "That wasn't every file."; exit 1; fi
 # The demo's check uses the one above. Lean's own files come before ours here too.
 if [ "${1:-}" = demo ]; then LEAN_PATH=$own:$(lean --print-prefix)/lib/lean:.lake/build/lib/lean lean DemoChecks.lean; fi

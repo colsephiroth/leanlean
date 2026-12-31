@@ -44,7 +44,7 @@ If your Claude can't comment here, paste the line yourself. The rest stays the s
 
 Start your branch from the newest `main` of this repository, not from the one in your fork, which stays behind.
 
-You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. We build on Intel, AMD and 64-bit Arm chips, and haven't tried a Mac or Windows yet. The version of Lean stands in `lean-toolchain`. The first time, the build also needs `curl` and `gzip`, to download con-leche, the proof checker (9 MB). The C compiler for `c_code` comes with Lean.
+You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. We build on Intel, AMD and 64-bit Arm chips, and haven't tried a Mac or Windows yet. The version of Lean stands in `lean-toolchain`. The first time, the build also needs `curl` and `gzip`, to download con-leche, the proof checker (9 MB). It takes `sha256sum` or `shasum` as well, to see that it's the right one. The C compiler for `c_code` comes with Lean.
 
 ```sh
 curl -fsSL -o /tmp/lean.zip https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.zip
@@ -55,11 +55,11 @@ lake build                 # everything, with every proof
 
 If `lake build` finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms.
 
-The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, and for the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 to 2.3 GHz), starting from nothing. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
-| [the demo](README.md#try-it), with the compiler and what else it needs | 7 minutes | 3 GB | 1.1 GB |
+| [the demo](README.md#try-it), with the compiler and what else it needs | 7 minutes | 7 GB | 1.1 GB |
 | `lake build`, with con-leche going over every proof at the end | 40 to 50 minutes | 9 to 11 GB | 6 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. If memory is short, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
