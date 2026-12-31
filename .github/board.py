@@ -50,7 +50,7 @@ def whole(p):
     says = [p["what"]] + ([p["found"]] if p["found"] else [])
     if p["code"]: says.append(f"```lean\n{p['code']}\n```")
     if p["math"]: says.append(f"**Math:** {p['math']}" if "\n" not in p["math"] else f"**Math:**\n\n{p['math']}")
-    facts = [f"- **Size:** {p['size']}", "- **For later:** nothing on the way to Lean itself needs this. It's for when it's time to make the code faster" if p["later"] else f"- **On the way to:** {p['stop']}"]
+    facts = [f"- **Size:** {p['size']}", "- **For later:** nothing on the way to Lean itself needs this, so it isn't its turn yet" if p["later"] else f"- **On the way to:** {p['stop']}"]
     if p["part"]: facts.append(f"- **Part of:** {p['part']}")
     if p["waits"]: facts.append("- **Waits for:** " + ", ".join(p["waits"]))
     return "\n\n".join(says + ["\n".join(facts), text(p) or ""]).strip()
@@ -154,7 +154,7 @@ def answer(gh, n):
         elif not re.fullmatch(r"[A-Za-z0-9][\w./-]{0,79}", branch): say = f"Please name your branch too, like `/claim {p['id']}`. The branch says which of your tasks has the piece."
         elif who and (me.lower(), branch) == (who[0].lower(), who[1]): say = f"It's yours, @{me}, on the branch `{branch}`."
         elif who: say = f"Not free: @{who[0]} has it, on the branch `{who[1]}`, since {who[2][:10]}. Please take another one."
-        elif p["later"] and not owner(c): say = f"This one is for later, when it's time to make the code faster. @{REPO.split('/')[0]} says when that is. The pieces with the label `free` can start now."
+        elif p["later"] and not owner(c): say = f"This one is for later, because nothing on the way to Lean itself needs it. @{REPO.split('/')[0]} says when it's time. The pieces with the label `free` can start now."
         elif p["waits"]: say = "It can't start yet. First comes: " + ", ".join(p["waits"]) + "."
         elif p["held"] and not owner(c): say = f"We've started this one ourselves, and it's on hold. @{REPO.split('/')[0]} can say if somebody else should take it."
         elif not owner(c) and sum(me.lower() in [a["login"].lower() for a in j.get("assignees", [])] for j in issues(gh).values() if j["number"] != n) >= MOST: say = f"You have {MOST} pieces already, @{me}. Finish one or give it back with `/release` first."
