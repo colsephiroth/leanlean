@@ -345,8 +345,8 @@ theorem Fine.u32_in {x : UInt32} {i : InWord} (h : Fine C desk c (.value w (.num
   rw [(h.number_in is).1]
   apply UInt32.toNat_inj.1
   rw [UInt64.toNat_toUInt32, UInt64.toNat_ofBitVec, BitVec.toNat_ofNat]; have := x.toNat_lt; omega
-theorem Fine.bool_in {x : Bool} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) : x = (UInt64.ofBitVec (w >>> i.shift) != 0) := by
-  rw [(h.number_in is).1]; cases x <;> decide
+theorem Fine.bool_in {x : Bool} {i : InWord} (h : Fine C desk c (.value w (.number 1 x.toNat) :: R)) (is : L.alone 1 = some i) : x.toNat = (UInt64.ofBitVec (w >>> i.shift)).toNat := by
+  rw [(h.number_in is).1]; cases x <;> rfl
 /-- A letter, from its number. Only the number is there when the program runs. -/
 theorem letter_is {x : Char} {n : UInt32} (h : x.val = n) : x = ⟨n, h ▸ x.valid⟩ := Char.ext h
 theorem Fine.char_in {x : Char} {i : InWord} (h : Fine C desk c (.value w (.number 4 x.toNat) :: R)) (is : L.alone 4 = some i) : x.val = (UInt64.ofBitVec (w >>> i.shift)).toUInt32 :=
@@ -376,7 +376,7 @@ theorem Fine.which_can {α : Type} [Choice α] {i j : Nat} {ps : List (Part Made
     w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk (UInt8.ofNat (which x))).out.toBitVec :=
   h.byte_can (at_.trans (by rw [← Choice.in_byte]))
 theorem Pool.getWhich_is {α : Type} [Choice α] {x : α} {o : Nat} (can) : which x = (P.getByte w o (.mk (UInt8.ofNat (which x))) can).toNat := by rw [Pool.getByte_eq, Erased.out_mk, ← Choice.in_byte]
-theorem Pool.getBool_is {x : Bool} {o : Nat} (can) : x = (P.getByte w o (.mk (UInt8.ofNat x.toNat)) can != 0) := by rw [Pool.getByte_eq, Erased.out_mk]; exact bool_of_byte rfl
+theorem Pool.getBool_is {x : Bool} {o : Nat} (can) : x.toNat = (P.getByte w o (.mk (UInt8.ofNat x.toNat)) can).toUInt64.toNat := by rw [Pool.getByte_eq, Erased.out_mk]; cases x <;> rfl
 theorem Pool.getByte_is {x : UInt8} {o : Nat} (can) : x = P.getByte w o (.mk x) can := by rw [Pool.getByte_eq, Erased.out_mk]
 
 end

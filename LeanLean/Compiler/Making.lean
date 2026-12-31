@@ -82,6 +82,8 @@ initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `Lea
 initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCare
 /-- Or that it has to remember more at once than there are registers. Then it starts again, and opens the cells as late as it can. -/
 initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsFewer
+/-- Or that a new cell needs more numbers at once than there are registers. None of the other ways helps with that, so it goes on with a part of the stack right away. -/
+initialize needsStack : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsStack
 /-- What came out is very long. -/
 initialize needsShorter : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsShorter
 
@@ -130,6 +132,8 @@ structure Known where
   real? : Option Expr := none
   /-- Which constructor it is, with its fields, and the proof. -/
   now? : Option (Expr × Expr × Array Piece') := none
+  /-- The same as it was before any number came out of the cell. -/
+  first? : Option (Expr × Expr × Array Piece') := none
   deriving Inhabited
 
 /-- What's true at one point of the function. -/
@@ -171,6 +175,8 @@ structure Now where
   packs : Bool := false
   /-- And an `Int`. -/
   intBits : Nat := 32
+  /-- Is the room for the next cell there already, and counted? -/
+  ahead : Bool := false
   deriving Inhabited
 
 def storeType : Expr := mkConst ``LeanLean.Store
@@ -565,7 +571,7 @@ def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.m
 def withTypesOnly {α : Type} (k : MetaM α) : MetaM α := do
   let mut lctx ← getLCtx
   for d in lctx do
-    if (← onlyItsType d) || d.value?.any (fun v => [``Pool.get, ``Bits.get, ``Choice.named, ``Along.named].any (v.isAppOf ·)) then
+    if (← onlyItsType d) || d.value?.any (fun v => [``Pool.get, ``Bits.get, ``Choice.named, ``Along.named, ``boolBy].any (v.isAppOf ·)) then
       lctx := lctx.modifyLocalDecl d.fvarId fun d => .cdecl d.index d.fvarId d.userName d.type .default d.kind
   withLCtx lctx (← getLocalInstances) k
 
@@ -1624,6 +1630,45 @@ def rolesHere (c : ConstructorVal) (args : Array Expr) : MetaM (Array Role × Op
   if let some x := args[c.numParams + i]? then if ← isGoneType (← inferType x) then return (roles.map fun _ => .gone, none)
   return (roles, some i)
 
+/-- The number that a structure like `⟨true⟩` is, and how to make the structure from it. In a cell, Lean keeps only that number. There's nothing if it isn't such a structure, or if it has a proof in it that's about the number.
+
+**Math:** x = put(y) -/
+partial def numberOf? (x : Expr) : MetaM (Option (Expr × (Expr → Expr))) := do
+  let type ← withoutId (← inferType x)
+  if ← isNative type then return none
+  let .const c us := type.getAppFn | return none
+  let some i ← onlyField? c | return none
+  unless (← roleOf type).isInside do return none
+  let .inductInfo info ← getConstInfo c | return none
+  let ctor := mkAppN (mkConst info.ctors.head! us) type.getAppArgs[:info.numParams]
+  let (count, free) ← forallTelescopeReducing (← inferType ctor) fun ys _ => do
+    return (ys.size, ← ys.allM fun y => do return !(← inferType y).containsFVar ys[i]!.fvarId!)
+  unless free do return none
+  let fields := if x.isAppOfArity info.ctors.head! (info.numParams + count) then x.getAppArgs[info.numParams:].toArray else (Array.range count).map fun j => .proj c j x
+  let put (z : Expr) := mkAppN ctor (fields.set! i z)
+  match ← numberOf? fields[i]! with
+  | some (y, put') => return some (y, put ∘ put')
+  | none => return some (fields[i]!, put)
+
+/-- What's in a cell for the field `x`: the number, if it's a structure around one. In a list or a pair, every field is a link, so there it stays the way it is. -/
+def inCell (role : Role) (x : Expr) : MetaM Expr := do if role.isInside then return (← numberOf? x).elim x (·.1) else return x
+
+/-- With `is : v = now`, give each number that's in a structure of its own a name. The cell of `now` has only those numbers, so from here on they're its fields, and the structures are written out around them. -/
+def withInner (v now is : Expr) (c : Name) (fields : Array Expr) (k : Expr → Expr → Array Expr → MakeM Expr) : MakeM Expr := do
+  let some (.ctorInfo info) := (← getEnv).find? c | throwError "'{c}' isn't a constructor"
+  if (← onlyField? info.induct).isSome then return ← k now is fields
+  let params := now.getAppArgs[:now.getAppNumArgs - fields.size].toArray
+  let rec go (l : List (Role × Expr)) (args done : Array Expr) (changed : Bool) : MakeM Expr := do
+    match l with
+    | (r, x) :: l => match ← if r.isInside then numberOf? x else pure none with
+      | some (y, put) => imagining `x (← inferType y) y fun y => go l (args.push (put y)) (done.push y) true
+      | none => go l (args.push x) (done.push x) changed
+    | [] =>
+      unless changed do return ← k now is fields
+      let now := mkAppN now.getAppFn (params ++ args)
+      noting (← mkEq v now) is fun is => k now is done
+  go ((← rolesOf c).zip fields).toList #[] #[] false
+
 /-- Give the computed fields in the cell of `now` a name, and go on with all its parts. -/
 def withParts (now : Expr) (roles : Array Role) (fields : Array Expr) (k : Array Piece' → MakeM Expr) : MakeM Expr := do
   let first ← hiddenOf now
@@ -1683,8 +1728,9 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
     unless (← whnf type).isForall && !(← isProof e) do return true
     let env ← getEnv
     return (e.find? fun | .const c _ => env.find? c matches some (.defnInfo _) && !isInstanceCore env c && !((env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot) | _ => false).isNone
-  if (← whnfR type).isConstOf ``Bool then return false
+  -- A `Bool` that's there already is a number too: 1 or 0. For any other one, the machine asks a question.
   if e.isFVar then return true
+  if (← whnfR type).isConstOf ``Bool then return false
   let e := e.consumeMData
   let .const c _ := e.getAppFn | return false
   let args := e.getAppArgs
@@ -2301,6 +2347,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | some ``False.elim, args | some ``False.rec, args | some ``False.casesOn, args => if args.size ≥ 2 then return ← ready (.never args[1]!)
   | _, _ => pure ()
   -- A part of something that's written out.
+  if native && isPure s e then if let .proj _ i b := e then
+    let made ← whnfR b
+    if let some (.ctorInfo c) := made.getAppFn.constName?.bind (← getEnv).find? then if made.getAppNumArgs == c.numParams + c.numFields then return ← ready (.again (made.getArg! (c.numParams + i)) none)
   if native && isPure s e then if let .const c _ := e.getAppFn then if let some i := (← getEnv).getProjectionFnInfo? c then if !i.fromClass && e.getAppNumArgs == i.numParams + 1 then
     let made ← whnfR e.appArg!
     if made.isAppOf i.ctorName then return ← ready (.again (made.getArg! (i.numParams + i.i)) none)
@@ -3136,6 +3185,12 @@ partial def fieldsOf (s : Now) (e : Expr) (info : ConstructorVal) : MetaM (Optio
     -- A structure with only one thing in it is that thing, so that has to be a value already.
     let linked? := match roles[i]! with | .gone => none | .inside _ | .special _ => some (only? == some i) | .linked => some true
     if let some linked := linked? then
+      -- In the cell there's only the number.
+      if only?.isNone && roles[i]!.isInside then if let some (x, put) ← numberOf? args[j]! then
+        let spot ← find s x false
+        unless spot.todo matches .done do return some <| spot.inside fun z => mkAppN f (args.set! j (put z))
+        if put x != args[j]! then return some { todo := .again (mkAppN f (args.set! j (put x))) none, e }
+        continue
       let spot ← find s args[j]! linked
       unless spot.todo matches .done do return some <| spot.inside fun z => mkAppN f (args.set! j z)
   return none
@@ -4032,8 +4087,16 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
     return i.cidx
   /- It's this one, and `h : ∃ fields, v = c fields`. -/
   let goOn (c : Name) (p h : Expr) (free : Bool) (real? : Option Expr) : MakeM Expr := do
-    noting p h fun h => withFields h #[] fun fields is => do
-      let now := mkAppN (ctorOf c) fields
+    -- If there's only this one, `v` is made of its own fields: `v = ⟨v.1, v.2, …⟩`. For the others, a field is only one that there is, and what's said about the tenth has the nine before it in it, each of them a few times.
+    let fieldsOf (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
+      unless info.numCtors == 1 && !info.isRec do return ← noting p h fun h => withFields h #[] k
+      let rec go (l : List Nat) (type : Expr) (done : Array Expr) : MakeM Expr := do
+        let i :: l := l | noting (← mkEq v (mkAppN (ctorOf c) done)) (← mkEqRefl v) (k done)
+        let .forallE n t b _ ← whnf type | throwError "I didn't expect this type."
+        imagining n.eraseMacroScopes t (.proj tname i v) fun x => go l (b.instantiate1 x) (done.push x)
+      go (List.range (← getConstInfoCtor c).numFields) (← inferType (ctorOf c)) #[]
+    fieldsOf fun fields is => do
+      withInner v (mkAppN (ctorOf c) fields) is c fields fun now is fields => do
       withParts now (← rolesInCell c) fields fun there => do
       let kinds := there.toList.map fun p => p.role.kind?.getD .linked
       let parts ← there.mapM fun p => do
@@ -4243,12 +4306,15 @@ def fromBits (kind : Special) (w h : Expr) (k : Expr → Expr → MakeM Expr) : 
 /-- Get number `p` out of the cell of `v`. The cell stays as it is. With `just?`, all that's needed is the number `x`, and the proof that `p.v = x`. -/
 def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : Option (Expr → Expr → MakeM Expr) := none) : MakeM Expr := do
   unless p.role.isInside do throwError "that's no number"
-  let some { now? := some (now, is, parts), word := w, .. } := s.knownFor v | throwError "I don't know which constructor this is:{indentExpr v}"
+  let some { now? := some (now, is, parts), word := w, first?, .. } := s.knownFor v | throwError "I don't know which constructor this is:{indentExpr v}"
   let some i := s.has.findIdx? (·.isFor v) | throwError "I lost this value:{indentExpr v}"
   let some (.ctorInfo c) := now.getAppFn.constName?.bind (← getEnv).find? | throwError "not a constructor"
   let m ← read
-  let s ← (← s.front i).saidAs now is
-  let (cell, ps) ← cellOfNow c.cidx parts
+  -- What's in the cell is said with the names from before any number came out. If it were said with the numbers that are in registers by now, the proof about each number would have the proofs about all the others in it, and each of those would too.
+  let first := (first?.filter fun (_, _, qs) => qs[p.place]?.any (·.v == p.v)).getD (now, is, parts)
+  let before ← s.front i
+  let s ← before.saidAs first.1 first.2.1
+  let (cell, ps) ← cellOfNow c.cidx first.2.2
   let rest ← s.rest 1
   noting (m.way.fine m.desk s.P (consHolder (valueHolder w cell) rest.appArg!)) s.fine fun fine => do
   let type ← withoutId (← inferType p.v)
@@ -4259,7 +4325,7 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
   let put (x is' : Expr) : MakeM Expr := do
       if let some just := just? then return ← just x is'
       noting (← mkEq p.v x) is' fun is' => do
-        let s ← s.itself
+        let s ← before.itself
         let cur := s.cur
         let s ← s.swap type (fun z => cur.replaceFVar p.v z) p.v x (some is')
         -- What `v` is made of still says `v.hash` there, and whoever asks for that again gets it from the cell again.
@@ -4271,7 +4337,7 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
         noting (← mkEq v now') is fun is => do
           let parts := parts.map fun q => if q.v == p.v then { q with v := x, got := true } else q
           sayingAgain s p.v x now now' is' parts.toList #[] fun s parts => do
-          k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts) } else k }
+          k { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now', is, parts), first? := some first } else k }
   let get (x is' : Expr) : MakeM Expr := naming `x type x (put · is')
   -- Where the number lies is worked out from the whole cell. So these say the place themselves, because `mkAppM` would compare it step by step, and with ten parts that takes minutes. Lean's checker is quick at it.
   if type.isConstOf ``UInt64 then
@@ -4283,8 +4349,9 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
   else if type.isConstOf ``Bool then
     let can ← mkAppM ``Fine.bool_can #[fine, at_]
     let b := mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit p.offset, ghost (mkConst ``UInt8) (← mkAppM ``UInt8.ofNat #[← mkAppM ``Bool.toNat #[p.v]]), can]
-    -- The byte gets a name. If `b != 0` had one too, there'd be a question in it.
-    naming `b (mkConst ``UInt8) b fun b => do put (← mkAppM ``bne #[b, ← mkNumeral (mkConst ``UInt8) 0]) (← mkAppM ``Pool.getBool_is #[can])
+    -- The byte is the `Bool`: 1 for `true`, and 0 for `false`. If it were `b != 0`, there'd be a question in it, and with that two ways to go on.
+    let is ← mkAppM ``boolBy_is #[← mkExpectedTypeHint (← mkAppM ``Pool.getBool_is #[can]) (← mkEq (mkApp (mkConst ``Bool.toNat) p.v) (mkApp (mkConst ``UInt64.toNat) (mkApp (mkConst ``UInt8.toUInt64) b)))]
+    get (← mkEqRhs is) is
   else if ← isNameType type then
     let can ← mkAppM ``Fine.which_can #[fine, at_]
     let which ← mkAppM ``Choice.which #[p.v]
@@ -4786,16 +4853,6 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
   let type ← withoutId kn.type
   let w := kn.word
   let get (x is : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
-    if type.isConstOf ``Bool then
-      -- Which one is it? A machine finds out by asking, so that's a question of its own.
-      let on (b : Expr) (h : Expr) : MakeM Expr := do
-        let yes := b.isConstOf ``true
-        let h ← mkEqTrans is h
-        let h' ← if yes then pure h else pure (saying (mkNot (eqOf type v (mkConst ``true))) (← mkAppM ``Bool.ne_true_of_eq_false #[h]))
-        s.answered (eqOf type v (mkConst ``true)) yes h' fun s => do
-          k { (← s.swap type (fun z => spot.fill (spot.e.replaceFVar v z)) v b (some h)) with said := s.said }
-      return ← deciding (eqOf type x (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) x (mkConst ``true))
-        (fun h => on (mkConst ``true) h) (fun h => on (mkConst ``false) (mkApp2 (mkConst ``not_true) x h))
     -- A question about a letter is about the number in it, and by then that number is all that's left of the letter.
     let s ← match x.getAppFnArgs with
       | (``Char.mk, #[n, _]) => do
@@ -4854,7 +4911,9 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
     | ``Char =>
       let is ← mkAppM ``letter_is #[← mkAppM ``Fine.char_in #[s.fine, is]]
       get (← mkEqRhs is) is k
-    | _ => get (← mkAppM ``bne #[shifted, ← mkNumeral (mkConst ``UInt64) 0]) (← mkAppM ``Fine.bool_in #[s.fine, is]) k
+    | _ =>
+      let is ← mkAppM ``boolBy_is #[← mkAppM ``Fine.bool_in #[s.fine, is]]
+      get (← mkEqRhs is) is k
   else
     let can ← mkAppM ``Fine.u64_can #[s.fine, is]
     let some off ← number? (mkApp3 (mkConst ``Layout.partAt) m.way.layout (listOf (mkConst ``LeanLean.Kind) [toExpr (LeanLean.Kind.inside 8)]) (mkNatLit 0)) | throwError "I can't work out where the number is in its box."
@@ -4911,7 +4970,8 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   let fields := e.getAppArgs[c.numParams:].toArray
   let (roles, only?) ← rolesHere c e.getAppArgs
   let first ← ks.mapM fun k => do return (← roleOf (k.getArg! 1), k.getArg! 4)
-  let there := first ++ (roles.zip fields).filter (·.1 != .gone)
+  let inside ← if only?.isSome then pure fields else (roles.zip fields).mapM fun (r, x) => do inCell r x
+  let there := first ++ (roles.zip inside).filter (·.1 != .gone)
   -- For each computed field, what it is and the proof that this is the number.
   let isFirst ← ks.mapM fun k => do
     let some (_, h) := s.owed.find? (·.1 == k) | throwError "I lost what goes in this cell:{indentExpr k}"
@@ -4942,13 +5002,17 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
       noting (← s.fineFor has) fine fun fine => do k (← { s with fine }.swap type spot.fill e v none)
   let kinds := there.toList.map fun (r, _) => r.kind?.getD .linked
   let links := (there.filter (·.1 == .linked)).toList.map (·.2)
+  let free := m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size
+  let held := (← there.filterM fun (_, x) => fromCell s x).toList.map (·.2) |>.eraseDups.length
+  if held ≥ free then throw (.internal needsStack)
   let f ← cellFor m.way (some c.cidx) kinds
   -- Something that's in this cell and nowhere else isn't needed later.
   -- What's in the cell of one of these can come out through the new cell too, if the names say so.
   let rest := spot.fill (mkConst ``Nat.zero)
   let later (v : Expr) : MetaM Bool := (if s.packs then pure (mentions v rest) else s.wants v rest) <||> pure (there.any fun (r, x) => r != .linked && mentions v x)
-  s.spends (← m.way.room kinds) fun s => do
-  withRoom s (← m.way.room kinds) fun s => do
+  let boxes ← m.way.room kinds
+  (if s.ahead then fun k => k { s with ahead := false } else s.spends boxes) fun s => do
+  withRoom s boxes fun s => do
     let some r := s.has.findIdx? (fun | .room .. => true | _ => false) | throwError "there's no room"
     let .room a n nz := s.has[r]! | throwError "there's no room"
     let _ := n
@@ -4984,6 +5048,12 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
             k (← s.madeOf e parts)
           else k s
 where
+  /-- Does this sit in a register, because it came out of a cell or out of a call? -/
+  fromCell (s : Now) (x : Expr) : MakeM Bool := do
+    if let some k := s.knownFor x then return k.word.isFVar && !(← read).params.contains k.word
+    let .fvar x := x | return false
+    let some v := (← x.getDecl).value? | return false
+    return (v.find? fun e => e.isAppOf ``Pool.get || e.isAppOf ``Pool.getByte).isSome
   partOf (r : Role) (type x : Expr) : MetaM Expr := do
     match r with
     | .inside n => return insidePart n (← numberIn (← whnfR type) x)
@@ -5025,6 +5095,24 @@ where
       let h := saying (eqOf madeType (f.beta #[i]) (f.beta #[byte])) h
       out := some (← match out with | none => pure h | some o => mkEqTrans o h)
     return out
+
+/-- How many boxes does the new cell of `spot` need, if it's one with many numbers in it that are still in another cell? Asking for a cell is a call, and with all those numbers out already, each of them would have to go on the stack
+for that. So then the cell comes first, and after that one number after the other goes straight from the old cell to the new one. -/
+def roomAhead? (s : Now) (spot : Spot) (free : Nat) : MakeM (Option Nat) := do
+  unless spot.todo matches .alloc do return none
+  let m ← read
+  let (e, ks) := withoutKept spot.e
+  let some (.ctorInfo c) := e.getAppFn.constName?.bind (← getEnv).find? | return none
+  let fields := e.getAppArgs[c.numParams:].toArray
+  let waiting := fields.filter fun x => s.closed.any fun (_, p) => p.role.isInside && mentions p.v x
+  -- Without a part of the stack, they have to be in registers all at once.
+  if !m.way.framed && waiting.toList.eraseDups.length ≥ free then throw (.internal needsStack)
+  if !m.way.framed || waiting.size < 8 then return none
+  let (roles, only?) ← rolesHere c e.getAppArgs
+  if only?.isSome then return none
+  let first ← ks.mapM fun k => do roleOf (k.getArg! 1)
+  let n ← m.way.room ((first ++ roles).toList.filterMap Role.kind?)
+  return if s.ahead || s.has.any (fun | .room _ n' _ => n' == n | _ => false) then none else some n
 
 /-- The arguments of a call that are there when the program runs, and the function of just those. -/
 def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
@@ -6208,14 +6296,17 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
         let asks ← if mine then pure !spot.whole else pure (← m.lowFor what args).spare
         if asks then return ← affording s spare fun s _ => running s
       if s.has.any (s.spare k.v about m.args) then return ← dropAll (← s.itself) (s.spare k.v about m.args) running
-      if p.role.isInside then return ← loading s k.v p running
+      if p.role.isInside then if !(← isOnly k.type) then
+        if let some n ← roomAhead? s spot room then return ← (← s.itself).spends n fun s => withRoom s n fun s => running { s with ahead := true }
+        return ← loading s k.v p running
       let small ← pure !(← isOnly k.type) <&&> neverAddress (← inferType p.v)
       if small && spot.looks then return ← peeking s k.v p running
       -- With few registers left, a question about one thing gets a copy of just that one, and the rest of the cell stays where it is. With hardly any, everything does.
       if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← gettingAt s k.v running p
       return ← gettingAt s k.v running
     let s ← s.itself
-    dropAll s (fun h => unused.any (h.isFor ·)) fun s => do
+    -- Letting go of something is a call too. With all the numbers for a new cell on hand, that waits until they're in it.
+    dropAll s (fun h => !s.ahead && unused.any (h.isFor ·)) fun s => do
       match spot.todo with
       | .again .. | .first .. => throwError "that's done already"
       | .size v => sizing s spot v running
@@ -6344,7 +6435,7 @@ partial def costing (s : Now) : MakeM Expr := do
   let s ← if m.way.early then pure s else clean s (← s.inCell? (spot.about s)).isNone
   if let some (k, p) ← s.inCell? (spot.about s) then
     let s := { s with has := s.has.filter (!s.spare k.v (spot.about s) m.args ·) }
-    if p.role.isInside then return ← costing (got s k.v p.v)
+    if p.role.isInside then if !(← isOnly k.type) then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
     if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
@@ -6423,16 +6514,6 @@ partial def costing (s : Now) : MakeM Expr := do
   | .look v => choosing_ s v
   | .unbox v =>
     let type ← withoutId (← inferType v)
-    if type.isConstOf ``Bool then
-      let is (b : Name) (h : Expr) : MetaM (Expr × Option Expr) := do
-        let new := spot.e.replaceFVar v (mkConst b)
-        -- If the type changes too, like for the answer to a question about it, there's no equation.
-        unless ← pure !(mentions v (← inferType spot.e)) <&&> hasProofAbout spot.e s.cur do return (new, none)
-        let h ← if b == ``true then pure h else mkAppM ``Bool.eq_false_of_ne_true #[h]
-        -- `v` can be a name for something, so another one takes its place.
-        let f ← withLocalDeclD `b (mkConst ``Bool) fun b => do mkLambdaFVars #[b] (spot.e.replaceFVar v b)
-        return (new, some (← mkCongrArg f h))
-      return ← asked (eqOf type v (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) v (mkConst ``true)) (is ``true) (is ``false)
     number v (!type.isConstOf ``Nat) fun z => spot.fill (spot.e.replaceFVar v z)
   | .bind | .bit _ => number spot.e false spot.fill
   | .box =>
@@ -6455,7 +6536,7 @@ partial def costing (s : Now) : MakeM Expr := do
         costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (e, is, #[]) } else k }
     plus (mkNatLit (← m.way.room kinds)) (← named e false fun _ s => do
       unless m.way.packs do return ← costing s
-      let there := first ++ ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).filter (·.1 != .gone)
+      let there := first ++ (← ((← rolesOf c.name).zip e.getAppArgs[c.numParams:].toArray).mapM fun (r, x) => do return (r, ← inCell r x)).filter (·.1 != .gone)
       -- What went in there isn't in a register any more, unless it's needed itself.
       let s := { s with has := s.has.filter fun h => match h with | .value v .. => !(there.any (·.2 == v)) || mentions v s.cur | _ => true }
       costing (← s.madeOf e (there.zipIdx.map fun ((r, x), j) => { v := x, role := r, offset := 0, place := j, hidden? := ks[j]?.map fun k => mkApp (k.getArg! 3) e })))
@@ -6546,7 +6627,7 @@ where
       forallTelescope (← inferType ctor) fun ys _ => onlyOurs do
         let now := mkAppN ctor ys
         withLocalDeclD `is (← mkEq v now) fun is => do
-          mkLambdaFVars (ys.push is) <| ← withParts now (← rolesInCell c) ys fun parts => do
+          mkLambdaFVars (ys.push is) <| ← withInner v now is c ys fun now is fields => do withParts now (← rolesInCell c) fields fun parts => do
           let body ← notingSizes v now is do
             costing { s with known := s.known.map fun k => if k.v == v then { k with now? := some (now, is, parts), free := k.free || parts.isEmpty } else k }
           instantiateMVars body
@@ -6743,6 +6824,8 @@ structure Going where
   packs   : Bool := false
   /-- Does it get a part of the stack for itself? That's for when neither of these two is enough. -/
   frames  : Bool := false
+  /-- And is it clear already that the registers aren't enough? -/
+  surely  : Bool := false
   /-- Does it call what's in there more than once, so that the code for that is only there once? -/
   shorter : Bool := false
   /-- Everything that was finished on the way. A second try starts with it, so that nobody compiles the same function twice. -/
@@ -6769,7 +6852,7 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
         let .internal id _ := e | throw e
         let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
           else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs && !how.frames then pure { how with packs := true }
-          else if id == needsFewer && !how.frames then pure { how with early := true, packs := false, frames := true }
+          else if (id == needsFewer || id == needsStack) && !how.frames then pure { how with early := true, packs := false, frames := true, surely := id == needsStack }
           else if id == needsShorter && !how.shorter then pure { how with shorter := true } else throw e
         before.restore
         if let some env := ← done.get then setEnv env
@@ -6804,7 +6887,8 @@ where
 /-- Compile it right away. If there aren't enough registers to do it the best way, there are two that need fewer. Only if those are too much too, it gets a part of the stack for itself. -/
 def compileNow (backend : Backend) (low : Low) (how : Going) : TermElabM Unit := do
   onlyRegisters.set !how.frames
-  try try withLCtx {} {} <| compileLow backend low.name finally onlyRegisters.set false catch e =>
+  notInRegisters.set (if how.surely then some low.name else none)
+  try try withLCtx {} {} <| compileLow backend low.name finally do onlyRegisters.set false; notInRegisters.set none catch e =>
     if !how.frames then if (← e.toMessageData.toString).contains "too much to remember" then throw (.internal needsFewer)
     throw e
 
@@ -7104,7 +7188,7 @@ structure Signed where
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
   let ours := way
-  let way := { way with early := way.early && how.early, packs := how.packs, regs := if how.frames then fun _ => 1000 else way.regs }
+  let way := { way with early := way.early && how.early, packs := how.packs, framed := how.frames, regs := if how.frames then fun _ => 1000 else way.regs }
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
