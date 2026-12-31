@@ -62,9 +62,10 @@ structure Backend extends Computer where
   movesNew : Name
   movesFrom    : Name
   movesNewFrom : Name
-  /-- The code that calls a function that somebody handed over, and the theorem that it's right. -/
+  /-- The code that calls a function that somebody handed over, and the theorem that it's right. The other theorem is for one that works with references. -/
   handed     : Name
   handedRight : Name
+  actingRight : Name
   /-- How values sit in memory, and the name of that for the proofs. The whole program uses the same one. -/
   layout     : Layout := leanLayout
   layoutName : Name := ``leanLayout
@@ -554,7 +555,8 @@ def oops {α : Type} (e : Expr) (why : MessageData) : ReadM α := do
 
 def pieceType : Expr := mkApp (mkConst ``Erased [1]) (sized ``Piece)
 def erased (piece : Expr) : Expr := mkApp2 (mkConst ``Erased.mk [1]) (sized ``Piece) piece
-def rflOf (type v : Expr) : Expr := mkApp2 (mkConst ``rfl [1]) type v
+def eqAs (type a b : Expr) : Expr := mkApp3 (mkConst ``Eq ((madeLevel type).map .succ)) type a b
+def rflOf (type v : Expr) : Expr := mkApp2 (mkConst ``rfl ((madeLevel type).map .succ)) type v
 def rflPiece (v : Expr) : Expr := rflOf (sized ``Piece) v
 def rflTrue : Expr := rflOf (mkConst ``Bool) (mkConst ``true)
 def pieces (ps : List Expr) : Expr := ps.foldr (fun p r => mkApp3 (mkConst ``List.cons [0]) (sized ``Piece) p r) (mkApp (mkConst ``List.nil [0]) (sized ``Piece))
@@ -2036,7 +2038,7 @@ def about (name : Name) (piece word : Expr) (args : Array Expr) : ReadM Expr := 
 def madeOf (type : Expr) : ReadM Expr := do
   let some i ← madeOf? type | oops type "I can't describe yet what a value of this type is made of."
   return i
-def madeAs (type inst v : Expr) : Expr := mkApp3 (mkConst ``MadeOf.made) type inst v
+def madeAs (type inst v : Expr) : Expr := mkApp3 (mkConst ``MadeOf.made (madeLevel type)) type inst v
 
 /-- Is this a type whose values sit in memory, in Lean's own programs? A number isn't, and neither is something with a permission in it. -/
 partial def isValueType (type : Expr) : MetaM Bool := do
@@ -2245,9 +2247,9 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
       return mkAppN (mkConst info.ctors.head! us) (type.getAppArgs ++ (← (Array.range (getStructureFields (← getEnv) c).size).mapM fun j => return if j == i then inside else .proj c j x))
     let now ← make v hole
     let same ← withLocalDeclD `t type fun t => do
-      let motive ← mkLambdaFVars #[t] (mkApp3 (mkConst ``Eq [1]) type t (← make t (.proj c i t)))
+      let motive ← mkLambdaFVars #[t] (eqAs type t (← make t (.proj c i t)))
       let ctor := mkAppN (mkConst info.ctors.head! us) type.getAppArgs
-      let minor ← forallTelescope (← inferType ctor) fun ys _ => do mkLambdaFVars ys (mkApp2 (mkConst ``rfl [1]) type (mkAppN ctor ys))
+      let minor ← forallTelescope (← inferType ctor) fun ys _ => do mkLambdaFVars ys (← mkEqRefl (mkAppN ctor ys))
       return mkAppN (mkConst (mkCasesOnName c) (.zero :: us)) (type.getAppArgs ++ #[motive, v, minor])
     modify fun r => { r with
       holes := r.holes.push (hole, field)
@@ -2340,13 +2342,13 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
       if ys.any (mentions · F) then throwError "So far I can't look at a constructor whose fields depend on each other, like '{ctors[i]!}'."
       return elim us params ctors[i]! (← getLevel F) (.lam `t type F .default) v h (← mkLambdaFVars ys ys[j]!)
   let same ← match h? with
-    | none => cases (fun t => return mkApp3 (mkConst ``Eq [1]) type t (ctorAt i ((Array.range (roles[i]!.size - hidden[i]!)).map fun j => Expr.proj c j t))) v fun _ ys => return rflOf type (ctorAt i ys)
+    | none => cases (fun t => return eqAs type t (ctorAt i ((Array.range (roles[i]!.size - hidden[i]!)).map fun j => Expr.proj c j t))) v fun _ ys => return rflOf type (ctorAt i ys)
     | some h => do
       let motive (t : Expr) : MetaM Expr := withLocalDeclD `h (isCtor t i) fun h' => do
         let fields ← fieldsOf i fun ys => ys.mapIdxM fun j y => do
           let F ← inferType y
           return elim us params ctors[i]! (← getLevel F) (.lam `t type F .default) t h' (← mkLambdaFVars ys ys[j]!)
-        mkForallFVars #[h'] (mkApp3 (mkConst ``Eq [1]) type t (ctorAt i fields))
+        mkForallFVars #[h'] (eqAs type t (ctorAt i fields))
       let m ← withLocalDeclD `t type fun t => do mkLambdaFVars #[t] (← motive t)
       let minor ← fieldsOf i fun ys => do
         withLocalDeclD `h (isCtor (ctorAt i ys) i) fun h' => mkLambdaFVars (ys.push h') (rflOf type (ctorAt i ys))
@@ -2543,12 +2545,12 @@ def openChoice (v : Expr) : ReadM (Expr × Expr) := do
       let some h ← small? (← instantiateMVars (← known (isCtor v last))) (#[← known below] ++ no) | throwError "'{ctors[last]!}' should be the only one left"
       pure (last, h)
   let now ← bare i
-  let same ← cases (fun t => return ← mkArrow (isCtor t i) (mkApp3 (mkConst ``Eq [1]) type t now)) fun j => do
+  let same ← cases (fun t => return ← mkArrow (isCtor t i) (eqAs type t now)) fun j => do
     let t ← bare j
     withLocalDeclD `h (isCtor t i) fun h => do
       if j == i then mkLambdaFVars #[h] (rflOf type t) else
       let no ← mkDecideProof (mkApp (mkConst ``Not) (mkApp3 (mkConst ``Eq [1]) nat (mkNatLit j) (mkNatLit i)))
-      mkLambdaFVars #[h] (mkApp4 (mkConst ``absurd [0]) (mkApp3 (mkConst ``Eq [1]) nat (mkNatLit j) (mkNatLit i)) (mkApp3 (mkConst ``Eq [1]) type t now) h no)
+      mkLambdaFVars #[h] (mkApp4 (mkConst ``absurd [0]) (mkApp3 (mkConst ``Eq [1]) nat (mkNatLit j) (mkNatLit i)) (eqAs type t now) h no)
   return (now, mkApp same h)
 
 /-! ### Several pieces of memory -/

@@ -104,6 +104,7 @@ def x86 : Backend where
   movesNewFrom := ``X86.runs_from_on_real
   handed      := ``X86.handed
   handedRight := ``X86.handed_right
+  actingRight := ``X86.acting_right
 
 def arm : Backend where
   toComputer := arm64
@@ -128,6 +129,7 @@ def arm : Backend where
   movesNewFrom := ``Arm.runs_from_on_real
   handed      := ``Arm.handed
   handedRight := ``Arm.handed_right
+  actingRight := ``Arm.acting_right
 
 /-- These bytes, out of one large number. -/
 def inNumber (bytes : List Byte) : Expr :=
