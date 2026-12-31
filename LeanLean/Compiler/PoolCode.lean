@@ -197,7 +197,7 @@ structure Way where
   packs  : Bool := false
   /-- The computer that it's for. Only functions that get handed around need to know. -/
   target : Expr := default
-  /-- How many registers there are to work in, for a function that gets so many numbers. -/
+  /-- How many registers there are to work in, for a function that gets so many numbers. If it gets more than there are registers for them, it has a part of the stack for itself anyway. -/
   regs   : Nat → Nat := fun _ => 1000
 
 def Way.C (w : Way) : Expr := mkConst w.counts

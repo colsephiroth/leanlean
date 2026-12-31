@@ -32,7 +32,7 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 ## What the numbers don't say
 
 - **Each function shows only the first thing that stops it.** Behind it can be another one.
-- **"Too long" depends on the computer.** `count.jsonl` is from one with 4 cores, with four programs at the same time. What only just missed the 30 seconds that way got another try alone.
+- **"Too long" depends on the computer.** `count.jsonl` is from one with 4 cores, with four programs at the same time. What only just missed the 30 seconds that way got another try alone. The programs that had stopped at the number of arguments were counted again on a slower one, and each of their functions got 60.
 - **A function can compile here and still take you more work.** Outside of here, `compile_def` asks you to compile what a function calls first.
 - **`main` isn't in the count of functions**, but a program only compiles whole if its `main` does too.
 - **The same answer for a few calls is no proof.** The claim is the proof, and it's about all of them.

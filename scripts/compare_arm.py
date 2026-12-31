@@ -348,22 +348,24 @@ machine.stop_at(BACK)
 
 def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     """Call the code the way any program would, and come back with the first two registers. It has to leave alone what isn't its own. The registers without an argument have
-    anything in them."""
+    anything in them. The numbers that don't fit in registers are on the stack, and the stack pointer is at the first one."""
     # Often there's just as much room as the function says it needs, and not a byte more.
-    if stack % 16 != 0 or stack > size:
+    more = args[8:]
+    if stack % 16 != 0 or stack + 8 * len(more) > size:
         sys.exit(f"{name} needs {stack} bytes of stack, and this script can't give it that.")
-    sp = at_ + random.choice([stack, random.randrange(stack, size + 1, 16)])
+    sp = at_ + random.choice([stack, random.randrange(stack, size - 8 * len(more) + 1, 16)])
+    memory[at_][sp - at_:sp - at_ + 8 * len(more)] = b"".join((n % 2**64).to_bytes(8, "little") for n in more)
     for place, data in memory.items():
         machine.write(place, data)
-    before = [n % 2**64 for n in args] + [random.getrandbits(64) for _ in range(30 - len(args))] + [BACK]
+    before = [n % 2**64 for n in args[:8]] + [random.getrandbits(64) for _ in range(30 - len(args[:8]))] + [BACK]
     machine.set(before, sp, PLACE[name], random.getrandbits(4) << 28)
     if not machine.go("c"):
         sys.exit(f"{name} did something that isn't allowed.")
     after, sp_after, pc, _ = machine.get()
     if pc != BACK or sp_after != sp or after[18:30] != before[18:30]:
         sys.exit(f"{name} didn't come back the way it should.")
-    # What it left on its own part of the stack is anybody's guess. The rest is checked later.
-    memory[at_][sp - stack - at_:sp - at_] = machine.read(sp - stack, stack)
+    # What it left on its own part of the stack is anybody's guess, and where the numbers were too. The rest is checked later.
+    memory[at_][sp - stack - at_:sp - at_ + 8 * len(more)] = machine.read(sp - stack, stack + 8 * len(more))
     return after[0], after[1]
 
 

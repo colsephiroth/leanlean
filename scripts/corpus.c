@@ -62,7 +62,7 @@ static uint64_t number(lean_object* o) {
   return word((uint64_t)o + 8);
 }
 
-// A shape says how a value is handed over: n is a number in a register, v is a value in memory, u is nothing at all, and P with two shapes behind it is a pair, one part after the other.
+// A shape says how a value is handed over: n is a number, v is a value in memory, u is nothing at all, and P with two shapes behind it is a pair, one part after the other.
 static void say_words(const char** k, uint64_t** w) {
   switch (*(*k)++) {
     case 'P': add("(", 1); say_words(k, w); add(" ", 1); say_words(k, w); add(")", 1); break;
@@ -119,17 +119,19 @@ static uint64_t put(lean_object* o) {
   return to;
 }
 
-// Calls the code with a stack of its own. The words go into the registers, and the two that an answer can be in come back in their place.
-void corpus_call(void* code, uint64_t* words, void* stack);
-__asm__(".text\n.globl corpus_call\ncorpus_call:\n push %rbx\n push %rbp\n push %r12\n push %r13\n push %r14\n push %r15\n mov %rsp, %rbx\n mov %rdx, %rsp\n push %rbx\n push %rsi\n mov %rdi, %rax\n mov %rsi, %r10\n"
-        " mov (%r10), %rdi\n mov 8(%r10), %rsi\n mov 16(%r10), %rdx\n mov 24(%r10), %rcx\n mov 32(%r10), %r8\n mov 40(%r10), %r9\n call *%rax\n pop %rsi\n mov %rax, (%rsi)\n mov %rdx, 8(%rsi)\n pop %rsp\n pop %r15\n pop %r14\n pop %r13\n pop %r12\n pop %rbp\n pop %rbx\n ret\n");
+// Calls the code with a stack of its own. The first six words go into the registers, and `more` of them, an even number, on the stack. The two that an answer can be in come back in the place of the first ones.
+enum { MOST = 128 };
+void corpus_call(void* code, uint64_t* words, void* stack, uint64_t more);
+__asm__(".text\n.globl corpus_call\ncorpus_call:\n push %rbx\n push %rbp\n push %r12\n push %r13\n push %r14\n push %r15\n mov %rsp, %rbx\n mov %rdx, %rsp\n push %rbx\n push %rsi\n mov %rsp, %rbp\n mov %rdi, %rax\n mov %rsi, %r10\n"
+        " jmp 2f\n1: push 40(%r10,%rcx,8)\n dec %rcx\n2: test %rcx, %rcx\n jnz 1b\n"
+        " mov (%r10), %rdi\n mov 8(%r10), %rsi\n mov 16(%r10), %rdx\n mov 24(%r10), %rcx\n mov 32(%r10), %r8\n mov 40(%r10), %r9\n call *%rax\n mov %rbp, %rsp\n pop %rsi\n mov %rax, (%rsi)\n mov %rdx, 8(%rsi)\n pop %rsp\n pop %r15\n pop %r14\n pop %r13\n pop %r12\n pop %rbp\n pop %rbx\n ret\n");
 
 // Puts one of Lean's values where the call expects it. If that isn't possible, this says so with a 0.
 static int hand(const char** k, lean_object* o, uint64_t* words, size_t* n) {
   char c = *(*k)++;
   if (c == 'P') return hand(k, lean_ctor_get(o, 0), words, n) && hand(k, lean_ctor_get(o, 1), words, n);
   if (c == 'u') return 1;
-  if (*n == 6) return 0;
+  if (*n == MOST) return 0;
   uint64_t w = words[(*n)++] = c == 'n' ? number(o) : put(o);
   return c == 'n' || w;
 }
@@ -146,15 +148,15 @@ LEAN_EXPORT lean_obj_res corpus_run(b_lean_obj_arg bytes, b_lean_obj_arg others,
   size_t n = lean_sarray_size(bytes), m = lean_sarray_size(others);
   if (n + m + 64 > CODE) lean_internal_panic("too much code");
   memset(code, 0xcc, n + m + 64); memcpy(code, lean_sarray_cptr(bytes), n); memcpy(code + n + 16, lean_sarray_cptr(others), m);
-  uint64_t words[8] = {0}; const char* k = lean_string_cstr(kinds); size_t j = 0, w = 0;
+  uint64_t words[MOST] = {0}; const char* k = lean_string_cstr(kinds); size_t j = 0, w = 0;
   next = (uint64_t)pool + DESK;
   while (*k) {
-    if (*k == 'd' && w < 6) { words[w++] = (uint64_t)pool; k++; }
-    else if (*k == 'h' && w < 6) { words[w++] = (uint64_t)code + n + 16 + m; k++; }
+    if (*k == 'd' && w < MOST) { words[w++] = (uint64_t)pool; k++; }
+    else if (*k == 'h' && w < MOST) { words[w++] = (uint64_t)code + n + 16 + m; k++; }
     else if (!hand(&k, lean_array_get_core(args, j++), words, &w)) { add("can't hand this over", 20); return said(); }
   }
   *(uint64_t*)pool = next; *(uint64_t*)(pool + 8) = (uint64_t)pool + POOL; *(uint64_t*)(pool + NOTE) = STACK - 65536;
-  corpus_call(code, words, stack + STACK - 4096);
+  corpus_call(code, words, stack + STACK - 4096, w > 6 ? (w - 5) / 2 * 2 : 0);
   const char* a = lean_string_cstr(answer); uint64_t* out = words;
   say_words(&a, &out);
   return said();

@@ -42,7 +42,7 @@ theorem nineTimes_in_plain_words (x : UInt64) (place back : Word) (s : chip.S) (
     ∃ t, (linux.until back).Reaches s t ∧ t.1.pc = back ∧ t.1.r rax = 9 * x.toBitVec ∧ t.1.r rsp = s.1.r rsp + 8 ∧
       ∀ a, ¬ (a - (s.1.r rsp - 32)).toNat < 32 → t.2 a = s.2 a := by
   obtain ⟨t, run, back, has, rest, kept⟩ := (nineTimes_compiled x).answers place back s call
-  refine ⟨t, run, back, ?_, kept.1, fun a h => rest a (fun h => h rfl) h⟩
+  refine ⟨t, run, back, ?_, kept.1, fun a h => rest a (fun h => h rfl) (mt (onLinux.free (x := x) (show 1 ≤ 6 by decide)).1 h)⟩
   have := Option.some.inj (has.words 0 (by decide : 0 < 1))
   exact this.trans (congrArg UInt64.toBitVec (nineTimes_eq x))
 
@@ -52,7 +52,8 @@ theorem nineTimes_can_be_called (x : UInt64) : Call linux nineTimes.code 0 100 x
     ⟨fun _ _ => rfl, (by decide +kernel : wordAt (testMem nineTimes.code) 300 = 100)⟩, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_, fun _ _ => trivial, trivial⟩
   · intro i hi
     match i, hi with | 0, _ => rfl
-  · have h : (a - (300 - BitVec.ofNat 64 32)).toNat < 32 := h
+  · have h := (onLinux.free (x := x) (show 1 ≤ 6 by decide)).1 h
+    have h : (a - (300 - BitVec.ofNat 64 32)).toNat < 32 := h
     refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < 54 := h'
       rw [BitVec.toNat_sub] at h h'; simp at h h'; omega
@@ -154,7 +155,8 @@ def tryFive (code : List Byte) : chip.S := callWith code 5 0
 theorem is_a_call_with_5 (code : List Byte) (short : code.length ≤ 100) (n : Nat) (small : n ≤ 150) : Call linux code 0 100 (5 : UInt64) (tryFive code) n := by
   refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short 5 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
-  · have h : 0 < depth 300 a ∧ depth 300 a ≤ n := by
+  · have h := (onLinux.free (x := (5 : UInt64)) (show 1 ≤ 6 by decide)).1 h
+    have h : 0 < depth 300 a ∧ depth 300 a ≤ n := by
       have := (row_depth (sp := 300) (a := a) (Nat.le_refl n) (by omega)).1 h; omega
     refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < code.length := h'
@@ -184,7 +186,7 @@ theorem caught_on_the_stack {code : List Byte} (stack n : Nat) (short : code.len
     (writes : chip.writes (runs n (tryFive code)) a) : ¬ Doubles stack code := by
   intro keeps
   obtain ⟨own, safe⟩ := (keeps 5).safe _ _ _ (is_a_call_with_5 code short stack small)
-  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) off) id
+  exact (safe.never_writes (runFor_reaches n _) goes a writes).elim (·.elim (fun h => h rfl) (mt (onLinux.free (x := (5 : UInt64)) (show 1 ≤ 6 by decide)).1 off)) id
 
 def answersTen : List Instr := [.mov rax rdi, .add rax rdi, .ret]
 

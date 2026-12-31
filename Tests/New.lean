@@ -92,6 +92,20 @@ def justSayNo (n : Nat) : New Buf := do
   let _ := n
   throw .outOfMemory
 
+/-- Four blocks at once are more to remember than there are registers. -/
+def fourBlocks (n : Nat) : New Nat := do
+  let ⟨a, _⟩ ← Buf.new n
+  let ⟨b, _⟩ ← Buf.new n
+  let ⟨c, _⟩ ← Buf.new n
+  let ⟨d, _⟩ ← Buf.new n
+  if a.size < b.size then return c.size else return d.size
+
+/-- Nine numbers and the heap. -/
+def nineAndHeap (a b c d e f g h : UInt8) (n : Nat) : New Buf := do
+  let ⟨x, hx⟩ ← Buf.new n
+  let y := x.set 0 (a ^^^ .wrappingMul 3 b ^^^ .wrappingMul 5 c ^^^ .wrappingMul 7 d) (by have := hx.size; omega)
+  return y.set 15 (e ^^^ .wrappingMul 3 f ^^^ .wrappingMul 5 g ^^^ .wrappingMul 7 h) (show 15 < x.size by have := hx.size; omega)
+
 /-! ## Proofs about them
 
 They work as for any other function. The heap could say anything, so there's no way to prove that there's enough memory. But if there's an answer, it's the right one. -/

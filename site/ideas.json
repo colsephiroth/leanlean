@@ -113,6 +113,7 @@
     "loops",
     "ends",
     "calls",
+    "many-arguments",
     "lending",
     "constants"
    ]
@@ -342,8 +343,8 @@
      "name": "Target",
      "purpose": "Keeps what differs between computers in one place, so the promise is the same for all of them.",
      "goal": "Any function of Lean's may end up calling any other. That only works if they all agree on where an argument goes and which registers have to stay as they are.",
-     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, a condition on how a call begins, what a call may use and has to keep, and what the computer may refuse",
-     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the stack is, and what a function has to leave as it was. Some computers also refuse code, or have less memory than there are addresses. A chip never does that."
+     "math": "a chip h, a map pc : Core → Address, two lists of maps Core → Word for what goes in and what comes out, maybe a map from cores to the place in memory for the rest of what goes in, a condition on how a call begins, what a call may use and has to keep, and what the computer may refuse",
+     "english": "Everything that one kind of computer decides about calls: which registers the arguments and the answer go in, where the numbers go that don't fit there, where the stack is, and what a function has to leave as it was. Some computers also refuse code, or have less memory than there are addresses. A chip never does that."
     }
    ]
   },
@@ -741,6 +742,47 @@
      "goal": "Without shared code, each function brings along a copy of all that it calls, and that brings its own copies. For something as big as Lean, that would never fit.",
      "math": "Linked(f, code, a) if f's own bytes begin at byte a, and for each g that f calls there's a b > a with Linked(g, code, b), and f's calls go to b",
      "english": "The function is there, and everything that it calls is there further on. Two functions that call the same one can both point to one copy of it."
+    }
+   ]
+  },
+  {
+   "id": "many-arguments",
+   "name": "More than the registers hold",
+   "state": "built",
+   "does": "A function can get up to 128 numbers, and remember more than there are registers for. The first few numbers come in registers and the others on the stack. What there's no register for on the way goes on the stack too.",
+   "why": "On x86-64, six numbers come in registers. A function that makes values needs one of those for its memory, so without this, five arguments would be the most.",
+   "goal": "Many of Lean's own functions get more than that. The ones for tactics start with eight arguments before anybody writes one of their own, and one function gets 21.",
+   "gap": "One long calculation in which a lot of numbers wait for each other, like `a / (b / (c / …))` with nine of them. Those still have to be in registers.",
+   "on": [
+    "LeanLean/Machine/Call.lean | def Target.number",
+    "LeanLean/Compiler/Middle.lean | structure Frame"
+   ],
+   "tried": [
+    "Tests/Many.lean",
+    "Tests/X86/Many.lean",
+    "Tests/Arm/Many.lean",
+    "Tests/Before.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.Target.number",
+     "name": "Target.number",
+     "purpose": "Says where a function looks for each number of its argument.",
+     "goal": "Everybody has to agree on that place, also C. It's the same as in the rules that Lean's own compiler goes by."
+    },
+    {
+     "lean": "LeanLean.Target.Free",
+     "name": "Target.Free",
+     "purpose": "What a function may use for itself: its part of the stack, and the boxes that some of its numbers came in.",
+     "goal": "C writes over those boxes, so nobody who calls it may count on them. A promise that left this out would be false for C."
+    },
+    {
+     "lean": "LeanLean.Compile.Frame",
+     "name": "Frame",
+     "purpose": "The part of the stack that a function has for as long as it runs. Things go there that there's no register for.",
+     "goal": "Without it, a function that has to remember eight things at once wouldn't compile, and Lean has many of those.",
+     "math": "(count, slots): the argument has count numbers, and there are slots places to put something away, or none at all if everything stays in registers",
+     "english": "How many numbers come in, and how many places there are on the stack for things that the function needs again later. Without places, everything stays in registers, and the function takes no stack for itself."
     }
    ]
   },

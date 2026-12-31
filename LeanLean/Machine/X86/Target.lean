@@ -11,15 +11,16 @@ def theirs : List Reg := [rbx, rbp, 12, 13, 14, 15]
 /-- x86_64-unknown-linux-gnu: a 64-bit Intel or AMD chip, with the rules for calls that all programs on Linux follow (the System V ABI).
 Every C compiler there follows them, and so does Lean.
 
-**English:** the arguments come in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`, in that order, and the answer goes back in `rax`, then `rdx`. That's
-what the rules say for arguments of one or two numbers each. If there are more than six numbers in all, they put some of them on the stack, and that isn't described here. So no function
-gets more than six. A call puts the address to go back to on the stack,
+**English:** the arguments come in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`, in that order, and the answer goes back in `rax`, then `rdx`. If there are more than six numbers, the others are on the stack, eight boxes for each,
+the seventh one lowest. The function may use those boxes for itself, and C compilers do that too. That's what the rules say for arguments of one number each. Arguments of two numbers come the same way, but one of those never gets split: if only one register
+is left for it, all of it goes on the stack. We don't do that, so for C it has to be written as two numbers. A call puts the address to go back to on the stack, right below the numbers that are there,
 so `rsp` points at it. Those eight boxes are the slip. The stack grows down, so the next `n` boxes of it are the ones right below `rsp`. When the function is done they're off the stack: `rsp` is 8 higher. A function leaves the
 registers in `theirs` alone. The core didn't write the code itself just before. -/
 abbrev linux : Target 64 where
   chip := chip
   pc c := c.pc
   argument := [fun c => c.r rdi, fun c => c.r rsi, fun c => c.r rdx, fun c => c.r rcx, fun c => c.r 8, fun c => c.r 9]
+  more := some fun c => c.r rsp + 8
   answer := [fun c => c.r rax, fun c => c.r rdx]
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ wordAt s.2 (s.1.r rsp) = back
   slip c := row (c.r rsp) 8
@@ -74,6 +75,7 @@ abbrev linuxOn (real : RealChip) : Target 64 where
   chip := real.chip
   pc c := c.1.pc
   argument := [fun c => c.1.r rdi, fun c => c.1.r rsi, fun c => c.1.r rdx, fun c => c.1.r rcx, fun c => c.1.r 8, fun c => c.1.r 9]
+  more := some fun c => c.1.r rsp + 8
   answer := [fun c => c.1.r rax, fun c => c.1.r rdx]
   called code place back s := ((∀ a, row place code.length a → s.1.1.wrote a = false) ∧ wordAt s.2 (s.1.1.r rsp) = back) ∧
     (s.1.1.r rsp).toNat % 16 = 8 ∧ real.ready s.1.2

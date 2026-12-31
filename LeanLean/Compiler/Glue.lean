@@ -303,16 +303,21 @@ theorem call_does {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat}
 theorem note_does {g : Nat} : (Step.note a).act xs gs g = .called .empty [] .empty := rfl
 
 theorem nothing_more (g : Nat) : acts xs gs g [] = [] := rfl
-/-- Forgetting something isn't an act. Every other step is. -/
+/-- Forgetting something isn't an act, and putting it away isn't one either. Every other step is. -/
 def _root_.LeanLean.Compile.Step.isAct : Step → Bool
-  | .forget _ => false
+  | .forget _ | .save .. => false
   | _ => true
 theorem and_then {g : Nat} {s : Step} {ss : List Step} {act : Act bits} {as : List (Act bits)} (is : s.isAct = true) (h : s.act xs gs g = act) (rest : acts xs gs (s.after g) ss = as) :
     acts xs gs g (s :: ss) = act :: as := by
   rw [acts, h, rest]
-  rintro keep rfl; cases is
+  · rintro keep rfl; cases is
+  · rintro k at_ rfl; cases is
 theorem and_forget {g : Nat} {keep : List Nat} {ss : List Step} {as : List (Act bits)} (rest : acts xs gs g ss = as) : acts xs gs g (.forget keep :: ss) = as := rest
 
+theorem and_save {g k at_ : Nat} {ss : List Step} {as : List (Act bits)} (rest : acts xs gs g ss = as) : acts xs gs g (.save k at_ :: ss) = as := rest
+
+theorem Gets.save {T : Target bits} {whole : List Byte} {fns : List Fn} {g k at_ : Nat} {ss : List Step}
+    (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.save k at_ :: ss) := rest
 theorem Gets.forget {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {keep : List Nat} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.forget keep :: ss) := rest
 theorem Gets.nil {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial

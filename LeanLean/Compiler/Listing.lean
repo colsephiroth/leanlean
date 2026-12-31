@@ -54,31 +54,42 @@ structure Line (I : Type) where
   at_   : Nat
   instr : I
 
-/-- The same walk as `Pieces.treeCode`, but each instruction keeps the number of its step. A step that only says what isn't needed any more has the number of the one after it. This gives back the
+/-- The same walk as `Pieces.treeCode`, but each instruction keeps the number of its step. A step that only says what isn't needed any more, or puts something away, has the number of the one after it. This gives back the
 instructions, the byte after them and the next free number. -/
-def lines (P : Pieces) (start : Option Nat → Nat) (n : Nat) : (off g : Nat) → List Nat → Tree → (step : Nat) → Array (Line P.Instr) × Nat × Nat
+def lines (P : Pieces) (start : Option Nat → Nat) (F : Frame) : (off g : Nat) → Live → Tree → (step : Nat) → Array (Line P.Instr) × Nat × Nat
   | off, g, l, .step (.forget keep) rest, k =>
-    let (a, off) := put k off (P.pack n l 0 keep)
-    let (b, off, k) := lines P start n off g keep rest k
+    let (a, off) := put k off (P.pack (F.regs P.limits) l.regs 0 keep)
+    let (b, off, k) := lines P start F off g { l with regs := keep } rest k
+    (a ++ b, off, k)
+  | off, g, l, .step (.save i at_) rest, k =>
+    let (a, off) := put k off [P.storeSp (F.homes P.limits + at_) (P.work (F.regs P.limits) (l.regs.idxOf i))]
+    let (b, off, k) := lines P start F off g { l with put := l.put.set at_ (some i) } rest k
     (a ++ b, off, k)
   | off, g, l, .step s rest, k =>
-    let (a, off) := put k off (P.stepCode start n off l.length (s.at_ l))
-    let (b, off, k) := lines P start n off (s.after g) (s.live l g) rest (k + 1)
+    let (a, off) := put k off (P.stepCode start (F.regs P.limits) off l.regs.length (s.at_ P.limits F l))
+    let (b, off, k) := lines P start F off (s.after g) (s.live l g) rest (k + 1)
     (a ++ b, off, k)
   | off, g, l, .choose c yes no, k =>
-    let (a, here) := put k off (P.condCode n l.length (c.at_ l))
+    let (a, here) := put k off (P.condCode (F.regs P.limits) l.regs.length (c.at_ P.limits F l))
     let from_ := here + P.skipLength
-    let (first, next, k') := lines P start n from_ g l yes (k + 1)
+    let (first, next, k') := lines P start F from_ g l yes (k + 1)
     let (skip, _) := put k here [P.skip c.isSame (next - from_)]
-    let (b, off, k'') := lines P start n next g l no k'
+    let (b, off, k'') := lines P start F next g l no k'
     (a ++ skip ++ first ++ b, off, k'')
-  | off, _, l, .done answer, k => let (a, off) := put k off (P.answerCode n l.length (answer.map (·.at_ l)) ++ [P.ret]); (a, off, k + 1)
+  | off, _, l, .done answer, k =>
+    let (a, off) := put k off (P.answerCode (F.regs P.limits) l.regs.length (answer.map (·.at_ P.limits F l)) ++ (P.raise F ++ [P.ret]))
+    (a, off, k + 1)
   | off, _, l, .again args, k =>
-    let (a, off) := put k off (P.moves n l.length (changed (args.map (·.at_ l))))
+    let (a, off) := put k off (P.startOver F l args)
     let (b, off) := put k off [P.jump 0 off]
     (a ++ b, off, k + 1)
 where
   put (k off : Nat) (is : List P.Instr) : Array (Line P.Instr) × Nat := is.foldl (fun (a, off) i => (a.push ⟨k, off, i⟩, off + (P.bytes i).length)) (#[], off)
+
+/-- The whole function. Before its first step, it may take a part of the stack for itself, and that goes with the first step. -/
+def allLines (P : Pieces) (start : Option Nat → Nat) (F : Frame) (t : Tree) : Array (Line P.Instr) :=
+  let (a, off) := lines.put P 0 0 (P.enter F)
+  a ++ (lines P start F off 0 F.start t 0).1
 
 /-! ## Reading a program back
 
@@ -124,6 +135,7 @@ def step? (e : Expr) : Option Step := match e.getAppFnArgs with
   | (``Step.call, #[f, as, kept, info]) => return .call (← option? nat? f) (← list? num? as) (← nat? kept) (← nat? info)
   | (``Step.note, #[v]) => return .note (← num? v)
   | (``Step.forget, #[l]) => return .forget (← list? nat? l)
+  | (``Step.save, #[k, i]) => return .save (← nat? k) (← nat? i)
   | _ => none
 
 def cond? (e : Expr) : Option Cond := match e.getAppFnArgs with
@@ -138,10 +150,14 @@ partial def tree? (e : Expr) : Option Tree := match e.getAppFnArgs with
   | (``Tree.again, #[l]) => return .again (← list? num? l)
   | _ => none
 
-/-- How many numbers the argument of a program has, and its tree. -/
-def whole? (env : Environment) (program : Name) : Option (Nat × Tree) := do
+def frame? (e : Expr) : Option Frame := match e.getAppFnArgs with
+  | (``Frame.mk, #[count, slots]) => return ⟨← nat? count, ← option? nat? slots⟩
+  | _ => none
+
+/-- How many numbers the argument of a program has and what it keeps on the stack, and its tree. -/
+def whole? (env : Environment) (program : Name) : Option (Frame × Tree) := do
   match (← (← env.find? program).value?).getForallBody.getLambdaBody.getAppFnArgs with
-  | (``Whole.mk, #[_, count, _, _, _]) => return (← nat? count, ← tree? (← (← env.find? (program ++ `tree)).value?))
+  | (``Whole.mk, #[_, frame, _, _, _]) => return (← frame? frame, ← tree? (← (← env.find? (program ++ `tree)).value?))
   | _ => none
 
 /-! ## What the proof says about each step -/
@@ -432,7 +448,7 @@ def nodes (args : Array String) (calls : Array String) (self : String) : (depth 
     let next := nodes args calls self d (s.after g) rest
     let t (k : Nat) := s!"t{k + 1}"
     match s with
-    | .forget _ => next
+    | .forget _ | .save .. => next
     | .load p => #[{ depth := d, text := s!"let {t g} ← byte at {writePlace args p}" }] ++ next
     | .loadWord p => #[{ depth := d, text := s!"let {t g} ← word at {writePlace args p}" }] ++ next
     | .store p v => #[{ depth := d, text := s!"byte at {writePlace args p} ← {write args 0 v}" }] ++ next
@@ -456,7 +472,7 @@ inductive Passed_ where
   | ends
 
 def size : Tree → Nat
-  | .step (.forget _) rest => size rest
+  | .step (.forget _) rest | .step (.save ..) rest => size rest
   | .step _ rest => size rest + 1
   | .choose _ yes no => 1 + size yes + size no
   | _ => 1
@@ -465,7 +481,7 @@ partial def along (w : Way) (t : Tree) (k g i : Nat) (out : Array (Nat × Passed
   | .step s rest =>
     let next := along w rest
     match s with
-    | .forget _ => next k g i out
+    | .forget _ | .save .. => next k g i out
     | .store .. | .storeWord .. => next (k + 1) g i (out.push (k, .writes))
     | .call _ _ 0 _ => next (k + 1) g i (out.push (k, .writes))
     | _ => next (k + 1) (s.after g) i (out.push (k, .gets g true))
@@ -760,7 +776,7 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
     let (env', sources) ← sourcesOf env file text (l.foldl (fun s x => s.insert (unmangle x.1)) {})
     for (f, program, isArm) in l do
       let p := program.getPrefix
-      let some (count, tree) := whole? env program | throw <| .userError s!"I can't read {program}."
+      let some (frame, tree) := whole? env program | throw <| .userError s!"I can't read {program}."
       let part? := (Command.parts.getState env).find?
       let some part_ := part? p | throw <| .userError s!"I don't know what {program} calls."
       let calls := part_.others.toList
@@ -773,7 +789,7 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
       let own := all.take part_.length
       unless all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
       let out (P : Pieces) (words : P.Instr → String) (goes : P.Instr → Nat → Option Int) : IO (Array Instruction) := do
-        let (l, _, _) := lines P (startOf fun f => starts[f]?.getD 0) count 0 0 [] tree 0
+        let l := allLines P (startOf fun f => starts[f]?.getD 0) frame tree
         unless l.toList.flatMap (fun x => P.bytes x.instr) == own do throw <| .userError s!"The steps of {program} don't come out as its bytes."
         return l.map fun x =>
           let bytes := P.bytes x.instr

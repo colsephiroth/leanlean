@@ -1,4 +1,5 @@
 import Tests.Functions
+import Tests.Many
 
 /-! Functions that the compiler says no to: some of them cheat with their memory, and some are more than it knows today. It's the same for
 every kind of computer. -/
@@ -104,7 +105,7 @@ def bothAtOnce (b : Buf) (h : 0 < b.size) : Buf := copyFirst b b h h
 
 /--
 error: `b` is gone here.
-It was already used up on line 112. There's only one: a `Buf` may not be copied.
+It was already used up on line 113. There's only one: a `Buf` may not be copied.
 To look at it, do that before you use it up.
 -/
 #guard_msgs in
@@ -205,14 +206,14 @@ This moves bits, and I can't see that it's by less than 64.
 compile_def farLeft
 
 set_option linter.panic false in
-/-- Every step on the way takes a register, and six arguments don't leave many. -/
-def busy (a b c d e f : UInt64) : UInt64 := a / (b + c * d) + e % (f + 1)
+/-- Every number here waits for the one behind it, and all of them wait in registers. -/
+def waits (a b : UInt64) : UInt64 := (a + 1) / ((b + 2) / ((a + 3) / ((b + 4) / ((a + 5) / ((b + 6) / ((a + 7) / ((b + 8) / (a + 9))))))))
 /--
-error: 'Tests.busy' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
+error: 'Tests.waits' has too much to remember on the way. A part of that can go on the stack, but there's something in here that takes too many registers at once: there are only 7, and working out a number takes some of them.
 Put a part of it in a function of its own, and write @[noinline] in front of that.
 -/
 #guard_msgs in
-compile_def busy
+compile_def waits
 
 def length (b : Buf) : UInt64 := .ofNatWrapping b.size
 /--
@@ -236,10 +237,12 @@ compile_def addUp
 
 /-! ### Too many, or not at all -/
 
-def sevenNumbers (a b c d e f g : UInt64) : UInt64 := a.wrappingAdd b |>.wrappingAdd c |>.wrappingAdd d |>.wrappingAdd e |>.wrappingAdd f |>.wrappingAdd g
-/-- error: 'Tests.sevenNumbers' gets 7 numbers, and so far I can only hand over 6. A block counts as two: how long it is, and where it is. -/
+set_option linter.unusedVariables false in
+with_many oneTooMany 129 := x128
+/-- error: 'Tests.oneTooMany' gets 129 numbers, and so far I can only hand over 128. A block counts as two: how long it is, and where it is. -/
 #guard_msgs in
-compile_def sevenNumbers
+set_option synthInstance.maxSize 1000 in
+compile_def oneTooMany
 
 def ownsTwo (a b : Buf) (h : 0 < a.size) (h' : 0 < b.size) : Buf × Buf := (a.set 0 1, b.set 0 2)
 /-- error: So far I can only give back one number or two. 'Tests.ownsTwo' gives back 4. -/

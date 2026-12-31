@@ -105,18 +105,24 @@ structure Known where
   deep  : Nat := 0
   /-- Which boxes have nothing new in them since the stack pointer went down over them: bit `i` is for the one `i` above the stack pointer. -/
   stale : Nat := 0
+  /-- The byte where this function starts. -/
+  from_ : Nat := 0
   deriving BEq, Inhabited
 
-/-- What's known after that, or what's wrong with it. -/
+/-- What's known after that, or what's wrong with it. What a function does with the part of its caller is for `Known.above`. -/
 def Known.after (k : Known) : Move → Except String Known
-  | .down n => .ok ⟨k.deep + n, k.stale <<< n ||| (2 ^ n - 1)⟩
-  | .up n => if k.deep < n then .error "it takes more off the stack than it put there" else .ok ⟨k.deep - n, k.stale >>> n⟩
-  | .puts at_ n => if k.deep < at_ + n then .error "it writes to its caller's part of the stack" else .ok { k with stale := k.stale ^^^ (k.stale &&& ((2 ^ n - 1) <<< at_)) }
+  | .down n => .ok { k with deep := k.deep + n, stale := k.stale <<< n ||| (2 ^ n - 1) }
+  | .up n => if k.deep < n then .error "it takes more off the stack than it put there" else .ok { k with deep := k.deep - n, stale := k.stale >>> n }
+  | .puts at_ n => .ok { k with stale := k.stale ^^^ (k.stale &&& ((2 ^ n - 1) <<< at_)) }
   | .takes at_ n =>
-    if k.deep < at_ + n then .error "it reads its caller's part of the stack" else
     if k.stale &&& ((2 ^ n - 1) <<< at_) ≠ 0 then .error "it reads something from the stack that it hasn't put there since the stack pointer went down" else .ok k
   | .anew => if k == {} then .ok k else .error "it moves the stack pointer to another place"
   | .bad why => .error why
+
+/-- How many boxes of its caller's part this uses. The numbers of an argument that don't fit in registers are there, from the first box on, and a function may read them and write over them. -/
+def Known.above (k : Known) : Move → Nat
+  | .puts at_ n | .takes at_ n => at_ + n - k.deep
+  | _ => 0
 
 /-- How to go through the code for one kind of chip.
 
@@ -150,35 +156,49 @@ def arm64 : Reader where
 /-- Go through all of the code, from the first byte to the last. The answer is how many instructions there are, or what's wrong with one of them.
 
 It doesn't run anything. It follows every jump and every call, and where two ways meet, the stack has to be the same for both. A function may only go to the start of another one with the stack pointer where it was, so
-each can be looked at by itself. `other` says how many bytes at some place aren't ours, like a bit of C, and
-`first` what's on the stack at the first byte, if that's not where a function starts. -/
-def check (reader : Reader) (code : ByteArray) (other : Nat → Nat := fun _ => 0) (first : Known := reader.start) : Except String Nat := do
+each can be looked at by itself. What a function looks for in its caller's part of the stack has to be there: the caller put it there since the stack pointer went down, and nothing takes more than that.
+
+- `other` says how many bytes at some place aren't ours, like a bit of C, and how many boxes on the stack that C gets.
+- `first` is what's on the stack at the first byte, if that's not where a function starts.
+- `more` is how many boxes on the stack the first function gets. -/
+def check (reader : Reader) (code : ByteArray) (other : Nat → Nat × Nat := fun _ => (0, 0)) (first : Known := reader.start) (more : Nat := 0) : Except String Nat := do
   let mut at_ := 0
   let mut now : Option Known := some first
   -- What was known at each instruction that's done, and at each one that something further up goes to.
   let mut done : Std.HashMap Nat Known := {}
   let mut ahead : Std.HashMap Nat Known := {}
+  -- How many boxes of its caller's part each function uses, who goes on in which other one, and what each caller has at a call.
+  let mut above : Std.HashMap Nat Nat := {}
+  let mut goesOn : Array (Nat × Nat) := #[]
+  let mut calls : Array (Nat × Nat × Known) := #[]
   while at_ < code.size do
-    if now.isNone && other at_ ≠ 0 then
+    if now.isNone && (other at_).1 ≠ 0 then
+      above := above.insert at_ (other at_).2
       ahead := ahead.erase at_
-      at_ := at_ + other at_
+      at_ := at_ + (other at_).1
       continue
     let here ← match now, ahead[at_]? with
-      | none, k => pure (k.getD reader.start)
+      | none, k => pure (k.getD { reader.start with from_ := at_ })
       | some k, none => pure k
-      | some k, some l => if k.deep = l.deep then pure ⟨k.deep, k.stale ||| l.stale⟩ else throw s!"byte {at_}: two ways lead here, and the stack isn't the same"
+      | some k, some l =>
+        if k.from_ ≠ l.from_ then goesOn := goesOn.push (k.from_, l.from_)
+        if k.deep = l.deep then pure { l with stale := k.stale ||| l.stale } else throw s!"byte {at_}: two ways lead here, and the stack isn't the same"
     done := done.insert at_ here
     ahead := ahead.erase at_
     let some (long, moves, next) := reader.look code at_ | throw s!"byte {at_}: that's no instruction that we know"
     let mut k := here
     for m in moves do
+      let n := k.above m
+      if k.from_ = 0 && more < n then throw s!"byte {at_}: it uses {n} boxes of its caller's part of the stack, and it gets {more} there"
+      above := above.insert k.from_ (max n (above[k.from_]?.getD 0))
       match k.after m with
       | .ok l => k := l
       | .error why => throw s!"byte {at_}: {why}"
     let goes : Option (Int × Known) := match next with
       | .on | .away | .over => none
-      | .call to => some (to, reader.start)
+      | .call to => some (to, { reader.start with from_ := (at_ + to).toNat })
       | .jump to | .either to => some (to, k)
+    if let .call to := next then calls := calls.push (at_, (at_ + to).toNat, k)
     if let some (to, l) := goes then
       let there := at_ + to
       if there < 0 || code.size ≤ there then throw s!"byte {at_}: it goes on outside of the code"
@@ -188,15 +208,25 @@ def check (reader : Reader) (code : ByteArray) (other : Nat → Nat := fun _ => 
         | none => ahead := ahead.insert there l
         | some o =>
           unless l.deep = o.deep do throw s!"byte {at_}: it goes to {there}, and the stack isn't the same there"
-          ahead := ahead.insert there ⟨l.deep, l.stale ||| o.stale⟩
+          if l.from_ ≠ o.from_ then goesOn := goesOn.push (l.from_, o.from_)
+          ahead := ahead.insert there { o with stale := l.stale ||| o.stale }
       else
         let some o := done[there]? | throw s!"byte {at_}: it goes back into the middle of an instruction"
         unless l.deep = o.deep && l.stale ||| o.stale = o.stale do throw s!"byte {at_}: it goes back to {there}, and the stack isn't the same there"
+        if l.from_ ≠ o.from_ then goesOn := goesOn.push (l.from_, o.from_)
     if next matches .away && k.deep ≠ reader.start.deep then throw s!"byte {at_}: it goes away, and the stack pointer isn't where it was"
     now := match next with | .jump _ | .away | .over => none | _ => some k
     at_ := at_ + long
   if now.isSome then throw "it runs off the end of the code"
   if let some (to, _) := ahead.toList.head? then throw s!"it goes to {to}, and that's in the middle of an instruction"
+  -- Whoever goes on in another function uses what that one uses.
+  for _ in goesOn do
+    for (a, b) in goesOn do above := above.insert a (max (above[a]?.getD 0) (above[b]?.getD 0))
+  if more < above[0]?.getD 0 then throw s!"it uses {above[0]?.getD 0} boxes of its caller's part of the stack, and it gets {more} there"
+  for (from_, there, k) in calls do
+    let n := above[there]?.getD 0
+    if k.deep < n then throw s!"byte {from_}: what it calls uses {n} boxes from the stack pointer up, and they aren't all its own"
+    if k.stale &&& (2 ^ n - 1) ≠ 0 then throw s!"byte {from_}: what it calls uses {n} boxes from the stack pointer up, and it hasn't put something in all of them since the stack pointer went down"
   return done.size
 
 /-- The bytes of some code, the way the check wants them. -/
@@ -214,19 +244,19 @@ theorem lets_through {is : List Instr} {stack : Nat} (small : stack < 2 ^ 31) (o
     (gives : ∀ c m, (asChip.run (c, m) is).1.r rax = c.r rdi ∧ (asChip.run (c, m) is).1.r rsp = c.r rsp ∧ ∀ q ∈ theirs, (asChip.run (c, m) is).1.r q = c.r q)
     (inside : ∀ c m a, asChip.Looks (c, m) is a ∨ asChip.Stores (c, m) is a → row (c.r rsp - BitVec.ofNat 64 stack) stack a) (x : UInt64) :
     Returns linux (assemble is ++ Instr.ret.bytes) x x stack := by
-  refine Works.returns (far := False) ⟨?_, fun _ h => h, rfl⟩ rfl (show 1 ≤ 6 by decide) small ⟨trivial, trivial⟩ trivial
+  refine Works.returns (far := False) ⟨?_, fun _ h => h, rfl⟩ rfl (.regs (show 1 ≤ 6 by decide)) small ⟨trivial, trivial⟩ trivial
   rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, ⟨fresh, slip⟩, apart, room, -, -⟩ -
   have begins : c.pc = place := begins
   have came : c.r rdi = x.toBitVec := Option.some.inj (argument.words 0 (show 0 < 1 by decide))
   generalize hw : assemble is ++ Instr.ret.bytes = whole at *
-  let mine : Word → Prop := fun a => (Passed.memory x : Piece).Has a ∨ linux.stack c stack a
+  let mine : Word → Prop := fun a => (Passed.memory x : Piece).Has a ∨ linux.Free x c stack a
   let lent : Word → Prop := fun a => row place whole.length a ∨ Passed.Lends x a ∨ linux.slip c a
   have r : Room whole place mine lent := ⟨fun _ => .inl, fun a h k => h.elim (fun h => (apart a h).1 k) fun h => (room a h).1 k⟩
   obtain ⟨rax_, sp, keep⟩ := gives c m
   have goes := onward_goes on (c, m)
   obtain ⟨p, l⟩ := go_on onLinux r (c := c) (m := m) goes ⟨[], Instr.ret.bytes, by rw [← hw]; rfl, rfl⟩ (Nat.one_dvd _) ⟨loaded, fresh, Nat.one_dvd _⟩ (by show c.pc = _; simp [begins])
-    (fun a h => .inl (.inr (inside c m a (.inl h)))) fun a h => .inr (inside c m a (.inr h))
-  have other (a : Word) (h : ¬ mine a) : (asChip.run (c, m) is).2 a = m a := Chip.run_other fun h' => h (.inr (inside c m a (.inr h')))
+    (fun a h => .inl (.inr (.inl (inside c m a (.inl h))))) fun a h => .inr (.inl (inside c m a (.inr h)))
+  have other (a : Word) (h : ¬ mine a) : (asChip.run (c, m) is).2 a = m a := Chip.run_other fun h' => h (.inr (.inl (inside c m a (.inr h'))))
   have back_ : wordAt (asChip.run (c, m) is).2 (c.r rsp) = back := (wordAt_same fun b hb => other b fun h => h.elim (fun h => h rfl) fun h => (room b h).2.2.1 hb).trans slip
   obtain ⟨p', -⟩ := one_of onLinux r (i := Instr.ret) (c := (asChip.run (c, m) is).1) (m := (asChip.run (c, m) is).2) ⟨assemble is, [], by rw [← hw]; simp, rfl⟩ (Nat.one_dvd _) l
     ((Chip.run_pc goes).trans (congrArg (· + _) begins)) trivial (fun a (h : row ((asChip.run (c, m) is).1.r rsp) 8 a) => .inr (.inr (.inr (show row (c.r rsp) 8 a from sp ▸ h)))) fun a h => h.elim
@@ -279,7 +309,7 @@ theorem readsAgain_returns (x : UInt64) : Returns linux (assemble (readsAgain 10
 /-! ### The check doesn't -/
 
 /-- What the check says about these instructions, with a `ret` behind them. -/
-def says (is : List Instr) : String := match check x64 (packed (assemble is ++ Instr.ret.bytes)) with | .ok n => s!"fine, {n} instructions" | .error e => e
+def says (is : List Instr) (more : Nat := 0) : String := match check x64 (packed (assemble is ++ Instr.ret.bytes)) (more := more) with | .ok n => s!"fine, {n} instructions" | .error e => e
 
 /-- info: "byte 0: it reaches below the stack pointer" -/
 #guard_msgs in #eval says keepsBelow
@@ -298,6 +328,18 @@ def says (is : List Instr) : String := match check x64 (packed (assemble is ++ I
 #guard_msgs in #eval says [.subNum rsp 8, .cmp rdi rsi, .jne 8, .storeWord rsp 0 rdi, .pop rax]
 /-- info: "fine, 4 instructions" -/
 #guard_msgs in #eval says [.push rdi, .loadWord rcx rsp 0, .pop rax]
+-- Number 7 of an argument comes on the stack, 8 boxes further up than the place to go back to. A function that doesn't get that many has no business there.
+/-- info: "byte 0: it uses 8 boxes of its caller's part of the stack, and it gets 0 there" -/
+#guard_msgs in #eval says [.loadWord rax rsp 8]
+/-- info: "fine, 2 instructions" -/
+#guard_msgs in #eval says [.loadWord rax rsp 8] (more := 8)
+-- Whoever calls such a function has to put something there first. It's 6 bytes for the call, and 7 for each of the others that aren't a `push`.
+/-- info: "fine, 6 instructions" -/
+#guard_msgs in #eval says [.push rdi, .call 8, .addNum rsp 8, .ret, .loadWord rax rsp 8]
+/-- info: "byte 7: what it calls uses 8 boxes from the stack pointer up, and it hasn't put something in all of them since the stack pointer went down" -/
+#guard_msgs in #eval says [.subNum rsp 8, .call 8, .addNum rsp 8, .ret, .loadWord rax rsp 8]
+/-- info: "byte 0: what it calls uses 16 boxes from the stack pointer up, and they aren't all its own" -/
+#guard_msgs in #eval says [.call 1, .ret, .loadWord rax rsp 16]
 end
 
 section

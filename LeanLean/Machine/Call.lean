@@ -15,8 +15,8 @@ variable {bits : Nat}
 
 /-- A kind of computer to make code for: the chip, and the rules that programs on it follow when they call each other.
 
-**Math:** a hardware h, a map pc : Core → Address, two lists of maps Core → Word (where numbers go in and come out), a condition on how a
-call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, a relation between two
+**Math:** a hardware h, a map pc : Core → Address, two lists of maps Core → Word (where numbers go in and come out), either nothing or a map
+more : Core → Address, a condition on how a call begins, a relation between cores and addresses, a set stack(c, n) of addresses for every core c and number n, a relation between two
 cores, a row of bytes with an address, either nothing or a map elsewhere : Core × Address → Byte that no step changes, a set there(c) of addresses
 for every core c, a relation between cores and numbers, and one between rows of bytes and two numbers
 
@@ -24,6 +24,7 @@ for every core c, a relation between cores and numbers, and one between rows of 
 - `chip`: what the chip does.
 - `pc`: where the next instruction is.
 - `argument`: the registers that a function finds its argument in, in order.
+- `more`: if there are more numbers than registers, the others are in memory, one after the other, with eight boxes for each. This says where the first one of those starts. If it says nothing, a function can't have more.
 - `answer`: the registers that it leaves its answer in, in order.
 - `called`: what else is true when code at `place` has just been called and has to go on at `back` in the end.
 - `slip`: the boxes that say where to go back to, if that's in memory. The caller lends those.
@@ -45,6 +46,7 @@ structure Target (bits : Nat) where
   argument : List (chip.Core → Word)
   answer   : List (chip.Core → Word)
   called   : (code : List Byte) → (place back : Address bits) → chip.S → Prop
+  more     : Option (chip.Core → Address bits) := none
   slip     : chip.Core → Address bits → Prop
   stack    : chip.Core → Nat → Address bits → Prop
   kept     : chip.Core → chip.Core → Prop
@@ -77,6 +79,39 @@ def Target.Takes (T : Target bits) (place : Address bits) (n : Nat) : Address bi
 **English:** some of the code that's there already is at this place. -/
 def Target.Runs (T : Target bits) (a : Address bits) : Prop := row T.base T.text.length a
 
+-- In the second case, `i` isn't smaller than the number of registers.
+set_option linter.panic false in
+/-- **Math:** number(s, i) = argumentᵢ(core(s)) for i < k, and the word at more(core(s)) + 8(i − k) in mem(s) for i ≥ k, where k = |argument|. If there's no map more, then there's nothing for i ≥ k.
+
+**English:** number `i` of an argument, where a function looks for it: in a register, or in memory if there aren't enough registers. -/
+def Target.number (T : Target bits) (s : T.chip.S) (i : Nat) : Option Word :=
+  match T.argument[i]? with
+  | some r => some (r s.1)
+  | none => T.more.map fun start => wordAt s.2 (start s.1 + BitVec.ofNat bits (8 * (i - T.argument.length)))
+
+-- If they all fit in the registers, there are 0 boxes, and that's what `-` gives then.
+set_option linter.panic false in
+/-- **Math:** Over(c, n) = {more(c), …, more(c) + 8(n − |argument|) − 1}, and ∅ if n ≤ |argument| or there's no map more
+
+**English:** the boxes with the numbers that didn't fit in the registers, if there are `n` in all. -/
+def Target.Over (T : Target bits) (c : T.chip.Core) (n : Nat) : Address bits → Prop :=
+  match T.more with
+  | none => nothing
+  | some start => row (start c) (8 * (n - T.argument.length))
+
+/-- **Math:** Free(x, c, n) = stack(c, n) ∪ Over(c, |words(x)|)
+
+**English:** what a function may use for itself while it runs, besides the memory that comes with `x`: the next `n` boxes of the stack, and the boxes with the numbers of `x` that didn't fit in the registers. A C compiler
+writes over those too, so whoever calls can't count on them any more. -/
+def Target.Free (T : Target bits) {α : Type} [Passed α bits] (x : α) (c : T.chip.Core) (n : Nat) (a : Address bits) : Prop := T.stack c n a ∨ T.Over c (Passed.words bits x).length a
+
+/-- **Math:** n ≤ |argument|, or there's a map more and 8n < 2³¹
+
+**English:** a function can get this many numbers. Without the second bound, somebody could ask for more of them than there is memory, and then nobody could ever call the code. -/
+def Target.Fits (T : Target bits) (n : Nat) : Prop := n ≤ T.argument.length ∨ T.more.isSome = true ∧ 8 * n < 2 ^ 31
+theorem Target.Fits.regs {T : Target bits} {n : Nat} (h : n ≤ T.argument.length) : T.Fits n := .inl h
+theorem Target.Fits.stack {T : Target bits} {n : Nat} (more : T.more.isSome = true) (h : n ≤ 128) : T.Fits n := .inr ⟨more, by omega⟩
+
 /-- **Math:** (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and lent(v) ⊆ mem
 
 **English:** the state has the value `v`: its numbers are in these registers, and its memory has in it what it should. If there are more
@@ -86,23 +121,31 @@ structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List
   memory : (Passed.memory v).In s.2
   lent   : ∀ c ∈ Passed.lent v, c.In s.2
 
+/-- **Math:** (number(s, 0), number(s, 1), …) = words(v), memory(v) ⊆ mem and lent(v) ⊆ mem
+
+**English:** the state has `v` as the argument of a function: its numbers are where the function looks for them, and its memory has in it what it should. -/
+structure Handed {α : Type} [Passed α bits] {T : Target bits} (v : α) (s : T.chip.S) : Prop where
+  words  : ∀ i (h : i < (Passed.words bits v).length), T.number s i = some (Passed.words bits v)[i]
+  memory : (Passed.memory v).In s.2
+  lent   : ∀ c ∈ Passed.lent v, c.In s.2
+
 /-- Somebody calls the code, the way every program on this kind of computer calls a function.
 
-The code is there, in memory or wherever this kind of computer has it, and the core has the argument. The place to go back to is outside the code. The memory that the function
+The code is there, in memory or wherever this kind of computer has it, and the argument is where the function looks for it. The place to go back to is outside the code. The memory that the function
 gets to change is apart from the code, from what the function is only lent, and from the slip that says where to go back to: what somebody may
-write to, nobody else may look at. If the function needs `stack` boxes of the stack, then those are free: they're apart from all of that too. All of these boxes are really there. And if this kind of computer
+write to, nobody else may look at. If the function needs `stack` boxes of the stack, then those are free: they're apart from all of that too, and so are the boxes with the numbers that didn't fit in the registers. All of these boxes are really there. And if this kind of computer
 keeps track of calls outside of memory, there's enough room for that.
 Everything else can be anything: the other registers, the rest of the memory, where the code is, and where the argument's memory is. A function may
 even be lent its own code to read. -/
 structure Call (T : Target bits) {α : Type} [Passed α bits] (code : List Byte) (place back : Address bits) (x : α) (s : T.chip.S) (stack : Nat := 0) : Prop where
   loaded   : ∀ i (h : i < code.length), T.code s (place + BitVec.ofNat bits i) = code[i]
   begins   : T.pc s.1 = place
-  argument : Holds T.argument x s
+  argument : Handed x s
   called   : T.called code place back s
   apart    : ∀ a, (Passed.memory x).Has a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a
   outside  : ¬ row place code.length back
-  room     : ∀ a, T.stack s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
-  there    : ∀ a, (Passed.memory x).Has a ∨ T.stack s.1 stack a ∨ Passed.Lends x a ∨ T.slip s.1 a → T.there s.1 a
+  room     : ∀ a, T.Free x s.1 stack a → ¬ T.Takes place code.length a ∧ ¬ Passed.Lends x a ∧ ¬ T.slip s.1 a ∧ ¬ (Passed.memory x).Has a
+  there    : ∀ a, (Passed.memory x).Has a ∨ T.Free x s.1 stack a ∨ Passed.Lends x a ∨ T.slip s.1 a → T.there s.1 a
   enough   : T.enough s.1 stack
 
 /-- **Math:** back(s) means pc(s) = back
@@ -116,15 +159,15 @@ instance (T : Target bits) (back : Address bits) : DecidablePred (T.BackAt back)
 abbrev Target.until (T : Target bits) (back : Address bits) : Hardware bits Empty := T.chip.stopAt (T.BackAt back)
 
 /-- **Math:** let n = stack. For every start s that has x and n free boxes of stack, there's a t with s →* t and pc(t) = back that has y. For every
-address a outside memory(x) ∪ stack(s, n), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) ∪ stack(s, n) handed over, and only the code
-itself, lent(x) and the slip lent. dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅. |words(x)| ≤ |argument|. For every state u on the way
+address a outside memory(x) ∪ Free(x, s, n), mem(t)(a) = mem(s)(a). The run is Safe, with only memory(x) ∪ Free(x, s, n) handed over, and only the code
+itself, lent(x) and the slip lent. dom(memory(y)) ⊆ dom(memory(x)), and lent(y) = ∅. |words(x)| fits. For every state u on the way
 from s to t, pc(u) is in the code. n < 2³¹, whole(x) and whole(y). And accepts(code, |words(x)|, |words(y)|).
 
 **English:** call this code with `x`, and it always comes back, with `y`. It changes no memory apart from what came with `x` and the free stack
 that it was handed, and it leaves alone the registers that the rules for calls tell a function to leave alone. It never writes to its own code, or
 to what it was only lent. It gives back only memory that came with `x` to keep, never something that was only lent, and never a piece of the stack.
-When it comes back every loan is over, so there's nothing in the answer that's still on loan. There are enough registers for `x`: without that line,
-nobody could call the code, and then the rest would promise nothing. And until it's back, the core runs only the bytes that you see in `code`.
+When it comes back every loan is over, so there's nothing in the answer that's still on loan. A function can get as many numbers as `x` has: without that line,
+nobody could call the code, and then the rest would promise nothing. If they don't all fit in registers, the others are in memory, and the function may write over those too. And until it's back, the core runs only the bytes that you see in `code`.
 
 `stack` is how many boxes of the stack it needs, everything that it calls included. Whoever calls it has to have that many left. If the claim doesn't
 mention it, it's 0: then the function writes nowhere but in memory that came with `x`. It's always less than 2 GB. Otherwise somebody could ask for more
@@ -143,13 +186,13 @@ the number is in the claim, so the caller can know beforehand. -/
 structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
   answers : ∀ place back s, Call T code place back x s stack →
     ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
-      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.Free x s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   safe : ∀ place back s, Call T code place back x s stack →
-    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
+    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 stack a)
       (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
-  fits : (Passed.words bits x).length ≤ T.argument.length
+  fits : T.Fits (Passed.words bits x).length
   stays : ∀ place back s, Call T code place back x s stack →
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
