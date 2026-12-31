@@ -437,11 +437,20 @@
     "math": "cost(f, x) = (bytes, stack, room, steps, reads, writes)"
    },
    {
+    "id": "hardware",
+    "name": "Hardware database",
+    "full": "A hardware database, with the cycles and caches of each chip",
+    "size": "medium",
+    "what": "How many cycles an instruction takes, how large the caches are, and how many instructions start at once: that's different on every chip. A database says it for each one, with as much detail as we can get, and where each number is from. LLVM and GCC know a lot about this already, so we learn from them, without the limits of their formats.",
+    "found": "It's kept apart from our descriptions of what each instruction does. Every proof rests on those, and none on the database. So a wrong number in it can make code slower, and never wrong."
+   },
+   {
     "id": "cycles",
     "name": "Cycles in a model",
     "full": "An estimate of the cycles, in a model of a chip",
     "needs": [
-     "counts"
+     "counts",
+     "hardware"
     ],
     "size": "medium",
     "what": "The same load takes a few cycles from the nearest cache and hundreds from memory, and a chip runs several instructions at once. A simple chip that's written down for everyone to see, with its caches, gives an estimate that can tell two versions of a function apart.",
