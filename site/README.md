@@ -1,6 +1,6 @@
 # The site
 
-The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is, a map of its ideas and proofs, Game of Life, and the chat log.
+The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what LeanLean is for, a map of its ideas and proofs, Game of Life, and the chat log.
 
 - **`index.html`:** the page. It goes on the site as it is.
 - **`film.txt.gz`:** what the Game of Life program wrote to the screen, byte by byte. The first page and the one about Game of Life play it back, so no script there knows the rules. When the demo changes, the check on GitHub runs the program again and compares, and so does the one that looks at the demo once a day.
@@ -81,7 +81,7 @@ The scripts for it aren't in the repository yet. Words in `road.json` ask for a 
 
 [leanlean.fillinger.xyz/#since](https://leanlean.fillinger.xyz/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The board on the first page has the link. What's still to build comes from the board, so nobody writes it down twice.
 
-**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that the goal doesn't need. Each one has:
+**A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that Lean itself doesn't need. Each one has:
 
 - **`name` and `what`:** a few words, and a sentence or two.
 - **`at`:** when it was merged, in UTC. The newest one comes last.
