@@ -906,12 +906,14 @@ partial def writeAll (ms : Array Member) : WithinM (Array Known) := do
   withAll (← (here.zip runs).mapM fun ((m, s), r) => return (`runIs, ← about m fun xs _ β => withLocalDeclD `h (isSome β (mkAppN s xs)) fun h =>
     mkForallFVars (xs ++ #[h]) (mkApp3 (mkConst ``Eq [1]) (option β) (mkAppN s xs) (someOf β (mkAppN r (xs ++ #[h])))))) fun runIs => do
   withAll (← here.mapM fun (m, s) => return (`there, ← about m fun xs _ β => mkForallFVars xs (isSome β (mkAppN s xs)))) fun there => do
-    let all ← ms.mapIdxM fun i m => about m fun _ e _ => return ({ what := nameless m.what, self := selves[i]!, gives := gives[i]!, run := runs[i]!, runIs := runIs[i]!, there := there[i]!, turn? := ← turnOf (inner e) } : Self)
+    let all ← ms.mapIdxM fun i m => return ({ what := nameless m.what, self := selves[i]!, gives := gives[i]!, run := runs[i]!, runIs := runIs[i]!, there := there[i]!, turn? := none } : Self)
     -- What each of them does in one call.
     let wrote ← ms.mapIdxM fun i m => about m fun xs e _ => do
       let (body, same?) ← opening e
       let (c?, inside) := if body.getAppFn.isLambda && e.getAppFn.isLambda then (some body.getAppFn, body.appArg!) else (none, body)
-      let o ← withReader (fun ctx => { ctx with limit, self? := some all[i]!, mates := (all.zipIdx.filter (·.2 != i)).map (·.1) }) (go inside c? (ways := (loops.lookup (nameOf m)).isSome))
+      -- The turn of a loop is about the arguments, so it has to be about these.
+      let turn? ← turnOf (inner e)
+      let o ← withReader (fun ctx => { ctx with limit, self? := some { all[i]! with turn? }, mates := (all.zipIdx.filter (·.2 != i)).map (·.1) }) (go inside c? (ways := (loops.lookup (nameOf m)).isSome))
       let l (e : Expr) : MetaM Expr := do mkLambdaFVars xs (← instantiateMVars e)
       return ({ opt := ← l o.opt, gives := ← l o.gives, run := ← l o.run, runIs := ← l o.runIs, there? := ← o.there?.mapM fun e => l e, text := ← l body, same? := ← same?.mapM fun e => l e } : Wrote)
     -- Whatever else may go on forever gets what's left of the limit.

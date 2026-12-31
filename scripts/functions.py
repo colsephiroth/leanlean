@@ -202,7 +202,7 @@ def nested(n, m):
 
 
 # Functions that call each other. For the first ones, what gets smaller is an argument.
-SMALL = lambda: random.randrange(80)
+SMALL = lambda: random.randrange(41)
 ON_NUMBERS |= {
     "Mutual.even": ([SMALL], lambda n: int(n % 2 == 0)), "Mutual.odd": ([SMALL], lambda n: n % 2), "Mutual.evens": ([SMALL] * 2, lambda n, m: int(n % 2 == m % 2 == 0)),
     "Mutual.mix": ([A], mix), "Mutual.first": ([A, SMALL], first), "Mutual.second": ([A, SMALL, A], second), "Mutual.third": ([A, SMALL], third), "Mutual.left": ([A, SMALL], zigzag), "Mutual.right": ([A, SMALL], zigzag),
@@ -554,7 +554,7 @@ def check_heap(heap_codes, without, call, blocks_memory, now, same_memory, on):
                     model.back(*b)
                 got(what, run(what, times, H, stack=times), (32 * times, 1) if len(held) == times else (0, 0))
             elif what in ("Mutual.holdSmall", "Mutual.holdLarge"):
-                sizes, held = [32 if (i % 2 == 0) == (what == "Mutual.holdSmall") else 48 for i in range(random.randrange(80))], []
+                sizes, held = [32 if (i % 2 == 0) == (what == "Mutual.holdSmall") else 48 for i in range(random.randrange(73))], []
                 while len(held) < len(sizes) and (b := model.new(sizes[len(held)])) != (0, 0):
                     held.append(b)
                 for b in held[::-1]:

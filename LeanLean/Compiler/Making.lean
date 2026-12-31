@@ -7720,6 +7720,9 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let code := after ++ `code
   addAndCompile <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkConst (low.name ++ backend.names ++ `code), hints := .abbrev, safety := .safe }
   claiming way backend low what code (after ++ `compiled)
+  -- When somebody compiled one that calls this one, there can be code already, with the name of a part of the other. Here it gets the name that everybody looks for.
+  let own := after ++ `making ++ backend.names
+  unless ((callees.getState (← getEnv)).find? own).isSome do modifyEnv (callees.addEntry · (own, { stack := 0, isC := false, trusts }))
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
   addDocStringCore (after ++ `compiled) s!"The {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and no cell gets lost, as `Makes` says."
