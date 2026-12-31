@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 cases, planted, words, ended, found, formulas, lean, tries, inside = [], [], [], False, {k: {} for k in KINDS}, [], [], [], []
@@ -386,6 +386,7 @@ check_inside(inside)
 check_refs(found["refs"], ONLY_X86, call, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 # All the functions are in memory at once here, so the ones to hand over are there already.
 check_handed(found["hand"], ONLY_X86, call, lambda name, code, others: (code, {n: PLACE["Handed." + n] for n in others}), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
+check_acting(found["act"], ONLY_X86, call, lambda name, code, others: (code, PLACE), memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 check_fresh(found["new"], found["hand"], ONLY_X86, call, lambda pieces: {n: (code, PLACE[n] + len(code) + len(block)) for n, code, block in pieces}, memory[BLOCKS], lambda: machine.read(BLOCKS, SIZE), same_memory, machine.on)
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}
 check_algebra(found["algebra"], formulas, functools.partial(call, at_=TOWER, size=TOWER_SIZE), memory[WHOLE], lambda: machine.read(WHOLE, WHOLE_SIZE), same_memory, machine.on)

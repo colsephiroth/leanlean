@@ -89,6 +89,10 @@ import Tests.X86.Answers
 import Tests.X86.WhichWay
 import Tests.X86.OtherCounts
 import Tests.X86.HandedClaims
+import Tests.X86.Acting
+import Tests.X86.ActingMore
+import Tests.X86.ActingInside
+import Tests.X86.ActingClaims
 import Tests.X86.FreshClaims
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
@@ -144,6 +148,9 @@ import Tests.Arm.Answers
 import Tests.Arm.WhichWay
 import Tests.Arm.OtherCounts
 import Tests.Arm.Handed
+import Tests.Arm.Acting
+import Tests.Arm.ActingMore
+import Tests.Arm.ActingInside
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO

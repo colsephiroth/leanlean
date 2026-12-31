@@ -179,7 +179,7 @@ partial def straighten (e : Expr) : MetaM Expr := do
 def poolType : Expr := mkApp (mkConst ``Pool) (mkNatLit 64)
 def wordType : Expr := Lean.mkConst ``LeanLean.Word
 /-- What's in the references can be of any type, so that lives one level higher than the values themselves. -/
-def ghostLevel (α : Expr) : List Level := if (α.find? fun e => e.isConstOf `LeanLean.Store || e.isConstOf `LeanLean.Doing.Aim).isSome then [2] else [1]
+def ghostLevel (α : Expr) : List Level := if (α.find? fun e => e.isConstOf `LeanLean.Store || e.isConstOf `LeanLean.Doing.Aim || e.isConstOf `LeanLean.Doing).isSome then [2] else [1]
 def ghostType (α : Expr) : Expr := mkApp (mkConst ``Erased (ghostLevel α)) α
 def ghost (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.mk (ghostLevel α)) α v
 def ghostOut (α v : Expr) : Expr := mkApp2 (mkConst ``Erased.out (ghostLevel α)) α v

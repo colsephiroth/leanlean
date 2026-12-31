@@ -18,6 +18,7 @@ To know what a claim about a list promises, read this file and the layout that i
 
 namespace LeanLean
 
+universe u v
 variable {bits : Nat}
 
 /-! ## What a value is made of -/
@@ -102,7 +103,7 @@ inductive Made where
 **Math:** a map made : α → Made
 
 **English:** what the values of this type are made of. -/
-class MadeOf (α : Type) where
+class MadeOf (α : Type u) where
   made : α → Made
 
 export MadeOf (made)
@@ -176,7 +177,7 @@ instance {α : Type} [MadeOf α] : MadeOf (Option α) where
     | some x => .cell 1 [.linked (made x)]
 
 /-- **Math:** made(x, y) = cell(0, linked(made x), linked(made y)) -/
-instance {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α × β) where
+instance {α : Type u} {β : Type v} [MadeOf α] [MadeOf β] : MadeOf (α × β) where
   made x := .cell 0 [.linked (made x.1), .linked (made x.2)]
 
 /-- **Math:** made(ok(x)) = cell(0, linked(made x)) and made(error(e)) = cell(1, linked(made e))

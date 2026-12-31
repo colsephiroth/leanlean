@@ -11,7 +11,8 @@ In Lean, a function can get another function handed to it, keep one in a list, o
 2. **What a word promises that stands for a function.** It leads to an ordinary cell. The first link in it says where the function's code is, and the other ones lead to what the function remembers. That code keeps the
    same promise as all other compiled code: call it with a value, and it comes back with the right answer.
 
-That's all it promises, also for something to do in `IO`. No claim here says how often something like that gets done, or in which order. `Lib.Stands` says more about it.
+For something to do in `IO` there are two kinds of promise. `Lib.Stands` is only about the answer, and says nothing about how often it gets done. `Lib.StandsOn` is for functions that work with references, and it also says what's in those
+afterwards.
 
 What it takes to call such a function isn't something that its caller can know. So there's a note at the end of the pool's desk that says how much of the stack is left for such functions, `spare`. Before a call, the caller looks if
 that's enough, and takes what it needs for itself off the note. If it isn't enough, that's the same error as for no memory. How much new memory a call can take has a name in the claim, `Lib.room f x spare`.
@@ -20,6 +21,7 @@ To know what a claim about a function like that promises, read this file down to
 
 namespace LeanLean
 
+universe u
 variable {bits : Nat}
 
 /-! ## The text -/
@@ -83,18 +85,22 @@ variable {L : Layout}
 
 /-- Everything that's known about the functions that a program hands around.
 
-**Math:** a text and where it is, for all sets α and β a map room : (α → β) × α × ℕ → ℕ, and for every set α a map other : α → Made
+**Math:** a text and where it is, for all sets α and β a map room : (α → β) × α × ℕ → ℕ, for every set α a map other : α → Made, and a map roomOn that gives a number for every m ∈ Made, everything t that something can do with references,
+every store S and every number
 
 **English:** `room f x s` is how much new memory `f` can need for `x`, if it may use `s` boxes of the stack. That number is only there for the claims, and no program ever looks at it. A number that's more than there is, like 2⁶⁴,
 says that a call may give the error whenever it wants. So there's always one that fits.
 
 `other x` is what a value is made of that nobody here can describe, like a number with a decimal point in a list, or a file that's open. A claim holds for every `other`, so whoever has such values can say what they are.
-A function can keep one, hand it on, or let go of it, and never look inside. -/
+A function can keep one, hand it on, or let go of it, and never look inside.
+
+`roomOn m t S s` is what `room` is, for a function that works with references: how much new memory it can need to do `t`, if what it gets is made of `m`, and `S` is what's in the references. -/
 class Lib (T : outParam (Target 64)) {L : outParam Layout} (C : outParam (Counts L)) where
   text : List Byte
   base : Word
   room : ∀ {α β : Type}, (α → β) → α → Word → Nat
   other : ∀ {α : Type}, α → Made
+  roomOn : ∀ {σ β : Type}, Made → Doing σ β → Store → Word → Nat := fun _ _ _ _ => 2 ^ 64
 
 /-- **Math:** 1024 ≤ s < 2³¹
 
@@ -120,16 +126,39 @@ with Comes(code, (desk, w, v, P), r, s), Gives(desk, f x, note(s) :: still(other
 it may use. Then they get the word for `f x`. That's the same promise as `Makes`. What else is in the cell is only between the code and whoever made the cell.
 
 If `f` is something to do in `IO`, then `x` is the world. The promise is still only about the answer. It holds for all `others`, and one of those can know what's in the references. So a word like that is for something that leaves
-everything as it was, and one that writes to a reference has no such word. `Tests/X86/HowOften.lean` shows what that means: the code of `a` also passes for `do let _ ← a; a`. -/
+everything as it was. `Tests/X86/HowOften.lean` shows what that means: the code of `a` also passes for `do let _ ← a; a`. One that writes to a reference has no such word, and it has the next kind. -/
 def Lib.Stands {T : Target 64} {C : Counts L} (lib : Lib T C) {α β : Type} [MadeOf α] [MadeOf β] (f : α → β) (M : List Obj) (w : Word) : Prop :=
   ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
     ∀ (desk : Word) (x : α) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .note spare :: others) →
       ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧ Gives C desk (made (f x)) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.room f x spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
 
+/-- **What it means that a word stands for a function that works with references.** `F x` is the list of what it does with them for `x`, as in `f.does`. `M` are the cells that there are.
+
+**Math:** there are a value m = cell(i, linked(nat(a)), …) that w stands for, where a is small enough for a link, and a code at a in the text, such that for every x and v where v stands for x, every s with 1024 ≤ s < 2³¹, all stores S and S' and every y
+with on(F(x), S) = (y, S'), and every pool P where S is in the references and the note says s, there's an r with Comes(code, (desk, w, v, P), r, s),
+GivesOn(desk, y, S', {T | T is what's in the references after some of the steps of F(x), from S}, note(s) :: still(others, s), left(P), roomOn(x, F(x), S, s), r) and dom(P) ⊆ dom(r₂)
+
+**English:** it's the same cell as for any other function, and the same promise as `MakesOn`. Whoever has the cell and an argument can call that code with both. Then they get the word for the answer, and what's in the references is what the four
+rules of `Doing.on` say. If there wasn't enough room, they get 0, and the references have in them what the function had written until then, by the same rules. If the rules say nothing, because `F x` wants a reference that isn't in `S`, then
+nobody promises anything.
+
+A function with several arguments gets them as one: `F (x, y)`. And something to do that wants nothing gets `()`. -/
+def Lib.StandsOn {T : Target 64} {C : Counts L} (lib : Lib T C) {α : Type u} {σ β : Type} [MadeOf α] [MadeOf β] (F : α → Doing σ β) (M : List Obj) (w : Word) : Prop :=
+  ∃ (i : Nat) (a : Word) (ps : List (Part Made)) (code : List Byte), Is L M w (.cell i (.linked (.nat a.toNat) :: ps)) ∧ L.nat.of a.toNat < 2 ^ 64 ∧ lib.on.Has code a ∧
+    ∀ (desk : Word) (x : α) (y : β) (S S' : Store) (v spare : Word) (others : List Holder) (P : Pool 64), Enough spare → (F x).on S = some (y, S') →
+      Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: .value v (made x) :: .store S.made :: .note spare :: others) →
+      ∃ r : Word × Pool 64, Comes lib.on code (desk, w, v, P) r spare.toNat ∧
+        GivesOn C desk (made y) S'.made ((F x).Stops S) (.note spare :: still C others spare.toNat) (P.bytes.out.left desk) (lib.roomOn (made x) (F x) S spare) r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
 /-- With a text, a function is a value like any other.
 
 **Math:** made(f) = fn(Stands(f)) -/
 instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → β) where made f := .fn (lib.Stands f)
+
+/-- And so is one that works with references.
+
+**Math:** made(F) = fn(StandsOn(F)) -/
+instance {T : Target 64} {C : Counts L} [lib : Lib T C] {α : Type u} {σ β : Type} [MadeOf α] [MadeOf β] : MadeOf (α → Doing σ β) where made F := .fn (lib.StandsOn F)
 
 /-- A function in `IO` gets the world when somebody calls it. There's nothing in it, and a call hands over one word for each thing, so it gets the word for a constructor without parts. Lean's own runtime does it this way too.
 It's the same word for every world, and what comes back doesn't say which world is next. So nobody can tell from it what got done.
@@ -390,20 +419,17 @@ structure Jumps (C : Chip) (R : Calls C) (N : InWord) (linkAt : Nat) (is : List 
 
 variable {H : Chip} {A : Calls H}
 
-/-- **A call of a function that somebody handed over is right.** -/
-theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Jumps H A L.nat C.linkAt is jump) {f : Erased (α → β)} {x : Erased α} {others : Erased (List Holder)} (enough : Enough spare)
-    (h : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare :: others.out)) :
-    Works lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) (lib.call desk w v spare f x others P enough h) spare.toNat False := by
-  obtain ⟨⟨i, a, ps, code, small, has, fine, comes⟩, gives, keeps⟩ := (Lib.reply enough h).choose_spec
-  have w' : Works lib.on code (desk, w, v, P) (lib.call desk w v spare f x others P enough h) spare.toNat False :=
-    ⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := comes.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, comes.works.yours, comes.works.over⟩
+/-- **These instructions do what the code does whose address is in the cell.** It's the same for every kind of promise that comes with a word. -/
+theorem Jumps.there_too (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Jumps H A L.nat C.linkAt is jump) {i n : Nat} {a : Word} {ps : List (Part Made)} {code : List Byte} {γ : Type} [Passed γ 64] {r : γ}
+    (small : L.nat.of a.toNat < 2 ^ 64) (has : lib.on.Has code a) (fine : LeanLean.Fine C desk P.bytes.out (.value w (.cell i (.linked (.nat a.toNat) :: ps)) :: R)) (w' : Works lib.on code (desk, w, v, P) r n False) :
+    Works lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) r n False := by
   obtain ⟨can, num⟩ := fine.first small
   refine w'.jump K has fun place back s e => ?_
   obtain ⟨⟨⟨fresh, even, -⟩, -⟩, -⟩ := K.called.1 e.called
   have loaded : Loaded H _ place (K.get s.1) s.2 := ⟨fun k hk => (K.code ..).symm.trans (e.loaded k hk), fresh, even⟩
-  have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 spare.toNat b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
+  have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 n b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
     fun b h => h.elim (fun h => mt K.row.2 (e.apart b h).1) fun h => mt K.row.2 (e.room b h).1
-  have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 spare.toNat b)
+  have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 n b)
       (fun b => row place (H.assemble (is ++ [jump])).length b ∨ Passed.Lends (desk, w, v, P) b ∨ lib.on.slip s.1 b) := ⟨fun _ => .inl, apart⟩
   have w1 : H.r (K.get s.1) (A.argument 1) = w := by
     have := e.argument.1 1 (by show 1 < 3; decide)
@@ -437,6 +463,13 @@ theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr}
   rw [mem₂] at p₂
   exact ⟨_, p₁.trans p₂, J.there _ _ _ small says, J.same _ _⟩
 
+/-- **A call of a function that somebody handed over is right.** -/
+theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr} (J : Jumps H A L.nat C.linkAt is jump) {f : Erased (α → β)} {x : Erased α} {others : Erased (List Holder)} (enough : Enough spare)
+    (h : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare :: others.out)) :
+    Works lib.on (H.assemble (is ++ [jump])) (desk, w, v, P) (lib.call desk w v spare f x others P enough h) spare.toNat False := by
+  obtain ⟨⟨i, a, ps, code, small, has, fine, comes⟩, gives, keeps⟩ := (Lib.reply enough h).choose_spec
+  exact J.there_too K small has fine ⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := comes.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, comes.works.yours, comes.works.over⟩
+
 end Compile
 
 /-! ## The same for the compiler
@@ -444,10 +477,10 @@ end Compile
 `f x` for a function `f` that isn't known until the program runs is `applied f ⟨x⟩` to the compiler. That's a function like any other, and here is the second one for it, with the pool in its hands. -/
 
 /-- A value that's in a word, or that has a word leading to it. For a number in a register, that's something else. -/
-structure Held (α : Type) where
+structure Held (α : Type u) where
   get : α
 
-instance {α : Type} [MadeOf α] : MadeOf (Held α) where made x := made x.get
+instance {α : Type u} [MadeOf α] : MadeOf (Held α) where made x := made x.get
 
 /-- **Math:** applied(f, x) = f(x) -/
 @[noinline] def applied {α β : Type} (f : α → β) (x : Held α) : β := f x.get
@@ -604,12 +637,12 @@ theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Pass
   · have := y.2; simp only [Erased.out_mk] at this; exact is ▸ this
   · have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
 
-theorem MakesOnAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {σ γ : Type} {t : Doing σ γ} {S : Store} {others : List Holder} {P : Pool} {room stack : Nat}
+theorem MakesOnAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {σ γ : Type} {t : Doing σ γ} {S : Store} {others : List Holder} {P : Pool} {room stack : Nat} {R : List Holder} (is : R = still C others stack)
     (r : {r : Word × Pool // GivesOn C desk (made (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.answer) (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.store.made (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.may
-      (Erased.mk (still C others stack)).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+      R (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
     (h : Comes T code x r stack) (keeps : Compile.Keeps 64 x r) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesOnAnywhere T code C desk x y S' t S others P room stack := by
   refine ⟨r.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
-  · have := r.2; simp only [Erased.out_mk] at this; exact this
+  · have := r.2; simp only [Erased.out_mk] at this; exact is ▸ this
   · have k : (Piece.empty.join r.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
 
 /-- With more room than there is, any answer will do that's right. -/

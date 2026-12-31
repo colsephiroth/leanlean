@@ -1,4 +1,4 @@
-import LeanLean.Compiler.Functions
+import LeanLean.Compiler.FunctionsOn
 import LeanLean.Compiler.Arm.Code
 
 /-! # Layer 5: how an Arm chip calls a function that somebody handed over
@@ -7,6 +7,8 @@ The function's cell says where its code is. So get that address, and go on there
 
 namespace LeanLean.Arm
 open Compile
+
+universe u
 
 /-- `lsr x9, x9, #1`, the way Arm writes it, takes the mark off that keeps the address from being taken for a cell. -/
 theorem jumps : Jumps asChip calls leanLayout.nat leanCounts.linkAt [.ldr 9 1 1, .ubfm 9 9 1 63] (.ret 9) where
@@ -42,5 +44,12 @@ theorem handed_right (lib : Lib bare leanCounts) {α β : Type} [MadeOf α] [Mad
     (h : (LeanLean.Fine leanCounts desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧ b.out + lib.room f.out x.out.get spare.out ≤ P.bytes.out.left desk + n.out ∧ Enough spare.out) ∧ Few leanCounts R.out (spare.out.toNat + 1024)) :
     Comes lib.on handed (desk, w, v, P) (lib.calling desk f w x v spare y R b n P h) spare.out.toNat :=
   jumps.calling (onBare.with ⟨rfl, rfl⟩ lib.base lib.text) (show 4 ≤ 8 by decide) desk f w x v spare y R b n P h
+
+/-- **The same for one that works with references.** It's the same code, and what comes with the word also says what's in the references then. -/
+theorem acting_right (lib : Lib bare leanCounts) {α : Type u} {σ β : Type} [MadeOf α] [MadeOf β] (desk : Word) (F : Erased (α → Doing σ β)) (w : Word) (x : Erased (Held α)) (v : Word) (S : Erased LeanLean.Store)
+    (world : Erased (ST.Internal.Void σ)) (spare : Erased Word) (y : Erased (Doing.Aim (ST.Out σ β))) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
+    (h : lib.Acts desk F.out w x.out v S.out world.out spare.out y.out R.out b.out n.out P) :
+    Comes lib.on handed (desk, w, v, P) (lib.acting desk F w x v S world spare y R b n P h) spare.out.toNat :=
+  jumps.acting (onBare.with ⟨rfl, rfl⟩ lib.base lib.text) (show 4 ≤ 8 by decide) desk F w x v S world spare y R b n P h
 
 end LeanLean.Arm

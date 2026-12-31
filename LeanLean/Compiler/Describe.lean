@@ -1,6 +1,7 @@
 import LeanLean.Machine.Layout
 import LeanLean.Machine.LeanLayout
 import LeanLean.Compiler.Functions
+import LeanLean.Compiler.FunctionsOn
 import Lean.Compiler.LCNF.ToImpureType
 import Lean.Elab.ComputedFields
 
@@ -137,6 +138,11 @@ def isWorld (type : Expr) : MetaM Bool := do
     | .proj ``Subtype 0 e => pure e
     | e => pure (if e.isAppOfArity ``Subtype.val 3 then e.appArg! else e)
   return e.isAppOf ``ST.Internal.Void.nonemptyType
+
+/-- Is a function in there that works with references, as a list of what it does with them? That's a bigger type for Lean than the other ones. -/
+def isOnRefsType (type : Expr) : Bool := (type.find? (·.isConstOf `LeanLean.Doing)).isSome
+/-- The universe of a type of values. -/
+def madeLevel (type : Expr) : List Level := if isOnRefsType type then [1] else [0]
 
 /-- Is there nothing of this left when the program runs? -/
 def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType type <||> isWorld type
@@ -405,13 +411,14 @@ mutual
 /-- The `MadeOf` for a type. If there's none yet, this makes one. There's none for a type that we can't describe, except where something is known about the rest of the program: then that says what the value is made of. -/
 partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Expr) := do
   let some lib ← lib? | madeOfKnown? type working
+  if isOnRefsType type then return ← madeOfActing? type working
   -- Only a function that somebody hands over gets the world as a word.
   if ← isWorld type then return ← synthInstance? (← mkAppM ``MadeOf #[type])
   if (← isGoneType type) || !(← isDefEq (← inferType type) (.sort 1)) then return none
   let s ← saveState
   let known ← try madeOfKnown? type working catch e => if e.isRuntime then throw e else do s.restore; pure none
   if known.isSome then return known
-  let other (lib : Expr) : MetaM Expr := do return mkApp2 (mkConst ``MadeOf.mk) type (← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (← otherOf lib x))
+  let other (lib : Expr) : MetaM Expr := do return mkApp2 (mkConst ``MadeOf.mk [0]) type (← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (← otherOf lib x))
   let type ← instantiateMVars type
   -- The name says that, so something with this type in it finds it too.
   if type.hasFVar || type.hasMVar || type.getUsedConstants.any working.contains then return some (← other lib)
@@ -421,6 +428,17 @@ partial def madeOf? (type : Expr) (working : List Name := []) : MetaM (Option Ex
     let value ← mkLambdaFVars args (← other lib)
     addInstance (← define (.mkSimple s!"_other_{hash type}") (← inferType value) value) .global (eval_prio high)
   return some (← other lib)
+
+/-- The same for a function that works with references, and for a pair with one in it. Everything that it gets and answers has to be described first. -/
+partial def madeOfActing? (type : Expr) (working : List Name) : MetaM (Option Expr) := do
+  let parts ← match ← whnfCore type with
+    | .forallE _ a b _ => if b.hasLooseBVars then return none else pure [a, b.appArg!]
+    | t => match t.getAppFnArgs with
+      | (``Prod, #[a, b]) => pure [a, b]
+      | (``Held, #[a]) => pure [a]
+      | _ => return none
+  for t in parts do if (← madeOf? t working).isNone then return none
+  synthInstance? (← mkAppM ``MadeOf #[type])
 
 /-- Another name for a type is made of the same. This writes it down, so that something with this type in it finds it too. -/
 partial def sameAs (type same : Expr) (working : List Name) : MetaM (Option Expr) := do
@@ -500,7 +518,7 @@ partial def partFor (role : Role) (x : Expr) (working : List Name := []) (same :
   | .linked =>
     if let some m := same x then return some (linkedPart m)
     match ← madeOf? type working with
-    | some i => return some (linkedPart (mkApp3 (mkConst ``MadeOf.made) type i x))
+    | some i => return some (linkedPart (mkApp3 (mkConst ``MadeOf.made [0]) type i x))
     | none => return some (linkedPart (← leftOut x))
 
 /-- What a value is made of, if this constructor made it from these fields. -/
@@ -510,7 +528,7 @@ partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (typ
     if let some m := same fields[i]! then return m
     let α ← inferType fields[i]!
     let some i' ← madeOf? α working | return ← leftOut fields[i]!
-    return mkApp3 (mkConst ``MadeOf.made) α i' fields[i]!
+    return mkApp3 (mkConst ``MadeOf.made [0]) α i' fields[i]!
   let roles ← rolesInCell c
   let fields := (← hiddenOf (mkAppN (mkConst c type.getAppFn.constLevels!) (type.getAppArgs[:ctor.numParams].toArray ++ fields))) ++ fields
   -- Does Lean see it the same way?
@@ -539,7 +557,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
   -- Something with such a value in it is fine, and so is a list of them, as long as nobody looks into one.
   if (← swapped? name).isSome then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
-      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] (← leftOut x))) params insts
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk [0]) type (← mkLambdaFVars #[x] (← leftOut x))) params insts
   if ← isChoice name then
     return ← forType info us fun params insts type => withLocalDeclD `x type fun x => do
       let which ← mkLambdaFVars #[x] (mkApp (mkAppN (mkConst (name ++ `ctorIdx) us) params) x)
@@ -563,9 +581,9 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       let α ← inferType field
       -- For `Trans` it depends on the relations if that's a proof, and then nothing is left. In Lean's own programs, a word says that too.
       let made ← if ← isGoneType α then pure (cellOf 0 []) else match ← madeOf? α working with
-        | some i => pure (mkApp3 (mkConst ``MadeOf.made) α i field)
+        | some i => pure (mkApp3 (mkConst ``MadeOf.made [0]) α i field)
         | none => leftOut field
-      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk) type (← mkLambdaFVars #[x] made)) params insts
+      discard <| instanceFor `_made (mkApp2 (mkConst ``MadeOf.mk [0]) type (← mkLambdaFVars #[x] made)) params insts
       if ← isGoneType α then return
       -- In a register it's the same as what's in it.
       withLocalDecl `bits .implicit (mkConst ``Nat) fun bits => do
@@ -603,7 +621,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
     for ((type, made), j) in all.zipIdx do
       let made ← lambdaTelescope made fun xs b => do mkLambdaFVars xs (asMade (← answer (all.map (·.1)) type) b)
       libs := libs.push (← libFor made)
-      let value := mkApp2 (mkConst ``MadeOf.mk) type made
+      let value := mkApp2 (mkConst ``MadeOf.mk [0]) type made
       -- For an array there's a proof about this below, and that names all of them.
       let (params, insts) := if all.size == 1 then (params, insts) else (params ++ insts, #[])
       names := names.push (← instanceFor (if j == 0 then `_made else .mkSimple s!"_made_{j}") value params insts)
@@ -611,7 +629,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       let some (_, list) := all.find? fun (t, _) => t.isAppOf ``List && t.appArg! == type.appArg! | throwError "no list"
       let α := type.appArg!
       let some inst ← synthInstance? (← mkAppM ``MadeOf #[α]) | throwError "I can't describe what's in this array:{indentExpr type}"
-      let made (x : Expr) := mkApp3 (mkConst ``MadeOf.made) α inst x
+      let made (x : Expr) := mkApp3 (mkConst ``MadeOf.made [0]) α inst x
       let listType := mkApp (mkConst ``List [0]) α
       let made' ← withLocalDeclD `x α fun x => mkLambdaFVars #[x] (made x)
       let row (l : Expr) := rowIn (list.beta #[l])
@@ -623,7 +641,7 @@ partial def describe (info : InductiveVal) (us : List Level) (working : List Nam
       let proof ← withLocalDeclD `xs type fun xs => do
         let l := mkApp2 (mkConst ``Array.toList [0]) α xs
         let same := mkApp5 (mkConst ``List.rec [0, 0]) α motive (mkApp2 (mkConst ``rfl [1]) madeList (mkApp (mkConst ``List.nil [0]) madeType)) next l
-        let says := mkApp3 (mkConst ``Eq [1]) madeType (mkApp3 (mkConst ``MadeOf.made) type (mkAppN (mkConst name) (lib ++ params ++ insts)) xs) (mkApp (mkConst ``Made.array) (map l))
+        let says := mkApp3 (mkConst ``Eq [1]) madeType (mkApp3 (mkConst ``MadeOf.made [0]) type (mkAppN (mkConst name) (lib ++ params ++ insts)) xs) (mkApp (mkConst ``Made.array) (map l))
         mkLambdaFVars (lib ++ params ++ insts ++ #[xs]) (mkApp2 (mkConst ``id [0]) says (← mkCongrArg (mkConst ``Made.array) same))
       addDecl <| .thmDecl { name := name ++ sameItems, levelParams := [], type := ← inferType proof, value := proof }
 

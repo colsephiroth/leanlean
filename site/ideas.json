@@ -1895,7 +1895,7 @@
    "does": "A function in `IO` can work something out, stop with an error, catch one, and pass on what another function did. It can take settings along, and go through a list or an array with `for`, with a `return` in the middle. It can also get, make and call other functions in `IO`.",
    "why": "Most of Lean's own code is in `IO`, or in something built on top of it.",
    "goal": "Nearly everything in Lean's compiler that can stop with an error message, or changes what it knows so far, runs in `IO` or in something built on it. That's well over half of its files.",
-   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. If it gets something to do, the claim is only about the answer. It doesn't say how often that thing got done, or in which order, so code that does it once also passes for doing it twice. So a claim like that is only for things to do that leave everything as it was.",
+   "gap": "Of all that's outside of the function's own values, it only gets to references: no time, no tasks, no files and no printing. If it gets something to do and never sees a reference, the claim is only about the answer. It doesn't say how often that thing got done, or in which order, so code that does it once also passes for doing it twice. So a claim like that is only for things to do that leave everything as it was. With a reference, the claim says what's in there afterwards.",
    "proof": [
     {
      "of": "LeanLean.each_way",
@@ -1942,10 +1942,10 @@
    "id": "references",
    "name": "References",
    "state": "built",
-   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too, and so do steps of `IO` inside of `CoreM` and `MetaM`, where an error becomes one of another kind. The claim says what's in all the references at the end, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
+   "does": "A function can make a reference with `IO.mkRef`, read and write it, hand it to other functions, and keep one in another. `StateRefT` works too, and so do steps of `IO` inside of `CoreM` and `MetaM`, where an error becomes one of another kind. A function can also get another one that reads and changes the same references, or make one. The claim says what's in all the references at the end, also what the other one wrote, and how much memory is enough. If there isn't enough, they hold what the function had written until then.",
    "why": "That's how Lean's own code changes things as it goes. Most of its state is in references.",
    "goal": "While Lean works on a proof, it keeps what it has found out so far in references, and one function after the other reads and changes them. So this is about the code that does the actual work.",
-   "gap": "Only references that no other thread can get to. Such a function can't get another function yet, or make one. A function that only hands a reference on to something it got does compile, but then the claim is only about the answer, and not about what's in the reference.",
+   "gap": "Only references that no other thread can get to. A function that gets handed over can't itself get one that works with references yet, and something to do with references can't lie in a list or in a structure.",
    "proof": [
     {
      "of": "LeanLean.Fine.ref_swap",
@@ -1959,7 +1959,8 @@
     "LeanLean/Runtime/Refs.lean",
     "LeanLean/Machine/Doing.lean",
     "LeanLean/Runtime/Doings.lean",
-    "LeanLean/Compiler/Does.lean"
+    "LeanLean/Compiler/Does.lean",
+    "LeanLean/Compiler/FunctionsOn.lean"
    ],
    "tried": [
     "Tests/Refs.lean",
@@ -1970,7 +1971,15 @@
     "Tests/Inside.lean",
     "Tests/X86/Inside.lean",
     "Tests/X86/InsideClaims.lean",
-    "Tests/Arm/Inside.lean"
+    "Tests/Arm/Inside.lean",
+    "Tests/Acting.lean",
+    "Tests/X86/Acting.lean",
+    "Tests/X86/ActingMore.lean",
+    "Tests/X86/ActingInside.lean",
+    "Tests/X86/ActingClaims.lean",
+    "Tests/Arm/Acting.lean",
+    "Tests/Arm/ActingMore.lean",
+    "Tests/Arm/ActingInside.lean"
    ],
    "defs": [
     {
@@ -1998,6 +2007,14 @@
      "name": "Stops",
      "purpose": "What can be in the references if a function stops on the way. It goes by the same four rules, and only by the function's own steps. So each reference still has something in it, of the type that it should.",
      "goal": "When a compiled Lean runs out of memory in the middle of something, whoever called still has the references. This says what's in them."
+    },
+    {
+     "lean": "LeanLean.Lib.StandsOn",
+     "name": "StandsOn",
+     "purpose": "What a word promises that stands for a function with references: call the code behind it, and the answer and the references are what the four rules say for the steps of that function. It's the same promise as the one of a compiled function, so there's nothing new to trust.",
+     "goal": "Lean's `MetaM` code hands functions around that read and change its state. The function that gets one doesn't know which one it is, and still its claim says what's in the state afterwards.",
+     "math": "w stands for F: from w and a word for x, with S in the references, the code comes back with y, and S′ is in the references, where F(x) leads from S to S′ with the answer y",
+     "english": "`F x` is the list of what the function does with the references for `x`."
     }
    ],
    "kids": [
@@ -3229,7 +3246,7 @@
    "why": "Lean seals off `mkRef`, `get` and `set`, so no theorem can say what they do. Somebody has to write it down.",
    "goal": "Lean keeps most of what its compiler knows in references, and doesn't say in any theorem what those do. Until somebody writes that down, “the machine code does the same” means nothing for all of that code.",
    "wrong": "The code would still do what the rules say, but that wouldn't be what Lean's own references do. The rules are a definition and not an axiom, so they can't make anything false provable.",
-   "tested": "Twenty-three compiled functions that use references ran thousands of times on real chips, and what was in the references was compared with what should be. For twelve of them, Lean's own compiled code said what that is, with references that its own runtime made.",
+   "tested": "Twenty-three compiled functions that use references, and thirteen more that get or make another function that does, ran thousands of times on real chips, and what was in the references was compared with what should be. For twelve of them, Lean's own compiled code said what that is, with references that its own runtime made.",
    "by": [
     "real-chips"
    ],

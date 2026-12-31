@@ -15,6 +15,7 @@ import LeanLean.Compiler.Real
 import LeanLean.Compiler.X86.Real
 import LeanLean.Compiler.Arm.Real
 import LeanLean.Compiler.Functions
+import LeanLean.Compiler.FunctionsOn
 import LeanLean.Compiler.X86.Functions
 import LeanLean.Compiler.Arm.Functions
 import LeanLean.Compiler.Look

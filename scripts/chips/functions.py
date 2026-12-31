@@ -382,7 +382,7 @@ def exactly(codes, known, without, what):
 
 
 # The kinds of tests, and in the lines from Lean each function has one of these in front.
-KINDS = ["code", "heap", "value", "row", "make", "refs", "hand", "new", "algebra", "kept"]
+KINDS = ["code", "heap", "value", "row", "make", "refs", "hand", "act", "new", "algebra", "kept"]
 
 
 def read_function(kind, parts, found):
@@ -1432,6 +1432,10 @@ def build(kind, x, known):
     if kind == "function":
         # The address of its code, what it remembers, and a `none` that the tests have there.
         return Cell(0, [bare(ADDRESSES[x[0]]), Cell(0, [build(HANDED[x[0]][0], x[1], known), NIL])])
+    if kind == "action":
+        # The same, for one that works with references. If it remembers something, that's a reference.
+        inside = ACTS[x[0]][0]
+        return Cell(0, [bare(ADDRESSES[x[0]]), Cell(0, [build(inside, x[1], known), NIL]) if inside else NIL])
     if kind[0] == "ref":
         # That's the one, and not another one with the same in it.
         if id(x) not in known:
@@ -1577,6 +1581,9 @@ class Pool:
             name = next(n for n, a in ADDRESSES.items() if bare(a) == self.word(w + 8))
             return name, self.read(HANDED[name][0], self.word(self.word(w + 16) + 8))
         link = lambda i: self.word(w + 8 + 8 * i)
+        if kind == "action":
+            name = next(n for n, a in ADDRESSES.items() if bare(a) == link(0))
+            return name, self.read(ACTS[name][0], self.word(link(1) + 8)) if ACTS[name][0] else None
         if kind == "tree":
             return None if w == NIL else (self.read("tree", link(0)), self.read("word", link(1)), self.read("tree", link(2)))
         if kind[0] == "list":
@@ -3351,6 +3358,236 @@ def check_handed(codes, without, call, beside, blocks_memory, now, same_memory, 
     sizes = ", ".join(f"{n} {len(codes['Handed.' + n][1])}" for n in HANDS)
     print(f"{len(HANDS)} functions that get another function ({sizes} bytes): right {done} times {on}, with {len(HANDED)} functions to hand over. "
           f"Memory ran out in {ran_out} of them, and every count was right afterwards.")
+
+
+# How much new memory the functions below took on the way, at most.
+TOOK = [0]
+
+
+def took(n):
+    TOOK[0] += n
+
+
+def add_to(r, x):
+    took(sum_room(r.it, x))
+    r.it += x
+
+
+def bump(r, x):
+    old = r.it
+    add_to(r, x)
+    return old
+
+
+def tally(r, x, y):
+    add_to(r, x)
+    return y
+
+
+def doubles(_, r):
+    took(product_room(r.it, 2))
+    r.it *= 2
+
+
+def once(r, x, xs):
+    if r.it[:1] == [x]:
+        r.it = []
+        took(48 + literal("again"))
+        return "error", (18, "again")
+    r.it = [x] + r.it
+    took(CONS + 32)
+    return len(xs)
+
+
+def keep(r, xs):
+    took(2 * CONS * (len(xs) + 1))
+    r.it = [5] + xs + r.it
+
+
+def in_core(r, x, _context, _state):
+    took(48)
+    if x == 0:
+        took(136)
+        return "error", (0, 0, (0, (0, (3, "not 0"), 1)))
+    r.it = [x] + r.it
+
+
+def in_meta(r, x, *_settings_and_states):
+    took(48)
+    xs = r.it
+    r.it = [x] + xs
+    return xs
+
+
+def act(f, *xs):
+    """Call one of those. If it wants several things, it gets a new cell with all of them, and an error comes in one too."""
+    CALLED[f[0]] += 1
+    took(CONS * len(xs))
+    return ACTS[f[0]][1](f[1], *xs)
+
+
+# Functions to hand over that change a reference: which one they remember, if any, and what they do.
+ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta)}
+
+
+def between(f, r):
+    add_to(r, act(f, 1))
+    return act(f, r.it)
+
+
+def for_each(f, r, xs):
+    for x in xs:
+        act(f, x)
+        add_to(r, x)
+
+
+def one_then_other(f, g, r):
+    act(g, r.it)
+    act(f, r.it)
+    return r.it
+
+
+def fold(f, r, xs):
+    return functools.reduce(lambda y, x: act(f, y, x), xs, r.it)
+
+
+def nested_acts(f, r, n):
+    """`f`, with a new function around it for each number below `n`. Only the last one gets called."""
+    took(96 * n)
+    f(r.it)
+    for k in reversed(range(n)):
+        add_to(r, k)
+
+
+def set_to(r, x):
+    took(number_room(x, words_of(x) + 1))
+    r.it = x
+
+
+def try_both(f, r, x):
+    took(64)
+    y = act(f, x, r.it)
+    if not isinstance(y, tuple):
+        return y
+    r.it = [x] + r.it
+    took(CONS + adds([x], 1))
+    return act(f, x + 1, r.it)
+
+
+def on_each(f, xs, *core):
+    took(32)
+    for x in xs:
+        took(32)
+        if e := act(f, x, *core):
+            return e
+    return 0
+
+
+def one_after_the_other(a, b, x, *meta):
+    took(adds([x], 1) + 64)
+    xs = act(a, x, *meta)
+    took(CONS * len(xs))
+    return xs + act(b, x + 1, *meta)
+
+
+# What gets one of those, or makes a new one: what it gets, with the name of what fits for each function that it wants, what the answer is, and what it does.
+ACTING = {
+    "feed": (["bump", NUMBERED], ("plain", "nat"), lambda f, r: act(f, r.it)),
+    "between": (["bump", NUMBERED], ("plain", "nat"), between),
+    "again": (["double", NUMBERED], ("plain", "nat"), lambda a, r: act(a, r) or act(a, r) or 0),
+    "forEach": (["addTo", NUMBERED, NATS], ("plain", "nat"), lambda *xs: for_each(*xs) or 0),
+    "oneThenOther": (["keep", "keep", LISTED], ("plain", NATS), one_then_other),
+    "tryBoth": (["once", LISTED, "nat"], ("out", IO_ERROR, "nat"), try_both),
+    "foldList": (["tally", NUMBERED, NATS], ("plain", "nat"), fold),
+    "foldArray": (["tally", NUMBERED, ARRAY], ("plain", "nat"), fold),
+    "total": ([NUMBERED, NATS], ("plain", "nat"), lambda r, xs: [(add_to(r, x), add_to(r, x)) for x in xs] and 0 or 0),
+    "nested": (["addTo", NUMBERED, "few"], ("plain", "nat"), lambda f, r, n: nested_acts(lambda x: act(f, x), r, n) or 0),
+    "nest": ([NUMBERED, "few"], ("plain", "nat"), lambda r, n: nested_acts(lambda x: set_to(r, x + n), r, n) or took(96) or 0),
+    "onEach": (["inCore", NATS, *CORE], ("out", EXCEPTION, "nat"), on_each),
+    "oneAfterTheOther": (["inMeta", "inMeta", "nat", *META], ("out", EXCEPTION, NATS), one_after_the_other)}
+
+
+def check_acting(codes, without, call, beside, blocks_memory, now, same_memory, on):
+    """The same for functions that get another function that changes a reference. Often it's a reference that they have themselves."""
+    done, ran_out, same, called = 0, 0, 0, collections.Counter()
+    others = {"Acting." + n: codes["Acting." + n][1] for n in ACTS}
+    exactly(codes, {"Acting." + n for n in [*ACTS, *ACTING]}, without, "that get a function with a state")
+
+    def one(k):
+        return random.randrange(8) if k == "few" else random.randrange(4) if k == "nat" and random.random() < 0.3 else some([k[0], "nat"] if k == NATS else k)
+
+    for name_, (gets, gives, what) in ACTING.items():
+        name = "Acting." + name_
+        (least, most), code, block = codes[name]
+        kinds = ["action" if k in ACTS else "nat" if k == "few" else k for k in gets]
+        for _ in range(400):
+            # The code of the new functions that it makes ends at `home`, and the address of that is the last thing that it gets.
+            whole, places = beside(name, code + block, others)
+            home = [places[name] + len(code) + len(block)] if block else []
+            ADDRESSES.clear()
+            ADDRESSES.update({n: places["Acting." + n] for n in ACTS})
+            asks, enough = least != most, 3584
+            spare = random.choice([0, 1264]) if asks and random.random() < 0.05 else enough
+            while True:
+                xs = [one(k) if k not in ACTS else None for k in gets]
+                refs = [(k, x) for k, x in zip(gets, xs) if k in (LISTED, NUMBERED)]
+                for i, k in enumerate(gets):
+                    if k in ACTS:
+                        mine = [x for j, x in refs if j == ACTS[k][0]]
+                        xs[i] = k, random.choice(mine) if mine and random.random() < 0.6 else Box(one(ACTS[k][0][1])) if ACTS[k][0] else None
+                        refs += [(ACTS[k][0], xs[i][1])] * (xs[i][1] is not None)
+                # Often `once` finds the number there already.
+                if name_ == "tryBoth" and random.random() < 0.5:
+                    xs[0][1].it = [xs[2]] + xs[0][1].it
+                known = {"often": random.choice([0, 0.3, 1])}
+                words = [build(k, x, known) for k, x in zip(kinds, xs)]
+                held = [(k, x) for k, x in [*zip(kinds, xs), *refs] for _ in range(random.randrange(3))]
+                theirs = [build(k, x, known) for k, x in held]
+                unused = random.choice([0, 16, 48, 8 * random.randrange(60), PLENTY, PLENTY, PLENTY])
+                try:
+                    pool = Pool(blocks_memory, words + theirs, unused)
+                    break
+                except MemoryError:
+                    pass
+            pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
+            changes = lambda: [plain(x) if k == "action" or k[0] == "ref" else old for (k, x), old in zip(held, was)]
+            before, was = bytes(blocks_memory), [plain(x) for _, x in held]
+            w = call(name, max(least, spare) if asks else least, whole, BLOCKS, *map(pool.where, words), *home)[0]
+            blocks_memory[:] = now()
+            same_memory(name)
+            theirs = [pool.where(t) for t in theirs]
+            pool.right(name, theirs + [w] * (w != 0))
+            if pool.word(BLOCKS + NOTE) != spare:
+                sys.exit(f"{name} didn't put the note back the way it was.")
+            on_the_way = [changes()]
+            Box.wrote = lambda: on_the_way.append(changes())
+            TOOK[0] = 0
+            CALLED.clear()
+            wanted = what(*xs)
+            Box.wrote = None
+            got = [pool.read(k, t) for t, (k, _) in zip(theirs, held)]
+            if got not in (on_the_way if w == 0 else [changes()]):
+                sys.exit(f"After {name}, somebody sees the wrong thing.")
+            mine = [False] * SIZE
+            for a, size in [(BLOCKS, DESK), *pool.tiles]:
+                mine[a - BLOCKS:a - BLOCKS + size] = [True] * size
+            if any(b != c and not i for b, c, i in zip(before, blocks_memory, mine)):
+                sys.exit(f"{name} changed something outside of the pool.")
+            if w == 0:
+                ran_out += 1
+                if unused >= TOOK[0] and spare == enough:
+                    sys.exit(f"{name} said that memory ran out, and there was enough.")
+            else:
+                if pool.read(gives, w) != plain(wanted):
+                    sys.exit(f"{name} gave a wrong answer.")
+                called += CALLED
+            same += len({id(x) for _, x in refs}) < len(refs)
+            done += 1
+    if not 100 < ran_out < done // 2 or same < 100 or min(called[n] for n in ACTS) < 100:
+        sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, {same} times two references were the same one, and the functions to hand over got called this often: {called}.")
+    sizes = ", ".join(f"{n} {len(codes['Acting.' + n][1]) + len(codes['Acting.' + n][2])}" for n in ACTING)
+    print(f"{len(ACTING)} functions that get or make another function with a state ({sizes} bytes): right {done} times {on}, with {len(ACTS)} functions to hand over, and everybody saw what those wrote. "
+          f"Memory ran out in {ran_out} of them, never when there was enough. {same} times two references were the same one.")
 
 
 def chained(ks):

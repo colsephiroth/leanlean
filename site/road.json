@@ -51,17 +51,6 @@
    "found": "Being right comes before being fast, so these go first."
   },
   {
-   "id": "statefns",
-   "name": "Handing over code that has a state",
-   "stop": "check",
-   "step": 4,
-   "size": "large",
-   "what": "Functions as values work, and references work. The two together in one function don't yet.",
-   "found": "Nearly everything in Lean's `MetaM` is written that way.",
-   "code": "def feed (f : Nat → BaseIO Nat)\n    (r : IO.Ref Nat) :\n    BaseIO Nat := do\n  let n ← r.get\n  f n",
-   "math": "feed(f, r) = f(n), where n is what r holds now"
-  },
-  {
    "id": "usize",
    "name": "Hash maps",
    "full": "Working with USize, and hash maps",
@@ -189,9 +178,7 @@
    "full": "Three libraries for what runs: core, alloc and std",
    "stop": "check",
    "step": 6,
-   "needs": [
-    "statefns"
-   ],
+   "needs": [],
    "size": "medium",
    "what": "What a program needs while it runs is one library today, `Runtime`. Rust cuts the same thing in three. Core works anywhere, alloc needs memory handed to it, and std needs a system underneath, like Linux. With a library for each, the build stops if a file in core uses one of the others.",
    "found": "Printing and files bring most of what goes in std, so the best time is right before them. Files move, so it should also be a day without a large open pull request.",
@@ -269,9 +256,6 @@
    "full": "Functions declared first and written later",
    "stop": "any",
    "step": 7,
-   "needs": [
-    "statefns"
-   ],
    "size": "medium",
    "what": "Some of Lean's most important functions are only declared in one file and written in another. The two find each other through a name in C, and Lean's logic doesn't know that they belong together.",
    "found": "67 functions, and among them the ones that everything else uses: `inferType`, `whnf`, `isDefEq` and `simp`. Through them, 194 functions in the middle of Lean's `Meta` all call each other, one way or another.",
@@ -285,8 +269,7 @@
    "stop": "any",
    "step": 7,
    "needs": [
-    "print",
-    "statefns"
+    "print"
    ],
    "size": "medium",
    "what": "Lean keeps tables of its tactics, commands and options in references that get made and filled before anything else runs.",
@@ -300,9 +283,6 @@
    "full": "Values that are worked out later",
    "stop": "any",
    "step": 7,
-   "needs": [
-    "statefns"
-   ],
    "size": "small",
    "what": "A `Thunk` holds a function until somebody asks for the answer, and then keeps the answer."
   },
@@ -312,9 +292,6 @@
    "full": "Tasks, worked out on the spot",
    "stop": "any",
    "step": 7,
-   "needs": [
-    "statefns"
-   ],
    "size": "small",
    "what": "Lean's code is full of tasks for other threads. A task can also be worked out right where it starts.",
    "found": "Lean's own runtime does exactly that when it has no threads. So this small piece is enough for right answers, and real threads can wait.",
