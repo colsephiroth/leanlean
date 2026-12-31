@@ -196,6 +196,48 @@ LeanLean.subWords | 72 | 0 | 0
 LeanLean.subWords.arm | 68 | 0 | 0
 LeanLean.subWords.other | 72 | 0 | 0
 LeanLean.subWords.otherArm | 68 | 0 | 0
+Tests.Acting.addTo | 4913 | 496 | Tests.Acting.addTo.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.addTo.arm | 6772 | 768 | Tests.Acting.addTo.arm.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.again | 2033 | max 208 (BitVec.toNat spare) | Tests.Acting.again.room lib a x_2 S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.again.arm | 2372 | max 224 (BitVec.toNat spare) | Tests.Acting.again.arm.room lib a x_2 S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.between | 4712 | max 496 (BitVec.toNat spare) | Tests.Acting.between.room lib f r S world spare: a block for a number, if it's too big for a word once, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.between.arm | 6496 | max 768 (BitVec.toNat spare) | Tests.Acting.between.arm.room lib f r S world spare: a block for a number, if it's too big for a word once, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.bump | 4655 | 496 | Tests.Acting.bump.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.bump.arm | 6952 | 768 | Tests.Acting.bump.arm.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.double | 4821 | 432 | Tests.Acting.double.room _c r S world: a block for a number, if it's too big for a word
+Tests.Acting.double.arm | 6476 | 688 | Tests.Acting.double.arm.room _c r S world: a block for a number, if it's too big for a word
+Tests.Acting.feed | 1908 | max 208 (BitVec.toNat spare) | Tests.Acting.feed.room lib f r S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.feed.arm | 2072 | max 224 (BitVec.toNat spare) | Tests.Acting.feed.arm.room lib f r S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.foldArray | 6850 | max 208 (BitVec.toNat spare) | Tests.Acting.foldArray.room lib f r xs S world spare: 24 and a block for a number, if it's too big for a word for each turn of `does_loop_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.foldArray.arm | 10792 | max 224 (BitVec.toNat spare) | Tests.Acting.foldArray.arm.room lib f r xs S world spare: 24 and a block for a number, if it's too big for a word for each turn of `does_loop_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.foldList | 3422 | max 208 (BitVec.toNat spare) | Tests.Acting.foldList.room lib f r xs S world spare: 24 for each turn of `does_foldlM_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.foldList.arm | 4572 | max 224 (BitVec.toNat spare) | Tests.Acting.foldList.arm.room lib f r xs S world spare: 24 for each turn of `does_foldlM_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.forEach | 5812 | max 208 (BitVec.toNat spare) | Tests.Acting.forEach.room lib f r xs S world spare: a block for a number, if it's too big for a word for each turn of `does_eachIn_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.forEach.arm | 8444 | max 224 (BitVec.toNat spare) | Tests.Acting.forEach.arm.room lib f r xs S world spare: a block for a number, if it's too big for a word for each turn of `does_eachIn_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.inCore | 3607 | 224 | 136
+Tests.Acting.inCore.arm | 8440 | 336 | 136
+Tests.Acting.inMeta | 2686 | 224 | 40
+Tests.Acting.inMeta.arm | 8000 | 336 | 40
+Tests.Acting.keep | 3177 | 304 | Tests.Acting.keep.room c xs S world: 24 once, 24 for each turn of `reverseAux`
+Tests.Acting.keep.arm | 7576 | 336 | Tests.Acting.keep.arm.room c xs S world: 24 once, 24 for each turn of `reverseAux`
+Tests.Acting.nest | 7638 | max 496 (BitVec.toNat spare) | Tests.Acting.nest.room lib r n S world spare: 48 and a block for a number, if it's too big for a word once, 72 and a block for a number, if it's too big for a word for each turn of `nested`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.nest.arm | 11268 | max 768 (BitVec.toNat spare) | Tests.Acting.nest.arm.room lib r n S world spare: 48 and a block for a number, if it's too big for a word once, 72 and a block for a number, if it's too big for a word for each turn of `nested`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.nested | 5498 | max 512 (BitVec.toNat spare) | Tests.Acting.nested.room lib f r a S world spare: 72 and a block for a number, if it's too big for a word for each turn of `nested`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.nested.arm | 7588 | max 768 (BitVec.toNat spare) | Tests.Acting.nested.arm.room lib f r a S world spare: 72 and a block for a number, if it's too big for a word for each turn of `nested`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.onEach | 6552 | max 256 (BitVec.toNat spare) | Tests.Acting.onEach.room lib k xs x_3 x_4 S world spare: 16 once, 48 for each turn of `does_eachIn_ran` and 64 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.onEach.arm | 11192 | max 272 (BitVec.toNat spare) | Tests.Acting.onEach.arm.room lib k xs x_3 x_4 S world spare: 16 once, 48 for each turn of `does_eachIn_ran` and 64 at its end, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.once | 12223 | 528 | Tests.Acting.once.room c x S world: 104 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
+Tests.Acting.once.arm | 18452 | 816 | Tests.Acting.once.arm.room c x S world: 104 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
+Tests.Acting.oneAfterTheOther | 11180 | max 544 (BitVec.toNat spare) | Tests.Acting.oneAfterTheOther.room lib a b x x_4 x_5 x_6 x_7 S world spare: 208 and a block for a number, if it's too big for a word once, 24 for each turn of `reverseAux`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.oneAfterTheOther.arm | 20768 | max 800 (BitVec.toNat spare) | Tests.Acting.oneAfterTheOther.arm.room lib a b x x_4 x_5 x_6 x_7 S world spare: 208 and a block for a number, if it's too big for a word once, 24 for each turn of `reverseAux`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.oneThenOther | 2337 | max 208 (BitVec.toNat spare) | Tests.Acting.oneThenOther.room lib f g r S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.oneThenOther.arm | 2952 | max 224 (BitVec.toNat spare) | Tests.Acting.oneThenOther.arm.room lib f g r S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.tally | 5116 | 512 | Tests.Acting.tally.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.tally.arm | 7152 | 768 | Tests.Acting.tally.arm.room c x S world: a block for a number, if it's too big for a word
+Tests.Acting.total | 5139 | 544 | Tests.Acting.total.room r xs S world: 2 blocks for numbers that are too big for a word for each turn of `does_eachIn_ran`
+Tests.Acting.total.arm | 7200 | 848 | Tests.Acting.total.arm.room r xs S world: 2 blocks for numbers that are too big for a word for each turn of `does_eachIn_ran`
+Tests.Acting.tryBoth | 7047 | max 496 (BitVec.toNat spare) | Tests.Acting.tryBoth.room lib f r x S world spare: 88 and a block for a number, if it's too big for a word once, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.tryBoth.arm | 10152 | max 768 (BitVec.toNat spare) | Tests.Acting.tryBoth.arm.room lib f r x S world spare: 88 and a block for a number, if it's too big for a word once, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Arm.callsWithEight.arm | 164 | 80 | 0
 Tests.Arm.minusEach.arm | 32 | 0 | 0
 Tests.Arm.onlyThere | 11 | 0 | 0
@@ -423,9 +465,7 @@ Tests.Handed.times | 4623 | max 496 (BitVec.toNat spare) | Tests.Handed.times.ro
 Tests.Handed.times.arm | 6236 | max 752 (BitVec.toNat spare) | Tests.Handed.times.arm.room lib f n xs spare: a block for a number, if it's too big for a word for each turn of `times`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice | 1943 | max 192 (BitVec.toNat spare) | Tests.Handed.twice.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Handed.twice.arm | 2160 | max 208 (BitVec.toNat spare) | Tests.Handed.twice.arm.room lib f xs spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
-Tests.HowOften.again | 2337 | max 208 (BitVec.toNat spare) | Tests.HowOften.again.room lib a a_1 world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.HowOften.once | 1656 | max 192 (BitVec.toNat spare) | Tests.HowOften.once.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
-Tests.HowOften.skip | 1505 | 192 | 0
 Tests.HowOften.twice | 1972 | max 192 (BitVec.toNat spare) | Tests.HowOften.twice.room lib a world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Making.Bang.at_ | 3737 | 288 | Tests.Making.Bang.at_.room xs i: 32 and a block for an array
 Tests.Making.Bang.at_.arm | 4660 | 368 | Tests.Making.Bang.at_.arm.room xs i: 32 and a block for an array
@@ -1213,6 +1253,7 @@ Tests.Partly.turnedOn | 286 | 64 | 0
 Tests.Partly.turnedOn.arm | 136 | 0 | 0
 Tests.Refs.addAll | 4601 | 512 | Tests.Refs.addAll.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
 Tests.Refs.addAll.arm | 6200 | 768 | Tests.Refs.addAll.arm.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.again | 2033 | max 208 (BitVec.toNat spare) | Tests.Refs.again.room lib a x_2 S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Refs.always | 3491 | 304 | 96
 Tests.Refs.always.arm | 4432 | 352 | 96
 Tests.Refs.asValue | 3202 | 304 | 88
@@ -1230,6 +1271,7 @@ Tests.Refs.fiveOrLess.arm | 4276 | 256 | 24
 Tests.Refs.fresh | 1706 | 224 | 16
 Tests.Refs.fresh.arm | 1700 | 240 | 16
 Tests.Refs.giveUp | 7 | 0 | ?
+Tests.Refs.justOnce | 1684 | max 192 (BitVec.toNat spare) | Tests.Refs.justOnce.room lib a x_2 S world spare: what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Refs.keepLast | 3037 | 320 | Tests.Refs.keepLast.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
 Tests.Refs.keepLast.arm | 3696 | 384 | Tests.Refs.keepLast.arm.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
 Tests.Refs.noMarks | 3542 | 304 | 88
@@ -1244,6 +1286,7 @@ Tests.Refs.push | 2015 | 208 | 24
 Tests.Refs.push.arm | 2196 | 224 | 24
 Tests.Refs.pushBoth | 4994 | 496 | Tests.Refs.pushBoth.room r s x S world: 48 and a block for a number, if it's too big for a word
 Tests.Refs.pushBoth.arm | 6928 | 752 | Tests.Refs.pushBoth.arm.room r s x S world: 48 and a block for a number, if it's too big for a word
+Tests.Refs.skip | 1505 | 192 | 0
 Tests.Refs.swapMarks | 5006 | 496 | Tests.Refs.swapMarks.room r new S world: 24 and a block for a number, if it's too big for a word
 Tests.Refs.swapMarks.arm | 6860 | 768 | Tests.Refs.swapMarks.arm.room r new S world: 24 and a block for a number, if it's too big for a word
 Tests.Refs.takeInCore | 4285 | 320 | 224

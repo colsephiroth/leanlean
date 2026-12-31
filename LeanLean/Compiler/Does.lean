@@ -197,6 +197,9 @@ structure Said where
   what : Expr
   does : Expr
   is   : Expr
+  /-- For a function that somebody handed over: the same with all its arguments in one, as the machine gets them. -/
+  whole? : Option (Expr × Expr) := none
+  deriving Inhabited
 
 structure DoesCtx where
   /-- The function that somebody wants to compile. -/
@@ -210,6 +213,7 @@ structure DoesCtx where
 
 abbrev DoesM := ReaderT DoesCtx TermElabM
 
+
 /-- Is this argument gone when the program runs, or is it a function? Then a function gets written for each one of these. -/
 def staysOut (type : Expr) : MetaM Bool := do
   if ← isGoneType type then return true
@@ -217,11 +221,65 @@ def staysOut (type : Expr) : MetaM Bool := do
   if t.isForall || t.isSort then return true
   return t.getAppFn.constName?.any (isClass (← getEnv))
 
+/-! ### Functions that somebody hands over
+
+If they work with references too, `f.does` gets the list of what they do in their place. All their arguments are in one there, as `(x, y)`, because the machine gets them that way. -/
+
+/-- `α`, `α × β`, … for the types of these, or `Unit` if there are none. -/
+def tupleType : List Expr → Expr
+  | [] => mkConst ``Unit
+  | [α] => α
+  | α :: l => mkApp2 (mkConst ``Prod [0, 0]) α (tupleType l)
+/-- `(x, y, …)` -/
+def tuple : List (Expr × Expr) → Expr
+  | [] => mkConst ``Unit.unit
+  | [(_, x)] => x
+  | (α, x) :: l => mkApp4 (mkConst ``Prod.mk [0, 0]) α (tupleType (l.map (·.1))) x (tuple l)
+/-- What's in `p`, which has things of these types in it. -/
+def untuple (p : Expr) : List Expr → List Expr
+  | [] => []
+  | [_] => [p]
+  | α :: l =>
+    let β := tupleType l
+    mkApp3 (mkConst ``Prod.fst [0, 0]) α β p :: untuple (mkApp3 (mkConst ``Prod.snd [0, 0]) α β p) l
+
+/-- If this is the type of a function that could work with references: what it gets and what it ends in. -/
+def acting? (type : Expr) : MetaM (Option (List Expr × Doer)) := do
+  if type.isSort || (← isProp type) then return none
+  withDoer type fun ys d? => do
+    let some d := d? | return none
+    let types ← ys.toList.mapM fun y => do inferType y
+    if types.any (·.hasAnyFVar fun x => ys.contains (.fvar x)) || d.doing.hasAnyFVar (ys.contains <| .fvar ·) then
+      throwError "So far a function can't get another one in `IO` when a type in there depends on what that one gets:{indentExpr type}"
+    for t in types do
+      if (← isGoneType t) || (← whnf t).isSort then throwError "So far a function can't get another one in `IO` that wants a type or a proof:{indentExpr type}"
+      if (← withDoer t fun _ d? => return d?.isSome) then throwError "So far a function that somebody hands over can't get another one in `IO` itself:{indentExpr type}"
+    return some (types, d)
+
+/-- `α × β → Doing σ γ`, for `α → β → IO γ`. -/
+def actingType (types : List Expr) (d : Doer) : Expr := .forallE `x (tupleType types) d.doing .default
+
+/-- What's known about a function that somebody handed over. -/
+def Said.handed (f F is : Expr) (types : List Expr) : MetaM Said := do
+  withLocalDeclsDND (types.toArray.map (`x, ·)) fun ys => do
+    return { what := f, does := ← mkLambdaFVars ys (mkApp F (tuple (types.zip ys.toList))), is := ← mkLambdaFVars ys (mkAppN is ys), whole? := some (F, is) }
+
 /-- `f` with the arguments that never change, as a function of what's there when the program runs, and those arguments. -/
-def splitDoes (e : Expr) : MetaM (Expr × Array Expr) := do
+def splitDoes (e : Expr) (handOver : Bool := false) : MetaM (Expr × Array Expr) := do
   let f := e.getAppFn
   let args := e.getAppArgs
-  let out ← args.mapM fun a => do staysOut (← inferType a)
+  let out ← args.mapM fun a => do
+    let type ← inferType a
+    -- A function in `IO` that somebody handed over is an argument like any other. With `handOver`, one that's written out here is one too.
+    if (a.isFVar || handOver) && !(args.any fun b => b != a && a.isFVar && mentions a b) then if (← acting? type).isSome then return false
+    staysOut type
+  -- A proof about something that becomes an argument has to be about that argument. So it becomes one too.
+  let out ← forallBoundedTelescope (← inferType f) args.size fun ps _ => do
+    let mut out := out
+    for p in ps, i in [0:ps.size] do
+      let t ← inferType p
+      if out[i]! && (← isProp t) && (List.range i).any fun j => !out[j]! && mentions ps[j]! t then out := out.set! i false
+    return out
   let mut used : FVarIdSet := {}
   let mut todo := []
   for (a, o) in args.zip out do if o then todo := (collectFVars {} a).fvarIds.toList ++ todo
@@ -241,13 +299,15 @@ def splitDoes (e : Expr) : MetaM (Expr × Array Expr) := do
       withLocalDeclD (← x.fvarId!.getUserName).eraseMacroScopes type fun y => go l (ys.push y)
     | [] => do
       let args := args.map (·.replaceFVars outside ys)
-      let types ← (args.zip out).filterMapM fun (a, o) => do if o then return none else return some (← freshName, ← inferType a)
-      withLocalDeclsDND types fun xs => do
-        let mut all := #[]
-        let mut i := 0
-        for (a, o) in args.zip out do
-          if o then all := all.push a else all := all.push xs[i]!; i := i + 1
-        mkLambdaFVars (ys ++ xs) (mkAppN f all)
+      let rec put (l : List (Expr × Bool)) (all xs : Array Expr) : MetaM Expr := do
+        match l with
+        | [] => mkLambdaFVars (ys ++ xs) (mkAppN f all)
+        | (a, true) :: l => put l (all.push a) xs
+        | (a, false) :: l =>
+          let type ← inferType a
+          let type ← if ← isProp type then instantiateForall (← inferType f) all <&> (·.bindingDomain!.headBeta) else pure type
+          withLocalDeclD (← freshName) type fun x => put l (all.push x) (xs.push x)
+      put (args.zip out).toList #[] #[]
   let what ← go outside.toList #[]
   if what.hasFVar then throwError "So far I can't follow this:{indentExpr e}"
   return (plain what, outside ++ dyn)
@@ -398,7 +458,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     let .lam n t b _ := f | unreachable!
     return ← same (.letE n t args[0]! (mkAppN b (args[1:].toArray.map (·.liftLooseBVars 0 1))) false)
   if f.isFVar then
-    let some s := (← read).said.find? (·.what == f) | throwError "So far a function that works with references can't get another function in `IO`:{indentExpr e}"
+    let some s := (← read).said.find? (·.what == f) | throwError "So far something to do in `IO` can't come out of another value, like a list, in a function that works with references:{indentExpr e}"
     return ← made (s.does.beta args) (mkAppN s.is args)
   let .const c _ := f | return ← same (← inFront e)
   match c, args with
@@ -462,10 +522,31 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     if (← getProjectionFnInfo? c).isSome || info.hints.isAbbrev || Compiler.hasInlineAttribute env c then pure false else (!·) <$> args.anyM fun a => do staysOut (← inferType a)
   unless calls do return ← same (← inFront e)
   let (what, dyn) ← splitDoes e
-  if let some s := (← read).said.find? (·.what == what) then return ← made (s.does.beta dyn) (mkAppN s.is dyn)
+  let said := (← read).said
+  let there (what : Expr) : Option Said := said.find? (·.what == what)
+  let (what, dyn) ← if (there what).isSome then pure (what, dyn) else do
+    -- If it's in the middle of the same function, and that would get a new version each time, then it gets one version, and what's handed over is a value.
+    if said.any (·.what.getLambdaBody.getAppFn.isConstOf c) then splitDoes e (handOver := true) else pure (what, dyn)
+  let (forDoes, forIs) ← handing dyn
+  if let some s := there what then return ← made (s.does.beta forDoes) (mkAppN s.is forIs)
   let name ← makeDoes what
-  made (mkAppN (← withLib name) dyn) (mkAppN (← withLib (name.appendAfter "_is")) dyn)
+  made (mkAppN (← withLib name) forDoes) (mkAppN (← withLib (name.appendAfter "_is")) forIs)
 where
+  /-- The arguments for `f.does`, and the ones for the proof. That one gets each function in `IO` three times: as it is, what it does, and the proof that it's the same. -/
+  handing (dyn : Array Expr) : DoesM (Array Expr × Array Expr) := do
+    let mut forDoes := #[]
+    let mut forIs := #[]
+    for a in dyn do
+      let some (types, _) ← acting? (← inferType a) | do
+        forDoes := forDoes.push a; forIs := forIs.push a
+        continue
+      let known := ((← read).said.find? (·.what == a)).bind (·.whole?)
+      let (F, is) ← if let some whole := known then pure whole else withLocalDeclsDND (types.toArray.map (`x, ·)) fun ys => do
+        let (t, h) ← toDoes (a.beta ys)
+        let F ← withLocalDeclD `x (tupleType types) fun p => do mkLambdaFVars #[p] (t.replaceFVars ys (untuple p types).toArray)
+        pure (F, ← mkLambdaFVars ys h)
+      forDoes := forDoes.push F; forIs := forIs ++ #[a, F, is]
+    return (forDoes, forIs)
   isMatcherAux (e : Expr) : MetaM Bool := do
     let some c := e.getAppFn.constName? | return false
     return isRecCore (← getEnv) c || (← matchMatcherApp? e (alsoCasesOn := true)).isSome
@@ -524,6 +605,10 @@ partial def onward (e : Expr) (d : Doer) (s b : Expr) : DoesM (Expr × Expr) := 
 /-- Something that depends on which constructor it is. The proof goes the same ways. -/
 partial def matching (e : Expr) (d : Doer) (app : MatcherApp) : DoesM (Expr × Expr) := do
   let discrs := app.discrs
+  -- A function that somebody handed over can stand in a line of a `match`, as in `List.foldlM`. It has no constructors, so Lean's own version of that `match` only passes it on. Then it keeps its name.
+  if ← discrs.anyM fun x => return (← acting? (← inferType x)).isSome then if let some e' ← delta? e then
+    let (t, h) ← toDoes e'.headBeta
+    return (t, mkApp2 (mkConst ``id [0]) (d.is t e) h)
   lambdaTelescope app.motive fun xs b => do
     let some b ← instantiateForall? b app.remaining | throwError "I can't look into this yet:{indentExpr e}"
     let some k ← doer? b | throwError "I didn't expect this in `IO`:{indentExpr e}"
@@ -609,18 +694,21 @@ partial def makeDoes (what : Expr) : DoesM Name := do
     return (xs.toList.map fun x => (e.getAppArgs.idxOf? x).bind (names[·]?))).foldr (init := fun e => e) (fun n k e => match e with | .lam m t b i => .lam (n.getD m) t (k b) i | e => e) what
   let (value, proof, type, typeIs, again, lib) ← lambdaTelescope what fun xs e => do
     let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
+    withHanded xs fun xs xsIs handed => do
     let type ← mkForallFVars xs d.doing
-    let typeIs (does : Expr) : MetaM Expr := do mkForallFVars xs (d.is (mkAppN does xs) e)
+    let typeIs (does : Expr) : MetaM Expr := do mkForallFVars xsIs (d.is (mkAppN does xs) e)
     withLocalDeclD name type fun does => do
     withLocalDeclD is (← typeIs does) fun same => do
       let (e', h?) ← opening c us e
-      let (t, h) ← withReader (fun ctx => { ctx with said := [{ what := what', does, is := same }], names := name :: ctx.names }) (toDoes e')
+      let (t, h) ← withReader (fun ctx => { ctx with said := { what := what', does, is := same } :: handed, names := name :: ctx.names }) (toDoes e')
       let (t, h) := (← instantiateMVars t, ← instantiateMVars h)
+      for s in handed do if let .fvar x := s.what then if t.containsFVar x then
+        throwError "So far a function that works with references can call a function in `IO` that it gets, or hand it to another function, but it can't keep it in a value or a reference. This one keeps '{(← x.getUserName).eraseMacroScopes}'."
       let h ← match h? with | none => pure h | some k => mkEqTrans h (← mkEqSymm k)
       let again := mentions same h
       let lib := if usesLib t || usesLib h then #[libVar] else #[]
       let named (e : Expr) : Expr := e.replaceFVars #[does, same] #[mkAppN (mkConst name) lib, mkAppN (mkConst is) lib]
-      return (← Core.betaReduce (named (← mkLambdaFVars xs t)), named (← mkLambdaFVars xs (mkApp2 (mkConst ``id [0]) (d.is t e) h)), type, named (← typeIs does), again, lib)
+      return (← Core.betaReduce (named (← mkLambdaFVars xs t)), named (← mkLambdaFVars xsIs (mkApp2 (mkConst ``id [0]) (d.is t e) h)), type, named (← typeIs does), again, lib)
   -- With what's known about the rest of the program in front, if it's about that.
   let (value, proof) := (← mkLambdaFVars lib value, ← mkLambdaFVars lib proof)
   let (type, typeIs) := (← mkForallFVars lib type, ← mkForallFVars lib typeIs)
@@ -634,8 +722,9 @@ partial def makeDoes (what : Expr) : DoesM Name := do
     let some eq ← getUnfoldEqnFor? name | throwError "I can't look into '{name}'."
     let proof ← lambdaTelescope what fun xs e => do
       let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
+      withHanded xs fun xs xsIs _ => do
       let F ← withLocalDeclD `t d.doing fun t => do mkLambdaFVars #[t] (d.real t)
-      mkLambdaFVars xs (← mkEqTrans (← mkCongrArg F (mkAppN (mkConst eq) (lib ++ xs))) (proof.beta (lib ++ xs)))
+      mkLambdaFVars xsIs (← mkEqTrans (← mkCongrArg F (mkAppN (mkConst eq) (lib ++ xs))) (proof.beta (lib ++ xsIs)))
     define .theorem is typeIs (← mkLambdaFVars lib proof)
   modifyEnv (doesFor.addEntry · (what', name))
   -- And what comes of it.
@@ -643,6 +732,7 @@ partial def makeDoes (what : Expr) : DoesM Name := do
   let eq := name.appendAfter "_ran_eq"
   lambdaTelescope what fun xs e => do
     let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
+    withHanded xs fun xs _ _ => do
     withLocalDeclD `S (mkConst ``LeanLean.Store) fun S => withLocalDeclD `world (mkApp (mkConst ``ST.Internal.Void) d.σ) fun w => do
       let all := lib ++ xs ++ #[S, w]
       let does := mkAppN (mkConst name) (lib ++ xs)
@@ -667,6 +757,18 @@ partial def makeDoes (what : Expr) : DoesM Name := do
     for f in [name, ran] do setEnv (← ofExcept (Compiler.setInlineAttribute (← getEnv) f .noinline))
   return name
 where
+  /-- For each argument that's a function in `IO`, `f.does` gets what it does instead. `k` gets the arguments for that, the ones for the proof, and what's known about each. -/
+  withHanded {α : Type} (xs : Array Expr) (k : Array Expr → Array Expr → List Said → DoesM α) : DoesM α := do
+    let rec go (l : List Expr) (forDoes forIs : Array Expr) (said : List Said) : DoesM α := do
+      match l with
+      | [] => k forDoes forIs said
+      | x :: l => do
+        let some (types, d) ← acting? (← inferType x) | go l (forDoes.push x) (forIs.push x) said
+        let n := (← x.fvarId!.getUserName).eraseMacroScopes
+        withLocalDeclD n (actingType types d) fun F => do
+          let is ← withLocalDeclsDND (types.toArray.map (`x, ·)) fun ys => do mkForallFVars ys (d.is (mkApp F (tuple (types.zip ys.toList))) (mkAppN x ys))
+          withLocalDeclD (n.appendAfter "_is") is fun is => do go l (forDoes.push F) (forIs ++ #[x, F, is]) ((← Said.handed x F is types) :: said)
+    go xs.toList #[] #[] []
   opening (c : Name) (us : List Level) (e : Expr) : MetaM (Expr × Option Expr) := do
     if let some thm ← getUnfoldEqnFor? c (nonRec := true) then
       let some eq := (← getEnv).find? thm | throwError "I can't look into '{c}'."
@@ -679,6 +781,20 @@ where
 
 end
 
+/-- What comes of a new function that works with references: `f_ran c x S w`, for `f c x`. It never calls itself. This gives back the name of that. -/
+def ranOfNew (name : Name) : MetaM Name := do
+  let (ran, eq) := (name.appendAfter "_ran", name.appendAfter "_ran_eq")
+  forallTelescope (← getConstInfo name).type fun xs type => do
+    let (``Doing, #[σ, _]) := type.getAppFnArgs | throwError "I didn't expect this type:{indentExpr type}"
+    withLocalDeclD `S (mkConst ``LeanLean.Store) fun S => withLocalDeclD `world (mkApp (mkConst ``ST.Internal.Void) σ) fun w => do
+      let (all, does) := (xs ++ #[S, w], mkAppN (mkConst name) xs)
+      let value ← mkAppM ``Doing.ran #[does, S, w]
+      addDecl <| .defnDecl { name := ran, levelParams := [], type := ← mkForallFVars all (← inferType value), value := ← mkLambdaFVars all value, hints := .regular (getMaxHeight (← getEnv) value + 1), safety := .safe }
+      let is ← mkEq (mkAppN (mkConst ran) all) (← mkAppM ``Doing.ran #[(← unfoldDefinition does).headBeta, S, w])
+      addDecl <| .thmDecl { name := eq, levelParams := [], type := ← mkForallFVars all is, value := ← mkLambdaFVars all (← mkExpectedTypeHint (← mkEqRefl value) is) }
+  modifyEnv (ranFor.addEntry · (name, ran, eq))
+  return ran
+
 /-- Does this function read, write or make a reference, or one that it calls? -/
 partial def usesRefs (f : Name) : CoreM Bool := do
   let env ← getEnv
@@ -690,10 +806,17 @@ partial def usesRefs (f : Name) : CoreM Bool := do
     info.value.getUsedConstants.anyM visit
   return (visit f).run' {}
 
+/-- Does this function get one that does something in `IO`? And does it get a reference with it, so that the other one can do something with that? -/
+def getsActing (f : Name) : MetaM (Bool × Bool) := do
+  return (← withDoer (← getConstInfo f).type fun xs d? => do
+    if d?.isNone then return (false, false)
+    let acts ← xs.anyM fun x => return (← try acting? (← inferType x) catch _ => pure none).isSome
+    return (acts, acts && (← xs.anyM fun x => return (← whnf (← inferType x)).isAppOf ``ST.Ref)))
+
 /-- What comes of `f`, as a function of its arguments, what's in the references and the world. `lib` has to be there. This writes `root.does` first. There's nothing if `f` has nothing to do with references. -/
 def ranOf? (f root : Name) : TermElabM (Option Expr) := do
   let some what ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => return (← splitDoes (mkAppN (mkConst f) xs)).1) | return none
-  unless ← usesRefs f do return none
+  unless (← usesRefs f) || (← getsActing f).2 do return none
   let does ← (makeDoes what).run { root, first := what }
   let some (ran, _) := (ranFor.getState (← getEnv)).find? does | throwError "I lost '{does}'."
   let ran ← withLib ran

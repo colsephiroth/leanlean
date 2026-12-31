@@ -24,7 +24,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 
 # The same places as in CasesX86.lean.
@@ -340,7 +340,7 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
 
 def beside(name, code, others):
     """The same code with some other functions behind it, in any order and with some bytes in between, and where each of them starts."""
-    places = {}
+    places = {name: FUNCTION}
     for n, c in random.sample(list(others.items()), len(others)):
         code += b"\xcc" * random.randrange(20)
         places[n] = FUNCTION + len(code)
@@ -376,6 +376,7 @@ check_making(found["make"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box
 check_inside(inside)
 check_refs(found["refs"], ONLY_ARM, call, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_handed(found["hand"], ONLY_ARM, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
+check_acting(found["act"], ONLY_ARM, call, beside, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 check_fresh(found["new"], found["hand"], ONLY_ARM, call, before_new, memory[BLOCKS], lambda: os.pread(box, SIZE, BLOCKS), same_memory, "on this chip")
 
 memory = {WHOLE: bytearray(random.randbytes(WHOLE_SIZE)), TOWER: bytearray(random.randbytes(TOWER_SIZE))}

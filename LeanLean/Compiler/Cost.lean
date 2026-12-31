@@ -239,7 +239,7 @@ where
       -- The rest, after a step with references. How much that is can depend on what's in them.
       if c == `LeanLean.Course.room then return ← lambdaTelescope args[2]! fun _ b => through self b
       -- A function that somebody handed over.
-      if c == ``Lib.room then
+      if c == ``Lib.room || c == ``Lib.roomOn then
         modify ({ · with handed := true })
         return [({}, false)]
       unless c matches .str _ "room" do return ← unknown
