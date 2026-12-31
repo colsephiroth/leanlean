@@ -39,6 +39,7 @@ import Tests.X86.Texts
 import Tests.X86.Catching
 import Tests.X86.Handed
 import Tests.X86.Refs
+import Tests.X86.Inside
 import Tests.X86.Fresh
 import Tests.X86.FreshMore
 import Tests.X86.FreshIO

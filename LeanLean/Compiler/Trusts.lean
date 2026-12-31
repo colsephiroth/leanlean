@@ -55,6 +55,7 @@ def kinds : List Kind := [
   { head := ``MakesAnywhere, answer := `v },
   -- One that works with references. What it does with them is a `Doing`.
   { head := ``MakesOn, answer := `t },
+  { head := ``MakesOnAnywhere, answer := `t },
   -- Whole programs.
   { head := ``X86.Prints, code := `file, answer := `text, onComputer := false },
   { head := ``X86.Plays, code := `file, answer := `acts, onComputer := false }]
@@ -373,7 +374,7 @@ def aboutAnswer (c : Claim) : MetaM (Array MessageData) := do
   unless named || y.getAppFn.isConstOf f || y.getAppFn.isConstOf (f ++ c.computer.names ++ `does) do
     return #[m!"It doesn't say that the answer is the one of '{f}'. It says that it's this one: {← quoted y}"]
   let mut says := #[]
-  if c.kind.head == ``MakesOn then
+  if [``MakesOn, ``MakesOnAnywhere].contains c.kind.head then
     let from_ ← c.xs.anyM fun h => return (← references c (← inferType h)).isSome
     unless from_ do says := says.push m!"It doesn't say that the answer comes from what '{f}' does with the references"
   let mut seen : Array Expr := #[]

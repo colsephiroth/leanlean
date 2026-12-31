@@ -51,18 +51,6 @@
    "found": "Being right comes before being fast, so these go first."
   },
   {
-   "id": "iosteps",
-   "name": "IO steps inside MetaM",
-   "full": "IO steps inside CoreM and MetaM",
-   "stop": "any",
-   "step": 4,
-   "size": "small",
-   "what": "An error in `CoreM` isn't the same kind of thing as an error in `IO`. So whenever an `IO` step runs inside of `CoreM`, Lean turns one kind into the other, and the compiler doesn't know how to follow that yet. `MetaM` is built on `CoreM`, so it's the same there.",
-   "found": "It's not only about files and printing. `MetaM` keeps its state in a reference, and Lean takes this way each time it reads or changes it.",
-   "code": "def ask (r : IO.Ref Nat) :\n    CoreM Nat := r.get\n\ncompile_def ask\n-- with IO in the place of CoreM,\n-- this compiles today",
-   "math": "ask(r) = what r holds now"
-  },
-  {
    "id": "statefns",
    "name": "Handing over code that has a state",
    "stop": "check",
@@ -210,7 +198,6 @@
    "stop": "any",
    "step": 7,
    "needs": [
-    "iosteps",
     "statefns"
    ],
    "size": "medium",

@@ -167,6 +167,10 @@ def andThen (t : Doing σ (Except ε α)) (f : α → Doing σ (Except ε β)) :
 def orElse (t : Doing σ (Except ε α)) (h : ε → Doing σ (Except ε α)) : Doing σ (Except ε α) := t.bind fun
   | .ok a => done (.ok a)
   | .error e => h e
+/-- Go on with `f` after an answer, and with `h` after an error. What comes then can have another kind of error, or none at all. That's how a step of `IO` runs inside of `CoreM`, whose errors are something else. -/
+def either (t : Doing σ (Except ε α)) (f : α → Doing σ β) (h : ε → Doing σ β) : Doing σ β := t.bind fun
+  | .ok a => f a
+  | .error e => h e
 
 theorem realE_ok (a : α) : (done (.ok a) : Doing σ (Except ε α)).realE = EST.pure a := rfl
 theorem realE_error (e : ε) : (done (.error e) : Doing σ (Except ε α)).realE = EST.throw e := rfl
@@ -177,6 +181,16 @@ theorem realE_andThen (t : Doing σ (Except ε α)) (f : α → Doing σ (Except
   rcases t.real w with ⟨a | a, w⟩ <;> rfl
 theorem realE_orElse (t : Doing σ (Except ε α)) (h : ε → Doing σ (Except ε α)) : (t.orElse h).realE = EST.tryCatch t.realE fun e => (h e).realE := by
   funext w; simp only [realE, orElse, real_bind, ST.bind, EST.tryCatch]
+  rcases t.real w with ⟨a | a, w⟩ <;> rfl
+theorem realE_bind (t : Doing σ α) (f : α → Doing σ (Except ε β)) : (t.bind f).realE = fun w => match t.real w with | .mk a w => (f a).realE w := by
+  funext w; simp only [realE, real_bind, ST.bind]
+theorem real_either (t : Doing σ (Except ε α)) (f : α → Doing σ β) (h : ε → Doing σ β) :
+    (t.either f h).real = fun w => match t.realE w with | .ok a w => (f a).real w | .error e w => (h e).real w := by
+  funext w; simp only [realE, either, real_bind, ST.bind]
+  rcases t.real w with ⟨a | a, w⟩ <;> rfl
+theorem realE_either {ε' : Type} (t : Doing σ (Except ε α)) (f : α → Doing σ (Except ε' β)) (h : ε → Doing σ (Except ε' β)) :
+    (t.either f h).realE = fun w => match t.realE w with | .ok a w => (f a).realE w | .error e w => (h e).realE w := by
+  funext w; simp only [realE, either, real_bind, ST.bind]
   rcases t.real w with ⟨a | a, w⟩ <;> rfl
 
 end Doing

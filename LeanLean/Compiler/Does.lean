@@ -34,7 +34,20 @@ theorem realE_catch {t : Doing σ (Except ε α)} {f : ε → Doing σ (Except �
   rw [realE_orElse, h, funext k]
 theorem realE_plain {t : Doing σ α} {e : ST σ α} (h : t.real = e) : (t.lift : Doing σ (Except ε α)).realE = fun w => match e w with | .mk a w => .ok a w := by
   rw [realE_lift, h]
+/-! What comes next can end another way: with another kind of error, or with none at all. Lean writes that as a `match` on what came of the first step. -/
+theorem real_plain_next {t : Doing σ α} {f : α → Doing σ β} {e : ST σ α} {g : α → ST σ β} (h : t.real = e) (k : ∀ a, (f a).real = g a) : (t.bind f).real = fun w => match e w with | .mk a w => g a w := by
+  rw [real_bind, h, funext k]; rfl
+theorem realE_plain_next {t : Doing σ α} {f : α → Doing σ (Except ε β)} {e : ST σ α} {g : α → EST ε σ β} (h : t.real = e) (k : ∀ a, (f a).realE = g a) : (t.bind f).realE = fun w => match e w with | .mk a w => g a w := by
+  rw [realE_bind, h, funext k]
+theorem real_next {t : Doing σ (Except ε α)} {f : α → Doing σ β} {f' : ε → Doing σ β} {e : EST ε σ α} {g : α → ST σ β} {g' : ε → ST σ β} (h : t.realE = e) (k : ∀ a, (f a).real = g a) (k' : ∀ e, (f' e).real = g' e) :
+    (t.either f f').real = fun w => match e w with | .ok a w => g a w | .error e w => g' e w := by
+  rw [real_either, h, funext k, funext k']; rfl
+theorem realE_next {ε' : Type} {t : Doing σ (Except ε α)} {f : α → Doing σ (Except ε' β)} {f' : ε → Doing σ (Except ε' β)} {e : EST ε σ α} {g : α → EST ε' σ β} {g' : ε → EST ε' σ β} (h : t.realE = e) (k : ∀ a, (f a).realE = g a)
+    (k' : ∀ e, (f' e).realE = g' e) : (t.either f f').realE = fun w => match e w with | .ok a w => g a w | .error e w => g' e w := by
+  rw [realE_either, h, funext k, funext k']; rfl
 
+/-- What a proof `a = b` is for in here: the type of `x` could speak of `a`. If it doesn't, nothing happens. -/
+theorem same_type.{u, v} {α : Sort v} {a b : α} {δ : Sort u} (x : δ) (h : a = b) : @Eq.rec α a (fun _ _ => δ) x b h = x := by cases h; rfl
 theorem in_ite {γ : Type 1} {δ δ' : Type} {F : γ → δ} {G : δ' → δ} {p : Prop} [Decidable p] {a b : γ} {x y : δ'} (h : F a = G x) (k : F b = G y) : F (if p then a else b) = G (if p then x else y) := by split <;> assumption
 theorem in_dite {γ : Type 1} {δ δ' : Type} {F : γ → δ} {G : δ' → δ} {p : Prop} [Decidable p] {a : p → γ} {b : ¬p → γ} {x : p → δ'} {y : ¬p → δ'} (h : ∀ q, F (a q) = G (x q)) (k : ∀ q, F (b q) = G (y q)) :
     F (dite p a b) = G (dite p x y) := by
@@ -48,6 +61,19 @@ open Lean Meta Elab
 
 -- This runs while Lean does, and never in a program that comes out.
 set_option linter.panic false
+
+/-- The text, and what's known about the functions in it, for everything that gets written here. It's always the same variable, so nobody has to hand it on. In the functions that come out it's the first argument,
+if they need it. -/
+def libVar : Expr := .fvar ⟨`LeanLean.lib⟩
+def usesLib (e : Expr) : Bool := (e.find? (· == libVar)).isSome
+
+/-- Does a function of this type get the functions that a program hands around first? -/
+def takesLib : Expr → Bool
+  | .forallE _ d _ _ => d.isAppOf ``Lib
+  | _ => false
+
+/-- This function, with `lib` if it takes that. -/
+def withLib (f : Name) : MetaM Expr := return if takesLib (← getConstInfo f).type then mkApp (mkConst f) libVar else mkConst f
 
 /-- `ST σ α`, or `EST ε σ α`, where the answer can be an error too. -/
 structure Doer where
@@ -97,7 +123,7 @@ def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.fol
   (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way),
   (``Std.IteratorLoop.forIn, ``letters_way), (``Std.IteratorLoop.forIn, ``closed_way), (``Std.IteratorLoop.forIn, ``open_way), (``Std.IteratorLoop.forIn, ``pieces_way), (``Std.IteratorLoop.forIn, ``cut_way), (``Std.IteratorLoop.forIn, ``part_way),
   (``Std.IteratorLoop.forIn, ``mapped_way), (``Std.IteratorLoop.forIn, ``filtered_way), (``Std.IteratorLoop.forIn, ``takeWhile_way), (``Std.IteratorLoop.forIn, ``iter_way), (``Std.IterM.toList, ``collect_way),
-  (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters),
+  (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters), (``String.ofList, ``ofList_way),
   (``String.Slice.copy, ``copy_way), (``String.Slice.contains, ``contains_way), (``String.Slice.contains, ``contains_letter_way), (``String.Slice.contains, ``contains_ask_way), (``String.Slice.all, ``all_fit_way), (``String.Slice.all, ``all_letter_way), (``String.Slice.all, ``all_ask_way)]
 
 -- What `overWalk` and the others do in one turn, and what gets smaller.
@@ -179,6 +205,8 @@ structure DoesCtx where
   first : Expr := default
   /-- The name for the rest of a `do` block, and functions that are being written right now. -/
   said : List Said := []
+  /-- The names of those. Each one gets another name, also while nothing has been written down yet. -/
+  names : List Name := []
 
 abbrev DoesM := ReaderT DoesCtx TermElabM
 
@@ -261,19 +289,40 @@ def atTheEnd (type : Expr) (k : Expr → Option Expr) (t : Expr) (name : Name :=
 def lifted (σ ε α type t : Expr) : Expr :=
   (atTheEnd type (fun a => some (mkApp3 (mkConst ``Doing.done) σ type (mkApp3 (mkConst ``Except.ok [0, 0]) ε α a))) t).getD (mkApp4 (mkConst ``Doing.lift) σ ε α t)
 
-/-- `t` and then `f`. If it's clear what `t` answers, `f` gets that right away. Lean sees by itself that it's the same. -/
-def thenDo (t type f : Expr) (otherwise : Expr → Expr) (catches : Bool := false) : Expr :=
+/-- `f a`, where `a` gets worked out only once. -/
+def giveTo (f a : Expr) : Option Expr := match f with
+  | .lam n α b _ => if a.isFVar || a.isBVar || a.isLit || a.isConst || !b.hasLooseBVar 0 then some (b.instantiate1 a) else some (.letE n α a b false)
+  | _ => none
+
+/-- `t` and then `f`. If it's clear what `t` answers, `f` gets that right away. Lean sees by itself that it's the same. With `plain`, `f` gets the answer as it is, also if that's an `Except`. -/
+def thenDo (t type f : Expr) (otherwise : Expr → Expr) (catches : Bool := false) (plain : Bool := false) : Expr :=
   let next (a : Expr) : Option Expr := do
-    let give (a : Expr) : Option Expr := match f with
-      | .lam n α b _ => if a.isFVar || a.isBVar || a.isLit || a.isConst || !b.hasLooseBVar 0 then some (b.instantiate1 a) else some (.letE n α a b false)
-      | _ => none
+    if plain then return ← giveTo f a
     let error := a.isAppOfArity ``Except.error 3
     if a.isAppOfArity ``Except.ok 3 || error then
-      if error == catches then give a.appArg! else
+      if error == catches then giveTo f a.appArg! else
         let σ := t.getArg! 0
         some (mkApp3 (mkConst ``Doing.done) σ type (if error then mkApp3 (mkConst ``Except.error [0, 0]) (a.getArg! 0) (type.getArg! 1) a.appArg! else a))
-    else if type.isAppOf ``Except && (t.getArg! 1).isAppOf ``Except then none else give a
+    else if type.isAppOf ``Except && (t.getArg! 1).isAppOf ``Except then none else giveTo f a
   (atTheEnd type next t (if f.isLambda then f.bindingName! else `x)).getD (otherwise t)
+
+/-- `t`, and then `f` after an answer and `h` after an error. If it's clear which one comes, that's the only one. -/
+def eitherDo (σ ε α type t f h : Expr) : Expr :=
+  let next (a : Expr) : Option Expr :=
+    if a.isAppOfArity ``Except.ok 3 then giveTo f a.appArg! else if a.isAppOfArity ``Except.error 3 then giveTo h a.appArg! else none
+  (atTheEnd type next t).getD (mkAppN (mkConst ``Doing.either) #[σ, ε, α, type, t, f, h])
+
+/-- Is this `match x with | c a => … | _ => …`, the way Lean says it with one line for all the constructors that aren't named? Here, that's like any other `match`. -/
+def someCases? (e : Expr) : MetaM (Option MatcherApp) := do
+  let .const c us := e.getAppFn | return none
+  let some info ← getSparseCasesOnInfo c | return none
+  let args := e.getAppArgs
+  unless args.size ≥ info.arity do return none
+  let .inductInfo ind ← getConstInfo info.indName | return none
+  return some {
+    numParams := ind.numParams, numDiscrs := info.majorPos - ind.numParams, altInfos := #[], uElimPos? := some 0, discrInfos := #[], overlaps := {}
+    matcherName := c, matcherLevels := us.toArray, params := args[:ind.numParams], motive := args[ind.numParams]!, discrs := args[ind.numParams + 1:info.majorPos + 1]
+    alts := args[info.majorPos + 1:info.arity], remaining := args[info.arity:] }
 
 mutual
 
@@ -299,6 +348,8 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
   | .mdata _ b => return ← toDoes b
   | .letE n t v b _ =>
     if v.isFVar || (← staysOut t) && (← withDoer t fun _ d? => return d?.isNone) then return ← same (b.instantiate1 v)
+    -- A step that has a name of its own, like the one behind `finally`. It takes place wherever the name stands.
+    if (← doer? t).isSome then return ← same (b.instantiate1 v)
     let rest? ← withDoer t fun ys r? => do if ys.isEmpty then return none else r?.mapM fun r => mkForallFVars ys r.doing
     let some t' := rest? |
       return ← withLetDecl n t v fun x => do
@@ -316,18 +367,32 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
       withLocalDeclD `is is fun is => do
         let (t, h) ← withReader (fun c => { c with said := { what := x, does := x', is } :: c.said }) (toDoes (b.instantiate1 x))
         made (.letE n t' v' (t.abstract #[x']) false) (h.replaceFVars #[x, x', is] #[v, v', hv])
-  | .lam _ w b _ =>
+  | .lam n w b _ =>
+    unless ← isWorld w do throwError "I can't say what this does with references:{indentExpr e}"
+    -- `fun w => f w` is `f`.
+    if let .app f (.bvar 0) := b then if !f.hasLooseBVars && !f.getAppFn.constName?.any (← getEnv).isConstructor then return ← same f
     -- A step of `ST` as a step of `EST`: Lean goes through what came of it.
     if let some app ← matchMatcherApp? b then
       if let #[.app x (.bvar 0)] := app.discrs then
-        if !x.hasLooseBVars && (← isWorld w) then
-          let (t, h) ← toDoes x
-          if let some ε := d.ε? then
-            let is ← mk ``Doing.realE_plain #[none, ε, none, none, none, h]
-            if ← isDefEq (← inferType is).appArg! e then return ← made (lifted d.σ ε d.α d.answer t) is
-          -- Or as another step of `ST`, and then there's nothing to do.
-          else if ← isDefEq x e then return ← made t h
-    throwError "I can't say what this does with references:{indentExpr e}"
+        if !x.hasLooseBVars then
+          if let some { ε? := none, .. } ← doer? (← inferType x) then
+            let (t, h) ← toDoes x
+            if let some ε := d.ε? then
+              let is ← mk ``Doing.realE_plain #[none, ε, none, none, none, h]
+              if ← isDefEq (← inferType is).appArg! e then return ← made (lifted d.σ ε d.α d.answer t) is
+            -- Or as another step of `ST`, and then there's nothing to do.
+            else if ← isDefEq x e then return ← made t h
+    return ← withLocalDeclD n w fun s => do
+      match b.instantiate1 s with
+      | .mdata _ b => same (← mkLambdaFVars #[s] b)
+      | .letE n α v b _ =>
+        if v.containsFVar s.fvarId! then return ← same (← mkLambdaFVars #[s] (b.instantiate1 v))
+        withLocalDeclD n α fun x => do same (.letE n α v ((← mkLambdaFVars #[s] (b.instantiate1 x)).abstract #[x]) false)
+      | b => match b.getAppFnArgs with
+        | (``ST.Out.mk, #[_, _, a, _]) => same (mkApp3 (mkConst ``ST.pure) d.α d.σ a)
+        | (``EST.Out.ok, #[ε, _, _, a, _]) => same (mkApp4 (mkConst ``EST.pure) d.α ε d.σ a)
+        | (``EST.Out.error, #[ε, _, _, a, _]) => same (mkApp4 (mkConst ``EST.throw) ε d.σ d.α a)
+        | _ => onward e d s b
   | _ => pure ()
   if f.isLambda then
     let .lam n t b _ := f | unreachable!
@@ -343,7 +408,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
   | ``ST.bind, #[σ, α, β, x, g] =>
     let (t, h) ← toDoes x
     let (t', h') ← after g
-    return ← made (thenDo t β t' fun t => mkAppN (mkConst ``Doing.bind) #[σ, α, β, t, t']) (← mk ``Doing.real_then #[σ, α, β, t, t', x, g, h, h'])
+    return ← made (thenDo t β t' (plain := true) fun t => mkAppN (mkConst ``Doing.bind) #[σ, α, β, t, t']) (← mk ``Doing.real_then #[σ, α, β, t, t', x, g, h, h'])
   | ``EST.bind, #[ε, σ, α, β, x, g] =>
     let (t, h) ← toDoes x
     let (t', h') ← after g
@@ -371,10 +436,21 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
     let ((ta, ha), (tb, hb)) := (← side p args[3]!, ← side (mkNot p) args[4]!)
     let F ← withLocalDeclD `t d.doing fun t => do mkLambdaFVars #[t] (d.real t)
     return ← made (mkAppN (mkConst ``dite [2]) #[d.doing, p, inst, ta, tb]) (← mk ``Doing.in_dite #[none, none, none, F, ← given args[0]! more, p, inst, ta, tb, args[3]!, args[4]!, ha, hb])
+  if c == ``Eq.rec && args.size ≥ 6 then
+    -- In a `match` with a number in it, like `| 5 => …`, there's a proof that it's that number, and mostly nothing depends on it.
+    let .lam _ _ (.lam _ _ δ _) _ := (← Core.betaReduce args[2]!) | throwError "I can't look into this yet:{indentExpr e}"
+    if δ.hasLooseBVars then throwError "So far I can't look at something when the type of the rest depends on it:{indentExpr e}"
+    let h ← args[6:].foldlM (fun h x => mkCongrFun h x) (← mk ``Doing.same_type #[args[0]!, args[1]!, args[4]!, δ, args[3]!, args[5]!])
+    return ← same (args[3]!.beta args[6:].toArray) (some h)
   if let some app ← matchMatcherApp? e (alsoCasesOn := true) then
     -- It may be clear which one it is.
     let e' ← withConfig (fun c => { c with zetaDelta := false }) (whnfCore e)
     if e' != e && !(← isMatcherAux e') then return ← same e'
+    return ← matching e d app
+  -- The same for one that only names some of the constructors, and has one thing to do for all others.
+  if let some app ← someCases? e then
+    let e' ← whnfCore (((← delta? e).getD e).headBeta)
+    if !e'.getAppFn.constName?.any (isRecCore (← getEnv)) then return ← same e'
     return ← matching e d app
   if let some (e', h) ← otherWay? e then return ← same e' (some h)
   if let some e' ← default? e then return ← same e'
@@ -388,7 +464,7 @@ partial def toDoes (e : Expr) : DoesM (Expr × Expr) := do
   let (what, dyn) ← splitDoes e
   if let some s := (← read).said.find? (·.what == what) then return ← made (s.does.beta dyn) (mkAppN s.is dyn)
   let name ← makeDoes what
-  made (mkAppN (mkConst name) dyn) (mkAppN (mkConst (name.appendAfter "_is")) dyn)
+  made (mkAppN (← withLib name) dyn) (mkAppN (← withLib (name.appendAfter "_is")) dyn)
 where
   isMatcherAux (e : Expr) : MetaM Bool := do
     let some c := e.getAppFn.constName? | return false
@@ -397,7 +473,53 @@ where
   given (type : Expr) (more : Array Expr) : MetaM Expr := withLocalDeclD `f type fun f => do mkLambdaFVars #[f] (mkAppN f more)
   describes (α : Expr) : DoesM Expr := do
     let some i ← madeOf? α | throwError "I can't describe yet what's in this reference:{indentExpr α}"
-    return i
+    -- `α` can be another name for a type, like `def Marks := List Nat`. From here on, Lean has to find by itself what that's made of.
+    let goal ← mkAppM ``MadeOf #[α]
+    if let some i ← synthInstance? goal then return i
+    let α ← instantiateMVars α
+    if α.hasFVar || α.hasMVar then return i
+    if usesLib i then discard <| sameAs α α []
+    else addInstance (← define (.mkSimple s!"_same_{hash α}") goal (mkApp2 (mkConst ``id [1]) goal i)) .global (eval_prio high)
+    return (← synthInstance? goal).getD i
+
+/-- One step, and then one thing after an answer and another one after an error, written as a `match` on what came of the step. That's how Lean turns an error of one kind into another kind. `s` is the world, and `b` is what `e` does with it. -/
+partial def onward (e : Expr) (d : Doer) (s b : Expr) : DoesM (Expr × Expr) := do
+  let no {α : Type} : DoesM α := throwError "I can't say what this does with references:{indentExpr e}"
+  let some app ← matchMatcherApp? b (alsoCasesOn := true) | no
+  let #[.app x s'] := app.discrs | no
+  unless s' == s && !x.containsFVar s.fvarId! && app.remaining.isEmpty do no
+  let some first ← doer? (← inferType x) | no
+  let (t, h) ← toDoes x
+  -- What comes after one of the two, as a function of the answer or the error.
+  let after (alt α : Expr) : DoesM (Expr × Expr × Expr) := do
+    let n := match alt with | .lam n .. => n | _ => `x
+    let world ← inferType s
+    withLocalDeclD n α fun a => withLocalDeclD `w world fun w => do
+      let g ← mkLambdaFVars #[w] (alt.beta #[a, w])
+      if g.containsFVar s.fvarId! then no
+      let (t, h) ← toDoes g
+      return (← mkLambdaFVars #[a] g, ← mkLambdaFVars #[a] t, ← mkLambdaFVars #[a] h)
+  let (t, is) ← match first.ε?, app.alts with
+    | none, #[k] =>
+      let (g, f, hf) ← after k first.α
+      let t' := thenDo t d.answer f (plain := true) fun t => mkAppN (mkConst ``Doing.bind) #[d.σ, first.α, d.answer, t, f]
+      let is ← match d.ε? with
+        | none => mkAppOptM ``Doing.real_plain_next #[d.σ, first.α, d.α, t, f, x, g, h, hf]
+        | some ε => mkAppOptM ``Doing.realE_plain_next #[d.σ, ε, first.α, d.α, t, f, x, g, h, hf]
+      pure (t', is)
+    | some ε, #[k, k'] =>
+      let (g, f, hf) ← after k first.α
+      let (g', f', hf') ← after k' ε
+      let t' := eitherDo d.σ ε first.α d.answer t f f'
+      let is ← match d.ε? with
+        | none => mkAppOptM ``Doing.real_next #[d.σ, ε, first.α, d.α, t, f, f', x, g, g', h, hf, hf']
+        | some ε' => mkAppOptM ``Doing.realE_next #[d.σ, ε, first.α, d.α, ε', t, f, f', x, g, g', h, hf, hf']
+      pure (t', is)
+    | _, _ => no
+  let is ← instantiateMVars is
+  -- It could look at the two in another order, for example.
+  unless Kernel.isDefEqGuarded (← getEnv) (← getLCtx) (← instantiateMVars (← inferType is)).appArg! e do no
+  return (t, mkApp2 (mkConst ``id [0]) (d.is t e) is)
 
 /-- Something that depends on which constructor it is. The proof goes the same ways. -/
 partial def matching (e : Expr) (d : Doer) (app : MatcherApp) : DoesM (Expr × Expr) := do
@@ -423,6 +545,8 @@ partial def matching (e : Expr) (d : Doer) (app : MatcherApp) : DoesM (Expr × E
     ts := ts.push x; hs := hs.push h
     type := b.instantiate1 x
   let all := mkAppN front ts
+  if let some info ← getSparseCasesOnInfo app.matcherName then
+    return (all, mkApp2 (mkConst ``id [0]) (d.is all e) (← othersToo info front ts hs))
   let back (xs : Array Expr) : MetaM Expr := do
     let e' := mkAppN (mkAppN (elim app.motive (app.uElimPos?.elim 1 (app.matcherLevels[·]!))) xs) (app.alts ++ app.remaining)
     return d.is (mkAppN (mkAppN (elim motiveT 2) xs) ts) e'
@@ -433,43 +557,74 @@ partial def matching (e : Expr) (d : Doer) (app : MatcherApp) : DoesM (Expr × E
   let some e' ← delta? e | throwError "I can't look into this:{indentExpr e}"
   let (t, h) ← toDoes e'.headBeta
   return (t, mkApp2 (mkConst ``id [0]) (d.is t e) h)
-where instantiateForall? (b : Expr) (args : Array Expr) : MetaM (Option Expr) := do
-  let mut b := b
-  for a in args do
-    let .forallE _ _ r _ ← whnf b | return none
-    b := r.instantiate1 a
-  return some b
+where
+  /-- The proof for a `match` with one line for all other constructors. What stands in that line gets a proof that it's one of the others, so it goes through all of them, and has that proof ready for each. -/
+  othersToo (info : SparseCasesOnInfo) (front : Expr) (ts hs : Array Expr) : DoesM Expr := do
+    let #[x] := app.discrs | throwError "I can't look into this yet:{indentExpr e}"
+    let .const _ (_ :: us) := front.getAppFn | throwError "I can't look into this yet:{indentExpr e}"
+    let named ← info.insterestingCtors.mapM fun c => return (← getConstInfoCtor c).cidx
+    let ours (t : Expr) := mkAppN (mkApp front.appFn! t) ts.pop
+    let theirs (t : Expr) := mkAppN (mkApp (mkApp (mkAppN (mkConst app.matcherName app.matcherLevels.toList) app.params) app.motive) t) app.alts.pop
+    let motive ← withLocalDeclD `t (← inferType x) fun t => do
+      let .forallE _ w _ _ ← whnf (← inferType (ours t)) | throwError "I can't look into this:{indentExpr e}"
+      let .forallE _ w' _ _ ← whnf (← inferType (theirs t)) | throwError "I can't look into this:{indentExpr e}"
+      withLocalDeclD `f w fun f => withLocalDeclD `g w' fun g => do
+        let same ← forallBoundedTelescope w (some 1) fun h _ => do mkForallFVars h (d.is (mkAppN f h) (mkAppN (mkAppN g h) app.remaining))
+        withLocalDeclD `same same fun same => do mkLambdaFVars #[t] (← mkForallFVars #[f, g, same] (d.is (mkApp (ours t) f) (mkAppN (mkApp (theirs t) g) app.remaining)))
+    let ways ← (← getConstInfoInduct info.indName).ctors.toArray.mapM fun c => do
+      let ctor ← getConstInfoCtor c
+      let c := mkAppN (mkConst c us) app.params
+      forallBoundedTelescope (← inferType c) (some ctor.numFields) fun ys _ => do
+        forallBoundedTelescope (motive.beta #[mkAppN c ys]) (some 3) fun fg _ => do
+          mkLambdaFVars (ys ++ fg) (← match named.idxOf? ctor.cidx with
+            | some i => pure (hs[i]!.beta ys)
+            | none => pure (mkApp fg[2]! (← mkHasNotBitProof (mkRawNatLit ctor.cidx) named)))
+    return mkAppN (mkApp2 (mkAppN (mkConst (mkCasesOnName info.indName) (.zero :: us)) app.params) motive x) (ways ++ #[ts.back!, app.alts.back!, hs.back!])
+  instantiateForall? (b : Expr) (args : Array Expr) : MetaM (Option Expr) := do
+    let mut b := b
+    for a in args do
+      let .forallE _ _ r _ ← whnf b | return none
+      b := r.instantiate1 a
+    return some b
 
 /-- Write `f.does` and `f.does_is`, and say what the first one is called. -/
 partial def makeDoes (what : Expr) : DoesM Name := do
-  if let some (_, name) := (doesFor.getState (← getEnv)).find? (·.1 == what) then return name
+  for (what', name) in doesFor.getState (← getEnv) do
+    unless what' == what do continue
+    -- One that says something about values that nobody can describe is for one computer.
+    if let .forallE _ t _ _ := (← getConstInfo name).type then if t.isAppOf ``Lib then unless ← isDefEq t (← inferType libVar) do continue
+    return name
   let .const c us := what.getLambdaBody.getAppFn | throwError "no name"
   -- Two files can both need this for the same function, and a third one can import them both. So only the function that's being compiled has it under its own name, with the chip in it.
   let root := (← read).root
   let mut name := if (← read).first == what then root ++ `does else root ++ .mkSimple s!"does_{c.components.getLast!}"
   let base := name
   let mut i := 1
-  while (← getEnv).contains name do i := i + 1; name := base.appendIndexAfter i
+  while (← getEnv).contains name || (← read).names.contains name do i := i + 1; name := base.appendIndexAfter i
   let is := name.appendAfter "_is"
   let what' := what
   let what := (← lambdaTelescope what fun xs e => do
     -- The names that the function itself has for its arguments.
     let names ← forallTelescope (← inferType e.getAppFn) fun ys _ => ys.mapM (·.fvarId!.getUserName)
     return (xs.toList.map fun x => (e.getAppArgs.idxOf? x).bind (names[·]?))).foldr (init := fun e => e) (fun n k e => match e with | .lam m t b i => .lam (n.getD m) t (k b) i | e => e) what
-  let (value, proof, type, typeIs, again) ← lambdaTelescope what fun xs e => do
+  let (value, proof, type, typeIs, again, lib) ← lambdaTelescope what fun xs e => do
     let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
     let type ← mkForallFVars xs d.doing
     let typeIs (does : Expr) : MetaM Expr := do mkForallFVars xs (d.is (mkAppN does xs) e)
     withLocalDeclD name type fun does => do
     withLocalDeclD is (← typeIs does) fun same => do
       let (e', h?) ← opening c us e
-      let (t, h) ← withReader (fun ctx => { ctx with said := [{ what := what', does, is := same }] }) (toDoes e')
+      let (t, h) ← withReader (fun ctx => { ctx with said := [{ what := what', does, is := same }], names := name :: ctx.names }) (toDoes e')
       let (t, h) := (← instantiateMVars t, ← instantiateMVars h)
       let h ← match h? with | none => pure h | some k => mkEqTrans h (← mkEqSymm k)
       let again := mentions same h
-      let named (e : Expr) : Expr := e.replaceFVars #[does, same] #[mkConst name, mkConst is]
-      return (← Core.betaReduce (named (← mkLambdaFVars xs t)), named (← mkLambdaFVars xs (mkApp2 (mkConst ``id [0]) (d.is t e) h)), type, named (← typeIs does), again)
-  let define (kind : DefKind) (declName : Name) (type value : Expr) : TermElabM Unit :=
+      let lib := if usesLib t || usesLib h then #[libVar] else #[]
+      let named (e : Expr) : Expr := e.replaceFVars #[does, same] #[mkAppN (mkConst name) lib, mkAppN (mkConst is) lib]
+      return (← Core.betaReduce (named (← mkLambdaFVars xs t)), named (← mkLambdaFVars xs (mkApp2 (mkConst ``id [0]) (d.is t e) h)), type, named (← typeIs does), again, lib)
+  -- With what's known about the rest of the program in front, if it's about that.
+  let (value, proof) := (← mkLambdaFVars lib value, ← mkLambdaFVars lib proof)
+  let (type, typeIs) := (← mkForallFVars lib type, ← mkForallFVars lib typeIs)
+  let define (kind : DefKind) (declName : Name) (type value : Expr) : TermElabM Unit := withLCtx {} {} do
     addPreDefinitions ({}, {}) #[{ ref := .missing, kind, levelParams := [], modifiers := { computeKind := .noncomputable }, declName, binders := .missing, type, value, termination := .none }]
   if !again then
     addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular (getMaxHeight (← getEnv) value + 1), safety := .safe }
@@ -480,8 +635,8 @@ partial def makeDoes (what : Expr) : DoesM Name := do
     let proof ← lambdaTelescope what fun xs e => do
       let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
       let F ← withLocalDeclD `t d.doing fun t => do mkLambdaFVars #[t] (d.real t)
-      mkLambdaFVars xs (← mkEqTrans (← mkCongrArg F (mkAppN (mkConst eq) xs)) (proof.beta xs))
-    define .theorem is typeIs proof
+      mkLambdaFVars xs (← mkEqTrans (← mkCongrArg F (mkAppN (mkConst eq) (lib ++ xs))) (proof.beta (lib ++ xs)))
+    define .theorem is typeIs (← mkLambdaFVars lib proof)
   modifyEnv (doesFor.addEntry · (what', name))
   -- And what comes of it.
   let ran := name.appendAfter "_ran"
@@ -489,13 +644,13 @@ partial def makeDoes (what : Expr) : DoesM Name := do
   lambdaTelescope what fun xs e => do
     let some d ← doer? (← inferType e) | throwError "I didn't expect this in `IO`:{indentExpr e}"
     withLocalDeclD `S (mkConst ``LeanLean.Store) fun S => withLocalDeclD `world (mkApp (mkConst ``ST.Internal.Void) d.σ) fun w => do
-      let all := xs ++ #[S, w]
-      let does := mkAppN (mkConst name) xs
+      let all := lib ++ xs ++ #[S, w]
+      let does := mkAppN (mkConst name) (lib ++ xs)
       let value := d.ran does S w
       addDecl <| .defnDecl { name := ran, levelParams := [], type := ← mkForallFVars all (← inferType value), value := ← mkLambdaFVars all value, hints := .regular (getMaxHeight (← getEnv) value + 1), safety := .safe }
       let (body, h) ← if again then
           let some unfold ← getUnfoldEqnFor? name | throwError "I can't look into '{name}'."
-          let h := mkAppN (mkConst unfold) xs
+          let h := mkAppN (mkConst unfold) (lib ++ xs)
           let some (_, _, body) := (← inferType h).eq? | throwError "I can't look into '{name}'."
           pure (body, h)
         else pure ((← unfoldDefinition does).headBeta, ← mkEqRefl does)
@@ -505,7 +660,7 @@ partial def makeDoes (what : Expr) : DoesM Name := do
       -- What gets smaller, for the count of its turns.
       if again then
         let _ : Size := ⟨64⟩
-        let measure := (← measureOf name).beta xs
+        let measure := (← measureOf name).beta (lib ++ xs)
         modifyEnv (forLoops.addEntry · (ran, ← mkLambdaFVars all measure, eq))
   modifyEnv (ranFor.addEntry · (name, ran, eq))
   if Compiler.hasNoInlineAttribute (← getEnv) c then
@@ -535,13 +690,14 @@ partial def usesRefs (f : Name) : CoreM Bool := do
     info.value.getUsedConstants.anyM visit
   return (visit f).run' {}
 
-/-- What comes of `f`, as a function of its arguments, what's in the references and the world. This writes `root.does` first. There's nothing if `f` has nothing to do with references. -/
+/-- What comes of `f`, as a function of its arguments, what's in the references and the world. `lib` has to be there. This writes `root.does` first. There's nothing if `f` has nothing to do with references. -/
 def ranOf? (f root : Name) : TermElabM (Option Expr) := do
   let some what ← withDoer (← getConstInfo f).type (fun xs d? => d?.mapM fun _ => return (← splitDoes (mkAppN (mkConst f) xs)).1) | return none
   unless ← usesRefs f do return none
   let does ← (makeDoes what).run { root, first := what }
   let some (ran, _) := (ranFor.getState (← getEnv)).find? does | throwError "I lost '{does}'."
-  forallTelescope (← getConstInfo ran).type fun xs _ => return some (← mkLambdaFVars xs (mkAppN (mkConst ran) xs))
+  let ran ← withLib ran
+  forallTelescope (← inferType ran) fun xs _ => return some (← mkLambdaFVars xs (mkAppN ran xs))
 
 end Compile.Command
 end LeanLean

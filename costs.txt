@@ -521,6 +521,8 @@ Tests.Making.arrayNotZero | 3135 | 256 | Tests.Making.arrayNotZero.room xs world
 Tests.Making.arrayNotZero.arm | 3900 | 304 | Tests.Making.arrayNotZero.arm.room xs world: 0 for each turn of `eachItem` and 72 at its end
 Tests.Making.asList | 2097 | 256 | 24
 Tests.Making.asList.arm | 2188 | 304 | 24
+Tests.Making.asText | 4170 | 400 | Tests.Making.asText.room cs: 40 once, 64 and a block for a string for each turn of `addLetters`
+Tests.Making.asText.arm | 5040 | 528 | Tests.Making.asText.arm.room cs: 40 once, 64 and a block for a string for each turn of `addLetters`
 Tests.Making.ask | 6958 | 496 | Tests.Making.ask.room which a b: 24 and a block for a number, if it's too big for a word
 Tests.Making.ask.arm | 9316 | 752 | Tests.Making.ask.arm.room which a b: 24 and a block for a number, if it's too big for a word
 Tests.Making.askSmall | 4221 | 192 | 24
@@ -1017,6 +1019,8 @@ Tests.Making.wideTimes | 8770 | 688 | Tests.Making.wideTimes.room w x y: 2 block
 Tests.Making.wideTimes.arm | 12948 | 1120 | Tests.Making.wideTimes.arm.room w x y: 2 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
 Tests.Making.wideUp | 8914 | 688 | Tests.Making.wideUp.room w x k: 2 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
 Tests.Making.wideUp.arm | 13196 | 1120 | Tests.Making.wideUp.arm.room w x k: 2 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
+Tests.Making.widths | 3527 | 32 * cs.length + 224 | Tests.Making.widths.room cs: 24 for each turn of `widths`
+Tests.Making.widths.arm | 4048 | 32 * cs.length + 240 | Tests.Making.widths.arm.room cs: 24 for each turn of `widths`
 Tests.Making.withMore | 3488 | 336 | Tests.Making.withMore.room xs a world: 72 once, 24 for each turn of `reverseAux`
 Tests.Making.withMore.arm | 4276 | 400 | Tests.Making.withMore.arm.room xs a world: 72 once, 24 for each turn of `reverseAux`
 Tests.Making.withName | 4386 | 368 | Tests.Making.withName.room xs s: 40, a block for an array and a block for a string
@@ -1209,25 +1213,51 @@ Tests.Partly.turnedOn | 286 | 64 | 0
 Tests.Partly.turnedOn.arm | 136 | 0 | 0
 Tests.Refs.addAll | 4601 | 512 | Tests.Refs.addAll.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
 Tests.Refs.addAll.arm | 6200 | 768 | Tests.Refs.addAll.arm.room r xs S world: a block for a number, if it's too big for a word for each turn of `addAll`
+Tests.Refs.always | 3491 | 304 | 96
+Tests.Refs.always.arm | 4432 | 352 | 96
+Tests.Refs.asValue | 3202 | 304 | 88
+Tests.Refs.asValue.arm | 3720 | 352 | 88
+Tests.Refs.ask | 1951 | 208 | 16
+Tests.Refs.ask.arm | 2096 | 224 | 16
 Tests.Refs.behind | 2330 | 256 | 40
 Tests.Refs.behind.arm | 2700 | 288 | 40
 Tests.Refs.counted | 4546 | 496 | Tests.Refs.counted.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
 Tests.Refs.counted.arm | 6072 | 752 | Tests.Refs.counted.arm.room xs x_2 S world: 24 and a block for a number, if it's too big for a word
 Tests.Refs.exchange | 1799 | 208 | 0
 Tests.Refs.exchange.arm | 1960 | 224 | 0
+Tests.Refs.fiveOrLess | 3324 | 240 | 24
+Tests.Refs.fiveOrLess.arm | 4276 | 256 | 24
 Tests.Refs.fresh | 1706 | 224 | 16
 Tests.Refs.fresh.arm | 1700 | 240 | 16
 Tests.Refs.giveUp | 7 | 0 | ?
 Tests.Refs.keepLast | 3037 | 320 | Tests.Refs.keepLast.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
 Tests.Refs.keepLast.arm | 3696 | 384 | Tests.Refs.keepLast.arm.room r xs S world: 0 for each turn of `does_eachIn_ran` and 72 at its end
+Tests.Refs.noMarks | 3542 | 304 | 88
+Tests.Refs.noMarks.arm | 4008 | 272 | 88
 Tests.Refs.orNothing | 2959 | 240 | 104
 Tests.Refs.orNothing.arm | 3796 | 288 | 104
+Tests.Refs.orStart | 6395 | 544 | Tests.Refs.orStart.room r S world: 96 once, 24 and a block for a number, if it's too big for a word for each turn of `loop`
+Tests.Refs.orStart.arm | 8752 | 832 | Tests.Refs.orStart.arm.room r S world: 96 once, 24 and a block for a number, if it's too big for a word for each turn of `loop`
 Tests.Refs.own | 2513 | 240 | 64
 Tests.Refs.own.arm | 2980 | 288 | 64
 Tests.Refs.push | 2015 | 208 | 24
 Tests.Refs.push.arm | 2196 | 224 | 24
 Tests.Refs.pushBoth | 4994 | 496 | Tests.Refs.pushBoth.room r s x S world: 48 and a block for a number, if it's too big for a word
 Tests.Refs.pushBoth.arm | 6928 | 752 | Tests.Refs.pushBoth.arm.room r s x S world: 48 and a block for a number, if it's too big for a word
+Tests.Refs.swapMarks | 5006 | 496 | Tests.Refs.swapMarks.room r new S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.swapMarks.arm | 6860 | 768 | Tests.Refs.swapMarks.arm.room r new S world: 24 and a block for a number, if it's too big for a word
+Tests.Refs.takeInCore | 4285 | 320 | 224
+Tests.Refs.takeInCore.arm | 5696 | 368 | 224
+Tests.Refs.takeOut | 2669 | 272 | 72
+Tests.Refs.takeOut.arm | 3036 | 320 | 72
+Tests.Refs.takeTwo | 8035 | 496 | Tests.Refs.takeTwo.room r S world: 176 and a block for a number, if it's too big for a word
+Tests.Refs.takeTwo.arm | 10908 | 768 | Tests.Refs.takeTwo.arm.room r S world: 176 and a block for a number, if it's too big for a word
+Tests.Refs.tick | 4852 | 512 | Tests.Refs.tick.room xs x_2 x_3 x_4 S world: 40 and a block for a number, if it's too big for a word
+Tests.Refs.tick.arm | 6604 | 768 | Tests.Refs.tick.arm.room xs x_2 x_3 x_4 S world: 40 and a block for a number, if it's too big for a word
+Tests.Refs.waiting | 2106 | 224 | 16
+Tests.Refs.waiting.arm | 2404 | 240 | 16
+Tests.Refs.whatIsIn | 2475 | 240 | 0
+Tests.Refs.whatIsIn.arm | 3060 | 256 | 0
 Tests.RefusedNative.Closed.get | 8 | 0 | 0
 Tests.RefusedNative.Knot.x | 8 | 0 | 0
 Tests.RefusedNative.Late.getX | 28 | 0 | 0

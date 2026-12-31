@@ -70,11 +70,6 @@ structure Placed where
   before : Nat := 0
   deriving Inhabited
 
-/-- The text, and what's known about the functions in it, for everything that gets written here. It's always the same variable, so nobody has to hand it on. In the functions that come out it's the first argument,
-if they need it. -/
-def libVar : Expr := .fvar ⟨`LeanLean.lib⟩
-def usesLib (e : Expr) : Bool := (e.find? (· == libVar)).isSome
-
 /-- While a function gets written, it can turn out that it calls one that somebody handed over. Then it all starts again, with the note that says how much of the stack is left for that. -/
 initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsSpare
 /-- And it can turn out that it calls itself, and also calls one that can need any amount of the stack. Nobody can say how much that is together. So it starts again, and then all of them look how much is left. -/
@@ -88,11 +83,6 @@ initialize needsShorter : InternalExceptionId ← registerInternalExceptionId `L
 def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
   let type := mkAppN (mkConst ``Lib) #[way.target, way.layout, way.C]
   withLCtx (({} : LocalContext).mkLocalDecl libVar.fvarId! `lib type) #[{ className := ``Lib, fvar := libVar }] k
-
-/-- Does a function of this type get the functions that a program hands around first? -/
-def takesLib : Expr → Bool
-  | .forallE _ d _ _ => d.isAppOf ``Lib
-  | _ => false
 
 /-- The second function itself. -/
 def Low.fn (low : Low) : Expr := if low.lib then mkApp (mkConst low.name) libVar else mkConst low.name
@@ -3044,10 +3034,12 @@ partial def stepping (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM
       let t' ← headFirst t
       if t' != t then return ← ready (.again (put i t') none)
       throwError "I can't say what this does with references:{indentExpr t}"
+    -- A `match` with one line for all other constructors.
+    if (← getSparseCasesOnInfo g).isSome then if let some t' ← delta? t then return ← ready (.again (put i t'.headBeta) none)
     if let some (ran, _) := (ranFor.getState env).find? g then return ← ready (.again (mkAppN (mkConst ran) (t.getAppArgs ++ args[i + 1:])) none)
     let error := c == ``Doing.ranE
     let some thm := [(``Doing.done, ``Doing.ran_done', ``Doing.ranE_done'), (``Doing.read, ``Doing.ran_read', ``Doing.ranE_read'), (``Doing.write, ``Doing.ran_write', ``Doing.ranE_write'), (``Doing.new, ``Doing.ran_new', ``Doing.ranE_new'),
-        (``Doing.bind, ``Doing.ran_bind', ``Doing.ranE_bind'), (``Doing.lift, .anonymous, ``Doing.ranE_lift'), (``Doing.andThen, .anonymous, ``Doing.ranE_andThen'), (``Doing.orElse, .anonymous, ``Doing.ranE_orElse')].findSome?
+        (``Doing.bind, ``Doing.ran_bind', ``Doing.ranE_bind'), (``Doing.lift, .anonymous, ``Doing.ranE_lift'), (``Doing.andThen, .anonymous, ``Doing.ranE_andThen'), (``Doing.orElse, .anonymous, ``Doing.ranE_orElse'), (``Doing.either, ``Doing.ran_either', ``Doing.ranE_either')].findSome?
           fun (d, a, b) => if d == g then some (if error then b else a) else none |
       return some ((← find s t true).inside (put i))
     let h ← mkConstWithFreshMVarLevels thm
@@ -4767,6 +4759,12 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
           k { (← s.swap type (fun z => spot.fill (spot.e.replaceFVar v z)) v b (some h)) with said := s.said }
       return ← deciding (eqOf type x (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) x (mkConst ``true))
         (fun h => on (mkConst ``true) h) (fun h => on (mkConst ``false) (mkApp2 (mkConst ``not_true) x h))
+    -- A question about a letter is about the number in it, and by then that number is all that's left of the letter.
+    let s ← match x.getAppFnArgs with
+      | (``Char.mk, #[n, _]) => do
+        let val := mkConst ``Char.val
+        pure { s with said := (mkApp val v, n, saying (← mkEq (mkApp val v) n) (← mkCongrArg val is)) :: s.said }
+      | _ => pure s
     naming `x type x fun x => do
       noting (← mkEq v x) is fun is => do k (← s.swap type (fun z => spot.fill (spot.e.replaceFVar v z)) v x (some is))
   if type.isConstOf ``Nat then
@@ -6867,7 +6865,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let proof ← mkAppM ``Eq.mp #[mkApp6 (mkConst ``congrArg [1, 1]) natType (.sort 0) args[9]! stack returns.appFn! same, proof]
           let code := mkConst code
           let answer? := ending?.map fun (aim, t, S, _) => #[some (aim.getArg! 1), some (aim.getArg! 2), none, none, some t, some S]
-          let claim ← if let some ending := answer? then mkAppOptM ``MakesOn (#[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x] ++ ending ++ #[some others, some P, some need, some stack]) else mkAppOptM (if isNew then ``MakesNew else if anywhere then ``MakesAnywhere else ``Makes) #[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack]
+          let claim ← if let some ending := answer? then mkAppOptM (if anywhere then ``MakesOnAnywhere else ``MakesOn) (#[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x] ++ ending ++ #[some others, some P, some need, some stack]) else mkAppOptM (if isNew then ``MakesNew else if anywhere then ``MakesAnywhere else ``Makes) #[none, some T, some code, some (mkConst way.counts), some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack]
           -- The pool comes last, and nothing before it has any memory.
           let rec last (x : Expr) : MetaM Expr := do
             let some (a, b) ← pair? x | return .lam `a (addressType) (.lam `h (mkApp3 (mkConst ``Piece.Has) boxBits (poolBytes P) (.bvar 0)) (.bvar 0) .default) .default
@@ -6876,7 +6874,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let same ← match spare[0]? with
             | some s => mkAppM ``note_out #[s, R]
             | none => mkAppM ``Erased.out_mk #[R]
-          let value ← if let some ending := answer? then mkAppOptM ``MakesOn.of <| #[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x] ++ ending ++ #[some others, some P, some need, some stack, some y, some proof, some keeps, some (← last x)] else mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ #[none, some same, some y, some proof, some keeps, some (← last x)])
+          let value ← if let some ending := answer? then mkAppOptM (if anywhere then ``MakesOnAnywhere.of else ``MakesOn.of) <| #[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x] ++ ending ++ #[some others, some P, some need, some stack, some y, some proof, some keeps, some (← last x)] else mkAppOptM (if isNew then ``MakesNew.of else if anywhere then ``MakesAnywhere.of else ``Makes.of) (#[none, some (mkConst way.counts), some T, some code, some (← inferType x), some type, some args[4]!, some inst, some desk, some x, some v, some others, some P, some need, some stack] ++ #[none, some same, some y, some proof, some keeps, some (← last x)])
           let bare := bareGhosts claim
           let some value ← sameBare claim bare value | throwError "I can't say this in a simpler way:{indentExpr claim}"
           let claim := bare
@@ -7510,7 +7508,7 @@ where
         let body ← (costing s).run maker
         return { name, type := (mates[i]!).2.1, body := ← mkLambdaFVars (xs ++ selves) (plainCalls (noLets (← instantiateMVars body))), size? := own?, measure? := (mates[i]!).2.2 : Written }
     addLows written (made := false)
-    rooms.mapM fun (name, _) => return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
+    rooms.mapM fun (name, _) => withLib name
   noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 (noLets v))) | _ => none
   /-- `f x` for a function that somebody handed over, the way that people write it. -/
   plainCalls (e : Expr) : Expr := e.replace fun e =>
@@ -7706,9 +7704,9 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
         throwError "So far a function that makes values gets everything to keep, so leave out the @& in front of the type of '{x}'."
     -- Lean writes `(n : Nat := 5)` as a type of its own, and for the function it's a `Nat` like any other.
     return (← mkLambdaFVars xs (mkAppN (mkConst name) xs)).replace fun | .app (.app (.const c _) α) _ => if c == ``optParam || c == ``autoParam then some α else none | _ => none
-  -- With references, it's about what comes of the function, given what's in them.
-  let what := (← ranOf? name after).getD what
   let way := { ← wayFor counts with target := mkConst backend.target, regs := fun n => if n ≤ backend.limits.args then backend.limits.room n else 1000 }
+  -- With references, it's about what comes of the function, given what's in them.
+  let what := (← controlAt MetaM fun run => onlyLib way <| run <| ranOf? name after).getD what
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   asked.set (some { root := name, may })
   -- If it says no, nothing stays behind.
