@@ -99,6 +99,8 @@ The folder belongs to [memory-graph](https://github.com/colsephiroth/memory-grap
 
 ## The rules
 
+Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
+
 1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
 2. **A LeanLean function is a real Lean function.** It is not a separate language that looks like Lean.
 3. **Lean itself stays as it is.** We add pieces that are hard to use wrongly and make proofs easier: commands, tactics, proofs and warnings. Nothing changes what Lean's own code means. If something matters for correctness and would need that, it becomes a lint where that's possible. Otherwise it waits for a stricter subset of Lean, or for a language of its own.

@@ -58,7 +58,7 @@ lake exe leanlean Demo/Program.lean --out life
 ./life
 ```
 
-The first time, that takes about 7 minutes and 3 GB of memory. [A program of your own](Snippets/Programs.md#make-a-program-of-your-own) goes the same way.
+The first time, that takes about 7 minutes and 3 GB of memory. On Windows, WSL has a real Linux in it, so it should work there, but nobody has tried that yet. [A program of your own](Snippets/Programs.md#make-a-program-of-your-own) goes the same way.
 
 To check every proof in here:
 

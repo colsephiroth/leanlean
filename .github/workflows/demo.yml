@@ -3,7 +3,7 @@
 # check.yml only looks at the demo when the demo itself changes. A change to the compiler can break it too, and this finds out within a day. It builds the demo, gives all its proofs to con-leche,
 # runs the program, and compares what it writes with the recording that the site plays.
 #
-# When something is wrong, the run fails, the badge in README.md turns red, and an issue says so. It fails again each day until the demo works again, and then the issue closes.
+# When something is wrong, the run fails, and an issue says so. It fails again each day until the demo works again, and then the issue closes.
 # daily.yml starts it, on a day when any Lean has changed since it passed last.
 #
 # To run it at once: Actions > Check the demo > Run workflow.
