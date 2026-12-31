@@ -22,6 +22,8 @@ compile_def isThereRoom
 compile_def sizeOnly
 compile_def justSayNo
 compile_def readThenFree
+compile_def fourBlocks
+compile_def nineAndHeap
 
 /-! This is what the claims look like. `Runs` says that it ends with an answer or an error, that the heap decides which one, and that nothing is lost. The last number is how much of the
 stack it needs. -/
@@ -81,19 +83,6 @@ So far it can be a block, a number, a Bool or nothing.
 -/
 #guard_msgs in
 compile_def twoAnswers
-
-def fourBlocks (n : Nat) : New Nat := do
-  let ⟨a, _⟩ ← Buf.new n
-  let ⟨b, _⟩ ← Buf.new n
-  let ⟨c, _⟩ ← Buf.new n
-  let ⟨d, _⟩ ← Buf.new n
-  if a.size < b.size then return c.size else return d.size
-/--
-error: 'Tests.X86.fourBlocks' has too much to remember on the way: there are only 7 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.
-Put a part of it in a function of its own, and write @[noinline] in front of that.
--/
-#guard_msgs in
-compile_def fourBlocks
 
 /-- Twice the size could be too big for a register, and then the machine would say something else than Lean. -/
 def tooBig (n : Nat) : New Nat := do

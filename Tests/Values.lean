@@ -85,6 +85,24 @@ def first (xs : @& List UInt64) (h : xs ≠ []) : UInt64 := xs.head h
 
 /-- What two lists come to. It lends the same memory twice, one after the other. -/
 def both (xs ys : @& List UInt64) : UInt64 := (total xs).wrappingMul (total ys)
+/-- Three lists at once, and a number. Each turn looks at six words in memory, and that's more than there are registers for. -/
+def triple (xs ys zs : @& List UInt64) (sum : UInt64) : UInt64 :=
+  match xs, ys, zs with
+  | x :: xs, y :: ys, z :: zs => triple xs ys zs (sum.wrappingAdd ((x.wrappingMul y).wrappingAdd z))
+  | _, _, _ => sum
+/-- Eight lists are more numbers than there are registers for on any of the two chips. The one that counts is the first one that isn't empty. -/
+def firstOfEight (a b c d e f g h : @& List UInt64) (other : UInt64) : UInt64 :=
+  match a with
+  | x :: _ => x
+  | [] => match h with
+    | x :: _ => x ^^^ 1
+    | [] => match b, g with
+      | x :: _, y :: _ => x.wrappingSub y
+      | _, _ => match c, d, e, f with
+        | [], [], [], x :: _ => x ^^^ 2
+        | [], [], x :: _, _ => x ^^^ 3
+        | _ :: x :: _, _, _, _ => x ^^^ 4
+        | _, _, _, _ => other
 
 /-- **Math:** sum + x₁y₁ + x₂y₂ + …
 

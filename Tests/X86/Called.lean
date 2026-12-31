@@ -9,6 +9,7 @@ import Tests.X86.Making
 import Tests.X86.Named
 import Tests.X86.FromLean
 import Tests.X86.MakingMore
+import Tests.X86.MakingMany
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.AnySize
@@ -27,6 +28,7 @@ import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
 import Tests.X86.Along
+import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.Dividing
 import Tests.X86.Answers

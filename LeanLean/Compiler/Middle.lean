@@ -167,6 +167,8 @@ inductive Step where
   | note (value : Num)
   /-- From here on, only these of the things that it got matter. The registers of all the others are free again. -/
   | forget (keep : List Nat)
+  /-- Put thing number `k` in place `at_` on the function's own part of the stack too. Then its register can be free again, and the function still has it. -/
+  | save (k at_ : Nat)
   deriving Lean.ToExpr
 
 /-- Another function that gets called: its machine code. `far` says that all of it comes after the one that calls it. Somebody proved it by itself, and maybe that proof says nothing about a place to go back to
@@ -196,8 +198,12 @@ inductive Tree where
 
 /-- What fits in one instruction on some kind of computer, and in its registers. -/
 structure Limits where
-  /-- How many numbers an argument can have. -/
+  /-- How many numbers of an argument come in registers. The others are on the stack. -/
   args   : Nat
+  /-- How many of those stay where they are in a function that keeps things on the stack. The other ones of `args` go on the stack too, so that there are more registers to work in. -/
+  stay   : Nat
+  /-- How many eights there are between a function's own part of the stack and the numbers that came on the stack: one if a call puts the address to go back to there, and none if that's in a register. -/
+  above  : Nat
   /-- Numbers have to be below this. -/
   number : Nat
   /-- So does the distance from the address in a register to the byte that's meant. -/
@@ -241,28 +247,30 @@ theorem sure_right {xs : List Word} {gs : List (Got bits)} {e : Num} (h : e.sure
   cases e <;> simp only [sure, Bool.false_eq_true, decide_eq_true_eq] at h
   rw [eval]; intro e; exact h ((BitVec.toNat_ofNat ..).symm.trans (congrArg BitVec.toNat e))
 
-/-- **Math:** takes(e) = 0 if e is an argument or something that a step before gave, and 1 for everything else
+/-- **Math:** takes(e) = 0 if e is in a register already, and 1 for everything else
 
 **English:** how many registers it takes to have this number: none if it's in one already. -/
-def takes : Num → Nat
-  | arg _ | got _ => 0
+def takes (L : Limits) : Num → Nat
+  | arg i => if i < L.args then 0 else 1
+  | got _ => 0
   | _ => 1
 
-theorem takes_le (e : Num) : e.takes ≤ 1 := by cases e <;> simp [takes]
+theorem takes_le (L : Limits) (e : Num) : e.takes L ≤ 1 := by cases e <;> simp only [takes] <;> (try split) <;> decide
 
 /-- Is this a number that's written in the code, and that goes inside of the instructions? -/
 def goesInside (L : Limits) (op : Op) : Num → Bool
   | lit v => v < L.number && L.inside op v
   | _ => false
 
-/-- Can we do this with `room` free registers, for an argument of `n` numbers, once it got `g` things? -/
-def ok (L : Limits) (n g : Nat) : Num → Nat → Bool
-  | arg i, _ => i < n
+/-- Can we do this with `room` free registers, if the first `n` numbers of the argument are in registers, `w` eights are on the stack, and it got `g` things? Number `L.args + j` is what's in place `j` on the stack. It takes
+a register to look at that. -/
+def ok (L : Limits) (n w g : Nat) : Num → Nat → Bool
+  | arg i, room => i < n || (L.args ≤ i && i < L.args + w && 1 ≤ room)
   | got k, _ => k < g
   | lit v, room => v < L.number && 1 ≤ room
-  | two op a b, room => 1 ≤ room && a.ok L n g room && (b.goesInside L op || b.ok L n g (room - 1) && 1 + b.takes + L.extra op b.sure ≤ room)
-  | byte a, room => 1 ≤ room && a.ok L n g room
-  | not a, room => 1 ≤ room && a.ok L n g room
+  | two op a b, room => 1 ≤ room && a.ok L n w g room && (b.goesInside L op || b.ok L n w g (room - 1) && 1 + b.takes L + L.extra op b.sure ≤ room)
+  | byte a, room => 1 ≤ room && a.ok L n w g room
+  | not a, room => 1 ≤ room && a.ok L n w g room
 
 end Num
 
@@ -275,10 +283,10 @@ def Place.number (xs : List Word) (gs : List (Got bits)) (p : Place) : Word :=
 **English:** the place as an address. The code works that out as a number, and if addresses are shorter than that, only the end of it counts. -/
 def Place.eval (xs : List Word) (gs : List (Got bits)) (p : Place) : Address bits := (p.number xs gs).setWidth bits
 
-def Place.ok (L : Limits) (n g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n g room && p.offset.getD 0 < L.offset
+def Place.ok (L : Limits) (n w g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n w g room && p.offset.getD 0 < L.offset
 
 /-- The same for eight bytes at once. -/
-def Place.wide (L : Limits) (n g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n g room && L.wide (p.offset.getD 0)
+def Place.wide (L : Limits) (n w g : Nat) (p : Place) (room : Nat) : Bool := p.base.ok L n w g room && L.wide (p.offset.getD 0)
 
 namespace Step
 
@@ -286,9 +294,9 @@ namespace Step
 def after (g : Nat) : Step → Nat
   | load _ | loadWord _ | note _ => g + 1
   | call _ _ kept _ => g + kept
-  | store .. | storeWord .. | forget _ => g
+  | store .. | storeWord .. | forget _ | save .. => g
 
-/-- What it does with memory, if it got `g` things already. Noting a number does nothing with it: that's like a call that gets no memory. Forgetting something doesn't either, and that's not
+/-- What it does with memory, if it got `g` things already. Noting a number does nothing with it: that's like a call that gets no memory. Forgetting something or putting it away doesn't either, and that's not
 even among the acts. -/
 def act (xs : List Word) (gs : List (Got bits)) (g : Nat) : Step → Act bits
   | load p => .got (p.eval xs gs) (gs[g]?.getD default).value.low
@@ -296,67 +304,124 @@ def act (xs : List Word) (gs : List (Got bits)) (g : Nat) : Step → Act bits
   | loadWord p => .gotWord (p.eval xs gs) (gs[g]?.getD default).value.full
   | storeWord p v => .putWord (p.eval xs gs) (v.eval xs gs)
   | call _ _ _ info => .called (gs[info]?.getD default).gave (gs[info]?.getD default).lent (gs[info]?.getD default).back
-  | note _ | forget _ => .called .empty [] .empty
+  | note _ | forget _ | save .. => .called .empty [] .empty
+
+/-- A function can hand over this many numbers. Lean's own functions get 21 at most. -/
+abbrev _root_.LeanLean.Compile.mostArgs : Nat := 128
 
 /-- Everything that it gets on the way takes a register. `f` is how many functions there are to call. -/
-def ok (L : Limits) (f n g : Nat) : Step → Bool
-  | load p => g < L.room n && p.ok L n g (L.room n - g)
-  | store p v => v.ok L n g (L.room n - g) && p.ok L n g (L.room n - g - 1)
-  | loadWord p => g < L.room n && p.wide L n g (L.room n - g)
-  | storeWord p v => v.ok L n g (L.room n - g) && p.wide L n g (L.room n - g - 1)
-  | call fn args kept _ => g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ L.args &&
-      args.all (·.ok L n g (L.room n - g - 1))
-  | note v => g < L.room n && v.ok L n g (L.room n - g)
+def ok (L : Limits) (f n w g : Nat) : Step → Bool
+  | load p => g < L.room n && p.ok L n w g (L.room n - g)
+  | store p v => v.ok L n w g (L.room n - g) && p.ok L n w g (L.room n - g - 1)
+  | loadWord p => g < L.room n && p.wide L n w g (L.room n - g)
+  | storeWord p v => v.ok L n w g (L.room n - g) && p.wide L n w g (L.room n - g - 1)
+  | call fn args kept _ => g < L.room n && kept ≤ 2 && g + kept ≤ L.room n && fn.all (· < f) && args.length ≤ mostArgs &&
+      args.all (·.ok L n w g (L.room n - g - 1))
+  | note v => g < L.room n && v.ok L n w g (L.room n - g)
   | forget _ => true
+  | save k _ => k < g
 
 end Step
 
-/-! ## Where the things are that it got
+/-! ## Where the things are
 
-At first, thing number `k` is in register number `k` of those to work in. That's a waste once some of them aren't needed any more. So the code can move the ones that are to the front. The list `l` says which
-thing is where: number `l[i]` is in register `i`. -/
+At first, thing number `k` that a function got is in register number `k` of those to work in. That's a waste once some of them aren't needed any more. So the code can move the ones that are to the front. The list `regs`
+says which thing is where: number `regs[i]` is in register `i`.
 
-/-- The same number, with each thing by its place in `l`. -/
-def Num.at_ (l : List Nat) : Num → Num
-  | arg i => arg i
-  | got k => got (l.idxOf k)
+If that's not enough, or if the argument has more numbers than there are registers for them, the function gets a **frame**, its own part of the stack, for as long as it runs. From the stack pointer on, there's this in it, eight boxes for each:
+- the numbers of the argument that came in registers and don't stay there,
+- the things that the function put away,
+- maybe one that's empty, because the stack pointer has to be at a multiple of 16,
+- where to go back to, if that's on the stack,
+- and then the numbers of the argument that came on the stack. Those are the caller's boxes, but the function may use them. -/
+
+/-- How many numbers the argument has, and how many places there are to put something away. With `none`, everything stays in registers, and the function takes no stack for itself. -/
+structure Frame where
+  count : Nat
+  slots : Option Nat := none
+  deriving Lean.ToExpr, Inhabited, BEq, DecidableEq
+
+namespace Frame
+variable (L : Limits) (F : Frame)
+
+/-- How many numbers of the argument stay in their registers. -/
+def regs : Nat := match F.slots with | none => F.count | some _ => min F.count L.stay
+/-- How many go from their registers to the stack. -/
+def homes : Nat := match F.slots with | none => 0 | some _ => min F.count L.args - min F.count L.stay
+/-- How many eights the function takes for itself. -/
+def size : Nat := match F.slots with | none => 0 | some s => (F.homes L + s + 1) / 2 * 2
+/-- How many eights it can look at, from the stack pointer on. -/
+def words : Nat := match F.slots with | none => 0 | some _ => F.size L + L.above + (F.count - L.args)
+/-- Which of those number `i` of the argument is in, if it's not in a register. -/
+def home (i : Nat) : Nat := if i < L.args then i - F.regs L else F.size L + L.above + (i - L.args)
+
+/-- All of it is close enough to the stack pointer. -/
+def ok : Bool := match F.slots with | none => F.count ≤ L.args | some _ => F.count ≤ mostArgs && F.words L ≤ 256
+
+end Frame
+
+/-- Which things are where: the ones in registers, in their order, and the ones that were put away. -/
+structure Live where
+  regs : List Nat
+  put  : List (Option Nat) := []
+  deriving Lean.ToExpr, Inhabited
+
+/-- At the start, the function has got nothing, and nothing is put away. -/
+def Frame.start (F : Frame) : Live := ⟨[], match F.slots with | none => [] | some s => List.replicate s none⟩
+
+/-- Where number `i` of the argument is. There's nothing behind the last one, and that counts as 0. -/
+def Frame.argAt (L : Limits) (F : Frame) (i : Nat) : Num := if i < F.regs L then .arg i else if i < F.count then .arg (L.args + F.home L i) else .lit 0
+/-- Where thing number `k` is. If it's nowhere, this is a register that has nothing in it, and `ok` says no to that. -/
+def Frame.gotAt (L : Limits) (F : Frame) (l : Live) (k : Nat) : Num :=
+  match l.put with
+  | [] => .got (l.regs.idxOf k)
+  | put => if l.regs.idxOf k < l.regs.length then .got (l.regs.idxOf k) else
+      if put.idxOf (some k) < put.length then .arg (L.args + (F.homes L + put.idxOf (some k))) else .got l.regs.length
+
+/-- The same number, with each thing by the place where it is. -/
+def Num.at_ (L : Limits) (F : Frame) (l : Live) : Num → Num
+  | arg i => F.argAt L i
+  | got k => F.gotAt L l k
   | lit n => lit n
-  | two op a b => two op (a.at_ l) (b.at_ l)
-  | byte a => byte (a.at_ l)
-  | not a => not (a.at_ l)
+  | two op a b => two op (a.at_ L F l) (b.at_ L F l)
+  | byte a => byte (a.at_ L F l)
+  | not a => not (a.at_ L F l)
 
-def Cond.at_ (l : List Nat) : Cond → Cond
-  | same a b => same (a.at_ l) (b.at_ l)
-  | below a b => below (a.at_ l) (b.at_ l)
+section
+variable (L : Limits) (F : Frame)
 
-def Place.at_ (l : List Nat) (p : Place) : Place := ⟨p.base.at_ l, p.offset⟩
+def Cond.at_ (l : Live) : Cond → Cond
+  | same a b => same (a.at_ L F l) (b.at_ L F l)
+  | below a b => below (a.at_ L F l) (b.at_ L F l)
 
-def Step.at_ (l : List Nat) : Step → Step
-  | load p => load (p.at_ l)
-  | store p v => store (p.at_ l) (v.at_ l)
-  | loadWord p => loadWord (p.at_ l)
-  | storeWord p v => storeWord (p.at_ l) (v.at_ l)
-  | call f args kept info => call f (args.map (·.at_ l)) kept info
-  | note v => note (v.at_ l)
-  | forget keep => forget (keep.map l.idxOf)
+def Place.at_ (l : Live) (p : Place) : Place := ⟨p.base.at_ L F l, p.offset⟩
+
+def Step.at_ (l : Live) : Step → Step
+  | load p => load (p.at_ L F l)
+  | store p v => store (p.at_ L F l) (v.at_ L F l)
+  | loadWord p => loadWord (p.at_ L F l)
+  | storeWord p v => storeWord (p.at_ L F l) (v.at_ L F l)
+  | call f args kept info => call f (args.map (·.at_ L F l)) kept info
+  | note v => note (v.at_ L F l)
+  | forget keep => forget (keep.map l.regs.idxOf)
+  | save k at_ => save (l.regs.idxOf k) at_
+
+end
 
 /-- Which things are where after a step, if it got `g` things before. -/
-def Step.live (l : List Nat) (g : Nat) : Step → List Nat
-  | load _ | loadWord _ | note _ => l ++ [g]
-  | call _ _ kept _ => l ++ (List.range kept).map (g + ·)
+def Step.live (l : Live) (g : Nat) : Step → Live
+  | load _ | loadWord _ | note _ => { l with regs := l.regs ++ [g] }
+  | call _ _ kept _ => { l with regs := l.regs ++ (List.range kept).map (g + ·) }
   | store .. | storeWord .. => l
-  | forget keep => keep
+  | forget keep => { l with regs := keep }
+  | save k at_ => { l with put := l.put.set at_ (some k) }
 
 /-! The same for a whole list of steps, with `g` things that it got before the first one. -/
 
 def acts (xs : List Word) (gs : List (Got bits)) : Nat → List Step → List (Act bits)
   | _, [] => []
-  | g, .forget _ :: ss => acts xs gs g ss
+  | g, .forget _ :: ss | g, .save .. :: ss => acts xs gs g ss
   | g, s :: ss => s.act xs gs g :: acts xs gs (s.after g) ss
-
-def oks (L : Limits) (f n : Nat) : Nat → List Step → Bool
-  | _, [] => true
-  | g, s :: ss => s.ok L f n g && oks L f n (s.after g) ss
 
 def loaded (g : Nat) (ss : List Step) : Nat := ss.foldl Step.after g
 
@@ -406,7 +471,7 @@ def Gets (T : Target bits) (whole : Entry) (fns : List Fn) (xs : List Word) (gs 
   | g, .call f args kept info :: ss => Answers T (codeOf whole fns f) (isFar fns f) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept ∧
       Gets T whole fns xs gs (g + kept) ss
   | g, .note v :: ss => (gs[g]?.getD default).value = .word (v.eval xs gs) ∧ Gets T whole fns xs gs (g + 1) ss
-  | g, .forget _ :: ss => Gets T whole fns xs gs g ss
+  | g, .forget _ :: ss | g, .save .. :: ss => Gets T whole fns xs gs g ss
 
 /-- The part of the compiler's proof that's the same everywhere. Take an account of permissions that has what the program does with memory, and a line in it for
 the memory of `y`. Then it's enough to show that the code really does that with memory and leaves the numbers of `y`. What it leaves behind on the stack doesn't
@@ -416,10 +481,10 @@ theorem works_if {T : Target bits} {code : Entry} {α β : Type} [Passed α bits
     (i : Nat) {last : Erased (Piece bits)} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out) (over : (Passed.lent y : List (Piece bits)) = [])
     (run : ∀ place back s, Enters T code place back x s stack → (far → ¬ row place code.bytes.length back) → AllTrue s.2 ws →
       (∀ a ∈ ws, a.Within (Passed.memory x) (Passed.lent x)) →
-      ∃ t m, Path T (fun a => row place code.bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
+      ∃ t m, Path T (fun a => row place code.bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 stack a)
           (fun a => T.Takes place code.bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
         (∀ i (h : i < (Passed.words bits y).length), T.answer[i]?.map (· t.1) = some (Passed.words bits y)[i]) ∧
-        After s.2 ws m ∧ (∀ a, ¬ T.stack s.1 stack a → t.2 a = m a) ∧ T.kept s.1 t.1) :
+        After s.2 ws m ∧ (∀ a, ¬ T.Free x s.1 stack a → t.2 a = m a) ∧ T.kept s.1 t.1) :
     Works T code x y stack far := by
   have r := account.right
   refine ⟨fun place back s call out => ?_, fun a ha => r.part i last hi a (memory ▸ ha), over⟩

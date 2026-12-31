@@ -25,7 +25,7 @@ structure Holds {α : Type} [Passed α bits] {T : Target bits} (registers : List
 ```
 
 - **Math:** words : α → Word\*, memory : α → Piece and lent : α → Piece\*, with lent(v) = \[\] and whole(v) true unless a type says otherwise. A state s holds v if (r₀(s), r₁(s), …) = words(v), memory(v) ⊆ mem and c ⊆ mem for every c in lent(v), where r₀, r₁, … are the registers that the computer uses for this. For a block b, words(b) = (|b|, addr b), with zeros in front of an address that's shorter than 64 bits, and memory(b) = addr b ↦ b. For a `Nat` n, words(n) = (n mod 2⁶⁴), and whole(n) means n < 2⁶⁴.
-- **English:** a value is some numbers in registers, the memory that comes along, and a list of pieces of memory that it was only lent. If there are more numbers than registers, no state holds it. A block is its length, its address and its bytes. `whole` says that nothing gets lost on the way: a `Nat` has to fit in a register, and two blocks in one value may not share a box.
+- **English:** a value is some numbers in registers, the memory that comes along, and a list of pieces of memory that it was only lent. For an answer, all the numbers have to be in registers. For an argument, there can be more, as [the next part](#the-promise) says. A block is its length, its address and its bytes. `whole` says that nothing gets lost on the way: a `Nat` has to fit in a register, and two blocks in one value may not share a box.
 
 The last three lines are laws. Whoever says how a type is passed has to prove them.
 
@@ -63,19 +63,35 @@ def Passed.Lends {α : Type} [Passed α bits] (x : α) (a : Address bits) : Prop
 
 ## The promise
 
+A computer has only so many registers to hand numbers over in. The other numbers of an argument are in memory, on the stack, one after the other. These say where that is:
+
+```lean
+def Target.number (T : Target bits) (s : T.chip.S) (i : Nat) : Option Word :=
+  match T.argument[i]? with
+  | some r => some (r s.1)
+  | none => T.more.map fun start => wordAt s.2 (start s.1 + BitVec.ofNat bits (8 * (i - T.argument.length)))
+
+def Target.Free (T : Target bits) {α : Type} [Passed α bits] (x : α) (c : T.chip.Core) (n : Nat) (a : Address bits) : Prop := T.stack c n a ∨ T.Over c (Passed.words bits x).length a
+
+def Target.Fits (T : Target bits) (n : Nat) : Prop := n ≤ T.argument.length ∨ T.more.isSome = true ∧ 8 * n < 2 ^ 31
+```
+
+- **Math:** let k = |argument|, and let more be a map from cores to addresses, if the computer has one. number(s, i) = argumentᵢ(core(s)) for i < k, and the word at more(core(s)) + 8(i − k) in mem(s) for i ≥ k. Over(c, l) = {more(c), …, more(c) + 8(l − k) − 1}. Free(x, c, n) = stack(c, n) ∪ Over(c, |words(x)|). n fits if n ≤ k, or if there's a map more and 8n < 2³¹.
+- **English:** the first few numbers are in registers, and the others lie on the stack. A function may write over those while it runs, just as it may use the `n` free boxes. That's how C does it, so whoever calls doesn't count on them any more. WebAssembly has no such place in memory, and there a function gets all its numbers as locals.
+
 For a function that needs no new memory, the promise is this:
 
 ```lean
 structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
   answers : ∀ place back s, Call T code place back x s stack →
     ∃ t, (T.until back).Reaches s t ∧ T.BackAt back t ∧ Holds T.answer y t ∧
-      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.stack s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
+      (∀ a, ¬ (Passed.memory x).Has a → ¬ T.Free x s.1 stack a → t.2 a = s.2 a) ∧ T.kept s.1 t.1
   safe : ∀ place back s, Call T code place back x s stack →
-    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 stack a)
+    ∃ own, Safe (T.until back) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 stack a)
       (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) nothing (T.BackAt back) s own
   yours : ∀ a : Address bits, (Passed.memory y).Has a → (Passed.memory x).Has a
   over : (Passed.lent y : List (Piece bits)) = []
-  fits : (Passed.words bits x).length ≤ T.argument.length
+  fits : T.Fits (Passed.words bits x).length
   stays : ∀ place back s, Call T code place back x s stack →
     ∀ u, (T.until back).Reaches s u → T.BackAt back u ∨ row place code.length (T.pc u.1)
   small : stack < 2 ^ 31
@@ -83,10 +99,10 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
   accepted : T.accepts code (Passed.words bits x).length (Passed.words bits y).length
 ```
 
-- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ stack(s, n). The run is Safe, with memory(x) ∪ stack(s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| ≤ the number of argument registers, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x), whole(y), and accepts(code, |words(x)|, |words(y)|).
-- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x and that free stack. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The line `whole` says that no number was too big for its register. The last one is only about computers that look at code before they run it, like WebAssembly. A chip takes any bytes, so there it says nothing.
+- **Math:** let n = stack. For every start s that holds x and has n free boxes of stack, there's an end t with s →\* t that is back at the caller, t holds y, and mem(t)(a) = mem(s)(a) for every a ∉ memory(x) ∪ Free(x, s, n). The run is Safe, with memory(x) ∪ Free(x, s, n) handed over, and the boxes that the code takes up, every piece of lent(x) and the slip lent. Also dom(memory(y)) ⊆ dom(memory(x)), lent(y) = \[\], |words(x)| fits, pc(u) ∈ code for every u on the way, n < 2³¹, whole(x), whole(y), and accepts(code, |words(x)|, |words(y)|).
+- **English:** call the code with x and enough free stack, and it always comes back with y. It changes no memory apart from what came with x, that free stack, and the boxes with the numbers that didn't fit in registers. What it gives back was its own, and when it comes back every loan is over. Until then only the bytes in the claim run, so those bytes hold everything that it calls. The slip is the place in memory that says where to go back to. `Takes` stands for the boxes of memory that the code is in, and on x86-64 and Arm that's all of it. The line `whole` says that no number was too big for its register. The last one is only about computers that look at code before they run it, like WebAssembly. A chip takes any bytes, so there it says nothing.
 
-A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added.
+A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added. It also proves that for an argument that fits in registers, a claim says the same as it did when that was the only way, no more and no less.
 
 The promise says nothing about time, interrupts, signals, other cores looking while the code runs, or what's left behind in registers that a function may use freely. An interrupt or a signal can change what's below the stack pointer, so code that counts on it can go wrong and still have this promise. [Ours doesn't count on it](../README.md#what-a-signal-can-change), and the build checks that.
 
@@ -99,6 +115,7 @@ abbrev linux : Target 64 where
   chip := chip
   pc c := c.pc
   argument := [fun c => c.r rdi, fun c => c.r rsi, fun c => c.r rdx, fun c => c.r rcx, fun c => c.r 8, fun c => c.r 9]
+  more := some fun c => c.r rsp + 8
   answer := [fun c => c.r rax, fun c => c.r rdx]
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ wordAt s.2 (s.1.r rsp) = back
   slip c := row (c.r rsp) 8
@@ -106,8 +123,8 @@ abbrev linux : Target 64 where
   kept c c' := c'.r rsp = c.r rsp + 8 ∧ ∀ q ∈ theirs, c'.r q = c.r q
 ```
 
-- **Math:** argument = (rdi, rsi, rdx, rcx, r8, r9), answer = (rax, rdx), and slip = {rsp, …, rsp + 7} with the word there = back. stack(s, n) = {rsp − n, …, rsp − 1}. At the end rsp′ = rsp + 8, and r′ = r for r ∈ {rbx, rbp, r12, …, r15}.
-- **English:** up to six numbers go in registers, in this order, and a block counts as two. A call puts the return address on the stack, and the caller lends those eight bytes. The function reads them and never writes there. The free stack is the n boxes right below. At the end the stack pointer is right, and the caller's own registers are as they were.
+- **Math:** argument = (rdi, rsi, rdx, rcx, r8, r9), more(s) = rsp + 8, answer = (rax, rdx), and slip = {rsp, …, rsp + 7} with the word there = back. stack(s, n) = {rsp − n, …, rsp − 1}. At the end rsp′ = rsp + 8, and r′ = r for r ∈ {rbx, rbp, r12, …, r15}.
+- **English:** the first six numbers go in registers, in this order, and a block counts as two. A call puts the return address on the stack, and the caller lends those eight bytes. The function reads them and never writes there. The seventh number is right above them, then the eighth, and so on. The free stack is the n boxes right below. At the end the stack pointer is right, and the caller's own registers are as they were.
 
 For `good`, the promise can be said without any of our own words for memory. Its code is 20 bytes: put 7 in a register, store it where the block starts, put the block's length and address where an answer goes, and go back.
 
@@ -128,6 +145,7 @@ abbrev bare : Target 64 where
   chip := chip
   pc c := c.pc
   argument := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
+  more := some fun c => c.sp
   answer := (List.range 8).map fun i c => c.x (BitVec.ofNat 5 i)
   called code place back s := (∀ a, row place code.length a → s.1.wrote a = false) ∧ place.toNat % 4 = 0 ∧ s.1.x 30 = back ∧ s.1.sp.toNat % 16 = 0
   slip _ _ := False
@@ -135,8 +153,8 @@ abbrev bare : Target 64 where
   kept c c' := c'.sp = c.sp ∧ ∀ r : Reg, 18 ≤ r.toNat → r.toNat ≤ 30 → c'.x r = c.x r
 ```
 
-- **Math:** argument = answer = (x0, …, x7) and slip = ∅. At the start x30 = back, place ≡ 0 mod 4 and sp ≡ 0 mod 16. stack(s, n) = {sp − n, …, sp − 1}. At the end sp′ = sp, and xᵣ′ = xᵣ for r from 18 to 30.
-- **English:** up to eight numbers go in registers. The return address is in one too, so the caller lends no memory for it. At the end the stack pointer and the caller's registers are as they were.
+- **Math:** argument = answer = (x0, …, x7), more(s) = sp and slip = ∅. At the start x30 = back, place ≡ 0 mod 4 and sp ≡ 0 mod 16. stack(s, n) = {sp − n, …, sp − 1}. At the end sp′ = sp, and xᵣ′ = xᵣ for r from 18 to 30.
+- **English:** the first eight numbers go in registers, and the ninth is right where the stack pointer is. The return address is in one too, so the caller lends no memory for it. At the end the stack pointer and the caller's registers are as they were.
 
 The promise is the same `Returns`, and so is the function. Only the bytes and the number for the stack can differ:
 
@@ -251,7 +269,7 @@ theorem rounds_returns (x : UInt64) : Returns fromJS rounds.bytes x (x + x) 416
 
 This is the same on x86-64 and on Arm.
 
-- **Arguments:** up to six numbers, or eight on Arm, where a block counts as two. An answer is one or two numbers.
+- **Arguments:** up to 128 numbers, where a block counts as two. The first six are in registers on x86-64, and the first eight on Arm. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
 - **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
@@ -849,7 +867,7 @@ A program uses one layout all the way through, and every claim says which one. T
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
 - A function that calls itself and also calls another one whose stack depends on its input.
-- Remembering much at once. Everything that a function loads takes a register until the end, and there are seven of those for two arguments on x86-64. The error says so. A small function of its own, marked `@[noinline]`, helps.
+- Working something out where a lot of numbers wait for each other, like `a / (b / (c / (d / …)))` with nine of them. Each one waits in a register. What a function got before can go on the stack, and these can't yet. The error says so, and a small function of its own, marked `@[noinline]`, helps.
 
 ## Arrays and strings
 
@@ -1747,7 +1765,7 @@ theorem twice_in_front (base : Word) (low : base.toNat < 2 ^ 63) (x : UInt64) (x
 ```lean
 structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
   works : Compile.Works T code x y stack False
-  fits  : (Passed.words bits x).length ≤ T.argument.length
+  fits  : T.Fits (Passed.words bits x).length
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
 

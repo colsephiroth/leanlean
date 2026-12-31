@@ -64,17 +64,18 @@ theorem is_a_call {α : Type} [Passed α] {m : Module} (fine : m.Fine) {f : Func
   have few : f.gets ≤ 1000 := (fine.2.2.2 f (List.mem_of_mem_head? first)).1
   have short := fine.2.2.1
   refine ⟨fun i hi => ?_, rfl, ⟨fun i hi => ?_, has, lent⟩, ⟨rfl, rfl, fine, (by show 2 ^ 32 - 1 < 2 ^ 32; decide), ⟨f, first, gets.symm⟩, rfl, rfl, rfl, _, rfl, rfl⟩, fun a h => ⟨id, apart a h, id⟩, ?_,
-    fun _ h => h.elim, fun a h => ?_, Nat.le_refl _⟩
+    fun _ h => h.elim (·.elim) (·.elim), fun a h => ?_, Nat.le_refl _⟩
   · show m.bytes[(0 + BitVec.ofNat 64 i).toNat]?.getD 0 = _
     rw [show (0 + BitVec.ofNat 64 i).toNat = i by simp; omega, List.getElem?_eq_getElem hi]; rfl
-  · show arguments[i]?.map _ = _
-    rw [argument_at (by omega)]
+  · have : fromJS.argument[i]? = _ := argument_at (by omega)
+    unfold Target.number
+    rw [this]
     show some ((Passed.words 64 x)[i]?.getD 0) = _
     rw [List.getElem?_eq_getElem hi]; rfl
   · unfold row; simpa using outside
   · rcases h with h | h | h | h
     · exact near a (.inl h)
-    · exact h.elim
+    · exact h.elim (·.elim) (·.elim)
     · exact near a (.inr h)
     · exact h.elim
 

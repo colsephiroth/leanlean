@@ -41,11 +41,13 @@ structure Backend extends Computer where
   /-- How long code can get. -/
   reach  : Nat
   /-- The bytes of a function with gaps for its calls, how to fill them in, the bytes of one call, and how much of the stack a call takes. -/
-  shape  : Nat → Tree → Shape
+  shape  : Frame → Tree → Shape
   filled : Nat → (Option Nat → Nat) → Shape → List Byte
   call   : Nat → Nat → List Byte
   even   : Nat
-  frame  : Nat → Nat → List Num → Nat → Nat
+  frame  : Frame → Nat → List Num → Nat → Nat
+  /-- How much of it a function takes for itself. -/
+  keeps  : Frame → Nat
   /-- The name of its `Pieces`, for the proofs. -/
   pieces : Name
   /-- The computer that a claim is about, and the proof that it speaks this language. -/
@@ -80,6 +82,9 @@ initialize asked : IO.Ref (Option Asked) ← IO.mkRef none
 /-- It turns out what C this function calls. Then it starts again, with a condition for each of those. -/
 initialize needsTrust : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsTrust
 initialize nowTrusts : IO.Ref (Array Name) ← IO.mkRef #[]
+
+/-- Should a function stop if it doesn't fit in the registers, although it could have a part of the stack? Whoever makes values asks for that first, because then there may be a shorter way to do it. -/
+initialize onlyRegisters : IO.Ref Bool ← IO.mkRef false
 
 /-- What's known about the machine code of `f`. -/
 def Backend.callee? (b : Backend) : Environment → Name → Option Compiled := b.toComputer.callee?
@@ -188,8 +193,8 @@ structure Self where
 
 /-- What the middle needs to know about a step. -/
 inductive Kind where
-  /-- It only forgets something. -/
-  | forget
+  /-- It only forgets something, or puts it away. -/
+  | tidy
   | load (byte : Expr)
   | store
   /-- The same with eight bytes at once. -/
@@ -367,6 +372,8 @@ structure Reader where
   unfolds? : Option Expr := none
   /-- How many things it may get, if registers can be used again once a thing isn't needed any more. -/
   most    : Nat := 0
+  /-- Does the function get a part of the stack for itself? Then the numbers for the next time around go there first, so each of them has to be something that it can put away. -/
+  framed  : Bool := false
   /-- Compile a function that the reader made. -/
   compile : Name → MetaM Unit
   mark    : IO.Ref (Option Mark)
@@ -1992,10 +1999,10 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
     holes := s.holes.push (hole, term) }
   return hole
 
-/-- Work out this number now, and keep it in a register. If it's in one already, there's nothing to do. -/
-def note (w : Expr) (nothing : ReadM (Expr × Expr)) : ReadM Expr := do
+/-- Work out this number now, and keep it in a register. If it's `there` already, there's nothing to do. -/
+def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (· matches .arg _ | .got _)) : ReadM Expr := do
   let (n, is) ← word w
-  if n matches .arg _ | .got _ then return w
+  if there n then return w
   let hole ← mkFreshExprSyntheticOpaqueMVar (mkConst ``Word)
   let k := (← get).gotten.size
   let (looks, can) ← nothing

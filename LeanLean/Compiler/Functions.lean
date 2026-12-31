@@ -36,9 +36,18 @@ abbrev Target.with (T : Target bits) (base : Address bits) (text : List Byte) : 
     called := fun code place back s => T.called code place back s ∧ T.called text base back s ∧ ∀ i (h : i < text.length), T.code s (base + BitVec.ofNat bits i) = text[i] }
 
 theorem Target.with_code {T : Target bits} {base : Address bits} {text : List Byte} : (T.with base text).code = T.code := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
 theorem Target.with_takes {T : Target bits} {base : Address bits} {text : List Byte} : (T.with base text).Takes = T.Takes := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, e, _⟩ := T; cases e <;> rfl
+
+theorem Target.with_number {T : Target bits} {base : Address bits} {text : List Byte} (s : T.chip.S) (i : Nat) : (T.with base text).number s i = T.number s i := by
+  obtain ⟨_, _, args, _, _, more, _, _, _, _, _, _, _⟩ := T
+  unfold Target.number; dsimp only [Target.with]
+  cases args[i]? <;> rfl
+theorem Target.with_free {T : Target bits} {base : Address bits} {text : List Byte} {α : Type} [Passed α bits] {x : α} {c : T.chip.Core} {n : Nat} {a : Address bits} :
+    (T.with base text).Free x c n a ↔ T.Free x c n a := by
+  obtain ⟨_, _, args, _, _, more, _, _, _, _, _, _, _⟩ := T
+  cases more <;> exact Iff.rfl
 
 /-- This code is a part of the text.
 
@@ -57,7 +66,7 @@ structure Target.Has (T : Target bits) (code : List Byte) (a : Address bits) : P
 in the middle of it. So this says that there is a way from the call to the end where every step is fine, however often it comes by. -/
 structure Comes (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : List Byte) (x : α) (y : β) (stack : Nat := 0) : Prop where
   works : Compile.Works T code x y stack False
-  fits  : (Passed.words bits x).length ≤ T.argument.length
+  fits  : T.Fits (Passed.words bits x).length
   small : stack < 2 ^ 31
   whole : Passed.whole bits x ∧ Passed.whole bits y
 
@@ -157,9 +166,10 @@ theorem Works.with {T : Target bits} {base : Address bits} {text : List Byte} {�
   runs place back s e out := by
     have e : Enters (T.with base text) code place back x s n := e
     have loaded := e.loaded; have apart := e.apart; have room := e.room
-    simp only [Target.with_code, Target.with_takes] at loaded apart room ⊢
-    exact let ⟨t, p, h⟩ := w.runs place back s ⟨loaded, e.begins, ⟨e.argument.1, e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
-      fun a ha => let ⟨x, y, z, u⟩ := room a ha; ⟨x, y, fun h => z (.inl h), u⟩, fun a ha => e.there a (ha.imp id (.imp id (.imp id .inl))), e.enough⟩ out
+    have there := e.there
+    simp only [Target.with_code, Target.with_takes, Target.with_free] at loaded apart room there ⊢
+    exact let ⟨t, p, h⟩ := w.runs place back s ⟨loaded, e.begins, ⟨fun i h => (Target.with_number (T := T) (base := base) (text := text) s i).symm.trans (e.argument.1 i h), e.argument.2, e.argument.3⟩, e.called.1, fun a ha => let ⟨x, y, z⟩ := apart a ha; ⟨x, y, fun h => z (.inl h)⟩,
+      fun a ha => let ⟨x, y, z, u⟩ := room a ha; ⟨x, y, fun h => z (.inl h), u⟩, fun a ha => there a (ha.imp id (.imp id (.imp id .inl))), e.enough⟩ out
     ⟨t, (p.mono (fun a h => .inl (h.resolve_right (by rw [Target.Runs, none_]; exact Nat.not_lt_zero _))) (fun _ => id) fun a h => .inr (h.imp id (.imp id .inl))).with,
       h.1, ⟨h.2.1.1, h.2.1.2, h.2.1.3⟩, h.2.2⟩
   yours := w.yours
@@ -192,7 +202,8 @@ theorem _root_.LeanLean.Comes.more {C : Chip} {R : Calls C} {T : Target 64} (K :
     (le : n ≤ m) (small : m < 2 ^ 31) : Comes T code x y m where
   works := by
     refine ⟨fun place back s e o => ?_, h.works.yours, h.works.over⟩
-    have wide (a : Word) (h : T.stack s.1 n a) : T.stack s.1 m a := by
+    have wide (a : Word) (h : T.Free x s.1 n a) : T.Free x s.1 m a := by
+      refine h.imp_left fun h => ?_
       rw [K.stack, row_depth (Nat.le_refl _) (by omega)] at h ⊢; omega
     obtain ⟨t, p, home, holds, rest, kept⟩ := h.works.runs place back s ⟨e.loaded, e.begins, e.argument, e.called, e.apart, fun a h => e.room a (wide a h), fun _ _ => K.there .., K.enough ..⟩ o
     exact ⟨t, p.mono (fun _ => id) (fun a h => h.imp id (wide a)) fun _ => .inr, home, holds, fun a h h' => rest a h fun k => h' (wide a k), kept⟩
@@ -228,8 +239,8 @@ A function that calls another one through its address doesn't go there with a ca
 
 /-- **English:** if some code gets from its start to the start of `code`, and nothing that a function counts on is different there, then it does what `code` does. -/
 theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {α β : Type} [Passed α] [Passed β] {way code : List Byte} {a : Word} {x : α} {y : β} {n : Nat} (has : T.Has code a)
-    (few : (Passed.words 64 x).length ≤ R.args) (w : Works T code x y n False)
-    (go : ∀ place back s, Enters T way place back x s n → ∃ c : C.Core, Path T (Zone T place way.length) (fun a => (Passed.memory x).Has a ∨ T.stack s.1 n a)
+    (w : Works T code x y n False)
+    (go : ∀ place back s, Enters T way place back x s n → ∃ c : C.Core, Path T (Zone T place way.length) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 n a)
         (fun a => row place way.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s (K.set s.1 c, s.2) ∧ C.pc c = a ∧ C.sp c = C.sp (K.get s.1) ∧ (∀ i < R.args, C.r c (R.argument i) = C.r (K.get s.1) (R.argument i)) ∧
         (∀ q ∈ C.theirs, C.r c q = C.r (K.get s.1) q)) : Works T way x y n False where
   runs place back s e _ := by
@@ -238,7 +249,7 @@ theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {
     have called := K.called.1 e.called
     obtain ⟨⟨⟨-, -, b⟩, es, rd⟩, l⟩ := called
     have slip (a) : T.slip (K.set s.1 c) a ↔ T.slip s.1 a := by rw [K.slip, K.slip, K.get_set, sp]
-    have stack (a) : T.stack (K.set s.1 c) n a ↔ T.stack s.1 n a := by rw [K.stack, K.stack, K.get_set, sp]
+    have stack (a) : T.Free x (K.set s.1 c) n a ↔ T.Free x s.1 n a := K.free_same (by rw [K.get_set, sp])
     have own (b) (h : row a code.length b) : T.Runs b := sits.row (at_ ▸ h)
     have lent (b) (h : T.Runs b) : T.slip s.1 b := (K.slip ..).2 (.inr h)
     have b' : R.Back (K.get (K.set s.1 c)) s.2 back := R.back_same (fun q hq => by rw [K.get_set]; exact theirs q (R.link_theirs q hq)) (by rw [K.get_set, sp]) (fun _ _ => rfl) b
@@ -250,8 +261,11 @@ theorem Works.jump {C : Chip} {R : Calls C} {T : Target 64} (K : Speaks C R T) {
       refine ⟨fun i (h : i < code.length) => ?_, by rw [K.pc, K.get_set]; exact pc.trans (BitVec.add_zero _).symm, ⟨fun i h => ?_, e.argument.2, e.argument.3⟩, can, fun b h => ?_, fun b h => ?_, fun _ _ => K.there .., K.enough ..⟩
       · rw [K.code, ← sits.get i h, ← l.bytes _ (by have := sits.long; omega), at_, BitVec.add_assoc, ← BitVec.ofNat_add]
       · have := e.argument.1 i h
-        rw [K.argument i (by omega)] at this ⊢
-        rw [K.get_set, args i (by omega)]; exact this
+        by_cases few : i < R.args
+        · rw [K.number_reg few] at this ⊢
+          rw [K.get_set, args i few]; exact this
+        · rw [K.number_mem (by omega)] at this ⊢
+          rw [K.get_set, sp]; exact this
       · have := e.apart b h
         exact ⟨fun h => this.2.2 (lent b (own b (K.row.1 h))), this.2.1, fun h => this.2.2 ((slip b).1 h)⟩
       · have := e.room b ((stack b).1 h)
@@ -370,16 +384,16 @@ theorem Jumps.right (K : Speaks H A lib.on) {is : List H.Instr} {jump : H.Instr}
   have w' : Works lib.on code (desk, w, v, P) (lib.call desk w v spare f x others P enough h) spare.toNat False :=
     ⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := comes.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, comes.works.yours, comes.works.over⟩
   obtain ⟨can, num⟩ := fine.first small
-  refine w'.jump K has (Nat.le_trans (show 3 ≤ 4 by decide) J.room) fun place back s e => ?_
+  refine w'.jump K has fun place back s e => ?_
   obtain ⟨⟨⟨fresh, even, -⟩, -⟩, -⟩ := K.called.1 e.called
   have loaded : Loaded H _ place (K.get s.1) s.2 := ⟨fun k hk => (K.code ..).symm.trans (e.loaded k hk), fresh, even⟩
-  have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 spare.toNat b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
+  have apart : ∀ b, ((Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 spare.toNat b) → ¬ row place (H.assemble (is ++ [jump])).length b :=
     fun b h => h.elim (fun h => mt K.row.2 (e.apart b h).1) fun h => mt K.row.2 (e.room b h).1
-  have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.stack s.1 spare.toNat b)
+  have room : Room (H.assemble (is ++ [jump])) place (fun b => (Passed.memory (desk, w, v, P) : Piece 64).Has b ∨ lib.on.Free (desk, w, v, P) s.1 spare.toNat b)
       (fun b => row place (H.assemble (is ++ [jump])).length b ∨ Passed.Lends (desk, w, v, P) b ∨ lib.on.slip s.1 b) := ⟨fun _ => .inl, apart⟩
   have w1 : H.r (K.get s.1) (A.argument 1) = w := by
     have := e.argument.1 1 (by show 1 < 3; decide)
-    rw [K.argument 1 (Nat.lt_of_lt_of_le (by decide) J.room)] at this
+    rw [K.number_reg (Nat.lt_of_lt_of_le (by decide) J.room)] at this
     exact Option.some.inj this
   have at_ : w + BitVec.ofNat 64 C.linkAt = BitVec.ofNat 64 (w.toNat + C.linkAt) := by have := can.at_; rwa [BitVec.setWidth_eq] at this
   have mine (b : Word) (h : row (w + BitVec.ofNat 64 C.linkAt) 8 b) : (Passed.memory (desk, w, v, P) : Piece 64).Has b := by
@@ -555,7 +569,7 @@ theorem Compile.Jumps.calling {H : Compile.Chip} {A : Compile.Calls H} (K : Comp
   have fine : LeanLean.Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made (Erased.mk x.out.get).out) :: .note spare.out :: R.out) := by rw [Erased.out_mk]; exact h.1.1
   obtain ⟨⟨i, a, ps, code, -, has, -, comes⟩, -, -⟩ := (Lib.reply h.1.2.2.2 fine).choose_spec
   have w := J.right K h.1.2.2.2 fine
-  exact ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := w.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, w.yours, w.over⟩, Nat.le_trans (show 3 ≤ 4 by decide) few, comes.small, comes.whole⟩
+  exact ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := w.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, w.yours, w.over⟩, .inl (Nat.le_trans (show 3 ≤ 4 by decide) few), comes.small, comes.whole⟩
 
 theorem Lib.calling_keeps (desk : Word) (f : Erased (α → β)) (w : Word) (x : Erased (Held α)) (v : Word) (spare : Erased Word) (y : Erased Made) (R : Erased (List Holder)) (b n : Erased Nat) (P : Pool 64)
     (h : (Fine C desk P.bytes.out (.value w (made f.out) :: .value v (made x.out) :: .note spare.out :: R.out) ∧ y.out = made (applied f.out x.out) ∧

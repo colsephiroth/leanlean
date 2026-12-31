@@ -277,10 +277,74 @@ ON_NUMBERS |= {
     "addTwo": ([FOUR] * 2, lambda x, y: x + y), "plusFive": ([A], lambda x: x % 2**32 + 5), "lineOf": ([A] * 3, lambda a, b, c: a * b + c),
     "mixed": ([SMALL_ONE, A, TWO, A, lambda: random.randrange(2)], lambda a, b, c, d, e: a + 3 * b + 5 * c + 7 * d + e),
     "structures": ([A] * 2, lambda x, y: x * 3 + y + 200 + 3 * x + 300000 + 7 * y + 1)}
+# The ones with many numbers, and the ones that have to remember many.
+def weigh(*xs):
+    return sum(w * x for w, x in zip((1, 3, 5, 7, 11, 13, 17, 19, 23), xs))
+
+
+def weigh_most(*xs):
+    return weigh(*xs[:7]) + 29 * weigh(*xs[7:14]) + 31 * weigh(*xs[14:])
+
+
+def in_c(a, b, c, d, e, f, g, h, i, j):
+    return weigh(a, b, c, d, e, f, g) % 2**64 ^ (h * i - j) % 2**64
+
+
+def uses_c(a, b, c, d, e, f, g, h):
+    x = in_c(a, b, c, d, e, f, g, h, a ^ c, 9)
+    return weigh(a, b, c, d, e, f, g, h, in_c(x, h, g, f, e, d, c, b, a, x))
+
+
+def go_round(a, b, c, d, e, f, g, h, i, j, n):
+    for _ in range(n):
+        a, b, c, d, e, f, g, h, i, j = b, a, d, c + e, f ^ a, g, h, j, i, 3 * e
+        d, j = d % 2**64, j % 2**64
+    return weigh(a, b, c, d, e, f, g, h, i ^ j)
+
+
+def most_stay(a, b, c, d, e, f, g, h, i, n):
+    for _ in range(n):
+        b, h, i = (b + h) % 2**64, (i + 1) % 2**64, i
+    return weigh(a, b, c, d, e, f, g, h, i)
+
+
+def goes_down(a, b, c, d, e, f, g, h, n):
+    if n == 0:
+        return weigh(a, b, c, d, e, f, g ^ h) % 2**64
+    x = goes_down(b, c, d, e, f, g, h, a, n - 1)
+    return ((goes_down(h, (x + b) % 2**64, a, c, g, e, d, f, n // 2) + x * h) % 2**64 ^ (g - a) % 2**64) % 2**64
+
+
+def mixed(a, b):
+    return (31 * a + b) % 2**64 ^ a >> 7
+
+
+def remembers(a, b):
+    xs = [a, b]
+    for _ in range(10):
+        xs.append(mixed(*xs[-2:]))
+    return weigh(*xs[2:10], xs[10] ^ xs[11])
+
+
+def remembers_some(a, b, c, d, e, n):
+    for _ in range(n):
+        f, g, h = mixed(a, b), mixed(c, d), mixed(e, mixed(a, b))
+        i = mixed(g, h)
+        j = mixed(i, a)
+        k = mixed(j, b)
+        a, b, c, d, e = ((f + k) % 2**64, g, h ^ i, j, k * c % 2**64) if f < g else (g, f, e, (i + h) % 2**64, d ^ b)
+    return weigh(a, b, c, d, e, a, b)
+
+
+ON_NUMBERS |= {"Many." + name: f for name, f in {
+    "weighSeven": ([A] * 7, weigh), "weighNine": ([A] * 9, weigh), "weighMost": ([A] * 21, weigh_most), "mixed": ([A] * 2, mixed), "busy": ([A] * 6, lambda a, b, c, d, e, f: div(a, (b + c * d) % 2**64)[0] + div(e, (f + 1) % 2**64)[1]), "lastOfMany": ([A] * 128, lambda *xs: (3 * xs[127] - xs[64]) % 2**64 ^ xs[0]), "remembers": ([A] * 2, remembers),
+    "inC": ([A] * 10, in_c), "usesC": ([A] * 8, uses_c),
+    "handsOn": ([A] * 9, lambda a, b, c, d, e, f, g, h, i: weigh(i, h, g, f, e, d, c, b, a) - weigh_most(a, a, b, a + b, c, 7, c ^ d, d, e, e, f, f >> 3, g, g, h, h, i, i, 0, a * i, b)),
+    "goRound": ([A] * 10 + [SMALL], go_round), "mostStay": ([A] * 9 + [SMALL], most_stay), "goesDown": ([A] * 8 + [lambda: random.randrange(12)], goes_down), "remembersSome": ([A] * 5 + [SMALL], remembers_some)}.items()}
 # These need so much of the stack that they run on the tall one, after everything else.
 TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
-DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
+DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Many.goesDown": lambda *xs: xs[-1], "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
 DEPENDS |= {"Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
             "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(True, n)[1] // 8), "Mutual.male": lambda n: -(-hofstadter(False, n)[1] // 8),
             "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
@@ -339,6 +403,7 @@ LOOKS = {"startOf": (1, nothing, lambda b: b[0]), "byteAt": (1, lambda b: (rando
          "peek": (1, nothing, lambda b: b[0]), "isNothing": (0, nothing, lambda b: not b), "sumFrom": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, start: (start + sum(b[i:])) % 256)}
 ON_A_BYTE = {"Flag.raise", "Flag.isRaised"}
 ON_TWO_BLOCKS = {"copyByte", "copyInto", "equal", "equalFrom", "dots", "dotted"}
+ON_FOUR_BLOCKS = {"Many.fourBytes"}
 
 
 def number(answer, want):
@@ -349,7 +414,7 @@ def number(answer, want):
 def check(codes, without, call, blocks_memory, same_memory, on):
     """Every function, 300 times each, except for the ones in `without`, which have no code for this chip. `call` calls the code with these numbers and comes back with the two registers for the answer. `blocks_memory` is what should be in
     memory at `BLOCKS`, and `same_memory` compares."""
-    exactly(codes, set(ON_NUMBERS) | set(TALL) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS, without, "on numbers and blocks")
+    exactly(codes, set(ON_NUMBERS) | set(TALL) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS | ON_FOUR_BLOCKS, without, "on numbers and blocks")
     codes = {name: code for name, code in codes.items() if name not in TALL}
     for name, (stacks, code) in codes.items():
         for _ in range(300):
@@ -360,6 +425,12 @@ def check(codes, without, call, blocks_memory, same_memory, on):
                 if name in DEPENDS:
                     stack = stacks[DEPENDS[name](*args)]
                 right = number(call(name, stack, code, *args), what(*args))
+            elif name in ON_FOUR_BLOCKS:
+                sizes = [random.randrange(1, 9) for _ in range(4)]
+                places = [random.randrange(SIZE - size + 1) for size in sizes]
+                i = random.randrange(10)
+                bytes_ = [blocks_memory[place + i] if i < size else 1000 for size, place in zip(sizes, places)]
+                right = number(call(name, stack, code, *(n for size, place in zip(sizes, places) for n in (size, BLOCKS + place)), i), weigh(*bytes_, i, 0, 1))
             elif name in ON_TWO_BLOCKS:
                 # Two blocks, one after the other, often with nothing in between.
                 size = random.randint(1, SIZE // 2)
@@ -457,7 +528,7 @@ def notes(data, name, head, first, last):
 
 
 # The heap itself, and then everything that uses it. One that only needs to know how much it asks for, or one that gets a block that somebody has.
-ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block", "Mutual.holdSmall", "Mutual.holdLarge"]
+ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "fourBlocks", "nineAndHeap", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block", "Mutual.holdSmall", "Mutual.holdLarge"]
 HAS_ONE = ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree", "another"]
 HEAP = {"make", *ASKS, *HAS_ONE}
 
@@ -560,6 +631,17 @@ def check_heap(heap_codes, without, call, blocks_memory, now, same_memory, on):
                 for b in held[::-1]:
                     model.back(*b)
                 got(what, run(what, len(sizes), H, stack=-(-len(sizes) // 8)), (sum(sizes), 1) if len(held) == len(sizes) else (0, 0))
+            elif what == "fourBlocks":
+                held = []
+                while len(held) < 4 and (b := model.new(n)) != (0, 0):
+                    held.append(b)
+                for b in held:
+                    model.back(*b)
+                got(what, run(what, n, H), (held[2 if held[0][0] < held[1][0] else 3][0], 1) if len(held) == 4 else (0, 0))
+            elif what == "nineAndHeap":
+                some, want = random.randbytes(8), model.new(n)
+                first_, last_ = ((x ^ 3 * y ^ 5 * z ^ 7 * u) % 256 for x, y, z, u in (some[:4], some[4:]))
+                keep(what, run(what, *some, n, H), want, bytes([first_, *zeros[1:15], last_, *zeros[16:]]))
             elif what == "isThereRoom":
                 one = model.new(n)
                 if one != (0, 0):
@@ -816,7 +898,7 @@ def longer(xs, ys):
 
 VALUES = {
     *("Values." + n for n in (
-        "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
+        "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
     *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
@@ -857,6 +939,17 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
             if name == "dot":
                 return [at_, place, x], x + sum(a * b for a, b in zip(xs, ys)), 0
             return [at_, place], {"longer": lambda: longer(xs, ys), "longer.sameLength": lambda: len(xs) == len(ys), "both": lambda: sum(xs) * sum(ys)}[name](), 40 * len(xs) + len(ys) if name != "longer.sameLength" else 0
+        if name == "triple":
+            lists = [word(20) for _ in range(3)]
+            return [*map(v.numbers, lists), x], x + sum(a * b + c for a, b, c in zip(*lists)), 0
+        if name == "firstOfEight":
+            lists = [random.choice([[], [], word(4)]) for _ in range(8)]
+            a, b, c, d, e, f, g, h = lists
+            if c or d:
+                others = c[1] ^ 4 if len(c) > 1 else x
+            else:
+                others = e[0] ^ 3 if e else f[0] ^ 2 if f else x
+            return [*map(v.numbers, lists), x], a[0] if a else h[0] ^ 1 if h else b[0] - g[0] if b and g else others, 0
         if name == "bytes":
             xs = [random.randrange(256) for _ in word()]
             return [v.list(xs, bare), x], x + sum(xs), 0
@@ -1824,6 +1917,7 @@ TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
 READING, READING_SIZE, FLOATS = ("cell", "in float", "nat", "in usize", "in answer", "in word"), 48, ("list", "float")
 SLICE = ("cell", "text", "nat", "nat")
+OF_NINE, OF_NINE_SIZE = ("cell", *["nat"] * 8, "text"), 80
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
 not_zero = lambda x: [x] if x else ("error", "zero")
@@ -1869,6 +1963,21 @@ def open_counts(xs, k):
 
 def open_room(xs, k):
     return sum(number_room(n + 2, words_of(n) + 1) for n in open_counts(xs, k))
+
+
+def weave(n, *xs):
+    """One from each list in turn, `n` in all. The first one that has nothing left ends it."""
+    out = []
+    for _ in range(n):
+        first, *xs = xs
+        if not first:
+            return out + xs[0] + xs[1]
+        out, xs = out + first[:1], [*xs, first[1:]]
+    return out + xs[0]
+
+
+def mixed_bits(a, b, c, d, e, f, g, x):
+    return ((a ^ x) & b | c) ^ (d & (e | (f ^ g)))
 
 
 MAKES = {
@@ -2177,6 +2286,13 @@ MAKES = {
     "lastValue": ([FLOATS, "bare float"], "float", lambda xs, y: xs[-1] if xs else y, lambda xs, y: BOX * (len(xs) + 1), None),
     "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
     "bothMaps": ([WORDS], WORDS, lambda xs: [x // 2 + 1 for x in xs], lambda xs: 2 * (CONS + BOX) * len(xs), 0),
+    # With more numbers than there are registers for them.
+    "eightNumbers": (["nat"] * 8, NATS, lambda a, b, c, d, e, f, g, h: [h, a + b, c, d * e, f, g], lambda a, b, c, d, e, f, g, h: 6 * CONS + sum_room(a, b) + product_room(d, e), None),
+    "joinSeven": (["text"] * 7, "text", lambda *xs: xs[-1] + "".join(xs[:-1]), lambda *xs: joins(xs[-1], *xs[:-1]), None),
+    "weave": (["nat"] + [NATS] * 7, NATS, weave, lambda n, *xs: CONS * (n + max(map(len, xs))), None),
+    "keepsMany": (["bare word"] * 7 + [WORDS], WORDS, lambda *k: [mixed_bits(*k[:7], x) for x in k[7]], lambda *k: (CONS + BOX) * len(k[7]), 0),
+    "Big.turn": ([OF_NINE], OF_NINE, lambda x: (*x[1:8], x[0], x[8]), lambda x: OF_NINE_SIZE, 0),
+    "nineIn": (["nat"] * 8 + ["text"], OF_NINE, lambda a, b, *xs: (b, a, *xs), lambda *xs: OF_NINE_SIZE, None),
     # These five aren't from the namespace `Tests.Making`.
     "refund": (["nat", "nat"], ("option", "nat"), lambda paid, price: (paid - price,) if price <= paid else None, lambda paid, price: 16 + number_room(paid, words_of(paid)), None),
     "Values.noMark": ([WORDS], "answer", lambda xs: int(not xs), lambda xs: 0, 0), "forget": ([BYTES], BYTES, lambda xs: [], lambda xs: 0, 0), "leaveIt": ([BYTES], BYTES, lambda xs: xs, lambda xs: 0, 0),
@@ -2591,6 +2707,9 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 if name in ("Making.ask", "Making.askSmall"):
                     xs[0] = random.randrange(7)
                     xs[-1] = random.choice([xs[-1], xs[1], xs[1] + 1, abs(xs[1] - 1)]) if name == "Making.ask" else random.choice([xs[-1], 999, 1000, 1001, 2000])
+                if name == "Making.weave":
+                    # Mostly it gets as far as some list that has nothing left.
+                    xs[0] = random.randrange(24)
                 if name == "Making.intAsk":
                     xs = [random.randrange(7), xs[1], random.choice([xs[2], xs[1], xs[1] - 1, -xs[1]])]
                 if name == "Making.turnFront":
@@ -3091,6 +3210,8 @@ FRESH = {
     "later": (["nat"], ("option", "new"), lambda k: (lambda x: lambda _: x - k if k <= x else ("error", "no"),), ["nat", "world"], ("or error", "nat")),
     "halfAll": ([NATS], ("or error", NATS), lambda ks: [k // 2 for k in ks] if all(ks) else ("error", "no"), [], None),
     "halfFirst": ([NATS], ("or error", "nat"), lambda ks: next((k // 2 for k in ks if k), ("error", "no")), [], None),
+    # With three numbers to remember.
+    "threeKept": (["bare word"] * 3, ("option", "new"), lambda a, b, c: (lambda x: (a ^ x) & b | c,), ["word"], "word"),
     # What the functions in `TAKES` want to get.
     "below": (["nat"], ("option", "new"), lambda k: (lambda x: int(x < k),), ["nat"], "answer"),
     "listFirst": (["nat"], ("option", "new"), lambda k: (lambda xs: lambda x: [x + k] + xs,), [NATS, "nat"], NATS),

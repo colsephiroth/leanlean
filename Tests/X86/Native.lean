@@ -1,4 +1,5 @@
 import Tests.X86.Choices
+import Tests.X86.Many
 import Tests.X86.New
 import Tests.X86.Numbers
 import Tests.X86.NativeValues
@@ -34,6 +35,13 @@ use_compiled eightyOneTimes
 
 use_compiled triple
 use_compiled ones
+
+/-! Lean's own compiler puts more than six arguments on the stack the way C does. So this also says that we look for them in the same places. -/
+
+use_compiled Many.weighSeven
+use_compiled Many.weighNine
+use_compiled Many.weighMost
+use_compiled Many.handsOn
 
 /-! `polynomial` calls C. That has to be said here once more. -/
 
@@ -245,6 +253,9 @@ def changes (name : String) (least : Nat) (f : (a : ByteArray) → least < a.siz
     else throw (.userError "too short")
   IO.println s!"{name}: right for {tries} arrays"
 
+/-- What the functions with many arguments should give, from a list of them. -/
+def weighed (xs : List UInt64) : UInt64 := (xs.zip [1, 3, 5, 7, 11, 13, 17, 19, 23]).foldl (fun s (x, k) => s + k * x) 0
+
 def main : IO Unit := do
   IO.setRandSeed 1
   let mut lies := 0
@@ -265,6 +276,15 @@ def main : IO Unit := do
   IO.println "nineTimes, thirteenTimes, eightyOneTimes, which call other functions, and polynomial, which calls C: right for 100000 numbers"
   IO.println "triple and ones, which multiply and work with bits: right for 100000 numbers"
   check "the test itself: the wrong bytes" (lies > 99000)
+  for _ in [0:20000] do
+    let [a, b, c, d, e, f, g, h, i] ← (List.range 9).mapM fun _ => number | throw <| .userError "nine numbers"
+    let nine := [a, b, c, d, e, f, g, h, i]
+    let most (l : List UInt64) := weighed (l.take 7) + 29 * weighed ((l.drop 7).take 7) + 31 * weighed (l.drop 14)
+    check "weighSeven" (Many.weighSeven a b c d e f g == weighed (nine.take 7))
+    check "weighNine" (Many.weighNine a b c d e f g h i == weighed nine)
+    check "weighMost" (Many.weighMost a b c d e f g h i a c e g i b d f h c b a == most [a, b, c, d, e, f, g, h, i, a, c, e, g, i, b, d, f, h, c, b, a])
+    check "handsOn" (Many.handsOn a b c d e f g h i == weighed nine.reverse - most [a, a, b, a + b, c, 7, c ^^^ d, d, e, e, f, f >>> 3, g, g, h, h, i, i, 0, a * i, b])
+  IO.println "weighSeven, weighNine, weighMost, handsOn, with up to 21 arguments: right for 20000 lots of numbers"
   for _ in [0:1000] do
     let a ← bytes 3
     if h : 2 < a.size then

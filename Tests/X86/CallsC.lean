@@ -147,7 +147,7 @@ theorem is_a_real_call (real : RealChip) (r : real.Rest) (ready : real.ready r) 
     (loaded : ∀ i (h : i < code.length), (tryReal code).2 (0 + BitVec.ofNat 64 i) = code[i]) (slip : wordAt (tryReal code).2 296 = 100) :
     Call (linuxOn real) code 0 100 (5 : UInt64) (((tryReal code).1, r), (tryReal code).2) := by
   refine ⟨loaded, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, ⟨⟨fun _ _ => rfl, slip⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code short,
-    fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
+    fun _ h => (Nat.not_lt_zero _ (((onReal real).free (x := (5 : UInt64)) (show 1 ≤ 6 by decide)).1 h)).elim, fun _ _ => trivial, trivial⟩
   match i, hi with | 0, _ => rfl
 
 /-- If it comes back with something other than `y`, then no real chip makes it right. -/
@@ -195,7 +195,7 @@ theorem keeps_notes (real : RealChip) (r : real.Rest) (ready : real.ready r) : �
     show real.chip.writes (((runs 1 (tryReal keepsNotes)).1, r), (runs 1 (tryReal keepsNotes)).2) 400
     simp only [RealChip.chip, is]
     exact stores_of (by decide +kernel : storesAt (runs 1 (tryReal keepsNotes)).1 (.store rcx 0 rdi) 400 = true))
-  exact w.elim (·.elim (fun h => h rfl) (Nat.not_lt_zero _)) id
+  exact w.elim (·.elim (fun h => h rfl) fun h => Nat.not_lt_zero _ (((onReal real).free (x := (5 : UInt64)) (show 1 ≤ 6 by decide)).1 h)) id
 
 /-! ## C with small numbers
 
@@ -216,7 +216,7 @@ theorem plain_bytes_leave_something (real : RealChip) (r : real.Rest) (ready : r
   have call : Call (linuxOn real) lowBytePlain 0 100 (300 : UInt64) (((try300 lowBytePlain).1, r), (try300 lowBytePlain).2) := by
     refine ⟨(by decide +kernel : ∀ i (h : i < lowBytePlain.length), (try300 lowBytePlain).2 (0 + BitVec.ofNat 64 i) = lowBytePlain[i]), rfl, ⟨fun i hi => ?_, nofun, nofun⟩,
       ⟨⟨fun _ _ => rfl, (by decide +kernel : wordAt (try300 lowBytePlain).2 296 = 100)⟩, (by decide : (296 : Word).toNat % 16 = 8), ready⟩, fun _ h => absurd rfl h, outside_code (by decide),
-      fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => trivial, trivial⟩
+      fun _ h => (Nat.not_lt_zero _ (((onReal real).free (x := (300 : UInt64)) (show 1 ≤ 6 by decide)).1 h)).elim, fun _ _ => trivial, trivial⟩
     match i, hi with | 0, _ => rfl
   obtain ⟨t, run, back, has, -⟩ := (trust 300).answers _ _ _ call
   have stop {u : real.chip.S} (h : u.1.1.pc = 100) : ((linuxOn real).until 100).step u = none := ite_eq_left (c := (linuxOn real).BackAt 100 u) h
@@ -301,11 +301,6 @@ c_code other stack 0 := "uint64_t other(unsigned __int128 x) { return x; }"
 /-- error: 'other' gets a 'struct rows'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
 #guard_msgs in
 c_code other stack 0 := "struct rows { uint8_t* row[2]; }; uint64_t other(struct rows x) { return x.row[1] - x.row[0]; }"
-
-@[noinline] def seven (a b c d e f g : UInt64) : UInt64 := a ^^^ b ^^^ c ^^^ d ^^^ e ^^^ f ^^^ g
-/-- error: 'Tests.X86.seven' gets 7 numbers, and so far I can only hand over 6. -/
-#guard_msgs in
-c_code seven stack 0 := "uint64_t seven(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f, uint64_t g) { return a ^ b ^ c ^ d ^ e ^ f ^ g; }"
 
 /-! The number of numbers isn't enough. A part of a structure can also be of a kind that nothing here knows, and then there's an error too. -/
 
@@ -540,13 +535,13 @@ theorem neg_is_new {c : Core} {m : Mem 64} (is : IsNeg c m) : here c m = none :=
 theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.code x (negative x) := by
   let K := onReal knowsNeg
   have go {place back : Word} {s : knowsNeg.chip.S} (call : Call (linuxOn knowsNeg) negative.code place back x s) :
-      Path (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack s.1 0 a)
+      Path (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).Free x s.1 0 a)
         (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip s.1 a) s
         ((((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1, ()), s.2) := by
     obtain ⟨⟨c, ⟨⟩⟩, m⟩ := s
-    have room : Room negative.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack (c, ()) 0 a)
+    have room : Room negative.code place (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).Free x (c, ()) 0 a)
         (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip (c, ()) a) :=
-      ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ h).elim⟩
+      ⟨fun _ h => .inl h, fun a h => h.elim (absurd rfl) fun h => (Nat.not_lt_zero _ ((K.free (x := x) (show 1 ≤ 6 by decide)).1 h)).elim⟩
     have l : Loaded asChip negative.code place c m := ⟨call.loaded, call.called.1.1, Nat.one_dvd _⟩
     have pc : c.pc = place := call.begins
     have sits (a b : List Byte) (part : List Byte) (e : negative.code = a ++ (part ++ b)) : Sits negative.code part a.length := ⟨a, b, e, rfl⟩
@@ -566,7 +561,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
       have at_ (k : Nat) (hk : k < 3) := same (c₁.pc + BitVec.ofNat 64 k) (near _ (in_row _ 3 k hk))
       have h0 : m c₁.pc = m' c₁.pc := by simpa using at_ 0 (by decide)
       exact ⟨h0 ▸ is.1, (at_ 1 (by decide)) ▸ is.2.1, (at_ 2 (by decide)) ▸ is.2.2⟩
-    have fine : Fine (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).stack (c, ()) 0 a)
+    have fine : Fine (linuxOn knowsNeg) (row place negative.code.length) (fun a => (Passed.memory x).Has a ∨ (linuxOn knowsNeg).Free x (c, ()) 0 a)
         (fun a => row place negative.code.length a ∨ Passed.Lends x a ∨ (linuxOn knowsNeg).slip (c, ()) a) ((c₁, ()), m) := by
       refine ⟨near _ (by have := in_row c₁.pc 3 0 (by decide); simpa using this), by rw [step is]; rfl, ?_, ?_, ?_⟩
       · rintro ⟨_, m'⟩ ⟨rfl, same⟩ t es st a _
@@ -584,7 +579,7 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
   have home {place back : Word} {s : knowsNeg.chip.S} (call : Call (linuxOn knowsNeg) negative.code place back x s) :
       ((neg (s.1.1.exec s.2 (.mov rax rdi)).1).exec s.2 .ret).1.pc = back := call.called.1.2
   refine ⟨fun place back s call => ⟨_, ((go call).whole (home call) call.outside).1, home call, ⟨fun i hi => ?_, nofun, nofun⟩, fun _ _ _ => rfl, ⟨rfl, fun q hq => ?_⟩, trivial⟩,
-    fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, (by decide : 1 ≤ 6),
+    fun place back s call => ((go call).whole (home call) call.outside).2.1, fun _ h => absurd rfl h, rfl, .regs (by decide : 1 ≤ 6),
     fun place back s call => ((go call).whole (home call) call.outside).2.2, by decide, ⟨trivial, trivial⟩, trivial⟩
   · match i, hi with
     | 0, _ =>

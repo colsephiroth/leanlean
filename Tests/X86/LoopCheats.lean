@@ -253,7 +253,8 @@ theorem is_a_call_to_sum (code : List Byte) (short : code.length ≤ 100) (n sta
     Call linux code 0 100 n (callWith code (BitVec.ofNat 64 n) 0) stack := by
   refine ⟨testMem_loaded short, rfl, ⟨fun i hi => ?_, nofun, nofun⟩, slip_is_right short _ 0, fun _ h => absurd rfl h, outside_code short, fun a h => ?_, fun _ _ => trivial, trivial⟩
   · match i, hi with | 0, _ => rfl
-  · have h : 0 < depth 300 a ∧ depth 300 a ≤ stack := by
+  · have h := (onLinux.free (x := n) (show 1 ≤ 6 by decide)).1 h
+    have h : 0 < depth 300 a ∧ depth 300 a ≤ stack := by
       have := (row_depth (sp := 300) (a := a) (Nat.le_refl stack) (by omega)).1 h; omega
     refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < code.length := h'
@@ -277,7 +278,8 @@ theorem needs_96 (stack : Nat) (less : stack < 96) : ¬ Returns linux sumTo.code
   have ⟨run, goes, writes⟩ := goes_96_deep
   rcases safe.never_writes run goes 204 writes with (h | h) | h
   · exact h rfl
-  · have h : (204 - (300 - BitVec.ofNat 64 stack) : Word).toNat < stack := h
+  · have h := (onLinux.free (x := (3 : Nat)) (show 1 ≤ 6 by decide)).1 h
+    have h : (204 - (300 - BitVec.ofNat 64 stack) : Word).toNat < stack := h
     simp [BitVec.toNat_sub] at h; omega
   · exact h
 

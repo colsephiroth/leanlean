@@ -1,6 +1,7 @@
 import Tests.Random
 import LeanLean
 import Tests.Functions
+import Tests.Many
 import Tests.New
 import Tests.Values
 import Tests.Handed
@@ -180,14 +181,14 @@ elab "called_on " chip:ident : term => do
     rows := rows.push (← mkAppM ``Called.mk #[toExpr kind, toExpr (".".intercalate (short.map toString)), toExpr (plain.foldl (· ++ ·) .anonymous), mkConst (f ++ `code), block, stack])
   mkListLit (mkConst ``Called) rows.toList
 
-/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep` and `upTo` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
+/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep`, `upTo` and `Many.goesDown` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def Called.stacks (c : Called) : String :=
   let small : List (List Nat) :=
     -- For one that nobody proved to end, the second number says how many calls there may be inside of each other.
     if (`Tests.Ending).isPrefixOf c.function then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, m + n + 2]
     -- And here it's the only one that matters: 0, 8, 16 and so on.
     else if (`Tests.Partly).isPrefixOf c.function || (`Tests.Mutual).isPrefixOf c.function then (List.range 24).map fun n => List.replicate 9 (8 * n)
-    else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo] then (List.range 100).map fun n => [n]
+    else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo, ``Many.goesDown] then (List.range 100).map fun n => [n]
     else if c.function = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if c.function ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if c.kind = "value" then (List.range 40).map fun n => [n]
