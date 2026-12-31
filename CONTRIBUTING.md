@@ -55,11 +55,11 @@ lake build                 # everything, with every proof
 
 If `lake build` finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms.
 
-The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, and for the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 to 2.3 GHz), starting from nothing. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
-| [the demo](README.md#try-it), with the compiler and what else it needs | 7 minutes | 3 GB | 1.1 GB |
+| [the demo](README.md#try-it), with the compiler and what else it needs | 7 minutes | 7 GB | 1.1 GB |
 | `lake build`, with con-leche going over every proof at the end | 40 to 50 minutes | 9 to 11 GB | 6 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. If memory is short, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
