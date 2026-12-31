@@ -2,7 +2,9 @@
 
 **LeanLean is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
 
-Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change. The first big test is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
+Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change.
+
+The goal is to write any kind of software in Lean, and have all of it formally verified. The end goal is to look at the LeanLean website, rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeanLean. The big first step is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
 Everything made with Claude Duet.
 
