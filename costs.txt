@@ -503,6 +503,10 @@ Tests.Making.Big.turn | 2753 | 304 | 80
 Tests.Making.Big.turn.arm | 2716 | 320 | 80
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
+Tests.Making.Dot.both | 2003 | 208 | 48
+Tests.Making.Dot.both.arm | 1968 | 224 | 48
+Tests.Making.Dot.turned | 2386 | 240 | 24
+Tests.Making.Dot.turned.arm | 2356 | 256 | 24
 Tests.Making.EvenOdd.count | 7657 | 496 | Tests.Making.EvenOdd.count.room n d: 24 and a block for a number, if it's too big for a word
 Tests.Making.EvenOdd.count.arm | 10540 | 768 | Tests.Making.EvenOdd.count.arm.room n d: 24 and a block for a number, if it's too big for a word
 Tests.Making.Job.add | 2805 | 256 | 56
@@ -529,6 +533,14 @@ Tests.Making.Reading.weighed | 2511 | 256 | 48
 Tests.Making.Reading.weighed.arm | 2608 | 272 | 48
 Tests.Making.Shelf.put | 4241 | 288 | Tests.Making.Shelf.put.room s x: 56 and 2 blocks for arrays
 Tests.Making.Shelf.put.arm | 5336 | 368 | Tests.Making.Shelf.put.arm.room s x: 56 and 2 blocks for arrays
+Tests.Making.Stroke.again | 5525 | 512 | Tests.Making.Stroke.again.room s: 32 and a block for a number, if it's too big for a word
+Tests.Making.Stroke.again.arm | 6568 | 768 | Tests.Making.Stroke.again.arm.room s: 32 and a block for a number, if it's too big for a word
+Tests.Making.Stroke.apart | 2089 | 224 | 48
+Tests.Making.Stroke.apart.arm | 1976 | 240 | 48
+Tests.Making.Stroke.as | 3290 | 256 | 32
+Tests.Making.Stroke.as.arm | 2992 | 272 | 32
+Tests.Making.Stroke.beside | 3257 | 208 | 80
+Tests.Making.Stroke.beside.arm | 3532 | 224 | 80
 Tests.Making.Task.late | 2179 | 272 | 16
 Tests.Making.Task.late.arm | 2332 | 304 | 16
 Tests.Making.Task.turn | 2395 | 240 | 24
@@ -620,6 +632,8 @@ Tests.Making.commonest | 5906 | 624 | Tests.Making.commonest.room a b: a block f
 Tests.Making.commonest.arm | 7852 | 1024 | Tests.Making.commonest.arm.room a b: a block for a number, if it's too big for a word for each turn of `commonest` and 24 at its end
 Tests.Making.copies | 4536 | 64 * n + 480 | Tests.Making.copies.room n x: 24 and a block for a number, if it's too big for a word for each turn of `copies`
 Tests.Making.copies.arm | 5968 | 64 * n + 752 | Tests.Making.copies.arm.room n x: 24 and a block for a number, if it's too big for a word for each turn of `copies`
+Tests.Making.corner | 294 | 32 | 24
+Tests.Making.corner.arm | 244 | 32 | 24
 Tests.Making.countA | 6713 | 544 | Tests.Making.countA.room s: 32 and a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `eachLetter`, and it always fails if a number gets too big for a word
 Tests.Making.countA.arm | 9324 | 864 | Tests.Making.countA.arm.room s: 32 and a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `eachLetter`, and it always fails if a number gets too big for a word
 Tests.Making.countTo | 6016 | 528 | Tests.Making.countTo.room n: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `pushRange`
@@ -809,6 +823,8 @@ Tests.Making.letterOrA | 2755 | 208 | 16
 Tests.Making.letterOrA.arm | 3064 | 224 | 16
 Tests.Making.letterThere | 2828 | 208 | 16
 Tests.Making.letterThere.arm | 3140 | 224 | 16
+Tests.Making.letters | 2103 | 48 * ss.length + 208 | Tests.Making.letters.room ss: 24 for each turn of `letters`
+Tests.Making.letters.arm | 2168 | 48 * ss.length + 224 | Tests.Making.letters.arm.room ss: 24 for each turn of `letters`
 Tests.Making.lettersFrom | 2894 | 64 * (s.utf8ByteSize - p.byteIdx) + 208 | Tests.Making.lettersFrom.room s p: 24 for each turn of `lettersFrom`, and it always fails if a number gets too big for a word
 Tests.Making.lettersFrom.arm | 3264 | 80 * (s.utf8ByteSize - p.byteIdx) + 224 | Tests.Making.lettersFrom.arm.room s p: 24 for each turn of `lettersFrom`, and it always fails if a number gets too big for a word
 Tests.Making.lines | 3798 | 48 * xs.length + 368 | Tests.Making.lines.room xs: 40 and 2 blocks for strings for each turn of `lines` and 40 at its end
@@ -849,6 +865,8 @@ Tests.Making.noDivisors | 9758 | 672 | Tests.Making.noDivisors.room n: 4 blocks 
 Tests.Making.noDivisors.arm | 14992 | 1104 | Tests.Making.noDivisors.arm.room n: 4 blocks for numbers that are too big for a word for each turn of `eachNumber` and a block for a number, if it's too big for a word at its end
 Tests.Making.noReading | 1862 | 192 | 72
 Tests.Making.noReading.arm | 1872 | 208 | 72
+Tests.Making.noStroke | 1953 | 192 | 56
+Tests.Making.noStroke.arm | 1928 | 208 | 56
 Tests.Making.noZ | 5774 | 528 | Tests.Making.noZ.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
 Tests.Making.noZ.arm | 8016 | 832 | Tests.Making.noZ.arm.room xs: 24 once, a block for a number, if it's too big for a word for each turn of `eachItem` and 24 at its end
 Tests.Making.nones | 5734 | 528 | Tests.Making.nones.room n: 32 once, a block for an array and a block for a number, if it's too big for a word for each turn of `pushTimes`
@@ -983,6 +1001,8 @@ Tests.Making.stillToCome | 4 | 0 | 0
 Tests.Making.stillToCome.arm | 8 | 0 | 0
 Tests.Making.stretch? | 2533 | 208 | 40
 Tests.Making.stretch?.arm | 2844 | 224 | 40
+Tests.Making.stroke | 582 | 48 | 32
+Tests.Making.stroke.arm | 488 | 48 | 32
 Tests.Making.sumOf | 4438 | 48 * xs.length + 496 | Tests.Making.sumOf.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
 Tests.Making.sumOf.arm | 5840 | 48 * xs.length + 752 | Tests.Making.sumOf.arm.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
 Tests.Making.sums | 7119 | max (48 + (80 * xs.length + 512)) 528 | Tests.Making.sums.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
@@ -1522,7 +1542,21 @@ Tests.Values.Hashed.isDeep | 29 | 0 | 0
 Tests.Values.Hashed.isDeep.arm | 28 | 0 | 0
 Tests.Values.Hashed.size | 28 | 0 | 0
 Tests.Values.Hashed.size.arm | 28 | 0 | 0
+Tests.Values.Key.high | 84 | 0 | 0
+Tests.Values.Key.high.arm | 60 | 0 | 0
+Tests.Values.Key.isStop | 121 | 0 | 0
+Tests.Values.Key.isStop.arm | 88 | 0 | 0
+Tests.Values.Key.less | 248 | 0 | 0
+Tests.Values.Key.less.arm | 184 | 0 | 0
+Tests.Values.Key.sum | 276 | 16 | 0
+Tests.Values.Key.sum.arm | 200 | 16 | 0
+Tests.Values.Key.which | 100 | 0 | 0
+Tests.Values.Key.which.arm | 72 | 0 | 0
 Tests.Values.Labeled.get | 8 | 0 | 0
+Tests.Values.Marks.count | 176 | 0 | 0
+Tests.Values.Marks.count.arm | 136 | 0 | 0
+Tests.Values.Marks.width | 186 | 0 | 0
+Tests.Values.Marks.width.arm | 144 | 0 | 0
 Tests.Values.Meters.add | 7 | 0 | 0
 Tests.Values.Meters.add.arm | 8 | 0 | 0
 Tests.Values.Meters.add.tiny | 7 | 0 | 0
