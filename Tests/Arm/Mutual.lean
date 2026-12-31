@@ -24,6 +24,8 @@ compile_def Rose.turned for arm
 compile_def allTurned for arm
 compile_def Term.text for arm
 compile_def Args.text for arm
+compile_def there for arm
+compile_def back for arm
 compile_def holdSmall for arm
 compile_def holdLarge for arm
 

@@ -96,6 +96,20 @@ def Args.text (args : Args) : String := match args with
   | .more t rest => t.text ++ ", " ++ rest.text
 end
 
+/-! ## With more numbers than registers -/
+
+/-! The numbers trade places on the way, so each call puts all of them somewhere else on the stack. -/
+mutual
+def there (a b c d e f g h n : Nat) : UInt64 :=
+  match n with
+  | 0 => .wrappingAdd (.wrappingMul (.ofNat (a % 1000)) 3) (.ofNat (h % 1000))
+  | n + 1 => .wrappingAdd (back b c d e f g h a n) 1
+def back (a b c d e f g h n : Nat) : UInt64 :=
+  match n with
+  | 0 => .wrappingAdd (.wrappingMul (.ofNat (b % 1000)) 5) (.ofNat (g % 1000))
+  | n + 1 => .wrappingMul (there h g f e d c b a n) 7
+end
+
 /-! ## Asking for memory -/
 
 /-! Each of them holds a block while the other one runs, and then it goes back. -/

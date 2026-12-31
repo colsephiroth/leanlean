@@ -203,7 +203,18 @@ def nested(n, m):
 
 # Functions that call each other. For the first ones, what gets smaller is an argument.
 SMALL = lambda: random.randrange(41)
+FEW = lambda: random.randrange(25)
+
+
+def trade(there, xs, n):
+    """`Mutual.there` and `Mutual.back`: eight numbers that trade places on the way."""
+    if n == 0:
+        return (xs[0] % 1000 * 3 + xs[7] % 1000) if there else (xs[1] % 1000 * 5 + xs[6] % 1000)
+    return ((trade(False, xs[1:] + xs[:1], n - 1) + 1) if there else trade(True, xs[::-1], n - 1) * 7) % 2**64
+
+
 ON_NUMBERS |= {
+    "Mutual.there": ([A] * 8 + [FEW], lambda *xs: trade(True, xs[:8], xs[8])), "Mutual.back": ([A] * 8 + [FEW], lambda *xs: trade(False, xs[:8], xs[8])),
     "Mutual.even": ([SMALL], lambda n: int(n % 2 == 0)), "Mutual.odd": ([SMALL], lambda n: n % 2), "Mutual.evens": ([SMALL] * 2, lambda n, m: int(n % 2 == m % 2 == 0)),
     "Mutual.mix": ([A], mix), "Mutual.first": ([A, SMALL], first), "Mutual.second": ([A, SMALL, A], second), "Mutual.third": ([A, SMALL], third), "Mutual.left": ([A, SMALL], zigzag), "Mutual.right": ([A, SMALL], zigzag),
     "Mutual.female": ([lambda: random.randrange(16)], lambda n: hofstadter(True, n)[0]), "Mutual.male": ([lambda: random.randrange(16)], lambda n: hofstadter(False, n)[0]),
@@ -345,7 +356,7 @@ ON_NUMBERS |= {"Many." + name: f for name, f in {
 TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
 DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Many.goesDown": lambda *xs: xs[-1], "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
-DEPENDS |= {"Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
+DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *xs: -(-xs[-1] // 8), "Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
             "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(True, n)[1] // 8), "Mutual.male": lambda n: -(-hofstadter(False, n)[1] // 8),
             "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
 
