@@ -63,13 +63,13 @@ example (k : Nat) (n m : UInt64) : nested.within k n m = (nested.together k).1 n
 /-! ## What it says no to -/
 
 mutual
-partial def here (n : UInt64) : UInt64 := there (n / 2)
-partial def there (n : UInt64) : UInt64 := here (n.wrappingAdd 1)
+partial def tick (n : UInt64) : UInt64 := tock (n / 2)
+partial def tock (n : UInt64) : UInt64 := tick (n.wrappingAdd 1)
 end
 /--
-error: 'Tests.Mutual.here' and 'Tests.Mutual.there' call each other on every way through, so no call of them ever ends, and a claim about the calls that end would say nothing.
+error: 'Tests.Mutual.tick' and 'Tests.Mutual.tock' call each other on every way through, so no call of them ever ends, and a claim about the calls that end would say nothing.
 -/
 #guard_msgs in
-compile_def here
+compile_def tick
 
 end Tests.Mutual

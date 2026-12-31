@@ -1061,6 +1061,66 @@ Tests.Many.weighNine | 355 | 120 | 0
 Tests.Many.weighNine.arm | 252 | 128 | 0
 Tests.Many.weighSeven | 168 | 32 | 0
 Tests.Many.weighSeven.arm | 76 | 0 | 0
+Tests.Mutual.Args.text | 13913 | 48 * LeanLean.deep args + 720 | Tests.Mutual.Term.text.making_text.room args: 40 and 2 blocks for strings for each turn of `text` and 40 at its end, 184 and 4 blocks for strings for each turn of `text` and 104 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Mutual.Args.text.arm | 19612 | 48 * LeanLean.deep args + 1136 | Tests.Mutual.Term.text.arm.making_text.room args: 40 and 2 blocks for strings for each turn of `text` and 40 at its end, 184 and 4 blocks for strings for each turn of `text` and 104 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
+Tests.Mutual.Rose.total | 4638 | 64 * LeanLean.deep t + 496 | Tests.Mutual.Rose.total.room t sum: 0 for each turn of `total` and a block for a number, if it's too big for a word at its end, 0 for each turn of `totals`
+Tests.Mutual.Rose.total.arm | 6172 | 80 * LeanLean.deep t + 752 | Tests.Mutual.Rose.total.arm.room t sum: 0 for each turn of `total` and a block for a number, if it's too big for a word at its end, 0 for each turn of `totals`
+Tests.Mutual.Rose.turned | 5703 | 48 * LeanLean.deep t + 480 | Tests.Mutual.Rose.turned.room t: 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end, 24 for each turn of `allTurned`
+Tests.Mutual.Rose.turned.arm | 7616 | 64 * LeanLean.deep t + 752 | Tests.Mutual.Rose.turned.arm.room t: 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end, 24 for each turn of `allTurned`
+Tests.Mutual.Term.text | 13913 | 48 * LeanLean.deep t + 720 | Tests.Mutual.Term.text.room t: 184 and 4 blocks for strings for each turn of `text` and 104 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end, 40 and 2 blocks for strings for each turn of `text` and 40 at its end
+Tests.Mutual.Term.text.arm | 19612 | 48 * LeanLean.deep t + 1136 | Tests.Mutual.Term.text.arm.room t: 184 and 4 blocks for strings for each turn of `text` and 104 and a block for a string at its end, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end, 40 and 2 blocks for strings for each turn of `text` and 40 at its end
+Tests.Mutual.addUp | 10060 | 80 * k + 656 | Tests.Mutual.addUp.room fuel xs k ends: 0 for each turn of `addUp`, 24 and 2 blocks for numbers that are too big for a word for each turn of `loop` and 16 at its end
+Tests.Mutual.addUp.arm | 15172 | 80 * k + 1040 | Tests.Mutual.addUp.arm.room fuel xs k ends: 0 for each turn of `addUp`, 24 and 2 blocks for numbers that are too big for a word for each turn of `loop` and 16 at its end
+Tests.Mutual.allTurned | 5703 | 48 * LeanLean.deep ts + 480 | Tests.Mutual.Rose.turned.making_allTurned.room ts out: 24 for each turn of `allTurned`, 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end
+Tests.Mutual.allTurned.arm | 7616 | 64 * LeanLean.deep ts + 752 | Tests.Mutual.Rose.turned.arm.making_allTurned.room ts out: 24 for each turn of `allTurned`, 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end
+Tests.Mutual.couple | 220 | 32 + 32 * k | 0
+Tests.Mutual.couple.arm | 292 | max (16 + 32 * k) (32 + 32 * k) | 0
+Tests.Mutual.even | 102 | 32 * n | 0
+Tests.Mutual.even.arm | 120 | 16 * n | 0
+Tests.Mutual.evens | 209 | max (32 + 32 * n) (32 + 32 * m) | 0
+Tests.Mutual.evens.arm | 268 | max (32 + 16 * n) (32 + 16 * m) | 0
+Tests.Mutual.everyOther | 2639 | 48 * xs.length + 272 | Tests.Mutual.everyOther.room xs: 24 for each turn of `everyOther`, 0 for each turn of `theOthers`
+Tests.Mutual.everyOther.arm | 2968 | 48 * xs.length + 304 | Tests.Mutual.everyOther.arm.room xs: 24 for each turn of `everyOther`, 0 for each turn of `theOthers`
+Tests.Mutual.female | 166 | 32 * k | 0
+Tests.Mutual.female.arm | 208 | 32 * k | 0
+Tests.Mutual.first | 432 | 48 * (2 * n) + 32 | 0
+Tests.Mutual.first.arm | 512 | 48 * (2 * n) + 32 | 0
+Tests.Mutual.holdLarge | 1772 | 48 * n + 136 | ?
+Tests.Mutual.holdLarge.arm | 2360 | 48 * n + 160 | ?
+Tests.Mutual.holdSmall | 1772 | 48 * n + 136 | ?
+Tests.Mutual.holdSmall.arm | 2360 | 48 * n + 160 | ?
+Tests.Mutual.left | 105 | 32 * (2 * n + 1) | 0
+Tests.Mutual.left.arm | 148 | 32 * (2 * n + 1) | 0
+Tests.Mutual.male | 166 | 32 * k | 0
+Tests.Mutual.male.arm | 208 | 32 * k | 0
+Tests.Mutual.mix | 24 | 0 | 0
+Tests.Mutual.mix.arm | 20 | 0 | 0
+Tests.Mutual.nested | 107 | 48 * k | 0
+Tests.Mutual.nested.arm | 180 | 48 * k | 0
+Tests.Mutual.odd | 102 | 32 * n | 0
+Tests.Mutual.odd.arm | 120 | 16 * n | 0
+Tests.Mutual.read | 7640 | 48 * k + 288 | Tests.Mutual.read.room xs k ⋯: 40 for each turn of `read` and 40 at its end, 72 for each turn of `readAll` and 24 at its end
+Tests.Mutual.read.arm | 10188 | 48 * k + 320 | Tests.Mutual.read.arm.room xs k ⋯: 40 for each turn of `read` and 40 at its end, 72 for each turn of `readAll` and 24 at its end
+Tests.Mutual.readAll | 7640 | 48 * k + 288 | Tests.Mutual.read.run.making_readAll.room✝ [anonymous] { calls := k } ⋯ ⋯: 72 for each turn of `readAll` and 24 at its end, 40 for each turn of `read` and 40 at its end
+Tests.Mutual.readAll.arm | 10188 | 48 * k + 320 | Tests.Mutual.read.arm.run.arm.making_readAll.room✝ [anonymous] { calls := k } ⋯ ⋯: 72 for each turn of `readAll` and 24 at its end, 40 for each turn of `read` and 40 at its end
+Tests.Mutual.right | 105 | 32 * (2 * n + 0) | 0
+Tests.Mutual.right.arm | 148 | 32 * (2 * n + 0) | 0
+Tests.Mutual.second | 432 | 48 * (2 * n - 1) + 32 | 0
+Tests.Mutual.second.arm | 512 | 48 * (2 * n - 1) + 32 | 0
+Tests.Mutual.sums | 4941 | 56 * k + 512 | Tests.Mutual.sums.room n k ⋯: 0 for each turn of `sums`, 2 blocks for numbers that are too big for a word for each turn of `loop`
+Tests.Mutual.sums.arm | 6796 | 64 * k + 768 | Tests.Mutual.sums.arm.room n k ⋯: 0 for each turn of `sums`, 2 blocks for numbers that are too big for a word for each turn of `loop`
+Tests.Mutual.theOthers | 2639 | 48 * xs.length + 272 | Tests.Mutual.everyOther.making_theOthers.room xs: 0 for each turn of `theOthers`, 24 for each turn of `everyOther`
+Tests.Mutual.theOthers.arm | 2968 | 48 * xs.length + 304 | Tests.Mutual.everyOther.arm.making_theOthers.room xs: 0 for each turn of `theOthers`, 24 for each turn of `everyOther`
+Tests.Mutual.third | 432 | 48 * (2 * n) + 32 | 0
+Tests.Mutual.third.arm | 512 | 48 * (2 * n) + 32 | 0
+Tests.Mutual.tidy | 9021 | max (32 + (48 * k + 288)) (max (64 + (64 * k + 272)) 272) | Tests.Mutual.tidy.room xs k ⋯: 40 for each turn of `read` and 40 at its end, 72 for each turn of `readAll` and 24 at its end, 48 for each turn of `write` and 24 at its end, 0 for each turn of `writeAll`
+Tests.Mutual.tidy.arm | 12324 | max (32 + (48 * k + 320)) (max (64 + (80 * k + 320)) 320) | Tests.Mutual.tidy.arm.room xs k ⋯: 40 for each turn of `read` and 40 at its end, 72 for each turn of `readAll` and 24 at its end, 48 for each turn of `write` and 24 at its end, 0 for each turn of `writeAll`
+Tests.Mutual.totals | 4638 | 64 * LeanLean.deep ts + 496 | Tests.Mutual.Rose.total.making_totals.room ts sum: 0 for each turn of `totals`, 0 for each turn of `total` and a block for a number, if it's too big for a word at its end
+Tests.Mutual.totals.arm | 6172 | 80 * LeanLean.deep ts + 752 | Tests.Mutual.Rose.total.arm.making_totals.room ts sum: 0 for each turn of `totals`, 0 for each turn of `total` and a block for a number, if it's too big for a word at its end
+Tests.Mutual.write | 3172 | 64 * k + 272 | Tests.Mutual.write.room t rest k ⋯: 48 for each turn of `write` and 24 at its end, 0 for each turn of `writeAll`
+Tests.Mutual.write.arm | 3836 | 80 * k + 320 | Tests.Mutual.write.arm.room t rest k ⋯: 48 for each turn of `write` and 24 at its end, 0 for each turn of `writeAll`
+Tests.Mutual.writeAll | 3172 | 64 * k + 272 | Tests.Mutual.write.run.making_writeAll.room✝ [anonymous] _1 { calls := k } ⋯ ⋯: 0 for each turn of `writeAll`, 48 for each turn of `write` and 24 at its end
+Tests.Mutual.writeAll.arm | 3836 | 80 * k + 320 | Tests.Mutual.write.arm.run.arm.making_writeAll.room✝ [anonymous] _1 { calls := k } ⋯ ⋯: 0 for each turn of `writeAll`, 48 for each turn of `write` and 24 at its end
 Tests.Named.addOr | 26 | 0 | 0
 Tests.Named.addOr.arm | 28 | 0 | 0
 Tests.Named.addStops | 32 | 0 | 0

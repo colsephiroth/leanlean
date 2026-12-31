@@ -2533,6 +2533,11 @@ def rose_count(x):
     return sum(map(rose_count, x)) if isinstance(x, list) else 1 if x[0] == 0 else 1 + rose_count(x[1])
 
 
+def adding(n):
+    """How many boxes each step on the way to `n` can take, if every one of them adds something."""
+    return number_room(n, words_of(n) + 1)
+
+
 def rose_written(x):
     return [n for t in x for n in rose_written(t)] if isinstance(x, list) else [x[1]] if x[0] == 0 else [0, *rose_written(x[1]), 1]
 
@@ -2576,7 +2581,7 @@ def sums_inside(n):
 TERM_ROOM = lambda t: 2000 + 60 * len(term_text(t)) ** 2
 MAKES |= {
     "Mutual.everyOther": ([NATS], NATS, lambda xs: xs[::2], lambda xs: CONS * len(xs), None), "Mutual.theOthers": ([NATS], NATS, lambda xs: xs[1::2], lambda xs: CONS * len(xs), None),
-    "Mutual.Rose.total": ([ROSE, "nat"], "nat", lambda t, n: rose_sum(t) + n, lambda t, n: rose_count(t) * 80, None), "Mutual.totals": ([("list", ROSE), "nat"], "nat", lambda ts, n: rose_sum(ts) + n, lambda ts, n: rose_count(ts) * 80, None),
+    "Mutual.Rose.total": ([ROSE, "nat"], "nat", lambda t, n: rose_sum(t) + n, lambda t, n: rose_count(t) * (80 + adding(rose_sum(t) + n)), None), "Mutual.totals": ([("list", ROSE), "nat"], "nat", lambda ts, n: rose_sum(ts) + n, lambda ts, n: rose_count(ts) * (80 + adding(rose_sum(ts) + n)), None),
     "Mutual.Rose.turned": ([ROSE], ROSE, rose_turned, lambda t: rose_count(t) * 100, None),
     "Mutual.allTurned": ([("list", ROSE)] * 2, ("list", ROSE), lambda ts, out: rose_turned(ts) + out, lambda ts, out: rose_count(ts) * 100, None),
     "Mutual.Term.text": ([TERM], "text", term_text, TERM_ROOM, None), "Mutual.Args.text": ([ARGS], "text", args_text, lambda t: TERM_ROOM((1, 0, t)), None),
