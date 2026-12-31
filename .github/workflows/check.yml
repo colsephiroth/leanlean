@@ -1,6 +1,6 @@
 # When somebody starts it: checks every proof, runs the compiled code on a real x86-64 chip, and compares WebAssembly with real browsers. arm.yml does the Arm chip, next to this and in a queue of its own.
 #
-# Neither a pull request nor a merge starts this by itself. We run the same checks on a computer of our own before something goes in, with the commands in README.md. To have GitHub do it too:
+# Neither a pull request nor a merge starts this by itself. We run the same checks on a computer of our own before something goes in, with the commands in CONTRIBUTING.md. To have GitHub do it too:
 #
 # - For main: Actions > Check the proofs and run the code > Run workflow, or `gh workflow run check.yml`, and the same with arm.yml. The daily checks have that button too.
 # - For a pull request: give it a label, like `check on GitHub`.

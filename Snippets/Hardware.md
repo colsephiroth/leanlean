@@ -1,6 +1,6 @@
 # Layer 3: hardware
 
-*A chapter of the design. [README.md](../README.md#the-layers) has the rest.*
+*A chapter of the design. [README.md](../README.md#the-layers) has the others.*
 
 ## Steps
 
@@ -213,3 +213,13 @@ theorem loads_file (code : List Byte) (memory : Nat) (short : front + code.lengt
 
 - **Math:** for |code| ≤ 2²⁷ − 232 and 0 < memory ≤ 2³¹ + 2³⁰, loads(file(code, memory)) is the whole file at 4194304, `memory` zeros at 2²⁸, and the first byte of the code to begin with
 - **English:** Linux gets out of the file what went in. The program may look at the file and run it, but not change it. The zeros are its own memory, which it may change but not run. Linux makes a stack for each program too, but how big that is depends on the computer. Ours bring their own, so the claim can say that it's big enough.
+
+## Still open
+
+- **The next kinds of hardware.** WebAssembly is [described](#our-webassembly) and compared with real engines, and next the compiler has to make code for it. After that come RISC-V and graphics chips. Anything else is far in the future.
+- **Devices.** Our chips take every address for plain memory, so there's no way yet to use a device by its address, which is what C has `volatile` for. `Returns` covers the answer, the memory at the end and which boxes the code may read and write. It doesn't say which reads and writes happen on the way, or in what order, and with a device that's what counts. The plan is that a device is something you own, and that its reads and writes show in the function's type, as asking for memory does now.
+- **Running code that was just written.** Real cores read instructions ahead, so after a store nobody knows whether the old or the new bytes run. Our description gives that no meaning yet, and a program that loads another program will need it.
+- **What's still tied to 64 bits.** Registers hold 64 bits, so a chip with smaller ones doesn't fit yet. The compiler also works out addresses only where they're as wide as a register. WebAssembly has addresses of 32 bits in numbers of 64, code outside of memory, and a pile in place of registers. [The promise](Compiler.md#how-a-call-goes-from-javascript) works for all of that, and the compiler doesn't yet.
+- **Hardware that breaks without saying so.** A bit in memory can flip, or a chip can add wrong. No proof rules that out, because the check runs on the same chip. What can be proved is something like "if at most one bit flips, the answer is still right", for a described computer whose memory sometimes flips a bit. That costs speed and memory, and `Safe` would have to change, because today it assumes that memory only changes when a step writes to it.
+
+**An idea for later: a processor with a proved design.** Nothing proves today that a chip does what our description of it says. We only compare the two on real chips. If the chip's design is proved too, what's left to trust is how that design becomes a real chip. This has been done once for a whole compiler: [CakeML's proved compiler ran on Silver](https://trustworthy.systems/publications/full_text/Loow_KTMNAF_19.pdf), a small proved processor, on a board with a programmable chip. There it took around four hours to compile a program that prints one line. People at Google [work on such a proof](https://talks.cam.ac.uk/talk/index/240673/) for a CHERIoT processor, a small kind of RISC-V that checks every pointer. Neither proof is in Lean, so joining one to ours would be real work.

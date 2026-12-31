@@ -1,6 +1,6 @@
 # Layer 5: the compiler
 
-*A chapter of the design. [README.md](../README.md#the-layers) has the rest.*
+*A chapter of the design. [README.md](../README.md#the-layers) has the others.*
 
 This is where the hard proving goes. We do it once, and every program gets it for free. If the compiler ever misses something, there's no proof and so no program, never a wrong one.
 
@@ -104,7 +104,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
 
 A claim that doesn't mention the stack means 0. `Tests/Before.lean` proves that such a claim says everything it said before the stack was added. It also proves that for an argument that fits in registers, a claim says the same as it did when that was the only way, no more and no less.
 
-The promise says nothing about time, interrupts, signals, other cores looking while the code runs, or what's left behind in registers that a function may use freely. An interrupt or a signal can change what's below the stack pointer, so code that counts on it can go wrong and still have this promise. [Ours doesn't count on it](../README.md#what-a-signal-can-change), and the build checks that.
+The promise says nothing about time, interrupts, signals, other cores looking while the code runs, or what's left behind in registers that a function may use freely. An interrupt or a signal can change what's below the stack pointer, so code that counts on it can go wrong and still have this promise. [Ours doesn't count on it](../TRUST.md#what-a-signal-can-change), and the build checks that.
 
 ## How a call goes on Linux
 
@@ -280,6 +280,17 @@ This is the same on x86-64 and on Arm.
 - **Calls:** other compiled functions, and C.
 
 Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm, one function together with everything that it calls has to stay under 1 MB of code, because that's how far a jump there can go.
+
+## Calling it from normal Lean
+
+After `use_compiled double`, every compiled Lean program that says `double` runs the proved bytes. That only works if the proof is there, and Lean's proof checker has to agree that it's about the very bytes that will run. The proof can also be one of your own.
+
+- **How:** it uses Lean's own `@[extern]` and `@[csimp]`.
+- **Which functions:** so far the ones on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](#lists-and-types-of-your-own) that are marked `@&`.
+- **Where:** in programs that are compiled, for x86-64 Linux. `#eval` can't run a function after that. If somebody builds the program for Windows, a Mac or an Arm chip, the C compiler stops and says why.
+- **Arm:** `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
+
+In this chapter, the proof about `f` is often called `f_compiled`. Those stand in `Tests/`, and each one is `f.compiled` under another name.
 
 ## Lending
 
@@ -691,7 +702,7 @@ theorem never_the_same_block (h : Heap bits) (n m : Nat) (b : {b : Buf bits // b
 - **Math:** if max(n, 16) + 16 boxes in a row are free, new(h, n) is a block. If free(h) = free(h′), then new(h, n) works exactly when new(h′, n) works. Two blocks handed out one after the other share no box.
 - **English:** there's always a block if there's enough room in a row, nothing is handed out twice, and once everything is back the heap is as good as before. If the free memory is only there in pieces that are too small, `Buf.new` says no.
 
-A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that. In `X86/Native.lean`, a bit of C called `boxesFromLinux` does the asking.
+A program asks Linux for one big block when it starts, and `Heap.make` makes a heap of that. In `X86/Native.lean`, a bit of C called `boxesFromLinux` does the asking. A heap can't ask for more later. When it's full, that's the error, even if Linux still has memory.
 
 ## Lists and types of your own
 
@@ -819,7 +830,7 @@ theorem name_made (p : Name) (s : String) : made (Name.str p s) = .cell 1 [.insi
 ```
 
 - **Math:** for every name p and string s, the name p.s is a cell with constructor 1, the number hash(p.s) in eight boxes, a link to p and a link to s
-- **English:** `hash` is Lean's own function. It ends in C code that Lean can't look into, and that's fine here: the claim only says that this number is the one in the cell. It's one more thing to trust about Lean, and the README says so.
+- **English:** `hash` is Lean's own function. It ends in C code that Lean can't look into, and that's fine here: the claim only says that this number is the one in the cell. It's one more thing to trust about Lean, and [the list](../TRUST.md) says so.
 
 Asking such a value for the field loads that number, however big the value is. A constructor without parts has no cell, so there the compiler works it out. That goes for `Name.anonymous.hash`, which is 1723. For the number that a `Level` keeps it takes C too, because Lean doesn't say how it gets the one for `Level.zero`.
 
@@ -1304,7 +1315,7 @@ This is what works so far:
 
 **What doesn't work yet:**
 
-- A few of Lean's own functions that go through a whole string, like `s.toUpper` and `s.splitOn`. Most of them do, as [below](#lean-s-own-loops).
+- A few of Lean's own functions that go through a whole string, like `s.toUpper` and `s.splitOn`. Most of them do, as [below](#leans-own-loops).
 - Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
 - Negative numbers and fractions as text.
 
@@ -2240,3 +2251,14 @@ theorem next.compiled (h : (1 : Nat) < 0) (x : UInt64) : Returns linux next.code
 - **English:** these are no bytes at all, and still there's a "proof" that they add 1. `#trusts` tries to prove that the conditions can't all hold, and gives a warning if it finds a proof. No program can always find out. So if there's a condition that it doesn't know, it shows that condition and says that it can't tell.
 
 The claims that `compile_def` writes only have conditions that `#trusts` knows, and a test goes over all of ours. But a claim can also be your own. So `#trusts` looks at more than the conditions: if the proof is finished, if it rests on an axiom of somebody's own, and if the claim is about this function, all of its arguments and one of our computers. It works for a theorem too, like `#trusts my_theorem`. The claim itself still counts, and not what `#trusts` says about it: nobody has proved that its words are right.
+
+## Still open
+
+What the compiler can't do yet is on [the board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece), and each part above says what's missing there. These are larger questions:
+
+- **One memory for both.** Compiled code and Lean's own should hand each other values both ways. For that, both have to take their memory from the same place.
+- **Arm code in normal Lean programs.** It has run on a real Arm chip, but only in our tests. A normal Lean program can't call it yet.
+- **Calling Lean's own C runtime.** That takes conditions about memory that C keeps between calls, code that sits elsewhere in the program, C that calls other C, Lean's objects and their reference counts, and answers in new memory. Boxing C in, so that the chip blocks what it wasn't handed, needs a system layer of our own.
+- **C's own layout.** `Layout` is meant for that too, once something needs it, like passing a structure to C or talking to Linux. Three things have to change then. In C, a structure with only one constructor has no box for its number, `none` is address 0 whatever its number is, and a list of numbers can have the numbers right in its cells. So a layout has to see the whole type, and not only one constructor.
+- **Running out of memory in ordinary Lean code.** Code that asks for memory itself gets an error it can handle. A function like `List.map` can run out too, and its type doesn't say so. Its compiled version gives the error to its caller, and the claim says so. But the claim only counts memory that nobody has ever used, not what came back. So once that's gone, it allows the error whenever a function needs a cell, even where the code would still find a free one. A function that says `New` can catch the error, with [`make`](#making-values-and-cleaning-up). What's still missing is one that does that and also calls itself.
+- **Claims that count with signals and interrupts.** Today a check shows that [nothing below the stack pointer](../TRUST.md#what-a-signal-can-change) matters to our code, and a claim doesn't say it. For that, others would get to change those boxes between any two steps in our description of the computer. The claims would keep their words. It isn't enough to ask that every read is at or above the stack pointer: `readsAgain` in `Tests/Signals.lean` does that, and still goes wrong. This matters once a program runs [with no operating system](Programs.md#with-no-operating-system) and uses interrupts, so it comes before that.

@@ -1,6 +1,6 @@
 # Layer 2: memory and permissions
 
-*A chapter of the design. [README.md](../README.md#the-layers) has the rest.*
+*A chapter of the design. [README.md](../README.md#the-layers) has the others.*
 
 ## Memory
 

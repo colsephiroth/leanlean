@@ -2,7 +2,7 @@ How many instructions run isn't how long it takes. This gives an estimate that's
 
 ## Where to start
 
-- **The plan:** the README's order of work, number 11. Its steps 3 and 4 are both in here: the caches first, with their sizes as settings, and then the cycles.
+- **The plan:** the caches first, with their sizes as settings, and then the cycles.
 - **What a cycle count is made of:** the number of instructions, the longest chain of them where each one waits for the one before, and how many the chip can start at once.
 - **Which addresses get read and written:** `loads` and `stores` in `LeanLean/Compiler/Chip.lean`. The caches need them in the order in which they come.
 - **What the chip is like:** the hardware database has the cycles, the caches, how many start at once, and which registers an instruction reads and sets. The chain needs the registers.
@@ -21,4 +21,4 @@ How many instructions run isn't how long it takes. This gives an estimate that's
 - With other cache sizes in the settings, the estimate changes the way it should.
 - `#cost` can show the estimate next to the proved numbers, and nobody can take one for the other.
 
-The README's first test is a plain sum of an array next to one with SIMD. That one needs SIMD instructions in our descriptions first, so it isn't part of this piece.
+A good test for later is a plain sum of an array next to one with SIMD. That one needs SIMD instructions in our descriptions first, so it isn't part of this piece.

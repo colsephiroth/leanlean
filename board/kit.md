@@ -8,11 +8,11 @@ The name is short like core and std, and says that you build something with it. 
 
 - **Nothing in LeanLean imports it.** If `compile_def` needs something, or our runtime does, it belongs in one of the other three.
 - **It's ordinary Lean.** Its files import only Lean, and nothing of ours. So anybody can use it with normal Lean, and `compile_def` compiles it like any other Lean.
-- **It starts empty.** By rule 8 in the README, a thing goes in when one of our own programs uses it. That's why this waits for "Any main: read, print, and say what went wrong": before that, our programs can't read anything.
+- **It starts empty.** By rule 8 in `CONTRIBUTING.md`, a thing goes in when one of our own programs uses it. That's why this waits for "Any main: read, print, and say what went wrong": before that, our programs can't read anything.
 
 ## What's there already
 
-This is how it was on December 31, 2026. Rule 1 says to use Lean's way if there is one, so look here before you write something.
+This is how it was on December 31, 2026. Our rule 1 says to use Lean's way if there is one, so look here before you write something.
 
 - **Lean 4.37 itself:** an HTTP/1.1 server (`Std.Http`), JSON (`Lean.Json`), reading Markdown (`Lean.Data.Markdown`), dates and times (`Std.Time`), hash maps and trees (`Std.Data`). It can write HTML (`Lean.Html`), and reads it only as a part of Lean code, so it has nothing that reads a web page. There's no HTTP client that somebody could call, though the part about the protocol can take the client's side too.
 - **[Batteries](https://github.com/leanprover-community/batteries),** the "batteries included" library for Lean: heaps, union-find, more kinds of lists and trees, tactics, and many small theorems. It has nothing about web pages or networks.

@@ -6,7 +6,7 @@ Today a claim about `IO` says what a function answers and not what it did. Code 
 - **What's there for references:** `Doing` in `LeanLean/Machine/Doing.lean` is a list of steps, and the claim goes by it. Printing needs the same: a step that says what gets done.
 - **What's there for whole programs:** `Act`, `Plays` and `film` in `LeanLean/Machine/X86/Program.lean` already say what a program shows, and in which order.
 - **What Linux does:** `Event` and `process` in `LeanLean/Machine/X86/Linux.lean`.
-- **The plan so far:** number 14 under "Still open" in `README.md`.
+- **The plan so far:** before a function can get something to do that prints or writes, its claim has to say which things got done, how often and in which order.
 
 ## What to settle first
 
@@ -18,4 +18,4 @@ Leave Linux out of these steps. "Print this text" is a step, and "`rax` is 1 and
 
 - A function that prints two lines has a claim that says both, in this order.
 - `once_passes_for_twice` and `skip_passes_for_again` can't be proved any more, and wrong code of that kind stands in the tests, with a proof that it has no claim.
-- `README.md` and `Snippets/Compiler.md` no longer say that this is missing.
+- `TRUST.md` and `Snippets/Compiler.md` no longer say that this is missing.

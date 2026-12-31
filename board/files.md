@@ -17,4 +17,4 @@ What a program asks for, without Linux in it. "Any main: read, print, and say wh
 
 - A program that copies a file and one that lists a folder compile, with claims about what they do.
 - Errors are ordinary ones: a file that isn't there gives the error that Lean gives.
-- Each new line about Linux is compared with a real one by `compare_linux.py`, and stands in the README's list of what you have to trust.
+- Each new line about Linux is compared with a real one by `compare_linux.py`, and stands in `TRUST.md`, the list of what you have to trust.

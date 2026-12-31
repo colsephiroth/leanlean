@@ -4,7 +4,7 @@ Without this, no value can be shared between threads.
 
 - **What the chip's description knows:** `LeanLean/Machine/X86.lean`, one core that nobody interrupts. It has no instruction that changes a box in one go.
 - **What's proved about several programs:** `LeanLean/Machine/Together.lean`: one writer or any number of readers, one step at a time.
-- **What makes this large:** real cores don't agree on the order of each other's writes. "Still open", numbers 3 and 5 in `README.md`, says what's known about that here.
+- **What makes this large:** real cores don't agree on the order of each other's writes. "Still open" in `Snippets/Safe.md` says what's known about that here, under "Lending to another program that's running".
 
 ## What to settle first
 
