@@ -1313,7 +1313,7 @@ This is what works so far:
 
 **What doesn't work yet:**
 
-- A few of Lean's own functions that go through a whole string, like `s.toUpper` and `s.splitOn`. Most of them do, as [below](#lean-s-own-loops).
+- A few of Lean's own functions that go through a whole string, like `s.toUpper` and `s.splitOn`. Most of them do, as [below](#leans-own-loops).
 - Text of more than about 3,600 bytes in one piece, because it has to fit in a small block.
 - Negative numbers and fractions as text.
 

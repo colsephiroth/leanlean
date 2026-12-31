@@ -125,7 +125,7 @@ LeanLean is five libraries. Each one only uses the ones above it here, and the b
 | [`site`](site/README.md) | the website and its [map](https://leanlean.fillinger.xyz/#map) |
 | `.memory-graph` | [what we learned](CONTRIBUTING.md#whats-known-already) on the way |
 
-In the libraries and in `Tests`, folders called `X86`, `Arm` and `Wasm` are about one kind of computer. Each Lean file says at its top what it's for, and this lists them all:
+In the libraries and in `Tests`, folders called `X86`, `Arm` and `Wasm` are about one kind of computer. Each Lean file says at its top what it's for, and this lists the first line of each:
 
 ```sh
 grep -rm1 '^/-! ' LeanLean Tests --include='*.lean'
