@@ -72,11 +72,11 @@ lake build
 
 This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compiler for `c_code` comes with it. If it finishes, every proof in every file was checked, and none of them is unfinished or rests on more than Lean's own three axioms. We do that on a computer of our own before a change goes into `main`, and run the compiled code there too, with the commands below.
 
-**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, [the demo](#play-the-demo) is the quick way. Measured on December 27, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
+**What it takes:** `main` gets built on Linux, on Intel and AMD chips and on 64-bit Arm. We haven't tried a Mac or Windows yet. If you only want to see something run, [the demo](#play-the-demo) is the quick way. Measured on December 27, 2026, and the demo on December 30, on a cloud computer with 4 cores (an Intel Xeon at 2.1 GHz), starting from nothing. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
-| the demo, with the compiler and what else it needs | 7 minutes | 3 GB | 0.7 GB |
+| the demo, with the compiler and what else it needs | 7 minutes | 3 GB | 1.1 GB |
 | `lake build`, everything, with every proof checked again at the end | 30 to 40 minutes | 7 to 9 GB | 2 GB |
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
