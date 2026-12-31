@@ -103,7 +103,7 @@ def refused(what, name, a, b, why, never):
     if code == 0 or why not in said or never in said: sys.exit(f"{what}: `lake build` doesn't refuse it in the right words (it ended with {code}).\n{said}")
     print(f"Refused: {what}", flush=True)
 
-PARTS = "LeanLean", "Tests", "Demo"
+PARTS = "ConLeche", "LeanLean", "Tests", "Demo"
 at, _ = build("holds", GOOD, "import LeanLean.A\n", *PARTS)
 code, said = again(at, "demo")
 if code or "Every proof holds" not in said or "Every proof of the demo holds" not in said: sys.exit(f"check.sh doesn't accept a project where every proof holds.\n{said}")
