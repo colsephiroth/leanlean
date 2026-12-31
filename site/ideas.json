@@ -3147,7 +3147,8 @@
    ],
    "on": [
     "LeanLean/Programs/X86/MakeProgram.lean | def writeProgram",
-    "LeanLean/Programs/App.lean | def prove"
+    "LeanLean/Programs/App.lean | def prove",
+    "LeanLean/Compiler/ReadBack.lean | def clearly"
    ],
    "more": [
     "LeanLean.X86.writeProgram",

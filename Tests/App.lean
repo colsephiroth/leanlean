@@ -117,7 +117,7 @@ meta def text (n : Name) : MetaM Unit := addDecl <| .defnDecl { name := n, level
 elab \"the_text \" n:term : term => do let n ← unsafe Elab.Term.evalTerm Name (mkConst ``Name) n; text n; return mkConst n
 -- A name can say anything, over several lines.
 also lines (the_text (.str .anonymous \"toString (gcd 40 3)\\n\\nIt holds as it is, with no condition.\"))
--- Outside of this file, nobody can tell this one from Lean's.
+-- Lean would show this one like its own.
 also hidden (the_text (.str (.str (.num (.str (.str .anonymous \"_private\") \"Lies\") 0) \"String\") \"join\"))
 end Looks
 
@@ -179,12 +179,11 @@ def looks : List (Name × String × List String) := [
   (`Looks.greek, "tοString (gcd 40 3) ++ \"\\n\"", ["tοString", "gcd"]),
   (`Looks.turned, "Looks.second \"\\u202e12\\u202c\" \"21\" ++ \"\\n\"", ["Looks.second"]),
   (`Looks.deep, "0" ++ "".pushn ')' 61 ++ " ++", ["Looks.first"]),
+  (`Looks.hidden, "Lies.String.join", ["Lies.String.join"]),
   (`Looks.argument, "(fun x => toString x ++ \"\\n\") 21", [])]
 
-/-- And these can't be written down so that everybody understands them. -/
-def unclear : List (Name × String) := [
-  (`Looks.lines, "has a name that would only confuse"),
-  (`Looks.hidden, "has a private 'String.join' of its own")]
+/-- And this can't be written down so that everybody understands it. -/
+def unclear : List (Name × String) := [(`Looks.lines, "has a name that would only confuse")]
 
 /-- The error that comes out, or none. -/
 def errorOf {α : Type} (x : IO α) : IO (Option String) := do
@@ -297,6 +296,14 @@ def tryAll (env : Environment) : IO Unit := do
     for (f, words) in [(`Lies.unchecked, no), (`Lies.never, "is worth nothing")] do
       let some said ← errorOf (proveIn { known with accepted := false } f) | throw <| .userError s!"'{f}' got through, with nothing accepted before."
       unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
+
+-- In two files, two private names can look the same, and one can look like something in Lean. A name that points at another one follows it.
+run_cmd do
+  let own (file name : Name) : Name := (Name.num (`_private ++ file) 0).append name
+  let one (n : Name) (type : Expr) : ConstantInfo := .axiomInfo { name := n, levelParams := [], type, isUnsafe := false }
+  let out := withoutPrivate (← getEnv) #[one (own `One `twin) (mkConst (own `One `alone)), one (own `Two `twin) (mkConst (own `Two `twin)), one (own `One `alone) (mkConst ``String.join), one (own `One ``String.join) (mkConst ``String), one `plain (mkConst (own `One ``String.join))]
+  let want := [(`One.twin, `alone), (`Two.twin, `Two.twin), (`alone, ``String.join), (`One.String.join, ``String), (`plain, `One.String.join)]
+  unless out.toList.map (fun c => (c.name, c.type.constName!)) == want do throwError "{out.map fun c => (c.name, c.type)}"
 
 run_cmd do tryAll (← getEnv)
 

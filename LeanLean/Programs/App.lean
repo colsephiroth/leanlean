@@ -216,6 +216,42 @@ def fromText (text : String) : IO (Array ConstantInfo) := do
   let read ← try LeanExport.parseStream stream catch e => throw <| .userError s!"What Lean wrote down about this file makes no sense. {e}"
   return read.constOrder.filterMap (read.constMap[·]?)
 
+/-- The same term, where everything has the name that `to` gives it. -/
+partial def renamedIn (to : Name → Name) (e : Expr) : Expr := e.replace fun
+  | .const n ls => if to n == n then none else some (.const (to n) ls)
+  | .proj s i e => if to s == s then none else some (.proj (to s) i (renamedIn to e))
+  | _ => none
+
+/-- The same constant, where everything has the name that `to` gives it. -/
+def renamed (to : Name → Name) (c : ConstantInfo) : ConstantInfo :=
+  let expr := renamedIn to
+  let val (v : ConstantVal) : ConstantVal := { v with name := to v.name, type := expr v.type }
+  match c with
+  | .defnInfo v => .defnInfo { v with toConstantVal := val v.toConstantVal, value := expr v.value, all := v.all.map to }
+  | .thmInfo v => .thmInfo { v with toConstantVal := val v.toConstantVal, value := expr v.value, all := v.all.map to }
+  | .opaqueInfo v => .opaqueInfo { v with toConstantVal := val v.toConstantVal, value := expr v.value, all := v.all.map to }
+  | .axiomInfo v => .axiomInfo { v with toConstantVal := val v.toConstantVal }
+  | .quotInfo v => .quotInfo { v with toConstantVal := val v.toConstantVal }
+  | .inductInfo v => .inductInfo { v with toConstantVal := val v.toConstantVal, all := v.all.map to, ctors := v.ctors.map to }
+  | .ctorInfo v => .ctorInfo { v with toConstantVal := val v.toConstantVal, induct := to v.induct }
+  | .recInfo v => .recInfo { v with toConstantVal := val v.toConstantVal, all := v.all.map to, rules := v.rules.map fun r => { r with ctor := to r.ctor, rhs := expr r.rhs } }
+
+/-- Lean writes a private name as `_private.File.0.name`, and shows only `name`. So two of them could look the same, or like something in Lean. Here each one gets the name that it looks like, or `File.name` if there's another one like that.
+
+This happens before con-leche sees any of it. So what it says yes to is what gets shown. -/
+def withoutPrivate (env : Environment) (read : Array ConstantInfo) : Array ConstantInfo := Id.run do
+  let mine := read.map (·.name) |>.filter (!env.contains ·)
+  let mut looks : Std.HashMap Name Nat := {}
+  for n in mine do looks := looks.alter (privateToUserName n) fun k => some (k.getD 0 + 1)
+  let mut to : Std.HashMap Name Name := {}
+  for n in mine do
+    if let some (.num file 0) := privatePrefix? n then
+      let short := privateToUserName n
+      let long := file.replacePrefix `_private .anonymous ++ short
+      if looks[short]? == some 1 && !env.contains short then to := to.insert n short
+      else unless looks.contains long || env.contains long do to := to.insert n long
+  return if to.isEmpty then read else read.map (renamed fun n => to.getD n n)
+
 /-- Everything that a claim rests on. -/
 structure Rests where
   /-- What comes from somebody's file, with each one after those that it needs. -/
@@ -298,12 +334,8 @@ def say (claim : ConstantInfo) (program : Name) : MetaM String := do
   let said := type.getAppArgs[1]!
   let all ← forallTelescope claim.type fun xs _ => return #[said] ++ (← xs.mapM inferType)
   let theirs := (all.flatMap (ReadBack.fromFile env)).toList.eraseDups
-  let short := privateToUserName
   for n in program :: theirs do
-    unless ReadBack.plain (short n) do throwError "Something in this file has a name that would only confuse whoever reads it: {ReadBack.visible (toString n)}"
-    if n != short n && env.contains (short n) then throwError "This file has a private '{short n}' of its own, and there's another one. So nobody could tell which one is meant."
-  -- With `module` at the top of a file, most of its names are private. Lean finds them by their short names if this counts as that file.
-  if let some (.num file 0) := theirs.findSome? privatePrefix? then setEnv (env.setMainModule (file.replacePrefix `_private .anonymous))
+    unless ReadBack.plain n do throwError "Something in this file has a name that would only confuse whoever reads it: {ReadBack.visible (toString n)}"
   let reading ← Elab.Term.TermElabM.run' <| Trusts.readClaim Command.x64 claim.name program
   if reading.bad || !reading.unknown.isEmpty || !reading.codes.isEmpty then throwError reading.says
   let text ← ReadBack.clearly said fun f => "\n".intercalate ((f.pretty 100).splitOn "\n" |>.map ("  " ++ ·))
@@ -311,7 +343,7 @@ def say (claim : ConstantInfo) (program : Name) : MetaM String := do
   let given ← reading.known.toList.mapM fun m => return s!"\n- {← m.toString}"
   let mut parts := [s!"It's proved, and con-leche accepted the proof: this program {what}.\n{text}", if given.isEmpty then "It holds as it is, with no condition." else s!"It only holds if:{String.join given}"]
   if ← all.anyM fun e => ReadBack.odd e then parts := parts ++ ["Look twice where there's an `@`. The claim means something there that Lean wouldn't take by itself."]
-  unless theirs.isEmpty do parts := parts ++ [s!"These names come from your file, or from something that it imports. So what they mean is up to that: {", ".intercalate (theirs.map fun n => s!"`{short n}`")}"]
+  unless theirs.isEmpty do parts := parts ++ [s!"These names come from your file, or from something that it imports. So what they mean is up to that: {", ".intercalate (theirs.map fun n => s!"`{n}`")}"]
   return "\n".intercalate parts
 
 /-- Take the program out of a text from `handOver`, once con-leche has accepted everything that its claim rests on. -/
@@ -319,6 +351,8 @@ def prove (known : Known) (text : String) (asked : Option Name := none) : IO Pro
   let read ← fromText text
   let some (claim, program) := (do let c ← read.back?; return (c, ← programOf? c)) | throw <| .userError "The claim about the program got lost on the way."
   if let some f := asked then unless program == f do throw <| .userError s!"This should be the program '{f}', and it's '{program}'."
+  let read := withoutPrivate known.env read
+  let some (claim, program) := (do let c ← read.back?; return (c, ← programOf? c)) | throw <| .userError "The claim about the program got lost on the way."
   let bytes := program ++ `file
   let rests ← restsOn known.env read [claim.name, bytes ++ `eq_packed]
   if let some a := rests.axioms.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
