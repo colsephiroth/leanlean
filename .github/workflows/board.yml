@@ -2,7 +2,9 @@
 #
 # - After a merge that changes a piece: the issues get the new words. A piece that's gone from the files gets its issue closed.
 # - When somebody writes `/claim` or `/release`: it answers, and sets the label and the name.
-# - A few times a day: a piece that nobody works on any more is free again, and one with a pull request says so.
+# - Once a day: a piece that nobody works on any more is free again, and one with a pull request says so.
+#
+# Since December 31, 2026, this is the only one that's switched on. Each run is short.
 #
 # Everything here runs with the files on main, whoever writes the comment, and no word from a comment gets into a command. It can write to issues and to nothing else.
 name: Keep the board
@@ -14,7 +16,7 @@ on:
   issue_comment:
     types: [created]
   schedule:
-    - cron: "41 1,7,13,19 * * *"
+    - cron: "41 7 * * *"
   workflow_dispatch:
 
 permissions:

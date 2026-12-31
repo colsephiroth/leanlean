@@ -85,7 +85,7 @@ This needs [Lean](https://lean-lang.org/install/) and nothing else. The C compil
 
 Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. After the first time, a build only does again what has changed. If the memory is too small, `LEAN_NUM_THREADS=2 lake build` can help. It works on fewer files at the same time, and takes longer.
 
-GitHub can check all of it again, but since December 30, 2026 only when somebody starts that. No merge and no pull request does it by itself:
+GitHub could check all of it again, but since December 31, 2026 that's switched off, and our own checks are the ones that count. It goes for the daily checks too: of the demo, of the Lean in this file and the chapters, and of the ordinary programs. Only the small job that answers people on the [board](CONTRIBUTING.md#claim-a-piece) runs there. The files for the others are still in `.github/workflows`. Somebody can switch one on again under Actions, and then:
 
 - **`main`:** Actions > Check the proofs and run the code > Run workflow, and the same for Run the code on Arm. That builds everything from nothing, runs the compiled code on a real chip of each kind, and then another computer goes over every proof, one where none of our files has ever run. If `main` doesn't pass, an issue called "Main doesn't pass its check" opens by itself, and closes once it passes again.
 - **A pull request:** give it a label, like `check on GitHub`.
@@ -94,7 +94,7 @@ So for most versions of `main`, it's our word that `lake build` passed. The [sit
 
 ### Before and after a merge
 
-Whoever merges a pull request does both parts, on a computer of our own. No check on GitHub looks at it.
+Whoever merges a pull request does both parts, on a computer of our own. The checks on GitHub are switched off, so don't start them, and don't wait for them.
 
 **Before:** put the newest `main` into the pull request. Then these have to pass:
 
@@ -105,7 +105,7 @@ Whoever merges a pull request does both parts, on a computer of our own. No chec
 - **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
 - **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
 
-**After:** GitHub makes the site again by itself, but it can't check a proof. So if any Lean has changed, the map stays on the older version, and a change to the page that came in the same merge waits with it. The steps and words in the wide notes always wait. This puts the new version online, from a clean copy of the newest `main`:
+**After:** if any Lean or anything on the site has changed, put the new version online. The site doesn't change by itself after a merge, because GitHub's job for that is off too. This does it, from a clean copy of the newest `main`:
 
 ```sh
 python3 -I site/put.py

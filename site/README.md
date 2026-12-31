@@ -24,6 +24,8 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 
 ## How it gets online
 
+**For now, only `site/put.py` puts anything online,** the page too. GitHub's job for it has been switched off since December 31, 2026, like nearly all the others. What this part says about that job is for when it's on again.
+
 After each merge into main, a job on GitHub (`.github/workflows/site.yml`) makes the site and puts the finished files on the branch `site`. Cloudflare serves what's there, as it is, and only at leanlean.fillinger.xyz: `make.py` writes the settings for that, `wrangler.json`, next to the page. That branch gets written over each time, so never change anything on it.
 
 That job never checks a proof. So the site has two parts, and each may come from another version of main:
@@ -59,7 +61,7 @@ Each note is also an issue on GitHub that people can claim, with a longer text f
 
 **When a note is started or built:**
 
-- **Started:** claim it on GitHub, with `/claim` and the name of your branch. We do that too. The page shows it as started from the next merge on. If we've started one and stopped, it gets `"state": "held"`, and `"doing"` is for what nobody can claim: work that was going on before the issues were there, or that never ends, like the daily reviews. That kind has no issue and no file.
+- **Started:** claim it on GitHub, with `/claim` and the name of your branch. We do that too. The page shows it as started the next time that the site gets made. If we've started one and stopped, it gets `"state": "held"`, and `"doing"` is for what nobody can claim: work that was going on before the issues were there, or that never ends, like the daily reviews. That kind has no issue and no file.
 - **New:** give it a file in `board/` with its `id` as the name. If several people can work on it side by side, give it `parts`. Then each part is an issue with a file of its own, and the page still shows one note. `"first": true` marks one that's good to start with.
 - **Built:** in the same pull request, take the note out, with its file in `board/`, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
 - **Which notes can start:** nobody writes that down. A note without anything in `needs` can, and `make.py` works it out.

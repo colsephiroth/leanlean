@@ -96,7 +96,7 @@ If one of them can't run where you are, say which one. That's fine, and we run i
 
 From your fork into `main`, as a draft until the checks above are through. Put `Part of #12` in it, with the number of your issue. The form says what else goes in.
 
-Nothing runs by itself on GitHub for a pull request. @colsephiroth starts the checks there once somebody has read the change.
+GitHub checks nothing here for now. So what you ran counts, and the pull request says what came out. We read the change first, and then run the same commands ourselves before a merge.
 
 **What a review looks at,** in this order:
 
