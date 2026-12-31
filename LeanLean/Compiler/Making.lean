@@ -2340,6 +2340,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | (``and, #[no@(.const ``Bool.false _), x]) => return ← ready (.again no (some (mkApp (mkConst ``Bool.false_and) x)))
   | (``or, #[.const ``Bool.false _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.false_or) x)))
   | (``or, #[yes@(.const ``Bool.true _), x]) => return ← ready (.again yes (some (mkApp (mkConst ``Bool.true_or) x)))
+  -- If there's more to do for the second one, like a call, the first one, once it's in a register, decides if anybody has to do that. Then a function that calls itself there can go around in circles, and needs no more of the stack for each round.
+  | (``and, #[x, y]) => if x.isFVar && !s.isValue x && !y.isFVar && !isPure s y then return ← ready (← firstAsk x fun b => mkApp2 (mkConst ``and) b y)
+  | (``or, #[x, y]) => if x.isFVar && !s.isValue x && !y.isFVar && !isPure s y then return ← ready (← firstAsk x fun b => mkApp2 (mkConst ``or) b y)
   | _ => pure ()
   -- A proof says that the program never gets here.
   match e.getAppFn.constName?, e.getAppArgs with
@@ -2667,6 +2670,13 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   let some e' ← unfoldDefinition? e | cantLook c
   ready (.again (← opened e') none)
 where
+  /-- Is the `Bool` `x` true or false? From there on, `put x` is `put true` or `put false`. -/
+  firstAsk (x : Expr) (put : Expr → Expr) : MetaM Todo := do
+    let bool := mkConst ``Bool
+    let f ← withLocalDeclD `b bool fun b => do mkLambdaFVars #[b] (put b)
+    let on (b h : Expr) : MetaM (Expr × Option Expr) := return (put b, some (saying (← mkEq (put x) (put b)) (← mkCongrArg f h)))
+    let yes := mkConst ``true
+    return .ask (eqOf bool x yes) (mkApp2 (mkConst ``instDecidableEqBool) x yes) (on yes) fun h => on (mkConst ``false) (mkApp2 (mkConst ``not_true) x h)
   /-- `p` or `¬ p`, from an answer about `natLess`, `natSame` or one of the two for `Int`. -/
   sayMeant (q : Expr) (yes : Bool) (h p x : Expr) : MetaM Expr := do
     let xs := x.getAppArgs
@@ -4085,16 +4095,43 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let idx (c : Name) : MetaM Nat := do
     let .ctorInfo i ← getConstInfo c | throwError "no constructor"
     return i.cidx
-  /- It's this one, and `h : ∃ fields, v = c fields`. -/
+  /- `v = c t.1 t.2.1 …`, for a tuple `t` with all the fields of `c`. -/
+  let tuple (c : Name) : MetaM Expr := do
+    forallTelescope (← inferType (ctorOf c)) fun ys _ => onlyOurs do
+      let some y := ys.back? | throwError "There's nothing in this one."
+      ys.pop.foldrM (init := ← inferType y) fun y rest => do mkAppM ``PSigma #[← mkLambdaFVars #[y] rest]
+  let fieldsIn (n : Nat) (T t : Expr) : MetaM (Array Expr) := do
+    let mut (T, t, out) := (T, t, #[])
+    for _ in [1:n] do
+      let .app (.app (.const _ us) α) β := T | throwError "That's no tuple."
+      let x := mkApp3 (mkConst ``Fields.first us) α β t
+      (T, t, out) := (β.beta #[x], mkApp3 (mkConst ``Fields.rest us) α β t, out.push x)
+    return out.push t
+  let isThere (c : Name) (T x : Expr) : MetaM Expr := do
+    let n := (← getConstInfoCtor c).numFields
+    if n == 0 then return ← mkEq x (ctorOf c)
+    withLocalDeclD `t T fun t => do return mkApp2 (mkConst ``Exists [← getLevel T]) T (← mkLambdaFVars #[t] (← mkEq x (mkAppN (ctorOf c) (← fieldsIn n T t))))
+  /- It's this one, and `h : ∃ t, v = c t.1 t.2.1 …`. -/
   let goOn (c : Name) (p h : Expr) (free : Bool) (real? : Option Expr) : MakeM Expr := do
-    -- If there's only this one, `v` is made of its own fields: `v = ⟨v.1, v.2, …⟩`. For the others, a field is only one that there is, and what's said about the tenth has the nine before it in it, each of them a few times.
+    -- If there's only this one, `v` is made of its own fields: `v = ⟨v.1, v.2, …⟩`. For the others, there's a tuple with all the fields. If each field were one that there is, what's said about the tenth would have the nine before it in it,
+    -- each of them a few times.
     let fieldsOf (k : Array Expr → Expr → MakeM Expr) : MakeM Expr := do
-      unless info.numCtors == 1 && !info.isRec do return ← noting p h fun h => withFields h #[] k
+      let n := (← getConstInfoCtor c).numFields
+      unless info.numCtors == 1 && !info.isRec do return ← noting p h fun h => do
+        if n == 0 then return ← k #[] h
+        let (``Exists, #[T, is]) := p.getAppFnArgs | throwError "I didn't expect this."
+        let us := p.getAppFn.constLevels!
+        imagining `t T (mkApp3 (mkConst ``Classical.choose us) T is h) fun t => do
+          let rec named (l : List Expr) (type : Expr) (done : Array Expr) : MakeM Expr := do
+            let e :: l := l | noting (← mkEq v (mkAppN (ctorOf c) done)) (mkApp3 (mkConst ``Classical.choose_spec us) T is h) (k done)
+            let .forallE n t b _ ← whnf type | throwError "I didn't expect this type."
+            imagining n.eraseMacroScopes t e fun x => named l (b.instantiate1 x) (done.push x)
+          named (← fieldsIn n T t).toList (← inferType (ctorOf c)) #[]
       let rec go (l : List Nat) (type : Expr) (done : Array Expr) : MakeM Expr := do
         let i :: l := l | noting (← mkEq v (mkAppN (ctorOf c) done)) (← mkEqRefl v) (k done)
         let .forallE n t b _ ← whnf type | throwError "I didn't expect this type."
         imagining n.eraseMacroScopes t (.proj tname i v) fun x => go l (b.instantiate1 x) (done.push x)
-      go (List.range (← getConstInfoCtor c).numFields) (← inferType (ctorOf c)) #[]
+      go (List.range n) (← inferType (ctorOf c)) #[]
     fieldsOf fun fields is => do
       withInner v (mkAppN (ctorOf c) fields) is c fields fun now is fields => do
       withParts now (← rolesInCell c) fields fun there => do
@@ -4125,9 +4162,9 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let found (c : Name) (bareFact? : Option (Bool × Expr)) (tags : List (Bool × Nat × Expr)) (free : Bool) (real? : Option Expr) : MakeM Expr := do
     let facts (x : Expr) : MetaM (List Expr) := do
       return (← bareFact?.toList.mapM fun b => bareIs x b.1) ++ (← tags.mapM fun (yes, i, _) => do let t ← tagIs x i; return if yes then t else mkNot t)
-    let goal (x : Expr) : MetaM Expr := do
-      forallTelescope (← inferType (ctorOf c)) fun ys _ => onlyOurs do
-        ys.foldrM (fun y p => do mkAppM ``Exists #[← mkLambdaFVars #[y] p]) (← mkEq x (mkAppN (ctorOf c) ys))
+    let n := (← getConstInfoCtor c).numFields
+    let T ← if n == 0 then pure default else tuple c
+    let goal (x : Expr) : MetaM Expr := isThere c T x
     let motive ← motiveOf fun x => do (← facts x).foldrM (fun t p => mkArrow t p) (← goal x)
     let i ← idx c
     let h ← forAll motive fun c' x ys => do
@@ -4137,18 +4174,11 @@ def looking (s : Now) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
         let j ← idx c'
         let body ← if c' == c then do
             -- These very fields.
-            let mut p := rflOf kn.type x
-            let mut t ← mkEq x x
-            let mut ps := #[]
-            let mut cur := g
-            for y in ys do
-              ps := ps.push cur
-              cur := (cur.appArg!).beta #[y]
-            for (y, ex) in (ys.zip ps).reverse do
-              let .const _ us := ex.getAppFn | unreachable!
-              p := mkApp4 (mkConst ``Exists.intro us) (ex.appFn!.appArg!) ex.appArg! y p
-              t := ex
-            pure p
+            if n == 0 then return ← mkLambdaFVars hs (rflOf kn.type x)
+            let (all, _) ← ys.pop.foldrM (init := (ys.back!, ← inferType ys.back!)) fun y (rest, type) => do
+              let β ← mkLambdaFVars #[y] type
+              return (← mkAppOptM ``PSigma.mk #[none, some β, some y, some rest], ← mkAppM ``PSigma #[β])
+            pure (mkApp4 (mkConst ``Exists.intro g.getAppFn.constLevels!) T g.appArg! all (rflOf kn.type x))
           else do
             let bare' := bares.contains c'
             let some bareFact := bareFact? | throwError "I can't tell '{c}' from '{c'}'."
@@ -4844,6 +4874,24 @@ partial def asideOf (e : Expr) : MakeM Expr := do
   let args := xs.zip nats |>.map fun (x, nat) => if nat then mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) x else x
   return mkAppN (mkConst (← (← read).lowFor what args).name) args
 
+/-- Is there something in here whose type says something about `x`, like a proof? -/
+partial def hasProofAbout (x e : Expr) : MetaM Bool := do
+  if e == x || (e.find? (· == x)).isNone then return false
+  match e with
+  | .lam .. => lambdaTelescope e fun _ b => hasProofAbout x b
+  | .app .. =>
+    let args := e.getAppArgs
+    let mut type ← inferType e.getAppFn
+    for a in args do
+      unless type.isForall do type ← whnf type
+      let .forallE _ d b _ := type | return true
+      if (d.find? (· == x)).isSome then return true
+      type := b.instantiate1 a
+    (#[e.getAppFn] ++ args).anyM (hasProofAbout x)
+  | .letE _ _ v b _ => if (v.find? (· == x)).isSome then return true else hasProofAbout x (b.instantiate1 v)
+  | .mdata _ b | .proj _ _ b => hasProofAbout x b
+  | _ => return false
+
 /-- Get a number out of its box. -/
 def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let m ← read
@@ -4853,6 +4901,16 @@ def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM
   let type ← withoutId kn.type
   let w := kn.word
   let get (x is : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
+    if type.isConstOf ``Bool then if ← hasProofAbout v s.cur then
+      -- With a proof about it further on, like in `match h : b with`, it's clear right away which one it is.
+      let on (b : Expr) (h : Expr) : MakeM Expr := do
+        let yes := b.isConstOf ``true
+        let h ← mkEqTrans is h
+        let h' ← if yes then pure h else pure (saying (mkNot (eqOf type v (mkConst ``true))) (← mkAppM ``Bool.ne_true_of_eq_false #[h]))
+        s.answered (eqOf type v (mkConst ``true)) yes h' fun s => do
+          k { (← s.swap type (fun z => spot.fill (spot.e.replaceFVar v z)) v b (some h)) with said := s.said }
+      return ← deciding (eqOf type x (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) x (mkConst ``true))
+        (fun h => on (mkConst ``true) h) (fun h => on (mkConst ``false) (mkApp2 (mkConst ``not_true) x h))
     -- A question about a letter is about the number in it, and by then that number is all that's left of the letter.
     let s ← match x.getAppFnArgs with
       | (``Char.mk, #[n, _]) => do
@@ -6220,24 +6278,6 @@ def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
     return true
   found.get
 
-/-- Is there something in here whose type says something about `x`, like a proof? -/
-partial def hasProofAbout (x e : Expr) : MetaM Bool := do
-  if e == x || (e.find? (· == x)).isNone then return false
-  match e with
-  | .lam .. => lambdaTelescope e fun _ b => hasProofAbout x b
-  | .app .. =>
-    let args := e.getAppArgs
-    let mut type ← inferType e.getAppFn
-    for a in args do
-      unless type.isForall do type ← whnf type
-      let .forallE _ d b _ := type | return true
-      if (d.find? (· == x)).isSome then return true
-      type := b.instantiate1 a
-    (#[e.getAppFn] ++ args).anyM (hasProofAbout x)
-  | .letE _ _ v b _ => if (v.find? (· == x)).isSome then return true else hasProofAbout x (b.instantiate1 v)
-  | .mdata _ b | .proj _ _ b => hasProofAbout x b
-  | _ => return false
-
 /-- Each of those gets a name. Otherwise there'd be one more around it with each step, and Lean would go through all of them every time. -/
 def Now.namingProofs (s : Now) (note : Expr → Expr → (Expr → MakeM Expr) → MakeM Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   go (← turnedProofs s.cur).toList s
@@ -6514,6 +6554,16 @@ partial def costing (s : Now) : MakeM Expr := do
   | .look v => choosing_ s v
   | .unbox v =>
     let type ← withoutId (← inferType v)
+    if type.isConstOf ``Bool then if ← hasProofAbout v s.cur then
+      let is (b : Name) (h : Expr) : MetaM (Expr × Option Expr) := do
+        let new := spot.e.replaceFVar v (mkConst b)
+        -- If the type changes too, like for the answer to a question about it, there's no equation.
+        unless ← pure !(mentions v (← inferType spot.e)) <&&> hasProofAbout spot.e s.cur do return (new, none)
+        let h ← if b == ``true then pure h else mkAppM ``Bool.eq_false_of_ne_true #[h]
+        -- `v` can be a name for something, so another one takes its place.
+        let f ← withLocalDeclD `b (mkConst ``Bool) fun b => do mkLambdaFVars #[b] (spot.e.replaceFVar v b)
+        return (new, some (← mkCongrArg f h))
+      return ← asked (eqOf type v (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) v (mkConst ``true)) (is ``true) (is ``false)
     number v (!type.isConstOf ``Nat) fun z => spot.fill (spot.e.replaceFVar v z)
   | .bind | .bit _ => number spot.e false spot.fill
   | .box =>

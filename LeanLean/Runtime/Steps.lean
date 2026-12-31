@@ -324,7 +324,6 @@ theorem turned_out.{u} {α : Sort u} {v now : α} (f : ∀ z, v = z → Nat) (is
 
 /-- A `Bool` as the byte that's in a cell. -/
 theorem bool_byte (x : Bool) : x.toNat = (UInt8.ofNat x.toNat).toNat := by cases x <;> rfl
-theorem bool_of_byte {x : Bool} {b : UInt8} (h : b = UInt8.ofNat x.toNat) : x = (b != 0) := by subst h; cases x <;> decide
 
 /-! ## Getting a number out -/
 
@@ -487,5 +486,12 @@ theorem MakesNew.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α
   have := y.2
   simp only [Erased.out_mk] at this
   exact is ▸ this
+
+/-! ## The fields of a value, all in one tuple -/
+
+/-- The first thing in a tuple, and all the others. Nobody looks into the tuple to find out more: it's only one that there is. -/
+def Fields.first.{u, v} {α : Sort u} {β : α → Sort v} (t : PSigma β) : α := t.1
+@[inherit_doc Fields.first] def Fields.rest.{u, v} {α : Sort u} {β : α → Sort v} (t : PSigma β) : β (Fields.first t) := t.2
+attribute [irreducible] Fields.first Fields.rest
 
 end LeanLean

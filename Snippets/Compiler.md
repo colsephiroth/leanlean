@@ -1033,6 +1033,7 @@ compile_def Task.turn
 
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
+- **Many answers:** a copy like `{ s with depth := 5 }` takes each `Bool` from one cell to the next as the number that it is, and asks nothing. So the settings of a program can have as many of them as they like. In `Meta.withReducible k`, there are 17.
 
 **A `match` that looks at more than a constructor.** A pattern can also have a letter or a number written in it, and it can keep a proof of what it found:
 

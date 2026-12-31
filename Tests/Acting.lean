@@ -107,6 +107,12 @@ def inMeta (c : Remembers (List Nat)) (x : Nat × Meta.Context × IO.Ref Meta.St
   c.2.1.set (x.1 :: xs)
   return .ok xs
 
+/-- The same, but it only writes something down if the settings say that Lean is looking for an instance. -/
+def ifInClasses (c : Remembers (List Nat)) (x : Nat × Meta.Context × IO.Ref Meta.State × Core.Context × IO.Ref Core.State) : BaseIO (Except Exception (List Nat)) := do
+  let xs ← c.2.1.get
+  c.2.1.set (if x.2.1.inTypeClassResolution then x.1 :: xs else xs)
+  return .ok xs
+
 /-! ## Lean's own monads -/
 
 /-- `for` in `CoreM`, with something to do in `CoreM`. -/
@@ -117,5 +123,8 @@ def onEach (k : Nat → CoreM Unit) (xs : List Nat) : CoreM Unit := do
 def oneAfterTheOther (a b : Nat → MetaM (List Nat)) (x : Nat) : MetaM (List Nat) := do
   let xs ← a x
   return xs ++ (← b (x + 1))
+
+/-- With one of the settings changed. All the others go along into a new cell. -/
+def inClasses (k : Nat → MetaM (List Nat)) (x : Nat) : MetaM (List Nat) := withReader (fun c : Meta.Context => { c with inTypeClassResolution := true }) (k x)
 
 end Tests.Acting
