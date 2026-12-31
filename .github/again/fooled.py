@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tries to get a false proof past check.sh, in small projects of its own. They have the real Checks.lean, and each one proves that 2 + 2 is 5 with Lean's own check switched off.
+"""Tries to get a false proof past check.sh, in small projects of its own. They have the real Checks.lean and ConLeche.lean, and each one proves that 2 + 2 is 5 with Lean's own check switched off.
 
     python3 -I .github/again/fooled.py
 
@@ -18,6 +18,8 @@ globs = ["LeanLean.*"]
 [[lean_lib]]
 name = "Tests"
 globs = ["Tests.+"]
+[[lean_lib]]
+name = "ConLeche"
 [[lean_lib]]
 name = "Checks"
 needs = ["sources", "LeanLean", "Tests"]
@@ -43,7 +45,7 @@ LIST = "import Lean\n" + USES + """open Lean Elab Command
 run_cmd do
   let sha (files : Array System.FilePath) : CommandElabM (Array String) := return (((← IO.Process.run { cmd := "sha256sum", args := files.map toString }).splitOn "\\n").filter (· != "")).toArray.map fun l => (l.splitOn " ").head!
   let own : System.FilePath := (← IO.appDir) / ".." / "lib" / "lean"
-  let mut paths : Array System.FilePath := #["Checks.lean"]
+  let mut paths : Array System.FilePath := #["Checks.lean", "ConLeche.lean"]
   let mut parts := #[]
   for file in (← getEnv).header.moduleNames do
     let folder : System.FilePath := if file.getRoot == `LeanLean then ".lake/build/lib/lean" else own
@@ -51,7 +53,7 @@ run_cmd do
     parts := parts.push (file, paths.size, paths.size + mine.size)
     paths := paths ++ mine
   let sums ← sha paths
-  IO.FS.writeFile ".lake/build/accepted.txt" <| "\\n".intercalate <| s!"Lean {versionString} {Lean.githash} {sums[0]!}" :: parts.toList.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList)
+  IO.FS.writeFile ".lake/build/accepted.txt" <| "\\n".intercalate <| s!"Lean {versionString} {Lean.githash} {sums[0]!} {sums[1]!}" :: parts.toList.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList)
 """
 
 def write(at, a, b, demo):
@@ -60,7 +62,7 @@ def write(at, a, b, demo):
                     "Tests/Many.lean": "".join(f"theorem t{n} : {n} = {n} := rfl\n" for n in range(100))}.items():
         os.makedirs(os.path.dirname(os.path.join(at, f)), exist_ok=True)
         with open(os.path.join(at, f), "w") as out: out.write(text)
-    for f in "Checks.lean", "DemoChecks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
+    for f in "Checks.lean", "ConLeche.lean", "DemoChecks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
 
 def run(at, *cmd):
     r = subprocess.run(cmd, cwd=at, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -149,6 +151,16 @@ caught("a proof that's swapped after the check", at, said)
 for f in "Init.olean", "Lean.olean", "Checks.olean":
     with open(os.path.join(at, ".lake/build/lib/lean", f), "w") as out: out.write("not Lean")
 caught("files that want to take the place of Lean's own", at, said)
+
+# A ConLeche.lean that takes everything for a yes. If the check used what the build made of it, it would accept the false proof.
+always, yes = os.path.join(tmp, "always"), "unless code = 0 do throw"
+os.mkdir(always)
+with open(os.path.join(root, "ConLeche.lean")) as text: text = text.read()
+if yes not in text: sys.exit(f"ConLeche.lean doesn't say `{yes}` any more, so this can't change it.")
+with open(os.path.join(always, "ConLeche.lean"), "w") as out: out.write(text.replace(yes, "unless true do throw"))
+code, made = run(always, "lean", "-o", os.path.join(at, ".lake/build/lib/lean/ConLeche.olean"), "ConLeche.lean")
+if code: sys.exit(f"The other ConLeche.lean doesn't work.\n{made}")
+caught("a ConLeche.lean that says yes to everything, in what the build made", at, said)
 
 os.symlink("/", os.path.join(at, ".lake/build/out"))
 caught("a link that leads out of the folder", at, said, "neither a file nor a folder")

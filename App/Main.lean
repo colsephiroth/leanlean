@@ -32,10 +32,24 @@ def asked : List String → Asked → Except String Asked
   | "--program" :: n :: l, a => asked l { a with program := n.toName }
   | s :: l, a => if s.startsWith "-" || a.file.isSome then .error s!"I don't know what \"{s}\" means here." else asked l { a with file := s }
 
+/-- Where LeanLean and Lean are, seen from this program: it's in `.lake/build/bin`. -/
+def place : IO ConLeche.Place := do
+  let build ← IO.FS.realPath ((← IO.appDir) / "..")
+  return { lean := (← Lean.findSysroot) / "lib" / "lean", built := build / "lib" / "lean", lake := build.parent.getD ".." }
+
 def main (args : List String) : IO UInt32 := do
   if args.isEmpty || args.contains "--help" then
     IO.println help
     return 0
+  -- Lean's own files first, then LeanLean's, and only then whatever else there is. The other way around, somebody's own file could take the place of one of those.
+  let others := ((← IO.getEnv "LEAN_PATH").map System.SearchPath.parse).getD []
+  if let word :: olean :: folder :: list :: program := args then if word == LeanLean.App.handOverWord then
+    try
+      Lean.searchPathRef.set ((← place).folders ++ others)
+      let known := ((← IO.FS.readFile list).splitOn "\n").toArray.map (·.toName)
+      LeanLean.App.handOver olean folder known (program.head?.map (·.toName))
+      return 0
+    catch e => IO.eprintln e; return 1
   match asked args {} with
   | .error e => IO.eprintln s!"{e}\n\n{help}"; return 2
   | .ok { file := none, .. } => IO.eprintln s!"Which file?\n\n{help}"; return 2
@@ -44,10 +58,10 @@ def main (args : List String) : IO UInt32 := do
     unless file.endsWith ".lean" do IO.eprintln s!"{file} isn't a Lean file."; return 2
     let out := out.getD stem.toLower
     try
-      -- Lean's own files first, then LeanLean's, and only then whatever else there is. The other way around, somebody's own file could take the place of one of those.
-      let others := ((← IO.getEnv "LEAN_PATH").map System.SearchPath.parse).getD []
-      Lean.searchPathRef.set ([(← Lean.findSysroot) / "lib" / "lean", (← IO.appDir) / ".." / "lib" / "lean"] ++ others)
-      let proved ← LeanLean.App.make LeanLean.App.withLake file out program
+      let known ← LeanLean.App.Known.get (← place)
+      unless known.accepted do
+        IO.println "con-leche hasn't gone over LeanLean here yet, or something in it has changed since. So it goes over everything that your program rests on, and that takes about half a minute more. After `lake build` it doesn't have to."
+      let proved ← LeanLean.App.make known LeanLean.App.withLake LeanLean.App.withSelf file out program
       IO.println s!"{out}: {proved.bytes.length} bytes, from '{proved.program}', for Linux on an Intel or AMD chip (x86-64).\n{proved.says}"
       return 0
     catch e =>

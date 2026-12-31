@@ -9,6 +9,9 @@ weak.linter.panic.strict = true
 
 # LeanLean is five libraries, and each one only uses the ones above it in this list. `Checks.lean` makes sure of that. The `.*` takes in every file in a folder, also one that no other file imports.
 [[lean_lib]]
+name = "ConLeche"
+
+[[lean_lib]]
 name = "Lint"
 globs = ["LeanLean.Lint.*"]
 
@@ -81,6 +84,7 @@ moreLinkArgs = [".lake/build/corpus.o"]
 name = "leanlean"
 root = "App.Main"
 supportInterpreter = true
+moreLinkArgs = ["-lLeanExport"]
 
 [[lean_lib]]
 name = "App"
