@@ -124,6 +124,19 @@ theorem Stands.inside_byte {i : Nat} {parts : List (Part Made)} (s : Stands L c 
     simp only [linkedTo_kinds, ho, Part.number] at h
     exact one_box (there _ _ h)
 
+/-- A number of any size in a cell, one box after the other. That's how numbers of two or four boxes get loaded, because a chip here only loads one or eight.
+
+**Math:** let w stand for the cell(i, p₁ … pₖ) in the piece c, and pⱼ = inside(s, n). Then for every k < s, the box at partAt(j) + k is in c and says ⌊n / 2⁸ᵏ⌋ mod 256 -/
+theorem Stands.inside_bytes {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {size n o : Nat} (hp : parts[j]? = some (.inside size n))
+    (ho : L.partAt (parts.map Part.kind) j = o) (k : Nat) (hk : k < size) : ((⟨partAt w (o + k)⟩ : Ptr UInt8 bits).holds (.ofNat (n / 2 ^ (8 * k)))).PartOf c := by
+  cases s with
+  | bare => cases hp
+  | cell _ _ _ room words links _ there =>
+    have at_ : (linkedTo words parts)[j]? = some (.inside size n) := by rw [linkedTo_at, hp]; rfl
+    have h := L.part_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ hk
+    simp only [linkedTo_kinds, ho, Part.number] at h
+    exact one_box (there _ _ h)
+
 /-- A number that got a cell of its own. -/
 theorem Stands.box_word {n o : Nat} (s : Stands L c w (.number 8 n)) (is : L.alone 8 = none) (ho : L.partAt [.inside 8] 0 = o) :
     ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 n⟩).PartOf c := by

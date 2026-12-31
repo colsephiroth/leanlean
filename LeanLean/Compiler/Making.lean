@@ -4295,6 +4295,31 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
     let at_ ← alongAt ps p.place p.v
     let can ← mkAppM ``Fine.along_can #[fine, at_]
     fromBits kind (mkAppN (mkConst ``Pool.get) #[mkNatLit 64, s.P, w, mkNatLit p.offset, can]) (← mkAppM ``Fine.along_is #[fine, at_, can]) get
+  else if isShortType type then
+    -- Two or four boxes, one after the other. Each byte gets a name, and then they're one number again. A letter is the number that it has.
+    let letter := type.isConstOf ``Char
+    let x := if letter then mkApp (mkConst ``Char.val) p.v else p.v
+    let (inner, size, can, whole) := if type.isConstOf ``UInt16 then (``UInt16, 2, ``Fine.two_can, ``Pool.getTwo_is) else (``UInt32, 4, ``Fine.four_can, ``Pool.getFour_is)
+    let n := mkApp (mkConst (inner ++ `toNat)) x
+    let at_ ← if letter then pure (saying (← mkEq (← mkAppM ``GetElem?.getElem? #[ps, mkNatLit p.place]) (← mkAppM ``Option.some #[insidePart size n])) at_) else pure at_
+    let can ← mkAppM can #[fine, at_]
+    let rec bytes (l : List Nat) (cans bs : Array Expr) : MakeM Expr := do
+      match l with
+      | j :: l =>
+        let can := mkApp2 can (mkNatLit j) (← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit j, mkNatLit size]))
+        let byte := mkApp (mkConst ``UInt8.ofNat) (← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, ← mkAppM ``HMul.hMul #[mkNatLit 8, mkNatLit j]]])
+        naming `b (mkConst ``UInt8) (mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit (p.offset + j), ghost (mkConst ``UInt8) byte, can]) fun b => bytes l (cans.push can) (bs.push b)
+      | [] =>
+        let mut all := mkApp (mkConst (`UInt8 ++ (`to).appendAfter inner.getString!)) bs[0]!
+        for j in [1:size] do
+          let up ← mkAppM ``HShiftLeft.hShiftLeft #[mkApp (mkConst (`UInt8 ++ (`to).appendAfter inner.getString!)) bs[j]!, ← mkNumeral (mkConst inner) (8 * j)]
+          all ← mkAppM ``HOr.hOr #[all, up]
+        let is ← mkExpectedTypeHint (← mkAppM whole cans) (← mkEq x all)
+        if letter then
+          let is ← mkAppM ``letter_is #[is]
+          get (← mkEqRhs is) is
+        else get all is
+    bytes (List.range size) #[] #[]
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 
 where
@@ -4965,7 +4990,8 @@ def making (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         | .special _ => args := args.push (← plainOf x)
         | .inside _ =>
           let t ← whnfR (← inferType x)
-          if t.isConstOf ``UInt8 then args := args.push x
+          if t.isConstOf ``UInt8 || t.isConstOf ``UInt16 || t.isConstOf ``UInt32 then args := args.push x
+          else if t.isConstOf ``Char then args := args.push (mkApp (mkConst ``Char.val) x)
           else
             unless t.isConstOf ``Bool || (← isNameType t) do throwError "So far I can't make a cell with something of this type in it:{indentExpr t}"
             args := args.push (mkApp (mkConst ``UInt8.ofNat) (← numberIn t x))

@@ -2001,13 +2001,10 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
     holes := s.holes.push (hole, term) }
   return hole
 
-/-- Work out this number now, and keep it in a register. If it's `there` already, there's nothing to do. -/
-def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (· matches .arg _ | .got _)) : ReadM Expr := do
-  let (n, is) ← word w
-  if there n then return w
+/-- Work out `n` now, and keep it in a register: `is` proves that it's `w`. `looks` and `can` say what the step may look at, and why. This gives the number of the register, and what's in it. -/
+def keepNow (n : Num) (w is looks can : Expr) : ReadM (Nat × Expr) := do
   let hole ← mkFreshExprSyntheticOpaqueMVar (mkConst ``Word)
   let k := (← get).gotten.size
-  let (looks, can) ← nothing
   account ``Ledger.call #[looks, can]
   let act := mkApp3 (sized ``Act.called) noPiece looks noPiece
   let does ← glue ``note_does #[toExpr n, mkNatLit k]
@@ -2017,7 +2014,14 @@ def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (�
     events := s.events.push (.step (.note n) act does (.note w is))
     gotten := s.gotten.push { hole? := hole, word := w, got := mkApp5 (sized ``Got.mk) (wordValue w) noPiece (pieces []) noPiece (mkNatLit 0) }
     holes := s.holes.push (hole, w) }
-  return hole
+  return (k, hole)
+
+/-- Work out this number now, and keep it in a register. If it's `there` already, there's nothing to do. -/
+def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (· matches .arg _ | .got _)) : ReadM Expr := do
+  let (n, is) ← word w
+  if there n then return w
+  let (looks, can) ← nothing
+  return (← keepNow n w is looks can).2
 
 /-- Does this work with bytes, or with eight bytes at once? -/
 def howMany (e α inst : Expr) (what : String) : ReadM Bool := do
@@ -2121,11 +2125,14 @@ def loadPart (loan : Nat) (piece at_ x there : Expr) (eight : Bool) (hole? : Opt
     gotten := s.gotten.push { hole?, word := bits, got := mkApp5 (sized ``Got.mk) value noPiece (pieces []) noPiece (mkNatLit 0) } }
   return k
 
-/-- A number that isn't bigger than it says: `n < 256`, for a number that takes one box. -/
+/-- A number that isn't bigger than it says: `n < 256`, for a number that takes one box, and `n < 65536` for one that takes two. -/
 def smallNumber (type x : Expr) : ReadM Expr := do
   match (← whnfR type).getAppFn.constName? with
   | some ``UInt8 => return mkApp (mkConst ``UInt8.toNat_lt) x
   | some ``Bool => return mkApp (mkConst ``bool_small) x
+  | some ``UInt16 => return mkApp (mkConst ``UInt16.toNat_lt) x
+  | some ``UInt32 => return mkApp (mkConst ``UInt32.toNat_lt) x
+  | some ``Char => return mkApp (mkConst ``char_small) x
   | _ => mkAppM ``Choice.small #[x]
 
 /-- The function has the number `x`: `h` proves that `a` is it, as a plain number. Now say that in the way that fits its type. -/
@@ -2156,6 +2163,26 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let k ← loadPart w.loan w.piece at_ byte there false
       let h ← glue ``byte_number #[mkNatLit k, n, ← smallNumber w.type w.hole, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
       haveNumber w.type w.hole (.got k) h
+    | 2 | 4 =>
+      -- One box after the other, the lowest byte first. `there` says it for all of them.
+      let some start := at_.appArg!.appArg!.nat? | throwError "I can't tell where this number is:{indentExpr at_}"
+      let byte (j : Nat) : ReadM Nat := do
+        let one := mkApp (mkConst ``UInt8.ofNat) (← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (8 * j)]])
+        loadPart w.loan w.piece (← placeIn at_.appFn!.appArg!.appArg! (start + j)) one (mkApp2 there (mkNatLit j) (← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit j, mkNatLit size]))) false
+      let says (rule : Name) (k : Nat) (more : Array Expr) (j : Nat) : ReadM Expr := do
+        let one := mkApp (mkConst ``UInt8.ofNat) (← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (8 * j)]])
+        glue rule (#[mkNatLit k, n] ++ more ++ #[rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 one))])
+      let k ← byte 0
+      let mut all := (Num.got k, ← says ``first_byte k #[] 0)
+      for j in [1:size] do
+        let k ← byte j
+        let next ← glue ``next_byte #[toExpr all.1, toExpr (Num.got k), n, mkNatLit (8 * j), all.2, ← says ``byte_of_number k #[mkNatLit (8 * j)] j, ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit (8 * j), mkNatLit 64])]
+        all := (.two .or all.1 (.two .shl (.got k) (.lit (8 * j))), next)
+      let is ← glue ``all_bytes #[toExpr all.1, n, mkNatLit (8 * size), ← smallNumber w.type w.hole, all.2]
+      -- That takes a few steps, so it gets a register of its own.
+      let (k, _) ← keepNow all.1 (ofNat64 n) is (pieces []) (mkApp2 (sized ``Ledger.Lends.none) (heldList (← get).tokens) (← read).lent)
+      let (a, h) ← gotWord k (ofNat64 n)
+      haveNumber w.type w.hole a h
     | _ => oops w.hole m!"So far I can't work with something of this type:{indentExpr w.type}"
   -- Eight boxes at `at_` have bits that stand for this `USize` or `Float`.
   let special (kind : Special) (piece at_ there : Expr) : ReadM Unit := do
@@ -2208,6 +2235,7 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let is := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) (mkApp2 (mkConst ``some [0]) (mkConst ``Nat) (mkNatLit i.shift))
       downTo i.shift n (← about ``Stands.number_in w.piece word #[mkNatLit size, n, stands, mkNatLit i.shift, is])
     | none =>
+      unless size == 1 || size == 8 do oops w.hole m!"So far I can't work with something of this type, if it has a cell of its own:{indentExpr w.type}"
       let offset := layout.partAt [.inside size] 0
       let isAlone := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``InWord)) (mkApp (mkConst ``none [0]) (mkConst ``InWord))
       let at_ := rflOf (mkConst ``Nat) (mkNatLit offset)
@@ -2380,6 +2408,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
       | .linked => about ``Stands.link s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | .inside 8 => about ``Stands.inside_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | .special kind => about ``Stands.special_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, toExpr kind, value, mkNatLit offset, somePart, at_]
+      | .inside 2 | .inside 4 => about ``Stands.inside_bytes s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, part.getArg! 1, value, mkNatLit offset, somePart, at_]
       | .inside 1 => about ``Stands.inside_byte s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | _ => pure default
     let place ← placeIn s.word offset

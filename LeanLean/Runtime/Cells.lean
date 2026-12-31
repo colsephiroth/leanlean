@@ -317,12 +317,44 @@ def Pool.setByte (p : Pool bits) (w : Word) (o : Nat) (v : UInt8) (h : bits ≤ 
 
 theorem Pool.setByte_out (p : Pool bits) (w : Word) (o : Nat) (v : UInt8) (h) : (p.setByte w o v h).bytes.out = p.bytes.out.putByte (BitVec.ofNat bits (w.toNat + o)) v.toBitVec := by simp [setByte]
 
+theorem Piece.has_still {c : Piece bits} {x y : Address bits} {v : Byte} (h : c.Has y) : (c.putByte x v).Has y := by
+  simp only [Piece.Has, Piece.putByte]; split
+  · nofun
+  · exact h
+
+/-- The boxes from w + o on, s of them, are there. -/
+def Boxes (c : Piece bits) (w : Word) (o s : Nat) : Prop := bits ≤ 64 ∧ w.toNat + o + s ≤ 2 ^ bits ∧ ∀ k, k < s → c.Has (BitVec.ofNat bits (w.toNat + (o + k)))
+theorem Boxes.at_ {c : Piece bits} {w : Word} {o s : Nat} (h : Boxes c w o s) (k : Nat) (hk : k < s) :
+    bits ≤ 64 ∧ w.toNat + (o + k) < 2 ^ bits ∧ c.Has (BitVec.ofNat bits (w.toNat + (o + k))) := ⟨h.1, by have := h.2.1; omega, h.2.2 k hk⟩
+theorem Boxes.still {c : Piece bits} {w : Word} {o s : Nat} {x : Address bits} {v : Byte} (h : Boxes c w o s) : Boxes (c.putByte x v) w o s := ⟨h.1, h.2.1, fun k hk => Piece.has_still (h.2.2 k hk)⟩
+
+/-- Two boxes get a number of two bytes, the lowest byte first. A chip here only stores one box or eight, so that's one after the other.
+
+**Math:** p becomes p[w + o ↦ x mod 256, w + o + 1 ↦ ⌊x / 256⌋] -/
+def Pool.setTwo (p : Pool bits) (w : Word) (o : Nat) (x : UInt16) (h : Boxes p.bytes.out w o 2) : Pool bits :=
+  let p₁ := p.setByte w (o + 0) x.toUInt8Wrapping (h.at_ 0 (by decide))
+  p₁.setByte w (o + 1) (x >>> 8).toUInt8Wrapping ((show Boxes p₁.bytes.out w o 2 by rw [Pool.setByte_out]; exact h.still).at_ 1 (by decide))
+
+/-- Four boxes get a number of four bytes, the lowest byte first.
+
+**Math:** p becomes p[w + o + k ↦ ⌊x / 2⁸ᵏ⌋ mod 256, for k = 0 … 3] -/
+def Pool.setFour (p : Pool bits) (w : Word) (o : Nat) (x : UInt32) (h : Boxes p.bytes.out w o 4) : Pool bits :=
+  let p₁ := p.setByte w (o + 0) x.toUInt8Wrapping (h.at_ 0 (by decide))
+  have h₁ : Boxes p₁.bytes.out w o 4 := by rw [Pool.setByte_out]; exact h.still
+  let p₂ := p₁.setByte w (o + 1) (x >>> 8).toUInt8Wrapping (h₁.at_ 1 (by decide))
+  have h₂ : Boxes p₂.bytes.out w o 4 := by rw [Pool.setByte_out]; exact h₁.still
+  let p₃ := p₂.setByte w (o + 2) (x >>> 16).toUInt8Wrapping (h₂.at_ 2 (by decide))
+  have h₃ : Boxes p₃.bytes.out w o 4 := by rw [Pool.setByte_out]; exact h₂.still
+  p₃.setByte w (o + 3) (x >>> 24).toUInt8 (h₃.at_ 3 (by decide))
+
 /-- What goes into one place of a new cell. -/
 inductive Field where
   | link (w : Word) (m : Erased Made)
   | eight (x : UInt64)
   | special (k : Special) (x : UInt64)
   | one (x : UInt8)
+  | two (x : UInt16)
+  | four (x : UInt32)
 
 namespace Field
 /-- What the cell will have there. -/
@@ -331,17 +363,23 @@ def part : Field → Part Word
   | eight x => .inside 8 x.toNat
   | special k x => .special k x.toNat
   | one x => .inside 1 x.toNat
+  | two x => .inside 2 x.toNat
+  | four x => .inside 4 x.toNat
 /-- What that part of the value is. For a `USize` or a `Float` it's the number that the bits stand for. -/
 noncomputable def made : Field → Part Made
   | link _ m => .linked m.out
   | eight x => .inside 8 x.toNat
   | special k x => .special k (k.reads x).toNat
   | one x => .inside 1 x.toNat
+  | two x => .inside 2 x.toNat
+  | four x => .inside 4 x.toNat
 def kind : Field → Kind
   | link .. => .linked
   | eight _ => .inside 8
   | special k _ => .special k
   | one _ => .inside 1
+  | two _ => .inside 2
+  | four _ => .inside 4
 def word : Field → Word
   | link w _ => w
   | special _ x => x.toBitVec
@@ -366,7 +404,7 @@ structure Filling (C : Counts L) (desk : Word) (c : Piece bits) (a : Word) (n : 
   left  : c.left desk = l
 
 namespace Filling
-variable {ts : List (Nat × Nat × Nat)} {l off : Nat}
+variable {ts : List (Nat × Nat × Nat)} {l off : Nat} {p : Pool bits}
 
 theorem room (h : Filling C desk c a n ts l R) : bits ≤ 64 ∧ a.toNat + n < 2 ^ bits ∧ ∀ y, Tile.Has (a.toNat, n) y → c.Has y := by
   obtain ⟨_, _, _, _, g, _⟩ := h.fine
@@ -419,6 +457,62 @@ theorem one (h : Filling C desk c a n ts l R) (v : UInt8) (fits : off + 1 ≤ n)
     have := apart t ht
     exact ⟨le, fun k hk => (Piece.putByte_other (by omega) (by rw [Address.ofNat_small (by omega)]; omega)).trans (w k hk)⟩
 
+/-- **Bytes that got written one after the other** are one number, if each of them is the right one.
+
+**Math:** if box off + k says ⌊v / 2⁸ᵏ⌋ mod 256 for every k < s, then the s boxes from off on say v -/
+theorem join {ts' : List (Nat × Nat × Nat)} {s v : Nat} (h : Filling C desk c a n ts' l R) (old : ∀ t ∈ ts, t ∈ ts') (fits : off + s ≤ n)
+    (all : ∀ k, k < s → ∃ b, (off + k, 1, b) ∈ ts' ∧ b = v / 2 ^ (8 * k) % 256) : Filling C desk c a n ((off, s, v) :: ts) l R := by
+  refine ⟨h.fine, h.there, fun t ht => ?_, h.left⟩
+  rcases List.mem_cons.1 ht with rfl | ht
+  · refine ⟨fits, fun k hk => ?_⟩
+    obtain ⟨b, mem, is⟩ := all k hk
+    have w := (h.wrote _ mem).2 0 Nat.one_pos
+    simp only [Nat.add_zero, Nat.mul_zero, Nat.pow_zero, Nat.div_one] at w
+    rw [w, is]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp))
+  · exact h.wrote t (old t ht)
+
+theorem two (h : Filling C desk p.bytes.out a n ts l R) (x : UInt16) (can) (fits : off + 2 ≤ n) (apart : ∀ t ∈ ts, t.1 + t.2.1 ≤ off ∨ off + 2 ≤ t.1) :
+    Filling C desk (p.setTwo a off x can).bytes.out a n ((off, 2, x.toNat) :: ts) l R := by
+  simp only [Pool.setTwo, Pool.setByte_out]
+  have h₁ := h.one (off := off + 0) x.toUInt8Wrapping (by omega) fun t ht => by have := apart t ht; omega
+  have h₂ := h₁.one (off := off + 1) (x >>> 8).toUInt8Wrapping (by omega) fun t ht => by
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    · have := apart t ht; omega
+  refine h₂.join (fun t ht => .tail _ (.tail _ ht)) fits fun k hk => ?_
+  match k, hk with
+  | 0, _ => exact ⟨_, .tail _ (.head _), by simp⟩
+  | 1, _ => exact ⟨_, .head _, by simp [Nat.shiftRight_eq_div_pow]⟩
+
+theorem four (h : Filling C desk p.bytes.out a n ts l R) (x : UInt32) (can) (fits : off + 4 ≤ n) (apart : ∀ t ∈ ts, t.1 + t.2.1 ≤ off ∨ off + 4 ≤ t.1) :
+    Filling C desk (p.setFour a off x can).bytes.out a n ((off, 4, x.toNat) :: ts) l R := by
+  simp only [Pool.setFour, Pool.setByte_out]
+  have h₁ := h.one (off := off + 0) x.toUInt8Wrapping (by omega) fun t ht => by have := apart t ht; omega
+  have h₂ := h₁.one (off := off + 1) (x >>> 8).toUInt8Wrapping (by omega) fun t ht => by
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    · have := apart t ht; omega
+  have h₃ := h₂.one (off := off + 2) (x >>> 16).toUInt8Wrapping (by omega) fun t ht => by
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    · have := apart t ht; omega
+  have h₄ := h₃.one (off := off + 3) (x >>> 24).toUInt8 (by omega) fun t ht => by
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    rcases List.mem_cons.1 ht with rfl | ht
+    · exact .inl (by simp)
+    · have := apart t ht; omega
+  refine h₄.join (fun t ht => .tail _ (.tail _ (.tail _ (.tail _ ht)))) fits fun k hk => ?_
+  match k, hk with
+  | 0, _ => exact ⟨_, .tail _ (.tail _ (.tail _ (.head _))), by simp⟩
+  | 1, _ => exact ⟨_, .tail _ (.tail _ (.head _)), by simp [Nat.shiftRight_eq_div_pow]⟩
+  | 2, _ => exact ⟨_, .tail _ (.head _), by simp [Nat.shiftRight_eq_div_pow]⟩
+  | 3, _ => exact ⟨_, .head _, by simp [Nat.shiftRight_eq_div_pow]⟩
+
 end Filling
 
 /-- **Bytes that are right one by one** are the bytes of the cell. -/
@@ -446,7 +540,7 @@ def Filled (C : Counts L) (desk : Word) (c : Piece bits) (a : Word) (n : Nat) (a
     ∀ t ∈ ts, ∃ i f, i < j ∧ all[i]? = some f ∧ t = placeOf L (all.map Field.kind) i f
 
 namespace Filled
-variable {all fs : List Field} {f : Field} {j l : Nat}
+variable {all fs : List Field} {f : Field} {j l : Nat} {p : Pool bits}
 
 theorem kind_at {i : Nat} (h : all[i]? = some f) : (all.map Field.kind)[i]? = some f.kind := by rw [List.getElem?_map, h]; rfl
 
@@ -490,6 +584,21 @@ theorem setOne (h : Filled C desk c a n all j l R) (e : all[j]? = some f) (fits 
   rw [placeOf, ← is, one]; rw [one] at off
   exact x.one v (by omega) off
 
+theorem can_all {s : Nat} (h : Filled C desk c a n all j l R) (e : all[j]? = some f) (fits : L.size (all.map Field.kind) ≤ n) (is : f.kind.size = s) :
+    Boxes c a (L.partAt (all.map Field.kind) j) s := by
+  obtain ⟨ts, x, -⟩ := h
+  have := L.part_inside _ j _ (kind_at e)
+  have r := x.room
+  exact ⟨r.1, by omega, fun k hk => r.2.2 _ (by simp only [Tile.Has]; rw [Address.ofNat_small (by omega)]; omega)⟩
+theorem setTwo {x : UInt16} (h : Filled C desk p.bytes.out a n all j l R) (e : all[j]? = some (.two x)) (fits : L.size (all.map Field.kind) ≤ n) (can) :
+    Filled C desk (p.setTwo a (L.partAt (all.map Field.kind) j) x can).bytes.out a n all (j + 1) l R := h.more e fun _ y off => by
+  have := L.part_inside _ j _ (kind_at e)
+  exact y.two x can (Nat.le_trans this fits) off
+theorem setFour {x : UInt32} (h : Filled C desk p.bytes.out a n all j l R) (e : all[j]? = some (.four x)) (fits : L.size (all.map Field.kind) ≤ n) (can) :
+    Filled C desk (p.setFour a (L.partAt (all.map Field.kind) j) x can).bytes.out a n all (j + 1) l R := h.more e fun _ y off => by
+  have := L.part_inside _ j _ (kind_at e)
+  exact y.four x can (Nat.le_trans this fits) off
+
 end Filled
 
 theorem drop_head {all fs : List Field} {f : Field} {j : Nat} (h : all.drop j = f :: fs) : all[j]? = some f ∧ all.drop (j + 1) = fs :=
@@ -514,6 +623,12 @@ def Pool.fill (C : Counts L) (desk a : Word) (n : Nat) (all : List Field) (l : E
   | .one x :: fs, j, P, h =>
     have e := drop_head h.2.1
     fill C desk a n all l R fs (j + 1) (P.setByte a (L.partAt (all.map Field.kind) j) x (h.1.can_one e.1 h.2.2 rfl)) ⟨by rw [Pool.setByte_out]; exact h.1.setOne e.1 h.2.2 rfl rfl, e.2, h.2.2⟩
+  | .two x :: fs, j, P, h =>
+    have e := drop_head h.2.1
+    fill C desk a n all l R fs (j + 1) (P.setTwo a (L.partAt (all.map Field.kind) j) x (h.1.can_all e.1 h.2.2 rfl)) ⟨h.1.setTwo e.1 h.2.2 _, e.2, h.2.2⟩
+  | .four x :: fs, j, P, h =>
+    have e := drop_head h.2.1
+    fill C desk a n all l R fs (j + 1) (P.setFour a (L.partAt (all.map Field.kind) j) x (h.1.can_all e.1 h.2.2 rfl)) ⟨h.1.setFour e.1 h.2.2 _, e.2, h.2.2⟩
 
 /-! ## A new cell -/
 

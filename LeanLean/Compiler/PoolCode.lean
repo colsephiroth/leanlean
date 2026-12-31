@@ -166,7 +166,7 @@ partial def straighten (e : Expr) : MetaM Expr := do
     let f := e.getAppFn
     if f.isLambda then return ← straighten (e.headBeta)
     let .const f _ := f | return mkAppN f (← e.getAppArgs.mapM straighten)
-    if [``Pool.fill, ``Pool.cell, ``Pool.cellOf, ``Pool.box, ``Pool.text, ``Pool.putWords, ``closeText].contains f then
+    if [``Pool.fill, ``Pool.setTwo, ``Pool.setFour, ``Pool.cell, ``Pool.cellOf, ``Pool.box, ``Pool.text, ``Pool.putWords, ``closeText].contains f then
       let some e ← unfoldDefinition? e | throwError "I can't open up{indentExpr e}"
       return ← straighten (← whnfCore e)
     if f == ``Subtype.val || f == ``Subtype.property then
@@ -233,6 +233,8 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
   let args : List (Name × Expr) := kinds.zipIdx.flatMap fun (k, i) => match k with
     | .linked => [((`w).appendIndexAfter (i + 1), wordType), ((`m).appendIndexAfter (i + 1), made)]
     | .inside 1 => [((`x).appendIndexAfter (i + 1), mkConst ``UInt8)]
+    | .inside 2 => [((`x).appendIndexAfter (i + 1), mkConst ``UInt16)]
+    | .inside 4 => [((`x).appendIndexAfter (i + 1), mkConst ``UInt32)]
     | .inside _ | .special _ => [((`x).appendIndexAfter (i + 1), mkConst ``UInt64)]
   withLocalDeclsDND (#[(`desk, wordType), (`a, wordType)] ++ args.toArray ++ #[(`l, ghostType (mkConst ``Nat)), (`R, ghostType holdersType), (`P, poolType)]) fun xs => do
     let (desk, a, l, R, P) := (xs[0]!, xs[1]!, xs[xs.size - 3]!, xs[xs.size - 2]!, xs[xs.size - 1]!)
@@ -248,6 +250,8 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
         held := held.push (valueHolder x (ghostOut madeType xs[i - 1]!))
         parts := parts.push (linkedPart (ghostOut madeType xs[i - 1]!))
       | .inside 1 => fields := fields.push (mkApp (mkConst ``Field.one) x); parts := parts.push (insidePart 1 (mkApp (mkConst ``UInt8.toNat) x)); i := i + 1
+      | .inside 2 => fields := fields.push (mkApp (mkConst ``Field.two) x); parts := parts.push (insidePart 2 (mkApp (mkConst ``UInt16.toNat) x)); i := i + 1
+      | .inside 4 => fields := fields.push (mkApp (mkConst ``Field.four) x); parts := parts.push (insidePart 4 (mkApp (mkConst ``UInt32.toNat) x)); i := i + 1
       | .special kind =>
         fields := fields.push (mkApp2 (mkConst ``Field.special) (toExpr kind) x)
         parts := parts.push (specialPart kind (mkApp (mkConst ``UInt64.toNat) (mkApp2 (mkConst ``Special.reads) (toExpr kind) x))); i := i + 1
