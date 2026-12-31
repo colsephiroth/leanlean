@@ -5051,7 +5051,10 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
         if what.hasFVar then throwError "So far I can't call a function when the type of what it gets depends on another value:{indentExpr e}"
         return (named what, outside ++ dyn)
       | (a, m) :: l =>
-        if m == .gone && !(← isProof a) then return ← go' l xs dyn (args'.push (a.replaceFVars outside out))
+        if m == .gone && !(← isProof a) then
+          -- What a loop does in one turn can speak of a proof that the loop gets too, like the one that its step isn't 0. Then it speaks of the loop's own.
+          let proofs ← (dyn.zip xs).filterM fun (p, _) => pure p.isFVar <&&> isProof p
+          return ← go' l xs dyn (args'.push (a.replaceFVars (outside ++ proofs.map (·.1)) (out ++ proofs.map (·.2))))
         -- What it's a proof of, or how long an array is, can speak of the other arguments. The function itself says how.
         let mut type ← inferType a
         if m == .gone || type.hasFVar then

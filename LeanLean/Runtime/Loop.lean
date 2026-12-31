@@ -1,6 +1,6 @@
 /-! # Layer 5: `for` is a function that calls itself
 
-Lean's `for i in [a:b] do …` goes through the numbers from `a` on, one after the other, up to but not including `b`. This file says the same thing with a function that calls
+Lean's `for i in [a:b] do …` goes through the numbers from `a` on, one after the other, up to but not including `b`. `for i in [a:b:s] do …` does it in steps of `s`. This file says the same thing with a function that calls
 itself, because that's what the compiler knows how to compile. `for_is_turns` proves that it's the same. Nothing here is about machine code. -/
 
 namespace LeanLean.Compile
@@ -86,6 +86,113 @@ theorem for_is_turns {β : Type} (start stop : Nat) (init : β) (turn : Nat → 
 theorem for_is_turns' {β : Type} (start stop : Nat) (init : β) (turn : Nat → β → Id (ForInStep β)) :
     (forIn' (m := Id) (start...stop) init fun i _ => turn i) = turns stop turn start init :=
   (for_in_is_turns' start stop init fun i _ => turn i).trans (turnsIn_plain start stop turn ..)
+
+/-! ## Bigger steps
+
+`for i in [a:b:s] do …` goes from `a` to `a + s`, `a + 2 * s`, …, and stops before `b`. Lean asks for a proof that `s` isn't 0, because such a loop would never end. -/
+
+/-- **Math:** turnsBy(stop, step, turn, i, a) = a if i ≥ stop. Otherwise do turn(i, a), and go on at i + step with what it gives, if i + step < stop
+
+**English:** the rest of a loop that goes up by `step`, from `i` on, with what it has by now.
+
+After a turn, it asks if there's room for one more step, and only then takes it. So `i` never goes past the end. If the end fits in a register, every `i` does too, however large the step is. -/
+def turnsBy {β : Type} (stop step : Nat) (pos : 0 < step) (turn : Nat → β → ForInStep β) (i : Nat) (now : β) : β :=
+  if i < stop then match turn i now with
+    | .done now => now
+    | .yield now => if step < stop - i then turnsBy stop step pos turn (i + step) now else now
+  else now
+termination_by stop - i
+
+/-- Where a loop that starts at `start` and goes up by `step` can be. -/
+theorem step_from {start step i : Nat} (h : start ≤ i ∧ (i - start) % step = 0) : start ≤ i + step ∧ (i + step - start) % step = 0 :=
+  ⟨Nat.le_add_right_of_le h.1, by rw [Nat.sub_add_comm h.1, Nat.add_mod_right]; exact h.2⟩
+theorem step_start (start step : Nat) : start ≤ start ∧ (start - start) % step = 0 := ⟨Nat.le_refl _, by rw [Nat.sub_self, Nat.zero_mod]⟩
+
+/-- The same for a loop that knows where `i` is: `for h : i in [a:b:s] do …`. -/
+def turnsInBy {β : Type} (start stop step : Nat) (pos : 0 < step) (turn : (i : Nat) → start ≤ i ∧ i < stop ∧ (i - start) % step = 0 → β → ForInStep β) (i : Nat)
+    (from_ : start ≤ i ∧ (i - start) % step = 0) (now : β) : β :=
+  if h : i < stop then match turn i ⟨from_.1, h, from_.2⟩ now with
+    | .done now => now
+    | .yield now => if step < stop - i then turnsInBy start stop step pos turn (i + step) (step_from from_) now else now
+  else now
+termination_by stop - i
+
+/-- **Math:** n = ⌈(stop - start) / step⌉ → stop ≤ start + n · step, and start + n · step < stop + step if n > 0
+
+**English:** Lean says how many turns a loop has. So many steps are enough to get to the end, and one less isn't. -/
+theorem size_enough (start stop step : Nat) (pos : 0 < step) :
+    stop ≤ start + (stop - start + step - 1) / step * step ∧ (0 < (stop - start + step - 1) / step → start + (stop - start + step - 1) / step * step < stop + step) := by
+  have all := Nat.div_add_mod (stop - start + step - 1) step
+  have rest := Nat.mod_lt (stop - start + step - 1) pos
+  rw [Nat.mul_comm] at all
+  generalize (stop - start + step - 1) / step = n at *
+  refine ⟨by omega, fun h => ?_⟩
+  cases n with
+  | zero => omega
+  | succ n => rw [Nat.succ_mul] at *; omega
+
+/-- If there's no room for one more step, no turn is left. -/
+theorem none_left {stop step i n : Nat} (few : i + n * step + step < stop + step) (h : ¬ step < stop - i) (more : i < stop) : n = 0 := by
+  cases n with
+  | zero => rfl
+  | succ n => rw [Nat.succ_mul] at few; omega
+
+/-- Going through a list of numbers with `step` between them. -/
+theorem list_turns_by {β : Type} (start stop step : Nat) (pos : 0 < step) (turn : (i : Nat) → start ≤ i ∧ i < stop ∧ (i - start) % step = 0 → β → ForInStep β) (n i : Nat)
+    (from_ : start ≤ i ∧ (i - start) % step = 0) (now : β) (enough : stop ≤ i + n * step) (few : 0 < n → i + n * step < stop + step)
+    (l : List Nat) (is : l = List.range' i n step) (inside : ∀ a ∈ l, start ≤ a ∧ a < stop ∧ (a - start) % step = 0) :
+    (forIn' (m := Id) l now fun a h r => (turn a (inside a h) r : Id (ForInStep β))) = turnsInBy start stop step pos turn i from_ now := by
+  induction n generalizing i now l with
+  | zero => subst is; rw [turnsInBy, dite_eq_right (by omega)]; rfl
+  | succ n ih =>
+    rw [Nat.succ_mul, ← Nat.add_assoc] at enough few
+    have few := few (Nat.succ_pos n)
+    have h : i < stop := by omega
+    cases l with
+    | nil => simp [List.range'] at is
+    | cons a l =>
+      obtain ⟨rfl, is⟩ := List.cons.inj is
+      rw [turnsInBy, dite_eq_left h, List.forIn'_cons]
+      show (match turn a ⟨from_.1, h, from_.2⟩ now with | .done now => now | .yield now => (forIn' (m := Id) l now _ : Id β)) = _
+      cases turn a ⟨from_.1, h, from_.2⟩ now with
+      | done => rfl
+      | yield now =>
+        show (forIn' (m := Id) l now _ : Id β) = if step < stop - a then _ else now
+        split
+        · exact ih (a + step) (step_from from_) now (by omega) (fun _ => by omega) l is fun a h => inside a (.tail _ h)
+        · obtain rfl := none_left few ‹_› h
+          subst is; rfl
+
+/-- **Math:** `for h : i in [a:b:s] do …` = turnsInBy(a, b, s, …), if s > 0
+
+**English:** a `for` loop that goes up by `s` is the same as a function that does one turn, takes a step of `s` if there's room for it, and calls itself for the rest.
+
+**Goal:** the compiler only knows functions that call themselves. This turns a loop with any step into one, like `for_in_is_turns` does it for a loop that goes up by one.
+
+**Proof:** how Lean says what a `for` loop is: it works out how many numbers there are, makes the list of them, and goes through that.
+- `Compile.size_enough`: so many steps are enough to get to the end, and one less isn't.
+  Why: Lean divides the way from `a` to `b` by `s`, and rounds up. This is where the proof needs that `s` isn't 0.
+- `Compile.list_turns_by`: the two do the same for a list of any length.
+  Why: it's true for none left, and if it's true for some number left, it's true for one more.
+  - `zero`: if none are left, both stop.
+    Why: the list is empty, and `i` isn't below the end any more.
+  - `succ`: if there's one more, both do the same turn.
+    Why: the first number of the list is `i`. If the turn says stop, both stop. If it says go on, our loop asks if there's room for another step. If there is, both go on at `i + s`. If not, the rest of the list is empty, and both stop.
+
+So nothing about a bigger step has to be trusted. -/
+theorem for_in_is_turns_by {β : Type} (start stop step : Nat) (pos : 0 < step) (init : β) (turn : (i : Nat) → i ∈ (⟨start, stop, step, pos⟩ : Std.Legacy.Range) → β → Id (ForInStep β)) :
+    (forIn' (m := Id) (⟨start, stop, step, pos⟩ : Std.Legacy.Range) init turn) = turnsInBy start stop step pos turn start (step_start start step) init := by
+  rw [Std.Legacy.Range.forIn'_eq_forIn'_range']
+  have many := size_enough start stop step pos
+  exact list_turns_by start stop step pos turn _ start _ init many.1 many.2 _ rfl _
+
+theorem turnsInBy_plain {β : Type} (start stop step : Nat) (pos : 0 < step) (turn : Nat → β → ForInStep β) (i : Nat) (from_ : start ≤ i ∧ (i - start) % step = 0) (now : β) :
+    turnsInBy start stop step pos (fun i _ => turn i) i from_ now = turnsBy stop step pos turn i now := by
+  fun_induction turnsBy stop step pos turn i now <;> rw [turnsInBy] <;> simp_all <;> intro h <;> omega
+
+theorem for_is_turns_by {β : Type} (start stop step : Nat) (pos : 0 < step) (init : β) (turn : Nat → β → Id (ForInStep β)) :
+    (forIn' (m := Id) (⟨start, stop, step, pos⟩ : Std.Legacy.Range) init fun i _ => turn i) = turnsBy stop step pos turn start init :=
+  (for_in_is_turns_by start stop step pos init fun i _ => turn i).trans (turnsInBy_plain start stop step pos turn ..)
 
 /-! ## Going through an array
 

@@ -184,12 +184,33 @@ theorem reverse_way (xs : Array α) : xs.reverse = turnAround xs 0 := by
 /-! ## Loops that count
 
 `for i in [a:b] do …` has its plain way in `Loop.lean`, `turns`. If the loop also uses that `i` is in there, it's `turnsIn`, which hands a proof from one turn to the next. Here the question comes again in each turn, and
-its answer is the proof. Where it starts and stops are little functions: the proof speaks of those, so they have to stay as they're written, and can't turn into numbers in registers. -/
+its answer is the proof. Where it starts and stops are little functions: the proof speaks of those, so they have to stay as they're written, and can't turn into numbers in registers.
+
+`for i in [a:b:s] do …` goes the same way, with `turnsBy` and `turnsInBy`. -/
 
 /-- `for h : i in [start:stop] do …`, from `i` on. -/
 def countOver (start stop : Unit → Nat) (f : (i : Nat) → start () ≤ i ∧ i < stop () → β → ForInStep β) (i : Nat) (a : β) : β :=
   if h : start () ≤ i ∧ i < stop () then match f i h a with | .yield a => countOver start stop f (i + 1) a | .done a => a else a
 termination_by stop () - i
+
+/-- `for h : i in [start:stop:step] do …`, from `i` on. To ask in each turn if `i` is one of the numbers would take a division. So here the proof goes from one turn to the next, and it's gone when the program runs. -/
+def countBy (start stop step : Unit → Nat) (pos : 0 < step ()) (f : (i : Nat) → start () ≤ i ∧ i < stop () ∧ (i - start ()) % step () = 0 → β → ForInStep β) (i : Nat)
+    (from_ : start () ≤ i ∧ (i - start ()) % step () = 0) (a : β) : β :=
+  if h : i < stop () then match f i ⟨from_.1, h, from_.2⟩ a with
+    | .yield a => if step () < stop () - i then countBy start stop step pos f (i + step ()) (Compile.step_from from_) a else a
+    | .done a => a
+  else a
+termination_by stop () - i
+
+open Compile in
+theorem countBy_is (start stop step : Nat) (pos : 0 < step) (f : (i : Nat) → start ≤ i ∧ i < stop ∧ (i - start) % step = 0 → β → ForInStep β) (i : Nat)
+    (from_ : start ≤ i ∧ (i - start) % step = 0) (a : β) :
+    turnsInBy start stop step pos f i from_ a = countBy (fun _ => start) (fun _ => stop) (fun _ => step) pos f i from_ a := by
+  fun_induction turnsInBy start stop step pos f i from_ a with
+  | case1 i from_ a h b e => rw [countBy, dite_eq_left h, e]
+  | case2 i from_ a h b e more ih => rw [ih]; conv => rhs; rw [countBy, dite_eq_left h, e]; simp only [ite_eq_left more]
+  | case3 i from_ a h b e more => rw [countBy, dite_eq_left h, e]; simp only [ite_eq_right more]
+  | case4 i from_ a h => rw [countBy, dite_eq_right h]
 
 open Compile in
 theorem countOver_is (start stop : Nat) (f : (i : Nat) → start ≤ i ∧ i < stop → β → ForInStep β) (i : Nat) (from_ : start ≤ i) (a : β) : turnsIn start stop f i from_ a = countOver (fun _ => start) (fun _ => stop) f i a := by
@@ -204,6 +225,11 @@ variable (start stop : Nat) (a : β)
 theorem count_way (pos : 0 < 1) (f : Nat → β → Id (ForInStep β)) : Range.forIn' (m := Id) ⟨start, stop, 1, pos⟩ a (fun i _ => f i) = turns stop (fun i a => Id.run (f i a)) start a := for_is_turns start stop a f
 theorem count_way_in (pos : 0 < 1) (f : (i : Nat) → i ∈ (⟨start, stop, 1, pos⟩ : Range) → β → Id (ForInStep β)) :
     Range.forIn' (m := Id) ⟨start, stop, 1, pos⟩ a f = countOver (fun _ => start) (fun _ => stop) (fun i h a => Id.run (f i ⟨h.1, h.2, Nat.mod_one _⟩ a)) start a := (for_in_is_turns start stop a f).trans (countOver_is ..)
+theorem step_way (step : Nat) (pos : 0 < step) (f : Nat → β → Id (ForInStep β)) :
+    Range.forIn' (m := Id) ⟨start, stop, step, pos⟩ a (fun i _ => f i) = turnsBy stop step pos (fun i a => Id.run (f i a)) start a := for_is_turns_by start stop step pos a f
+theorem step_way_in (step : Nat) (pos : 0 < step) (f : (i : Nat) → i ∈ (⟨start, stop, step, pos⟩ : Range) → β → Id (ForInStep β)) :
+    Range.forIn' (m := Id) ⟨start, stop, step, pos⟩ a f = countBy (fun _ => start) (fun _ => stop) (fun _ => step) pos (fun i h a => Id.run (f i h a)) start (step_start start step) a :=
+  (for_in_is_turns_by start stop step pos a f).trans (countBy_is ..)
 theorem dots_way (f : Nat → β → Id (ForInStep β)) : forIn' (m := Id) (start...stop) a (fun i _ => f i) = turns stop (fun i a => Id.run (f i a)) start a := for_is_turns' start stop a f
 theorem dots_way_in (f : (i : Nat) → i ∈ (start...stop) → β → Id (ForInStep β)) :
     forIn' (m := Id) (start...stop) a f = countOver (fun _ => start) (fun _ => stop) (fun i h a => Id.run (f i ⟨h.1, h.2⟩ a)) start a := (for_in_is_turns' start stop a f).trans (countOver_is ..)
@@ -231,6 +257,11 @@ termination_by xs.size - i
 /-- `for i in [i:stop] do …` -/
 def eachNumber (f : Nat → β → m (ForInStep β)) (stop i : Nat) (a : β) : m β :=
   if i < stop then f i a >>= fun | .yield a => eachNumber f stop (i + 1) a | .done a => pure a else pure a
+termination_by stop - i
+
+/-- `for i in [i:stop:step] do …`. It takes a step only if there's room for it, like `turnsBy`. The question has a name, so that the proof for `f.does` can see that `stop - i` gets smaller. -/
+def eachBy (f : Nat → β → m (ForInStep β)) (stop step : Nat) (pos : 0 < step) (i : Nat) (a : β) : m β :=
+  if _ : i < stop then f i a >>= fun | .yield a => if step < stop - i then eachBy f stop step pos (i + step) a else pure a | .done a => pure a else pure a
 termination_by stop - i
 
 /-- **Math:** for x in xs, starting with a = eachIn(f, xs, a), in every m
@@ -290,6 +321,30 @@ theorem number_way (pos : 0 < 1) (f : Nat → β → m (ForInStep β)) (start st
   rw [eachNumber_is, ← each_way]
   refine (Range.forIn'_eq_forIn'_range' ⟨start, stop, 1, pos⟩ a (fun i _ => f i)).trans ?_
   simp only [Range.size, Nat.add_sub_cancel, Nat.div_one]; rfl
+theorem eachBy_is (f : Nat → β → m (ForInStep β)) (stop step : Nat) (pos : 0 < step) (i : Nat) (a : β) (n : Nat) (enough : stop ≤ i + n * step) (few : 0 < n → i + n * step < stop + step) :
+    eachBy f stop step pos i a = eachIn f (List.range' i n step) a := by
+  induction n generalizing i a with
+  | zero => rw [eachBy, dite_eq_right (by omega)]; rfl
+  | succ n ih =>
+    rw [Nat.succ_mul, ← Nat.add_assoc] at enough few
+    have few := few (Nat.succ_pos n)
+    have h : i < stop := by omega
+    rw [eachBy, dite_eq_left h, List.range'_succ, eachIn]
+    congr 1; funext s
+    cases s with
+    | done => rfl
+    | yield a =>
+      show (if step < stop - i then _ else _) = _
+      split
+      · exact ih (i + step) a (by omega) fun _ => by omega
+      · obtain rfl := Compile.none_left few ‹_› h
+        rfl
+open Std.Legacy in
+theorem number_step_way (step : Nat) (pos : 0 < step) (f : Nat → β → m (ForInStep β)) (start stop : Nat) (a : β) :
+    Range.forIn' (m := m) ⟨start, stop, step, pos⟩ a (fun i _ => f i) = eachBy f stop step pos start a := by
+  have many := Compile.size_enough start stop step pos
+  rw [eachBy_is f stop step pos start a _ many.1 many.2, ← each_way]
+  exact Range.forIn'_eq_forIn'_range' ⟨start, stop, step, pos⟩ a (fun i _ => f i)
 theorem between_way [LawfulMonad m] (f : Nat → β → m (ForInStep β)) (start stop : Nat) (a : β) : forIn' (m := m) (start...stop) a (fun i _ => f i) = eachNumber f stop start a := by
   rw [eachNumber_is, ← each_way, Std.Rco.forIn'_eq_forIn'_toList]
   have : (start...stop).toList = List.range' start (stop - start) 1 := by
