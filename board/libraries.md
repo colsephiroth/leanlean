@@ -4,6 +4,8 @@ Rust's standard library is three libraries, and here's what that would mean for 
 - **Alloc** needs somebody who hands out memory. [Rust's](https://doc.rust-lang.org/alloc/) has lists, strings and shared values. For us that's the heap and the pool, with everything that's in there, also a `Nat` that gets too big for a register.
 - **Std** needs a system underneath, for files, printing and the clock. Rust's also hands on what's in the other two, so most programs name only that one. For us, `import LeanLean.Runtime` does this already.
 
+A fourth one, Kit, can come on top of these later, and none of the three depends on it: "Kit: a fourth library, for useful things that Lean doesn't have".
+
 Lean has a library called `Std` too. That's something else: its hash maps need memory, and no system.
 
 ## When to do it
