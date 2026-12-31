@@ -153,10 +153,15 @@ def next_without(n, m):
     return n
 
 
+def turned_on(a, *xs):
+    b, c, d, e, f, g = xs[a.bit_length() % 6:] + xs[:a.bit_length() % 6]
+    return (b + 3 * c) % 2**64 ^ (5 * d + 7 * e) % 2**64 ^ (11 * f + 13 * g) % 2**64
+
+
 # `partial` functions, and what calls one.
 ON_NUMBERS |= {
     "Partly.gcd": ([A] * 2, math.gcd), "Partly.gcds": ([A] * 2, lambda a, b: math.gcd(a, b) ^ math.gcd(a // 2, b)), "Partly.ackermann": ([lambda: random.randrange(4)] * 2, lambda m, n: ackermann(m, n)[0]),
-    "Partly.nextWithout": ([A, lambda: random.randrange(1, 1000)], next_without)}
+    "Partly.nextWithout": ([A, lambda: random.randrange(1, 1000)], next_without), "Partly.turnedOn": ([A] * 7, turned_on)}
 
 
 def first(x, n):
@@ -2471,6 +2476,13 @@ def sum_below(xs, total):
     return total
 
 
+def dealt(n, *hands):
+    while n:
+        hands = hands[1:] + ([n] + hands[0],)
+        n -= 1
+    return list(hands)
+
+
 # `partial` functions, and what calls one.
 MAKES |= {
     "Partly.steps": (["nat"], "nat", steps, lambda n: 200 * steps(n), None),
@@ -2483,11 +2495,12 @@ MAKES |= {
     "Partly.halves": (["nat", "bare word"], WORDS, lambda n, x: [x >> i for i in range(n)], lambda n, x: (CONS + BOX) * n, None),
     "Partly.sumBelow": ([NATS, "nat"], ("or text", "nat"), sum_below, lambda xs, total: 400 + 2 * CONS * len(str(total + sum(xs))) + 2 * halvings(total + sum(xs)) + len(xs) * (number_room(total + sum(xs), words_of(total + sum(xs)) + 1) + 16), None),
     "Partly.firstAbove": (["nat", ARRAY, "nat"], ("option", "nat"), lambda most, xs, i: next(((j,) for j in range(i, len(xs)) if most < xs[j]), None), lambda most, xs, i: 16, None),
-    "Partly.isUp": ([ARRAY, "nat"], "answer", lambda xs, i: int(all(xs[j] <= xs[j + 1] for j in range(i, len(xs) - 1))), lambda xs, i: 0, None)}
+    "Partly.isUp": ([ARRAY, "nat"], "answer", lambda xs, i: int(all(xs[j] <= xs[j + 1] for j in range(i, len(xs) - 1))), lambda xs, i: 0, None),
+    "Partly.dealt": (["nat"] + [NATS] * 6, ("list", NATS), dealt, lambda n, *hands: CONS * (n + 6), None)}
 NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Partly.")}
 # How many calls there can be inside of each other in one of those.
 INSIDE = {"steps": lambda n: steps(n) + 1, "digits": lambda n, out: len(str(n)), "grow": lambda deep, n: deep + 1, "inOrder": lambda t, rest: deep(t) + 1, "treeOf": lambda d: d + 1, "sort": lambda xs: 2 * len(xs) + 2, "toRight": lambda t: 2 * len(in_order(t)) + 1, "halves": lambda n, x: n + 1,
-          "sumBelow": lambda xs, total: len(xs) + 1, "firstAbove": lambda most, xs, i: len(xs) + 1, "isUp": lambda xs, i: len(xs) + 1}
+          "sumBelow": lambda xs, total: len(xs) + 1, "firstAbove": lambda most, xs, i: len(xs) + 1, "isUp": lambda xs, i: len(xs) + 1, "dealt": lambda n, *hands: n + 1}
 
 
 # Trees with any number of branches, `(0, n)` or `(1, [tree, …])`, and terms with a list of terms.
@@ -2777,6 +2790,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                         xs[0] = random.randrange(24)
                     if name_ == "Partly.digits":
                         xs[0] %= 10**180
+                    if name_ == "Partly.dealt":
+                        xs[0] = random.randrange(20)
                     if name_ == "Partly.firstAbove":
                         xs[0], xs[2] = random.choice([xs[0]] + xs[1]), random.randrange(4)
                     if name_ == "Partly.isUp":

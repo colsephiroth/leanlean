@@ -22,6 +22,11 @@ def nextWithout (n m : UInt64) : UInt64 := Id.run do
   while gcd n m != 1 do n := n.wrappingAdd 1
   return n
 
+/-- One more number than fits in the registers on x86-64, and each time around they all move on by one place. -/
+partial def turnedOn (a b c d e f g : UInt64) : UInt64 :=
+  if a == 0 then .wrappingAdd b (.wrappingMul 3 c) ^^^ .wrappingAdd (.wrappingMul 5 d) (.wrappingMul 7 e) ^^^ .wrappingAdd (.wrappingMul 11 f) (.wrappingMul 13 g)
+  else turnedOn (a / 2) c d e f g b
+
 /-! ## With numbers of any size, lists and trees -/
 
 /-- Something is left to do after the inner call. -/
@@ -72,5 +77,8 @@ set_option linter.panic false in
 /-- Two at once. -/
 partial def isUp (xs : Array Nat) (i : Nat) : Bool :=
   if i + 1 < xs.size then if xs[i]! ≤ xs[i + 1]! then isUp xs (i + 1) else false else true
+
+/-- Deal the numbers from `n` down to 1, like cards. Seven arguments and the memory for the new lists are too many for the registers. -/
+partial def dealt (n : Nat) (a b c d e f : List Nat) : List (List Nat) := if n = 0 then [a, b, c, d, e, f] else dealt (n.saturatingSub 1) b c d e f (n :: a)
 
 end Tests.Partly
