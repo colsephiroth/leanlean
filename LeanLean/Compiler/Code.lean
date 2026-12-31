@@ -846,7 +846,7 @@ theorem Between.jump {V : Sees} {gs : List (Got 64)} {g off : Nat} {c : T.chip.C
   Why: that's how the compiler writes it.
 - `above`, `path₁, loaded₁`, `pc₁`, `over₁`, `at₁`, `mem₁`: so the core runs the first of them, and only the function's own part of the stack changes.
   Why: the code is in memory, and each instruction in it is allowed to do what it does.
-- `beginLt`, `callLong`, `callPos`, `able₂, l₂, w₂, does₂`, `e₁`, `path₂, loaded₂`, `mem₂`, `mem₂'`, `e₂`: the call instruction jumps there and leaves the address to come back to.
+- `callLong`, `callPos`, `able₂, l₂, w₂, does₂`, `e₁`, `path₂, loaded₂`, `mem₂`, `mem₂'`, `e₂`: the call instruction jumps there and leaves the address to come back to.
   Why: on x86-64 that address goes on the stack, and on Arm in a register.
 - `theirStack`, `theirSlip`, `stackOk`, `slipOk`, `text₂`, `nwords`, `call`: this is a proper call, just as the promise wants it.
   Why: the proof goes through the list. The other function's code is in memory. The argument is in place. The memory that it gets to keep, the memory that it's lent, and its part of the stack don't
@@ -1518,14 +1518,14 @@ theorem Seen.save {L : Limits} {F : Frame} (ok : F.ok L = true) (stay : L.stay �
 - `fok`, `v`: the function's own part of the stack is big enough for all that it wants to put there, and it's the function's alone.
 - `short`, `small`: the code and the stack are small enough, so every jump gets where it has to go.
 - `room`, `free`: the code, the stack and the memory that came in don't share a box.
-- `itself`, `there`: each function that this one calls is in the same code, and its place is known.
+- `itself`, `there`: this function starts at a byte that the chip can jump to. And each function that it calls is in the same code, and its place is known.
 - `takes`: this is the way that the function goes in Lean.
 - `b`, `seen`, `le`: right now everything is as it has to be between two steps, and what the function put on the stack is still there.
 - `ok`: the compiler checked that everything fits.
 - `gets`: what the function gets on that way is what the loads and the calls give.
 - `true_`, `within`: the account of memory has a line for each load, store and call, and the line is right.
 - `sits`: the code for this part of the function is here.
-- `later`: the functions that it calls come behind it.
+- `later`: those that somebody proved by themselves come behind it. The others may be anywhere, because they may call this one back.
 - `enough`: there's enough stack for each call on the way.
 
 **Proof:** the function as a tree. Each fork in it has a question, whether two numbers are the same or one is below the other. The code for yes comes right after the question, and the code for no
