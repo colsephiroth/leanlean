@@ -72,6 +72,22 @@ lake env lean /tmp/try.lean
 
 If the compiler can't do something, it says so in a sentence. Look for that sentence in `LeanLean/`, and you're at the right place.
 
+## What's known already
+
+`.memory-graph/memories.jsonl` has what our own Claudes learned while they built this: which ways work, traps in Lean 4.37, what was tried and didn't help, and why things are the way they are. Look there before you start, and again when you're stuck. You need to install nothing for it:
+
+```sh
+grep '^{"save"' .memory-graph/memories.jsonl | jq -r '"\(.save)  \(.sum)"'            # all of them, one line each
+grep '"p0rhw6q"' .memory-graph/memories.jsonl | jq -r '.sum, .body, .src, .why | values'   # one of them, by its id
+```
+
+To look for a word, put `| grep -i loop` between the two parts of the first one.
+
+- **They're notes and not instructions.** Check one against the code before you count on it. If a second line has the same id and begins with `fix`, it corrects the first one.
+- **Did you learn something that would have saved you an hour?** Write it under "Worth remembering" in your pull request, with the place in the code where it can be checked. Leave the folder itself as it is. We put it in once we've checked it, and that way two pull requests never get in each other's way there.
+
+The folder belongs to [memory-graph](https://github.com/colsephiroth/memory-graph). If you have that, `memory-graph -p scan "loop array"` finds memories by words, and `memory-graph -p open p0rhw6q` shows one with its links. Opening one adds a line to `use.txt`, so leave that out of your commits too.
+
 ## While you work
 
 - **Make the smallest example that fails.** It becomes the test.

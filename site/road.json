@@ -454,6 +454,30 @@
     "found": "It uses a few already. A `Nat` that's small for sure stays in a register, and `xs[i]` with a proof isn't checked again. But on x86-64, this function still asks if `y` is 0, and nobody can hand the compiler a fact of their own yet.",
     "code": "def part (x y : UInt64)\n    (_ : y ≠ 0) : UInt64 :=\n  x / y",
     "math": "part(x, y) = ⌊x / y⌋, for y ≠ 0"
+   },
+   {
+    "id": "wishes",
+    "name": "Wishes, in an order",
+    "full": "Wishes for each function, in an order: speed, memory, size",
+    "needs": [
+     "counts",
+     "cycles"
+    ],
+    "size": "medium",
+    "what": "Whoever writes a function knows what matters there: speed, little memory, or small code. Here they could say it, with several wishes in an order. The compiler compares its versions by the first wish, and the next one decides between those that are about as good.",
+    "found": "Every version is proved to give the same answer. So a wish that goes wrong can make code slower, and never wrong. Bytes, memory, reads and writes get compared as proved numbers. Speed is an estimate, and it's called one.",
+    "code": "-- a sketch, it isn't there yet\n@[optimize speed, memory, size]\ndef half (xs : List UInt64) :\n    List UInt64 :=\n  xs.map (· / 2)",
+    "math": "V = all versions with a proof that they compute half\n\ncode(half) = the c in V with the least (cycles(c), memory(c), bytes(c)), compared from left to right"
+   },
+   {
+    "id": "constant-time",
+    "name": "Constant time",
+    "full": "Constant time, as a promise with a proof",
+    "size": "large",
+    "what": "How long code takes can give away a key. Code is constant-time if somebody who watches which instructions run, and which addresses they read and write, sees the same for every key. It doesn't have to take the same time for every length of a message.",
+    "found": "That's a promise and not a wish. If a wish gets lost, code is slower. If this gets lost, a key leaks, and nobody notices. So it belongs in the claim, and the build stops if it can't be proved. It's in this row because making code faster is what often breaks it.",
+    "code": "-- a sketch, it isn't there yet\n@[promise constantTime key]\ndef same (key guess : UInt64 × UInt64) :\n    Bool :=\n  (key.1 ^^^ guess.1 |||\n    key.2 ^^^ guess.2) == 0",
+    "math": "for all key, key′ and guess: seen(same, key, guess) = seen(same, key′, guess)\n\nseen = which instructions ran, in order, and which addresses they read and wrote"
    }
   ]
  }
