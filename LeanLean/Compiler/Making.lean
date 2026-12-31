@@ -4102,20 +4102,22 @@ where
 
 /-! ### Getting at what's in a value -/
 
-/-- Is there a use for an empty cell of `n` boxes in what's still to do? -/
+/-- Is there a use for one more empty cell of `n` boxes in what's still to do? If there are as many as it can use already, there isn't. Each time that somebody asks if a cell can be used again, the code goes one way or
+the other. So without this, a function that opens many cells would get twice as long with each of them. -/
 def wantsRoom (way : Way) (s : Now) (n : Nat) : MetaM Bool := do
-  let found ← IO.mkRef false
+  let there := s.has.countP fun | .room _ n' _ => n' == n | _ => false
+  let found ← IO.mkRef 0
   let env ← getEnv
   let rec go (e : Expr) : Nat → MetaM Unit
     | 0 => return
     | fuel + 1 => do
-      if ← found.get then return
+      if there < (← found.get) then return
       match e with
       | .app .. =>
         if let some (.ctorInfo c) := e.getAppFn.constName?.bind env.find? then
           if e.getAppNumArgs == c.numParams + c.numFields && !(← getConstInfo c.induct).type.getForallBody.isProp then
             if let some kinds ← kindsOf? c.name then
-              if kinds != [] then if (← way.room kinds) == n then found.set true
+              if kinds != [] then if (← way.room kinds) == n then found.modify (· + 1)
         for a in argsThere e do go a fuel
         unless e.getAppFn.isConst do go e.getAppFn fuel
       | .lam _ _ b _ => go b fuel
@@ -4124,10 +4126,12 @@ def wantsRoom (way : Way) (s : Now) (n : Nat) : MetaM Bool := do
       | _ => return
   go s.cur 100
   if n == (← way.room [.inside 8]) then
-    -- A number with a cell of its own.
-    let boxes := s.cur.find? fun e => e.isAppOf ``UInt64.add || (e.isApp && e.getAppNumArgs == 6 && (e.getArg! 2).isConstOf ``UInt64) || (e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isConstOf ``UInt64)
-    if boxes.isSome then return true
-  found.get
+    -- A number with a cell of its own. What's inside of a calculation doesn't need one.
+    s.cur.forEach' fun e => do
+      unless e.isAppOf ``UInt64.add || (e.isApp && e.getAppNumArgs == 6 && (e.getArg! 2).isConstOf ``UInt64) || (e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isConstOf ``UInt64) do return true
+      found.modify (· + 1)
+      return false
+  return there < (← found.get)
 where
   kindsOf? (c : Name) : MetaM (Option (List LeanLean.Kind)) := do
     try return some ((← rolesInCell c).toList.filterMap Role.kind?)
@@ -6045,16 +6049,17 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let about := spot.about s
     let inCell ← s.inCell? about
     let unwanted := s.unwanted m.args inCell.isNone
-    -- If it's too much already, there's no need to write the rest of it this way.
-    if !m.way.packs then
-      -- What a call uses up is in its arguments then, and only the rest has to stay somewhere.
-      let isCall := spot.todo matches .call
-      let rest := spot.fill (mkConst ``Nat.zero)
-      let words := (← s.has.filterMapM fun h => match h with
-        | .value v w _ _ => return if isCall && (spot.whole || !(← s.wants v rest)) then none else some w
-        | .room a .. => return some a
-        | .store _ => return none).eraseDups
-      if words.countP (!m.params.contains ·) ≥ m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size then throw (.internal needsFewer)
+    -- If it's too much already, there's no need to write the rest of it this way. What a call uses up is in its arguments then, and only the rest has to stay somewhere.
+    let isCall := spot.todo matches .call
+    let rest := spot.fill (mkConst ``Nat.zero)
+    let words := (← s.has.filterMapM fun h => match h with
+      -- What's never an address and nobody needs isn't in a register, so with the last way it doesn't count.
+      | .value v w _ free => return if isCall && (spot.whole || !(← s.wants v rest)) || m.way.packs && free && !(← s.wants v s.cur) then none else some w
+      | .room a .. => return some a
+      | .store _ => return none).eraseDups
+    let held := words.countP (!m.params.contains ·)
+    let room := m.way.regs (← m.params.filterM fun x => do let t ← inferType x; return t.isConstOf ``LeanLean.Word || (← isNative t)).size
+    if (if m.way.packs then held > room else held ≥ room) then throw (.internal needsFewer)
     -- With few registers left, what nobody needs goes first, before the next cell gets opened.
     -- Only a question about something that's in a register comes before that. The answer to it needs no register any more after that.
     let first := !m.way.early && spot.todo matches .ask .. && inCell.isNone
@@ -6534,6 +6539,8 @@ structure Going where
   early   : Bool := true
   /-- Does it put what's needed after a call in a cell? -/
   packs   : Bool := false
+  /-- Does it get a part of the stack for itself? That's for when neither of these two is enough. -/
+  frames  : Bool := false
   /-- Does it call what's in there more than once, so that the code for that is only there once? -/
   shorter : Bool := false
   /-- Everything that was finished on the way. A second try starts with it, so that nobody compiles the same function twice. -/
@@ -6558,12 +6565,13 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
       try written how catch e =>
         let .internal id _ := e | throw e
         let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
-          else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs then pure { how with packs := true }
+          else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs && !how.frames then pure { how with packs := true }
+          else if id == needsFewer && !how.frames then pure { how with early := true, packs := false, frames := true }
           else if id == needsShorter && !how.shorter then pure { how with shorter := true } else throw e
         before.restore
         if let some env := ← done.get then setEnv env
         go how more
-  go { careful, done } 5
+  go { careful, done } 6
 
 /-- The C that this function calls, or that somebody calls who it calls. -/
 def trustsOf (backend : Backend) (env : Environment) (f : Name) : Array Name := ((backend.callee? env f).map (·.trusts)).getD #[]
@@ -6590,10 +6598,11 @@ where
         before.restore
         trusting (← nowTrusts.get) more
 
-/-- Compile it right away. If there aren't enough registers to do it the best way, there's one that needs fewer. -/
+/-- Compile it right away. If there aren't enough registers to do it the best way, there are two that need fewer. Only if those are too much too, it gets a part of the stack for itself. -/
 def compileNow (backend : Backend) (low : Low) (how : Going) : TermElabM Unit := do
-  try withLCtx {} {} <| compileLow backend low.name catch e =>
-    if how.early || !how.packs then if (← e.toMessageData.toString).contains "too much to remember" then throw (.internal needsFewer)
+  onlyRegisters.set !how.frames
+  try try withLCtx {} {} <| compileLow backend low.name finally onlyRegisters.set false catch e =>
+    if !how.frames then if (← e.toMessageData.toString).contains "too much to remember" then throw (.internal needsFewer)
     throw e
 
 /-- `spare.toNat < 2 ^ 31` -/
@@ -6845,7 +6854,7 @@ def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
   let ours := way
-  let way := { way with early := way.early && how.early, packs := how.packs }
+  let way := { way with early := way.early && how.early, packs := how.packs, regs := if how.frames then fun _ => 1000 else way.regs }
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
@@ -7444,7 +7453,7 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
     return (← mkLambdaFVars xs (mkAppN (mkConst name) xs)).replace fun | .app (.app (.const c _) α) _ => if c == ``optParam || c == ``autoParam then some α else none | _ => none
   -- With references, it's about what comes of the function, given what's in them.
   let what := (← ranOf? name after).getD what
-  let way := { ← wayFor counts with target := mkConst backend.target, regs := backend.limits.room }
+  let way := { ← wayFor counts with target := mkConst backend.target, regs := fun n => if n ≤ backend.limits.args then backend.limits.room n else 1000 }
   unless (← getEnv).contains (way.counts ++ `take ++ backend.names ++ `code) do throwError "This needs the code of the pool. Say `import LeanLean`."
   asked.set (some { root := name, may })
   -- If it says no, nothing stays behind.

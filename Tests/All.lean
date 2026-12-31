@@ -35,6 +35,7 @@ import Tests.X86.Rows
 import Tests.X86.RowCheats
 import Tests.X86.MakingClaims
 import Tests.X86.MakingMore
+import Tests.X86.MakingMany
 import Tests.X86.MakingSmall
 import Tests.X86.MakingCalls
 import Tests.X86.Algebra
@@ -75,6 +76,7 @@ import Tests.X86.Circles
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Along
+import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.WidthsClaims
 import Tests.X86.Dividing
@@ -106,6 +108,7 @@ import Tests.Arm.Values
 import Tests.Arm.Rows
 import Tests.Arm.Making
 import Tests.Arm.MakingMore
+import Tests.Arm.MakingMany
 import Tests.Arm.MakingSmall
 import Tests.Arm.MakingCalls
 import Tests.Arm.Algebra
@@ -128,6 +131,7 @@ import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Along
+import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
 import Tests.Arm.Answers

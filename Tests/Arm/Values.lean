@@ -20,6 +20,8 @@ compile_def biggest for arm
 compile_def second for arm
 compile_def first for arm
 compile_def both for arm
+compile_def triple for arm
+compile_def firstOfEight for arm
 compile_def dot for arm
 compile_def withEmpty for arm
 compile_def often for arm

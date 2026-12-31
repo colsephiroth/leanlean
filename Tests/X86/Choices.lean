@@ -183,7 +183,8 @@ theorem sumTo_can_be_called : Call linux sumTo.code 0 100 (3 : Nat) (callWith su
   refine ⟨testMem_loaded (by decide), rfl, ⟨?_, nofun, nofun⟩, slip_is_right (by decide) _ _, fun _ h => absurd rfl h, outside_code (by decide), fun a h => ?_, fun _ _ => trivial, trivial⟩
   · intro i hi
     match i, hi with | 0, _ => rfl
-  · have h : (a - (300 - BitVec.ofNat 64 96)).toNat < 96 := h
+  · have h := (onLinux.free (x := (3 : Nat)) (show 1 ≤ 6 by decide)).1 h
+    have h : (a - (300 - BitVec.ofNat 64 96)).toNat < 96 := h
     refine ⟨fun h' => ?_, (fun ⟨_, h, _⟩ => nomatch h), fun h' => ?_, fun h => h rfl⟩
     · have h' : (a - 0).toNat < sumTo.code.length := h'
       rw [show sumTo.code.length = 60 by decide +kernel] at h'

@@ -32,7 +32,7 @@ CODE = [0x10000, 0xfffff000, 0x700000000000]
 DATA = [0x20000, 0xffffb000, 0x710000000000]
 PAGE = 4096
 # For whole functions: some pages of code, blocks of up to three pages, and a stack.
-FUNCTION, FUNCTION_SIZE, STACK = 0x40000, 32 * PAGE, 0x730000000000
+FUNCTION, FUNCTION_SIZE, STACK, STACK_SIZE = 0x40000, 32 * PAGE, 0x730000000000, 3 * PAGE
 # The order in which Linux keeps the registers, and the order in which the chip counts them.
 LINUX = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax pc cs flags rsp ss fs_base gs_base ds es fs gs").split()
 CHIP = "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15".split()
@@ -59,7 +59,7 @@ def other_process():
     pid = os.fork()
     if pid == 0:
         read, write, run = mmap.PROT_READ, mmap.PROT_WRITE, mmap.PROT_EXEC
-        for pages, size, may in ((CODE, PAGE, read | run), ([FUNCTION], FUNCTION_SIZE, read | run), (DATA + [STACK], PAGE, read | write), ([BLOCKS], SIZE, read | write), ([WHOLE], WHOLE_SIZE, read | write), ([TOWER], TOWER_SIZE, read | write)):
+        for pages, size, may in ((CODE, PAGE, read | run), ([FUNCTION], FUNCTION_SIZE, read | run), (DATA, PAGE, read | write), ([STACK], STACK_SIZE, read | write), ([BLOCKS], SIZE, read | write), ([WHOLE], WHOLE_SIZE, read | write), ([TOWER], TOWER_SIZE, read | write)):
             for place in pages:
                 # 0x100000: exactly here, and only if nothing is here yet.
                 if libc.mmap(place, size, may, mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | 0x100000, -1, 0) != place:
@@ -71,7 +71,7 @@ def other_process():
         sys.exit("There's no room for the test pages.")
     with open(f"/proc/{pid}/maps") as f:
         taken = [tuple(int(n, 16) for n in line.split()[0].split("-")) for line in f]
-    if any(start <= after < end for after in [p + PAGE for p in CODE + DATA + [STACK]] + [BLOCKS + SIZE, WHOLE + WHOLE_SIZE, TOWER + TOWER_SIZE] for start, end in taken):
+    if any(start <= after < end for after in [p + PAGE for p in CODE + DATA] + [STACK + STACK_SIZE, BLOCKS + SIZE, WHOLE + WHOLE_SIZE, TOWER + TOWER_SIZE] for start, end in taken):
         sys.exit("There's something right after a test page.")
     return pid
 
@@ -293,7 +293,7 @@ print("5 other settings for numbers with a point: with each of them, this chip d
 PASSED = "rdi rsi rdx rcx r8 r9".split()
 THEIRS = "rbx rbp r12 r13 r14 r15".split()
 BACK = FUNCTION + FUNCTION_SIZE - 1
-memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.randbytes(PAGE))}
+memory = {BLOCKS: bytearray(random.randbytes(SIZE)), STACK: bytearray(random.randbytes(STACK_SIZE))}
 
 
 def go(name, state):
@@ -308,18 +308,20 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-def call(name, stack, code, *args, at_=STACK, size=PAGE):
-    """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them."""
+def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
+    """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them. The numbers that don't fit in registers are on the stack, right
+    above the place to go back to."""
     if len(code) >= FUNCTION_SIZE:
         sys.exit(f"{name} is longer than this script expects.")
     os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
-    # Below the stack page there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
+    # Below the stack there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
-    if stack + 16 > size:
+    more = args[len(PASSED):]
+    if stack + 16 + 8 * len(more) > size:
         sys.exit(f"{name} needs {stack} bytes of stack, and this script can't give it that.")
     lowest = (at_ + stack + 7) // 16 * 16 + 8
-    sp = random.choice([lowest, lowest + 16 * random.randrange((at_ + size - lowest) // 16)])
-    memory[at_][sp - at_:sp - at_ + 8] = BACK.to_bytes(8, "little")
+    sp = random.choice([lowest, lowest + 16 * random.randrange((at_ + size - 8 * len(more) - lowest) // 16)])
+    memory[at_][sp - at_:sp - at_ + 8 + 8 * len(more)] = b"".join((n % 2**64).to_bytes(8, "little") for n in [BACK, *more])
     for place, data in memory.items():
         os.pwrite(box, data, place)
     before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
@@ -328,8 +330,9 @@ def call(name, stack, code, *args, at_=STACK, size=PAGE):
         sys.exit(f"{name} didn't come back the way it should.")
     if after["flags"] & DIRECTION != before["flags"] & DIRECTION or rest(pid) != rest_before:
         sys.exit(f"{name} changed something else.")
-    # What it left on its own part of the stack is anybody's guess. The rest is checked later.
+    # What it left on its own part of the stack is anybody's guess, and where the numbers were too. The rest is checked later.
     memory[at_][sp - stack - at_:sp - at_] = os.pread(box, stack, sp - stack)
+    memory[at_][sp + 8 - at_:sp + 8 + 8 * len(more) - at_] = os.pread(box, 8 * len(more), sp + 8)
     return after["rax"], after["rdx"]
 
 

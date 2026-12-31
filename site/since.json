@@ -41,6 +41,7 @@
   {"name": "Loops over strings and ranges", "what": "Lean writes all of them with one loop, and that one asks an axiom if it ends.", "at": "2026-12-30T03:42:58Z", "prs": [{"n": 172, "name": "loops over strings and ranges"}]},
   {"name": "Make Lean's expressions", "what": "The hash in them is Lean's own C for now, and each claim names it.", "at": "2026-12-30T07:12:17Z", "prs": [{"n": 175, "name": "make Lean's expressions"}]},
   {"name": "USize and Float in values", "what": "A function can look at a value with such a number in it, and make one. Before, one like that anywhere in a value stopped the compiler.", "at": "2026-12-30T12:03:00Z", "prs": [{"n": 186, "name": "values with a USize or a Float"}]},
+  {"name": "More than five arguments", "what": "A function can get up to 128 numbers, and remember more on the way than fits in the registers. The others go on the stack, where Lean's own compiler puts them too.", "at": "2026-12-31T00:13:00Z", "prs": [{"n": 193, "name": "more than five arguments"}]},
   {"name": "Functions marked partial", "what": "Lean knows nothing about what such a function does. So the claim is about its text, and about every call that ends.", "at": "2026-12-30T19:50:57Z", "prs": [{"n": 192, "name": "partial functions"}]}
  ],
  "counts": [

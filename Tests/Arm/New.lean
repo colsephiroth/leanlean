@@ -22,6 +22,8 @@ compile_def isThereRoom for arm
 compile_def sizeOnly for arm
 compile_def justSayNo for arm
 compile_def readThenFree for arm
+compile_def fourBlocks for arm
+compile_def nineAndHeap for arm
 
 theorem copy_compiled (b : Buf) (heap : Heap) (b_size_fits : b.size < 2 ^ 64) : Runs bare copy.arm.code (Lent.mk b) (copy b) heap 128 := copy.arm.compiled b heap b_size_fits
 /-- Two at once, and if the second one doesn't work out, the first one goes back. -/

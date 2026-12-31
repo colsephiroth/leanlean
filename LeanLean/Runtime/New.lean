@@ -455,7 +455,7 @@ noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed
 
 theorem picked (e : ∃ y, Ends T bytes x m h n y) : Ends T bytes x m h n (pick T bytes x m h n) := Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ e
 
-theorem runs (e : ∃ y, Ends T bytes x m h n y) (alone : T.text = []) (fits : (Passed.words bits (x, h)).length ≤ T.argument.length) (small : n < 2 ^ 31)
+theorem runs (e : ∃ y, Ends T bytes x m h n y) (alone : T.text = []) (fits : T.Fits (Passed.words bits (x, h)).length) (small : n < 2 ^ 31)
     (whole : Passed.whole bits (x, h)) (accepted : ∀ y : WithHeap (Except OutOfMemory β) bits, T.accepts bytes (Passed.words bits (x, h)).length (Passed.words bits y).length) :
     Runs T bytes x m h n := by
   obtain ⟨y, e⟩ := e

@@ -82,6 +82,7 @@ def x86 : Backend where
   filled     := X86.pieces.filled
   call to at_ := X86.pieces.bytes (X86.pieces.call to at_)
   even       := X86.pieces.even
+  keeps      := X86.pieces.keeps
   frame      := X86.pieces.frame
   pieces     := ``X86.pieces
   target     := ``X86.linux
@@ -103,6 +104,7 @@ def arm : Backend where
   filled     := Arm.pieces.filled
   call to at_ := Arm.pieces.bytes (Arm.pieces.call to at_)
   even       := Arm.pieces.even
+  keeps      := Arm.pieces.keeps
   frame      := Arm.pieces.frame
   pieces     := ``Arm.pieces
   target     := ``Arm.bare
@@ -334,7 +336,15 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
       let parts ← nextParts (← afterSize r.self found.val.getAppArgs)
       let holes ← parts.mapM fun x => do if x.isAppOf ``Lent.mk then holesIn x.appArg! else return #[]
       let own ← parts.zipIdx.filterM fun (x, _) => return !(← isLoan x) && (← carries x)
-      let (nums, gives) ← several (← parts.toList.flatMapM fun x => return (← numbers x).toList)
+      let words ← parts.toList.flatMapM fun x => return (← numbers x).toList
+      -- With a part of the stack for itself, the function puts all of these away first. So each one that isn't in its place already has to be a thing that it can put away.
+      let L := r.backend.limits
+      let there (i : Nat) : Num → Bool
+        | .got _ => true
+        | .arg j => j == i || (L.stay ≤ j && j < L.args)
+        | _ => false
+      let words ← if r.framed then words.zipIdx.mapM fun (w, i) => note w (do lending #[] (heldList (← get).tokens)) (there i) else pure words
+      let (nums, gives) ← several words
       let came ← if r.new?.isSome then withHeap parts else together parts.toList
       let (line, memory) ← if let some i := (← get).gathered? then do pure (i, ← isOut (← memoryPiece came)) else if own.size > 1 then do
           let some l ← gather? came | oops found.val "I can't tell what comes next."
@@ -390,7 +400,7 @@ def oneWay (parts : Array Expr) (body : Expr) (mark? : Option Mark := none) : Re
           | .load b => pure <| .load (← all b)
           | .loadWord w => pure <| .loadWord (← all w)
           | .note w h => pure <| .note (← all w) (← all h)
-          | .forget => pure .forget
+          | .tidy => pure .tidy
           | .store => pure .store
           | .storeWord => pure .storeWord
           | .call a n => pure <| .call (← all a) (← all n)
@@ -467,21 +477,29 @@ def needed : Num → List Nat → List Nat
   | .byte a, l | .not a, l => needed a l
   | _, l => l
 
+/-- Which things a step needs itself. -/
+def neededBy (s : Step) (l : List Nat) : List Nat := match s with
+  | .load p | .loadWord p => needed p.base l
+  | .note v => needed v l
+  | .store p v | .storeWord p v => needed p.base (needed v l)
+  | .call _ args .. => args.foldr needed l
+  | .forget _ | .save .. => l
+
 /-- Which things are needed from this point on. -/
 def neededIn : Tree → List Nat
-  | .step s rest =>
-    let l := neededIn rest
-    match s with
-    | .load p | .loadWord p => needed p.base l
-    | .note v => needed v l
-    | .store p v | .storeWord p v => needed p.base (needed v l)
-    | .call _ args .. => args.foldr needed l
-    | .forget _ => l
+  | .step s rest => neededBy s (neededIn rest)
   | .choose (.same a b) yes no | .choose (.below a b) yes no =>
     let l := neededIn yes
     needed a (needed b ((neededIn no).foldl (fun l k => if l.contains k then l else k :: l) l))
   | .done answer => answer.foldr needed []
   | .again args => args.foldr needed []
+
+/-- How many steps is it until thing number `k` is needed? If that's never, it's a step more than there are. -/
+def waits (k : Nat) : Tree → Nat
+  | .step s rest => if (neededBy s []).contains k then 0 else waits k rest + 1
+  | .choose (.same a b) yes no | .choose (.below a b) yes no => if (needed a (needed b [])).contains k then 0 else min (waits k yes) (waits k no) + 1
+  | .done answer => if (answer.foldr needed []).contains k then 0 else 1
+  | .again args => if (args.foldr needed []).contains k then 0 else 1
 
 /-- The things in `l` that are still needed. Those that aren't leave a gap, and the last ones move there. -/
 def packed (l : List Nat) (need : List Nat) : List Nat := Id.run do
@@ -511,35 +529,61 @@ partial def Tree.tidied (full : Nat) (g : Nat) (l : List Nat) (t : Tree) : Tree 
   else go l
 where
   go (l : List Nat) : Tree := match t with
-    | .step s rest => .step s (Tree.tidied full (s.after g) (s.live l g) rest)
+    | .step s rest => .step s (Tree.tidied full (s.after g) (s.live ⟨l, []⟩ g).regs rest)
     | .choose c yes no => .choose c (Tree.tidied full g l yes) (Tree.tidied full g l no)
     | t => t
 
-/-- The same steps as in the tree, for one way: what the tree forgets, the way forgets too. -/
+/-- If the registers aren't enough even so, the function gets a part of the stack for itself, and puts things away there. Each one that it puts away stays there, and whatever needs it takes it from there.
+- Before a call, that's everything that's still needed after it. A call would have to put it on the stack anyway.
+- When it starts all over, it's all the new numbers.
+- Before anything else, it's what's too much for `full` registers. Those that aren't needed for the longest time go first.
+
+A place that's free again gets used again. The state counts how many there are. -/
+partial def Tree.spread (full : Nat) (g : Nat) (l : List Nat) (put : Array (Option Nat)) (t : Tree) : StateM Nat Tree := do
+  let need := neededIn t
+  let still : List Nat := l.filter (need.contains ·)
+  let away : List Nat := match t with
+    | .step (.call ..) rest => let after := neededIn rest; still.filter (after.contains ·)
+    | .again _ => still
+    | _ => if still.length ≤ full then [] else (((still.map fun k => (waits k t, k)).toArray.qsort fun a b => decide (a.1 > b.1)).toList.take (still.length - full)).map (·.2)
+  let mut put := put
+  let mut saves := #[]
+  for k in away do
+    let at_ := (put.findIdx? fun there => !there.any (need.contains ·)).getD put.size
+    put := if at_ < put.size then put.set! at_ (some k) else put.push (some k)
+    saves := saves.push (Step.save k at_)
+  modify (max put.size)
+  let now := away.length > 0 || full ≤ l.length || (t matches .step (.call ..) _)
+  let keep := if now then packed l (need.filter (!away.contains ·)) else l
+  let rest ← match t with
+    | .step s rest => pure <| .step s (← Tree.spread full (s.after g) (s.live ⟨keep, []⟩ g).regs put rest)
+    | .choose c yes no => pure <| .choose c (← Tree.spread full g keep put yes) (← Tree.spread full g keep put no)
+    | t => pure t
+  return saves.foldr .step (if keep == l then rest else .step (.forget keep) rest)
+
+/-- The same steps as in the tree, for one way: what the tree forgets or puts away, the way does too. -/
 partial def along (l : Leaf) (t : Tree) : Leaf := Id.run do
   let mut t := t
   let mut events := #[]
   let mut places := #[]
-  let nothing := mkAppN (sizedAct) #[]
   for e in l.events do
-    while true do
-      let .step (.forget keep) rest := t | break
-      events := events.push (.step (.forget keep) nothing nothing .forget)
-      t := rest
+    let (more, now) := tidying t #[]
+    events := events ++ more
+    t := now
     places := places.push events.size
     events := events.push e
     match e, t with
     | .step .., .step _ rest => t := rest
     | .chose _ yes _, .choose _ y n => t := if yes then y else n
     | _, _ => pure ()
-  while true do
-    let .step (.forget keep) rest := t | break
-    events := events.push (.step (.forget keep) nothing nothing .forget)
-    t := rest
+  events := events ++ (tidying t #[]).1
   let size := events.size
   return { l with events, rooms := l.rooms.map fun (a, b, i) => (a, b, places[i]?.getD size) }
 where
-  sizedAct := mkConst ``True
+  /-- These steps aren't acts, so there's nothing to prove about them. -/
+  tidying (t : Tree) (out : Array Event) : Array Event × Tree := match t with
+    | .step s rest => if s.isAct then (out, t) else tidying rest (out.push (.step s (mkConst ``True) (mkConst ``True) .tidy))
+    | _ => (out, t)
 
 partial def map (f : Leaf → Leaf) : Ways → Ways
   | one l => one (f l)
@@ -581,13 +625,13 @@ structure Stack where
 
 def isSelf (loop? : Option Loop) (e : Expr) : Bool := loop?.any fun l => e.getAppFn == l.stack
 
-def Leaf.needs (l : Leaf) : Array Need := Id.run do
+def Leaf.needs (l : Leaf) (b : Backend) (F : Compile.Frame) : Array Need := Id.run do
   let mut g := 0
-  let mut live := []
+  let mut live := F.start
   let mut out := #[]
   for e in l.events do
     if let .step s _ _ kind := e then
-      if let (.call _ args _ _, .call _ theirs) := (s, kind) then out := out.push { at_ := live.length, args := args.map (·.at_ live), theirs }
+      if let (.call _ args _ _, .call _ theirs) := (s, kind) then out := out.push { at_ := live.regs.length, args := args.map (·.at_ b.limits F live), theirs }
       live := s.live live g
       g := s.after g
   return out
@@ -622,18 +666,18 @@ def spentIn? (loop? : Option Loop) (theirs : Expr) : Option (Expr × Expr) :=
     let theirs := match theirs.getAppFnArgs with | (``Max.max, #[_, _, _, b]) => b | _ => theirs
     match theirs.getAppFnArgs with | (``BitVec.toNat, #[_, e]) => spent? e | _ => none
 
-def stackOf (b : Backend) (loop? : Option Loop) (params : Array Expr) (count : Nat) (w : Ways) : MetaM Stack := do
-  let mut s : Stack := {}
+def stackOf (b : Backend) (loop? : Option Loop) (params : Array Expr) (F : Compile.Frame) (w : Ways) : MetaM Stack := do
+  let mut s : Stack := { base := b.keeps F }
   for l in w.leaves do
-    for n in l.needs do
+    for n in l.needs b F do
       if let some (spare, _) := spentIn? loop? n.theirs then s := { s with spare := some (← mkAppM ``BitVec.toNat #[spare]) }
-      else if isSelf loop? n.theirs then s := { s with each := max s.each (b.frame count n.at_ n.args 0) }
-      else if let some t ← depth? n.theirs then s := { s with base := max s.base (b.frame count n.at_ n.args t) }
+      else if isSelf loop? n.theirs then s := { s with each := max s.each (b.frame F n.at_ n.args 0) }
+      else if let some t ← depth? n.theirs then s := { s with base := max s.base (b.frame F n.at_ n.args t) }
       else
         if loop?.isSome then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
         if (collectFVars {} n.theirs).fvarIds.any fun x => !params.contains (.fvar x) then
           throwError "How much of the stack this needs depends on something that the function only finds out on the way:{indentExpr n.theirs}"
-        let c := b.frame count n.at_ n.args 0
+        let c := b.frame F n.at_ n.args 0
         unless s.other.contains (c, n.theirs) do s := { s with other := s.other.push (c, n.theirs) }
   return s
 
@@ -665,17 +709,36 @@ partial def isPart (part all : Expr) : MetaM (Option Expr) := do
 
 def leLit (a b : Expr) : Expr := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) a b rflTrue
 
-/-- A call has enough stack: `frame count at_ args theirs ≤ all`. -/
-partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Array Expr) (count : Nat) (n : Need) (less? : Option Expr) (all : Expr) : MetaM Expr := do
-  let frame (t : Expr) := b.of ``Pieces.frame #[mkNatLit count, mkNatLit n.at_, toExpr n.args, t]
+/-- `part ≤ all`, for a number that's written in the code and that's at most `s.base`. -/
+def atLeast (s : Stack) (part all : Expr) : MetaM Expr := do
+  let base := mkNatLit s.base
+  let small := leLit part base
+  if s.each > 0 then
+    let (``HAdd.hAdd, #[_, _, _, _, calls, _]) := all.getAppFnArgs | throwError "no part"
+    return mkAppN (mkConst ``Nat.le_trans) #[part, base, all, small, ← mkAppM ``Nat.le_add_left #[base, calls]]
+  if let some h ← isPart base all then return mkAppN (mkConst ``Nat.le_trans) #[part, base, all, small, h]
+  for (c, theirs) in s.other do
+    if s.base ≤ c then
+      let some h ← isPart (← plus c theirs) all | continue
+      let h ← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_add_right #[mkNatLit c, theirs], h]
+      return mkAppN (mkConst ``Nat.le_trans) #[part, mkNatLit c, all, leLit part (mkNatLit c), h]
+  throwError "no part"
+
+/-- The function's own part of the stack is there: `keeps F ≤ all`. -/
+def itsOwn (b : Backend) (s : Stack) (F : Compile.Frame) (all : Expr) : MetaM Expr :=
+  if b.keeps F == 0 then return mkApp (mkConst ``Nat.zero_le) all else s.atLeast (b.of ``Pieces.keeps #[toExpr F]) all
+
+/-- A call has enough stack: `frame F at_ args theirs ≤ all`. -/
+partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Array Expr) (F : Compile.Frame) (n : Need) (less? : Option Expr) (all : Expr) : MetaM Expr := do
+  let frame (t : Expr) := b.of ``Pieces.frame #[toExpr F, mkNatLit n.at_, toExpr n.args, t]
   if (← literal? n.theirs).isNone && (← depth? n.theirs).isSome && bareGhosts n.theirs != n.theirs then
     let theirs := bareGhosts n.theirs
-    let h ← enough b s loop? params count { n with theirs } less? all
+    let h ← enough b s loop? params F { n with theirs } less? all
     let some h ← sameBare (← mkAppM ``LE.le #[frame theirs, all]) (← mkAppM ``LE.le #[frame n.theirs, all]) h | throwError "I can't say this in a simpler way:{indentExpr n.theirs}"
     return h
-  let common := #[mkNatLit count, mkNatLit n.at_, toExpr n.args]
+  let common := #[toExpr F, mkNatLit n.at_, toExpr n.args]
   if let some (spare, h) := spentIn? loop? n.theirs then
-    let c := b.frame count n.at_ n.args 0
+    let c := b.frame F n.at_ n.args 0
     -- If it calls itself, it needs what the claim says, with less to spare.
     let itself := isSelf loop? n.theirs
     if itself && !s.other.isEmpty then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
@@ -700,20 +763,8 @@ partial def enough (b : Backend) (s : Stack) (loop? : Option Loop) (params : Arr
     return b.of ``Pieces.frame_deeper (common ++ #[mkNatLit s.each, mkNatLit s.base, l.measure.beta params, l.measure.beta n.theirs.getAppArgs, less,
       leLit (frame (mkNatLit 0)) (mkNatLit s.each)])
   if let some t ← depth? n.theirs then
-    let t := mkNatLit t
-    let small := leLit (frame t) (mkNatLit s.base)
-    if s.each > 0 then
-      let some l := loop? | throwError "no loop"
-      return b.of ``Pieces.frame_less (common ++ #[mkNatLit s.each, mkNatLit s.base, l.measure.beta params, t, small])
-    if let some h ← isPart (mkNatLit s.base) all then return mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit s.base, all, small, h]
-    for (c, theirs) in s.other do
-      if s.base ≤ c then
-        let sum ← plus c theirs
-        let some h ← isPart sum all | continue
-        let h ← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_add_right #[mkNatLit c, theirs], h]
-        return mkAppN (mkConst ``Nat.le_trans) #[frame t, mkNatLit c, all, leLit (frame t) (mkNatLit c), h]
-    throwError "no part"
-  let c := b.frame count n.at_ n.args 0
+    return ← s.atLeast (frame (mkNatLit t)) all
+  let c := b.frame F n.at_ n.args 0
   let sum ← plus c n.theirs
   let some h ← isPart sum all | throwError "no part"
   return mkAppN (mkConst ``Nat.le_trans) #[frame n.theirs, sum, all,
@@ -746,18 +797,19 @@ structure Common where
   xs      : Expr
   answer  : Expr
   answerInst : Expr
-  count   : Nat
+  frame   : Compile.Frame
   /-- For a function that may ask for memory: the type of its answer. -/
   new?    : Option Expr := none
   deriving Inhabited
 
 /-- The steps on one way, and everything that's known about them: what they do, that the function gets the right things, and that there's enough stack. -/
-def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need → Nat → MetaM Expr) (stack : Expr) :
+def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need → Nat → MetaM Expr) (itsOwn stack : Expr) :
     MetaM (Expr × Expr × Expr × Expr) := do
+  let F := toExpr c.frame
   let steps := l.events.filterMap fun | .step s act does kind => some (s, act, does, kind) | _ => none
   let mut before := #[]
   let mut last := 0
-  let mut live := []
+  let mut live := c.frame.start
   for (s, _) in steps do
     before := before.push (last, live)
     live := s.live live last
@@ -767,8 +819,8 @@ def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need
   let mut as : Expr := listOf (sized ``Act) []
   let mut acted := mkApp3 (sized ``nothing_more) c.xs l.gs (mkNatLit last)
   let mut gets := mkAppN (sized ``Gets.nil) #[c.xs, l.gs, c.target, whole, fns, mkNatLit last]
-  let mut room := mkConst ``True.intro
-  let needs := l.needs
+  let mut room := itsOwn
+  let needs := l.needs c.backend c.frame
   let mut k := needs.size
   let mut selves := (l.events.filter fun | .step (.call none ..) .. => true | _ => false).size
   for i in (List.range steps.size).reverse do
@@ -777,6 +829,11 @@ def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need
     if let .forget keep := s then
       acted := mkAppN (sized ``and_forget) #[c.xs, l.gs, g, toExpr keep, ss, as, acted]
       gets := mkAppN (sized ``Gets.forget) #[c.xs, l.gs, c.target, whole, fns, g, toExpr keep, ss, gets]
+      ss := mkApp3 (mkConst ``List.cons [0]) stepType (toExpr s) ss
+      continue
+    if let .save i at_ := s then
+      acted := mkAppN (sized ``and_save) #[c.xs, l.gs, g, mkNatLit i, mkNatLit at_, ss, as, acted]
+      gets := mkAppN (sized ``Gets.save) #[c.xs, l.gs, c.target, whole, fns, g, mkNatLit i, mkNatLit at_, ss, gets]
       ss := mkApp3 (mkConst ``List.cons [0]) stepType (toExpr s) ss
       continue
     acted := mkAppN (sized ``and_then) #[c.xs, l.gs, g, toExpr s, ss, act, as, rflTrue, does, acted]
@@ -794,7 +851,7 @@ def Leaf.steps (l : Leaf) (c : Common) (whole fns : Expr) (enough : Nat → Need
       gets := mkAppN (sized ``Gets.call) #[c.xs, l.gs, c.target, whole, fns, g, toExpr f, toExpr args, toExpr kept, mkNatLit info, ss, answers, gets]
       k := k - 1
       if f.isNone then selves := selves - 1
-      room := c.backend.of ``Pieces.Enough.call #[mkNatLit c.count, l.gs, stack, g, toExpr before[i]!.2, toExpr f, toExpr args, toExpr kept, mkNatLit info, ss, ← enough i needs[k]! selves, room]
+      room := c.backend.of ``Pieces.Enough.call #[F, l.gs, stack, g, toExpr before[i]!.2, toExpr f, toExpr args, toExpr kept, mkNatLit info, ss, ← enough i needs[k]! selves, room]
     | _, _ => throwError "this step isn't what it says"
     ss := mkApp3 (mkConst ``List.cons [0]) stepType (toExpr s) ss
     as := mkApp3 (mkConst ``List.cons [0]) (sized ``Act) act as
@@ -891,9 +948,16 @@ def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Ex
     let claim ← mkAppM ``Returns #[mkApp (mkConst b.onto) real, mkConst (f ++ b.names ++ `code), came, y, toExpr stack]
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
 
-def outOfRegisters {α : Type} (backend : Backend) (name : Name) (count : Nat) : MetaM α := do
-  throwError "'{name}' has too much to remember on the way: there are only {backend.limits.room count} registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too.\n\
+def outOfRegisters {α : Type} (backend : Backend) (name : Name) : MetaM α := do
+  throwError "'{name}' has too much to remember on the way. A part of that can go on the stack, but there's something in here that takes too many registers at once: there are only {backend.limits.room 0}, and \
+    working out a number takes some of them.\n\
     Put a part of it in a function of its own, and write @[noinline] in front of that."
+
+/-- The proof that so many numbers can be handed over: in registers alone, or also on the stack. -/
+def fitsTo (b : Backend) (target xs : Expr) (count : Nat) : Expr :=
+  let n := mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) xs
+  if count ≤ b.limits.args then mkAppN (sized ``Target.Fits.regs) #[target, n, mkApp3 (mkConst ``Nat.le_of_ble_eq_true) n (mkNatLit b.limits.args) rflTrue]
+  else mkAppN (sized ``Target.Fits.stack) #[target, n, rflTrue, mkApp3 (mkConst ``Nat.le_of_ble_eq_true) n (mkNatLit mostArgs) rflTrue]
 
 /-- What `compile_def` does, for a function of this name. -/
 partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
@@ -977,8 +1041,8 @@ where
     if let some c ← makesException? answerInst then
       throwError "'{c}' says what a value is in registers, and somebody wrote that by hand. It makes an exception with `lent` or `known`, so a part of the answer could get lost without a word about it."
     let words ← parts.flatMapM numbers
-    if words.size > backend.limits.args then
-      throwError "'{name}' gets {words.size} numbers, and so far I can only hand over {backend.limits.args}. A block counts as two: how long it is, and where it is."
+    if words.size > mostArgs then
+      throwError "'{name}' gets {words.size} numbers, and so far I can only hand over {mostArgs}. A block counts as two: how long it is, and where it is."
     -- Every number has to fit in a register. Some of these conditions are always there. Others only matter if the function compares that number.
     let (always, allWhole) ← wholeOf came
     let mut fits := always
@@ -1030,17 +1094,34 @@ where
     let reader := { reader with unfolds? }
     -- A function that has a pool calls others all the time, so there it always pays to forget what's not needed any more. For any other function that's only for when it doesn't fit.
     let pool := (← parts.anyM fun x => return ((← inferType x).find? (·.isConstOf `LeanLean.Pool)).isSome)
-    let ways ← if pool then allWays { reader with most := 64 } first parts body shared else allWays reader first parts body shared
-    let ways ← do
-      let fns := (← shared.get).fns
-      let fits (w : Ways) := backend.ok { fns := List.replicate fns.size default, count := words.size, tree := w.tree }
-      if !pool && fits ways then pure ways else
-        let again ← if pool then pure ways else allWays { reader with most := 64 } first parts body shared
-        let tree := again.tree
-        let tries := (List.range (backend.limits.room words.size + 1)).reverse.map fun full => again.map (Ways.along · (Ways.Tree.tidied full 0 [] tree))
-        let some ways := tries.find? fits |
-          outOfRegisters backend name words.size
-        pure ways
+    let read (reader : Reader) : MetaM Ways := do
+      let ways ← allWays reader first parts body shared
+      -- The list of everything that it gets has so many places for things, and what other functions answer comes after those. If there are more things, it has to be longer.
+      let most := ways.leaves.foldl (fun most l => max most (l.events.foldl (fun g e => match e with | .step s .. => s.after g | _ => g) 0)) 0
+      if most ≤ max reader.most (backend.limits.room words.size) then return ways
+      allWays { reader with most } first parts body shared
+    let plain : Compile.Frame := { count := words.size }
+    let holds (w : Ways) (frame : Compile.Frame) : MetaM Bool := return backend.ok { fns := List.replicate (← shared.get).fns.size default, frame, tree := w.tree }
+    let allocated : MetaM (Ways × Compile.Frame) := do
+      let ways ← if words.size ≤ backend.limits.args then some <$> read (if pool then { reader with most := 64 } else reader) else pure none
+      if let (some ways, false) := (ways, pool) then if ← holds ways plain then return (ways, plain)
+      if let some ways := ways then
+        let ways ← if pool then pure ways else read { reader with most := 64 }
+        let tree := ways.tree
+        for full in (List.range (backend.limits.room words.size + 1)).reverse do
+          let ways := ways.map (Ways.along · (Ways.Tree.tidied full 0 [] tree))
+          if ← holds ways plain then return (ways, plain)
+      if (← onlyRegisters.get) && words.size ≤ backend.limits.args then outOfRegisters backend name
+      -- Now with a part of the stack for itself.
+      let ways ← read { reader with most := 64, framed := true }
+      let tree := ways.tree
+      for full in (List.range (backend.limits.room backend.limits.stay)).reverse do
+        let (tree, slots) := (Ways.Tree.spread full 0 [] #[] tree).run 0
+        let frame : Compile.Frame := { count := words.size, slots := some slots }
+        let ways := ways.map (Ways.along · tree)
+        if ← holds ways frame then return (ways, frame)
+      outOfRegisters backend name
+    let (ways, frame) ← allocated
     let fns := (← shared.get).fns
     let env ← getEnv
     if let (some t, false) := (trust?, made) then
@@ -1051,7 +1132,7 @@ where
       for (c, _) in t.that do
         unless calls c do throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
     let common : Common := {
-      backend, target, speaks, came, type := ← inferType came, inst := ← instOf came, xs, answer := answerType, answerInst, count := words.size, new? }
+      backend, target, speaks, came, type := ← inferType came, inst := ← instOf came, xs, answer := answerType, answerInst, frame, new? }
     -- Which conditions does it need? One that it only needs to keep that same condition going isn't needed.
     let leaves := ways.leaves
     let used (x : Expr) : Bool := leaves.any fun l =>
@@ -1218,9 +1299,10 @@ where
   finish (name : Name) (places : Places) (trust? : Option Trust) (params : Array Expr) (ownOf : Array Expr → Array Expr) (comeIn : Array Expr → MetaM (Array Expr)) (tidy : Expr) (fitsAre : Array Expr) (keep : ∀ {α : Type} [Inhabited α], Array α → Array α)
       (always : Nat) (allWhole : Array Expr → Expr) (loop? : Option Loop) (body : Expr) (unfolds? : Option Expr) (ways : Ways) (fns : Array Name) (c : Common) (y : Expr)
       (program code compiled : Name) : MetaM Unit := do
-    let p : Whole := { fns := List.replicate fns.size default, count := c.count, tree := ways.tree }
-    unless backend.ok p do outOfRegisters backend name c.count
-    let stack ← stackOf backend loop? params c.count ways
+    let p : Whole := { fns := List.replicate fns.size default, frame := c.frame, tree := ways.tree }
+    unless backend.ok p do outOfRegisters backend name
+    let stack ← stackOf backend loop? params c.frame ways
+    let F := toExpr c.frame
     let nat := mkConst ``Nat
     let list := mkApp (mkConst ``List [0]) (mkConst ``Byte)
     let of (part : Name) := name ++ backend.names ++ part
@@ -1228,7 +1310,7 @@ where
     let define (n : Name) (type value : Expr) : MetaM Unit := deep <| addDecl <| .defnDecl { name := n, levelParams := [], type, value, hints := .abbrev, safety := .safe }
     let tree := mkConst (program ++ `tree)
     define (program ++ `tree) (mkConst ``Tree) (toExpr p.tree)
-    let gapsShape := backend.shape p.count p.tree
+    let gapsShape := backend.shape p.frame p.tree
     let shape := mkConst (program ++ `shape)
     let pair (α β a b : Expr) := mkApp4 (mkConst ``Prod.mk [0, 0]) α β a b
     let more := mkApp2 (mkConst ``Prod [0, 0]) nat list
@@ -1246,8 +1328,8 @@ where
     check name (program ++ `shape ++ `eq_packed) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shape (mkConst packed)) (mkApp2 (mkConst ``rfl [1]) (mkConst ``Shape) shape)
     Lean.Compiler.CSimp.add (program ++ `shape ++ `eq_packed) .global
     -- The only place where the checker works out the bytes.
-    let shapeOf := backend.of ``Pieces.shape #[mkNatLit p.count, tree]
-    check name (program ++ `shape_is) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shapeOf shape) (backend.of ``Pieces.is_shape #[mkNatLit p.count, tree, shape, rflTrue, rflTrue])
+    let shapeOf := backend.of ``Pieces.shape #[F, tree]
+    check name (program ++ `shape_is) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Shape) shapeOf shape) (backend.of ``Pieces.is_shape #[F, tree, shape, rflTrue, rflTrue])
     let length := (backend.filled (fun _ => 0) gapsShape).length
     check name (program ++ `size) (← withLocalDeclD `at_ nat fun a => withLocalDeclD `begins (mkApp (mkConst ``List [0]) nat) fun b => do
         mkForallFVars #[a, b] (mkApp3 (mkConst ``Eq [1]) nat (mkApp2 (mkConst ``List.length [0]) (mkConst ``Byte) (backend.of ``Pieces.put #[a, b, shape])) (mkNatLit length)))
@@ -1271,7 +1353,7 @@ where
     let fnsOf := listOf (mkConst ``Fn) fnExprs.toList
     let whole := codeFrom w at_
     deep <| do addDecl <| .defnDecl { name := program, levelParams := [], type := ← mkForallFVars #[w, at_, begins] (mkConst ``Whole), hints := .abbrev, safety := .safe
-                                      value := ← mkLambdaFVars #[w, at_, begins] (mkAppN (mkConst ``Whole.mk) #[fnsOf, mkNatLit p.count, tree, ← withLocalDeclD `f nat fun f => do mkLambdaFVars #[f] (← mkAppM ``HSub.hSub #[mkApp begins f, at_]), whole]) }
+                                      value := ← mkLambdaFVars #[w, at_, begins] (mkAppN (mkConst ``Whole.mk) #[fnsOf, F, tree, ← withLocalDeclD `f nat fun f => do mkLambdaFVars #[f] (← mkAppM ``HSub.hSub #[mkApp begins f, at_]), whole]) }
     let P := mkAppN (mkConst program) #[w, at_, begins]
     let isTrue (b : Expr) := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) b (mkConst ``true)
     let (ok, placed) := (isTrue (backend.of ``Pieces.ok #[P]), backend.of ``Pieces.Placed #[P])
@@ -1280,7 +1362,7 @@ where
       let first := if shared f then backend.of ``Pieces.Stands.rest #[shape, w, at_, begins, count, st, mkNatLit i, mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkNatLit (i + 1)) count rflTrue] else link i
       mkAppN (mkConst ``Pieces.sits_more) #[w, begins, listOf (mkConst ``Fn) (fnExprs[i + 1:].toArray).toList, mkNatLit i, fnExprs[i]!.appArg!, first, more]
     check name (program ++ `ready) (← mkForallFVars here (mkApp2 (mkConst ``And) ok placed)) (← mkLambdaFVars here (mkApp4 (mkConst ``And.intro) ok placed rflTrue
-      (backend.of ``Pieces.Stands.placed #[shape, w, at_, begins, fnsOf, tree, mkNatLit p.count, st, mkConst (program ++ `shape_is), there])))
+      (backend.of ``Pieces.Stands.placed #[shape, w, at_, begins, fnsOf, tree, F, st, mkConst (program ++ `shape_is), there])))
     let measureAt (args : Array Expr) := (loop?.map (·.measure.beta args)).getD (mkNatLit 0)
     let stackAt (args : Array Expr) : MetaM Expr := do
       if stack.other.isEmpty && stack.spare.isNone then stack.say (measureAt args) else return (← stack.say (mkNatLit 0)).replaceFVars params args
@@ -1332,10 +1414,10 @@ where
       return ((does (← together (← comeIn me.args).toList) (← answerAt me.args) (← stackAt me.args) me.args).push next, #[``Does.works, ``Does.whole, ``Does.keeps])
     -- The proof for one way. `it` is the claim for something smaller, if the function calls itself, and `room` says that there's enough stack.
     let prove (room : Expr) (it : Option (Self → MetaM Expr)) (l : Leaf) : MetaM Expr := do
-      let needs := l.needs
+      let needs := l.needs backend c.frame
       let calls := l.selves
-      let enough (_ : Nat) (n : Need) (self : Nat) := stack.enough backend loop? params c.count n (calls[self]?.map (·.less)) S
-      let (ss, acted, gets, enoughIs) ← l.steps c whole fnsOf enough S
+      let enough (_ : Nat) (n : Need) (self : Nat) := stack.enough backend loop? params c.frame n (calls[self]?.map (·.less)) S
+      let (ss, acted, gets, enoughIs) ← l.steps c whole fnsOf enough (← stack.itsOwn backend c.frame S) S
       let (cs, as, agree) := l.agree c.xs
       let g := mkNatLit (l.events.foldl (fun g e => match e with | .step s .. => s.after g | _ => g) 0)
       let e : Tree := match l.finish with | .done answer .. => .done (answer.map (·.1)).toList | .again args .. => .again args
@@ -1348,7 +1430,7 @@ where
       let st := prod (list (mkConst ``Step)) nt
       let follow := rflOf (prod (list (mkConst ``Cond)) st) (pair (list (mkConst ``Cond)) st cs (pair (list (mkConst ``Step)) nt ss there))
       let takes := mkAppN (sized ``Takes.of) #[c.xs, l.gs, tree, as, cs, ss, g, toExpr e, follow, agree]
-      let count := mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) (mkNatLit c.count)
+      let count := mkApp2 (mkConst ``rfl [1]) (mkConst ``Nat) (mkNatLit c.frame.count)
       let way := mkAppN (mkConst ``Pieces.Way.of)
         #[c.target, mkConst backend.pieces, c.type, c.inst, P, c.came, l.gs, S, l.acts, ss, g, toExpr e, takes, acted, gets, enoughIs, count, ready, room]
       let same? ← if new?.isSome then pure none else andThen y body l.value unfolds? l.same?
@@ -1416,7 +1498,7 @@ where
         let self := (needs[:before].toArray.filter fun n => isSelf loop? n.theirs).size
         let h ← enough 0 n self
         marks := marks.push mark
-        proofs := proofs.push <| backend.of ``Pieces.frame_theirs #[mkNatLit c.count, mkNatLit n.at_, toExpr n.args, theirs, S, h, room]
+        proofs := proofs.push <| backend.of ``Pieces.frame_theirs #[F, mkNatLit n.at_, toExpr n.args, theirs, S, h, room]
       let proof := proof.replaceFVars marks proofs
       let proof := if let some l := loop? then proof.replaceFVar l.stack stackFun else proof
       let proof := linking proof
@@ -1426,9 +1508,9 @@ where
     let its := keep fitsAre
     -- Nobody hands this function any code to go on in.
     let alone := rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])
+    let few := fitsTo backend c.target c.xs c.frame.count
     let result (w : Expr) := fun (room : Expr) (answerFits : Array Expr) =>
       let (a, b) := (mkAppN (sized ``Does.works) ((does c.came y S).push w), mkAppN (sized ``Does.whole) ((does c.came y S).push w))
-      let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit backend.limits.args) rflTrue
       let wx := allWhole fitsAre[:always]
       let wy := if clear then b else answerWhole answerFits
       let both := mkApp4 (mkConst ``And.intro) (wholeIn c.type c.inst c.came) (wholeType y) wx wy
@@ -1481,7 +1563,6 @@ where
             mkLambdaFVars #[begins, both] (h.replaceFVars #[st, links] #[mkApp3 (mkConst ``And.left) stands (← inferType links) both, mkApp3 (mkConst ``And.right) stands (← inferType links) both])
           return mkApp5 (mkConst ``Exists.elim [1]) (← inferType begins) P goal l h
         let (hyps, proof) ← if new?.isSome then do
-            let few := mkApp3 (mkConst ``Nat.le_of_ble_eq_true) (mkApp2 (mkConst ``List.length [0]) (mkConst ``Word) c.xs) (mkNatLit backend.limits.args) rflTrue
             pure (before, mkAppN (sized ``Asks.Ends.runs) ((← endsAt params) ++ #[all, alone, few, room, allWhole fitsAre[:always], .lam `y c.answer (mkConst ``True.intro) .default]))
           else pure (before ++ answerFits, result all room answerFits)
         let anywhere := of `anywhere
@@ -1590,7 +1671,7 @@ def cCode (backend : Backend) (f n : Syntax) (source : TSyntax `str) (stack : Na
   let numbers (n : Nat) := if n = 1 then "1 number" else s!"{n} numbers"
   unless made.takes = takes do throwErrorAt source "This C gets {numbers made.takes}, and '{name}' gets {takes}. An address counts as one, and a block as two: how long it is, and where it is."
   unless made.gives = gives do throwErrorAt source "This C answers with {numbers made.gives}, and '{name}' with {gives}."
-  if backend.limits.args < takes then throwErrorAt source "'{name}' gets {takes} numbers, and so far I can only hand over {backend.limits.args}."
+  if mostArgs < takes then throwErrorAt source "'{name}' gets {takes} numbers, and so far I can only hand over {mostArgs}."
   if stack < made.stack then throwErrorAt n "That's too little stack. The C compiler says that one function in there takes {made.stack} boxes for itself. If it calls others, those need some too, and 8 more for each call."
   let code := name ++ computer.names ++ `code
   liftCoreM do

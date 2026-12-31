@@ -200,6 +200,9 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
     ∃ t : linux.chip.S, Path linux (row codeAt whole.length) mine lent (c, m) t ∧ t.1.pc = codeAt + BitVec.ofNat 64 (off + 5) ∧ Holds linux.answer y t ∧
       Loaded asChip whole codeAt t.1 t.2 ∧ t.1.r rsp = c.r rsp ∧ ∀ q ∈ theirs, t.1.r q = c.r q := by
   have small := r.small
+  -- They're all in registers. So there are six at most, and the function gets nothing on the stack but its free boxes.
+  have few : (Passed.words 64 x).length ≤ 6 := Nat.le_of_not_lt fun h => by cases has.words 6 h
+  have freeIs (c : Core) (a : Word) : linux.Free x c n a ↔ row (c.r rsp - BitVec.ofNat 64 n) n a := onLinux.free few
   have stackIs (a : Word) : row (c.r rsp - BitVec.ofNat 64 (8 + n)) (8 + n) a ↔ 0 < depth (c.r rsp) a ∧ depth (c.r rsp) a ≤ 8 + n := by
     rw [row_depth (Nat.le_refl _) (by omega)]; omega
   have slipIs (a : Word) : row (c.r rsp - 8) 8 a ↔ 0 < depth (c.r rsp) a ∧ depth (c.r rsp) a ≤ 8 :=
@@ -217,7 +220,7 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
     · show c.pc + 5 + d.signExtend 64 = _
       rw [pc]; exact aim
     · refine Eq.trans ?_ (has.words i hi)
-      match i with | 0 | 1 | 2 | 3 | 4 | 5 | _ + 6 => rfl
+      match i with | 0 | 1 | 2 | 3 | 4 | 5 => rfl | _ + 6 => omega
     · exact (keep a (notSlip a (by rw [Piece.Has, hv]; nofun))).trans (has.memory a v hv)
     · exact fun h' => room.apart a (own a h) (codeRow a h')
     · rintro ⟨_, h', -⟩; rw [no] at h'; cases h'
@@ -229,7 +232,7 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
         rw [show ∀ a b c d e : Word, a + b + c + (d + e) = (a + d) + (b + c + e) by intros; ac_rfl, ← BitVec.sub_eq_add_neg, BitVec.sub_self, BitVec.zero_add]; rfl] at h
       rw [BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at h
       omega
-    all_goals have h : row (c.r rsp - 8 - BitVec.ofNat 64 n) n a := h
+    all_goals have h : row (c.r rsp - 8 - BitVec.ofNat 64 n) n a := (freeIs (c.exec m (.call d)).1 a).1 h
     all_goals have far := (restIs a).1 h
     · exact fun h' => room.apart a (free a ((stackIs a).2 (by omega))).1 (codeRow a h')
     · rintro ⟨_, h', -⟩; rw [no] at h'; cases h'
@@ -239,7 +242,7 @@ theorem call_it {whole their : List Byte} {off to : Nat} {d : BitVec 32} {α β 
   have inside : ∀ a, (Passed.memory x).Has a ∨ row (c.r rsp - 8 - BitVec.ofNat 64 n) n a → mine a := fun a h =>
     h.elim (own a) fun h => (free a ((stackIs a).2 (by have := (restIs a).1 h; omega))).1
   have path : Path linux (row codeAt whole.length) mine lent (c.exec m (.call d)) t := by
-    refine path.mono codeRow inside ?_
+    refine path.mono codeRow (fun a h => inside a (h.imp_right (freeIs (c.exec m (.call d)).1 a).1)) ?_
     rintro a (h | ⟨_, h, -⟩ | h)
     · exact .inr (room.lends a (codeRow a h))
     · rw [no] at h; cases h

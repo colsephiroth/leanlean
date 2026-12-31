@@ -20,10 +20,12 @@ def free (n : Nat) : List Reg := [rax, rcx, rdx, 8, 9, 10, 11].filter fun q => q
 /-- Number `d` of those. -/
 def work (n d : Nat) : Reg := (free n)[d]?.getD rax
 
-/-- An argument has at most six numbers in registers, and an answer two. `mov` has room for 32 bits. So have `load` and `store`, but there the highest bit is
+/-- An argument has at most six numbers in registers, and an answer two. A function that keeps things on the stack leaves the first two where they are, and then there are seven registers to work in. `mov` has room for 32 bits. So have `load` and `store`, but there the highest bit is
 for going back. -/
 abbrev limits : Limits where
   args   := 6
+  stay   := 2
+  above  := 1
   number := 2 ^ 32
   offset := 2 ^ 31
   wide   := (· < 2 ^ 31)
