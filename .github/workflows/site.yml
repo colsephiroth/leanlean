@@ -112,6 +112,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     permissions:
       contents: write
+      issues: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -130,6 +131,8 @@ jobs:
       - *restore
       - name: Make the site
         run: CHECKED="$RUNNER_TEMP/checked" python3 -I site/make.py "$RUNNER_TEMP/site"
+        env:
+          GH_TOKEN: ${{ github.token }}   # only to ask who works on which piece
       # The branch always has just one commit, so the repository doesn't grow with every merge.
       - name: Write over the branch
         env:
