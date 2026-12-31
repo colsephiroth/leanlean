@@ -1418,9 +1418,14 @@ def plain(x):
 WIDE_INSIDE = {"in usize": USIZE, "in float": 8, "in word": 8}
 
 
+def is_inside(kind):
+    """Is this a number in the cell itself, and not a link?"""
+    return isinstance(kind, str) and kind.startswith("in ")
+
+
 def places_inside(kinds):
     """Which parts are numbers in the cell itself, in the order that they have in memory, and how many boxes each one has."""
-    return [(i, 8 if kinds[i] in WIDE_INSIDE else 1) for i in sorted((i for i, k in enumerate(kinds) if k.startswith("in ")), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
+    return [(i, 8 if kinds[i] in WIDE_INSIDE else 1) for i in sorted((i for i, k in enumerate(kinds) if is_inside(k)), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
 
 
 def build(kind, x, known):
@@ -1478,11 +1483,11 @@ def build(kind, x, known):
     elif kind[0] == "cell":
         # What's "in" the cell is behind the links. The rest of the last eight boxes can be anything.
         inside = b"".join(x[i].to_bytes(n, "little") for i, n in places_inside(kind[1:]))
-        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not k.startswith("in ")], inside + random.randbytes(-len(inside) % 8))
+        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8))
     elif kind[0] == "made":
         kinds = TYPES[kind[1]][x[0]]
-        inside = b"".join(x[1 + i].to_bytes(n, "little") for i, n in places_inside([k if isinstance(k, str) else "" for k in kinds]))
-        out = Cell(x[0], [build(k, y, known) for k, y in zip(kinds, x[1:], strict=True) if k != "in answer"], inside + random.randbytes(-len(inside) % 8)) if x[1:] else bare(x[0])
+        inside = b"".join(x[1 + i].to_bytes(n, "little") for i, n in places_inside(kinds))
+        out = Cell(x[0], [build(k, y, known) for k, y in zip(kinds, x[1:], strict=True) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8)) if x[1:] else bare(x[0])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
@@ -1600,13 +1605,13 @@ class Pool:
         if kind[0] == "pair":
             return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
         if kind[0] == "cell":
-            links = sum(not k.startswith("in ") for k in kind[1:])
+            links = sum(not is_inside(k) for k in kind[1:])
             at_, inside = w + 8 + 8 * links, {}
             for i, n in places_inside(kind[1:]):
                 inside[i], at_ = self.word(at_, n), at_ + n
             i, out = 0, []
             for j, k in enumerate(kind[1:]):
-                if k.startswith("in "):
+                if is_inside(k):
                     out.append(Bits(inside[j]) if k == "in float" else inside[j])
                 else:
                     out, i = out + [self.read(k, link(i))], i + 1
