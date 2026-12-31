@@ -10,5 +10,7 @@ compile_def onEach for arm
 compile_def oneAfterTheOther for arm
 compile_def inCore for arm
 compile_def inMeta for arm
+compile_def ifInClasses for arm
+compile_def inClasses for arm
 
 end Tests.Acting

@@ -13,12 +13,12 @@ Lean.Expr.hasMVar | 1979 | 192 | 0
 Lean.Expr.hasMVar.arm | 1876 | 208 | 0
 Lean.Expr.isConstOf | 4712 | 336 | Expr.isConstOf.room a a_1: 0 for each turn of `beq`
 Lean.Expr.isConstOf.arm | 6308 | 400 | Expr.isConstOf.arm.room a a_1: 0 for each turn of `beq`
-Lean.Expr.isHaveEx | 2117 | 192 | 0
-Lean.Expr.isHaveEx.arm | 2236 | 208 | 0
+Lean.Expr.isHaveEx | 2102 | 192 | 0
+Lean.Expr.isHaveEx.arm | 2224 | 208 | 0
 Lean.Expr.looseBVarRange | 1928 | 192 | Expr.looseBVarRange.room e: and it always fails if a number gets too big for a word
 Lean.Expr.looseBVarRange.arm | 1848 | 208 | Expr.looseBVarRange.arm.room e: and it always fails if a number gets too big for a word
-Lean.Grind.CommRing.Expr.toPoly | 72938 | max 736 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 56 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
-Lean.Grind.CommRing.Expr.toPoly.arm | 129788 | max 1200 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.arm.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 32 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Lean.Grind.CommRing.Expr.toPoly | 72994 | max 736 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 56 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Lean.Grind.CommRing.Expr.toPoly.arm | 129880 | max 1200 (BitVec.toNat spare) | Grind.CommRing.Expr.toPoly.arm.room a spare: 16 and 4 blocks for numbers that are too big for a word for each turn of `toPoly` and 96 and 10 blocks for numbers that are too big for a word at its end, 32 and 4 blocks for numbers that are too big for a word for each turn of `go` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `length`, 32 and 7 blocks for numbers that are too big for a word for each turn of `go_2` and 16 and 4 blocks for numbers that are too big for a word at its end, 32 for each turn of `concat`, 32 for each turn of `go_3` and 16 and 4 blocks for numbers that are too big for a word at its end, a block for a number, if it's too big for a word for each turn of `degree`, a block for a number, if it's too big for a word for each turn of `length_2`, a block for a number, if it's too big for a word for each turn of `revlexFuel`, 0 for each turn of `revlexWF`, 16 and 2 blocks for numbers that are too big for a word for each turn of `go_4` and 16 and 2 blocks for numbers that are too big for a word at its end, 0 for each turn of `beq`, 32 and 6 blocks for numbers that are too big for a word for each turn of `go_5` and 48 and 4 blocks for numbers that are too big for a word at its end, 48 and 2 blocks for numbers that are too big for a word for each turn of `go_6`, 24 for each turn of `concat_2`, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 16 and a block for a number, if it's too big for a word for each turn of `pow` and 16 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
 Lean.Level.addOffset | 4942 | 512 (C: mixHash 0, LeanLean.levelData 0) | Level.addOffset.room u n: 24 and a block for a number, if it's too big for a word for each turn of `addOffsetAux`, and it always fails if a number gets too big for a word
 Lean.Level.addOffset.arm | 6476 | 816 (C: mixHash 0, LeanLean.levelData 0) | Level.addOffset.arm.room u n: 24 and a block for a number, if it's too big for a word for each turn of `addOffsetAux`, and it always fails if a number gets too big for a word
 Lean.Level.isNeverZero | 2325 | 48 * LeanLean.deep a + 272 | Level.isNeverZero.room a: 0 for each turn of `isNeverZero`
@@ -45,8 +45,8 @@ Lean.mkForall | 2892 | 208 (C: mixHash32 0, LeanLean.exprData 0) | 48
 Lean.mkForall.arm | 3144 | 224 (C: mixHash32 0, LeanLean.exprData 0) | 48
 Lean.mkLambda | 2892 | 208 (C: mixHash32 0, LeanLean.exprData 0) | 48
 Lean.mkLambda.arm | 3144 | 224 (C: mixHash32 0, LeanLean.exprData 0) | 48
-Lean.mkLet | 4475 | 240 (C: mixHash32 0, LeanLean.exprData 0) | 56
-Lean.mkLet.arm | 5920 | 240 (C: mixHash32 0, LeanLean.exprData 0) | 56
+Lean.mkLet | 3531 | 240 (C: mixHash32 0, LeanLean.exprData 0) | 56
+Lean.mkLet.arm | 4180 | 256 (C: mixHash32 0, LeanLean.exprData 0) | 56
 Lean.mkLevelIMax | 2492 | 192 (C: mixHash 0, LeanLean.levelData 0) | mkLevelIMax.room u v: 32 once, and it always fails if a number gets too big for a word
 Lean.mkLevelIMax.arm | 2776 | 208 (C: mixHash 0, LeanLean.levelData 0) | mkLevelIMax.arm.room u v: 32 once, and it always fails if a number gets too big for a word
 Lean.mkLevelMVar | 2423 | 192 (C: mixHash 0, LeanLean.levelData 0) | 24
@@ -214,6 +214,10 @@ Tests.Acting.foldList | 3422 | max 208 (BitVec.toNat spare) | Tests.Acting.foldL
 Tests.Acting.foldList.arm | 4572 | max 224 (BitVec.toNat spare) | Tests.Acting.foldList.arm.room lib f r xs S world spare: 24 for each turn of `does_foldlM_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Acting.forEach | 5812 | max 208 (BitVec.toNat spare) | Tests.Acting.forEach.room lib f r xs S world spare: a block for a number, if it's too big for a word for each turn of `does_eachIn_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Acting.forEach.arm | 8444 | max 224 (BitVec.toNat spare) | Tests.Acting.forEach.arm.room lib f r xs S world spare: a block for a number, if it's too big for a word for each turn of `does_eachIn_ran`, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.ifInClasses | 3353 | 224 | 40
+Tests.Acting.ifInClasses.arm | 4560 | 240 | 40
+Tests.Acting.inClasses | 7085 | max 336 (BitVec.toNat spare) | Tests.Acting.inClasses.room lib k x x_3 x_4 x_5 x_6 S world spare: 184 once, what the functions need that it gets, and it always fails if too little of the stack is left for them
+Tests.Acting.inClasses.arm | 10552 | max 352 (BitVec.toNat spare) | Tests.Acting.inClasses.arm.room lib k x x_3 x_4 x_5 x_6 S world spare: 184 once, what the functions need that it gets, and it always fails if too little of the stack is left for them
 Tests.Acting.inCore | 3607 | 224 | 136
 Tests.Acting.inCore.arm | 8440 | 336 | 136
 Tests.Acting.inMeta | 2686 | 224 | 40
@@ -268,8 +272,8 @@ Tests.Ending.halve | 6238 | 656 | Tests.Ending.halve.room n a k ends: a block fo
 Tests.Ending.halve.arm | 8476 | 1088 | Tests.Ending.halve.arm.room n a k ends: a block for a number, if it's too big for a word for each turn of `loop` and 24 at its end
 Tests.Ending.merge | 4652 | 320 | Tests.Ending.merge.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Ending.merge.arm | 6036 | 384 | Tests.Ending.merge.arm.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
-Tests.Ending.nextPrime | 10041 | 704 | Tests.Ending.nextPrime.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
-Tests.Ending.nextPrime.arm | 14748 | 1120 | Tests.Ending.nextPrime.arm.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
+Tests.Ending.nextPrime | 9798 | 704 | Tests.Ending.nextPrime.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
+Tests.Ending.nextPrime.arm | 14480 | 1120 | Tests.Ending.nextPrime.arm.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
 Tests.Ending.path | 9826 | 624 | Tests.Ending.path.room n seen k ends: 24 and 3 blocks for numbers that are too big for a word for each turn of `path`
 Tests.Ending.path.arm | 14692 | 1024 | Tests.Ending.path.arm.room n seen k ends: 24 and 3 blocks for numbers that are too big for a word for each turn of `path`
 Tests.Ending.shrink | 8682 | 704 | Tests.Ending.shrink.room n xs k ends: a block for a number, if it's too big for a word for each turn of `loop`, 2 blocks for numbers that are too big for a word for each turn of `loopOver`
@@ -523,10 +527,10 @@ Tests.Making.Reading.apart | 3208 | 208 | 184
 Tests.Making.Reading.apart.arm | 3900 | 224 | 184
 Tests.Making.Reading.moved | 2232 | 256 | 48
 Tests.Making.Reading.moved.arm | 2304 | 272 | 48
-Tests.Making.Reading.next | 4761 | 496 | Tests.Making.Reading.next.room r: 48 and a block for a number, if it's too big for a word
-Tests.Making.Reading.next.arm | 6160 | 752 | Tests.Making.Reading.next.arm.room r: 48 and a block for a number, if it's too big for a word
-Tests.Making.Reading.weighed | 2511 | 256 | 48
-Tests.Making.Reading.weighed.arm | 2608 | 272 | 48
+Tests.Making.Reading.next | 4508 | 496 | Tests.Making.Reading.next.room r: 48 and a block for a number, if it's too big for a word
+Tests.Making.Reading.next.arm | 5856 | 752 | Tests.Making.Reading.next.arm.room r: 48 and a block for a number, if it's too big for a word
+Tests.Making.Reading.weighed | 2150 | 256 | 48
+Tests.Making.Reading.weighed.arm | 2224 | 272 | 48
 Tests.Making.Shelf.put | 4241 | 288 | Tests.Making.Shelf.put.room s x: 56 and 2 blocks for arrays
 Tests.Making.Shelf.put.arm | 5336 | 368 | Tests.Making.Shelf.put.arm.room s x: 56 and 2 blocks for arrays
 Tests.Making.Task.late | 2179 | 272 | 16
@@ -555,8 +559,8 @@ Tests.Making.answer | 11116 | 720 | Tests.Making.answer.room s n: 144 and 3 bloc
 Tests.Making.answer.arm | 15536 | 1136 | Tests.Making.answer.arm.room s n: 144 and 3 blocks for strings once, 40, a block for a string and 2 blocks for numbers that are too big for a word for each turn of `textBefore` and 64 and a block for a string at its end, 40 and a block for a string for each turn of `padded` and 64 and a block for a string at its end
 Tests.Making.anyDigit | 3924 | 240 | Tests.Making.anyDigit.room s: 0 for each turn of `nextFit`, and it always fails if a number gets too big for a word
 Tests.Making.anyDigit.arm | 4776 | 288 | Tests.Making.anyDigit.arm.room s: 0 for each turn of `nextFit`, and it always fails if a number gets too big for a word
-Tests.Making.anyThree | 2287 | 272 | Tests.Making.anyThree.room xs: 0 for each turn of `overWalk`
-Tests.Making.anyThree.arm | 2624 | 304 | Tests.Making.anyThree.arm.room xs: 0 for each turn of `overWalk`
+Tests.Making.anyThree | 2275 | 272 | Tests.Making.anyThree.room xs: 0 for each turn of `overWalk`
+Tests.Making.anyThree.arm | 2612 | 304 | Tests.Making.anyThree.arm.room xs: 0 for each turn of `overWalk`
 Tests.Making.arrayNotZero | 3135 | 256 | Tests.Making.arrayNotZero.room xs world: 0 for each turn of `eachItem` and 72 at its end
 Tests.Making.arrayNotZero.arm | 3900 | 304 | Tests.Making.arrayNotZero.arm.room xs world: 0 for each turn of `eachItem` and 72 at its end
 Tests.Making.asList | 2097 | 256 | 24
@@ -945,8 +949,8 @@ Tests.Making.sameOr | 3427 | 368 | Tests.Making.sameOr.room s t: 40 and 2 blocks
 Tests.Making.sameOr.arm | 4172 | 464 | Tests.Making.sameOr.arm.room s t: 40 and 2 blocks for strings
 Tests.Making.sameOr.other | 3436 | 368 | Tests.Making.sameOr.other.room s t: 40 and 2 blocks for strings
 Tests.Making.sameOr.otherArm | 4152 | 464 | Tests.Making.sameOr.otherArm.room s t: 40 and 2 blocks for strings
-Tests.Making.samePair | 2582 | 288 | 0
-Tests.Making.samePair.arm | 3128 | 336 | 0
+Tests.Making.samePair | 2567 | 288 | 0
+Tests.Making.samePair.arm | 3116 | 336 | 0
 Tests.Making.setAt | 3323 | 288 | Tests.Making.setAt.room xs i x: a block for an array
 Tests.Making.setAt.arm | 4076 | 336 | Tests.Making.setAt.arm.room xs i x: a block for an array
 Tests.Making.shared | 6522 | 640 | Tests.Making.shared.room a b: 48 and 2 blocks for numbers that are too big for a word
@@ -1502,6 +1506,30 @@ Tests.Rows.sumFrom | 71 | 0 | 0
 Tests.Rows.sumFrom.arm | 64 | 0 | 0
 Tests.Rows.sumFrom.tiny | 64 | 0 | 0
 Tests.Rows.sumFrom.tinyArm | 68 | 0 | 0
+Tests.Settings.answers | 2485 | 208 | 72
+Tests.Settings.answers.arm | 2644 | 224 | 72
+Tests.Settings.ask | 2639 | 256 | 40
+Tests.Settings.ask.arm | 2824 | 272 | 40
+Tests.Settings.deeper | 5650 | 640 | Tests.Settings.deeper.room s: 48 and a block for a number, if it's too big for a word
+Tests.Settings.deeper.arm | 6616 | 896 | Tests.Settings.deeper.arm.room s: 48 and a block for a number, if it's too big for a word
+Tests.Settings.fresh | 1738 | 208 | 40
+Tests.Settings.fresh.arm | 1700 | 224 | 40
+Tests.Settings.inMode | 2340 | 272 | 40
+Tests.Settings.inMode.arm | 2360 | 288 | 40
+Tests.Settings.later | 5352 | 592 | Tests.Settings.later.room r: 32 and a block for a number, if it's too big for a word
+Tests.Settings.later.arm | 6400 | 864 | Tests.Settings.later.arm.room r: 32 and a block for a number, if it's too big for a word
+Tests.Settings.noNames | 3027 | 384 | 48
+Tests.Settings.noNames.arm | 2684 | 400 | 48
+Tests.Settings.swapped | 1707 | 208 | 16
+Tests.Settings.swapped.arm | 1668 | 224 | 16
+Tests.Settings.switchOff | 2251 | 256 | 40
+Tests.Settings.switchOff.arm | 2336 | 272 | 40
+Tests.Settings.turned | 3996 | 368 | 48
+Tests.Settings.turned.arm | 3340 | 384 | 48
+Tests.Settings.which | 2292 | 272 | 24
+Tests.Settings.which.arm | 2496 | 304 | 24
+Tests.Settings.withKey | 2307 | 272 | 40
+Tests.Settings.withKey.arm | 2356 | 288 | 40
 Tests.Sizes.fillAll | 47 | 0 | 0
 Tests.Sizes.mark | 20 | 0 | 0
 Tests.Sizes.mark.arm | 12 | 0 | 0

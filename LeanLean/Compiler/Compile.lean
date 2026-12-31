@@ -1290,7 +1290,7 @@ where
     let plain : Compile.Frame := { count := m.words.size }
     let holds (w : Ways) (frame : Compile.Frame) : MetaM Bool := return backend.ok { fns := List.replicate (← shared.get).fns.size default, frame, tree := w.tree }
     let allocated : MetaM (Ways × Compile.Frame) := do
-      let ways ← if m.words.size ≤ backend.limits.args then some <$> read (if pool then { reader with most := 64 } else reader) else pure none
+      let ways ← if m.words.size ≤ backend.limits.args && (← notInRegisters.get) != some m.name then some <$> read (if pool then { reader with most := 64 } else reader) else pure none
       if let (some ways, false) := (ways, pool) then if ← holds ways plain then return (ways, plain)
       if let some ways := ways then
         let ways ← if pool then pure ways else read { reader with most := 64 }

@@ -1192,7 +1192,7 @@
    "id": "small-types",
    "name": "Names, and a Bool in a structure",
    "state": "built",
-   "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure.",
+   "does": "Functions that make values can match on a type that's only a choice between names, like the days of a week. They can compare names, keep them in lists and structures, and get them out again. The same goes for a `Bool` in a structure, and a copy of one with many of them asks no question about any.",
    "why": "Lean's own code has types like that everywhere, for the kinds of things that it works with.",
    "goal": "An example is `BinderInfo`: the four ways in which a function in Lean can take an argument. It sits inside of Lean's expressions, so code that can't handle such names can't handle an expression either.",
    "gap": "A function with many names and a loop gets long, because each name has a way of its own through it.",
@@ -1207,7 +1207,10 @@
    "tried": [
     "Tests/Days.lean",
     "Tests/X86/Days.lean",
-    "Tests/Arm/Days.lean"
+    "Tests/Arm/Days.lean",
+    "Tests/Settings.lean",
+    "Tests/X86/Settings.lean",
+    "Tests/Arm/Settings.lean"
    ],
    "defs": [
     {
@@ -1217,6 +1220,14 @@
      "goal": "Lean's source says `BinderInfo.implicit`, and the machine code says 1. This leads back from the number to the name, and the claim is about the name.",
      "math": "named(n) = the x with which(x) = n",
      "english": "The name with this number."
+    },
+    {
+     "lean": "LeanLean.boolBy",
+     "name": "boolBy",
+     "purpose": "Says which `Bool` a number stands for. The machine code only ever has the number.",
+     "goal": "A copy of a value takes each `Bool` along as 1 or 0. If the code asked which one it is, it would go on in two ways each time.",
+     "math": "boolBy(n) = the x with toNat(x) = n",
+     "english": "The `Bool` with this number: `true` for 1, and `false` for 0."
     }
    ],
    "kids": [
