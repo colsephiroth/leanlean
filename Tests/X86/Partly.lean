@@ -10,6 +10,7 @@ compile_def gcd
 compile_def gcds
 compile_def ackermann
 compile_def nextWithout
+compile_def turnedOn
 compile_def steps
 compile_def digits
 compile_def grow
@@ -21,5 +22,6 @@ compile_def halves
 compile_def sumBelow
 compile_def firstAbove
 compile_def isUp
+compile_def dealt
 
 end Tests.Partly
