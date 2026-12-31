@@ -1,6 +1,6 @@
 {
  "goal": {
-  "says": "Compile Lean itself, first for an ordinary 64-bit PC with Linux. Then the Lean you run is machine code that's proved to do what Lean's own source says, with none of the C and C++ that's under it today. What we make on the way should be hard to use wrongly, and clear to people and to AI agents. And we build only what the goal needs.",
+  "says": "Any kind of software, written in Lean, and all of it formally verified. The end goal is to look at the LeanLean website, rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeanLean. The big first step is to compile Lean itself, for an ordinary 64-bit PC with Linux. Then the Lean you run is machine code that's proved to do what Lean's own source says, with none of the C and C++ that's under it today. What we make on the way should be hard to use wrongly, and clear to people and to AI agents. And for now, we build only what the first step needs.",
   "quotes": [
    {
     "says": "goal is to essentially lean-ception it where we rewrite the lean compiler in lean+",

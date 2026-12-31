@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>LeanLean: a proved way from Lean to machine code</title>
+<title>LeanLean: write any kind of software in Lean, and have all of it formally verified</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="You write ordinary functions in Lean, and they become machine code with a proof that it does exactly what your function says. See how it works, and explore every proof down to the axioms.">
+<meta name="description" content="The end goal: this website, rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, all compiled with LeanLean. See what works today, what comes first, and what you still have to trust.">
 <link rel="canonical" href="https://leanlean.fillinger.xyz/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LeanLean">
-<meta property="og:title" content="LeanLean: a proved way from Lean to machine code">
-<meta property="og:description" content="Ordinary Lean functions become machine code, with a proof that it does exactly what they say.">
+<meta property="og:title" content="LeanLean: write any kind of software in Lean, and have all of it formally verified">
+<meta property="og:description" content="The end goal: this website, rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, all compiled with LeanLean.">
 <meta property="og:url" content="https://leanlean.fillinger.xyz/">
 <meta property="og:image" content="https://leanlean.fillinger.xyz/card.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A whiteboard: your Lean function, an arrow that says “proved to do the same”, and machine code.">
+<meta property="og:image:alt" content="A whiteboard with LeanLean’s goal on it: “Write any kind of software in Lean, and have all of it formally verified”. Under that, two arrows lead from what you want to your Lean program, and from there to the machine code. Each one says that it’s proved.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='4'%3E%3Cpath fill='%23fbfcfc' stroke='%231d1f27' stroke-width='2.5' d='M3 4L29 3L30 28L2 29Z'/%3E%3Cpath stroke='%231b51d6' d='M9 9L8.500 23L15 22.500'/%3E%3Cpath stroke='%23d3202f' d='M18.500 8.500L18 23L25 22'/%3E%3C/svg%3E">
 <link rel="modulepreload" href="colors.js"><link rel="preload" href="fonts/shantell-sans.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
@@ -150,11 +150,33 @@ body>section{display:none}
 .facts h3{margin-bottom:4px}
 
 /* the first page: what LeanLean is, and the wall of notes between today and Lean itself */
-.open{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px clamp(30px,5vw,80px);align-items:center}
-.open h1{font-size:clamp(44px,4.9vw,68px)}.open p.big{font-size:19px;margin:0;max-width:none}
-.hero{padding-top:clamp(10px,1.4vw,20px);padding-bottom:clamp(8px,1.2vw,16px)}
-.short{list-style:none;display:flex;align-items:center;margin-top:16px}.short li{padding:9px 16px;font-weight:700;line-height:1.25}
-.short .to{flex:1 1 60px;max-width:210px;padding:0 10px;text-align:center;font-weight:600;font-size:15px;color:var(--green)}
+.hero{padding-top:clamp(14px,2.2vw,34px);padding-bottom:clamp(20px,2.6vw,38px)}
+.hero h1{font-size:clamp(44px,6.5vw,88px)}.hero h1 span{display:block}.hero p.big{font-size:clamp(20px,1.8vw,24px);line-height:1.45;max-width:62ch;margin-top:20px}.means{max-width:78ch;margin-top:14px}
+.short{list-style:none;display:flex;align-items:center;margin-top:24px}.short li{padding:13px 20px;font-weight:700;font-size:18px;line-height:1.25}
+.short .to{flex:1 1 60px;padding:0 12px;text-align:center;font-weight:600;font-size:16px;color:var(--green)}
+.both2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px clamp(30px,5vw,80px);margin-top:22px}.both2 p{max-width:58ch}
+/* the way there. What's there is drawn in ink, and what's only a goal is dashed */
+.kinds{padding-top:clamp(20px,2.6vw,38px)}
+/* the end goal, in one picture: what sits in what, and what all of it stands on */
+.world{display:grid;grid-template-columns:minmax(0,1.5fr) 150px minmax(0,1fr);gap:22px 0;margin-top:26px;align-items:end}
+.world h3{line-height:1.2}.world p{font-size:16px;line-height:1.4;max-width:56ch}.world [data-sk]:not(i){padding:16px 20px 20px}
+.world .web1{margin-top:14px}.world .page1{margin-top:14px}
+.addr{display:flex;align-items:center;gap:7px;margin:-2px 0 12px}.addr i{width:11px;height:11px;border:2px solid var(--soft);border-radius:50%}.addr span{flex:1;margin-left:8px;border:2px solid var(--line);border-radius:var(--wob);padding:2px 14px;font:500 14px/1.5 var(--mono);color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.world .mini{font:400 25px/1.05 var(--pen);max-width:15em;margin:8px 0}.page1 p:not(.mini){max-width:25em;padding-right:130px}.world .here{position:absolute;right:18px;bottom:22px;padding:9px 15px 12px;color:var(--note);transform:rotate(-4deg);font:400 24px/1 var(--pen)}
+.wire{display:flex;flex-direction:column;padding:0 10px 62px;text-align:center;font-weight:600;font-size:16px;line-height:1.25;color:var(--soft)}.wire i{display:block;height:20px;margin-top:6px;transform:scaleX(-1)}
+.world .base{grid-column:1/-1}.world .base p{max-width:none}
+.kinds ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px clamp(26px,4vw,56px);margin-top:26px}
+.kinds ul li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 20px;align-items:start}.kinds ul svg{display:block;width:100%;height:auto;margin:4px 0 0 -6px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.kinds .fill{fill:var(--green);stroke:var(--green)}.kinds .first .hot{stroke:var(--blue);stroke-width:4}
+.kinds .goal svg{stroke:var(--soft);stroke-width:2.2;stroke-dasharray:6 5.5}
+.kinds h3{line-height:1.2}.kinds li b{display:block;font-size:15px;line-height:1.3;margin:3px 0 5px;color:var(--soft)}.kinds .now b{color:var(--green)}.kinds .first b{color:var(--blue)}.kinds li p{font-size:16px;line-height:1.4}
+.says.why3{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px clamp(26px,4vw,56px);margin-top:46px}
+@media(max-width:1200px){.short li{padding:11px 14px;font-size:16px}.short .to{padding:0 10px;font-size:15px;text-wrap:balance}}
+@media(max-width:1100px){.kinds ul{grid-template-columns:minmax(0,1fr)}.world{grid-template-columns:minmax(0,1.4fr) 116px minmax(0,1fr)}}
+@media(max-width:820px){.world{grid-template-columns:minmax(0,1fr);gap:0}.world [data-sk]:not(i){padding:13px 14px 16px}.wire{flex-direction:row;align-items:center;gap:12px;padding:6px 0;text-align:left}.wire i{order:-1;width:18px;height:52px;margin:0;transform:scaleY(-1)}.world .base{margin-top:20px}.page1 p:not(.mini){padding:0}.world .here{position:relative;right:auto;bottom:auto;display:inline-block;margin-top:12px}
+.both2,.says.why3{grid-template-columns:minmax(0,1fr)}
+.short{flex-direction:column;align-items:stretch}.short li{text-align:center}.short .to{flex:none;display:flex;align-items:center;justify-content:center;gap:12px;padding:5px 0}.short .to i{order:-1;width:18px;height:44px}}
+@media(max-width:640px){.kinds ul li{grid-template-columns:92px minmax(0,1fr);gap:0 18px}}
 .road{padding-top:clamp(18px,2.4vw,34px)}
 .wall.dimmed .notes button:not(.up,.down,[aria-pressed=true]){opacity:.42}
 .aim{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px 50px;align-items:end;margin-bottom:16px}
@@ -186,10 +208,10 @@ body>section{display:none}
 .how{margin-top:22px;max-width:80ch}.how summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;text-decoration:underline 2px;text-underline-offset:4px;color:var(--blue)}.how p{margin-top:8px;font-size:16px}
 .says{display:grid;gap:18px;margin-top:26px}.says h3{margin-bottom:2px}.says p{max-width:58ch}
 @media(max-width:1150px){.later{gap:0 22px;grid-template-columns:170px minmax(0,1fr)}.later h3{font-size:24px}.later header p{font-size:14px}.wall{gap:0 22px;grid-template-columns:170px 4fr 2fr 1fr;--row:88px}.notes button{font-size:13px;padding:6px 7px 8px}.stop h3{font-size:24px}.stop header p{font-size:14px}.stop header{min-height:176px}}
-@media(max-width:940px){.open,.aim,.later{grid-template-columns:minmax(0,1fr)}.later{gap:10px;margin-top:0}.later h3{font-size:30px}.later header p{font-size:16px}.later .notes{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(74px,auto)}.wall{grid-template-columns:minmax(0,1fr);gap:30px;padding-left:38px}.stop{gap:10px}.stop header{min-height:0;padding-top:0}.stop h3{font-size:30px}.stop header p{font-size:16px}.notes{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));grid-auto-rows:minmax(74px,auto);gap:10px}.notes button{font-size:14px;padding:7px 8px 9px}
+@media(max-width:940px){.aim,.later{grid-template-columns:minmax(0,1fr)}.later{gap:10px;margin-top:0}.later h3{font-size:30px}.later header p{font-size:16px}.later .notes{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(74px,auto)}.wall{grid-template-columns:minmax(0,1fr);gap:30px;padding-left:38px}.stop{gap:10px}.stop header{min-height:0;padding-top:0}.stop h3{font-size:30px}.stop header p{font-size:16px}.notes{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));grid-auto-rows:minmax(74px,auto);gap:10px}.notes button{font-size:14px;padding:7px 8px 9px}
 .today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 18px}.today header{grid-column:1/-1}.today .screen{align-self:start}
 .told{position:fixed;z-index:20;inset:auto 8px 8px;max-height:62dvh;overflow:auto;background:var(--paper);border:2.5px solid var(--ink);border-radius:12px;padding:14px 16px 18px;grid-template-columns:minmax(0,1fr);box-shadow:0 -8px 30px #0005}.told>.skx{display:none}.told .to2{grid-template-columns:minmax(0,1fr)}.notes button{scroll-margin-top:60px}.told .shut{display:block;position:sticky;top:0;float:right;margin:-6px -6px 0 8px;min-width:46px;min-height:46px;background:var(--paper);border:0;font-size:27px;line-height:1}}
-@media(max-width:520px){.told .two{grid-template-columns:minmax(0,1fr)}.wall{padding-left:36px}.short li{padding:9px 11px;font-size:15.5px}.short .to{padding:0 6px;font-size:14px}}
+@media(max-width:520px){.addr span{font-size:12px;padding:3px 8px;margin-left:2px}.addr{gap:5px}.told .two{grid-template-columns:minmax(0,1fr)}.wall{padding-left:36px}}
 @media(prefers-reduced-motion:reduce){.notes button:hover{transform:none}}
 
 /* since the first day: since.js fills the page */
@@ -514,21 +536,54 @@ footer{margin-top:20px}
 .tray{background:linear-gradient(light-dark(#e9edef,#566063),light-dark(#c3cace,#3d4649) 60%,light-dark(#aeb6bb,#30383a));border-top:2px solid light-dark(#fff,#7b8689);box-shadow:0 -1px 0 light-dark(#9aa3a9,#15191a);padding:18px max(4vw,16px) 26px;color:light-dark(#2b3036,#e8ecea);font-size:16px}
 .tray a{color:inherit}
 @media(prefers-reduced-motion:reduce){.go a:hover{transform:none}.pick svg{transition:none}}
-</style></head><body class="v-home">
-<noscript><p style="padding:16px 4vw">The map, Game of Life, the chat log and the drawings on this page need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
+</style>
+<noscript><style>.short li[data-sk],.base{border:2.5px solid var(--green)}.world div[data-sk=goal]{border:2.5px dashed var(--soft)}.wire i{border-top:3px solid var(--soft);height:6px}.short .to i{border-top:3px solid var(--green);height:6px}.wall,.how{display:none}</style></noscript></head><body class="v-home">
+<noscript><p style="padding:16px 4vw">The map, the board of notes, Game of Life, the chat log and some of the drawings need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> has the design without it.</p></noscript>
 
 <nav class="top" aria-label="Tabs"><b><a href="#home">LeanLean</a></b><a href="#home" data-tab="home" data-sk="loop"><span><span class="far">The </span>project</span></a><a href="#map" data-tab="map" data-sk="loop"><span><span class="far">The </span>map</span></a><a href="#life" data-tab="life" data-sk="loop"><span><span class="far">Game of </span>Life</span></a><a href="#log" data-tab="log" data-sk="loop"><span><span class="few">Chat </span>log</span></a><a href="https://github.com/colsephiroth/leanlean">GitHub</a></nav>
 
 <section id="home">
 <div class="band hero"><div class="in">
-<div class="open"><h1>A proved way from Lean to machine code</h1>
-<div><p class="big">You write ordinary functions in <a href="https://lean-lang.org">Lean</a>. They become machine code, with a proof that it does exactly what your function says.</p>
-<ol class="short"><li data-sk="green">Your Lean function</li><li class="to">proved to match<i data-sk="greenarrow"></i></li><li data-sk="green">Machine code</li></ol></div></div>
+<h1>Write any kind of software in Lean, <span>and have all of it formally verified</span></h1>
+<p class="big">The end goal: you look at this website, rewritten in Lean, in a Lean web browser. A Lean web server sends it to you, and it all runs on a Lean operating system. Our own compiler made every part, with a proof.</p>
+<p class="means">What's dashed is a goal and isn't there yet. We're at the start: <a href="#road">small programs work today</a>.</p>
+<div class="world">
+<div class="os" data-sk="goal"><h3>A Lean operating system</h3><p>No program can read another one's memory, unless it's allowed to.</p>
+<div class="web1" data-sk="goal"><h3>A Lean web browser</h3><p>No page can reach the files on your computer, whatever is in it.</p>
+<div class="page1" data-sk="goal"><div class="addr"><i></i><i></i><i></i><span>leanlean.fillinger.xyz</span></div><h3>This website, in Lean</h3><p class="mini" aria-hidden="true">Write any kind of software in Lean, and have all of it formally verified</p><p>Today it's made of HTML, JavaScript and a bit of Rust.</p><b class="here" data-sk="idea">You're here</b></div></div></div>
+<div class="wire"><span>sends you the website</span><i data-sk="goalarrow"></i></div>
+<div class="os" data-sk="goal"><h3>A Lean operating system</h3><p>The same one, on the computer at the other end.</p>
+<div class="web1" data-sk="goal"><h3>A Lean web server</h3><p>It never sends a file that isn't meant for everybody.</p></div></div>
+<div class="base" data-sk="green"><h3>All of it compiled with LeanLean</h3><p>The machine code of each part is proved to do exactly what its Lean says. This is what we're building now, and it can't compile all of that yet.</p></div>
+</div>
+</div></div>
+
+<div class="band kinds"><div class="in">
+<h2>What “formally verified” means</h2>
+<p class="lead"><a href="https://lean-lang.org">Lean</a> is a programming language where you can also prove things about what you write. Formally verified means that there's a proof about the whole program, and that a computer has checked every step of it. It takes two proofs.</p>
+<ol class="short"><li data-sk="green">What you want</li><li class="to">you prove this, in Lean<i data-sk="greenarrow"></i></li><li data-sk="green">Your program, in Lean</li><li class="to">LeanLean proves this<i data-sk="greenarrow"></i></li><li data-sk="green">The machine code that runs</li></ol>
+<div class="both2"><p><b>The first proof is yours.</b> Only you know what your program is for. So you say it in Lean, as a theorem, and you prove that your program does it. Lean is made for that.</p>
+<p><b>The second one comes from LeanLean.</b> It says that the machine code does exactly what your Lean program says. Then what you've proved holds for what really runs, as long as <a href="#trust">the things that you still have to trust</a> are right.</p></div>
+<div class="says why3">
+<div><h3>A proof covers every case</h3><p>A test tries some cases, and nobody can try them all. A proof is about all of them, also the one that nobody thought of.</p></div>
+<div><h3>It doesn't matter who wrote it</h3><p>A person or an AI can write the program, and the proof too. The proof checker goes over every step in any case. What's left for you is to read what was proved.</p></div>
+<div><h3>It has to go all the way down</h3><p>The chip never sees the text that you wrote. It runs machine code that was made from it. So that has to be proved too, and this is what LeanLean is for.</p></div>
+</div>
+</div></div>
+
+<div class="band kinds way1"><div class="in">
+<h2>The way there starts small</h2>
+<ul>
+<li class="now"><svg viewBox="0 0 120 84" aria-hidden="true"><path class="fill" d="M46 8L62 7L63 23L47 24ZM63 24L80 24L79 41L62 40ZM29 41L46 40L46 58L30 57ZM46 41L62 41L63 57L47 58ZM63 41L79 40L80 57L63 58Z"/><path d="M12 24C40 22 76 25 107 23M13 41C44 39 80 42 108 40M12 58C38 56 80 59 107 57M29 7C28 30 31 52 29 76M46 6C45 28 48 54 46 77M63 7C61 30 64 52 63 76M80 6C79 28 81 56 79 77M96 8C95 30 97 54 96 75"/></svg><div><h3><a href="#life">Game of Life</a></h3><b>Works today</b><p>A whole program of 20 kB. It's proved that every cell in every picture is the way the rules say.</p></div></li>
+<li class="first"><svg viewBox="0 0 120 84" aria-hidden="true"><path d="M31 6C45 5 58 6 71 5L88 21C87 40 89 58 87 77C68 79 50 77 32 78C30 54 32 30 31 6M71 5C70 11 71 16 70 22C76 21 82 22 88 21M41 33C52 32 62 34 74 32M41 45C50 44 57 45 64 44M41 57C48 56 55 57 60 56"/><path class="hot" d="M79 58C97 71 113 57 109 39C106 25 97 24 92 29M92 29L94 18M92 29L103 32"/></svg><div><h3><a href="#road">Lean itself</a></h3><b>The big first step, being built now</b><p>It checks the proofs and makes all the other programs. So it comes before them.</p></div></li>
+<li class="goal"><svg viewBox="0 0 120 84" aria-hidden="true"><path d="M8 7C42 5 79 9 112 7C110 31 113 53 111 77C77 75 42 78 9 77C10 53 7 31 8 7M20 19C46 17 74 20 100 18C99 34 101 50 100 66C73 65 47 67 21 66C22 50 19 34 20 19M20 29C46 28 74 30 100 28M33 38L62 37M33 46L78 45M33 54L70 53"/></svg><div><h3>The picture above</h3><b>The end goal</b><p>This website, its browser, its server and the operating system under them.</p></div></li>
+</ul>
 </div></div>
 
 <div class="band road" id="road"><div class="in">
-<div class="aim"><div><h2>The goal is to compile Lean itself</h2><p class="lead">Lean is a large program, and most of it is written in Lean. Each note is something that has to be built first. Press one to see what it needs, and what waits for it.</p></div>
+<div class="aim"><div><h2>The big first step is to compile Lean itself</h2><p class="lead">Lean is a large program, and most of it is written in Lean. Once it compiles, the tool that all the other programs get made with has that second proof too, and much of what they need is there. Each note is something that has to be built for that. Press one to see what it needs, and what waits for it.</p></div>
 <div class="far" id="far"></div></div>
+<noscript><p>The notes need JavaScript. The <a href="https://github.com/colsephiroth/leanlean#readme">README</a> says what works today, and the <a href="https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece">board on GitHub</a> what's still to build.</p></noscript>
 <div class="wall" id="wall"><p class="note">Getting the notes…</p></div>
 <div class="legend" id="legend"></div>
 <div class="told" id="told2" data-sk="btn" role="region" aria-label="The note you picked" tabindex="-1" hidden></div>
@@ -663,10 +718,10 @@ const f1=n=>Math.round(n*10)/10,
 /* what each kind of thing looks like: the color of its line, how it's filled, and its width */
 const PEN={built:['green',{shade:9}],progress:['blue',{shade:9,to:.5}],scope:['blue',{}],idea:['',{fill:'sticky'}],out:['line',{dash:'7 7'}],group:['ink',{twice:1}],tool:['green',{}],trust:['orange',{wide:3,dash:'12 7'}],trustlean:['orange',{wide:2,dash:'12 7'}],lean:['ink',{wide:1.7}],thm:['ink',{wide:1.7,pill:1}],lib:['line',{wide:1.6}],libthm:['line',{wide:1.6,pill:1}],
  'n-plan':['',{fill:'n-plan',note:1}],'n-found':['',{fill:'n-found',note:1}],'n-doing':['',{fill:'sticky',note:1}],'n-held':['',{fill:'sticky',note:1}],'n-ready':['',{fill:'n-ready',note:1}],'n-waits':['',{fill:'n-waits',note:1}],'n-later':['line',{dash:'7 7'}],
- btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
+ btn:['ink',{wide:2.4}],go:['',{fill:'solid'}],blue:['blue',{wide:2.6}],green:['green',{shade:11}],goal:['soft',{wide:2.4,dash:'10 8'}],goalarrow:['soft',{arrow:1,wide:3}],proved:['green',{wide:3,twice:1}],loop:['red',{loop:1,wide:3}],redarrow:['red',{arrow:1,wide:3.2}],greenarrow:['green',{arrow:1,wide:3.2}]};
 const look=n=>n.t=='idea'?n.trusted?'trust':!n.x.state?'group':n.x.how?'tool':'built':n.trusted?'trustlean':n.t=='lean'?n.x.kind=='theorem'?'thm':'lean':n.x[3]=='theorem'?'libthm':'lib';
 function pic(kind,w,h,seed){const[c,o]=PEN[kind],R=rng(seed+kind),wide=o.wide||2.3,edge=o.loop?loop:o.pill?pill:square,p=(d,s)=>`<path d="${d}" style="${s}"/>`,small=h<24;let s='';
- if(o.arrow)s=p(stroke(2,h/2,w-3,h/2,R,2.4)+`M${w-15} ${h/2-7}L${w-2} ${h/2}L${w-14} ${h/2+7}`,`stroke:var(--${c});stroke-width:${wide}`);else{
+ if(o.arrow)s=p(h>w?stroke(w/2,2,w/2,h-3,R,2.4)+`M${w/2-7} ${h-15}L${w/2} ${h-2}L${w/2+7} ${h-14}`:stroke(2,h/2,w-3,h/2,R,2.4)+`M${w-15} ${h/2-7}L${w-2} ${h/2}L${w-14} ${h/2+7}`,`stroke:var(--${c});stroke-width:${wide}`);else{
  if(o.fill){if((o.fill=='sticky'||o.note)&&!small)s+=p(`M3 ${h-6}L${w-2} ${h-6}L${w-3} ${h+4}Q${w*.6} ${h-1} 6 ${h+3}Z`,'fill:#0003');s+=p(patch(w,h,R),`fill:var(--${o.fill})`)}
  else if(!o.loop)s+=p(o.pill?pill(w,h,R)+'Z':`M1 1H${w-1}V${h-1}H1Z`,'fill:var(--bg)');
  if(o.shade)s+=p(shade(w,h,R,small?5:o.shade,o.to),`stroke:var(--${c});stroke-width:${small?2:4.5};opacity:.27`);
