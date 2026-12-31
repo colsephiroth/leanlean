@@ -184,6 +184,21 @@
    ]
   },
   {
+   "id": "libraries",
+   "name": "Core, alloc and std",
+   "full": "Three libraries for what runs: core, alloc and std",
+   "stop": "check",
+   "step": 6,
+   "needs": [
+    "statefns"
+   ],
+   "size": "medium",
+   "what": "What a program needs while it runs is one library today, `Runtime`. Rust cuts the same thing in three. Core works anywhere, alloc needs memory handed to it, and std needs a system underneath, like Linux. With a library for each, the build stops if a file in core uses one of the others.",
+   "found": "Printing and files bring most of what goes in std, so the best time is right before them. Files move, so it should also be a day without a large open pull request.",
+   "code": "-- a sketch, it isn't there yet\ndef libraries : List Name :=\n  [`LeanLean.Lint,\n   `LeanLean.Machine,\n   `LeanLean.Runtime.Core,\n   `LeanLean.Runtime.Alloc,\n   `LeanLean.Runtime.Std,\n   `LeanLean.Compiler,\n   `LeanLean.Programs]",
+   "math": "Lint < Machine < Core < Alloc < Std < Compiler < Programs\n\nIf a file in A imports one in B, then B ≤ A."
+  },
+  {
    "id": "acts",
    "name": "What got done, in which order",
    "full": "Which things got done, and in which order",
@@ -499,6 +514,19 @@
     "found": "That's a promise and not a wish. If a wish gets lost, code is slower. If this gets lost, a key leaks, and nobody notices. So it belongs in the claim, and the build stops if it can't be proved. It's in this row because making code faster is what often breaks it.",
     "code": "-- a sketch, it isn't there yet\n@[promise constantTime key]\ndef same (key guess : UInt64 × UInt64) :\n    Bool :=\n  (key.1 ^^^ guess.1 |||\n    key.2 ^^^ guess.2) == 0",
     "math": "for all key, key′ and guess: seen(same, key, guess) = seen(same, key′, guess)\n\nseen = which instructions ran, in order, and which addresses they read and wrote"
+   },
+   {
+    "id": "levels",
+    "name": "Core, alloc or std?",
+    "full": "Core, alloc or std: the level of each function, with a proof",
+    "needs": [
+     "acts"
+    ],
+    "size": "medium",
+    "what": "Some functions need only registers and the stack. Others need new memory, or a system underneath that prints and opens files. The compiler can work out which it is, for each function. Somebody could also ask for a level, and then the build stops if the function needs more.",
+    "found": "In Rust, whoever writes a library picks the level for all of it. Here people write ordinary Lean, and it's the claim about the machine code that shows if a function needs memory. So two of the three levels only have to be read off there. It's in this row because Lean itself compiles without it.",
+    "code": "-- a sketch, it isn't there yet\n@[promise core]\ndef sum (xs : @& Array UInt64) :\n    UInt64 := Id.run do\n  let mut sum := 0\n  for x in xs do\n    sum := sum.wrappingAdd x\n  return sum",
+    "math": "core < alloc < std\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
    }
   ]
  }
