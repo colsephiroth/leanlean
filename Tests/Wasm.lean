@@ -6,7 +6,7 @@ import Tests.Tools
 /-! # WebAssembly: a few modules by hand
 
 The compiler doesn't make WebAssembly yet. So here are some small modules that somebody wrote, with the same claim that compiled code comes with: twice a number, a function that calls another one, a loop with up to 2⁶⁴ − 1
-rounds, and a byte in memory. `scripts/compare_wasm.py` runs these very files in real engines. Then come claims that nobody can prove. -/
+rounds, and a byte in memory. `scripts/chips/compare_wasm.py` runs these very files in real engines. Then come claims that nobody can prove. -/
 
 namespace Tests.Wasm
 open LeanLean LeanLean.Wasm

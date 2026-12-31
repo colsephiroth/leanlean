@@ -7,7 +7,7 @@ else counts as an instruction without a meaning.
 
 It takes every address you hand over for plain memory that's really there.
 
-This description is trusted. `scripts/compare_x86.py` compares it with the chip of the computer it runs on, and with an assembler
+This description is trusted. `scripts/chips/compare_x86.py` compares it with the chip of the computer it runs on, and with an assembler
 that other people wrote.
 -/
 

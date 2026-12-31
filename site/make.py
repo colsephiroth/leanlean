@@ -9,7 +9,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
 What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, since.js and since.json for the page since the first day, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
-- the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
+- the compiled library, with scripts/site/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
 Only what's in LeanLean/ goes on the map. Tests, examples and programs don't.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
@@ -50,8 +50,8 @@ kept = checked and os.path.join(checked, "proofs.json.xz")      # the list from 
 if raw: links = json.load(open(raw))
 elif kept and os.path.exists(kept): links = json.loads(lzma.open(kept).read())["links"]
 else:
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n") if f != "Demo/Write.lean"]
-    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods, cwd=os.path.dirname(here), SOURCES=clone)
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n")]
+    r = run("lake", "env", "lean", "--run", "scripts/site/Links.lean", *mods, cwd=os.path.dirname(here), SOURCES=clone)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)
 ours = {x["id"]: x for x in links["ours"]}
@@ -675,7 +675,7 @@ for x in life:
 # Its proofs were checked in the version that changed it last, so the links go there.
 drawn = dict(commit=git("log", "-1", "--format=%H", "--", "Demo"), date=git("log", "-1", "--format=%cI", "--", "Demo"))
 
-proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "Links.lean"), "rb").read()).hexdigest())
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "site", "Links.lean"), "rb").read()).hexdigest())
 at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
